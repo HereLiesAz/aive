@@ -10575,6 +10575,11 @@ data class RunMachineTask (
      * The task's artifacts, in order.
      */
     var `artifacts`: List<RunArtifact>
+    , 
+    /**
+     * `timedOutAttempts`.
+     */
+    var `timedOutAttempts`: kotlin.UInt
     
 ){
     
@@ -10607,6 +10612,7 @@ public object FfiConverterTypeRunMachineTask: FfiConverterRustBuffer<RunMachineT
             FfiConverterUInt.read(buf),
             FfiConverterOptionalULong.read(buf),
             FfiConverterSequenceTypeRunArtifact.read(buf),
+            FfiConverterUInt.read(buf),
         )
     }
 
@@ -10626,7 +10632,8 @@ public object FfiConverterTypeRunMachineTask: FfiConverterRustBuffer<RunMachineT
             FfiConverterULong.allocationSize(value.`tokens`) +
             FfiConverterUInt.allocationSize(value.`heldAttempts`) +
             FfiConverterOptionalULong.allocationSize(value.`allowance`) +
-            FfiConverterSequenceTypeRunArtifact.allocationSize(value.`artifacts`)
+            FfiConverterSequenceTypeRunArtifact.allocationSize(value.`artifacts`) +
+            FfiConverterUInt.allocationSize(value.`timedOutAttempts`)
     )
 
     override fun write(value: RunMachineTask, buf: ByteBuffer) {
@@ -10646,6 +10653,7 @@ public object FfiConverterTypeRunMachineTask: FfiConverterRustBuffer<RunMachineT
             FfiConverterUInt.write(value.`heldAttempts`, buf)
             FfiConverterOptionalULong.write(value.`allowance`, buf)
             FfiConverterSequenceTypeRunArtifact.write(value.`artifacts`, buf)
+            FfiConverterUInt.write(value.`timedOutAttempts`, buf)
     }
 }
 
@@ -10891,6 +10899,11 @@ data class RunTaskDelta (
     var `heldAttempts`: kotlin.UInt?
     , 
     /**
+     * The new timed-out attempts, when they changed.
+     */
+    var `timedOutAttempts`: kotlin.UInt?
+    , 
+    /**
      * The new token total, when it changed.
      */
     var `tokens`: kotlin.ULong?
@@ -10921,6 +10934,7 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalUInt.read(buf),
             FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
             FfiConverterOptionalULong.read(buf),
             FfiConverterOptionalSequenceString.read(buf),
         )
@@ -10933,6 +10947,7 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalString.allocationSize(value.`message`) +
             FfiConverterOptionalUInt.allocationSize(value.`attempt`) +
             FfiConverterOptionalUInt.allocationSize(value.`heldAttempts`) +
+            FfiConverterOptionalUInt.allocationSize(value.`timedOutAttempts`) +
             FfiConverterOptionalULong.allocationSize(value.`tokens`) +
             FfiConverterOptionalSequenceString.allocationSize(value.`artifactIds`)
     )
@@ -10944,6 +10959,7 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalString.write(value.`message`, buf)
             FfiConverterOptionalUInt.write(value.`attempt`, buf)
             FfiConverterOptionalUInt.write(value.`heldAttempts`, buf)
+            FfiConverterOptionalUInt.write(value.`timedOutAttempts`, buf)
             FfiConverterOptionalULong.write(value.`tokens`, buf)
             FfiConverterOptionalSequenceString.write(value.`artifactIds`, buf)
     }
@@ -13051,9 +13067,257 @@ public object FfiConverterTypeReplayLedgerOp : FfiConverterRustBuffer<ReplayLedg
 
 
 /**
+ * A keeper command or a decided gate (`WorkflowEngine`'s functions of the same names).
+ */
+sealed class RunCommand {
+    
+    /**
+     * `approvePlanGate`.
+     */
+    data class ApprovePlanGate(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * `isHeldAtEnginePlanGate`: no provider run exists yet.
+         */
+        val `enginePlanGate`: kotlin.Boolean) : RunCommand()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * `resolveEscalation`.
+     */
+    data class ResolveEscalation(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * Retry (true) or stop.
+         */
+        val `approved`: kotlin.Boolean) : RunCommand()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * `escalateTimedOut`.
+     */
+    data class EscalateTimedOut(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * Kotlin's words.
+         */
+        val `reason`: kotlin.String) : RunCommand()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * `escalateOutcomeUncertain`.
+     */
+    data class EscalateOutcomeUncertain(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String, 
+        /**
+         * Kotlin's words, also the blocking message.
+         */
+        val `reason`: kotlin.String) : RunCommand()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * `completeHumanApprovalTask`.
+     */
+    data class CompleteHumanApproval(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String) : RunCommand()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * `cancelWorkflow`.
+     */
+    object Cancel : RunCommand()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunCommand : FfiConverterRustBuffer<RunCommand>{
+    override fun read(buf: ByteBuffer): RunCommand {
+        return when(buf.getInt()) {
+            1 -> RunCommand.ApprovePlanGate(
+                FfiConverterString.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            2 -> RunCommand.ResolveEscalation(
+                FfiConverterString.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            3 -> RunCommand.EscalateTimedOut(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            4 -> RunCommand.EscalateOutcomeUncertain(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            5 -> RunCommand.CompleteHumanApproval(
+                FfiConverterString.read(buf),
+                )
+            6 -> RunCommand.Cancel
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: RunCommand): ULong = when(value) {
+        is RunCommand.ApprovePlanGate -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterBoolean.allocationSize(value.`enginePlanGate`)
+            )
+        }
+        is RunCommand.ResolveEscalation -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterBoolean.allocationSize(value.`approved`)
+            )
+        }
+        is RunCommand.EscalateTimedOut -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+        is RunCommand.EscalateOutcomeUncertain -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+        is RunCommand.CompleteHumanApproval -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+            )
+        }
+        is RunCommand.Cancel -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: RunCommand, buf: ByteBuffer) {
+        when(value) {
+            is RunCommand.ApprovePlanGate -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterBoolean.write(value.`enginePlanGate`, buf)
+                Unit
+            }
+            is RunCommand.ResolveEscalation -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterBoolean.write(value.`approved`, buf)
+                Unit
+            }
+            is RunCommand.EscalateTimedOut -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is RunCommand.EscalateOutcomeUncertain -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`task`, buf)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is RunCommand.CompleteHumanApproval -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`task`, buf)
+                Unit
+            }
+            is RunCommand.Cancel -> {
+                buf.putInt(6)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
  * An input to one step.
  */
 sealed class RunStepInput {
+    
+    /**
+     * A keeper command or a decided gate.
+     */
+    data class Keeper(
+        /**
+         * The command.
+         */
+        val `command`: uniffi.aive_ffi.RunCommand) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
     
     /**
      * A session's report.
@@ -13230,34 +13494,37 @@ sealed class RunStepInput {
 public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput>{
     override fun read(buf: ByteBuffer): RunStepInput {
         return when(buf.getInt()) {
-            1 -> RunStepInput.Reconcile(
+            1 -> RunStepInput.Keeper(
+                FfiConverterTypeRunCommand.read(buf),
+                )
+            2 -> RunStepInput.Reconcile(
                 FfiConverterTypeRunObservation.read(buf),
                 )
-            2 -> RunStepInput.RoleBudget(
+            3 -> RunStepInput.RoleBudget(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
                 )
-            3 -> RunStepInput.Stopped(
+            4 -> RunStepInput.Stopped(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
                 )
-            4 -> RunStepInput.Tick(
+            5 -> RunStepInput.Tick(
                 FfiConverterLong.read(buf),
                 )
-            5 -> RunStepInput.Undecided(
+            6 -> RunStepInput.Undecided(
                 FfiConverterString.read(buf),
                 )
-            6 -> RunStepInput.Decided(
+            7 -> RunStepInput.Decided(
                 FfiConverterString.read(buf),
                 )
-            7 -> RunStepInput.Observed(
+            8 -> RunStepInput.Observed(
                 FfiConverterString.read(buf),
                 FfiConverterTypeTaskRunStatusKind.read(buf),
                 )
-            8 -> RunStepInput.Release(
+            9 -> RunStepInput.Release(
                 FfiConverterString.read(buf),
                 )
-            9 -> RunStepInput.Veto(
+            10 -> RunStepInput.Veto(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
@@ -13268,6 +13535,13 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
     }
 
     override fun allocationSize(value: RunStepInput): ULong = when(value) {
+        is RunStepInput.Keeper -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeRunCommand.allocationSize(value.`command`)
+            )
+        }
         is RunStepInput.Reconcile -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
@@ -13341,51 +13615,56 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
 
     override fun write(value: RunStepInput, buf: ByteBuffer) {
         when(value) {
-            is RunStepInput.Reconcile -> {
+            is RunStepInput.Keeper -> {
                 buf.putInt(1)
+                FfiConverterTypeRunCommand.write(value.`command`, buf)
+                Unit
+            }
+            is RunStepInput.Reconcile -> {
+                buf.putInt(2)
                 FfiConverterTypeRunObservation.write(value.`observation`, buf)
                 Unit
             }
             is RunStepInput.RoleBudget -> {
-                buf.putInt(2)
+                buf.putInt(3)
                 FfiConverterString.write(value.`role`, buf)
                 FfiConverterOptionalULong.write(value.`budget`, buf)
                 Unit
             }
             is RunStepInput.Stopped -> {
-                buf.putInt(3)
+                buf.putInt(4)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterOptionalULong.write(value.`tokens`, buf)
                 Unit
             }
             is RunStepInput.Tick -> {
-                buf.putInt(4)
+                buf.putInt(5)
                 FfiConverterLong.write(value.`now`, buf)
                 Unit
             }
             is RunStepInput.Undecided -> {
-                buf.putInt(5)
-                FfiConverterString.write(value.`task`, buf)
-                Unit
-            }
-            is RunStepInput.Decided -> {
                 buf.putInt(6)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
-            is RunStepInput.Observed -> {
+            is RunStepInput.Decided -> {
                 buf.putInt(7)
+                FfiConverterString.write(value.`task`, buf)
+                Unit
+            }
+            is RunStepInput.Observed -> {
+                buf.putInt(8)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
                 Unit
             }
             is RunStepInput.Release -> {
-                buf.putInt(8)
+                buf.putInt(9)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Veto -> {
-                buf.putInt(9)
+                buf.putInt(10)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterString.write(value.`code`, buf)
                 FfiConverterString.write(value.`message`, buf)
