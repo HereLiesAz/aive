@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.ImageComposeScene
 import com.hereliesaz.geministrator.puppet.CompiledPuppetRig
 import com.hereliesaz.geministrator.puppet.LimbMeshScratch
 import com.hereliesaz.geministrator.puppet.PuppetAtlas
@@ -14,12 +15,20 @@ import com.hereliesaz.geministrator.puppet.PuppetRig
 import com.hereliesaz.geministrator.puppet.PuppetTransform
 import com.hereliesaz.geministrator.puppet.layLimbMesh
 import kotlin.math.abs
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** A bred creature's inherited limbs, and limbs that reach, are drawn where the rig reckons them. */
 class InheritedLimbsTest {
+    /**
+     * Compose 1.13 draws through a graphics implementation that a scene or window registers when it is made (the register call itself is internal
+     * to compose-ui). A test that makes a Paint or an ImageBitmap with no scene first has to make one, or it only passes after some other test did.
+     */
+    @BeforeTest
+    fun registerGraphics() { ImageComposeScene(width = 1, height = 1) {}.close() }
+
     private fun rig(vararg parts: PuppetPart, attachments: List<PuppetAttachment> = emptyList()) = PuppetRig(
         canvas = PuppetCanvas(200f, 200f),
         atlas = PuppetAtlas("a.png", 64, 64),

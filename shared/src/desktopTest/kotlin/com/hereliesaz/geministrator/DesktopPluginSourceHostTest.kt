@@ -23,7 +23,7 @@ class DesktopPluginSourceHostTest {
     private fun host(home: File) = DesktopPluginSourceHost(RoleKitGlobal(home, null, File(home, ".aive/m.json"))) { _, _, _ -> plugin }
 
     @Test
-    fun inspectingWritesNothingAndSaysWhatWillAndWillNotBeCopied() = runBlocking {
+    fun inspectingWritesNothingAndSaysWhatWillAndWillNotBeCopied() = runBlocking<Unit> {
         val home = Files.createTempDirectory("plughome").toFile()
         val h = host(home)
         val said = h.inspect("https://example.com/r.git", sha, "").joinToString("\n")
@@ -33,7 +33,7 @@ class DesktopPluginSourceHostTest {
     }
 
     @Test
-    fun installCopiesOnlyTheSafeSkillUnderTheNamespaceAndRemoveDeletesExactlyIt() = runBlocking {
+    fun installCopiesOnlyTheSafeSkillUnderTheNamespaceAndRemoveDeletesExactlyIt() = runBlocking<Unit> {
         val home = Files.createTempDirectory("plughome").toFile()
         val h = host(home)
         h.inspect("https://example.com/r.git", sha, "")
@@ -49,7 +49,7 @@ class DesktopPluginSourceHostTest {
     }
 
     @Test
-    fun theFetcherRefusesAnythingButAPinnedHttpsAddress() = runBlocking {
+    fun theFetcherRefusesAnythingButAPinnedHttpsAddress() = runBlocking<Unit> {
         val f = PluginFetch()
         suspend fun refused(url: String, commit: String, folder: String = ""): String =
             try { f.fetch(url, commit, folder); "accepted" } catch (e: IllegalArgumentException) { e.message.orEmpty() }

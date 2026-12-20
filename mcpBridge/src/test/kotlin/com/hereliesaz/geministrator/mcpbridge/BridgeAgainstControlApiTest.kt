@@ -159,7 +159,8 @@ class BridgeAgainstControlApiTest {
             assertFalse(answering.containsMatchIn(t.name), t.name)
             assertFalse(t.destructive, t.name)
             // A read is a GET; everything else only files a request or acts as the session itself, and says so.
-            if (t.method == "GET") assertTrue(t.readOnly, t.name) else assertTrue(t.path.contains("proposals") || t.path.contains("requests") || t.path.startsWith("/sessions"), t.name)
+            // A repository plan is filed as a proposal (POST /repositories/{id}/plans; the person approves it in the app), so its path ends in "plans".
+            if (t.method == "GET") assertTrue(t.readOnly, t.name) else assertTrue(t.path.contains("proposals") || t.path.contains("requests") || t.path.endsWith("/plans") || t.path.startsWith("/sessions"), t.name)
         }
         // The tools that file a request say that nothing changes until the person answers in the app.
         for (name in listOf("aive_schedule_propose", "aive_package_request", "aive_repository_plan", "aive_session_join", "aive_session_request_kit")) {
