@@ -1273,137 +1273,108 @@ class WorkflowEngine(
         val taskRun = requireNotNull(run.taskRuns[taskDefinitionId]) {
             "Task run ${taskDefinitionId.value} is missing"
         }
-        val decided = FailurePolicyEvaluator.decide(
-            taskRun = taskRun,
-            retryPolicy = if (allowRetry) task.retryPolicy else task.retryPolicy.copy(retryOn = emptySet()),
-            escalationPolicy = task.escalationPolicy,
-            reason = retryReason,
-        )
-        // An optional creature is tried as often as its retry policy says, then skipped: it is never a reason to stop the run
-        // or to ask the keeper (docs/Keepers-Room.md, optional creatures).
-        val decision = when {
-            task.optional && decided !is FailureDecision.Retry -> FailureDecision.FailWorkflow
-            // A step stopped for want of allowance is not given to another creature either: that would spend it again.
-            !allowReassign && decided is FailureDecision.Reassign -> FailureDecision.RequireHumanDecision
-            else -> decided
+        // What the failure decides (retry, escalate, reassign, fail the run, who waited on it, and the journal) is one call
+        // into Rust (docs/RUST-ENGINE-RUNLOOP.md, slice 1); what it changes is applied here, and every text stays Kotlin's.
+        val step = failureStep(definition, run, taskDefinitionId, retryReason, nowEpochMillis, allowRetry, allowReassign)
+        for (entry in step.entries) {
+            eventSink.append(
+                when (entry) {
+                    is FailureEntry.RetryScheduled ->
+                        RetryScheduled(run.id, taskDefinitionId, entry.nextAttempt, reason, nowEpochMillis, delayMillis = entry.delayMillis)
+                    FailureEntry.HumanDecisionRequired -> HumanDecisionRequired(run.id, taskDefinitionId, reason, nowEpochMillis)
+                    is FailureEntry.TaskEscalated ->
+                        TaskEscalated(run.id, taskDefinitionId, reason, entry.reassignedRoleId, nowEpochMillis)
+                    FailureEntry.TaskFailed -> TaskFailed(run.id, taskDefinitionId, reason, nowEpochMillis)
+                    FailureEntry.WorkflowFailed -> WorkflowFailed(run.id, reason, nowEpochMillis)
+                    is FailureEntry.TaskCancelled -> TaskCancelled(run.id, entry.taskId, nowEpochMillis)
+                },
+            )
         }
 
-        return when (decision) {
-            is FailureDecision.Retry -> {
-                TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Retrying)
-                val waitMillis = if (retryReason == RetryReason.ProviderFailure) retryBackoffMillis(taskRun.attempt, taskRun.id.value) else 0L
-                eventSink.append(
-                    RetryScheduled(run.id, taskDefinitionId, decision.nextAttempt, reason, nowEpochMillis, delayMillis = waitMillis),
-                )
-                run.copy(
-                    status = WorkflowRunStatus.Running,
-                    taskRuns = run.taskRuns + (
-                        taskDefinitionId to taskRun.copy(
-                            status = TaskRunStatus.Retrying,
-                            attempt = decision.nextAttempt,
-                            assignedProviderId = null,
-                            providerRunId = null,
-                            externalRunId = null,
-                            artifacts = emptyList(),
-                            blockingReason = null,
-                            progress = null,
-                            progressMessage = null,
-                            providerPlan = null,
-                            keeperQuestion = null,
-                            // A turned-back output is told to the next attempt (RetryPolicy.includeFailureContext).
-                            lastFailure = reason.takeIf {
-                                retryReason == RetryReason.VerificationFailed && task.retryPolicy.includeFailureContext
-                            },
-                            // Only the provider's own trouble waits; a rejected output or plan is retried at once.
-                            retryNotBefore = if (waitMillis > 0L) nowEpochMillis + waitMillis else null,
-                        )
-                    ),
-                    updatedAtEpochMillis = nowEpochMillis,
-                )
-            }
+        return when (val decision = step.decision) {
+            is FailureDecision.Retry -> run.copy(
+                status = checkNotNull(step.runStatus),
+                taskRuns = run.taskRuns + (
+                    taskDefinitionId to taskRun.copy(
+                        status = step.taskStatus,
+                        attempt = step.attempt,
+                        assignedProviderId = null,
+                        providerRunId = null,
+                        externalRunId = null,
+                        artifacts = emptyList(),
+                        blockingReason = null,
+                        progress = null,
+                        progressMessage = null,
+                        providerPlan = null,
+                        keeperQuestion = null,
+                        // A turned-back output is told to the next attempt (RetryPolicy.includeFailureContext).
+                        lastFailure = reason.takeIf { step.keepFailureContext },
+                        // Only the provider's own trouble waits; a rejected output or plan is retried at once.
+                        retryNotBefore = step.retryNotBefore,
+                    )
+                ),
+                updatedAtEpochMillis = nowEpochMillis,
+            )
 
-            FailureDecision.RequireHumanDecision -> {
-                TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Escalated)
-                eventSink.append(HumanDecisionRequired(run.id, taskDefinitionId, reason, nowEpochMillis))
-                eventSink.append(TaskEscalated(run.id, taskDefinitionId, reason, occurredAtEpochMillis = nowEpochMillis))
-                run.copy(
-                    status = WorkflowRunStatus.AwaitingHuman,
-                    taskRuns = run.taskRuns + (
-                        taskDefinitionId to taskRun.copy(status = TaskRunStatus.Escalated)
-                    ),
-                    updatedAtEpochMillis = nowEpochMillis,
-                )
-            }
+            FailureDecision.RequireHumanDecision -> run.copy(
+                status = checkNotNull(step.runStatus),
+                taskRuns = run.taskRuns + (taskDefinitionId to taskRun.copy(status = step.taskStatus)),
+                updatedAtEpochMillis = nowEpochMillis,
+            )
 
-            is FailureDecision.Reassign -> {
-                TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Retrying)
-                eventSink.append(TaskEscalated(run.id, taskDefinitionId, reason, decision.roleId, nowEpochMillis))
-                run.copy(
-                    status = WorkflowRunStatus.Running,
-                    taskRuns = run.taskRuns + (
-                        taskDefinitionId to taskRun.copy(
-                            status = TaskRunStatus.Retrying,
-                            // A new attempt: counted against the policy, with fresh attempt-keyed
-                            // gate ids and none of the failed attempt's output or plan.
-                            attempt = taskRun.attempt + 1,
-                            assignedRoleId = decision.roleId,
-                            executor = TaskExecutor.RoleAgent(decision.roleId),
-                            assignedProviderId = null,
-                            providerRunId = null,
-                            externalRunId = null,
-                            artifacts = emptyList(),
-                            blockingReason = null,
-                            progress = null,
-                            progressMessage = null,
-                            providerPlan = null,
-                        )
-                    ),
-                    updatedAtEpochMillis = nowEpochMillis,
-                )
-            }
+            is FailureDecision.Reassign -> run.copy(
+                status = checkNotNull(step.runStatus),
+                taskRuns = run.taskRuns + (
+                    taskDefinitionId to taskRun.copy(
+                        status = step.taskStatus,
+                        // A new attempt: counted against the policy, with fresh attempt-keyed
+                        // gate ids and none of the failed attempt's output or plan.
+                        attempt = step.attempt,
+                        assignedRoleId = decision.roleId,
+                        executor = TaskExecutor.RoleAgent(decision.roleId),
+                        assignedProviderId = null,
+                        providerRunId = null,
+                        externalRunId = null,
+                        artifacts = emptyList(),
+                        blockingReason = null,
+                        progress = null,
+                        progressMessage = null,
+                        providerPlan = null,
+                    )
+                ),
+                updatedAtEpochMillis = nowEpochMillis,
+            )
 
             FailureDecision.FailWorkflow -> {
-                if (taskRun.status != TaskRunStatus.Failed) {
-                    TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Failed)
-                }
-                eventSink.append(TaskFailed(run.id, taskDefinitionId, reason, nowEpochMillis))
                 if (task.optional) {
                     // Skipped: the step keeps its reason, and the run goes on (deriveWorkflowStatus does not count it).
                     return run.copy(
                         taskRuns = run.taskRuns + (
                             taskDefinitionId to taskRun.copy(
-                                status = TaskRunStatus.Failed,
+                                status = step.taskStatus,
                                 blockingReason = BlockingReason(OPTIONAL_STEP_SKIPPED, reason),
                             )
                         ),
                         updatedAtEpochMillis = nowEpochMillis,
                     )
                 }
-                eventSink.append(WorkflowFailed(run.id, reason, nowEpochMillis))
                 // The run has ended: nothing more dispatches. What waited on the failed task (and had not started) can
-                // never run, so it ends Cancelled with the reason instead of reading Blocked forever. Failure handlers
-                // and any-outcome tasks keep their own conditions and are left as they are.
-                val waiting = downstreamOf(definition, taskDefinitionId)
+                // never run, so it ends Cancelled with the reason instead of reading Blocked forever.
                 val settled = run.taskRuns.mapValues { (id, other) ->
-                    if (id == taskDefinitionId) return@mapValues taskRun.copy(status = TaskRunStatus.Failed)
-                    val dependent = definition.tasks.firstOrNull { it.id == id }
-                    val neverStarted = other.status == TaskRunStatus.Blocked || other.status == TaskRunStatus.Created ||
-                        other.status == TaskRunStatus.Ready
-                    if (id in waiting && neverStarted && dependent?.condition is TaskCondition.Always) {
-                        eventSink.append(TaskCancelled(run.id, id, nowEpochMillis))
-                        other.copy(
+                    when (id) {
+                        taskDefinitionId -> taskRun.copy(status = step.taskStatus)
+                        in step.cancelled -> other.copy(
                             status = TaskRunStatus.Cancelled,
                             blockingReason = BlockingReason(
                                 WorkflowRunFactory.UPSTREAM_FAILED,
                                 "Never ran: \"${task.name}\" failed, so the run ended.",
                             ),
                         )
-                    } else {
-                        other
+                        else -> other
                     }
                 }
                 run.copy(
-                    status = WorkflowRunStatus.Failed,
+                    status = checkNotNull(step.runStatus),
                     taskRuns = settled,
                     updatedAtEpochMillis = nowEpochMillis,
                 )

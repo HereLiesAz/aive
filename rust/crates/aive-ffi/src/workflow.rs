@@ -6,11 +6,13 @@ use aive_core::workflow::backoff;
 use aive_core::workflow::cancel;
 use aive_core::workflow::chain;
 use aive_core::workflow::downstream::{self, Node};
+use aive_core::workflow::failure;
 use aive_core::workflow::graph::{self, Condition, GraphError, InputBinding, TaskNode};
 use aive_core::workflow::readiness::{
     self, Definition, RunState, RunStatus, RunTask, Settlement, Why,
 };
 use aive_core::workflow::status::{self, TaskFact, WorkflowStatus};
+use aive_core::workflow::transitions;
 
 /// What a task's condition waits on besides its dependencies (Kotlin `TaskCondition`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -470,6 +472,329 @@ pub fn retry_backoff_millis(attempt: i32, seed: String) -> i64 {
     backoff::retry_backoff_millis(attempt, &seed)
 }
 
+/// `RetryReason`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum FailureReasonKind {
+    /// `ProviderFailure`.
+    ProviderFailure,
+    /// `PlanRejected`.
+    PlanRejected,
+    /// `VerificationFailed`.
+    VerificationFailed,
+    /// `TestsFailed`.
+    TestsFailed,
+    /// `IntegrationConflict`.
+    IntegrationConflict,
+}
+
+/// Which `EscalationPolicy` a task has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum EscalationKind {
+    /// `FailWorkflow`.
+    FailWorkflow,
+    /// `RequireHumanDecision`.
+    RequireHumanDecision,
+    /// `Reassign`: the role is `FailurePolicyFacts::reassign_role`.
+    Reassign,
+}
+
+/// The failing task's retry and escalation policy.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FailurePolicyFacts {
+    /// `RetryPolicy.maxAttempts`.
+    pub max_attempts: i32,
+    /// `RetryPolicy.retryOn`.
+    pub retry_on: Vec<FailureReasonKind>,
+    /// `RetryPolicy.includeFailureContext`.
+    pub include_failure_context: bool,
+    /// `TaskDefinition.escalationPolicy`.
+    pub escalation: EscalationKind,
+    /// The role a `Reassign` names.
+    pub reassign_role: Option<String>,
+    /// `TaskDefinition.optional`.
+    pub optional: bool,
+}
+
+/// The failing task's run.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FailingTaskFacts {
+    /// `TaskDefinition.id`.
+    pub id: String,
+    /// `TaskRun.id`.
+    pub run_id: String,
+    /// `TaskRun.status`.
+    pub status: TaskRunStatusKind,
+    /// `TaskRun.attempt`.
+    pub attempt: i32,
+    /// `TaskRun.failedProviders.size`.
+    pub failed_providers: i32,
+    /// `TaskRun.heldAttempts`.
+    pub held_attempts: i32,
+}
+
+/// One task of the run, for the cancel of what waited on a failure.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FailureWaiterFacts {
+    /// `TaskDefinition.id`.
+    pub id: String,
+    /// `TaskDefinition.dependsOn`.
+    pub depends_on: Vec<String>,
+    /// `TaskRun.status`, or none for a task of the definition that has no run.
+    pub status: Option<TaskRunStatusKind>,
+    /// `TaskDefinition.condition is Always` (false for a task the definition lacks).
+    pub condition_always: bool,
+}
+
+/// Everything one task failure is decided from.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FailureFacts {
+    /// The failing task's run.
+    pub task: FailingTaskFacts,
+    /// Its policy.
+    pub policy: FailurePolicyFacts,
+    /// Why it failed.
+    pub reason: FailureReasonKind,
+    /// False when this failure is never retried.
+    pub allow_retry: bool,
+    /// False when another creature must not take the task.
+    pub allow_reassign: bool,
+    /// The clock.
+    pub now_epoch_millis: i64,
+    /// Every task of the run, in the run's order.
+    pub tasks: Vec<FailureWaiterFacts>,
+}
+
+/// What was decided (`FailureDecision`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum FailureDecisionKind {
+    /// `Retry`.
+    Retry,
+    /// `RequireHumanDecision`.
+    RequireHumanDecision,
+    /// `Reassign`.
+    Reassign,
+    /// `FailWorkflow`.
+    FailWorkflow,
+}
+
+/// Which journal entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum FailureEntryKind {
+    /// `RetryScheduled`.
+    RetryScheduled,
+    /// `HumanDecisionRequired`.
+    HumanDecisionRequired,
+    /// `TaskEscalated`.
+    TaskEscalated,
+    /// `TaskFailed`.
+    TaskFailed,
+    /// `WorkflowFailed`.
+    WorkflowFailed,
+    /// `TaskCancelled`.
+    TaskCancelled,
+}
+
+/// One journal entry the failure appends.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FailureEntry {
+    /// Which entry.
+    pub kind: FailureEntryKind,
+    /// The task of a `TaskCancelled`; empty for the others (they are about the failing task).
+    pub task: String,
+    /// The attempt a `RetryScheduled` starts.
+    pub next_attempt: i32,
+    /// How long a `RetryScheduled` waits.
+    pub delay_millis: i64,
+    /// The role a `TaskEscalated` reassigned to.
+    pub role: Option<String>,
+}
+
+/// A status change the task may not make.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct TransitionRefusal {
+    /// Where the task is.
+    pub from: TaskRunStatusKind,
+    /// Where the failure would have sent it.
+    pub to: TaskRunStatusKind,
+}
+
+/// What one task failure did. When `refusal` is set nothing else is meaningful.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FailureAnswer {
+    /// Set when the step is refused.
+    pub refusal: Option<TransitionRefusal>,
+    /// What was decided.
+    pub decision: FailureDecisionKind,
+    /// The role of a `Reassign`.
+    pub reassign_role: Option<String>,
+    /// The journal entries, in order.
+    pub entries: Vec<FailureEntry>,
+    /// The failing task's status afterwards.
+    pub task_status: TaskRunStatusKind,
+    /// The failing task's attempt afterwards.
+    pub attempt: i32,
+    /// `retryNotBefore` of a retry that waits.
+    pub retry_not_before: Option<i64>,
+    /// Whether the next attempt is told why the output was turned back.
+    pub keep_failure_context: bool,
+    /// The run's status afterwards, or none when it is left as it is.
+    pub run_status: Option<WorkflowRunStatusKind>,
+    /// The tasks that waited on the failure and are Cancelled, in the run's order.
+    pub cancelled: Vec<String>,
+}
+
+impl From<RunStatus> for TaskRunStatusKind {
+    fn from(status: RunStatus) -> Self {
+        match status {
+            RunStatus::Created => Self::Created,
+            RunStatus::Blocked => Self::Blocked,
+            RunStatus::Ready => Self::Ready,
+            RunStatus::Planning => Self::Planning,
+            RunStatus::AwaitingApproval => Self::AwaitingApproval,
+            RunStatus::Running => Self::Running,
+            RunStatus::Verifying => Self::Verifying,
+            RunStatus::Retrying => Self::Retrying,
+            RunStatus::Completed => Self::Completed,
+            RunStatus::Failed => Self::Failed,
+            RunStatus::Escalated => Self::Escalated,
+            RunStatus::Cancelled => Self::Cancelled,
+        }
+    }
+}
+
+impl From<FailureReasonKind> for failure::Reason {
+    fn from(kind: FailureReasonKind) -> Self {
+        match kind {
+            FailureReasonKind::ProviderFailure => Self::ProviderFailure,
+            FailureReasonKind::PlanRejected => Self::PlanRejected,
+            FailureReasonKind::VerificationFailed => Self::VerificationFailed,
+            FailureReasonKind::TestsFailed => Self::TestsFailed,
+            FailureReasonKind::IntegrationConflict => Self::IntegrationConflict,
+        }
+    }
+}
+
+/// What one task's failure does to the run: the decision, the journal entries, and what changed on the task, the run and
+/// what waited on it (`aive_core::workflow::failure`, Kotlin `WorkflowEngine.handleFailure`). One call per failure.
+#[uniffi::export]
+pub fn handle_task_failure(facts: FailureFacts) -> FailureAnswer {
+    let escalation = match (facts.policy.escalation, facts.policy.reassign_role) {
+        (EscalationKind::FailWorkflow, _) => failure::Escalation::FailWorkflow,
+        (EscalationKind::RequireHumanDecision, _) => failure::Escalation::RequireHumanDecision,
+        // A reassignment always names its role; without one there is nobody to hand the task to.
+        (EscalationKind::Reassign, role) => failure::Escalation::Reassign(role.unwrap_or_default()),
+    };
+    let input = failure::Input {
+        task: failure::Failing {
+            id: facts.task.id,
+            run_id: facts.task.run_id,
+            status: facts.task.status.into(),
+            attempt: facts.task.attempt,
+            failed_providers: facts.task.failed_providers,
+            held_attempts: facts.task.held_attempts,
+        },
+        policy: failure::Policy {
+            max_attempts: facts.policy.max_attempts,
+            retry_on: facts.policy.retry_on.into_iter().map(Into::into).collect(),
+            include_failure_context: facts.policy.include_failure_context,
+            escalation,
+            optional: facts.policy.optional,
+        },
+        reason: facts.reason.into(),
+        allow_retry: facts.allow_retry,
+        allow_reassign: facts.allow_reassign,
+        now_epoch_millis: facts.now_epoch_millis,
+        tasks: facts
+            .tasks
+            .into_iter()
+            .map(|t| failure::Waiter {
+                id: t.id,
+                depends_on: t.depends_on,
+                status: t.status.map(Into::into),
+                condition_always: t.condition_always,
+            })
+            .collect(),
+    };
+    let mut answer = FailureAnswer {
+        refusal: None,
+        decision: FailureDecisionKind::FailWorkflow,
+        reassign_role: None,
+        entries: Vec::new(),
+        task_status: TaskRunStatusKind::Failed,
+        attempt: 0,
+        retry_not_before: None,
+        keep_failure_context: false,
+        run_status: None,
+        cancelled: Vec::new(),
+    };
+    let outcome = match failure::handle_failure(&input) {
+        Ok(outcome) => outcome,
+        Err(refused) => {
+            answer.refusal = Some(TransitionRefusal {
+                from: refused.from.into(),
+                to: refused.to.into(),
+            });
+            return answer;
+        }
+    };
+    let entry = |kind| FailureEntry {
+        kind,
+        task: String::new(),
+        next_attempt: 0,
+        delay_millis: 0,
+        role: None,
+    };
+    answer.entries = outcome
+        .events
+        .into_iter()
+        .map(|event| match event {
+            failure::Event::RetryScheduled {
+                next_attempt,
+                delay_millis,
+            } => FailureEntry {
+                next_attempt,
+                delay_millis,
+                ..entry(FailureEntryKind::RetryScheduled)
+            },
+            failure::Event::HumanDecisionRequired => entry(FailureEntryKind::HumanDecisionRequired),
+            failure::Event::TaskEscalated { role } => FailureEntry {
+                role,
+                ..entry(FailureEntryKind::TaskEscalated)
+            },
+            failure::Event::TaskFailed => entry(FailureEntryKind::TaskFailed),
+            failure::Event::WorkflowFailed => entry(FailureEntryKind::WorkflowFailed),
+            failure::Event::TaskCancelled { task } => FailureEntry {
+                task,
+                ..entry(FailureEntryKind::TaskCancelled)
+            },
+        })
+        .collect();
+    match outcome.decision {
+        failure::Decision::Retry { .. } => answer.decision = FailureDecisionKind::Retry,
+        failure::Decision::RequireHumanDecision => {
+            answer.decision = FailureDecisionKind::RequireHumanDecision;
+        }
+        failure::Decision::Reassign { role } => {
+            answer.decision = FailureDecisionKind::Reassign;
+            answer.reassign_role = Some(role);
+        }
+        failure::Decision::FailWorkflow => answer.decision = FailureDecisionKind::FailWorkflow,
+    }
+    answer.task_status = outcome.task_status.into();
+    answer.attempt = outcome.attempt;
+    answer.retry_not_before = outcome.retry_not_before;
+    answer.keep_failure_context = outcome.keep_failure_context;
+    answer.run_status = outcome.run_status.map(Into::into);
+    answer.cancelled = outcome.cancelled;
+    answer
+}
+
+/// `TaskRunTransitions.canTransition`: may a task move from `from` to `to`.
+#[uniffi::export]
+pub fn task_transition_allowed(from: TaskRunStatusKind, to: TaskRunStatusKind) -> bool {
+    transitions::can_transition(from.into(), to.into())
+}
+
 /// How many events a journal's chain covers and its last link (Kotlin `ChainTip`).
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct EventChainTip {
@@ -655,5 +980,75 @@ mod tests {
             fold_event_chain(vec!["one".into(), "two".into()]).tip,
             one.tip
         );
+    }
+
+    #[test]
+    fn a_failure_crosses_as_one_call_and_comes_back_with_its_journal() {
+        let task = |id: &str, deps: &[&str], status| FailureWaiterFacts {
+            id: id.into(),
+            depends_on: deps.iter().map(|d| (*d).to_owned()).collect(),
+            status: Some(status),
+            condition_always: true,
+        };
+        let facts = FailureFacts {
+            task: FailingTaskFacts {
+                id: "a".into(),
+                run_id: "run-a".into(),
+                status: TaskRunStatusKind::Running,
+                attempt: 2,
+                failed_providers: 0,
+                held_attempts: 0,
+            },
+            policy: FailurePolicyFacts {
+                max_attempts: 2,
+                retry_on: vec![FailureReasonKind::ProviderFailure],
+                include_failure_context: true,
+                escalation: EscalationKind::FailWorkflow,
+                reassign_role: None,
+                optional: false,
+            },
+            reason: FailureReasonKind::ProviderFailure,
+            allow_retry: true,
+            allow_reassign: true,
+            now_epoch_millis: 5,
+            tasks: vec![
+                task("a", &[], TaskRunStatusKind::Running),
+                task("b", &["a"], TaskRunStatusKind::Blocked),
+            ],
+        };
+        let answer = handle_task_failure(facts.clone());
+        assert_eq!(answer.decision, FailureDecisionKind::FailWorkflow);
+        assert_eq!(answer.run_status, Some(WorkflowRunStatusKind::Failed));
+        assert_eq!(answer.cancelled, ["b"]);
+        let kinds: Vec<_> = answer.entries.iter().map(|e| e.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                FailureEntryKind::TaskFailed,
+                FailureEntryKind::WorkflowFailed,
+                FailureEntryKind::TaskCancelled
+            ]
+        );
+        assert_eq!(answer.entries[2].task, "b");
+
+        let mut stuck = facts;
+        stuck.task.status = TaskRunStatusKind::Blocked;
+        stuck.policy.retry_on.clear();
+        stuck.policy.escalation = EscalationKind::RequireHumanDecision;
+        let refused = handle_task_failure(stuck).refusal.expect("refused");
+        assert_eq!(refused.from, TaskRunStatusKind::Blocked);
+        assert_eq!(refused.to, TaskRunStatusKind::Escalated);
+    }
+
+    #[test]
+    fn the_transition_table_crosses() {
+        assert!(task_transition_allowed(
+            TaskRunStatusKind::Running,
+            TaskRunStatusKind::Retrying
+        ));
+        assert!(!task_transition_allowed(
+            TaskRunStatusKind::Completed,
+            TaskRunStatusKind::Running
+        ));
     }
 }
