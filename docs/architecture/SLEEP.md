@@ -40,19 +40,19 @@ The split follows the queue: an episode's early stages are awake work, its later
 
 - **Android:** a periodic `WorkManager` job with constraints: charging, device idle, battery not low. It opens each bank (they are separate SQLite files) and runs the same `AgentMemoryLayer.consolidateOne` loop, then stops. A hosted clerk (a model reached over the network) additionally needs an unmetered connection, and the keeper's hosted-consent setting still governs it.
 - **Desktop:** on a quit that the keeper allows, and on a schedule while idle, through the same loop; a small background process or the app's own idle timer.
-- **Fallback while awake:** if the keeper leaves the app open and untouched for a long idle stretch, it may sleep in place. A manual "Sleep now" in Settings > Memory.
+- **While the app is open:** the same states apply (napping, then sleeping, whenever the swarm is not performing a run). There is no keeper command to sleep: the memory layer is not a tool, and sleep is not something the keeper or an agent asks the layer to do.
 - **Web:** out of scope.
 
 ## What does not change
 
 Memory is add-only; clerks add and never judge truth; a memory never grows; every superseded version stays in history; the queue is the single source of work and survives a kill. Sleep changes *when* the stages run, not what they do. An interrupted sleep resumes from the queue, as a failed drain does now.
 
-## Open questions for the owner
+## Settled by the owner (formerly open questions)
 
-1. Is recall while awake allowed to see short-term memories that have not been consolidated? (Proposed: yes; they are real memories, just unrewritten.)
-2. Should a keeper be able to say "sleep now", and see what the last sleep did (a short journal line)?
-3. For hosted clerks: do they run only while asleep (cheaper, delayed) or may awake work use them for the first tags?
-4. How long may short-term memory wait before the app insists on a sleep (a cap on the awake backlog)?
+1. **Does recall while awake see short-term memories that have not been consolidated?** Yes. Awake, experience is "banked as it happens and can be recalled at once"; it is not yet rewritten, condensed or tied into the web.
+2. **Can a keeper say "sleep now"?** No. The owner: "The memory layer is not a tool." There is no sleep command. (Settings > Memory still has a queue section with a **Consolidate now** button and the **Pause consolidation** switch; whether those stay is a separate question for the owner, not answered by this one.)
+3. **Do hosted clerks run only while asleep, or may awake work use them?** The question assumed the layer sleeps. The owner: "Sleep is not a state for the memory layer." Sleep is what the app and the swarm are doing (`SleepState` is computed from whether the app is running, whether the swarm is performing a run and whether a backlog is left); the layer only consults it to decide when heavy work may run. Which stages use a hosted clerk is the keeper's per-stage engine setting and hosted-consent setting, as for any stage; it is not a sleep matter.
+4. **How long may short-term memory wait before the app insists on a sleep?** There is no cap. Storage space is never a concern, and the layer's own banked memories (`Next` packets) are always worked; the rest of the backlog waits for the swarm to stop, as the drain's gates already do.
 
 ## The second embedding stage
 
@@ -66,7 +66,7 @@ The owner's definitions, verbatim: sleeping, napping and deep REM.
 
 The metaphor, as the owner put it: chat and context are processed into short-term memories while awake, and short-term memories into long-term memories in sleep, as in people.
 
-While the swarm performs a run the layer is **awake**: only the keeper's own banked memories (`Next` packets) are worked. When the swarm stops working (no run, or a run paused for the keeper), sleep begins and runs through three states (`SleepState`, chosen by `SleepState.of(appRunning, swarmWorking, backlogPending)`):
+While the swarm performs a run the app is **awake**, and the layer works only the keeper's own banked memories (`Next` packets). Sleep is the app's and the swarm's state, not a state of the memory layer; the layer consults it. When the swarm stops working (no run, or a run paused for the keeper), sleep begins and runs through three states (`SleepState`, chosen by `SleepState.of(appRunning, swarmWorking, backlogPending)`):
 
 - **Napping**: the app is open, the swarm is not working, and a backlog of queued processes is left. The backlog catches up.
 - **Sleeping**: the app is open, the swarm is not working, and the backlog is done. Heavy but short work runs (upkeep passes expected to take under 30 s, by the learned cost); heavy and long work (long upkeep, the second embedding stage, the mycelial layout) runs only once no short heavy work is left.
