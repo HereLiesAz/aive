@@ -58,6 +58,9 @@ class SettingsPanelTest {
         assertEquals(false, DeviceActions(smallTasks = OnDeviceSmallTaskSetting(false, modelInstalled = false, onEnabledChange = {})).offered)
         assertEquals(true, DeviceActions(smallTasks = OnDeviceSmallTaskSetting(false, modelInstalled = true, onEnabledChange = {})).offered)
         assertEquals(true, DeviceActions(limits = PlatformLimits(remote = PlatformLimit.Browser)).offered)
+        // The Play build says in one line that local agents are not in it, so the section is offered for that line alone.
+        assertEquals(true, DeviceActions(limits = PlatformLimits(localAgents = PlatformLimit.PlayStore)).offered)
+        assertEquals(false, DeviceActions(limits = PlatformLimits()).offered)
         // The Reduce motion switch is the app's own and is there on every platform, so asking for it makes the section offered.
         assertEquals(true, DeviceActions(motion = true).offered)
         assertEquals(true, DeviceActions(localCrashLog = LocalCrashLogSetting(read = { null }, clear = {})).offered)

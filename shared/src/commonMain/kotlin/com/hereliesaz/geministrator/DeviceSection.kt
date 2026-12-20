@@ -94,7 +94,7 @@ internal class DeviceActions(
     /** There is something here to show. */
     val offered: Boolean
         get() = planner != null || specialists != null || smallTasks?.modelInstalled == true || agentServer != null || remote != null ||
-            crash != null || limits.remote != null || motion || localCrashLog != null
+            crash != null || limits.remote != null || limits.localAgents != null || motion || localCrashLog != null
 }
 
 internal val deviceDim: TextStyle
@@ -116,6 +116,7 @@ internal fun DeviceSection(device: DeviceActions) {
         device.agentServer?.let { AgentServerRows(it) }
         device.remote?.let { RemoteRows(it) }
         device.limits.remote?.let { Text(platformLimitText(it, remote = true), style = deviceDim) }
+        device.limits.localAgents?.let { Text(platformLimitLocalAgentsText(it), style = deviceDim) }
         if (device.motion) {
             // The app's own range can only turn motion down: the platform's request for none still counts when this is all the way up.
             Column(Modifier.fillMaxWidth()) {
