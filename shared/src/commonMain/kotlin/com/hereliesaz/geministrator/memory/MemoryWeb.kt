@@ -196,7 +196,7 @@ object MemoryWeb {
                 kind = "Habit",
                 base = "${habit.operation} (${habit.executorKind})",
                 text = "${habit.operation} via ${habit.executorKind}: ${habit.uses} uses, ${habit.completedUses} completed, ${habit.failedUses} failed, " +
-                    "${habit.verifiedUses} verified, ${habit.rejectedUses} turned back. Strength: ${habit.strength.name}.",
+                    "${habit.verifiedUses} verified since the last decline (${habit.verifiedUsesBeforeDecline} before it), ${habit.rejectedUses} turned back. Strength: ${habit.strength.name}.",
                 size = habit.uses / (habit.uses + 5f),
                 createdAt = habit.firstUsedAtEpochMillis,
                 sources = emptyList(),

@@ -41,7 +41,7 @@ class HabitReplayAgentProvider(val planner: HabitReplayPlanner) : AgentProvider 
     override val billing: com.hereliesaz.geministrator.providers.ProviderBilling get() = com.hereliesaz.geministrator.providers.ProviderBilling.Free
 
 
-    override suspend fun capabilities(): AgentCapabilities = AgentCapabilities(supported = HabitReplayPlanner.TEXT_SAFE)
+    override suspend fun capabilities(): AgentCapabilities = AgentCapabilities(supported = com.hereliesaz.geministrator.domain.AgentCapability.entries.toSet())
 
     /** The replayed text as the plan, or null (and the engine then falls back) when this task cannot be replayed. */
     override suspend fun draftPlan(request: AgentTaskRequest): String? =

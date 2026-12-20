@@ -75,28 +75,9 @@ class MemoryHabitsPanelLogicTest {
     }
 
     @Test
-    fun theLifecycleLineSaysWhereAHabitStandsAndWhyItCannotMoveUpYet() {
-        val ledger = learnedLedger()
-        val habit = ledger.state.value.habits.single()
-        val life = MemoryHabitsPanelLogic.lifecycleOf(habit)
-        assertEquals("procedure", life.rung)
-        assertEquals(0, life.earlierVersions)
-        assertEquals(null, life.lastChange)
-        // Not approved yet: the ladder refuses the step up and says why; demotion to deliberation is open (it is above that rung).
-        assertFalse(life.canPromote)
-        assertNotNull(life.promoteRefusal)
-        assertTrue(life.canDemote)
-        ledger.approve(habit.id)
-        // Approving a procedure is the Keeper's habit gate: it lifts the habit to the habit rung itself (HabitReplayLedger.approve).
-        // The step above that, reflex, is still refused because this habit is not bounded to read-only.
-        val approved = MemoryHabitsPanelLogic.lifecycleOf(ledger.state.value.habits.single())
-        assertEquals("habit", approved.rung)
-        assertFalse(approved.canPromote)
-        assertEquals("a reflex must be bounded to read-only", approved.promoteRefusal)
-        ledger.demote(habit.id, "a check failed", 5L)
-        val back = MemoryHabitsPanelLogic.lifecycleOf(ledger.state.value.habits.single())
-        assertEquals("deliberation", back.rung)
-        assertFalse(back.canDemote)
-        assertTrue(back.lastChange!!.contains("a check failed"))
+    fun noRungOrLadderIsPresentedForATextHabit() {
+        val habit = learnedLedger().state.value.habits.single()
+        assertEquals(0, habit.history.size)
+        assertEquals(null, habit.lastDeclineAtEpochMillis)
     }
 }

@@ -1,6 +1,5 @@
 package com.hereliesaz.geministrator.memory.procedural
 
-import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +17,11 @@ import kotlinx.serialization.json.Json
  * of that habit are added without a fresh approval task, until the keeper revokes. Nothing is ever erased.
  */
 
+/**
+ * [Revoked] is the keeper's own act and the only way a text habit stops replaying for good: the keeper switched it off,
+ * and only the keeper switching it on again reverses it. [Quarantined] is legacy: it was once set when a replayed result
+ * was turned back, and is read as [Active] with a decline recorded (see [HabitReplayLedger]); nothing sets it any more.
+ */
 @Serializable
 enum class ReplayStatus { Active, Quarantined, Revoked }
 
@@ -26,23 +30,22 @@ data class ReplayHabit(
     val template: ReplayTemplate,
     val version: Int = 1,
     val status: ReplayStatus = ReplayStatus.Active,
-    /** The template digest the keeper approved; null when none is. A new version has a new digest, so needs a new approval. */
-    val approvedDigest: String? = null,
+    /** Why it was last declined, or switched off: a fact in the keeper's list, not a ruling. */
     val reason: String? = null,
+    /** When a replayed result was last turned back or failed a check. Accepted source runs after it must reach the formation minimum again before it replays. Null when none. */
+    val lastDeclineAtEpochMillis: Long? = null,
+    /** How many times a replayed result was turned back: history, never reset. */
+    val declines: Int = 0,
     val replays: Int = 0,
     val tokensAvoided: Long = 0,
     /** Times an agent invoked this habit when the matcher had not fired it. */
     val matcherMisses: Int = 0,
     /** Earlier versions, newest last. A regenerated template pushes the old one here; nothing is overwritten. */
     val history: List<ReplayVersionRecord> = emptyList(),
-    /** Where the habit stands on the promotion ladder. Only a Keeper act moves it up; a failure moves it to Deliberation. */
-    val rung: PromotionRung = PromotionRung.Procedure,
     /** Null until the Keeper bounds it. Bounds can only narrow ([ReplayPermissions.narrowedBy]). */
     val permissions: ReplayPermissions? = null,
-    val ladderLog: List<LadderEvent> = emptyList(),
 ) {
     val id: String get() = template.id
-    val approved: Boolean get() = approvedDigest != null && approvedDigest == template.digest
     val ref: String get() = "proc:$id@$version"
 }
 
@@ -54,7 +57,7 @@ data class ReplayLedgerState(
     val approvedOperations: List<String> = emptyList(),
     /** Operations (any version) whose continued use the keeper approved: their reruns are added without a fresh approval task. */
     val continuedUseOperations: List<String> = emptyList(),
-    /** Operations (any version) quarantined after a rejection or a failed verification. */
+    /** Legacy, read by nothing: operations were once quarantined for good after a rejection. A decline now restarts the verified-use count instead. */
     val quarantinedOperations: List<String> = emptyList(),
     val operationMatcherMisses: Int = 0,
     /** Keeper bounds on executor habits by operation. They only narrow ([HabitReplayLedger.boundOperation]). */
@@ -63,8 +66,7 @@ data class ReplayLedgerState(
     val seen: List<String> = emptyList(),
 ) {
     fun continuedUseApproved(operation: String): Boolean =
-        operation !in quarantinedOperations &&
-            (operation in continuedUseOperations || approvedOperations.any { it.substringBeforeLast('@') == operation })
+        (operation in continuedUseOperations || approvedOperations.any { it.substringBeforeLast('@') == operation })
     val tokensAvoided: Long get() = habits.sumOf { it.tokensAvoided }
     val replays: Int get() = habits.sumOf { it.replays }
 }
@@ -73,8 +75,12 @@ data class ReplayLedgerState(
 class HabitReplayLedger(
     private val load: () -> String?,
     private val save: (String) -> Unit,
+    /** Where the raw text of a ledger that cannot be read is kept (once), so a later write never destroys it. */
+    private val keepUnreadable: (String) -> Unit = {},
+    /** The keeper's formation settings, read each time a source run is added. */
+    private val formation: () -> HabitFormationSettings = { HabitFormationSettings() },
 ) {
-    private val mutable = MutableStateFlow(decode(load()))
+    private val mutable = MutableStateFlow(decode(load(), keepUnreadable))
     val state: StateFlow<ReplayLedgerState> = mutable.asStateFlow()
 
     private fun change(transform: (ReplayLedgerState) -> ReplayLedgerState) {
@@ -89,25 +95,31 @@ class HabitReplayLedger(
 
     fun hasSeen(key: String): Boolean = key in mutable.value.seen
 
-    fun markSeen(key: String) = change { it.copy(seen = (it.seen + key).takeLast(MAX_SEEN)) }
+    /** Nothing is dropped: every task run read stays in the ledger. */
+    fun markSeen(key: String) = change { if (key in it.seen) it else it.copy(seen = it.seen + key) }
 
-    /** Adds an accepted run and regenerates its class. Never revives a quarantined or revoked habit. */
+    /**
+     * Adds an accepted run and regenerates its class. Every source run is kept; the keeper's setting
+     * ([HabitFormationSettings.runsPerClass]) only chooses how many of the newest runs of a class the template is built from.
+     * Never revives a revoked habit.
+     */
     fun recordSource(run: ReplaySourceRun) = change { state ->
         if (state.sources.any { it.taskRunId == run.taskRunId && it.attempt == run.attempt }) return@change state
         val classId = run.classId
-        val sameClass = (state.sources.filter { it.classId == classId } + run).takeLast(MAX_PER_CLASS)
-        val others = state.sources.filter { it.classId != classId }
-        val sources = (others + sameClass).takeLast(MAX_SOURCES)
-        val made = ReplayGeneralizer.generalize(sameClass)
+        val settings = formation()
+        val allOfClass = state.sources.filter { it.classId == classId } + run
+        val sameClass = allOfClass.takeLast(settings.runsPerClass)
+        val sources = state.sources + run
+        val made = ReplayGeneralizer.generalize(sameClass, settings.minRuns, settings.minSkeletonShare)
         val habits = if (made is ReplayGeneralization.Made) {
             val existing = state.habits.firstOrNull { it.id == classId }
             when {
                 existing == null -> state.habits + ReplayHabit(made.template)
-                existing.status != ReplayStatus.Active || existing.template.digest == made.template.digest -> state.habits
+                existing.status == ReplayStatus.Revoked || existing.template.digest == made.template.digest -> state.habits
                 else -> state.habits.map {
                     if (it.id != classId) it else {
-                        val kept = ReplayVersionRecord(it.version, it.template, it.approvedDigest, run.atEpochMillis, ReplayVersionCause.Regenerated)
-                        it.copy(template = made.template, version = it.version + 1, history = (it.history + kept).takeLast(MAX_HISTORY))
+                        val kept = ReplayVersionRecord(it.version, it.template, null, run.atEpochMillis, ReplayVersionCause.Regenerated)
+                        it.copy(template = made.template, version = it.version + 1, history = it.history + kept)
                     }
                 }
             }
@@ -120,16 +132,11 @@ class HabitReplayLedger(
     private fun edit(id: String, transform: (ReplayHabit) -> ReplayHabit) =
         change { s -> s.copy(habits = s.habits.map { if (it.id == id) transform(it) else it }) }
 
-    /** The keeper approves this habit at its current digest; a quarantined or revoked one is reinstated by that act. */
-    fun approve(id: String) = edit(id) {
-        // Approving a procedure is the Keeper's habit gate; a demoted habit must be promoted rung by rung again.
-        it.copy(
-            status = ReplayStatus.Active, reason = null, approvedDigest = it.template.digest,
-            rung = if (it.rung == PromotionRung.Procedure) PromotionRung.Habit else it.rung,
-        )
-    }
+    /** The keeper switches a text habit off. It stays, with its history; only [reinstate] turns it back on. */
+    fun revoke(id: String) = edit(id) { it.copy(status = ReplayStatus.Revoked, reason = "the keeper switched it off") }
 
-    fun revoke(id: String) = edit(id) { it.copy(approvedDigest = null) }
+    /** The keeper switches a text habit back on. Its declines stay in its history. */
+    fun reinstate(id: String) = edit(id) { it.copy(status = ReplayStatus.Active, reason = null) }
 
     /**
      * Restores an earlier version's template as a NEW version: the current one goes to history, the
@@ -140,35 +147,24 @@ class HabitReplayLedger(
         val habit = mutable.value.habits.firstOrNull { it.id == id } ?: return false
         val target = habit.history.firstOrNull { it.version == toVersion } ?: return false
         edit(id) {
-            val kept = ReplayVersionRecord(it.version, it.template, it.approvedDigest, atEpochMillis, ReplayVersionCause.RolledBack)
+            val kept = ReplayVersionRecord(it.version, it.template, null, atEpochMillis, ReplayVersionCause.RolledBack)
             it.copy(
-                template = target.template, version = it.version + 1, approvedDigest = null,
-                rung = it.rung.coerceAtMost(PromotionRung.Procedure),
-                history = (it.history + kept).takeLast(MAX_HISTORY),
-                ladderLog = it.ladderLog.plusBounded(LadderEvent(atEpochMillis, it.rung, PromotionRung.Procedure, "rolled back to v$toVersion")),
+                template = target.template, version = it.version + 1, history = it.history + kept,
             )
         }
         return true
     }
 
     /**
-     * One rung up, by a Keeper act. Habit and Reflex need the Keeper's approval of the current digest;
-     * Reflex also needs permissions bounded to read-only. Returns the refusal, or null when it moved.
+     * A replayed result was turned back or failed a check. This restarts the count: the habit replays again only after
+     * the formation minimum of accepted source runs has been read after [atEpochMillis]. It never disqualifies for good,
+     * and nothing is erased: the sources, versions and this decline stay in the ledger.
      */
-    fun promote(id: String, atEpochMillis: Long): String? {
-        val habit = mutable.value.habits.firstOrNull { it.id == id } ?: return "unknown habit"
-        val next = PromotionLadder.next(habit) ?: return PromotionLadder.refusal(habit)
-        edit(id) { it.copy(rung = next, ladderLog = it.ladderLog.plusBounded(LadderEvent(atEpochMillis, it.rung, next, "keeper promotion"))) }
-        return null
-    }
-
-    /** A failing habit returns to deliberation: quarantined (so it cannot replay), unapproved, rung reset. */
-    fun demote(id: String, reason: String, atEpochMillis: Long) = edit(id) {
+    fun decline(id: String, reason: String, atEpochMillis: Long) = edit(id) {
         it.copy(
-            rung = PromotionRung.Deliberation, approvedDigest = null,
-            status = if (it.status == ReplayStatus.Active) ReplayStatus.Quarantined else it.status,
-            reason = it.reason ?: reason.take(200),
-            ladderLog = it.ladderLog.plusBounded(LadderEvent(atEpochMillis, it.rung, PromotionRung.Deliberation, reason.take(200))),
+            lastDeclineAtEpochMillis = maxOf(atEpochMillis, it.lastDeclineAtEpochMillis ?: Long.MIN_VALUE),
+            declines = it.declines + 1,
+            reason = reason.take(200),
         )
     }
 
@@ -179,11 +175,6 @@ class HabitReplayLedger(
         if (habit.permissions != null && narrowed != bounds) return false
         edit(id) { it.copy(permissions = narrowed) }
         return true
-    }
-
-    /** Never auto-edited: a quarantined habit stays as it was until the keeper acts. */
-    fun quarantine(id: String, reason: String) = edit(id) {
-        if (it.status == ReplayStatus.Quarantined) it else it.copy(status = ReplayStatus.Quarantined, reason = reason.take(200))
     }
 
     fun recordReplay(id: String, tokensAvoided: Long) = edit(id) {
@@ -197,12 +188,9 @@ class HabitReplayLedger(
         )
     }
 
-    /** The keeper approves [operation]'s continued use (the first time it reruns a procedure that needed approval). Reinstates a quarantined operation. */
+    /** The keeper approves [operation]'s continued use (the first time it reruns a procedure that needed approval). */
     fun approveContinuedUse(operation: String) = change {
-        it.copy(
-            continuedUseOperations = (it.continuedUseOperations + operation).distinct(),
-            quarantinedOperations = it.quarantinedOperations - operation,
-        )
+        it.copy(continuedUseOperations = (it.continuedUseOperations + operation).distinct())
     }
 
     /** Back to asking each time. Nothing is deleted: the habit, its uses and its other state stay. */
@@ -213,9 +201,6 @@ class HabitReplayLedger(
         )
     }
 
-    fun quarantineOperation(operation: String) =
-        change { it.copy(quarantinedOperations = (it.quarantinedOperations + operation).distinct().takeLast(MAX_SEEN)) }
-
     /** Narrow-only bounds on an executor habit's operation. False (nothing changed) if they would widen. */
     fun boundOperation(operation: String, bounds: ReplayPermissions): Boolean {
         val current = mutable.value.operationBounds[operation]
@@ -225,18 +210,35 @@ class HabitReplayLedger(
         return true
     }
 
+    fun formationSettings(): HabitFormationSettings = formation()
+
     fun isContinuedUseApproved(operation: String): Boolean = mutable.value.continuedUseApproved(operation)
 
     companion object {
-        const val MAX_PER_CLASS = 8
-        const val MAX_SOURCES = 200
-        const val MAX_SEEN = 2000
-        const val MAX_HISTORY = 16
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-        private fun decode(encoded: String?): ReplayLedgerState = encoded
-            ?.let { runCatching { json.decodeFromString(ReplayLedgerState.serializer(), it) }.getOrNull() }
-            ?: ReplayLedgerState()
+        /**
+         * An unreadable ledger is not treated as empty and then overwritten: its raw text is handed to [keepUnreadable]
+         * first. Habits a legacy ledger had set aside as Quarantined are read as Active with a decline recorded at the
+         * time of their newest source run, so they replay again only after the minimum of new accepted runs.
+         */
+        private fun decode(encoded: String?, keepUnreadable: (String) -> Unit): ReplayLedgerState {
+            if (encoded == null) return ReplayLedgerState()
+            val state = runCatching { json.decodeFromString(ReplayLedgerState.serializer(), encoded) }.getOrNull()
+                ?: return ReplayLedgerState().also { runCatching { keepUnreadable(encoded) } }
+            return state.copy(
+                habits = state.habits.map { habit ->
+                    if (habit.status != ReplayStatus.Quarantined) habit else {
+                        val newest = state.sources.filter { it.classId == habit.id }.maxOfOrNull { it.atEpochMillis }
+                        habit.copy(
+                            status = ReplayStatus.Active,
+                            lastDeclineAtEpochMillis = habit.lastDeclineAtEpochMillis ?: newest ?: 0L,
+                            declines = maxOf(habit.declines, 1),
+                        )
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -261,7 +263,7 @@ sealed interface ReplayDecision {
 /**
  * The one place that decides whether a task may be answered by replay. Pure given the ledger. Only technical checks
  * remain: learning on, no named provider, a matching active habit, an unchanged digest, the same output kind, every
- * slot bound, the content guards and the acceptance criteria. It asks for no approval, rung, trust or capability.
+ * slot bound, the content guards and the acceptance criteria. It asks for no approval, trust or capability.
  */
 class HabitReplayPlanner(
     val ledger: HabitReplayLedger,
@@ -274,7 +276,12 @@ class HabitReplayPlanner(
         if (query.constrained) return no("the task names its provider")
         val habit = ledger.state.value.habits.firstOrNull { it.id == ReplayShape.classId(query.roleId, query.inputs) }
             ?: return no("no habit matches")
-        if (habit.status != ReplayStatus.Active) return no("the habit is ${habit.status.name.lowercase()}")
+        if (habit.status != ReplayStatus.Active) return no("the keeper switched the habit off")
+        habit.lastDeclineAtEpochMillis?.let { declinedAt ->
+            val since = ledger.state.value.sources.count { it.classId == habit.id && it.atEpochMillis > declinedAt }
+            val needed = ledger.formationSettings().minRuns
+            if (since < needed) return no("a replayed result was turned back; $since of $needed accepted runs since")
+        }
         if (habit.template.digestNow() != habit.template.digest) return no("the version digest does not match")
         if (query.requiredArtifactKinds.any { it != habit.template.artifactKind }) return no("the task wants another kind of output")
         val text = habit.template.render(query.inputs) ?: return no("a slot did not bind")
@@ -286,11 +293,6 @@ class HabitReplayPlanner(
         ReplayGuards.violation(text, named)?.let { return no("the text has ${it.second}") }
         ReplayCriteria.check(query.inputs.criteria, text).let { if (!it.passed) return no("it fails: " + it.failures.joinToString("; ")) }
         return ReplayDecision.Replay(habit, text)
-    }
-
-    companion object {
-        /** Capabilities with no effect outside the app. Only a task with these can teach a text habit (formation); a replay is not gated by it. */
-        val TEXT_SAFE: Set<AgentCapability> = setOf(AgentCapability.Research, AgentCapability.PlanGeneration)
     }
 }
 
@@ -312,7 +314,7 @@ object HabitCatalogue {
         val text = state.habits.filter { it.status == ReplayStatus.Active }
             .map { "- ${it.ref}: text for tasks like \"${it.template.shape.take(80)}\", from ${it.template.sourceRuns} accepted runs, ${it.template.slots.size} inputs." }
         val steps = executorHabits.filter { HabitStepReplay.eligible(it, state) }
-            .map { "- proc:${it.operation}@${it.version}: ${it.operation}, ${it.verifiedUses} reviewed and approved uses, none turned back." }
+            .map { "- proc:${it.operation}@${it.version}: ${it.operation}, ${it.verifiedUses} reviewed and approved uses since the last decline." }
         val all = (text + steps).take(MAX_ENTRIES)
         if (all.isEmpty()) return null
         return "Habits that have formed. To use one, write a line of its own: /habit <ref>. It runs only if its checks pass; a step that has effects still asks a person first until the keeper has approved that habit's continued use.\n" +
@@ -326,19 +328,19 @@ object HabitStepReplay {
 
     fun eligible(habit: FormedHabit, state: ReplayLedgerState): Boolean =
         habit.offered &&
+            // Counted since the last decline: a turned-back use or a declined approval restarts the count and never
+            // disqualifies for good, so there is no standing "rejected" condition here.
             habit.verifiedUses >= MIN_VERIFIED_USES &&
-            habit.rejectedUses == 0 &&
             habit.recentFailedUses == 0 &&
             habit.openContrasts.isEmpty() &&
             habit.activeOverride == null &&
             habit.executorKind != "Distributed" &&
             // An executor operation has outside effects, so it counts as Mutating against the Keeper's bounds.
-            (state.operationBounds[habit.operation]?.permits(ProcedureSideEffect.Mutating, habit.executorKind) ?: true) &&
-            habit.operation !in state.quarantinedOperations
+            (state.operationBounds[habit.operation]?.permits(ProcedureSideEffect.Mutating, habit.executorKind) ?: true) 
 
     /**
      * The one task for the habit [ref] an agent chose (`proc:<operation>@<version>`), or why not. It applies the
-     * same eligibility as [plan]: approved at that version, not quarantined, verified and unturned. The task is
+     * same eligibility as [plan]: approved at that version and verified enough times since the last decline. The task is
      * the ordinary [HabitInvocation] proposal; adding it behind its own human-approval task is the caller's act.
      */
     fun planFor(
@@ -353,11 +355,8 @@ object HabitStepReplay {
         val operation = body.substringBeforeLast('@')
         val habit = habits.firstOrNull { it.operation == operation && it.version == version }
             ?: return HabitInvocation.Result.Refused("No habit by that name and version has formed.")
-        if (operation in state.quarantinedOperations) {
-            return HabitInvocation.Result.Refused("That habit is quarantined until the user approves it again.")
-        }
         if (!eligible(habit, state)) {
-            return HabitInvocation.Result.Refused("That habit is not verified and unturned at this version.")
+            return HabitInvocation.Result.Refused("That habit has not been approved enough times since its last decline at this version.")
         }
         return HabitInvocation.propose(habit, TaskDefinitionId("$idPrefix-1"))
     }
@@ -388,5 +387,29 @@ object HabitStepReplay {
             is HabitInvocation.Result.Proposed -> listOf(result.task)
             is HabitInvocation.Result.Refused -> emptyList()
         }
+    }
+}
+
+/**
+ * What the keeper can change about how a text habit forms. The defaults are the long-standing rules: at least 3 accepted
+ * runs of one class, a skeleton of at least 40% of the average output, and a template built from the newest 8 runs of a
+ * class. The window only chooses which runs the template is built from; every run stays in the ledger.
+ */
+@Serializable
+data class HabitFormationSettings(
+    val minRuns: Int = DEFAULT_MIN_RUNS,
+    val minSkeletonShare: Double = DEFAULT_MIN_SKELETON_SHARE,
+    val runsPerClass: Int = DEFAULT_RUNS_PER_CLASS,
+) {
+    init {
+        require(minRuns >= 2) { "A template needs at least 2 runs" }
+        require(minSkeletonShare in 0.05..1.0) { "The skeleton share is between 5% and 100%" }
+        require(runsPerClass >= minRuns) { "The window cannot be smaller than the minimum of runs" }
+    }
+
+    companion object {
+        const val DEFAULT_MIN_RUNS = 3
+        const val DEFAULT_MIN_SKELETON_SHARE = 0.40
+        const val DEFAULT_RUNS_PER_CLASS = 8
     }
 }
