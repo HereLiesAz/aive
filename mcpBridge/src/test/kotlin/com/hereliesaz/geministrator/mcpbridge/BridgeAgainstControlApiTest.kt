@@ -152,7 +152,7 @@ class BridgeAgainstControlApiTest {
     fun theTieInToolsOnlyReadOrFileARequestAndNoneAnswersOne() {
         val tieIn = Tools.all.filter { it.path.startsWith("/schedules") || it.path.startsWith("/packages") || it.path.startsWith("/package-requests") ||
             it.path.startsWith("/repositories") || it.path.startsWith("/proposals") || it.path.startsWith("/sessions") }
-        assertEquals(17, tieIn.size, tieIn.map { it.name }.toString())
+        assertEquals(18, tieIn.size, tieIn.map { it.name }.toString())
         val answering = Regex("answer|activate|revoke|remove|decline|approve|allow|grant|decide|resolve", RegexOption.IGNORE_CASE)
         for (t in tieIn) {
             assertTrue(t.name.startsWith("aive_"), t.name)
