@@ -66,6 +66,22 @@ import com.hereliesaz.geministrator.memory.MemorySection
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.events.WorkflowEventSink
+import com.hereliesaz.geministrator.memory.procedural.FormedHabit
+import com.hereliesaz.geministrator.memory.procedural.HabitFormation
+import com.hereliesaz.geministrator.memory.procedural.HabitOffers
+import com.hereliesaz.geministrator.memory.procedural.HabitSequences
+import com.hereliesaz.geministrator.memory.procedural.HabitSettings
+import com.hereliesaz.geministrator.memory.procedural.NativeOfferText
+import com.hereliesaz.geministrator.memory.procedural.ProcedureDeliberationOutcome
+import com.hereliesaz.geministrator.memory.procedural.ProcedureFlagSource
+import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceDeliberation
+import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceFlag
+import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSlot
+import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceVerification
+import com.hereliesaz.geministrator.memory.procedural.describeHabitsNatively
+import com.hereliesaz.geministrator.memory.procedural.formHabitsNatively
+import com.hereliesaz.geministrator.memory.procedural.formSequencesNatively
+import com.hereliesaz.geministrator.memory.procedural.habitOfferTextNatively
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
 import com.hereliesaz.geministrator.memory.procedural.InMemoryProcedureStore
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
@@ -1187,6 +1203,148 @@ class NativeCoreParityTest {
         )
         assertFailsWith<NativeCoreUnavailable> { consolidateContrastNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, MemoryEpisodeId("e1"), 1) }
         store.close()
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------------------------
+    // Slice 6, second step: habit formation, sequences and the offer. Not yet run: Gradle is not run for this change.
+    // ---------------------------------------------------------------------------------------------------------------------------------
+
+    private fun habitReceipt(
+        run: String,
+        at: Long,
+        operation: String = "github-action:ci.yml",
+        phase: ProcedureTracePhase = ProcedureTracePhase.Reconcile,
+        outcome: ProcedureTraceOutcome = ProcedureTraceOutcome.Completed,
+        verification: ProcedureTraceVerification = ProcedureTraceVerification.Unknown,
+        executorKind: String = "GitHubAction",
+        slots: List<ProcedureTraceSlot> = emptyList(),
+        environment: String? = null,
+        taskRun: String = "tr-$run",
+    ) = ProcedureTrace(
+        workflowId = run, projectId = "project", taskRunId = taskRun, taskDefinitionId = "build", attempt = 1,
+        phase = phase, executorKind = executorKind, outcome = outcome, recordedAtEpochMillis = at, operation = operation,
+        slots = slots, verification = verification, environment = environment,
+    )
+
+    private fun judgement(run: String, at: Long, verdict: ProcedureTraceVerification, executorKind: String = "GitHubAction") =
+        habitReceipt(run, at, phase = ProcedureTracePhase.Verification, verification = verdict, executorKind = executorKind)
+
+    /**
+     * A history that exercises most of what formation counts: slots that vary, a failure, a flag of each writer, a reviewer approving
+     * and then turning a use back (a decline), the keeper declining the approval task, more uses after it, a deliberation, an
+     * override, and a second repository.
+     */
+    private fun habitHistory(): List<ProcedureTrace> {
+        val ci = "github-action:ci.yml"
+        val traces = mutableListOf<ProcedureTrace>()
+        for ((i, branch) in listOf("main", "main", "dev", "main", "release").withIndex()) {
+            val run = "r$i"
+            traces += habitReceipt(
+                run, 10L * (i + 1),
+                outcome = if (i == 2) ProcedureTraceOutcome.Failed else ProcedureTraceOutcome.Completed,
+                slots = listOf(ProcedureTraceSlot("branch", ProcedureParameterType.Identifier, branch)),
+                environment = if (i == 4) "acme/other" else "acme/app",
+            )
+        }
+        traces += judgement("r0", 100, ProcedureTraceVerification.Verified)
+        traces += judgement("r1", 101, ProcedureTraceVerification.Verified)
+        traces += judgement("r3", 102, ProcedureTraceVerification.Rejected)
+        traces += judgement("gate", 103, ProcedureTraceVerification.Rejected, executorKind = HabitFormation.KEEPER_DECLINE_KIND)
+        traces += habitReceipt("r5", 110, slots = listOf(ProcedureTraceSlot("branch", ProcedureParameterType.Identifier, "main")))
+        traces += judgement("r5", 111, ProcedureTraceVerification.Verified)
+        for (source in ProcedureFlagSource.entries) {
+            traces += ProcedureTrace(
+                workflowId = "flag-${source.name}", projectId = "project", taskRunId = "flag-tr-${source.name}", taskDefinitionId = "habit-flag", attempt = 0,
+                phase = ProcedureTracePhase.Flag, executorKind = "Flag", outcome = ProcedureTraceOutcome.Running, recordedAtEpochMillis = 120L + source.ordinal,
+                operation = ci, flag = ProcedureTraceFlag(source, "keeper", "Watch the ${source.name} branch"),
+            )
+        }
+        traces += ProcedureTrace(
+            workflowId = "w-d", projectId = "project", taskRunId = "deliberation", taskDefinitionId = "habit-deliberation", attempt = 0,
+            phase = ProcedureTracePhase.Deliberation, executorKind = "Deliberation", outcome = ProcedureTraceOutcome.Running, recordedAtEpochMillis = 130,
+            operation = "github-action:deploy.yml",
+            deliberation = ProcedureTraceDeliberation(
+                ProcedureDeliberationOutcome.Overrides, "keeper", "It deploys to the wrong stage.", "Use the staged deploy", ci,
+            ),
+        )
+        for ((i, run) in listOf("d0", "d1", "d2").withIndex()) {
+            traces += habitReceipt(run, 140L + i, operation = "github-action:deploy.yml")
+        }
+        // Two steps done in the same order in three runs: a sequence.
+        for ((i, run) in listOf("s0", "s1", "s2").withIndex()) {
+            traces += habitReceipt(run, 200L + 10 * i, operation = "github-action:lint.yml", taskRun = "$run-a")
+            traces += habitReceipt(run, 201L + 10 * i, operation = "github-action:package.yml", taskRun = "$run-b")
+        }
+        return traces
+    }
+
+    /** Rust and the Kotlin oracle form the same habits and sequences from the same receipts, at the default thresholds and at others. */
+    @Test
+    fun theNativeFormationFormsWhatTheKotlinFormationForms() {
+        NativeCore.require()
+        val traces = habitHistory()
+        for (settings in listOf(HabitSettings(), HabitSettings(offerAtUses = 2, controlledPassesToConsolidate = 5), HabitSettings(1, 1))) {
+            val kotlin = HabitFormation.form(traces, settings)
+            assertTrue(kotlin.size >= 3, "the history should form several habits, got ${kotlin.size}")
+            assertEquals(kotlin, assertNotNull(formHabitsNatively(traces, settings)), "habits at $settings")
+            assertEquals(HabitSequences.form(traces, settings), assertNotNull(formSequencesNatively(traces, settings)), "sequences at $settings")
+        }
+        assertEquals(emptyList(), assertNotNull(formHabitsNatively(emptyList())))
+        assertFailsWith<IllegalArgumentException> { HabitSettings(0, 3) }
+    }
+
+    /**
+     * A decline restarts the count and never disqualifies for good: after a reviewer turns a use back, the earlier approvals are history,
+     * the verified count is zero, and approvals after it count again. Rust and the Kotlin oracle agree at each step.
+     */
+    @Test
+    fun aDeclineRestartsTheCountNatively() {
+        NativeCore.require()
+        val ci = "github-action:ci.yml"
+        val traces = mutableListOf<ProcedureTrace>()
+        for (i in 1..3) traces += habitReceipt("u$i", 10L * i)
+        traces += judgement("u1", 40, ProcedureTraceVerification.Verified)
+        traces += judgement("u2", 41, ProcedureTraceVerification.Verified)
+        fun check(label: String): FormedHabit {
+            val kotlin = HabitFormation.form(traces).single { it.operation == ci }
+            assertEquals(kotlin, assertNotNull(formHabitsNatively(traces)).single { it.operation == ci }, label)
+            return kotlin
+        }
+        assertEquals(2, check("approved").verifiedUses)
+        traces += judgement("u3", 50, ProcedureTraceVerification.Rejected)
+        val declined = check("declined")
+        assertEquals(0, declined.verifiedUses)
+        assertEquals(2, declined.verifiedUsesBeforeDecline)
+        assertEquals(50L, declined.lastDeclineAtEpochMillis)
+        assertTrue(declined.offered, "a decline never disqualifies for good")
+        traces += habitReceipt("u4", 60)
+        traces += judgement("u4", 61, ProcedureTraceVerification.Verified)
+        assertEquals(1, check("approved again").verifiedUses)
+        // The keeper declining the habit's approval task is a decline too.
+        traces += judgement("gate", 70, ProcedureTraceVerification.Rejected, executorKind = HabitFormation.KEEPER_DECLINE_KIND)
+        val keeper = check("keeper declined")
+        assertEquals(0, keeper.verifiedUses)
+        assertEquals(1, keeper.keeperDeclines)
+    }
+
+    /** The offer text, and each habit's description, are the same text from both, for tasks that match, do not match, and match a sequence. */
+    @Test
+    fun theNativeOfferWritesWhatTheKotlinOfferWrites() {
+        NativeCore.require()
+        val traces = habitHistory()
+        val now = 10_000L
+        val habits = HabitFormation.form(traces)
+        val sequences = HabitSequences.form(traces)
+        var offered = 0
+        for (objective in listOf("run the ci checks", "deploy to production", "lint and package it", "paint a fence", "")) {
+            val kotlin = HabitOffers.offerText(habits, sequences, objective, now)
+            assertEquals(NativeOfferText(kotlin), assertNotNull(habitOfferTextNatively(traces, objective, now)), "offer for \"$objective\"")
+            if (kotlin != null) offered++
+        }
+        assertTrue(offered >= 2, "only $offered objectives were offered anything")
+        assertEquals(habits.map { HabitOffers.describe(it, now) }, assertNotNull(describeHabitsNatively(traces, now)))
+        // A bad threshold is what Kotlin's HabitSettings refuses: an invalid argument, not an unavailable core.
+        assertFailsWith<IllegalArgumentException> { HabitSettings(0, 1) }
     }
 
     /**
