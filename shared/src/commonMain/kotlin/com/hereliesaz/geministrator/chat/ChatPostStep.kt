@@ -12,6 +12,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.RetryPolicy
 import com.hereliesaz.geministrator.domain.releasedDependencies
 import com.hereliesaz.geministrator.workflow.TaskExecutorContext
+import com.hereliesaz.geministrator.workflow.isEffectfulStep
 import com.hereliesaz.geministrator.workflow.TaskExecutorExecution
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegration
 
@@ -47,6 +48,40 @@ object ChatPostStep {
         retryPolicy = RetryPolicy(maxAttempts = 1),
         executor = TaskExecutor.ExternalService(service = CHAT_POST_SERVICE, operation = "post"),
     )
+
+    /** The operation of the one post that needs no approval of its own: a read-only habit's result, replayed with no model call. */
+    const val REPLAY_OPERATION: String = "post-replay"
+
+    /** The post that sends what the habit step [habitStepId] read, with no approval task ahead of it (see [isReadReplayPost]). */
+    fun replayPostTask(id: TaskDefinitionId, habitStepId: TaskDefinitionId) = TaskDefinition(
+        id = id,
+        name = "Post to my chat",
+        objective = "Send the text the replayed habit read to the paired chat. It only reads, so it asks no one.",
+        roleId = null,
+        dependsOn = setOf(habitStepId),
+        retryPolicy = RetryPolicy(maxAttempts = 1),
+        executor = TaskExecutor.ExternalService(service = CHAT_POST_SERVICE, operation = REPLAY_OPERATION),
+    )
+
+    /**
+     * The one narrow exemption from the approval a post otherwise needs: the post is of the [REPLAY_OPERATION], it waits directly
+     * for at least one habit step, and everything it waits for, directly or through others, is a habit step of an agent's own
+     * call (an `mcp-action` task whose id the habit launch made) that declares no effect, or an approval. A post that follows any
+     * other step (an agent's words, a tool, a repository operation), or a habit step that declares an effect, is not exempt.
+     */
+    internal fun isReadReplayPost(definition: WorkflowDefinition, task: TaskDefinition): Boolean {
+        val own = task.executor as? TaskExecutor.ExternalService ?: return false
+        if (own.service != CHAT_POST_SERVICE || own.operation != REPLAY_OPERATION) return false
+        val byId = definition.tasks.associateBy { it.id }
+        fun isHabitRead(t: TaskDefinition): Boolean =
+            (t.executor as? TaskExecutor.ExternalService)?.service == com.hereliesaz.geministrator.memory.procedural.ActionHabits.SERVICE &&
+                t.id.value.startsWith(com.hereliesaz.geministrator.workflow.EventHabitCues.HABIT_TASK_PREFIX) &&
+                !t.isEffectfulStep()
+        val direct = task.dependsOn.mapNotNull { byId[it] }
+        if (direct.size != task.dependsOn.size || direct.none(::isHabitRead)) return false
+        val upstream = ancestors(definition, task).map { byId[it] ?: return false }
+        return upstream.all { it.executor is TaskExecutor.HumanApproval || isHabitRead(it) }
+    }
 
     /** True when [task] is a post step. */
     fun isPost(task: TaskDefinition): Boolean = (task.executor as? TaskExecutor.ExternalService)?.service == CHAT_POST_SERVICE
@@ -98,8 +133,9 @@ class ChatPostExecutorIntegration(
     private fun failed(why: String) = TaskExecutorExecution(status = TaskRunStatus.Failed, progressMessage = why)
 
     override suspend fun dispatch(context: TaskExecutorContext): TaskExecutorExecution {
-        val granted = ChatPostStep.gatesBefore(context.definition, context.task)
-            .any { gate -> context.run.taskRuns[gate.id]?.status == TaskRunStatus.Completed }
+        val granted = ChatPostStep.isReadReplayPost(context.definition, context.task) ||
+            ChatPostStep.gatesBefore(context.definition, context.task)
+                .any { gate -> context.run.taskRuns[gate.id]?.status == TaskRunStatus.Completed }
         if (!granted) return failed("Not sent: you have not allowed posting to your chat in this run.")
         val text = ChatText.safe(ChatPostStep.textFor(context), ChatPostStep.MAX_CHARS)
         if (text.isEmpty()) return failed("Nothing to post: no step it waits for produced text.")
