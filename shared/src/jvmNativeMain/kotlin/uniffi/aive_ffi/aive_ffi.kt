@@ -753,6 +753,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_tardigrade_mesh(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_derive_workflow_status(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_settle_task_readiness(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_validate_workflow_graph(
@@ -830,6 +832,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_tardigrade_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`collecting`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_aive_ffi_fn_func_derive_workflow_status(`current`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_settle_task_readiness(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_validate_workflow_graph(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -981,6 +985,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_tardigrade_mesh() and 0xFFFF) != 23562) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_derive_workflow_status() and 0xFFFF) != 40630) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_settle_task_readiness() and 0xFFFF) != 40681) {
@@ -2890,6 +2897,53 @@ public object FfiConverterTypeTaskSettlement: FfiConverterRustBuffer<TaskSettlem
 
 
 /**
+ * What the status derivation reads of one task run.
+ */
+data class TaskStatusFact (
+    /**
+     * `TaskRun.status`.
+     */
+    var `status`: TaskRunStatusKind
+    , 
+    /**
+     * `blockingReason.code == OPTIONAL_STEP_SKIPPED`.
+     */
+    var `optionalSkipped`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTaskStatusFact: FfiConverterRustBuffer<TaskStatusFact> {
+    override fun read(buf: ByteBuffer): TaskStatusFact {
+        return TaskStatusFact(
+            FfiConverterTypeTaskRunStatusKind.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TaskStatusFact) = (
+            FfiConverterTypeTaskRunStatusKind.allocationSize(value.`status`) +
+            FfiConverterBoolean.allocationSize(value.`optionalSkipped`)
+    )
+
+    override fun write(value: TaskStatusFact, buf: ByteBuffer) {
+            FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
+            FfiConverterBoolean.write(value.`optionalSkipped`, buf)
+    }
+}
+
+
+
+/**
  * A task run's `blockingReason.code`, reduced to the codes the settling reads.
  */
 
@@ -3402,6 +3456,65 @@ public object FfiConverterTypeTaskRunStatusKind: FfiConverterRustBuffer<TaskRunS
 
 
 
+/**
+ * Kotlin `WorkflowRunStatus`.
+ */
+
+enum class WorkflowRunStatusKind {
+    
+    /**
+     * `Created`.
+     */
+    CREATED,
+    /**
+     * `Running`.
+     */
+    RUNNING,
+    /**
+     * `AwaitingHuman`.
+     */
+    AWAITING_HUMAN,
+    /**
+     * `Completed`.
+     */
+    COMPLETED,
+    /**
+     * `Failed`.
+     */
+    FAILED,
+    /**
+     * `Cancelled`.
+     */
+    CANCELLED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWorkflowRunStatusKind: FfiConverterRustBuffer<WorkflowRunStatusKind> {
+    override fun read(buf: ByteBuffer) = try {
+        WorkflowRunStatusKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: WorkflowRunStatusKind) = 4UL
+
+    override fun write(value: WorkflowRunStatusKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 /**
  * @suppress
@@ -3891,6 +4004,34 @@ public object FfiConverterSequenceTypeTaskSettlement: FfiConverterRustBuffer<Lis
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTaskStatusFact: FfiConverterRustBuffer<List<TaskStatusFact>> {
+    override fun read(buf: ByteBuffer): List<TaskStatusFact> {
+        val len = buf.getInt()
+        return List<TaskStatusFact>(len) {
+            FfiConverterTypeTaskStatusFact.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TaskStatusFact>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTaskStatusFact.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TaskStatusFact>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTaskStatusFact.write(it, buf)
+        }
+    }
+}
         /**
          * The ABI version this library was built with.
          */ fun `abiVersion`(): kotlin.UInt {
@@ -4096,6 +4237,23 @@ public object FfiConverterSequenceTypeTaskSettlement: FfiConverterRustBuffer<Lis
         FfiConverterFloat.lower(`blurScale`),
         FfiConverterBoolean.lower(`collecting`),
         FfiConverterUInt.lower(`keepEvery`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * What a run is, given what its tasks are (Kotlin `WorkflowEngine.deriveWorkflowStatus`): a run that ended stays as it
+         * is; an optional creature set aside for good counts as cancelled; otherwise all-cancelled, all-settled, anyone waiting
+         * on a person, any failure, else running. Pure.
+         */ fun `deriveWorkflowStatus`(`current`: WorkflowRunStatusKind, `tasks`: List<TaskStatusFact>): WorkflowRunStatusKind {
+            return FfiConverterTypeWorkflowRunStatusKind.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_derive_workflow_status(
+    
+        
+        FfiConverterTypeWorkflowRunStatusKind.lower(`current`),
+        FfiConverterSequenceTypeTaskStatusFact.lower(`tasks`),_status)
 }
     )
     }

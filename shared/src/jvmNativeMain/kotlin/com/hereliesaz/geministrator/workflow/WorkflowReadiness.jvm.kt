@@ -41,20 +41,7 @@ internal actual fun settleDependencies(
 }
 
 private fun runFacts(taskRun: TaskRun, undecidedFailure: Boolean) = RunStateFacts(
-    status = when (taskRun.status) {
-        TaskRunStatus.Created -> TaskRunStatusKind.CREATED
-        TaskRunStatus.Blocked -> TaskRunStatusKind.BLOCKED
-        TaskRunStatus.Ready -> TaskRunStatusKind.READY
-        TaskRunStatus.Planning -> TaskRunStatusKind.PLANNING
-        TaskRunStatus.AwaitingApproval -> TaskRunStatusKind.AWAITING_APPROVAL
-        TaskRunStatus.Running -> TaskRunStatusKind.RUNNING
-        TaskRunStatus.Verifying -> TaskRunStatusKind.VERIFYING
-        TaskRunStatus.Retrying -> TaskRunStatusKind.RETRYING
-        TaskRunStatus.Completed -> TaskRunStatusKind.COMPLETED
-        TaskRunStatus.Failed -> TaskRunStatusKind.FAILED
-        TaskRunStatus.Escalated -> TaskRunStatusKind.ESCALATED
-        TaskRunStatus.Cancelled -> TaskRunStatusKind.CANCELLED
-    },
+    status = nativeStatus(taskRun.status),
     why = when (taskRun.blockingReason?.code) {
         WorkflowRunFactory.EXECUTOR_INTEGRATION_UNAVAILABLE, ROLE_BUDGET_SPENT, SPEND_CAP_STOP -> BlockedBy.HELD
         WorkflowRunFactory.CONDITION_NOT_MET -> BlockedBy.CONDITION_NOT_MET
@@ -81,4 +68,19 @@ private fun definitionFacts(task: TaskDefinition): DefinitionFacts {
         },
         humanApproval = task.executor is TaskExecutor.HumanApproval,
     )
+}
+
+internal fun nativeStatus(status: TaskRunStatus): TaskRunStatusKind = when (status) {
+    TaskRunStatus.Created -> TaskRunStatusKind.CREATED
+    TaskRunStatus.Blocked -> TaskRunStatusKind.BLOCKED
+    TaskRunStatus.Ready -> TaskRunStatusKind.READY
+    TaskRunStatus.Planning -> TaskRunStatusKind.PLANNING
+    TaskRunStatus.AwaitingApproval -> TaskRunStatusKind.AWAITING_APPROVAL
+    TaskRunStatus.Running -> TaskRunStatusKind.RUNNING
+    TaskRunStatus.Verifying -> TaskRunStatusKind.VERIFYING
+    TaskRunStatus.Retrying -> TaskRunStatusKind.RETRYING
+    TaskRunStatus.Completed -> TaskRunStatusKind.COMPLETED
+    TaskRunStatus.Failed -> TaskRunStatusKind.FAILED
+    TaskRunStatus.Escalated -> TaskRunStatusKind.ESCALATED
+    TaskRunStatus.Cancelled -> TaskRunStatusKind.CANCELLED
 }
