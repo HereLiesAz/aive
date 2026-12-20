@@ -66,6 +66,7 @@ class SqlProcedureStore(
                     queries.insertTrace(
                         trace.receiptKey,
                         json.encodeToString(ProcedureTrace.serializer(), trace),
+                        trace.operation,
                     )
                 }
                 mutation.artifactsToAdd.forEach { artifact ->
@@ -76,6 +77,34 @@ class SqlProcedureStore(
             }
             committed
         }
+
+    override suspend fun traceOperations(): Map<String, Int> = mutex.withLock {
+        try {
+            queries.traceOperations().awaitAsList().associate { it.operation!! to it.total.toInt() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            throw ProcedureStoreCorruptionException("Procedural-memory database is unreadable", failure)
+        }
+    }
+
+    override suspend fun tracesFor(operation: String): List<ProcedureTrace> = mutex.withLock {
+        try {
+            queries.tracesByOperation(operation).awaitAsList()
+                .map { json.decodeFromString(ProcedureTrace.serializer(), it) }
+                .also { traces ->
+                    // As a whole-bank read does: a receipt of another workflow, or one filed under an operation it
+                    // does not name, makes the bank unreadable rather than counting toward this workflow's habits.
+                    check(traces.all { it.workflowId == workflowId && it.operation == operation }) {
+                        "A stored receipt does not belong to this bank and operation"
+                    }
+                }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            throw ProcedureStoreCorruptionException("Procedural-memory database is unreadable", failure)
+        }
+    }
 
     private suspend fun readUnlocked(): ProcedureSnapshot {
         try {

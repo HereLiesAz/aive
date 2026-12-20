@@ -1577,10 +1577,7 @@ class MemoryLayerController(
             return emptyList()
         }
         val catalog = procedureCatalog ?: return emptyList()
-        return com.hereliesaz.geministrator.memory.procedural.HabitFormation.form(
-            catalog.habitTraces(workflowId),
-            habitSettings,
-        )
+        return catalog.formedHabits(workflowId, habitSettings)
     }
 
     /**
@@ -1597,11 +1594,7 @@ class MemoryLayerController(
             return emptyList()
         }
         val catalog = procedureCatalog ?: return emptyList()
-        return com.hereliesaz.geministrator.memory.procedural.HabitLog.entries(
-            catalog.habitTraces(workflowId),
-            operation,
-            limit,
-        )
+        return catalog.habitEntries(workflowId, operation, limit)
     }
 
     /**
@@ -1777,8 +1770,8 @@ class MemoryLayerController(
             return emptyList()
         }
         val catalog = procedureCatalog ?: return emptyList()
-        return com.hereliesaz.geministrator.memory.procedural.HabitSequences.form(
-            catalog.habitTraces(workflowId),
+        return com.hereliesaz.geministrator.memory.procedural.HabitSequences.formFrom(
+            catalog.habitExecutions(workflowId),
             habitSettings,
         )
     }
