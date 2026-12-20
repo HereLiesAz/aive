@@ -39,7 +39,7 @@ internal fun gistOf(text: String, maxChars: Int = GIST_CHARS): String {
 
 /**
  * The lines under a gist: divergent partners (both remembered, nothing says which is right), the
- * summary of a link delivered with the hit, and that a contested memory has since been settled.
+ * summary of a link delivered with the hit.
  */
 internal fun MemoryRecallHit.gistNotes(): String = buildString {
     conflicts.forEach { partner ->
@@ -48,7 +48,6 @@ internal fun MemoryRecallHit.gistNotes(): String = buildString {
     pairSummaries.forEach { pair ->
         append("\n  ⇄ goes with: ").append(gistOf(pair.summary.text))
     }
-    if (resolution != null) append("\n  ✓ settled since; an earlier view was set aside")
 }
 
 /** The label of the first-prompt block that carries [MEMORY_PROTOCOL] in a prompt context. */
