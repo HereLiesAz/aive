@@ -264,7 +264,7 @@ class MemoryConsolidator(
             // Deterministic contrast step, once the episode's memories are associated and before any
             // condensation: divergence markers and the variant register, written by code for every engine.
             if (entry.stage == MemoryConsolidationStage.Condensation && entry.episodeId !in registeredEpisodes) {
-                val register = MemoryVariantRegister.mutationFor(snapshot, entry.episodeId, nowEpochMillis)
+                val register = contrastStep(snapshot, entry.episodeId, nowEpochMillis)
                 if (register.nodesToAdd.isEmpty() && register.edgesToAdd.isEmpty()) {
                     registeredEpisodes += entry.episodeId
                 } else if (store.commit(snapshot.revision, register)) {
@@ -399,7 +399,8 @@ class MemoryConsolidator(
 
                 // A memory never grows: the condensed version is fitted to its sources by weight, whatever
                 // clerk wrote it, and the detail it drops becomes a separate linked memory.
-                val fitted = if (entry.stage == MemoryConsolidationStage.Condensation) fitCondensation(latest, plan, batch) else batch
+                val nativeFit = if (entry.stage == MemoryConsolidationStage.Condensation) fitNatively(plan, batch) else null
+                val fitted = nativeFit ?: if (entry.stage == MemoryConsolidationStage.Condensation) fitCondensation(latest, plan, batch) else batch
                 // Fitting can cut a claim ("Port 8080 is not exposed" -> "Port 8080 is"). The signature
                 // check in validateBatch ran on the unfitted text, so it is repeated on what is committed;
                 // a fitted version that no longer states its sources' values is declined, never superseding.
@@ -440,7 +441,7 @@ class MemoryConsolidator(
                         mutation = MemoryStoreMutation(
                             sectionsToAdd = fitted.sectionsToAdd,
                             nodesToAdd = fitted.nodesToAdd + register.nodesToAdd,
-                            edgesToAdd = fitted.edgesToAdd + condensationEngineEdges(latest, entry.stage, plan, batch) + register.edgesToAdd,
+                            edgesToAdd = fitted.edgesToAdd + (if (nativeFit != null) emptyList() else condensationEngineEdges(latest, entry.stage, plan, batch)) + register.edgesToAdd,
                             queueUpserts = listOf(nextEntry),
                         ),
                     )
@@ -453,6 +454,30 @@ class MemoryConsolidator(
                 }
             }
         }
+    }
+
+    /**
+     * The file of the bank this consolidator works on (the own bank, first of [MemoryStore.physicalBanks], which the app's wrappers hand on), or
+     * null when it has none (an in-memory or settings store, which only tests build): those run the Kotlin passes, the parity oracle. A bank
+     * with a file always runs the native ones, and a native core that is missing or refuses the call throws
+     * [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback for that.
+     */
+    private suspend fun nativePath(): String? = store.physicalBanks().firstOrNull()?.store?.bankFilePath
+
+    /** The contrast step for [episodeId] (docs/RUST-MEMORY-SWITCHOVER.md, slice 5: `consolidate_contrast`, otherwise [MemoryVariantRegister.mutationFor]). */
+    private suspend fun contrastStep(snapshot: MemorySnapshot, episodeId: MemoryEpisodeId, nowEpochMillis: Long): MemoryStoreMutation {
+        val path = nativePath() ?: return MemoryVariantRegister.mutationFor(snapshot, episodeId, nowEpochMillis)
+        val batch = checkNotNull(consolidateContrastNatively(path, episodeId, nowEpochMillis)) { "The native core has the contrast step" }
+        return MemoryStoreMutation(sectionsToAdd = batch.sectionsToAdd, nodesToAdd = batch.nodesToAdd, edgesToAdd = batch.edgesToAdd)
+    }
+
+    /**
+     * [batch] fitted to its sources' size budget with the edges only the engine writes (`consolidate_fit_condensation`), or null for a store with no
+     * file, which fits through [fitCondensation] and [condensationEngineEdges].
+     */
+    private suspend fun fitNatively(plan: PacketPlan, batch: MemoryMutationBatch): MemoryMutationBatch? {
+        val path = nativePath() ?: return null
+        return checkNotNull(consolidateFitCondensationNatively(path, plan.packet.items.map { MemoryNodeId(it.id) }, batch)) { "The native core fits a condensation" }
     }
 
     private fun MemoryQueueEntry.isParked(): Boolean =

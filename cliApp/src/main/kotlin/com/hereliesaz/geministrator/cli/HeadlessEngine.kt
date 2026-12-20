@@ -178,6 +178,8 @@ class HeadlessEngine private constructor(
                     scope = scope,
                     persistence = persistence,
                     executorIntegrations = integrations,
+                    // Its memory banks are Rust's already; the habit observers read each run through Rust too (no replay ledger here).
+                    nativeHabitObservers = true,
                 )
                 // The queen's model for disputes: the Source pinned on her role, else automatic; none linked means she is away.
                 runtime.disputeModelSource = com.hereliesaz.geministrator.queen.DisputeModelSource { roles ->

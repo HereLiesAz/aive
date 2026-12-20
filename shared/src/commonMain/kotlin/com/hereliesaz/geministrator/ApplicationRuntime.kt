@@ -3308,6 +3308,11 @@ class ApplicationRuntime private constructor(
             habitReplay: com.hereliesaz.geministrator.memory.procedural.HabitReplayPlanner? = null,
             /** Whether habit learning is on; replay learns and replays only while it is. */
             habitLearningOn: () -> Boolean = { true },
+            /**
+             * Reads every persisted run through the native habit observers (docs/RUST-MEMORY-SWITCHOVER.md, slice 6) instead of the Kotlin ones; the
+             * app sets it. The native core missing or from another API version throws [NativeCoreUnavailable] when the runtime is built.
+             */
+            nativeHabitObservers: Boolean = false,
         ): ApplicationRuntime {
             val runtimeJob = SupervisorJob(scope.coroutineContext[Job])
             val runtimeScope = runtimeScopeOf(scope, runtimeJob, runtimeDispatcher)
@@ -3386,12 +3391,21 @@ class ApplicationRuntime private constructor(
                     orchestrationUtilities = orchestrationUtilities,
                     surfaceRuntime = roleSurfaceRuntime,
                     spendCaps = spendCaps,
-                    habitReplayObserver = habitReplay?.let {
+                    habitReplayObserver = if (nativeHabitObservers) null else habitReplay?.let {
                         com.hereliesaz.geministrator.workflow.HabitReplayObserver(
                             ledger = { it.ledger },
                             allowed = habitLearningOn,
                             events = RepositoryWorkflowEventSink(persistence.events),
                         )
+                    },
+                    nativeHabitObservers = if (nativeHabitObservers) {
+                        com.hereliesaz.geministrator.workflow.NativeWorkflowHabitObservers(
+                            ledger = { habitReplay?.ledger },
+                            allowed = habitLearningOn,
+                            events = RepositoryWorkflowEventSink(persistence.events),
+                        )
+                    } else {
+                        null
                     },
                     deadlineAllowance = { task, taskRun ->
                         val provider = taskRun.assignedProviderId?.let(registry::provider)

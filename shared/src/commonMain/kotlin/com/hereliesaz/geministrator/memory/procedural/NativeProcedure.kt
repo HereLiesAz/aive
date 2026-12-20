@@ -13,8 +13,8 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 
 /**
  * The procedure bank of [workflowId] in the SQLite file at [path], owned by Rust: the same schema, the same invariants on every write, the same
- * JSON bodies as [SqlProcedureStore]. A file opened here must not be opened by [SqlProcedureStore] at the same time. Not yet handed to the
- * app: `desktopSqlProcedureStore` and the Android store are still what `MemoryLayerController` uses.
+ * JSON bodies as [SqlProcedureStore]. A file opened here must not be opened by [SqlProcedureStore] at the same time. The app's procedure catalogs
+ * (`androidSqlProcedureCatalog`, `desktopSqlProcedureCatalog`) open every workflow's bank through it.
  */
 internal expect fun openNativeProcedureStore(workflowId: String, path: String): ProcedureStore?
 
@@ -60,9 +60,11 @@ internal interface NativeHabitObserver {
         run: WorkflowRun,
         ledger: String?,
         replayAllowed: Boolean,
+        /** How a text habit forms (the keeper's settings); the defaults when null. */
+        formation: HabitFormationSettings? = null,
         proposable: (reference: String) -> Boolean,
     ): NativeHabitObservation
 }
 
-/** A fresh [NativeHabitObserver], or null when there is no native core to ask. */
+/** A fresh [NativeHabitObserver], or null when there is no native core to ask. The runtime reads every workflow event through it (`NativeWorkflowHabitObservers`). */
 internal expect fun nativeHabitObserver(): NativeHabitObserver?
