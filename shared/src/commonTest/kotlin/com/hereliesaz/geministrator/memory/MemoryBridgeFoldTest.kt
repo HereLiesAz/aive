@@ -120,7 +120,9 @@ class MemoryBridgeFoldTest {
 
         drain(MemoryConsolidator(store, Clerk(), policy))
 
-        assertTrue(store.read().edges.none { it.relation == MemoryRelationKind.Supersedes }, "m is older than b, so it bridges nothing")
+        val snapshot = store.read()
+        assertTrue(snapshot.edges.none { it.relation == MemoryRelationKind.Supersedes && it.to.value == "a" }, "m is older than b, so it bridges nothing for a")
+        assertTrue(snapshot.edges.any { it.relation == MemoryRelationKind.Diverges && "a" in setOf(it.from.value, it.to.value) })
     }
 
     @Test
@@ -227,6 +229,116 @@ class MemoryBridgeFoldTest {
         assertTrue(hits.single().conflicts.isEmpty())
     }
 
+    // ---- subject: the vector's and the words' associations, together -------------------------------------
+
+    private val customerA = "The billing service stores all of its customer orders in Postgres."
+    private val customerB = customerA.replace("Postgres", "MySQL")
+
+    private suspend fun bridgeFolded(bridge: String, weight: Float?): Boolean {
+        val store = bank(Spec("a", customerA, 1L), Spec("b", customerB, 2L), Spec("m", bridge, 5L), weight = weight)
+        drain(MemoryConsolidator(store, Clerk(), policy))
+        return store.read().nodes.any { it.id.value.startsWith("bridge:") }
+    }
+
+    @Test
+    fun theVectorAloneCanMakeAMemoryAboutTheSubject() = runBlocking<Unit> {
+        // It says both fillers and no word of the frame, but the linker found it very similar.
+        assertTrue(bridgeFolded("Postgres, not MySQL.", weight = 0.95f))
+    }
+
+    @Test
+    fun theWordsAloneCanMakeAMemoryAboutTheSubjectWhereNoVectorExists() = runBlocking<Unit> {
+        assertTrue(bridgeFolded("Billing service stores customer orders: Postgres, not MySQL.", weight = null))
+    }
+
+    @Test
+    fun theTwoTogetherLiftACaseNeitherClearsAlone() = runBlocking<Unit> {
+        val bridge = "Billing service orders: Postgres, not MySQL." // 3 of the frame's 5 words: 0.6
+        assertFalse(bridgeFolded(bridge, weight = null), "words alone: 0.6")
+        assertFalse(bridgeFolded("Postgres, not MySQL.", weight = 0.6f), "vector alone: 0.6")
+        assertTrue(bridgeFolded(bridge, weight = 0.6f), "together: 1 - 0.4 x 0.4 = 0.84")
+    }
+
+    @Test
+    fun aMemoryThatMentionsBothFillersWithNeitherSignalIsNoBridge() = runBlocking<Unit> {
+        assertFalse(bridgeFolded("Postgres, not MySQL.", weight = null))
+    }
+
+    // ---- the newest member carries the result --------------------------------------------------------------
+
+    @Test
+    fun theWholePenChainWithNegationEndsAtAShortMemoryAndEveryEarlierVersionStays() = runBlocking<Unit> {
+        val a = "The pen on the desk is blue. It was bought last spring at the stationery shop."
+        val b = a.replace("blue", "black")
+        val m = "The pen on the desk, bought last spring, was blue but is black."
+        val store = bank(Spec("a", a, 1L), Spec("b", b, 2L), Spec("m", m, 5L))
+        val marker = store.read()
+        assertTrue(
+            store.commit(
+                marker.revision,
+                MemoryStoreMutation(
+                    edgesToAdd = listOf(
+                        MemoryEdge(
+                            MemoryEdgeId("diverges:a|b"), MemoryNodeId("a"), MemoryNodeId("b"), MemoryRelationKind.Diverges, createdAtEpochMillis = 3L,
+                            metadata = mapOf(
+                                "basis" to "contrast",
+                                MemoryVariantRegister.FRAME_KEY to "the pen on the desk is _ it was bought last spring at the stationery shop",
+                                "fromFiller" to "blue",
+                                "toFiller" to "black",
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val clerk = Clerk(texts = listOf("The pen is black."))
+        val consolidator = MemoryConsolidator(store, clerk, policy)
+        drain(consolidator, now = 50L)
+        val v1 = store.read().currentContext().single()
+        assertEquals(m, v1.text)
+
+        var at = 60L
+        suspend fun say(text: String, ids: List<String>, current: MemoryNode): MemoryNode {
+            bankMore(store, ids.map { Spec(it, text, at++) }, similarTo = listOf(current.id.value))
+            drain(consolidator, now = at + 100)
+            at += 20
+            return store.read().currentContext().single()
+        }
+        // 'The pen is black, not blue.' folds with the version though one states a negation and the other does not.
+        val v2 = say("The pen is black, not blue.", listOf("n1", "n2"), v1)
+        assertEquals("The pen is black, not blue.", v2.text)
+        val v3 = say("The pen is only black.", listOf("o1", "o2"), v2)
+        assertEquals("The pen is only black.", v3.text)
+        val v4 = say("The pen is black.", listOf("p1", "p2"), v3)
+
+        val snapshot = store.read()
+        assertEquals("The pen is black.", v4.text)
+        assertTrue(v4.text.length < v3.text.length && v3.text.length < v2.text.length && v2.text.length < v1.text.length)
+        assertEquals(
+            setOf("a", "b", "m", v1.id.value, "n1", "n2", v2.id.value, "o1", "o2", v3.id.value, "p1", "p2"),
+            snapshot.historyOf(v4.id).filter { it.kind == MemoryNodeKind.Context }.map { it.id.value }.toSet(),
+        )
+        assertTrue(snapshot.nodes.none { it.kind == MemoryNodeKind.Deliberation })
+    }
+
+    @Test
+    fun twoMemoriesOfOneFrameWhereTheNewestDoesNotMentionTheOlderFillerStaySeparateAndMarked() = runBlocking<Unit> {
+        val postgres = "The billing service stores orders in Postgres. It runs in the staging cluster behind the gateway."
+        val store = bank(
+            Spec("a", postgres, 1L),
+            Spec("b", postgres.replace("Postgres", "MySQL"), 2L),
+            Spec("c", postgres.replace("Postgres", "MySQL"), 3L),
+        )
+        val clerk = Clerk()
+
+        drain(MemoryConsolidator(store, clerk, policy))
+
+        val snapshot = store.read()
+        assertTrue(clerk.packets.none { packet -> packet.items.any { it.id == "a" } }, "the older memory is in no fold")
+        assertTrue(snapshot.edges.none { it.relation == MemoryRelationKind.Supersedes && it.to.value == "a" })
+        assertTrue(snapshot.edges.any { it.relation == MemoryRelationKind.Diverges && "a" in setOf(it.from.value, it.to.value) })
+    }
+
     // ---- banks an older release wrote ------------------------------------------------------------------
 
     @Test
@@ -296,13 +408,13 @@ class MemoryBridgeFoldTest {
     )
 
     /** Memories each from their own episode, all similar to each other and to [similarTo], queued at the condensation stage. */
-    private suspend fun bankMore(store: InMemoryMemoryStore, specs: List<Spec>, similarTo: List<String> = emptyList()) {
+    private suspend fun bankMore(store: InMemoryMemoryStore, specs: List<Spec>, similarTo: List<String> = emptyList(), weight: Float? = 0.95f) {
         val snapshot = store.read()
         val nodes = specs.map(::node)
         val everyone = similarTo.map(::MemoryNodeId) + nodes.map { it.id }
-        val edges = everyone.flatMapIndexed { i, from ->
+        val edges = if (weight == null) emptyList() else everyone.flatMapIndexed { i, from ->
             everyone.drop(i + 1).filter { from in nodes.map { n -> n.id } || it in nodes.map { n -> n.id } }
-                .map { to -> MemoryEdge(MemoryEdgeId("sim-${from.value}-${to.value}"), from, to, MemoryRelationKind.SimilarTo, 0.95f, 5L) }
+                .map { to -> MemoryEdge(MemoryEdgeId("sim-${from.value}-${to.value}"), from, to, MemoryRelationKind.SimilarTo, weight, 5L) }
         }
         val episodes = specs.map(::episode)
         val first = snapshot.queue.size + 1L
@@ -321,7 +433,7 @@ class MemoryBridgeFoldTest {
         )
     }
 
-    private suspend fun bank(vararg specs: Spec): InMemoryMemoryStore = InMemoryMemoryStore().also { bankMore(it, specs.toList()) }
+    private suspend fun bank(vararg specs: Spec, weight: Float? = 0.95f): InMemoryMemoryStore = InMemoryMemoryStore().also { bankMore(it, specs.toList(), weight = weight) }
 
     /** The Context memories nothing supersedes. */
     private fun MemorySnapshot.currentContext(): List<MemoryNode> {

@@ -211,9 +211,17 @@ of a contrasting pair (A, B), two current memories of one kind (Context, Phrase 
 `Diverges` marker, when:
 
 1. M is of that kind and comes from an episode later than the episodes of both A and B.
-2. M is about the pair's frame: at least half of the frame's content words (the frame the contrast step
-   recorded on the marker) appear in M, with the same alias folding the contrast step uses
-   (`MemoryAliases`). This is the share the contrast step itself asks of the shared part.
+2. M is about the pair's subject. Two independent associations of M with the pair are joined by the
+   layer's complementary rule, `1 - (1 - vector)(1 - words)` (as every association is,
+   [Associative strength](architecture/TEMPORAL_MEMORY_AND_PROGRAMMATIC_ASSOCIATIONS.md#associative-strength-accumulates-on-a-saturating-exponential-curve)):
+   the vector's is the strongest `SimilarTo` strength from M to A or to B (the embedding or hashing
+   embedder's cosine, as the linker wrote it); the words' is the share of the frame's content words (the
+   frame the contrast step recorded on the marker) that M states, aliases folded. M is about the subject
+   when the combined strength reaches the condensation similarity threshold
+   (`minimumSimilarityWeight`, 0.82). A missing signal adds nothing: with no vector, a memory that states
+   the frame's words qualifies; with no word overlap, a strong vector alone qualifies; two middling ones
+   (0.6 and 0.6 give 0.84) can qualify together. Vectors cannot tell blue from black, which is why the
+   fillers are read from the text (next).
 3. M's text contains both fillers: every content word of each side's filler, slot by slot, aliases
    folded, in any wording ("black, not blue", "was thought to be blue, but is black", "maybe blue,
    maybe black").
@@ -245,11 +253,19 @@ size. No clerk is asked, model or programmatic: choosing a wording would be choo
   are inherited by the version, as for any condensation.
 - If M says "maybe blue, maybe black", the version says that.
 
-**After the fold** nothing special happens. The version is a current memory like any other, and later
-consolidations fold it with further memories by the existing fold, which is how its wording ages (the
-size curve strictly shrinks each rewrite until its floor). The existing fold's conditions are
-unchanged: its members must state the same values and negation and must not contrast, so a wording that
-carries a negation ("black, not blue") folds only with memories that carry it too.
+**After the fold** the version is a current memory like any other, and later consolidations fold it with
+further memories, which is how its wording ages (the size curve strictly shrinks each rewrite until its
+floor). A cluster whose members state the same values and negation and do not contrast folds as before
+(a clerk, or the programmatic condenser). A cluster whose members differ is folded when its **newest**
+member (by source-episode time) settles the others: the result is the newest member's own wording, the
+claim-signature check (and its repeat after fitting) is made against the newest member's claims, and the
+older members become history through the usual `Supersedes`, with `CondensedFrom` and provenance kept. The
+newest member settles an older one when, in every slot where they differ, it states the older side's
+words (it names the filler it replaces), or the older side only adds a negated aside that the newest
+leaves out ("black, not blue" then "black"), or the newest only adds a polarity to words the older
+already states ("black" then "black, not blue"). A newest member that does not mention the older filler
+settles nothing, and neither does a polarity change alone ("enabled" then "not enabled"): those stay
+side by side and marked. No side is judged: recency and the member's own words carry the result.
 
 **Worked flow: the pen.**
 
@@ -275,11 +291,10 @@ Memory A: "The pen is blue."          Memory B: "The pen is black."
 10. Every earlier version stays in the history of the last (MemorySnapshot.historyOf).
 ~~~
 
-Step 9 is the owner's picture of how the wording ages. As built, each fold needs its members to agree on
-values and negation, so the step from a wording with "not" to one without happens only through memories
-that fold the pair of them under the existing rules; the test walks the same shape without a negation
-(`MemoryBridgeFoldTest`: the blue/black pair folds by its bridge, then by two ordinary folds down to
-"The pen is black.", with every earlier version in the history).
+Step 9 is the owner's picture of how the wording ages, and it works as drawn, negation included:
+`MemoryBridgeFoldTest` walks the whole chain (the blue and black memories, the agent's bridge, "The pen is
+black, not blue.", "The pen is only black.", "The pen is black.") down to the short memory, with every
+earlier version in the history.
 
 Recall of the version is a single memory. It carries no resolution record of its own: the history is
 always retrievable explicitly (`MemoryLayerController.history`, `MemorySnapshot.historyOf`). It surfaces

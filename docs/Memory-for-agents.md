@@ -64,7 +64,7 @@ This page states the owner's model. Full audit and change plan: [Memory-model-ga
 
 Still differing:
 
-- **Two contrasting memories fold when a later one says both sides.** The agent's resolution, reasoned out loud and banked as chat, is that memory: it folds with the pair into one current memory in its own wording, and the pair and the resolution become history (the bridge fold, `docs/Memory-layer.md`). A bridge that does not fit the size budget without dropping a side does not fold; the pair stays marked. Wording that holds a negation folds later only with memories that hold it too.
+- **Two contrasting memories fold when a later one says both sides.** The agent's resolution, reasoned out loud and banked as chat, is that memory: it folds with the pair into one current memory in its own wording, and the pair and the resolution become history (the bridge fold, `docs/Memory-layer.md`). A bridge that does not fit the size budget without dropping a side does not fold; the pair stays marked. Later wording ages by the ordinary fold, and a newest memory that states what its older ones differ on carries the result, so "black, not blue" can become "only black" and then "black".
 - **`#tag` and "Let me see what I remember about" are still explicit triggers** that bypass the attention dial (echo and doubling are the associative part).
 - **Depth levels are untested against real data:** the key-phrase and condensed-source levels depend on what consolidation stored for a topic, and a hit that was not a condensation has nothing one step down.
 

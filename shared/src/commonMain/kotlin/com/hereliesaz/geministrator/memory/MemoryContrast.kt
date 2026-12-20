@@ -158,6 +158,49 @@ internal object MemoryContrast {
     /** About the frame: at least half of its content words, the same share the contrast step asks of the shared part. */
     private fun aboutFrame(terms: BridgeTerms, words: Set<String>): Boolean = terms.frame.count { it in words } * 2 >= terms.frame.size
 
+    /**
+     * True when the newer memory [newer] settles its contrast with [older]: the newest wording carries the
+     * result, so the older one folds into it (and becomes history). Every contrasting slot must be one of
+     *
+     * - both sides hold content and [newer] also states the older side's words (it names the filler it
+     *   replaces, as a bridge does);
+     * - only the older side holds content and it is negated ("black, not blue"): [newer] restates what is
+     *   left;
+     * - only the newer side holds content and the older memory already states those words elsewhere:
+     *   [newer] adds a polarity to a filler the older one named ("black" then "black, not blue").
+     *
+     * A newer memory that does not mention the older filler settles nothing: the pair stays side by side,
+     * and a polarity change alone ("enabled" then "not enabled") settles nothing either. Memories without a
+     * contrast are not settled here (they agree and fold by the ordinary rule).
+     */
+    internal fun settles(older: String, newer: String, wordNet: WordNetLexicon? = MemoryLanguageResources.loadedOrNull()?.wordNet): Boolean {
+        val contrast = between(older, newer, wordNet) ?: return false
+        val newerWords = wordsOf(newer)
+        val olderWords = wordsOf(older)
+        return contrast.slots.all { slot ->
+            val left = slot.left.filter(::isContentWord)
+            val right = slot.right.filter(::isContentWord)
+            when {
+                left.isNotEmpty() && right.isNotEmpty() -> newerWords.containsAll(left)
+                left.isNotEmpty() -> slot.left.any { it in NEGATIONS } && slot.right.none { it in NEGATIONS }
+                right.isNotEmpty() -> olderWords.containsAll(right)
+                else -> false
+            }
+        }
+    }
+
+    /** True when [text] states every content word of both fillers (the filler half of [bridges]; subject is judged separately). */
+    internal fun statesFillers(terms: BridgeTerms, text: String): Boolean {
+        val words = wordsOf(text)
+        return terms.slots.all { (l, r) -> words.containsAll(l) && words.containsAll(r) }
+    }
+
+    /** The share (0..1) of the frame's content words that [text] states: the word half of 'about the subject'. */
+    internal fun frameShare(terms: BridgeTerms, text: String): Double {
+        val words = wordsOf(text)
+        return terms.frame.count { it in words }.toDouble() / terms.frame.size
+    }
+
     /** The normalized words of [text] (aliases folded), a quoted filler also by its own words. */
     private fun wordsOf(text: String): Set<String> = buildSet {
         tokens(text).forEach { token ->

@@ -270,11 +270,11 @@ class MemoryLineageBanksTest {
     fun aContrastFoldedByABridgeIsOneCurrentMemoryOfTheConsolidatingWorkflowAndReopensOnNewContrast() = runBlocking<Unit> {
         val w = World()
         w.memory.registerWorkflow("wf", "P")
-        val orders = "The billing service stores orders in Postgres. It runs in the staging cluster behind the gateway."
+        val orders = "The billing service stores orders in Postgres. It runs in the staging cluster."
         w.write("wf", "c1" to orders, at = 1L)
         w.write("wf", "c2" to orders.replace("Postgres", "MySQL"), at = 2L)
         // Later an agent noticed the two disagree, went and looked, and said so; that session was banked.
-        w.write("wf", "c3" to "The billing service stores orders in Postgres, not MySQL, and runs in the staging cluster.", at = 5L)
+        w.write("wf", "c3" to "Billing service stores orders, runs staging cluster: Postgres, not MySQL.", at = 5L)
         val view = w.view("wf")
         val banked = view.read()
         assertTrue(
@@ -307,7 +307,7 @@ class MemoryLineageBanksTest {
         assertEquals(setOf("c1", "c2", "c3"), view.read().historyOf(current.node.id).filter { it.kind == MemoryNodeKind.Context }.map { it.id.value }.toSet())
 
         // New contrasting evidence reopens it as a live divergence.
-        w.write("wf", "c4" to "The billing service stores orders in SQLite. It runs in the staging cluster behind the gateway.", at = 6L)
+        w.write("wf", "c4" to "The billing service stores orders in SQLite. It runs in the staging cluster.", at = 6L)
         val snapshot = view.read()
         view.commit(snapshot.revision, MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e-c4"), 7L))
         val reopened = w.memory.recallFor("wf", "billing orders").single { it.node.id == current.node.id }
