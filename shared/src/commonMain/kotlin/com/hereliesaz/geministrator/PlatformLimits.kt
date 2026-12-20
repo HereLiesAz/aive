@@ -10,6 +10,8 @@ import com.hereliesaz.geministrator.resources.compute_hold_sharing_off
 import com.hereliesaz.geministrator.resources.compute_hold_too_hot
 import com.hereliesaz.geministrator.resources.platform_limit_compute_browser
 import com.hereliesaz.geministrator.resources.platform_limit_compute_store
+import com.hereliesaz.geministrator.resources.platform_limit_local_agents_browser
+import com.hereliesaz.geministrator.resources.platform_limit_local_agents_store
 import com.hereliesaz.geministrator.resources.platform_limit_remote_browser
 import com.hereliesaz.geministrator.resources.platform_limit_remote_store
 import org.jetbrains.compose.resources.stringResource
@@ -30,6 +32,8 @@ enum class PlatformLimit {
 data class PlatformLimits(
     val compute: PlatformLimit? = null,
     val remote: PlatformLimit? = null,
+    /** The vendors' command-line agents and local GGUF models, which need a Linux runtime fetched after install. */
+    val localAgents: PlatformLimit? = null,
 )
 
 @Composable
@@ -37,6 +41,14 @@ internal fun platformLimitText(limit: PlatformLimit, remote: Boolean): String = 
     when (limit) {
         PlatformLimit.Browser -> if (remote) Res.string.platform_limit_remote_browser else Res.string.platform_limit_compute_browser
         PlatformLimit.PlayStore -> if (remote) Res.string.platform_limit_remote_store else Res.string.platform_limit_compute_store
+    },
+)
+
+@Composable
+internal fun platformLimitLocalAgentsText(limit: PlatformLimit): String = stringResource(
+    when (limit) {
+        PlatformLimit.Browser -> Res.string.platform_limit_local_agents_browser
+        PlatformLimit.PlayStore -> Res.string.platform_limit_local_agents_store
     },
 )
 
