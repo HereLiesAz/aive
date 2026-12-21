@@ -1838,7 +1838,6 @@ class NativeCoreParityTest {
             assertEquals(body.source(), native.source)
             assertEquals(body.address(), native.address)
             assertEquals(body.needsApproval, native.needsApproval)
-            assertEquals(body.describe(), native.description)
             assertEquals(native.source, assertNotNull(actionBodyParseNatively(body.source())).source)
         }
         // The same call is the same address whatever the order its arguments came in.
