@@ -85,7 +85,7 @@ class RuntimeControlHost(
 
     override val deskBridge: DeskBridge get() = desk
 
-    override val remoteApprovalAllowed: Boolean get() = allowRemoteApproval()
+    override val remoteApprovalOn: Boolean get() = allowRemoteApproval()
 
     companion object {
         const val MAX_CREATURES = 24

@@ -367,6 +367,7 @@ dependencies {
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.ktor.client.mock)
     // The unit tests hand an in-memory Settings to what would otherwise open the device's store.
+    testImplementation(libs.multiplatform.settings)
     testImplementation(libs.multiplatform.settings.test)
 }
 

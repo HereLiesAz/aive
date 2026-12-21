@@ -749,6 +749,11 @@ impl RunMachine {
         machine
     }
 
+    /// Records `role`'s token budget without stepping: what a machine is opened with.
+    pub fn set_role_budget(&mut self, role: String, budget: u64) {
+        self.budgets.insert(role, budget);
+    }
+
     /// The run's status.
     pub fn status(&self) -> WorkflowStatus {
         self.status

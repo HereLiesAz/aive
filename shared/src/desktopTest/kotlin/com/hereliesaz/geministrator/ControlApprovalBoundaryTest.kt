@@ -48,7 +48,7 @@ class ControlApprovalBoundaryTest {
     fun theHostInterfaceHasNoMemberThatDecidesAnApprovalButTheOneOwnerGatedApprove() {
         val verbs = Regex("approve|reject|resolve|decide|release|lift|grant|allow", RegexOption.IGNORE_CASE)
         // Since #1006 a plan may be approved over the control API, but only through one member, and only when the owner has
-        // allowed it (AIVE_ALLOW_REMOTE_APPROVAL): approveCreature, gated by remoteApprovalAllowed. Nothing else decides.
+        // allowed it (AIVE_ALLOW_REMOTE_APPROVAL): approveCreature, gated by remoteApprovalOn. Nothing else decides.
         val allowed = setOf("listApprovals", "approveCreature", "getRemoteApprovalAllowed")
         // The compiler adds synthetic accessors and default-method bridges (access$x$jd, x$suspendImpl): same member, not a new one.
         val names = com.hereliesaz.geministrator.control.ControlHost::class.java.methods

@@ -20,7 +20,7 @@ class FakeControlHost : ControlHost {
     val calls = mutableListOf<String>()
     var leak = "nothing"
     var remoteApproval = false
-    override val remoteApprovalAllowed: Boolean get() = remoteApproval
+    override val remoteApprovalOn: Boolean get() = remoteApproval
     override suspend fun approveCreature(runId: String, creatureId: String) = obj("approved" to "true").also { calls += "approveCreature $runId $creatureId" }
     private val hives = mutableMapOf("h1" to "First hive")
 
