@@ -65,6 +65,13 @@ class CheckWorkWrapTest {
     }
 
     @Test
+    fun heldWorkIsNotReadEvenToChooseTheCriteria() {
+        val heldStep = qTask("a").copy(holdOutput = true)
+        assertEquals(CheckWorkWrapDecision.Unchanged, decide(definition(heldStep), run(artifact("Some plain text."))))
+        assertEquals(CheckWorkWrapDecision.Unchanged, decide(definition(heldStep), run(artifact("BRANCH: x", ArtifactKind.CodeChange))))
+    }
+
+    @Test
     fun aStepWithATemplateOrContractOfItsOwnIsUnchanged() {
         val templatedUpstream = StepInstantiation.task(
             BuiltInTemplates.WriteDocument,

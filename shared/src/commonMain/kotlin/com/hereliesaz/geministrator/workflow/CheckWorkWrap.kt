@@ -38,6 +38,8 @@ object CheckWorkWrap {
         val fromId = contract.inputs["work"]?.let(StepInstantiation::boundTask) ?: return CheckWorkWrapDecision.Unchanged
         val upstream = definition.tasks.firstOrNull { it.id == fromId } ?: return CheckWorkWrapDecision.Unchanged
         if (upstream.contract != null) return CheckWorkWrapDecision.Unchanged
+        // A held step's output reaches no consumer (releasedDependencies), so nothing is derived from it here either.
+        if (upstream.holdOutput) return CheckWorkWrapDecision.Unchanged
         val upstreamRun = run.taskRuns[fromId] ?: return CheckWorkWrapDecision.Unchanged
         if (upstreamRun.status != TaskRunStatus.Completed) return CheckWorkWrapDecision.Unchanged
         val artifacts = upstreamRun.artifacts
