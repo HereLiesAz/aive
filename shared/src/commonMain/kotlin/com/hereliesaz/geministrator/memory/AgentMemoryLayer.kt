@@ -147,7 +147,7 @@ class AgentMemoryLayer private constructor(
                 sessionObserver = QueuedMemorySessionObserver(queue),
                 consolidator = manager?.let { MemoryConsolidator(store, it, policy, summarizer, laneEmbedder) },
                 programmaticAssociator = MemoryProgrammaticAssociator(store),
-                lexicalAssociator = MemoryLexicalAssociator(store, lexicon),
+                lexicalAssociator = MemoryLexicalAssociator(store),
                 summarizer = summarizer,
             )
         }
