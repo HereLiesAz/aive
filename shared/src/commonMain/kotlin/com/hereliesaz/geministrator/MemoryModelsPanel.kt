@@ -1,8 +1,10 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -12,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,7 +72,7 @@ import com.hereliesaz.geministrator.resources.memmodel_stage_running
 import com.hereliesaz.geministrator.resources.memmodel_state_installed
 import com.hereliesaz.geministrator.resources.memmodel_state_installing
 import com.hereliesaz.geministrator.resources.memmodel_state_not_installed
-import com.hereliesaz.geministrator.resources.memmodel_state_not_released
+import com.hereliesaz.geministrator.resources.memmodel_specialists_none
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
@@ -92,17 +95,21 @@ internal fun MemoryModelsList(controller: MemoryLayerController) {
     val statuses by (manager?.models ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
     val rows = memoryModelRows(statuses)
     var told by remember { mutableStateOf<Told?>(null) }
-    Column(Modifier.fillMaxWidth()) {
+    // The page text sits over the bright scene: the same dark scrim the chat text uses.
+    Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = CHAT_SCRIM_TOP_ALPHA / 255f)).padding(8.dp)) {
         Text(stringResource(Res.string.memmodel_models_lead), style = deviceDim)
         if (manager == null) {
             Text(stringResource(Res.string.memmodel_models_none), style = deviceDim)
         } else {
-            rows.forEach { row ->
+            // Specialists with no release are one line, not a row each.
+            if (rows.any { it.state == MemoryModelState.NotReleased }) {
+                Text(stringResource(Res.string.memmodel_specialists_none), style = deviceDim)
+            }
+            rows.filter { it.state != MemoryModelState.NotReleased }.forEach { row ->
                 val state = when (row.state) {
                     MemoryModelState.Installed -> stringResource(Res.string.memmodel_state_installed)
                     MemoryModelState.Installing -> stringResource(Res.string.memmodel_state_installing)
-                    MemoryModelState.NotInstalled -> stringResource(Res.string.memmodel_state_not_installed)
-                    MemoryModelState.NotReleased -> stringResource(Res.string.memmodel_state_not_released)
+                    MemoryModelState.NotInstalled, MemoryModelState.NotReleased -> stringResource(Res.string.memmodel_state_not_installed)
                 }
                 SectionItem {
                 Text(stringResource(Res.string.memmodel_row, row.eyebrow, row.name), style = deviceDim)

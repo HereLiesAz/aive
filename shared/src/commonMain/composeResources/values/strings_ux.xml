@@ -290,6 +290,7 @@
     <string name="memmodel_state_installing">Installing, please wait</string>
     <string name="memmodel_state_not_installed">Not installed</string>
     <string name="memmodel_state_not_released">Not released yet</string>
+    <string name="memmodel_specialists_none">Specialists: none released yet</string>
     <string name="memmodel_install">Install</string>
     <string name="memmodel_remove">Remove</string>
     <string name="memmodel_failed">That did not finish: %1$s</string>
