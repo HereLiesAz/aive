@@ -366,6 +366,8 @@ dependencies {
     implementation(libs.djl.huggingface.tokenizers) { exclude(group = "net.java.dev.jna", module = "jna") }
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.ktor.client.mock)
+    // The unit tests hand an in-memory Settings to what would otherwise open the device's store.
+    testImplementation(libs.multiplatform.settings.test)
 }
 
 // The host JNA jar carries libjnidispatch for the JVM; the JNA AAR only has the Android ABIs and wins when both are declared, so the

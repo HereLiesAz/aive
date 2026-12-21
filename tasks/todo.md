@@ -69,5 +69,5 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [x] Engine: port types, role revisions, `aive serve` switches, embed batch, Windows battery (chunker: no source)
 - [x] Memory: repository-level collective memory (recall reach beyond heredity: owner)
 - [x] Memory: resumed-session cues, strength in importance, script and test habit operations, GitLab retrieval (`Diverges` edge open)
-- [ ] Fixes: `AndroidWorkflowLifecycleSmokeTest`, orchestration training `six`, `@azphalt/azp` manifests, DJL README
+- [ ] Fixes: azp manifests and DJL README done; smoke test unproven; `six` is a change in HereLiesAz/workflows
 - [ ] Stale documents
