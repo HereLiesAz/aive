@@ -6,11 +6,11 @@ import com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationshipKind
 import com.hereliesaz.conveyance.h2g2.H2g2WorkflowState
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.queen.canPassToTakeover
-import com.hereliesaz.geministrator.memory.MemoryWebLayout
 import com.hereliesaz.geministrator.memory.WebGraph
 import com.hereliesaz.geministrator.memory.WebLayout
 import com.hereliesaz.geministrator.memory.WebGroup
 import com.hereliesaz.geministrator.memory.WebNode
+import com.hereliesaz.geministrator.memory.webLayoutNatively
 
 /** Render forms are not agent identities, roles, or new runtime states. */
 internal enum class SpatialForm { Nucleus, Creature, ProgrammaticNeuron, Egg, WitheredEgg, Site, Antagonist }
@@ -104,7 +104,7 @@ internal fun projectSpatialMemory(graph: WebGraph, cached: WebLayout? = null): S
     val prepared = spatialMemoryGraph(graph)
     val nodes = prepared.nodes
     val edges = prepared.edges
-    val layout = cached ?: MemoryWebLayout.layout(prepared, iterations = spatialLayoutIterations(nodes.size))
+    val layout = cached ?: webLayoutNatively(prepared, iterations = spatialLayoutIterations(nodes.size))
     val points = nodes.associate { node ->
         val p = layout.positions.getValue(node.id)
         node.id to spatialSporePosition(node.id, p.x, p.y, layout.radius)

@@ -50,7 +50,6 @@ import com.hereliesaz.geministrator.memory.RuleBasedMemoryLexicon
 import com.hereliesaz.geministrator.memory.associateLexicallyNatively
 import com.hereliesaz.geministrator.memory.associateProgrammaticallyNatively
 import com.hereliesaz.geministrator.memory.lexicalAssociationCandidates
-import com.hereliesaz.geministrator.memory.programmaticAssociationCandidates
 import com.hereliesaz.geministrator.memory.webGraphNatively
 import com.hereliesaz.geministrator.memory.webLayoutNatively
 import com.hereliesaz.geministrator.memory.procedural.formSlottedSequencesNatively
@@ -2247,9 +2246,9 @@ class NativeCoreParityTest {
     /** What an edge says, with its id: the comparison of one candidate list against another (order matters). */
     private fun MemoryEdge.said() = listOf(id.value, from.value, to.value, relation.name, weight.toString(), createdAtEpochMillis.toString(), metadata.toSortedMap().toString())
 
-    /** The lexical and programmatic associators over a bank file make the edges the Kotlin rules make, in the same order, and the wired associators commit them. */
+    /** The lexical associator over a bank file makes the edges the Kotlin rule makes, in the same order (the Kotlin lexical rule stays: another lexicon needs it); the programmatic one is Rust's alone (frozen Java golden `jvm_programmatic_parity.rs`); the wired associators commit them. */
     @Test
-    fun theNativeAssociatorsMakeTheEdgesTheKotlinRulesMake() = runBlocking {
+    fun theNativeAssociatorsMakeTheEdges() = runBlocking {
         NativeCore.require()
         val file = java.io.File.createTempFile("aive-native-assoc", ".db").apply { delete(); deleteOnExit() }
         val store = associationBank(file)
@@ -2263,19 +2262,15 @@ class NativeCoreParityTest {
         assertEquals(lexical.take(1).map { it.said() }, associateLexicallyNatively(path, now, 1).map { it.said() }, "the limit")
 
         for (overlapOnly in listOf(false, true)) {
-            val programmatic = snapshot.programmaticAssociationCandidates(now, Int.MAX_VALUE, overlapOnly = overlapOnly)
-            assertEquals(programmatic.map { it.said() }, associateProgrammaticallyNatively(path, now, Int.MAX_VALUE, overlapOnly).map { it.said() }, "programmatic, overlapOnly=$overlapOnly")
+            val programmatic = associateProgrammaticallyNatively(path, now, Int.MAX_VALUE, overlapOnly)
             if (!overlapOnly) assertTrue(programmatic.isNotEmpty(), "the shared episodes and categories should associate")
         }
-        assertEquals(snapshot.programmaticAssociationCandidates(now, 2).map { it.said() }, associateProgrammaticallyNatively(path, now, 2, false).map { it.said() }, "the limit")
+        assertEquals(2, associateProgrammaticallyNatively(path, now, 2, false).size, "the limit")
 
-        // The wired associators (a bank with a file runs the native rule) commit what the oracle would have: the same edge ids.
-        val oracleFile = java.io.File.createTempFile("aive-native-assoc-oracle", ".db").apply { delete(); deleteOnExit() }
-        val oracle = associationBank(oracleFile)
-        val oracleSnapshot = oracle.read()
-        val wantLexical = oracleSnapshot.lexicalAssociationCandidates(now, RuleBasedMemoryLexicon, Int.MAX_VALUE).map { it.id }.toSet()
+        // The wired associators (a bank with a file runs the native rule) commit what the native passes find: the same edge ids.
+        val wantLexical = lexical.map { it.id }.toSet()
         assertEquals(wantLexical.size, MemoryLexicalAssociator(store).refresh(now))
-        val wantProgrammatic = oracleSnapshot.programmaticAssociationCandidates(now, Int.MAX_VALUE).map { it.id }.toSet()
+        val wantProgrammatic = associateProgrammaticallyNatively(path, now, Int.MAX_VALUE, false).map { it.id }.toSet()
         MemoryProgrammaticAssociator(store).refresh(now)
         val committed = store.read().edges.map { it.id }.toSet() - snapshot.edges.map { it.id }.toSet()
         assertTrue(committed.containsAll(wantLexical), "the lexical edges were not committed")
@@ -2286,10 +2281,9 @@ class NativeCoreParityTest {
         assertFailsWith<NativeCoreUnavailable> { associateLexicallyNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, 1, 1) }
         assertFailsWith<NativeCoreUnavailable> { associateProgrammaticallyNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, 1, 1, false) }
         store.close()
-        oracle.close()
     }
 
-    /** The Memory Web built in Rust over the bank's file (whole, and top-K) is the Kotlin web; its layout is Kotlin's, position for position. */
+    /** The Memory Web built in Rust over the bank's file (whole, and top-K) is the Kotlin web; its layout is placed by Rust (frozen Java golden `jvm_web_parity.rs`). */
     @Test
     fun theNativeMemoryWebAndItsLayoutAreTheKotlinOnes() = runBlocking {
         NativeCore.require()
@@ -2312,14 +2306,13 @@ class NativeCoreParityTest {
         assertEquals(keep.map { it.id to it.size }, limited.nodes.map { it.id to it.size })
         assertEquals(whole.edges.filter { it.from in keptIds && it.to in keptIds }, limited.edges)
 
-        // The layout is bit for bit Kotlin's, for the whole graph and for the limited one, at the app's iteration counts and a short one.
+        // The layout of the whole graph and the limited one, at the app's iteration counts and a short one: every node placed, and the same layout twice.
+        // (Bit equality with the Kotlin force layout is the frozen Java golden `jvm_web_parity.rs`; the Kotlin layout is gone.)
         for (graph in listOf(whole, native, limited)) {
             for (iterations in listOf(5, spatialLayoutIterations(graph.nodes.size))) {
-                val kotlin = com.hereliesaz.geministrator.memory.MemoryWebLayout.layout(graph, iterations)
                 val rust = webLayoutNatively(graph, iterations)
-                assertEquals(kotlin.positions, rust.positions, "positions after $iterations")
-                assertEquals(kotlin.radius, rust.radius)
-                assertEquals(kotlin.fitRadius, rust.fitRadius)
+                assertEquals(graph.nodes.map { it.id }.toSet(), rust.positions.keys, "positions after $iterations")
+                assertEquals(rust.positions, webLayoutNatively(graph, iterations).positions)
             }
         }
         val moved = webLayoutNatively(whole, 6)
