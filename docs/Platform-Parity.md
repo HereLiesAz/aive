@@ -10,15 +10,15 @@ Builds: **Play** is the Android Google Play build; **GitHub** is the Android Git
 
 | Capability | Play | GitHub | Desktop | CLI |
 |---|---|---|---|---|
-| Join a pool as a worker | decision | yes (`script`, `github-action`, `repository-operation`) | yes (`repository-operation`, `github-action`) | not built |
-| Offload a step to a pool | decision | yes | yes | not built |
-| Relay URL, pool, device name | decision | yes (Other devices) | yes | not built |
-| Pool token | decision | yes (Keystore) | yes (OS store, or `AIVE_RELAY_TOKEN`) | not built |
-| Pool owner token (revoke others, re-enrol) | decision | yes (Keystore, in-app field) | yes (OS store, in-app field; `AIVE_RELAY_OWNER_TOKEN` still works) | not built |
-| Per-device identity and enrolment | decision | yes (Android Keystore key) | yes (OS store key) | not built |
+| Join a pool as a worker | decision | yes (`script`, `github-action`, `repository-operation`) | yes (`repository-operation`, `github-action`) | `aive serve`, off unless `AIVE_COMPUTE=1` (`repository-operation`; see [CLI](CLI.md#compute-pool)) |
+| Offload a step to a pool | decision | yes | yes | wired for a saved hive with a distributed step; the CLI cannot make one |
+| Relay URL, pool, device name | decision | yes (Other devices) | yes | environment variables |
+| Pool token | decision | yes (Keystore) | yes (OS store, or `AIVE_RELAY_TOKEN`) | `AIVE_RELAY_TOKEN`, or the OS store |
+| Pool owner token (revoke others, re-enrol) | decision | yes (Keystore, in-app field) | yes (OS store, in-app field; `AIVE_RELAY_OWNER_TOKEN` still works) | `AIVE_RELAY_OWNER_TOKEN` |
+| Per-device identity and enrolment | decision | yes (Android Keystore key) | yes (OS store key) | yes (OS store key, its own account) |
 | List enrolled devices, revoke one | decision | yes | yes | not built |
 | Hold work while metered (Other devices switch) | decision | yes | n/a: a desktop cannot see whether its network is metered | not built |
-| Hold work until plugged in (Other devices switch) | decision | yes | yes (reads the power source) | not built |
+| Hold work until plugged in (Other devices switch) | decision | yes | yes (reads the power source) | `AIVE_COMPUTE_REQUIRE_EXTERNAL_POWER=1` |
 | Hold work when hot | decision | yes (thermal status, battery temperature) | n/a (no sensor read) | not built |
 | Say why a device holds work | decision | computed and published as a node capability; nothing in the world draws it yet | same | not built |
 | Host the relay | not offered in an app | not offered in an app | not offered in an app | `computeRelay/` is its own server (Ktor/CIO), run it anywhere; `aive serve` does not host it |
@@ -107,7 +107,7 @@ Each needs an owner decision or a larger build than a parity pass:
 2. **Remote access in Play**: needs the Play Console foreground-service (`specialUse`) declaration with a video; then set `REMOTE_ACCESS_AVAILABLE = true` in `androidApp/src/play` and move the manifest entries.
 3. **Distributed compute in Play**: the owner's 1.0 release decision; set `DISTRIBUTED_COMPUTE_AVAILABLE = true` in `androidApp/src/play` when it should ship.
 4. **Desktop and CLI relay host (Remote access)**: `RelayHostLink`, `RelayHostRouter` and `RelaySealedFrames` are plain JVM code but live in the Android module. Moving them to a JVM source set both hosts can share is the closest equivalent; not done because it cannot be compiled or exercised here.
-5. **CLI as a headless pool worker**: `aive serve` has no node key store or pool token store. It needs the desktop credential stores moved out of `desktopApp` (or a file-based store with owner-only permissions) and a session started by `HeadlessEngine`.
+5. **Linking a repository to the CLI engine**: `aive serve` joins a pool ([CLI](CLI.md#compute-pool)), but its worker runs work only for repositories linked to a project in the headless store, and nothing in the CLI links one. How the keeper says which repositories that engine trusts is an owner decision.
 6. **A2A server on Android and CLI**: the server core is shared (`a2a/A2aServer.kt`); only desktop hosts it. Android would need a foreground service; the CLI could host it directly.
 7. **Workflows over the relay while the app is closed**: needs the runtime to run headless on Android.
 

@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
  * the battery through PowerShell. Null means it could not tell. A computer with no battery counts as
  * plugged in.
  */
-internal object DesktopPowerSource {
+object DesktopPowerSource {
     /** One /sys/class/power_supply entry: its `type` file and its `online` file (null when it has none). */
     data class LinuxSupply(val type: String, val online: String?)
 

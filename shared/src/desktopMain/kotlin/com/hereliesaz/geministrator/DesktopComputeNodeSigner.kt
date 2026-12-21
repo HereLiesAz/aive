@@ -13,7 +13,7 @@ import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 
 /** The system store could not be read right now; the node identity was left untouched. */
-internal class IdentityUnreadableException :
+class IdentityUnreadableException :
     IllegalStateException("The system store could not be read, so this device's compute identity was left unchanged. Unlock it and try again.")
 
 /**
@@ -21,7 +21,7 @@ internal class IdentityUnreadableException :
  * credential store through [DesktopDistributedComputeCredentialStore.forNodeIdentity], with the same
  * plaintext-preferences fallback as the relay token when no store works.
  */
-internal class DesktopComputeNodeSigner(
+class DesktopComputeNodeSigner(
     private val keyPair: KeyPair,
     /** The ECDH key pair for sealed leases, kept beside the signing key; null in an identity written before sealed leases. */
     private val encryptionKeyPair: KeyPair? = null,

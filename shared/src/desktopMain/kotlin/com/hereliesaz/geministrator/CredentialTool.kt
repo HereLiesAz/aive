@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
  * stdout are handled on a dedicated thread, and the process tree is killed at the timeout. Commands
  * are fixed argument lists, never a shell string.
  */
-internal object CredentialTool {
+object CredentialTool {
     const val TIMEOUT_SECONDS = 20L
 
     data class Result(val exitCode: Int, val output: String) {

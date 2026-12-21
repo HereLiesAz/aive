@@ -47,6 +47,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -73,7 +75,24 @@ class HeadlessEngine private constructor(
     /** Where the chat bots, once `aive serve` starts them, receive a "Post to my chat" step's text (docs/Chat-Bots.md). */
     val chatPoster: java.util.concurrent.atomic.AtomicReference<com.hereliesaz.geministrator.chat.ChatBotManager?> =
         java.util.concurrent.atomic.AtomicReference(null),
+    /** The compute pool this engine joined; null unless `aive serve` found it switched on (docs/CLI.md, "Compute pool"). */
+    val pool: HeadlessPoolMember? = null,
 ) : AutoCloseable {
+    /** Says on the terminal what the pool connection is doing: joined, lost, refused by the relay, or removed from the pool. */
+    fun reportPool(say: (String) -> Unit) {
+        val member = pool ?: return
+        val configuration = member.configuration
+        say(
+            "Compute pool ${configuration.poolId}: joining as ${configuration.displayName} (node ${configuration.nodeId}), " +
+                if (configuration.sharingEnabled) "taking work." else "not taking work.",
+        )
+        member.notice?.let(say)
+        val client = member.session.client
+        scope.launch { client.connected.dropWhile { !it }.collect { say(if (it) "Compute pool: connected." else "Compute pool: disconnected.") } }
+        scope.launch { client.errors.collect { say("Compute pool: ${it.message}") } }
+        scope.launch { client.revoked.first { it }; say("Compute pool: this device was removed from the pool.") }
+    }
+
     /**
      * Starts the schedule ticker (docs/Scheduled-Workflows.md) for as long as this engine lives: `aive serve` calls it, `aive run` never does.
      * It starts a due hive as drawn, with the schedule's objective as outside content: a hive that holds an Orchestrator is not planned and
@@ -117,6 +136,7 @@ class HeadlessEngine private constructor(
         // Sessions are ended and any role kit or worktree a host left is taken out before the runtime goes.
         runCatching { kotlinx.coroutines.runBlocking { hostBridge.shutDown() } }
         runtime.close()
+        pool?.close()
         scope.cancel()
         httpClient.close()
         lock.release()
@@ -132,6 +152,8 @@ class HeadlessEngine private constructor(
         suspend fun open(
             directory: File = defaultDirectory(),
             env: Map<String, String> = System.getenv(),
+            /** The compute pool to join for as long as the engine lives; only `aive serve` passes one. */
+            poolSettings: HeadlessPoolSettings? = null,
         ): HeadlessEngine {
             require(directory.isDirectory || directory.mkdirs()) { "Cannot create headless state directory" }
             val channel = FileChannel.open(
@@ -149,6 +171,7 @@ class HeadlessEngine private constructor(
             }
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val httpClient = HttpClient(CIO)
+            var pool: HeadlessPoolMember? = null
             try {
                 // The two-way tie-in: hosts read and file requests; only a keeper desk (`aive desk`) answers them. The runtime and the desk
                 // gate are not built yet, so both are reached through references the engine fills in below.
@@ -174,11 +197,21 @@ class HeadlessEngine private constructor(
                 val persistence = desktopSqlWorkflowPersistence(File(directory, "workflows.db"))
                 // Role kits for CLI runs are built from this engine's own stored roles, not the desktop app's.
                 com.hereliesaz.geministrator.RoleKitSource.installed = { persistence.roles.all() }
+                pool = poolSettings?.let { settings ->
+                    HeadlessPoolMember.create(
+                        settings = settings,
+                        directory = directory,
+                        env = env,
+                        integrations = integrations,
+                        repositoryCredentials = repositoryCredentials,
+                        trustedRepositories = persistence.projects.all().mapNotNull { it.repository },
+                    )
+                }
                 val runtime = ApplicationRuntime.create(
                     providers = providers,
                     scope = scope,
                     persistence = persistence,
-                    executorIntegrations = integrations,
+                    executorIntegrations = pool?.session?.executorIntegrations ?: integrations,
                     // Its memory banks are Rust's already; the habit observers read each run through Rust too (no replay ledger here).
                     nativeHabitObservers = true,
                 )
@@ -225,8 +258,10 @@ class HeadlessEngine private constructor(
                     desk = gate,
                 )
                 hostRef.set(host)
-                return HeadlessEngine(runtime, host, planner, reviewer, bridge, gate, scheduleStore, scope, httpClient, channel, lock, chatPoster)
+                pool?.session?.start()
+                return HeadlessEngine(runtime, host, planner, reviewer, bridge, gate, scheduleStore, scope, httpClient, channel, lock, chatPoster, pool)
             } catch (failure: Throwable) {
+                pool?.close()
                 httpClient.close()
                 scope.cancel()
                 lock.release()

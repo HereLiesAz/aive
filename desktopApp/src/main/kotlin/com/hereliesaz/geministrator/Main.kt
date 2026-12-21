@@ -52,6 +52,7 @@ import com.hereliesaz.geministrator.workflow.TaskExecutorIntegrationRegistry
 import com.hereliesaz.geministrator.workflow.TestRunnerExecutorIntegration
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.websocket.WebSockets
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.util.UUID
@@ -397,6 +398,10 @@ fun main() {
                             baseIntegrations = baseExecutorIntegrations,
                             supportedExecutorKinds = desktopDistributedExecutorKinds(repositoryCredentials),
                             signer = signer,
+                            httpClient = HttpClient(CIO) { install(WebSockets) },
+                            trustedRepositories = {
+                                com.hereliesaz.geministrator.persistence.WorkflowPersistenceFactory.durable.projects.all().mapNotNull { it.repository }
+                            },
                             ownerToken = relayOwnerToken,
                         )
                     } else {

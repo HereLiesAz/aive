@@ -4,7 +4,7 @@ import java.io.File
 import java.util.prefs.Preferences
 
 /** What a read of a stored secret found. [Unreadable] means the store could not answer (locked, timed out). */
-internal sealed interface StoredSecret {
+sealed interface StoredSecret {
     data class Found(val value: String) : StoredSecret
     data object Absent : StoredSecret
     data object Unreadable : StoredSecret
@@ -14,7 +14,7 @@ internal sealed interface StoredSecret {
  * One distributed-compute secret in the OS credential store. The default holds the relay (pool)
  * token; [forNodeIdentity] holds this device's compute node signing key.
  */
-internal class DesktopDistributedComputeCredentialStore(
+class DesktopDistributedComputeCredentialStore(
     private val account: String = ACCOUNT,
     private val windowsFileName: String = WINDOWS_TOKEN_FILE_NAME,
     /** Only the pool token may also come from the environment. */
@@ -75,7 +75,7 @@ internal class DesktopDistributedComputeCredentialStore(
         fallback.flush()
     }
 
-    internal companion object {
+    companion object {
         const val PREFERENCES_NODE = "com/hereliesaz/aive/distributed-compute"
         const val KEYCHAIN_SERVICE = "com.hereliesaz.aive.distributed-compute"
         const val ACCOUNT = "relay-token"

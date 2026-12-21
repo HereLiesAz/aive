@@ -147,7 +147,9 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] blockers part-wired; the chunker unwired (no source has a known per-message limit to cut to; [Chunked prompts](Chunked-Prompts.md)); the ladder validator is not a gate.
 - [ ] `aive-cli` does not link `aive-runtime`; no Rust MCP server.
 - [ ] MCP: Android sandbox and stdio, async scripts, durable tasks, per-role servers, Responses tools, a live acceptance test.
-- [ ] No app builds a mesh transport; the CLI daemon cannot join a pool.
+- [x] The CLI daemon joins a compute pool when the environment switches it on (`AIVE_COMPUTE=1`, [CLI](CLI.md#compute-pool)). Written, not yet compiled or run.
+- [ ] Owner decision: how the keeper links a repository to the headless engine; until then its pool worker has nothing it may run.
+- [ ] Owner decision: no app builds a mesh transport (`shared/.../mesh/`). The relay pool already does this job; wiring the mesh needs a rooms relay (none exists: `computeRelay/` serves pools, `relay/` serves Remote access) and a pairing control. Build it, or retire it?
 - [ ] Genealogy findings trigger nothing. BITCOS kernels and tokenizer. Orchestration prompts 12 to 18.
 
 **Memory**
