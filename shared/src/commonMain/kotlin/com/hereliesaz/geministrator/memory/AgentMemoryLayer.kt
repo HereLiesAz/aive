@@ -198,13 +198,11 @@ class AgentMemoryLayer private constructor(
                 ?: MemoryVectorEmbedder()
 
         /**
-         * The summarizer chain the [agents] support: the SummarySynthesizer clerk when it is a local
-         * model (never a programmatic or hosted one), and the AssociationLinker's embedder.
+         * The summarizer chain the [agents] support: the SummarySynthesizer's local model engine when the stage runs it (the native core
+         * holds the model; never a programmatic or hosted clerk), and the AssociationLinker's embedder.
          */
         fun summarizerChainFor(agents: Collection<MemoryMicroAgent>): MemorySummarizerChain = MemorySummarizerChain(
-            model = agents.firstOrNull {
-                it.role == MemoryMicroAgentRole.SummarySynthesizer && it !is ProgrammaticMemoryMicroAgent && it.model.localOnly
-            }?.let(::ClerkAbstractiveSummarizer),
+            nativeEngine = agents.filterIsInstance<NativeSummaryMicroAgent>().firstOrNull()?.engine,
             embedder = agents.filterIsInstance<EmbeddingAssociationLinkerMicroAgent>().firstOrNull()?.let { linker ->
                 MemoryTextEmbedder { texts -> linker.embedTexts(texts) }
             },

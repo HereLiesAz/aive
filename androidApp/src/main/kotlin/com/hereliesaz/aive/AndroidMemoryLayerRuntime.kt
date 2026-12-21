@@ -33,6 +33,8 @@ import com.hereliesaz.geministrator.memory.MemoryMicroAgentArtifact
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentPrompts
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
 import com.hereliesaz.geministrator.memory.MemoryModelReleaseBundle
+import com.hereliesaz.geministrator.memory.NativeSummaryEngines
+import com.hereliesaz.geministrator.memory.NativeSummaryMicroAgent
 import com.hereliesaz.geministrator.memory.StructuredMemoryMicroAgent
 import com.hereliesaz.geministrator.inference.LiteRtLmModelCatalog
 import com.hereliesaz.geministrator.inference.LiteRtLmModelSelection
@@ -95,6 +97,12 @@ internal class AndroidMemoryModelInstaller(
     fun isInstalled(role: MemoryMicroAgentRole): Boolean {
         val bundle = MemoryEpoch8ModelCatalog.bundleFor(role) ?: return false
         return findInstalled(role, bundle) != null
+    }
+
+    /** The directory of an installed model (what the native core loads the Summary Synthesizer from), or null; nothing is downloaded. */
+    fun installedRoot(role: MemoryMicroAgentRole): File? {
+        val bundle = MemoryEpoch8ModelCatalog.bundleFor(role) ?: return null
+        return findInstalled(role, bundle)?.root
     }
 
     suspend fun remove(role: MemoryMicroAgentRole) = mutex.withLock {
@@ -567,6 +575,8 @@ private class AndroidMemoryLocalModels(
     /** Called after the LiteRT-LM model is installed or removed, so a loaded engine is dropped. */
     private val onLiteRtLmChanged: suspend () -> Unit,
     scope: CoroutineScope,
+    /** The Summary Synthesizer held by the native core: loaded when its export installs, freed when it is removed. */
+    private val summaryEngines: NativeSummaryEngines,
     /** The merged app-integration model, pinned in [LiteRtLmModelCatalog.adapterModel] from the app-integration-v1 release. */
     private val adapterInstaller: AndroidLiteRtLmModelInstaller? = null,
 ) : MemoryLocalModelManager {
@@ -587,7 +597,10 @@ private class AndroidMemoryLocalModels(
                 liteRtInstaller.install()
                 onLiteRtLmChanged()
             } else {
-                installer.ensureInstalled(MemoryMicroAgentRole.valueOf(id))
+                val role = MemoryMicroAgentRole.valueOf(id)
+                installer.ensureInstalled(role)
+                // Load the model now: one that cannot load is an error here, not at the first summary.
+                if (role == MemoryMicroAgentRole.SummarySynthesizer) summaryEngines.engine()
             }
         }.exceptionOrNull()
         if (failure is kotlinx.coroutines.CancellationException) throw failure
@@ -603,7 +616,9 @@ private class AndroidMemoryLocalModels(
             onLiteRtLmChanged()
             liteRtInstaller.remove()
         } else {
-            installer.remove(MemoryMicroAgentRole.valueOf(id))
+            val role = MemoryMicroAgentRole.valueOf(id)
+            if (role == MemoryMicroAgentRole.SummarySynthesizer) summaryEngines.release()
+            installer.remove(role)
         }
         refresh()
     }
@@ -665,6 +680,12 @@ internal class AndroidMemoryLayerRuntime(
         sessionManager = sessionManager,
         artifactResolver = resolver,
         modelAdapter = AndroidEpoch8EmbeddingAdapter(installer),
+    )
+
+    /** The Summary Synthesizer runs in Rust: the installed fp16 export on the app's own ONNX Runtime (the AAR's library, found by name), loaded once. */
+    private val summaryEngines = NativeSummaryEngines(
+        installedDirectory = { installer.installedRoot(MemoryMicroAgentRole.SummarySynthesizer)?.absolutePath },
+        ortLibrary = { "libonnxruntime.so" },
     )
 
     /** Small text tasks on the memory clerks' installed instruct model (see AndroidOnDeviceTextGenerator). */
@@ -731,10 +752,11 @@ internal class AndroidMemoryLayerRuntime(
         override fun localAgent(role: MemoryMicroAgentRole): MemoryMicroAgent? {
             if (MemoryEpoch8ModelCatalog.bundleFor(role) == null) return null
             val model = MemoryEpoch8ModelCatalog.modelSpec(role)
-            return if (role == MemoryMicroAgentRole.AssociationLinker) {
-                EmbeddingAssociationLinkerMicroAgent(model, embeddingRuntime)
-            } else {
-                StructuredMemoryMicroAgent(role, model, generativeRuntime)
+            return when (role) {
+                MemoryMicroAgentRole.AssociationLinker -> EmbeddingAssociationLinkerMicroAgent(model, embeddingRuntime)
+                // The Summary Synthesizer was trained on its own prompt: the native core runs it (an installed model that will not load throws).
+                MemoryMicroAgentRole.SummarySynthesizer -> summaryEngines.engine()?.let { NativeSummaryMicroAgent(model, it) }
+                else -> StructuredMemoryMicroAgent(role, model, generativeRuntime)
             }
         }
 
@@ -762,7 +784,7 @@ internal class AndroidMemoryLayerRuntime(
         procedureCatalog = com.hereliesaz.geministrator.memory.procedural.androidSqlProcedureCatalog(context, memoryLineage),
         engineProvider = engineProvider,
         scope = scope,
-        localModels = AndroidMemoryLocalModels(installer, liteRtInstaller, { liteRtGenerator.release() }, scope, liteRtAdapterInstaller),
+        localModels = AndroidMemoryLocalModels(installer, liteRtInstaller, { liteRtGenerator.release() }, scope, summaryEngines, liteRtAdapterInstaller),
     )
 
     fun attach() = controller.attach()

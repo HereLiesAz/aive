@@ -41,10 +41,10 @@ data class MemoryAdapterReleaseAsset(
  * The memory models the runtime installs and runs: the epoch-8 embedding model for the Association
  * Linker, and the clerks released in [MemoryClerkCatalog] for the eight generative stages.
  *
- * The epoch-8 generative releases are deliberately absent. Their INT8 models do not load in ONNX
- * Runtime, and every variant answers in the epoch-8 training schema instead of the sections/nodes/links
- * contract [StructuredMemoryMicroAgent] validates (`tools/memory_models`). [MemoryEpoch8LocalModelLibrary]
- * still describes them as release metadata.
+ * Of the epoch-8 generative releases only the Summary Synthesizer is released, as its merged fp16 export (the
+ * INT8 models do not load in ONNX Runtime). It answers in the epoch-8 training schema, not the sections/nodes/links
+ * contract [StructuredMemoryMicroAgent] validates, so the native core runs it ([NativeSummaryEngine]). The other
+ * epoch-8 roles stay unreleased; [MemoryEpoch8LocalModelLibrary] still describes them as release metadata.
  */
 object MemoryEpoch8ModelCatalog {
     const val RELEASE_TAG: String = MemoryEpoch8LocalModelLibrary.RELEASE_TAG
