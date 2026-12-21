@@ -95,8 +95,8 @@ internal fun MemoryModelsList(controller: MemoryLayerController) {
     val statuses by (manager?.models ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
     val rows = memoryModelRows(statuses)
     var told by remember { mutableStateOf<Told?>(null) }
-    // The page text sits over the bright scene: the same dark scrim the chat text uses.
-    Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = CHAT_SCRIM_TOP_ALPHA / 255f)).padding(8.dp)) {
+    // The dialog's frame carries the scrim (DialogFrame); the page has no background of its own.
+    Column(Modifier.fillMaxWidth()) {
         Text(stringResource(Res.string.memmodel_models_lead), style = deviceDim)
         if (manager == null) {
             Text(stringResource(Res.string.memmodel_models_none), style = deviceDim)

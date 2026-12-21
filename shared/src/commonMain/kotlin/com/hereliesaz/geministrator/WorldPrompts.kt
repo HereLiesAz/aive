@@ -218,7 +218,8 @@ internal fun WorldPrompts(
         }
         if (settings != null && settingsInline) {
             // It takes what height is left after the asks and the feed, and scrolls inside that, so nothing below it is squeezed to a sliver.
-            HudCard(Modifier.weight(1f, fill = false)) { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
+            // The inline Settings is a dialog of its own (SectionMenu frames it); the room it is given is already budgeted here, so the frame reserves none.
+            androidx.compose.runtime.CompositionLocalProvider(LocalSheetReserve provides 0.dp) { SettingsPanel(settings, onClose = { onSettingsOpen(false) }, modifier = Modifier.weight(1f, fill = false)) }
         }
         if (!settingsInline && log.lines.isNotEmpty()) ChatDetentHandle(
             detent = detent,
@@ -420,7 +421,7 @@ internal fun WorldPromptDialogs(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (settings != null && settingsOpen) HudCard { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
+        if (settings != null && settingsOpen) SettingsPanel(settings, onClose = { onSettingsOpen(false) })
         PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover)
     }
 }

@@ -215,12 +215,11 @@ internal data class TrainTarget(val roleId: String, val name: String)
  * with the whole of its content scrolling as one when there is more.
  */
 @Composable
-private fun PlaceCard(modifier: Modifier, content: @Composable () -> Unit) {
-    HudCard(modifier.sheetHeight()) {
-        Column(Modifier.scrollWithArrows(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            CompositionLocalProvider(LocalSheetScrolls provides true) { content() }
-        }
-    }
+private fun PlaceCard(
+    modifier: Modifier, title: String, onClose: (() -> Unit)? = null,
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}, content: @Composable () -> Unit,
+) {
+    DialogFrame(title, modifier, onClose = onClose, actions = actions) { content() }
 }
 
 /** Which place's panel is open over the world, and which places there is something to do in right now. */
@@ -256,21 +255,22 @@ internal fun WorldPlacePanel(
         HudPlace.Swarm -> {
             val more: @Composable () -> Unit = { settings?.let { SectionMenu(stringResource(Res.string.places_more_swarm), it, SettingsGroup.Swarm, null) } }
             if (actions != null) WorkPanel(actions, liveRunId, onClose, modifier, onEditHive, startInOrchestrate, more)
-            else if (settings != null && settings.sectionsIn(SettingsGroup.Swarm).isNotEmpty()) PlaceCard(modifier) { HudCaption(stringResource(Res.string.hud_place_swarm)); more() }
+            else if (settings != null && settings.sectionsIn(SettingsGroup.Swarm).isNotEmpty()) PlaceCard(modifier, stringResource(Res.string.hud_place_swarm), onClose) { more() }
         }
-        HudPlace.Train -> if (actions != null && trainTarget != null) TrainPanel(actions, trainTarget, modifier)
-        HudPlace.Memory -> if (settings != null && settings.sectionsIn(SettingsGroup.Memory).isNotEmpty()) PlaceCard(modifier) {
+        HudPlace.Train -> if (actions != null && trainTarget != null) TrainPanel(actions, trainTarget, onClose, modifier)
+        HudPlace.Memory -> if (settings != null && settings.sectionsIn(SettingsGroup.Memory).isNotEmpty()) {
             val state = LocalWorldPlace.current
             // A link that named a page opens on it; the name is spent once the place shuts, so the rail's own Memory opens on the index.
             DisposableEffect(state) { onDispose { state?.memorySection = null } }
-            SectionMenu(stringResource(Res.string.places_more_memory), settings, SettingsGroup.Memory, onClose, startOn = state?.memorySection)
+            // The Memory menu is a framed dialog itself (SectionMenu): its header stays put while a page scrolls under it.
+            SectionMenu(stringResource(Res.string.places_more_memory), settings, SettingsGroup.Memory, onClose, modifier, startOn = state?.memorySection)
         }
         HudPlace.Evolve -> {
             // Opens on what needs attention: a package file waiting (the Store), or the Sources when they failed.
             val start = if (settings?.store?.pendingImport != null) SettingsSection.Store else if (settings?.problem == true) SettingsSection.Sources else null
             val ways: @Composable () -> Unit = { settings?.let { SectionMenu(stringResource(Res.string.places_ways_in), it, SettingsGroup.Evolve, null, startOn = start) } }
             if (actions != null) EvolvePanel(actions, onClose, modifier, ways)
-            else if (settings != null) PlaceCard(modifier) { HudCaption(stringResource(Res.string.hud_place_evolve)); ways() }
+            else if (settings != null) PlaceCard(modifier, stringResource(Res.string.hud_place_evolve), onClose) { ways() }
         }
     }
 }
@@ -333,12 +333,10 @@ private fun WorkPanel(
     var picked by remember { mutableStateOf<List<WorkflowRunId>>(emptyList()) }
     var objective by remember { mutableStateOf("") }
     val shown = filterRuns(kept, query)
-    PlaceCard(modifier) {
-        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-            HudCaption(stringResource(Res.string.hud_place_swarm), Modifier.weight(1f))
-            if (hives.isNotEmpty()) HudAction(if (orchestrating) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_orchestrate), { orchestrating = !orchestrating; chosen = null; hiveObjective = "" }, tag = "work-orchestrate")
-            if (kept.size >= 2) HudAction(if (merging) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_merge), { merging = !merging; picked = emptyList(); objective = "" }, tag = "work-merge")
-        }
+    PlaceCard(modifier, stringResource(Res.string.hud_place_swarm), onClose, actions = {
+        if (hives.isNotEmpty()) HudAction(if (orchestrating) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_orchestrate), { orchestrating = !orchestrating; chosen = null; hiveObjective = "" }, tag = "work-orchestrate")
+        if (kept.size >= 2) HudAction(if (merging) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_merge), { merging = !merging; picked = emptyList(); objective = "" }, tag = "work-merge")
+    }) {
         // Orchestrate: pick a hive, say what it should do, and it starts (planned and reviewed first where it holds an Orchestrator).
         if (orchestrating) {
             Column(Modifier.listScroll(240.dp)) {
@@ -510,7 +508,7 @@ private const val MAX_RUNS_SHOWN = 12
 
 /** Train the selected creature's role: one line for what it should get good at, sent with the send glyph. */
 @Composable
-private fun TrainPanel(actions: WorldPlaceActions, target: TrainTarget, modifier: Modifier) {
+private fun TrainPanel(actions: WorldPlaceActions, target: TrainTarget, onClose: () -> Unit, modifier: Modifier) {
     var domain by remember(target.roleId) { mutableStateOf("") }
     var outcome by remember(target.roleId) { mutableStateOf<Boolean?>(null) }
     val scope = rememberLoggedScope()
@@ -528,8 +526,7 @@ private fun TrainPanel(actions: WorldPlaceActions, target: TrainTarget, modifier
             if (outcome == true) domain = ""
         }
     }
-    HudCard(modifier) {
-        HudCaption(stringResource(Res.string.world_train_caption, target.name))
+    PlaceCard(modifier, stringResource(Res.string.world_train_caption, target.name), onClose) {
         HudField(
             domain, { domain = it; outcome = null }, stringResource(Res.string.world_train_placeholder), send, onSend = submit,
             trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (domain.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "world-train-send") } },
@@ -591,8 +588,7 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
     val hatched = actions.hatching()?.words()
     val stableActions = LocalStable.current
     val choosingStarter = stableActions?.let { needsStarter(it.stable(), it.catalog()) } == true
-    PlaceCard(modifier) {
-        HudCaption(stringResource(Res.string.hud_place_evolve))
+    PlaceCard(modifier, stringResource(Res.string.hud_place_evolve), onClose) {
         // The ways into a model come first, always in view; what the swarm hatched and learned follows.
         extra()
         // The first creature: one breed the keeper keeps, free and without limit; every agent wears it until given another.

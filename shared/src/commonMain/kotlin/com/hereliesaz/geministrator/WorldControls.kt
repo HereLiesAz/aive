@@ -57,9 +57,8 @@ internal val LocalSourcesOpener = compositionLocalOf<(() -> Unit)?> { null }
 /** A frosted panel with a hairline edge, over the world. */
 @Composable
 internal fun HudCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val shape = RectangleShape
     Column(
-        modifier.fillMaxWidth().keepWheelFromWorld().frosted(shape).border(1.dp, HudLine, shape).padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier.fillMaxWidth().dialogSurface().padding(horizontal = DIALOG_PAD, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) { content() }
 }
