@@ -219,6 +219,27 @@ fun App(
     val queenLevelStore = remember { QueenLevelStore(com.russhwolf.settings.Settings()) }
     // The one improvement ledger: the queen's suggestions are rows of it, decided in Messages.
     val improvementStore = remember { SettingsImprovementStore() }
+    // Off until the person turns it on (Settings > This device); while on it sends at most once a day.
+    val maintainerShare = remember {
+        com.hereliesaz.geministrator.share.MaintainerShare(
+            APP_VERSION_NAME,
+            if (isDesktopApp()) "desktop" else "android",
+            improvements = { since, until -> com.hereliesaz.geministrator.share.improvementCounts(improvementStore.state().proposals, since, until) },
+        )
+    }
+    LaunchedEffect(maintainerShare) {
+        while (true) {
+            delay(60_000L)
+            try {
+                maintainerShare.sendIfDue()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                appLog("Share", "Send failed: ${failure::class.simpleName}")
+            }
+            delay(3_600_000L)
+        }
+    }
     val deadlineHistory = remember {
         com.hereliesaz.geministrator.workflow.DeadlineHistory(com.russhwolf.settings.Settings())
     }
@@ -1494,6 +1515,7 @@ fun App(
                             motion = true,
                             textSize = true,
                             localCrashLog = localCrashLogSetting,
+                            share = maintainerShare,
                         ),
                         repositories = onSaveRepositoryCredential?.let {
                             RepositoryActions(availableRepositorySources, connectedRepositoryServiceIds, it, onDisconnectRepositoryService)

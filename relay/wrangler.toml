@@ -19,3 +19,15 @@ new_sqlite_classes = ["RemoteRoom"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["CreateLimiter"]
+
+# Reports people chose to share with the maintainer (src/reports.js). The store is a Durable Object, so
+# the deploy creates it from the migration below: there is no KV, D1 or R2 resource to make first.
+# Reading them needs the secret REPORTS_OWNER_TOKEN (32+ characters), set once by the owner:
+#   npx wrangler@4 secret put REPORTS_OWNER_TOKEN
+[[durable_objects.bindings]]
+name = "REPORTS"
+class_name = "ReportStore"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["ReportStore"]

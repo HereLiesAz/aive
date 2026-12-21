@@ -13,6 +13,11 @@
  * Client -> relay: {"data": "..."}                relay -> host:   {"from": "<clientId>", "data": ...}
  * Host   -> relay: {"to": "<clientId>", "data"}   relay -> client: {"data": ...}
  * Relay events:    {"event": "host-online" | "host-offline"} to clients.
+ *
+ * Also here, apart from the rooms: reports people chose to share with the maintainer (reports.js).
+ *   POST   /v1/reports                        No auth. A bounded, validated report; rate limited.
+ *   GET    /v1/reports?after=&limit=          Bearer REPORTS_OWNER_TOKEN (the owner only).
+ *   DELETE /v1/reports/{id}                   Bearer REPORTS_OWNER_TOKEN.
  */
 
 import {
@@ -30,10 +35,18 @@ import {
   timingSafeEqual,
   utf8Length,
 } from "./protocol.js";
+import { MAX_REPORTS_PER_WINDOW, REPORT_ID, REPORT_WINDOW_MILLIS, handleReports } from "./reports.js";
+
+export { ReportStore } from "./reports.js";
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const reports = url.pathname.match(/^\/v1\/reports(?:\/([^/]+))?$/);
+    if (reports) {
+      if (reports[1] !== undefined && !REPORT_ID.test(reports[1])) return new Response("Not found", { status: 404 });
+      return handleReports(request, env, reports[1]);
+    }
     const match = url.pathname.match(/^\/v1\/rooms\/([^/]+)$/);
     if (!match || !ROOM_ID.test(match[1])) return new Response("Not found", { status: 404 });
     if (!isStrongToken(bearerToken(request))) return new Response("Unauthorized", { status: 401 });
@@ -55,17 +68,20 @@ export default {
   },
 };
 
-/** One instance per client address: counts room creations in a fixed window. */
+/** One instance per client address and use: counts room creations, or shared reports, in a fixed window. */
 export class CreateLimiter {
   constructor(state) {
     this.state = state;
   }
 
-  async fetch() {
-    const { window, allowed } = countCreate(await this.state.storage.get("window"), Date.now());
+  async fetch(request) {
+    const report = String(request?.url ?? request).endsWith("/report");
+    const span = report ? REPORT_WINDOW_MILLIS : CREATE_WINDOW_MILLIS;
+    const max = report ? MAX_REPORTS_PER_WINDOW : undefined;
+    const { window, allowed } = countCreate(await this.state.storage.get("window"), Date.now(), max, span);
     await this.state.storage.put("window", window);
     // The counter is worthless once its window is over; the alarm removes the object.
-    await this.state.storage.setAlarm(window.start + CREATE_WINDOW_MILLIS + 1000);
+    await this.state.storage.setAlarm(window.start + span + 1000);
     return new Response(null, { status: allowed ? 204 : 429 });
   }
 

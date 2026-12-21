@@ -1,0 +1,171 @@
+package com.hereliesaz.geministrator.share
+
+import com.hereliesaz.geministrator.control.ControlRedaction
+import com.hereliesaz.geministrator.currentEpochMillis
+import com.hereliesaz.geministrator.persistence.PrivateSettings
+import com.russhwolf.settings.Settings
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** A report ready to be sent: [body] is exactly what will be posted. */
+data class PendingShare(val body: String, val asOfEpochMillis: Long, val notes: List<String>)
+
+enum class ShareOutcome { Sent, Off, Failed }
+
+/** What is kept while sharing is on; removed whole when it is turned off. */
+@Serializable
+private data class ShareState(
+    val enabled: Boolean = false,
+    /** Counts after this have not been sent: the moment sharing was turned on, then the last report that arrived. */
+    val sinceEpochMillis: Long = 0,
+    /** The person's notes waiting to go, already redacted. */
+    val notes: List<String> = emptyList(),
+)
+
+/**
+ * Opt-in sharing with the maintainer: off until turned on. While on, a report is sent when the person presses Send, and on its own at most
+ * once a day ([sendIfDue]). Nothing from before it was turned on is counted. Turning it off cancels a send in progress and drops every
+ * note and mark that was kept.
+ */
+class MaintainerShare(
+    private val appVersion: String,
+    private val platform: String,
+    private val improvements: (sinceExclusive: Long, untilInclusive: Long) -> List<ImprovementCount> = { _, _ -> emptyList() },
+    private val recall: () -> RecallCountSource? = { ShareSources.recall },
+    settings: Settings? = null,
+    private val client: () -> HttpClient = ::defaultShareClient,
+    private val now: () -> Long = ::currentEpochMillis,
+) {
+    private val backing: Settings by lazy { settings ?: PrivateSettings.forKeys(KEY) }
+    private val http by lazy { client() }
+    private val sending = Mutex()
+    private var inFlight: Job? = null
+
+    private fun load(): ShareState =
+        backing.getStringOrNull(KEY)?.let { runCatching { json.decodeFromString(ShareState.serializer(), it) }.getOrNull() } ?: ShareState()
+
+    private fun save(state: ShareState) = backing.putString(KEY, json.encodeToString(ShareState.serializer(), state))
+
+    val enabled: Boolean get() = load().enabled
+
+    val notes: List<String> get() = load().notes
+
+    fun setEnabled(on: Boolean) {
+        if (on) {
+            if (!load().enabled) save(ShareState(enabled = true, sinceEpochMillis = now()))
+        } else {
+            backing.remove(KEY)
+            inFlight?.cancel()
+        }
+    }
+
+    /** Redacts [text] and queues it for the next report; false when sharing is off, the text is blank or enough notes already wait. */
+    fun addNote(text: String): Boolean {
+        val state = load()
+        val note = redactNote(text)
+        if (!state.enabled || note.isEmpty() || state.notes.size >= ReportBounds.MAX_BUG_REPORTS) return false
+        save(state.copy(notes = state.notes + note))
+        return true
+    }
+
+    fun clearNotes() {
+        val state = load()
+        if (state.enabled) save(state.copy(notes = emptyList()))
+    }
+
+    /** The next report, or null when sharing is off or there is nothing to report. */
+    suspend fun preview(): PendingShare? {
+        val state = load()
+        if (!state.enabled) return null
+        val until = now()
+        val rows = try {
+            recall()?.recallCounts(state.sinceEpochMillis, until).orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val body = encodeReport(appVersion, platform, rows, improvements(state.sinceEpochMillis, until), state.notes) ?: return null
+        return PendingShare(body, until, state.notes)
+    }
+
+    /** Posts [pending] as it is. A report built before sharing was last turned on, or already covered by a sent one, is not posted. */
+    suspend fun send(pending: PendingShare): ShareOutcome = sending.withLock {
+        val state = load()
+        if (!state.enabled) return@withLock ShareOutcome.Off
+        if (pending.asOfEpochMillis < state.sinceEpochMillis) return@withLock ShareOutcome.Sent
+        val accepted = try {
+            coroutineScope {
+                val call = async {
+                    http.post(ENDPOINT) {
+                        contentType(ContentType.Application.Json)
+                        setBody(pending.body)
+                    }.status.isSuccess()
+                }
+                inFlight = call
+                if (!load().enabled) call.cancel()
+                call.await()
+            }
+        } catch (cancelled: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            return@withLock ShareOutcome.Off
+        } catch (_: Exception) {
+            false
+        } finally {
+            inFlight = null
+        }
+        val after = load()
+        if (!after.enabled) return@withLock ShareOutcome.Off
+        if (!accepted) return@withLock ShareOutcome.Failed
+        val left = after.notes.toMutableList().also { waiting -> pending.notes.forEach(waiting::remove) }
+        save(after.copy(sinceEpochMillis = pending.asOfEpochMillis, notes = left))
+        ShareOutcome.Sent
+    }
+
+    /** Sends what has gathered when sharing is on and a day has passed since it was turned on or since the last report. */
+    suspend fun sendIfDue(): ShareOutcome? {
+        val state = load()
+        if (!state.enabled || now() - state.sinceEpochMillis < DAY_MILLIS) return null
+        return preview()?.let { send(it) }
+    }
+
+    companion object {
+        const val ENDPOINT = "https://aive-relay.hereliesaz.workers.dev/v1/reports"
+        const val KEY = "aive.maintainer-share.v1"
+        const val DAY_MILLIS = 24L * 60 * 60 * 1000
+
+        private val json = Json { ignoreUnknownKeys = true }
+        private val ipv4 = Regex("""\b(?:\d{1,3}\.){3}\d{1,3}\b""")
+
+        /** A typed note as it will be sent: keys, addresses and directory names removed, then cut to the bound. */
+        fun redactNote(text: String): String {
+            val plain = text.filter { it >= ' ' || it == '\n' || it == '\t' }
+            return ipv4.replace(PersonalTextRedaction.redact(ControlRedaction.scrub(plain)), ControlRedaction.MASK)
+                .trim().take(ReportBounds.MAX_BUG_CHARS)
+        }
+    }
+}
+
+private fun defaultShareClient(): HttpClient = HttpClient {
+    followRedirects = false
+    install(HttpTimeout) {
+        requestTimeoutMillis = 30_000L
+        connectTimeoutMillis = 10_000L
+        socketTimeoutMillis = 30_000L
+    }
+}

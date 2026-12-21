@@ -1,6 +1,6 @@
 # Privacy Policy for The Aive
 
-**Effective date: December 20, 2026**
+**Effective date: December 21, 2026**
 
 This policy describes the current open-source builds of **The Aive**, application ID `com.hereliesaz.aive`.
 
@@ -13,6 +13,7 @@ Android ships in two flavors. The **GitHub release** flavor (APKs published on G
 ## Summary
 
 - **Agent memory and habit receipts are always on.** The Aive banks session text and, for habits, a short receipt of each system executor action, on this device, with no setting to turn either off (the **Remember** and **Learn habits** switches were removed on 2026-12-20; a stored setting that says off is ignored). Nothing is sent anywhere for this. See [Agent memory](#information-stored-locally) and [Execution receipts](#execution-receipts-for-procedural-memory-always-on).
+- Every build has an opt-in **Share with the maintainer** switch, **off by default**: counts of how recalled memories were used, counts of improvement proposals, and bug or idea notes you type for it, sent privately to the maintainer. No memory text, prompts or files. See [Sharing with the maintainer](#sharing-with-the-maintainer).
 - The current source does **not** include advertising SDKs.
 - The current source does **not** include third-party analytics, behavioral tracking, Crashlytics, Sentry, Mixpanel, Amplitude, or similar telemetry SDKs.
 - The GitHub release flavor for Android has opt-in crash/ANR reporting: it is **off unless you turn it on** in Settings. It is first-party code that posts to a first-party relay, not a telemetry SDK. See [Crash and ANR reports](#crash-and-anr-reports-github-release-flavor-only).
@@ -42,6 +43,7 @@ Depending on how you use the app, The Aive may store:
 - provider/executor run identifiers needed to resume work
 - settings, such as the spend caps, which Sources are switched on, MCP servers and their allow decisions, distributed-compute configuration, and whether crash reporting, the Gemini bridge, Remote access or the agent server is enabled (and, if one was ever set, a trace collector's address and headers)
 - on the Android GitHub release flavor, crash/ANR reports waiting to be sent (only while crash reporting is on)
+- while **Share with the maintainer** is on: that it is on, when the last report went, and your waiting notes, redacted (`aive.maintainer-share.v1`, kept in the settings file that Android backup leaves out)
 
 Workflow state is stored locally:
 
@@ -137,6 +139,21 @@ The Android GitHub release flavor includes automatic crash and app-not-respondin
 
 Like any web request, a report reveals your IP address to the relay's host. The payload itself does not include it.
 
+## Sharing with the maintainer
+
+Every build (Android, both flavors, and desktop) can share a small report with the project maintainer, so the app can be improved from how it behaves. It is **off** until you turn on **Settings › This device › Share with the maintainer**. While it is off nothing is counted for it, stored for it or sent.
+
+- **What a report holds**, and nothing else:
+  - the app's version and whether it is Android or desktop
+  - counts of recalled memories by where they came from, how large they were shown (tag, key phrase, summary and so on), whether they were used, and how the task ended. Each of these is one short fixed word and a number. This section is empty until the memory layer supplies the counts
+  - counts of improvement proposals by which part of the app made them, their kind, and whether they were proposed, adopted, dismissed or reverted. No proposal text
+  - bug reports or ideas you typed into the note field for this (at most 5 waiting, 2,000 characters each)
+- **What it never holds:** memory text, prompts, objectives, artifacts, files, repository or project names, credentials, account identifiers or device identifiers. The one exception is what **you** write in a note. Before a note is kept, the app removes key- and token-shaped text, credentials and query strings in URLs, e-mail addresses, IPv4 addresses, home directory names, long id-like numbers and pairing codes. It cannot recognise names, phone numbers or other details written in words.
+- **Seeing it first.** **Show what will be sent** shows the exact text of the next report.
+- **When it goes.** When you press **Send now**, and on its own about once a day while the app is open and the switch is on (the first time a day after you turn it on). A send on its own carries whatever has gathered since the last one, including notes still waiting, without asking again. Only what happened after you turned it on is counted. A report that cannot be delivered is not queued as a copy; the counts and notes are kept and go with a later one.
+- **Destination and who can read it.** HTTPS to `https://aive-relay.hereliesaz.workers.dev/v1/reports`, the maintainer's own Cloudflare Worker. Reports are kept privately there: only the maintainer, with a secret key, can read or delete them. They are not posted to GitHub or anywhere public. They are deleted after 90 days, or sooner if more than 2,000 are held (oldest first). The Worker does not store your IP address with a report; it uses the address only to limit how many reports arrive per hour, and Cloudflare sees it as with any web request. Because a report has no identifier, the maintainer cannot find yours to delete it on request.
+- **Turning it off.** Turn the switch off at any time: a send in progress is cancelled, and every waiting note and counting mark is removed from the device. A report already delivered stays until it expires. The switch is not carried in setup files or Android backup.
+
 ## Trace export (OpenTelemetry)
 
 The code for trace export is in every build. It sends a trace of each finished run to an OpenTelemetry collector you choose. It is **off** until you enter a collector address and turn on **Send traces** in Settings › Traces; nothing is recorded or sent before, and a run that ended before you turned it on is never sent. See [`architecture/OBSERVABILITY.md`](architecture/OBSERVABILITY.md). The behavior the code implements is below.
@@ -209,7 +226,7 @@ Repository secrets used by GitHub Actions remain within GitHub Actions and are n
 
 ## Analytics, advertising, and tracking
 
-The current codebase contains no advertising SDK and no third-party product analytics or behavioral tracking SDK. The only diagnostics are the crash/ANR reports described above (opt-in), which exist only in the Android GitHub release flavor, and [trace export](#trace-export-opentelemetry) (opt-in), which sends only to a collector you name.
+The current codebase contains no advertising SDK and no third-party product analytics or behavioral tracking SDK. The only diagnostics are the crash/ANR reports described above (opt-in), which exist only in the Android GitHub release flavor, [sharing with the maintainer](#sharing-with-the-maintainer) (opt-in), and [trace export](#trace-export-opentelemetry) (opt-in), which sends only to a collector you name.
 
 The public site (the intro, apps, privacy and terms pages) may still be subject to ordinary infrastructure logging performed by its hosting platform or network intermediaries. The repository's GitHub Pages hosting and GitHub itself are governed by GitHub's own policies.
 
@@ -223,7 +240,7 @@ Deleting local data does not automatically delete data already sent to an extern
 
 ## Data sharing
 
-The Aive shares task data only as needed to use services/executors you choose. If you enable crash reporting, crash reports go to the maintainer's relay and the public issue tracker. If you enable Remote access, encrypted messages pass through the relay you chose. If you enable trace export, run traces go to the collector you named. The current application does not sell personal data or share workflow content with advertisers.
+The Aive shares task data only as needed to use services/executors you choose. If you enable crash reporting, crash reports go to the maintainer's relay and the public issue tracker. If you turn on Share with the maintainer, the report described above goes to the maintainer privately. If you enable Remote access, encrypted messages pass through the relay you chose. If you enable trace export, run traces go to the collector you named. The current application does not sell personal data or share workflow content with advertisers.
 
 ## Children's privacy
 

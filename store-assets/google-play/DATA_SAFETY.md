@@ -2,7 +2,7 @@
 
 Answers for the Play Console **App content → Data safety** form, for the Google Play flavor (`com.hereliesaz.aive`). They follow [`docs/PRIVACY.md`](../../docs/PRIVACY.md); change both together.
 
-Basis: the developer runs no server for the Play build and receives no user data. **Remote access** and distributed compute are not in the Play build (`REMOTE_ACCESS_AVAILABLE` and `DISTRIBUTED_COMPUTE_AVAILABLE` are `false` in `androidApp/src/play`); Settings shows a one-line note instead of each switch. Everything below leaves the device only when the user connects a service and starts work that uses it. Google counts any transmission off the device as **collection**, even when only a third party receives it. Transfers the user starts and expects are exempt from **sharing**. Google Play's own in-app update check is Google's, not the app's, and is not declared.
+Basis: the developer receives no user data unless the user turns on **Share with the maintainer** (off by default; docs/PRIVACY.md), which posts to the maintainer's Worker. **Remote access** and distributed compute are not in the Play build (`REMOTE_ACCESS_AVAILABLE` and `DISTRIBUTED_COMPUTE_AVAILABLE` are `false` in `androidApp/src/play`); Settings shows a one-line note instead of each switch. Everything below leaves the device only when the user connects a service and starts work that uses it. Google counts any transmission off the device as **collection**, even when only a third party receives it. Transfers the user starts and expects are exempt from **sharing**. Google Play's own in-app update check is Google's, not the app's, and is not declared.
 
 ## Data collection and security
 
@@ -17,6 +17,8 @@ Basis: the developer runs no server for the Play build and receives no user data
 
 | Data type | Collected | Shared | Ephemeral | Required or optional | Purpose |
 |---|---|---|---|---|---|
+| App activity → Other user-generated content (bug or idea notes typed for Share with the maintainer) | Yes | No | No | Optional | App functionality, Analytics |
+| App info and performance → Diagnostics (app version, counts of recalled-memory use and of improvement proposals; only with Share with the maintainer on) | Yes | No | No | Optional | Analytics |
 | App activity → Other user-generated content (objectives, task text, role instructions, artifacts and memory excerpts sent to the chosen AI provider) | Yes | Yes (see "Keyless gateways" below) | No | Optional | App functionality |
 | Files and docs (repository files and snapshots sent to the chosen AI provider, GitHub or GitLab) | Yes | Yes (see "Keyless gateways" below) | No | Optional | App functionality |
 | App info and performance → Diagnostics (run timing, ids, token counts, cost, failure kinds; only when the keeper turns on trace export to a collector they name) | Yes | No (user-initiated transfer) | No | Optional | App functionality |
@@ -43,4 +45,5 @@ Not collected: location, personal info (name, email, user IDs, address, phone), 
 - **Memory and receipts.** Always on, on the device, never sent anywhere by the app; Android's own backup (`allowBackup`, `data_extraction_rules.xml`) is Google's and is not declared. The form's "encrypted in transit" answer is unaffected.
 - **Termux packages and CLI agents on a phone: not in the Play build.** The hidden Linux runtime (Termux packages, vendor CLIs) exists only in the GitHub build (`CLI_RUNTIME_AVAILABLE`), so the Play build makes none of those downloads and there is nothing to declare for them. See [`docs/RELEASE-CHECKLIST.md`](../../docs/RELEASE-CHECKLIST.md).
 - **Reporting offensive AI output.** The Report link hands the keeper's chosen text to Android's share sheet; the app sends nothing itself, so there is no row for it. What the keeper sends is theirs to the recipient they pick.
+- **Share with the maintainer (2026-12-21).** Off until the user turns it on in Settings > This device; the report is shown before it is sent and carries no identifier, so a single report cannot be found and deleted on request (they expire after 90 days). The two rows above that name it are new: the owner must update the Console form before shipping a build that has the switch.
 - Re-check this file whenever `docs/PRIVACY.md` or `androidApp/src/main/AndroidManifest.xml` changes.

@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.share.MaintainerShare
+import com.hereliesaz.geministrator.share.ShareRows
 import com.hereliesaz.geministrator.resources.device_adapter_installed
 import com.hereliesaz.geministrator.resources.device_agent_server
 import com.hereliesaz.geministrator.resources.device_agent_server_detail
@@ -107,11 +109,13 @@ internal class DeviceActions(
     val textSize: Boolean = false,
     /** The crash log kept on this computer, with ways to look at, copy and erase it; null where there is none ([LocalCrashLogSetting]). */
     val localCrashLog: LocalCrashLogSetting? = null,
+    /** Opt-in sharing of delivery counts and typed notes with the maintainer (docs/PRIVACY.md). */
+    val share: MaintainerShare? = null,
 ) {
     /** There is something here to show. */
     val offered: Boolean
         get() = planner != null || specialists != null || smallTasks?.modelInstalled == true || agentServer != null || remote != null ||
-            crash != null || limits.remote != null || limits.localAgents != null || motion || textSize || localCrashLog != null
+            crash != null || limits.remote != null || limits.localAgents != null || motion || textSize || localCrashLog != null || share != null
 }
 
 internal val deviceDim: TextStyle
@@ -165,6 +169,7 @@ internal fun DeviceSection(device: DeviceActions) {
             DeviceSwitch(stringResource(Res.string.device_crash_send), crash.enabled, "device-crash", detail = crash.payloadPreview()?.let { stringResource(Res.string.device_crash_waiting, it) } ?: stringResource(Res.string.device_crash_detail), onChange = crash.onEnabledChange)
         }
         device.localCrashLog?.let { LocalCrashLogRows(it) }
+        device.share?.let { ShareRows(it) }
     }
 }
 
