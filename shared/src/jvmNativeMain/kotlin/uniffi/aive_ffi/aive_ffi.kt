@@ -931,9 +931,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_validate_workflow_graph(
     ): Int
-    external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_bytes(
+    external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_address(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_count(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_meshchunks_chunk_float_count(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_meshchunks_float_count(
     ): Int
@@ -1053,9 +1055,11 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_free_meshchunks(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_aive_ffi_fn_method_meshchunks_chunk_bytes(`ptr`: Long,`index`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_meshchunks_chunk_address(`ptr`: Long,`index`: Int,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_aive_ffi_fn_method_meshchunks_chunk_count(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_aive_ffi_fn_method_meshchunks_chunk_float_count(`ptr`: Long,`index`: Int,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_aive_ffi_fn_method_meshchunks_float_count(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
@@ -1738,10 +1742,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_validate_workflow_graph() and 0xFFFF) != 15205) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_chunk_bytes() and 0xFFFF) != 42053) {
+    if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_chunk_address() and 0xFFFF) != 16739) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_chunk_count() and 0xFFFF) != 8303) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_chunk_float_count() and 0xFFFF) != 33835) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_meshchunks_float_count() and 0xFFFF) != 61567) {
@@ -2741,14 +2748,24 @@ public object FfiConverterTypeHabitRefProposer: FfiConverter<HabitRefProposer, L
 public interface MeshChunksInterface {
     
     /**
-     * One chunk's floats as little-endian bytes (four a float); empty past the last.
+     * Where chunk `index`'s floats are in native memory, as an address: a lease on the buffer, not a copy of it. The renderer reads
+     * `chunk_float_count(index)` native-endian `f32`s from it (a direct `ByteBuffer` over the address, then the one copy into the
+     * builder), so no `Vec<u8>`, no `RustBuffer` and no `ByteArray` is made of the vertices. `0` for an empty chunk or an index past the last.
+     *
+     * The lease lasts exactly as long as this object: the buffer is owned by it, never moves, and is freed when the object is dropped
+     * (Kotlin's `destroy()` drops its reference). Kotlin must finish reading before it destroys the object and must not keep the address.
      */
-    fun `chunkBytes`(`index`: kotlin.UInt): kotlin.ByteArray
+    fun `chunkAddress`(`index`: kotlin.UInt): kotlin.ULong
     
     /**
      * How many chunks it is in; each is whole vertices, at most 1,048,576 floats.
      */
     fun `chunkCount`(): kotlin.UInt
+    
+    /**
+     * How many floats chunk `index` has (whole vertices); `0` past the last.
+     */
+    fun `chunkFloatCount`(`index`: kotlin.UInt): kotlin.UInt
     
     /**
      * How many floats the mesh has in all (sixteen a vertex).
@@ -2870,12 +2887,17 @@ open class MeshChunks: Disposable, AutoCloseable, MeshChunksInterface
 
     
     /**
-     * One chunk's floats as little-endian bytes (four a float); empty past the last.
-     */override fun `chunkBytes`(`index`: kotlin.UInt): kotlin.ByteArray {
-            return FfiConverterByteArray.lift(
+     * Where chunk `index`'s floats are in native memory, as an address: a lease on the buffer, not a copy of it. The renderer reads
+     * `chunk_float_count(index)` native-endian `f32`s from it (a direct `ByteBuffer` over the address, then the one copy into the
+     * builder), so no `Vec<u8>`, no `RustBuffer` and no `ByteArray` is made of the vertices. `0` for an empty chunk or an index past the last.
+     *
+     * The lease lasts exactly as long as this object: the buffer is owned by it, never moves, and is freed when the object is dropped
+     * (Kotlin's `destroy()` drops its reference). Kotlin must finish reading before it destroys the object and must not keep the address.
+     */override fun `chunkAddress`(`index`: kotlin.UInt): kotlin.ULong {
+            return FfiConverterULong.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_method_meshchunks_chunk_bytes(
+    UniffiLib.uniffi_aive_ffi_fn_method_meshchunks_chunk_address(
         it,
         
         FfiConverterUInt.lower(`index`),_status)
@@ -2895,6 +2917,23 @@ open class MeshChunks: Disposable, AutoCloseable, MeshChunksInterface
     UniffiLib.uniffi_aive_ffi_fn_method_meshchunks_chunk_count(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * How many floats chunk `index` has (whole vertices); `0` past the last.
+     */override fun `chunkFloatCount`(`index`: kotlin.UInt): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_meshchunks_chunk_float_count(
+        it,
+        
+        FfiConverterUInt.lower(`index`),_status)
 }
     }
     )

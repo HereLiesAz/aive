@@ -41,7 +41,7 @@ pub mod lights;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 48;
+pub const ABI_VERSION: u32 = 49;
 
 /// The ABI version this library was built with.
 #[uniffi::export]
@@ -350,12 +350,24 @@ impl MeshChunks {
         u32::try_from(self.chunks.len()).unwrap_or(u32::MAX)
     }
 
-    /// One chunk's floats as little-endian bytes (four a float); empty past the last.
-    pub fn chunk_bytes(&self, index: u32) -> Vec<u8> {
+    /// Where chunk `index`'s floats are in native memory, as an address: a lease on the buffer, not a copy of it. The renderer reads
+    /// `chunk_float_count(index)` native-endian `f32`s from it (a direct `ByteBuffer` over the address, then the one copy into the
+    /// builder), so no `Vec<u8>`, no `RustBuffer` and no `ByteArray` is made of the vertices. `0` for an empty chunk or an index past the last.
+    ///
+    /// The lease lasts exactly as long as this object: the buffer is owned by it, never moves, and is freed when the object is dropped
+    /// (Kotlin's `destroy()` drops its reference). Kotlin must finish reading before it destroys the object and must not keep the address.
+    pub fn chunk_address(&self, index: u32) -> u64 {
+        match self.chunks.get(index as usize) {
+            Some(c) if !c.is_empty() => c.as_ptr() as usize as u64,
+            _ => 0,
+        }
+    }
+
+    /// How many floats chunk `index` has (whole vertices); `0` past the last.
+    pub fn chunk_float_count(&self, index: u32) -> u32 {
         self.chunks
             .get(index as usize)
-            .map(|c| c.iter().flat_map(|v| v.to_le_bytes()).collect())
-            .unwrap_or_default()
+            .map_or(0, |c| u32::try_from(c.len()).unwrap_or(u32::MAX))
     }
 }
 

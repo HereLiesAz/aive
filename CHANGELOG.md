@@ -6,6 +6,11 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### Changed (the meshes cross as a leased native address, not 4 MB chunked copies; ABI 49)
+- `MeshChunks`: `chunk_bytes` deleted; `chunk_address` and `chunk_float_count` added. Kotlin `drain` reads each chunk with JNA `Pointer.read` into the builder's `FloatChunks`; the `build*Native` sinks are `FloatChunks`; `appendOpaque`/`appendGlass` deleted (superseded). The world is still one `FloatArray` and uploaded from a direct buffer (docs/NATIVE-LIBRARIES.md, "Mesh lease").
+- Measured (`rust/crates/aive-ffi/tests/mesh_lease.rs`, counting allocator, one cinematic agent of 5,910,528 bytes): Rust-side bytes allocated to hand it over 5,910,528 before, 0 after; copies between the Rust buffer and the builder 5 before, 1 after.
+- Ran: `cargo fmt`, `cargo clippy -p aive-ffi --all-targets -- -D warnings`, `cargo test -p aive-ffi` (the new lease test passes), `scripts/generate-ffi-bindings.sh`. The Kotlin was not compiled (no Gradle): CI is the first compile.
+
 ### Added (Rust: the rejected-reasoning-option rule in `aive-rules`)
 - `rust/crates/aive-rules/src/reasoning.rs`: `rejects_reasoning` (400 or 422 whose body names thinking, reasoning, thought, budget_tokens, adaptive, stream_options or include_usage, ASCII case folded) and `reasoning_retry`, ported from `StreamRejected.rejectsReasoning` and `withReasoningFallback`. Not exported over FFI and not called from Kotlin: `providers:llm` sits below `shared` and cannot reach the generated `uniffi` bindings (they live in `shared/jvmNativeMain`), so the Kotlin caller cannot switch without moving that module boundary. Kotlin stays the behaviour of record.
 - Ran: `cargo fmt`, `cargo clippy -p aive-rules --all-targets -- -D warnings`, `cargo test -p aive-rules` (18 passed, 3 new). No Gradle.
