@@ -6,6 +6,7 @@ import com.hereliesaz.geministrator.events.AgentAssigned
 import com.hereliesaz.geministrator.events.ApprovalDecisionReceived
 import com.hereliesaz.geministrator.events.ApprovalRequired
 import com.hereliesaz.geministrator.events.TaskRerunRequested
+import com.hereliesaz.geministrator.events.UiEventRecorded
 import com.hereliesaz.geministrator.events.PolicyDecisionRecorded
 import com.hereliesaz.geministrator.events.ExternalRunCancelFailed
 import com.hereliesaz.geministrator.events.ArtifactCreated
@@ -223,7 +224,7 @@ object WorkflowTraceBuilder {
                     objective = event.objective
                 }
                 is TaskBecameReady -> Unit
-                is ExternalRunCancelFailed, is PolicyDecisionRecorded, is TaskRerunRequested -> Unit
+                is ExternalRunCancelFailed, is PolicyDecisionRecorded, is TaskRerunRequested, is UiEventRecorded -> Unit
                 is ExecutorAssigned -> pendingExecutor[event.taskDefinitionId] = event.executor.traceKind()
                 is AgentAssigned -> pendingRole[event.taskDefinitionId] = event.roleId.value
                 is TaskStarted -> {
