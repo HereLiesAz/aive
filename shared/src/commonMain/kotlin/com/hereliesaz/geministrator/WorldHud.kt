@@ -289,13 +289,13 @@ private fun IconButton(g: HudGlyph, live: Boolean, description: String, size: Dp
     Box(
         // Stated outright: the Material helper only enforces its minimum where the platform asks for touch targets, and a desktop window does not.
         Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .then(if (live) Modifier.clickable(onClickLabel = description, role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (live) Modifier.tappable(onClick, label = description) else Modifier)
             .semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier.size(size + 18.dp).alpha(if (live) 1f else .38f)
-                .then(if (selected) Modifier.border(1.dp, Ink.copy(alpha = .7f), RectangleShape) else Modifier),
+                .then(if (live) Modifier.border(if (selected) 2.dp else 1.dp, Ink.copy(alpha = if (selected) .9f else .45f), RectangleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) { Glyph(g, size, if (selected) Ink else Ink.copy(alpha = .85f)) }
     }
@@ -426,7 +426,7 @@ private fun CardRow(label: String, content: @Composable () -> Unit) {
 internal fun ActionButton(action: CreatureAction, c: HudCommands) {
     Row(
         Modifier.fillMaxWidth().background(Color(0x22FFFFFF), RectangleShape).border(BorderStroke(1.dp, GlassLine), RectangleShape)
-            .clickable(role = Role.Button) { c.act(action) }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            .tappable({ c.act(action) }).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Glyph(HudGlyph.Play, 16.dp); Spacer(Modifier.width(12.dp))
@@ -455,12 +455,9 @@ private fun ViewPanel(model: HudModel, c: HudCommands) {
         }
         ZoomSlider(model.zoom, c.zoomTo, Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (scheme in PointerScheme.values()) Text(
-                scheme.name.uppercase(), style = capsStyle(10, if (PointerSchemes.current == scheme) Ink else Dim),
-                modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { PointerSchemes.set(scheme) }.padding(end = 18.dp, top = 8.dp, bottom = 8.dp).wrapContentHeight(Alignment.CenterVertically),
-            )
+            for (scheme in PointerScheme.values()) ChoiceRow(scheme.name.uppercase(), PointerSchemes.current == scheme, { PointerSchemes.set(scheme) }, Modifier.padding(end = 18.dp), tag = "hud-pointer-${scheme.name}")
             Spacer(Modifier.weight(1f))
-            Text(model.qualityLabel.uppercase(), style = capsStyle(10), modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { c.quality() }.padding(vertical = 8.dp).wrapContentHeight(Alignment.CenterVertically))
+            HudAction(model.qualityLabel.uppercase(), { c.quality() }, tag = "hud-quality")
         }
     }
 }
@@ -518,8 +515,9 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                 CardTitleRow(c) { Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 26.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Text(card.subtitle.uppercase(), style = capsStyle(9), modifier = Modifier.padding(bottom = 6.dp))
                 CreatureCardBody(card, c)
-                Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { c.place(HudPlace.Memory) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph(HudGlyph.Layers, 16.dp); Spacer(Modifier.width(14.dp)); Text(stringResource(Res.string.hud_menu_memory), style = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = Ink))
+                val memoryLabel = stringResource(Res.string.hud_menu_memory)
+                Row(Modifier.fillMaxWidth().tappable({ c.place(HudPlace.Memory) }, label = memoryLabel).padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(HudGlyph.Layers, 16.dp); Spacer(Modifier.width(14.dp)); Text(memoryLabel, style = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = Ink), modifier = Modifier.weight(1f)); Chevron()
                 }
             }
             if (wide) Column(
@@ -579,7 +577,7 @@ private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
             Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (railItemActive(active, place, settingsShown)) Ink else Color.Transparent))
         }
         // Settings is a place on the rail like the others: the gear, and the word, wherever the platform has settings to offer.
-        if (openSettings != null) Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button) { openSettings() }.padding(horizontal = 2.dp).testTag("rail-settings"), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (openSettings != null) Column(Modifier.weight(1f).tappable({ openSettings() }, role = Role.Tab).padding(horizontal = 2.dp).testTag("rail-settings"), horizontalAlignment = Alignment.CenterHorizontally) {
             Glyph(HudGlyph.Gear, 22.dp, if (settingsShown) Ink else Dim); Spacer(Modifier.height(6.dp))
             Text(stringResource(Res.string.hud_settings).uppercase(), style = capsStyle(labelSize, if (settingsShown) Ink else Dim), maxLines = 1, softWrap = false)
             Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (settingsShown) Ink else Color.Transparent))

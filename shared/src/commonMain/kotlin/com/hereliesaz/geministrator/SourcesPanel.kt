@@ -376,13 +376,16 @@ private fun SourceRow(entry: ProviderCatalogEntry, actions: SourcesActions, onOp
     val failure = failedWay?.let { actions.failed[it] }
     val failureEntry = failedWay?.let(ProviderCatalog::entry) ?: entry
     val openLabel = stringResource(Res.string.settings_sources_open_named, entry.displayName)
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = openLabel, role = Role.Button) { onOpen() }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().tappable({ onOpen() }, label = openLabel).padding(vertical = SectionRules.ITEM_PADDING_DP.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
             // Said only when something went wrong: a connected Source's state is its switch, a missing one's is its page.
             if (failure != null) Text(stringResource(failureLabelFor(failureEntry, failure)) + failedWay?.let { actions.failedWait[it] }?.let { ", " + waitText(it) }.orEmpty() + failedWay?.let { actions.failedDetail[it] }?.substringBefore(':')?.takeIf { it.startsWith(HTTP_FAILURE_PREFIX) }?.let { FAILURE_DETAIL_SEPARATOR + it }.orEmpty(), style = hudCaps(10))
         }
-        Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 22.sp, color = HudDim), modifier = Modifier.padding(start = 10.dp))
+        Chevron()
+    }
+    SectionDivider()
     }
 }
 
@@ -429,7 +432,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
         }
         failedWay?.let { actions.failedWait[it] }?.let { Text(waitText(it), style = hudCaps(10)) }
         failedWay?.let { actions.failedDetail[it] }?.let { Text(it, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 12.sp, lineHeight = 16.sp, color = HudDim)) }
-        if (linked) {
+        if (linked) SectionItem {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.mcp_elicit_on), style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), modifier = Modifier.weight(1f))
                 HudSwitch(enabled, { ProviderEnablement.set(entry.id, it) }, stringResource(Res.string.settings_sources_named_on, entry.displayName), tag = "source-switch-${entry.id}")
@@ -438,7 +441,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
         HudCaption(stringResource(Res.string.settings_sources_ways_to_connect))
         if (routes.isEmpty()) Text(stringResource(Res.string.settings_sources_nothing_reaches), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
         routes.forEach { route ->
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SectionItem {
                 Text(route.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk))
                 Text(route.say, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
                 when (route.kind) {

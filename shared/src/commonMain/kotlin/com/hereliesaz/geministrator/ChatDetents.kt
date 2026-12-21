@@ -156,7 +156,7 @@ internal fun ChatDetentHandle(
                 onDragStopped = { velocity -> onDragStop(velocity) },
             )
             .sideSwipe(follow = false) { side -> onDetent(ChatDetents.swiped(detent, side)) }
-            .clickable(onClickLabel = stringResource(if (detent == ChatDetents.COLLAPSED) Res.string.chat_show else Res.string.chat_taller), role = Role.Button) { onDetent(ChatDetents.next(detent)) },
+            .tappable({ onDetent(ChatDetents.next(detent)) }, label = stringResource(if (detent == ChatDetents.COLLAPSED) Res.string.chat_show else Res.string.chat_taller)),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.width(40.dp).height(4.dp).background(HudDim, RectangleShape))

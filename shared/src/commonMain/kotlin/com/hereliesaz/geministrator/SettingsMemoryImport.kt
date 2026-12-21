@@ -50,7 +50,7 @@ internal fun MemoryImportPanel(keeper: MemoryKeeperActions) {
     var chosen by remember { mutableStateOf<ChosenImport?>(null) }
     var busy by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    SectionItem {
         Text(stringResource(Res.string.mempanel_import_title), style = importTitle)
         Text(stringResource(Res.string.mempanel_import_lead), style = deviceDim)
         val files = keeper.files

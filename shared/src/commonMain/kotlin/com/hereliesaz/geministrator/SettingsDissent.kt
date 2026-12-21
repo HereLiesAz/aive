@@ -52,12 +52,14 @@ internal fun DissentPanel(dissent: DissentActions) {
         groups.forEach { group ->
             Text(group.disputeKey, style = deviceDim)
             group.rows.forEach { row ->
+                SectionItem {
                 Text(stringResource(Res.string.dissent_row, row.filedOrder, row.partyId), style = deviceDim)
                 Text(row.objection, style = deviceDim, maxLines = 4)
                 if (row.keeperMustDecide) Text(stringResource(Res.string.dissent_decide), style = deviceDim)
                 HudAction(stringResource(Res.string.dissent_resolve), {
                     scope.launch { runCatchingCancellable { dissent.resolve(row.disputeKey, row.id) }; reload++ }
                 }, tag = "dissent-resolve-${row.id}")
+                }
             }
         }
     }

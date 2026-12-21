@@ -78,14 +78,16 @@ internal fun MemoryBankPanel(keeper: MemoryKeeperActions) {
         Text(stringResource(Res.string.mempanel_bank_lead), style = deviceDim)
         if (rows.isEmpty()) Text(stringResource(Res.string.mempanel_bank_none), style = deviceDim)
         rows.forEach { row ->
-            Text(
-                if (row.unreadable) stringResource(Res.string.mempanel_bank_unreadable, row.bank)
-                else if (row.selected) stringResource(Res.string.mempanel_bank_shown, row.bank)
-                else row.bank,
-                style = deviceDim,
-            )
-            if (!row.selected && !row.unreadable) {
-                HudAction(stringResource(Res.string.mempanel_bank_choose, row.bank), { work { controller.selectBank(row.bank) } }, tag = "memory-bank-${row.bank}")
+            ChoiceItem(
+                row.selected, { work { controller.selectBank(row.bank) } }, stringResource(Res.string.mempanel_bank_choose, row.bank),
+                tag = "memory-bank-${row.bank}", enabled = !row.selected && !row.unreadable,
+            ) {
+                Text(
+                    if (row.unreadable) stringResource(Res.string.mempanel_bank_unreadable, row.bank)
+                    else if (row.selected) stringResource(Res.string.mempanel_bank_shown, row.bank)
+                    else row.bank,
+                    style = deviceDim,
+                )
             }
         }
 
@@ -93,17 +95,17 @@ internal fun MemoryBankPanel(keeper: MemoryKeeperActions) {
         if (neighborhoods.isNotEmpty()) {
             Text(stringResource(Res.string.mempanel_bank_neighborhoods), style = bankTitle)
             expansions.forEach { (grew, took) ->
-                Text(stringResource(Res.string.mempanel_bank_expansion_row, grew, took), style = deviceDim)
+                SectionItem { Text(stringResource(Res.string.mempanel_bank_expansion_row, grew, took), style = deviceDim) }
             }
         }
         if (neighborhoods.size > 1) {
             Text(stringResource(Res.string.mempanel_bank_expand_title), style = bankTitle)
             Text(stringResource(Res.string.mempanel_bank_expand_lead), style = deviceDim)
             neighborhoods.forEach { id ->
-                if (id != grows) HudAction(stringResource(Res.string.mempanel_bank_expand_grows, id), { grows = id }, tag = "memory-expand-grows-$id")
+                if (id != grows) SectionItem { HudAction(stringResource(Res.string.mempanel_bank_expand_grows, id), { grows = id }, tag = "memory-expand-grows-$id") }
             }
             neighborhoods.forEach { id ->
-                if (id != takes && id != grows) HudAction(stringResource(Res.string.mempanel_bank_expand_takes, id), { takes = id }, tag = "memory-expand-takes-$id")
+                if (id != takes && id != grows) SectionItem { HudAction(stringResource(Res.string.mempanel_bank_expand_takes, id), { takes = id }, tag = "memory-expand-takes-$id") }
             }
             grows?.let { Text(stringResource(Res.string.mempanel_bank_expand_grows, it), style = deviceDim) }
             takes?.let { Text(stringResource(Res.string.mempanel_bank_expand_takes, it), style = deviceDim) }

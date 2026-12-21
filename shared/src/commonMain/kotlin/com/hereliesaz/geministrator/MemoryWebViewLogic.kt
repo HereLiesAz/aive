@@ -144,8 +144,8 @@ private fun LinkSection(title: String, links: List<com.hereliesaz.geministrator.
     if (links.isEmpty()) return
     Text("$title (${links.size})".uppercase(), style = hudCaps(10), modifier = Modifier.padding(top = 8.dp))
     links.take(LINKS_SHOWN).forEach { link ->
-        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onSelect(link.target) }, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(link.title.take(60), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        TapItem({ onSelect(link.target) }, link.title.take(60)) {
+            Text(link.title.take(60), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(link.relation.uppercase(), style = hudCaps(9))
         }
     }
@@ -169,11 +169,9 @@ internal fun MemorySearchCard(notes: Collection<WebNote>, onPick: (String) -> Un
         HudCaption(stringResource(Res.string.memory_web_caption, notes.size))
         HudField(query, { query = it }, stringResource(Res.string.memory_web_search_hint), stringResource(Res.string.memory_web_search_field))
         found.forEach { match ->
-            Text(
-                match.node.title,
-                style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onPick(match.node.id) }.padding(vertical = 8.dp).testTag("memory-match-${match.node.id}"),
-            )
+            TapItem({ onPick(match.node.id) }, match.node.title, tag = "memory-match-${match.node.id}") {
+                Text(match.node.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         if (query.isNotBlank() && found.isEmpty()) Text(stringResource(Res.string.memory_web_nothing_found), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, color = HudDim))
     }

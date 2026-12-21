@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
  */
 class LinkSemanticsLintTest {
     /** The calls that named no role when this guard was written; lower it when one is fixed, never raise it. */
-    private val roleLessClickableBaseline = 17
+    private val roleLessClickableBaseline = 2
 
     private fun sources(): List<File> =
         File("src/commonMain/kotlin/com/hereliesaz/geministrator").walkTopDown().filter { it.extension == "kt" }.toList()

@@ -135,7 +135,7 @@ internal fun MemoryImportWriteControls(keeper: MemoryKeeperActions) {
     val files = keeper.files
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (files != null) {
+        if (files != null) SectionItem {
             Text(stringResource(Res.string.memadd_import_title), style = addSectionTitle)
             Text(stringResource(Res.string.memadd_import_lead), style = deviceDim)
             HudAction(
@@ -168,6 +168,7 @@ internal fun MemoryImportWriteControls(keeper: MemoryKeeperActions) {
             importSaid?.let { Text(stringResource(it.res, *it.args.toTypedArray()), style = deviceDim) }
         }
 
+        SectionItem {
         Text(stringResource(Res.string.memadd_write_title), style = addSectionTitle)
         Text(stringResource(Res.string.memadd_write_lead), style = deviceDim)
         HudField(draft, { draft = it }, stringResource(Res.string.memadd_write_hint), stringResource(Res.string.memadd_write_field))
@@ -190,5 +191,6 @@ internal fun MemoryImportWriteControls(keeper: MemoryKeeperActions) {
             enabled = !writing && draft.isNotBlank(), tag = "memory-write-memory",
         )
         writeSaid?.let { Text(stringResource(it.res, *it.args.toTypedArray()), style = deviceDim) }
+        }
     }
 }

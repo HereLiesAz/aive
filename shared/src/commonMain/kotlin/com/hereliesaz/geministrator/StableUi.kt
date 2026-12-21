@@ -69,16 +69,14 @@ internal fun CreatureRigView(slug: String, size: Dp, modifier: Modifier = Modifi
 /** A row of creatures to pick from: the body, the name, how many are free, a check on the chosen one. */
 @Composable
 internal fun StableCreatureRow(creature: StableCreature, chosen: Boolean, enabled: Boolean, tag: String, onPick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled, role = Role.RadioButton, onClick = onPick),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        CreatureBodyView(creature.body, 52.dp)
-        Column(Modifier.weight(1f)) {
-            Text(creature.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = if (enabled) HudInk else HudDim), maxLines = 1)
-            val line = listOfNotNull(creature.rarity.takeIf { it.isNotBlank() }, creature.count?.let { if (it == 0) "all in use" else "$it free" }).joinToString("  ·  ")
-            if (line.isNotBlank()) Text(line.uppercase(), style = hudCaps(9), maxLines = 1)
+    ChoiceItem(chosen, onPick, creature.name, tag = tag, enabled = enabled) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CreatureBodyView(creature.body, 52.dp)
+            Column(Modifier.weight(1f)) {
+                Text(creature.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = if (enabled) HudInk else HudDim), maxLines = 1)
+                val line = listOfNotNull(creature.rarity.takeIf { it.isNotBlank() }, creature.count?.let { if (it == 0) "all in use" else "$it free" }).joinToString("  ·  ")
+                if (line.isNotBlank()) Text(line.uppercase(), style = hudCaps(9), maxLines = 1)
+            }
         }
-        if (chosen) Glyph(HudGlyph.Check, 16.dp)
     }
 }

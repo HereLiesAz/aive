@@ -106,14 +106,14 @@ internal fun ComputeSection(compute: ComputeActions) {
             }
         }
         state.enrolledNodes.filterNot { it.revoked }.forEach { node ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionItem { Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(node.displayName + if (node.nodeId == config.nodeId) " " + stringResource(Res.string.compute_this_device) else "", style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
                 if (node.nodeId != config.nodeId) HudAction(stringResource(Res.string.compute_remove), { compute.onRevoke(node.nodeId) }, tag = "compute-revoke-${node.nodeId}")
-            }
+            } }
             // Your tasks are sealed for the nodes you allow, and for those alone; a node that has not enrolled an encryption key cannot be one.
             if (node.nodeId != config.nodeId) {
                 if (node.encryptionPublicKey.isNullOrBlank()) {
-                    Text(stringResource(Res.string.compute_cannot_receive_sealed), style = dim)
+                    SectionItem { Text(stringResource(Res.string.compute_cannot_receive_sealed), style = dim) }
                 } else {
                     val allowed = node.nodeId in config.allowedNodeIds
                     ComputeSwitch(stringResource(Res.string.compute_send_tasks_here), allowed, "compute-allow-${node.nodeId}") { on ->
@@ -137,7 +137,7 @@ internal fun ComputeSection(compute: ComputeActions) {
 }
 
 @Composable
-private fun ComputeSwitch(name: String, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+private fun ComputeSwitch(name: String, on: Boolean, tag: String, onChange: (Boolean) -> Unit) = SectionItem {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
         HudSwitch(on, onChange, name, tag = tag)
