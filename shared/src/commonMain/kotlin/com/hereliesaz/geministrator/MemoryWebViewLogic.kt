@@ -119,9 +119,8 @@ private fun webGroupLabel(group: WebGroup): String = stringResource(
 @Composable
 internal fun NotePanel(note: WebNote, onSelect: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val node = note.node
-    val shape = RectangleShape
     Column(
-        modifier.fillMaxWidth().sheetHeight().frosted(shape).scrollWithArrows().padding(horizontal = 20.dp, vertical = 14.dp),
+        modifier.fillMaxWidth().sheetHeight().dialogSurface().scrollWithArrows().padding(horizontal = DIALOG_PAD, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

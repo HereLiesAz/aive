@@ -63,6 +63,7 @@ import com.hereliesaz.geministrator.HudGlyph
 import com.hereliesaz.geministrator.HudInk
 import com.hereliesaz.geministrator.HudLine
 import com.hereliesaz.geministrator.LocalHudBottomInset
+import com.hereliesaz.geministrator.dialogSurface
 import com.hereliesaz.geministrator.frosted
 import com.hereliesaz.geministrator.hudCaps
 import com.hereliesaz.geministrator.hudSerif
@@ -161,7 +162,7 @@ private fun TourPill(line: String, action: @Composable () -> Unit) {
     val shape = RectangleShape
     Box(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalHudBottomInset.current), contentAlignment = Alignment.BottomEnd) {
         Row(
-            Modifier.frosted(shape).border(1.dp, HudLine, shape).padding(start = 18.dp, end = 4.dp),
+            Modifier.dialogSurface().padding(start = 18.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

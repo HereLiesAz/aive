@@ -121,13 +121,8 @@ internal fun MailboxDialog(log: WorldLog) {
         Column(
             Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = hudBandBottom(false)).padding(16.dp).widthIn(max = DialogWidths.Mailbox).heightIn(max = 640.dp).clickable(enabled = false) {},
         ) {
-            HudCard {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    HudBackButton(shut, tag = "mailbox-back")
-                    Text(stringResource(Res.string.mailbox_messages), style = hudCaps(10, HudInk), modifier = Modifier.weight(1f))
-                    HudIconButton(HudGlyph.Close, stringResource(Res.string.mailbox_close), shut, tag = "mailbox-close")
-                }
-                Column(Modifier.heightIn(max = 520.dp).scrollWithArrows(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalSheetReserve provides 0.dp) { DialogFrame(stringResource(Res.string.mailbox_messages), onBack = shut, onClose = shut) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HudCaption(stringResource(Res.string.mailbox_needs_you))
                     if (mailbox.waiting == 0) Text(stringResource(Res.string.mailbox_nothing_is_waiting_for_you), style = mailboxText)
                     mailbox.creatures.forEach { w ->
@@ -147,7 +142,7 @@ internal fun MailboxDialog(log: WorldLog) {
                     // A tap on a message takes you to it in the chat, where it was said.
                     WorldLogView(log, Modifier.fillMaxWidth().border(0.dp, Color.Transparent), onJump = mailbox::showLine)
                 }
-            }
+            } }
         }
     }
 }

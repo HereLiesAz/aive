@@ -159,13 +159,27 @@ internal fun SectionMenu(
 ) {
     val sections = settings.sectionsIn(group)
     var open by remember(sections, startOn) { mutableStateOf(startOn?.takeIf { it in sections }) }
+    val shown = open
+    // A menu with a way to close is a dialog of its own: the one frame, its header (back, the page's name, close) fixed above the scrolling page.
+    if (onClose != null) {
+        if (shown != null) BackFromHere { open = null }
+        DialogFrame(shown?.let { stringResource(it.title) } ?: title, modifier, onBack = if (shown != null) ({ open = null }) else null, onClose = onClose) {
+            if (shown == null) {
+                header()
+                sections.forEach { section ->
+                    NavRow(
+                        stringResource(section.title), sectionSummary(section, settings), { open = section },
+                        tag = "settings-open-${section.name.lowercase()}",
+                    )
+                }
+            } else SectionScreen(shown, settings)
+        }
+        return
+    }
+    // Inside another dialog's frame (the Swarm and Evolve places list their sections under what they show): the list, and a page in its place.
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val current = open
+        val current = shown
         if (current == null) {
-            if (onClose != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                HudCaption(title, Modifier.weight(1f))
-                HudIconButton(HudGlyph.Close, stringResource(Res.string.settings_close_named, title), onClose, tag = "settings-close")
-            }
             header()
             Column(Modifier.fillMaxWidth().listScroll(420.dp)) {
                 sections.forEach { section ->
@@ -180,7 +194,6 @@ internal fun SectionMenu(
                 BackFromHere { open = null }
                 HudBackButton({ open = null }, tag = "settings-back")
                 Text(stringResource(current.title), style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), modifier = Modifier.weight(1f))
-                if (onClose != null) HudIconButton(HudGlyph.Close, stringResource(Res.string.settings_close_named, title), onClose, tag = "settings-close")
             }
             Column(Modifier.fillMaxWidth().listScroll(460.dp)) { SectionScreen(current, settings) }
         }

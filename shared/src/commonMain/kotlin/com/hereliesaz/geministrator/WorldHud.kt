@@ -400,7 +400,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
           PresentDialog(DialogId.Creature, { c.closeCard?.invoke() }) {
             // In the column the card is given a height and scrolls inside it; here the column scrolls, and a scroll inside it would be measured unbounded.
             Column(
-                Modifier.fillMaxWidth().frosted(RectangleShape).then(if (docked) Modifier.scrollWithArrows() else Modifier).padding(22.dp),
+                Modifier.fillMaxWidth().dialogSurface().then(if (docked) Modifier.scrollWithArrows() else Modifier).padding(DIALOG_PAD),
             ) {
                 CardTitleRow(c) { Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 30.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Text(card.subtitle.uppercase(), style = capsStyle(10), modifier = Modifier.padding(top = 2.dp))
@@ -446,7 +446,7 @@ internal fun ActionButton(action: CreatureAction, c: HudCommands) {
 /** The camera, by hand: fit, what a drag does, zoom and its slider, the picture quality, and which hand the keeper has (a mouse or a trackpad). Shown only when asked for. */
 @Composable
 private fun ViewPanel(model: HudModel, c: HudCommands) {
-    Column(Modifier.fillMaxWidth().frosted(RectangleShape).padding(horizontal = 18.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().dialogSurface().padding(horizontal = DIALOG_PAD, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             IconButton(HudGlyph.Target, true, stringResource(Res.string.hud_cd_fit)) { c.fit() }
             Column(horizontalAlignment = Alignment.CenterHorizontally) { IconButton(HudGlyph.Move, true, stringResource(Res.string.hud_cd_pan), selected = false) { c.drag(HudDrag.Pan) }; Box(Modifier.width(24.dp).height(1.dp).background(if (model.drag == HudDrag.Pan) Ink else Color.Transparent)) }
@@ -523,7 +523,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
             }
             if (wide) Column(
                 Modifier.align(Alignment.TopEnd).padding(top = clampBelowHudBand(92.dp, true), end = 24.dp, bottom = 96.dp).width(DialogWidths.SideCard)
-                    .frosted(RectangleShape).scrollWithArrows().padding(22.dp),
+                    .dialogSurface().scrollWithArrows().padding(DIALOG_PAD),
             ) { body() } else CreatureCardSheet(card, c, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp), body)
         }
         if (wide) {
