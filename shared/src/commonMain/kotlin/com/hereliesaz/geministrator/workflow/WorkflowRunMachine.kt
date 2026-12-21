@@ -275,6 +275,8 @@ internal expect fun openRunMachine(
     spendStopped: Boolean = false,
     /** System tasks whose executor integration is not available in this runtime. */
     unavailableExecutors: Set<TaskDefinitionId> = emptySet(),
+    /** What each task under way that has reported no usage is expected to spend (the estimate of its input), for the role budgets' reservations. */
+    estimates: Map<TaskDefinitionId, Long> = emptyMap(),
 ): RunMachineHandle
 
 /** Whether Kotlin may veto this task's release (`WorkflowRunFactory.refreshReadiness`'s policy, input and check-work checks). */

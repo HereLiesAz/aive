@@ -131,23 +131,6 @@ class WorkflowEngine(
     }
 
     /**
-     * What [roleId]'s running tasks that have reported no usage yet are expected to spend: the estimate of
-     * their input. Their usage lands only when their session reports it, and until then the role's budget
-     * would not see them.
-     */
-    private suspend fun roleTokensInFlight(definition: WorkflowDefinition, run: WorkflowRun, roleId: RoleDefinitionId): Long {
-        val role = roleDefinition(run, roleId) ?: return 0L
-        val tasks = definition.tasks.associateBy { it.id }
-        return run.taskRuns.values
-            .filter { it.status.isActive() && it.assignedRoleId == roleId && (it.usage?.totalTokens ?: 0L) == 0L }
-            .sumOf { taskRun ->
-                val task = tasks[taskRun.taskDefinitionId] ?: return@sumOf 0L
-                estimateTaskInputTokens(definition, run, task, role,
-                    correctiveContextFor(definition, run, task, taskRun, role)).toLong()
-            }
-    }
-
-    /**
      * Only read-only role-agent requests may receive the bounded typed receipt projection.
      * A held dependency, excluded TestResult, effectful task or unavailable ledger must not
      * add context to a provider request. Never send new evidence into an existing live session.
@@ -221,6 +204,24 @@ class WorkflowEngine(
         val spendTrip: SpendCapTrip? = null,
     )
 
+    /** A task chosen to start, with everything its session or plan draft needs. */
+    private class PendingAgentDispatch(
+        val taskRun: TaskRun,
+        val task: TaskDefinition,
+        val role: RoleDefinition,
+        val executor: TaskExecutor.RoleAgent,
+        val request: AgentTaskRequest,
+        val sessionRequest: ManagedSessionRequest,
+        val providerId: AgentProviderId,
+        val selection: ProviderSelectionRequest,
+    )
+
+    /**
+     * One dispatch pass. The run machine decides which tasks are asked about and which start (the slots, the per-provider limits, the role
+     * budgets with their in-flight reservations, the human-approval steps, the plan gate); Kotlin answers what only it can (the acting role, the
+     * provider the gateway resolves, the request, the plan draft, the session) and applies the state and the journal as it always has
+     * (docs/RUST-ENGINE-RUNLOOP.md, default 53). The machine is opened for the pass and dropped after it.
+     */
     suspend fun dispatchReadyTasks(
         project: Project,
         definition: WorkflowDefinition,
@@ -239,86 +240,55 @@ class WorkflowEngine(
 
         val refreshed = refreshReadiness(definition, run, nowEpochMillis)
         val activeCount = refreshed.taskRuns.values.count { it.status.isActive() }
-        var remainingSlots = (definition.concurrencyPolicy.maxConcurrentTasks - activeCount).coerceAtLeast(0)
-        if (remainingSlots == 0) return DispatchResult(refreshed, existingHandles)
-
+        if ((definition.concurrencyPolicy.maxConcurrentTasks - activeCount).coerceAtLeast(0) == 0) return DispatchResult(refreshed, existingHandles)
         val definitionsById = definition.tasks.associateBy { it.id }
         var nextRun = refreshed
         var humanApprovalPending = false
         val handles = existingHandles.toMutableMap()
-        val activeByProvider = refreshed.taskRuns.values
-            .filter { it.status.isActive() && it.assignedProviderId != null }
-            .groupingBy { requireNotNull(it.assignedProviderId) }
-            .eachCount()
-            .toMutableMap()
-        val dispatchable = refreshed.taskRuns.values.filter {
-            it.status == TaskRunStatus.Ready ||
-                // A retry of a provider failure waits out its backoff (retryNotBefore); a failover or the keeper's retry has none.
-                (it.status == TaskRunStatus.Retrying && (it.retryNotBefore ?: 0L) <= nowEpochMillis)
-        }
 
-        // Phase 1: collect all role-agent dispatches and resolve providers (synchronous).
-        data class PendingAgentDispatch(
-            val taskRun: TaskRun,
-            val task: TaskDefinition,
-            val role: RoleDefinition,
-            val executor: TaskExecutor.RoleAgent,
-            val request: AgentTaskRequest,
-            val sessionRequest: ManagedSessionRequest,
-            val providerId: AgentProviderId,
-            val selection: ProviderSelectionRequest,
-        )
+        // A run saved before its hive was edited can hold a task run the hive no longer has. Nothing can say what it should do or what
+        // waits on it, so the run fails with that reason; throwing would stop every other ready task from starting, every cycle.
+        refreshed.taskRuns.values.firstOrNull {
+            definitionsById[it.taskDefinitionId] == null &&
+                (it.status == TaskRunStatus.Ready || (it.status == TaskRunStatus.Retrying && (it.retryNotBefore ?: 0L) <= nowEpochMillis))
+        }?.let { return DispatchResult(failRunForMissingTask(nextRun, it, nowEpochMillis), handles) }
 
-        val pendingAgentDispatches = mutableListOf<PendingAgentDispatch>()
-        /** Tasks that hold at a plan gate and need their plan drafted before they start ([draftPlans]). */
-        val pendingDrafts = mutableListOf<PendingAgentDispatch>()
-        /** Tokens set aside for the budgeted roles' tasks chosen to start in this pass, by role ([roleTokensInFlight]). */
-        val reservedThisBatch = mutableMapOf<RoleDefinitionId, Long>()
+        val budgets = runBudgetInputs(this, definition, refreshed)
+        val estimates = inFlightEstimates(definition, refreshed)
+        val pendingStarts = LinkedHashMap<TaskDefinitionId, PendingAgentDispatch>()
+        val pendingDrafts = LinkedHashMap<TaskDefinitionId, PendingAgentDispatch>()
+        val startedByDraft = mutableSetOf<TaskDefinitionId>()
+        val startAsked = LinkedHashSet<TaskDefinitionId>()
+        var spendTrip: SpendCapTrip? = null
 
-        for (taskRun in dispatchable) {
-            if (remainingSlots == 0) break
-            val task = definitionsById[taskRun.taskDefinitionId]
-            if (task == null) {
-                // A run saved before its hive was edited can hold a task run the hive no longer has.
-                // Nothing can say what it should do or what waits on it, so the run fails with that
-                // reason; throwing here would stop every other ready task from starting, every cycle.
-                nextRun = failRunForMissingTask(nextRun, taskRun, nowEpochMillis)
-                return DispatchResult(nextRun, handles)
-            }
-            val executor = taskRun.executor ?: task.effectiveExecutor()
-
-            when (executor) {
-                is TaskExecutor.RoleAgent -> {
-                    val role = roleDefinition(nextRun, executor.roleId)?.let { host ->
-                        // The Antagonist acts for a role it took over, on work that has not begun; the role stays the host's.
-                        val antagonist = roleDefinition(nextRun, BuiltInRoles.Antagonist.id)
-                        if (antagonist == null) host else actingRole(nextRun, taskRun, host, antagonist)
-                    }
-                    if (role == null || !role.enabled) {
-                        // A missing or disabled role (a creature reassigned to one, a role switched off
-                        // mid-run) fails this task through its escalation policy, without a retry that
-                        // would find the same thing, and leaves the other ready tasks to start.
-                        nextRun = failTaskBeforeStart(
-                            definition = definition,
-                            run = nextRun,
-                            taskRun = taskRun,
-                            task = task,
-                            reason = if (role == null) {
-                                "Role ${executor.roleId.value} is not registered for this run"
-                            } else {
-                                "Role ${role.name} is disabled"
-                            },
-                            nowEpochMillis = nowEpochMillis,
-                            allowRetry = false,
+        openRunMachine(definition, refreshed, roleBudgets = runBudgetsOf(budgets), estimates = estimates).use { machine ->
+            var result = machine.step(listOf(RunInput.Tick(nowEpochMillis)), RunPasses.DISPATCH)
+            var rounds = 0
+            while (rounds++ < 8) {
+                // What the machine settled by itself: a person's step waits at once, a role whose budget is spent parks the task.
+                for (change in result.changes) {
+                    val taskRun = nextRun.taskRuns[change.taskId] ?: continue
+                    val task = definitionsById[change.taskId] ?: continue
+                    val executor = taskRun.executor ?: task.effectiveExecutor()
+                    if (change.status == TaskRunStatus.AwaitingApproval && executor is TaskExecutor.HumanApproval && taskRun.status != TaskRunStatus.AwaitingApproval) {
+                        TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.AwaitingApproval)
+                        humanApprovalPending = true
+                        nextRun = nextRun.copy(
+                            taskRuns = nextRun.taskRuns + (
+                                task.id to taskRun.copy(
+                                    status = TaskRunStatus.AwaitingApproval,
+                                    assignedRoleId = task.roleId,
+                                    executor = executor,
+                                    blockingReason = null,
+                                    progress = null,
+                                    progressMessage = executor.label,
+                                )
+                            ),
+                            updatedAtEpochMillis = nowEpochMillis,
                         )
-                        if (nextRun.status.isTerminal()) return DispatchResult(nextRun, handles)
-                        continue
-                    }
-
-                    // Token budget circuit breaker: a role that has spent its budget in this run
-                    // starts no more work until the keeper raises the budget.
-                    val budgetRoleId = if (role.id == BuiltInRoles.Antagonist.id) role.id else taskRun.assignedRoleId ?: task.roleId ?: role.id
-                    if (roleBudgetSpent(nextRun, budgetRoleId)) {
+                        eventSink.append(HumanDecisionRequired(nextRun.id, task.id, executor.label, nowEpochMillis))
+                    } else if (change.status == TaskRunStatus.Blocked && change.code == ROLE_BUDGET_SPENT && taskRun.status != TaskRunStatus.Blocked) {
+                        val budgetRoleId = taskRun.assignedRoleId ?: task.roleId ?: continue
                         TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Blocked)
                         nextRun = nextRun.copy(
                             taskRuns = nextRun.taskRuns + (
@@ -330,29 +300,59 @@ class WorkflowEngine(
                             ),
                             updatedAtEpochMillis = nowEpochMillis,
                         )
+                    }
+                }
+
+                result.effects.filter { it.kind == "StartSession" }.mapTo(startAsked) { TaskDefinitionId(it.taskId) }
+                if (result.effects.none { it.kind == "Prepare" || it.kind == "DraftPlan" }) break
+                val answers = mutableListOf<RunInput>()
+                // The tasks asked about: Kotlin chooses the acting role, resolves the provider and builds the request.
+                for (effect in result.effects.filter { it.kind == "Prepare" }) {
+                    val taskRun = refreshed.taskRuns[TaskDefinitionId(effect.taskId)] ?: continue
+                    val task = definitionsById.getValue(taskRun.taskDefinitionId)
+                    val executor = (taskRun.executor ?: task.effectiveExecutor()) as? TaskExecutor.RoleAgent
+                    if (executor == null) {
+                        answers += RunInput.PrepareFailed(task.id)
                         continue
                     }
-
-                    // A spend cap already reached by the usage known now starts nothing: a cap is checked once per
-                    // cycle, and usage can land (this run's, another run's, a plan draft's) between that check and
-                    // here. Nothing in this pass has started a session yet, so what was chosen so far is dropped.
-                    spendGuard?.invoke(nextRun)?.let { trip -> return DispatchResult(nextRun, handles, spendTrip = trip) }
-
-                    // The budget is checked against usage that has landed, and tasks of this role that are
-                    // running have reported none yet: left to start together they would each be within the
-                    // budget and together over it. What the running ones are expected to spend (their input,
-                    // which is the least they will bill) is set aside, so a task that would take the role over
-                    // waits Ready until their usage lands. The first task of a role always starts.
+                    val role = roleDefinition(nextRun, executor.roleId)?.let { host ->
+                        // The Antagonist acts for a role it took over, on work that has not begun; the role stays the host's.
+                        val antagonist = roleDefinition(nextRun, BuiltInRoles.Antagonist.id)
+                        if (antagonist == null) host else actingRole(nextRun, taskRun, host, antagonist)
+                    }
+                    if (role == null || !role.enabled) {
+                        // A missing or disabled role fails this task through its escalation policy, without a retry that would find
+                        // the same thing, and leaves the other ready tasks to start.
+                        nextRun = failTaskBeforeStart(
+                            definition = definition, run = nextRun, taskRun = taskRun, task = task,
+                            reason = if (role == null) "Role ${executor.roleId.value} is not registered for this run" else "Role ${role.name} is disabled",
+                            nowEpochMillis = nowEpochMillis, allowRetry = false,
+                        )
+                        answers += RunInput.PrepareFailed(task.id)
+                        if (nextRun.status.isTerminal()) return DispatchResult(nextRun, handles)
+                        continue
+                    }
+                    // The Antagonist's own budget is its takeover ceiling, which the machine (counting the host role) does not see.
+                    val budgetRoleId = if (role.id == BuiltInRoles.Antagonist.id) role.id else taskRun.assignedRoleId ?: task.roleId ?: role.id
+                    if (role.id == BuiltInRoles.Antagonist.id && roleBudgetSpent(nextRun, budgetRoleId)) {
+                        TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Blocked)
+                        nextRun = nextRun.copy(
+                            taskRuns = nextRun.taskRuns + (
+                                task.id to taskRun.copy(
+                                    status = TaskRunStatus.Blocked,
+                                    assignedRoleId = budgetRoleId,
+                                    blockingReason = roleBudgetReason(nextRun, budgetRoleId),
+                                )
+                            ),
+                            updatedAtEpochMillis = nowEpochMillis,
+                        )
+                        answers += RunInput.PrepareFailed(task.id)
+                        continue
+                    }
+                    // A spend cap already reached by the usage known now starts nothing: nothing in this pass has started a session yet.
+                    spendGuard?.invoke(nextRun)?.let { trip -> spendTrip = trip; return@use }
                     val correctiveContext = correctiveContextFor(definition, nextRun, task, taskRun, role)
                     val ownEstimate = estimateTaskInputTokens(definition, nextRun, task, role, correctiveContext)
-                    val roleBudget = roleTokenBudget(nextRun, budgetRoleId)
-                    if (roleBudget != null) {
-                        val reserved = roleTokensInFlight(definition, nextRun, budgetRoleId) +
-                            (reservedThisBatch[budgetRoleId] ?: 0L)
-                        if (reserved > 0L && nextRun.roleTokensSpent(budgetRoleId) + reserved + ownEstimate > roleBudget) continue
-                        reservedThisBatch[budgetRoleId] = (reservedThisBatch[budgetRoleId] ?: 0L) + ownEstimate
-                    }
-
                     val replays = replaysWithoutModel(project, definition, nextRun, task, taskRun, role, taskRun.failedProviders.toSet())
                     val selection = ProviderSelectionRequest(
                         preferredProviderId = role.preferredProviderId,
@@ -368,20 +368,10 @@ class WorkflowEngine(
                         habitReplay = replays,
                     )
                     val providerId = sessionGateway.resolveProvider(selection)
-                    val providerLimit = definition.concurrencyPolicy.perProviderLimits[providerId] ?: Int.MAX_VALUE
-                    val providerActive = activeByProvider[providerId] ?: 0
-                    if (providerActive >= providerLimit) continue
-
-                    val resolvedSurfaces = surfaceRuntime.resolve(role.surfaces)
                     val builtRequest = buildProviderTaskRequest(
-                        project = project,
-                        definition = definition,
-                        run = nextRun,
-                        task = task,
-                        taskRun = taskRun,
-                        role = role,
+                        project = project, definition = definition, run = nextRun, task = task, taskRun = taskRun, role = role,
                         orchestrationUtilities = orchestrationUtilities,
-                        resolvedSurfaces = resolvedSurfaces,
+                        resolvedSurfaces = surfaceRuntime.resolve(role.surfaces),
                         correctiveContext = if (replays) emptyList() else correctiveContext,
                     )
                     val approvedPlan = taskRun.approvedEnginePlan()
@@ -403,145 +393,97 @@ class WorkflowEngine(
                     } else {
                         gated
                     }
-                    val dispatch = PendingAgentDispatch(
-                        taskRun = taskRun,
-                        task = task,
-                        role = role,
-                        executor = executor,
-                        request = request,
+                    val pending = PendingAgentDispatch(
+                        taskRun = taskRun, task = task, role = role, executor = executor, request = request,
                         sessionRequest = ManagedSessionRequest(
-                            providerSelection = selection.copy(
-                                resolvedProviderId = providerId,
-                            ),
+                            providerSelection = selection.copy(resolvedProviderId = providerId),
                             taskRequest = request,
                         ),
-                        providerId = providerId,
-                        selection = selection,
+                        providerId = providerId, selection = selection,
                     )
-                    if (request.requirePlanApproval) {
-                        // Its plan is drafted with the other tasks' after this pass has looked at every task
-                        // ([draftPlans]); a provider that plans inside its own run starts it then.
-                        pendingDrafts += dispatch
-                        continue
-                    }
-                    pendingAgentDispatches += dispatch
-                    activeByProvider[providerId] = providerActive + 1
-                    remainingSlots -= 1
+                    // Held at a plan gate: its plan is drafted with the others' once the machine says it may be; else it may start.
+                    if (request.requirePlanApproval) pendingDrafts[task.id] = pending else pendingStarts[task.id] = pending
+                    answers += RunInput.Prepared(task.id, providerId.value, ownEstimate.toLong(), request.requirePlanApproval)
                 }
+                if (spendTrip != null) return@use
 
-                is TaskExecutor.HumanApproval -> {
-                    TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.AwaitingApproval)
-                    humanApprovalPending = true
-                    nextRun = nextRun.copy(
-                        taskRuns = nextRun.taskRuns + (
-                            task.id to taskRun.copy(
-                                status = TaskRunStatus.AwaitingApproval,
-                                assignedRoleId = task.roleId,
-                                executor = executor,
-                                blockingReason = null,
-                                progress = null,
-                                progressMessage = executor.label,
+                // Plans are drafted together, a few at a time: each is a model call that can take a minute and a half.
+                val draftEffects = result.effects.filter { it.kind == "DraftPlan" }
+                if (draftEffects.isNotEmpty()) {
+                    val pendings = draftEffects.mapNotNull { pendingDrafts[TaskDefinitionId(it.taskId)] }
+                    val drafts = draftPlans(pendings.map { it.providerId to it.request })
+                    for ((pending, outcome) in pendings.zip(drafts)) {
+                        val failure = outcome.exceptionOrNull()
+                        if (failure != null) {
+                            if (failure !is ManagedSessionFailure) throw failure
+                            // A provider refusal while drafting fails the task with the provider's reason and goes through its retry
+                            // policy. A draft that was cut off was still billed: what it spent counts toward the task's budget.
+                            nextRun = failTaskBeforeStart(
+                                definition = definition, run = nextRun,
+                                taskRun = chargePlanDraft(nextRun, pending.taskRun, pending.task, pending.providerId, failure.spentTokens()?.toUsage(), nowEpochMillis),
+                                task = pending.task,
+                                reason = failure.message?.takeIf(String::isNotBlank) ?: "Unable to draft a plan",
+                                nowEpochMillis = nowEpochMillis, providerId = pending.providerId, selection = pending.selection,
                             )
-                        ),
-                        updatedAtEpochMillis = nowEpochMillis,
-                    )
-                    eventSink.append(HumanDecisionRequired(nextRun.id, task.id, executor.label, nowEpochMillis))
-                    continue
+                            answers += RunInput.DraftFailed(pending.task.id, null)
+                            if (nextRun.status.isTerminal()) return DispatchResult(nextRun, handles)
+                            continue
+                        }
+                        val draft = outcome.getOrNull()
+                        val drafted = draft?.text
+                        if (drafted != null) {
+                            // Engine-owned gate: hold the task with the drafted plan; no run exists yet.
+                            TaskRunTransitions.requireAllowed(pending.taskRun.status, TaskRunStatus.AwaitingApproval)
+                            humanApprovalPending = true
+                            val charged = chargePlanDraft(nextRun, pending.taskRun, pending.task, pending.providerId, draft.toUsage(), nowEpochMillis)
+                            nextRun = nextRun.copy(
+                                taskRuns = nextRun.taskRuns + (
+                                    pending.task.id to charged.copy(
+                                        status = TaskRunStatus.AwaitingApproval,
+                                        assignedRoleId = pendingAssignedRoleId(pending.task, pending.role),
+                                        executor = pending.executor,
+                                        assignedProviderId = pending.providerId,
+                                        providerRunId = null,
+                                        externalRunId = null,
+                                        blockingReason = null,
+                                        progress = null,
+                                        progressMessage = drafted,
+                                        providerPlan = drafted,
+                                    )
+                                ),
+                                updatedAtEpochMillis = nowEpochMillis,
+                            )
+                            eventSink.append(HumanDecisionRequired(nextRun.id, pending.task.id, "Plan approval", nowEpochMillis))
+                            answers += RunInput.Drafted(pending.task.id, draft.toUsage().let { (it.inputTokens ?: 0L) + (it.outputTokens ?: 0L) }, plan = true)
+                        } else {
+                            // The provider plans inside its own run: it starts now, if the machine finds a slot and its provider's limit allow.
+                            pendingStarts[pending.task.id] = pending
+                            startedByDraft += pending.task.id
+                            answers += RunInput.Drafted(pending.task.id, null, plan = false)
+                        }
+                    }
                 }
-
-                is TaskExecutor.GitHubAction,
-                is TaskExecutor.Script,
-                is TaskExecutor.TestRunner,
-                is TaskExecutor.Deployment,
-                is TaskExecutor.RepositoryOperation,
-                is TaskExecutor.ExternalService,
-                is TaskExecutor.NestedWorkflow,
-                is TaskExecutor.Distributed,
-                -> continue
+                if (answers.isEmpty()) break
+                result = machine.step(answers, RunPasses.DISPATCH)
             }
         }
+        spendTrip?.let { return DispatchResult(nextRun, handles, spendTrip = it) }
 
-        // Plans are drafted together, a few at a time, not one after another: each is a model call that can take a
-        // minute and a half, and the cycle that waits on them holds the runtime's lock.
-        if (pendingDrafts.isNotEmpty()) {
-            val drafts = draftPlans(pendingDrafts.map { it.providerId to it.request })
-            for ((pending, outcome) in pendingDrafts.zip(drafts)) {
-                val failure = outcome.exceptionOrNull()
-                if (failure != null) {
-                    if (failure !is ManagedSessionFailure) throw failure
-                    // A provider refusal while drafting (HTTP 429, bad key) fails the task with the provider's
-                    // reason and goes through the task's retry policy. A draft that was cut off was still billed:
-                    // what it spent counts toward the task's budget.
-                    nextRun = failTaskBeforeStart(
-                        definition = definition,
-                        run = nextRun,
-                        taskRun = chargePlanDraft(nextRun, pending.taskRun, pending.task, pending.providerId, failure.spentTokens()?.toUsage(), nowEpochMillis),
-                        task = pending.task,
-                        reason = failure.message?.takeIf(String::isNotBlank) ?: "Unable to draft a plan",
-                        nowEpochMillis = nowEpochMillis,
-                        providerId = pending.providerId,
-                        selection = pending.selection,
-                    )
-                    if (nextRun.status.isTerminal()) {
-                        // The task's policy failed the workflow: start nothing else, and keep
-                        // the terminal status rather than overwriting it below.
-                        return DispatchResult(nextRun, handles)
-                    }
-                    continue
-                }
-                val draft = outcome.getOrNull()
-                val drafted = draft?.text
-                if (drafted != null) {
-                    // Engine-owned gate: hold the task with the drafted plan; no run exists yet.
-                    TaskRunTransitions.requireAllowed(pending.taskRun.status, TaskRunStatus.AwaitingApproval)
-                    humanApprovalPending = true
-                    val charged = chargePlanDraft(nextRun, pending.taskRun, pending.task, pending.providerId, draft.toUsage(), nowEpochMillis)
-                    nextRun = nextRun.copy(
-                        taskRuns = nextRun.taskRuns + (
-                            pending.task.id to charged.copy(
-                                status = TaskRunStatus.AwaitingApproval,
-                                assignedRoleId = pendingAssignedRoleId(pending.task, pending.role),
-                                executor = pending.executor,
-                                assignedProviderId = pending.providerId,
-                                providerRunId = null,
-                                externalRunId = null,
-                                blockingReason = null,
-                                progress = null,
-                                progressMessage = drafted,
-                                providerPlan = drafted,
-                            )
-                        ),
-                        updatedAtEpochMillis = nowEpochMillis,
-                    )
-                    eventSink.append(HumanDecisionRequired(nextRun.id, pending.task.id, "Plan approval", nowEpochMillis))
-                    continue
-                }
-                // The provider plans inside its own run: it starts now, if a slot and its provider's limit allow;
-                // otherwise the task stays Ready and starts on a later pass.
-                val providerLimit = definition.concurrencyPolicy.perProviderLimits[pending.providerId] ?: Int.MAX_VALUE
-                val providerActive = activeByProvider[pending.providerId] ?: 0
-                if (remainingSlots > 0 && providerActive < providerLimit) {
-                    // The drafts above were billed generations: the cap sees them before this one starts.
-                    spendGuard?.invoke(nextRun)?.let { trip -> return DispatchResult(nextRun, handles, spendTrip = trip) }
-                    pendingAgentDispatches += pending
-                    activeByProvider[pending.providerId] = providerActive + 1
-                    remainingSlots -= 1
-                }
-            }
+        // The sessions the machine let start. A plan draft was a billed generation: the cap sees it before the session that follows it.
+        val toStart = startAsked.mapNotNull { pendingStarts[it] }
+        if (toStart.any { it.task.id in startedByDraft }) {
+            spendGuard?.invoke(nextRun)?.let { trip -> return DispatchResult(nextRun, handles, spendTrip = trip) }
         }
 
-        // Phase 2: create sessions concurrently. This batch is transactional with respect to
-        // provider lifetime: Phase 3 is the only place handles become workflow state, so any
-        // session created before a sibling fails must be cancelled before the failure escapes.
-        // A provider's refusal to start one task (ManagedSessionFailure: credit, key, rate limit, an
-        // unavailable provider) is that task's failure, not the batch's: it is kept aside and the task
-        // goes through its failure policy in Phase 3, while the sessions that did start stay.
+        // Phase 2: create sessions concurrently. This batch is transactional with respect to provider lifetime: Phase 3 is the only place
+        // handles become workflow state, so any session created before a sibling fails must be cancelled before the failure escapes.
+        // A provider's refusal to start one task is that task's failure, not the batch's: it goes through its failure policy in Phase 3.
         val createdHandles = mutableListOf<Pair<PendingAgentDispatch, ManagedSessionHandle>>()
         val refusedStarts = mutableListOf<Pair<PendingAgentDispatch, ManagedSessionFailure>>()
         val createdHandlesMutex = Mutex()
         try {
             coroutineScope {
-                pendingAgentDispatches.map { pending ->
+                toStart.map { pending ->
                     async {
                         val handle = try {
                             sessionGateway.createSession(pending.sessionRequest)
@@ -567,24 +509,14 @@ class WorkflowEngine(
             throw failure
         }
 
-        // Phase 3: apply state mutations sequentially. The sessions exist by now, so a failure here
-        // (an illegal transition, the event sink) cancels them all before it escapes: nothing else
-        // knows about them yet.
+        // Phase 3: apply state mutations sequentially. The sessions exist by now, so a failure here cancels them all before it escapes.
         try {
             for ((pending, handle) in createdHandles) {
                 handles[pending.task.id] = handle
-                val startedStatus = if (pending.request.requirePlanApproval) {
-                    TaskRunStatus.Planning
-                } else {
-                    TaskRunStatus.Running
-                }
+                val startedStatus = if (pending.request.requirePlanApproval) TaskRunStatus.Planning else TaskRunStatus.Running
                 TaskRunTransitions.requireAllowed(pending.taskRun.status, startedStatus)
                 nextRun = nextRun.copy(
-                    status = if (nextRun.status == WorkflowRunStatus.AwaitingHuman) {
-                        nextRun.status
-                    } else {
-                        WorkflowRunStatus.Running
-                    },
+                    status = if (nextRun.status == WorkflowRunStatus.AwaitingHuman) nextRun.status else WorkflowRunStatus.Running,
                     taskRuns = nextRun.taskRuns + (
                         pending.task.id to pending.taskRun.copy(
                             status = startedStatus,
@@ -611,17 +543,11 @@ class WorkflowEngine(
             // A refused start fails its own task now that the started ones are committed.
             for ((pending, refusal) in refusedStarts) {
                 nextRun = failTaskBeforeStart(
-                    definition = definition,
-                    run = nextRun,
-                    taskRun = pending.taskRun,
-                    task = pending.task,
+                    definition = definition, run = nextRun, taskRun = pending.taskRun, task = pending.task,
                     reason = refusal.message?.takeIf(String::isNotBlank) ?: "Unable to start provider session",
-                    nowEpochMillis = nowEpochMillis,
-                    providerId = pending.providerId,
-                    selection = pending.selection,
+                    nowEpochMillis = nowEpochMillis, providerId = pending.providerId, selection = pending.selection,
                 )
-                // The task's policy failed the workflow: keep the terminal status, and the sessions
-                // that did start are handed back for the caller to cancel with the run.
+                // The task's policy failed the workflow: keep the terminal status; the sessions that did start are the caller's to cancel.
                 if (nextRun.status.isTerminal()) return DispatchResult(nextRun, handles)
             }
         } catch (failure: Throwable) {
@@ -638,6 +564,20 @@ class WorkflowEngine(
             else -> refreshed.status
         }
         return DispatchResult(nextRun.copy(status = finalStatus), handles)
+    }
+
+    /** What each task under way that has reported no usage is expected to spend: the estimate of its input (`roleTokensInFlight`'s terms, one per task). */
+    private suspend fun inFlightEstimates(definition: WorkflowDefinition, run: WorkflowRun): Map<TaskDefinitionId, Long> {
+        val tasks = definition.tasks.associateBy { it.id }
+        val out = mutableMapOf<TaskDefinitionId, Long>()
+        for (taskRun in run.taskRuns.values) {
+            if (!taskRun.status.isActive() || (taskRun.usage?.totalTokens ?: 0L) != 0L) continue
+            val roleId = taskRun.assignedRoleId ?: continue
+            val role = roleDefinition(run, roleId) ?: continue
+            val task = tasks[taskRun.taskDefinitionId] ?: continue
+            out[task.id] = estimateTaskInputTokens(definition, run, task, role, correctiveContextFor(definition, run, task, taskRun, role)).toLong()
+        }
+        return out
     }
 
     /**
