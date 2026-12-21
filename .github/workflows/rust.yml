@@ -77,6 +77,31 @@ jobs:
           unzip -q -o "$RUNNER_TEMP"/ort/*.whl 'onnxruntime/capi/libonnxruntime.so*' -d "$RUNNER_TEMP/ort/x"
           export ORT_DYLIB_PATH=$(ls "$RUNNER_TEMP"/ort/x/onnxruntime/capi/libonnxruntime.so.*)
           cargo test -p aive-memory --features minilm --test minilm_install -- --nocapture
+      - name: The generative specialists (ort, tokenizers, half; ONNX Runtime is loaded at run time, so no runtime is needed here)
+        run: |
+          cargo clippy -p aive-memory --all-targets --features specialists -- -D warnings
+          cargo test -p aive-memory --features specialists
+      - name: Specialist model files (the epoch-8 Summary Synthesizer, merged fp16, cached by its SHA-256)
+        uses: actions/cache@v4
+        with:
+          path: ~/.aive/specialists/summary_synthesizer
+          key: specialist-06-fp16-epoch8-a2e42c5320462b38f719aef430902ff5d55ff0a4393fca48c2fcde757b7e76ca
+      - name: "The generative engine against the real weights (optional: a failed download or runtime does not fail the build)"
+        continue-on-error: true
+        run: |
+          set -e
+          sha=a2e42c5320462b38f719aef430902ff5d55ff0a4393fca48c2fcde757b7e76ca
+          dir=~/.aive/specialists/summary_synthesizer
+          if [ "$(cat $dir/.installed-sha256 2>/dev/null)" != "$sha" ]; then
+            curl -fsSL -o "$RUNNER_TEMP/specialist.tar.gz" https://github.com/HereLiesAz/aive/releases/download/memory-layer-epoch8/haive-specialist_06_summary_synthesizer-fp16-epoch8.tar.gz
+            echo "$sha  $RUNNER_TEMP/specialist.tar.gz" | sha256sum -c -
+            mkdir -p "$dir" && tar -xzf "$RUNNER_TEMP/specialist.tar.gz" -C "$dir"
+            echo "$sha" > "$dir/.installed-sha256"
+          fi
+          pip download onnxruntime==1.32.0 --no-deps -d "$RUNNER_TEMP/ort" -q
+          unzip -q -o "$RUNNER_TEMP"/ort/*.whl 'onnxruntime/capi/libonnxruntime.so*' -d "$RUNNER_TEMP/ort/x"
+          export ORT_DYLIB_PATH=$(ls "$RUNNER_TEMP"/ort/x/onnxruntime/capi/libonnxruntime.so.*)
+          AIVE_SPECIALIST_DIR="$dir" cargo test -p aive-memory --features specialists --test specialist_run -- --nocapture
       - name: Bench (prints; the mycelium mesh at the world's budget, one Antagonist, one memory clerk, one queen, one agent of each model)
         run: cargo test --release -p aive-core --test mesh_bench -- --ignored --nocapture
       - name: Bench (prints; the workflow graph validator at 100, 1,000 and 5,000 tasks)

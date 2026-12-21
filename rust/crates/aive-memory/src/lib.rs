@@ -4,6 +4,10 @@
 pub mod bank;
 pub mod consolidate;
 pub mod habits;
+#[cfg(any(feature = "minilm", feature = "specialists"))]
+pub(crate) mod ort_env;
 pub mod recall;
+#[cfg(feature = "specialists")]
+pub mod specialist;
 pub mod web;
 pub mod web_layout;
