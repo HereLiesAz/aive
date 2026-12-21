@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
 import com.hereliesaz.geministrator.vector.BuiltInTextEmbedder
+import com.hereliesaz.geministrator.vector.TextEmbedder
 import com.hereliesaz.geministrator.vector.space
 import kotlinx.coroutines.runBlocking
 import com.hereliesaz.geministrator.ResourceLevers
