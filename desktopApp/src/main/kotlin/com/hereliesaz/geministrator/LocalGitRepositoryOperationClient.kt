@@ -200,9 +200,10 @@ internal class LocalGitRepositoryOperationClient(
         require(result.exitCode == 0) {
             "Selected folder is not inside a Git repository: ${result.output.ifBlank { path }}"
         }
-        val root = File(result.output.lineSequence().last().trim())
-        require(root.isDirectory) { "Git repository root is not accessible: ${root.absolutePath}" }
-        return root
+        // Git may print a Windows 8.3 short name (RUNNER~1) or a symlinked prefix; the real path is the one every later path is built from.
+        val reported = File(result.output.lineSequence().last().trim())
+        require(reported.isDirectory) { "Git repository root is not accessible: ${reported.absolutePath}" }
+        return runCatching { reported.toPath().toRealPath().toFile() }.getOrDefault(reported)
     }
 
     private suspend fun inspect(root: File): GitSnapshot {
