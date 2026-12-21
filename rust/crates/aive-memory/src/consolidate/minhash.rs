@@ -1,5 +1,5 @@
 //! `MemoryMinHash` (`MemorySynthesis.kt`): MinHash signatures with LSH banding (Broder 1997; Leskovec et al., ch. 3) to find text pairs worth
-//! comparing without comparing every pair. Character 5-gram shingles, 60 hash functions as 20 bands of 3 rows. The hashes are FNV-1a and
+//! comparing without comparing every pair. Character 5-gram shingles (whole characters, hashed over UTF-8), 60 hash functions as 20 bands of 3 rows. The hashes are FNV-1a and
 //! SplitMix64 over 64-bit integers, so every platform picks the same pairs.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use fancy_regex::Regex;
 use std::sync::LazyLock;
 
-use super::kt::{trim, units};
+use super::kt::trim;
 
 /// Neighbourhoods up to this many texts compare every pair.
 pub const ALL_PAIRS_UP_TO: usize = 48;
@@ -48,11 +48,19 @@ pub fn candidates(texts: &[(String, String)]) -> HashMap<String, BTreeSet<String
 fn shingles(text: &str) -> HashSet<i64> {
     let lower = text.to_lowercase();
     let normalized = trim(&WHITESPACE.replace_all(&lower, " "));
-    let u = units(&normalized);
-    if u.len() < 5 {
-        return HashSet::from([fnv(&u)]);
+    // Character 5-grams, each a window of five whole characters hashed over its UTF-8 bytes.
+    let starts: Vec<usize> = normalized
+        .char_indices()
+        .map(|(at, _)| at)
+        .chain(std::iter::once(normalized.len()))
+        .collect();
+    let chars = starts.len() - 1;
+    if chars < 5 {
+        return HashSet::from([fnv(normalized.as_bytes())]);
     }
-    (0..=u.len() - 5).map(|i| fnv(&u[i..i + 5])).collect()
+    (0..=chars - 5)
+        .map(|i| fnv(&normalized.as_bytes()[starts[i]..starts[i + 5]]))
+        .collect()
 }
 
 fn signature(shingles: &HashSet<i64>) -> Vec<i64> {
@@ -68,10 +76,11 @@ fn signature(shingles: &HashSet<i64>) -> Vec<i64> {
         .collect()
 }
 
-fn fnv(value: &[u16]) -> i64 {
+/// 64-bit FNV-1a over UTF-8 bytes.
+fn fnv(value: &[u8]) -> i64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for &unit in value {
-        hash ^= unit as u64;
+    for &byte in value {
+        hash ^= byte as u64;
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     hash as i64
@@ -108,5 +117,17 @@ mod tests {
         let found = candidates(&texts);
         assert!(found["a"].contains("b") && found["b"].contains("a"));
         assert!(!found.contains_key("c"));
+    }
+
+    #[test]
+    fn a_shingle_is_five_whole_characters() {
+        // Five supplementary-plane characters are one shingle, not nine UTF-16 windows.
+        assert_eq!(
+            shingles("\u{1F600}\u{1F601}\u{1F602}\u{1F603}\u{1F604}").len(),
+            1
+        );
+        assert_eq!(shingles("héllo wörld").len(), 7);
+        // ASCII hashes as it always did (UTF-8 bytes equal UTF-16 units).
+        assert_eq!(fnv(b"a") as u64, 0xaf63_dc4c_8601_ec8c);
     }
 }

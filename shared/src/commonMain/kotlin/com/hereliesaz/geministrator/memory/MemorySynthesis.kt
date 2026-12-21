@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.vector.BuiltInTextEmbedder
 import kotlin.math.ln
 import kotlin.math.sqrt
 
@@ -388,8 +389,10 @@ internal object MemoryMinHash {
 
     private fun shingles(text: String): Set<Long> {
         val normalized = text.lowercase().replace(WHITESPACE, " ").trim()
-        if (normalized.length < 5) return setOf(fnv(normalized))
-        return (0..normalized.length - 5).mapTo(HashSet()) { fnv(normalized.substring(it, it + 5)) }
+        // Character 5-grams of whole characters (a surrogate pair is one), each hashed over its UTF-8 bytes.
+        val characters = BuiltInTextEmbedder.characters(normalized)
+        if (characters.size < 5) return setOf(fnv(normalized))
+        return (0..characters.size - 5).mapTo(HashSet()) { fnv(characters.subList(it, it + 5).joinToString("")) }
     }
 
     private fun signature(shingles: Set<Long>): LongArray = LongArray(BANDS * ROWS) { i ->
@@ -399,8 +402,8 @@ internal object MemoryMinHash {
 
     private fun fnv(value: String): Long {
         var hash = -0x340d631b7bdddcdbL
-        value.forEach { char ->
-            hash = hash xor char.code.toLong()
+        for (byte in value.encodeToByteArray()) {
+            hash = hash xor (byte.toLong() and 0xffL)
             hash *= 0x100000001b3L
         }
         return hash

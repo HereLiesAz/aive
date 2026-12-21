@@ -123,7 +123,8 @@ fn run(input: &str) -> String {
 #[test]
 fn the_model_embedder_matches_the_kotlin_jar() {
     let fixture = include_str!("data/jvm_memory_model_embedder_fixture.txt");
-    let mut lines = fixture.lines();
+    // A line starting with `#` is a note (`de-Java'd: was ...`), not data.
+    let mut lines = fixture.lines().filter(|l| !l.starts_with('#'));
     let (mut count, mut fell_back, mut failures) = (0usize, 0usize, Vec::new());
     let mut spaces: BTreeMap<String, usize> = BTreeMap::new();
     while let Some(input) = lines.next() {

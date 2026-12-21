@@ -4,8 +4,8 @@
 //! split) with sublinear term frequency, their light stems, adjacent word pairs, character trigrams of each word,
 //! and, when a concept function is given, the first senses of each word. What has to match Kotlin bit for bit:
 //!
-//! * words, stems, trigrams and the hash are over UTF-16 code units (a trigram may split a surrogate pair, and the
-//!   hash reads the halves), so features are built as `u16` strings;
+//! * words, stems and trigrams are over `char`s (a trigram is three whole characters, never half a surrogate pair)
+//!   and the hash is 64-bit FNV-1a over the UTF-8 bytes of the feature (version 3; version 2 hashed UTF-16 units);
 //! * the order the distinct words are added in is first-seen order (single-precision addition is not associative, so the
 //!   order is part of the value); it was `java.util.HashMap`'s bucket order, which no longer decides anything;
 //! * every `Float` operation is single precision, in Kotlin's order.
@@ -74,9 +74,9 @@ impl BuiltInTextEmbedder {
         }
     }
 
-    /// 2: stem features added.
+    /// 3: features hashed over UTF-8 bytes, trigrams and stems over characters (2: stem features added).
     pub fn version(&self) -> i32 {
-        2
+        3
     }
 
     pub fn embed_one(&self, text: &str) -> Vec<f32> {
@@ -96,44 +96,52 @@ impl BuiltInTextEmbedder {
                 }
             }
         }
+        let mut feature = String::new();
         for (word, count) in counts {
             let weight = 1f32 + ((count as f32) as f64).ln() as f32;
-            let units: Vec<u16> = word.encode_utf16().collect();
-            self.add(&mut vector, &feature("w:", &units), weight);
+            let letters: Vec<char> = word.chars().collect();
+            self.add(&mut vector, "w:", word, weight);
             self.add(
                 &mut vector,
-                &feature("t:", &stem(&units)),
+                "t:",
+                &stem(&letters).iter().collect::<String>(),
                 STEM_WEIGHT * weight,
             );
-            let mut padded = vec![b'^' as u16];
-            padded.extend(&units);
-            padded.push(b'$' as u16);
-            let trigrams: Vec<&[u16]> = (0..=padded.len() - 3).map(|i| &padded[i..i + 3]).collect();
-            let trigram_weight = TRIGRAM_WEIGHT * weight / (trigrams.len().max(1) as f32);
-            for trigram in trigrams {
-                self.add(&mut vector, &feature("c:", trigram), trigram_weight);
+            // Trigrams of "^word$", each three whole characters.
+            let padded: Vec<char> = std::iter::once('^')
+                .chain(letters.iter().copied())
+                .chain(std::iter::once('$'))
+                .collect();
+            let trigram_count = padded.len() - 2;
+            let trigram_weight = TRIGRAM_WEIGHT * weight / (trigram_count.max(1) as f32);
+            for window in padded.windows(3) {
+                feature.clear();
+                feature.extend(window);
+                self.add(&mut vector, "c:", &feature, trigram_weight);
             }
             if let Some(concepts_of) = &self.concepts_of {
                 for (rank, concept) in concepts_of(word).iter().take(MAX_SENSES).enumerate() {
-                    let units: Vec<u16> = concept.to_string().encode_utf16().collect();
                     self.add(
                         &mut vector,
-                        &feature("s:", &units),
+                        "s:",
+                        &concept.to_string(),
                         CONCEPT_WEIGHT * weight / ((rank + 1) as f32),
                     );
                 }
             }
         }
-        for i in 0..words.len() - 1 {
-            let pair = format!("{} {}", words[i], words[i + 1]);
-            let units: Vec<u16> = pair.encode_utf16().collect();
-            self.add(&mut vector, &feature("b:", &units), BIGRAM_WEIGHT);
+        for pair in words.windows(2) {
+            feature.clear();
+            feature.push_str(&pair[0]);
+            feature.push(' ');
+            feature.push_str(&pair[1]);
+            self.add(&mut vector, "b:", &feature, BIGRAM_WEIGHT);
         }
         normalized(&vector)
     }
 
-    fn add(&self, vector: &mut [f32], feature: &[u16], weight: f32) {
-        let hash = fnv1a64(feature);
+    fn add(&self, vector: &mut [f32], prefix: &str, body: &str, weight: f32) {
+        let hash = fnv1a64(prefix, body);
         let bucket = ((hash >> 1) % self.dimension as u64) as usize;
         vector[bucket] += if hash & 1 == 0 { weight } else { -weight };
     }
@@ -153,18 +161,12 @@ impl TextEmbedder for BuiltInTextEmbedder {
     }
 }
 
-fn feature(prefix: &str, units: &[u16]) -> Vec<u16> {
-    let mut f: Vec<u16> = prefix.encode_utf16().collect();
-    f.extend(units);
-    f
-}
-
-/// 64-bit FNV-1a over UTF-16 code units.
-pub fn fnv1a64(units: &[u16]) -> u64 {
-    let mut hash: u64 = (-3750763034362895579i64) as u64;
-    for &unit in units {
-        hash ^= unit as u64;
-        hash = hash.wrapping_mul(1099511628211);
+/// 64-bit FNV-1a over the UTF-8 bytes of `prefix` then `body` (the feature `prefix + body`, without building it).
+pub fn fnv1a64(prefix: &str, body: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &byte in prefix.as_bytes().iter().chain(body.as_bytes()) {
+        hash ^= byte as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     hash
 }
@@ -192,23 +194,19 @@ pub fn tokens(text: &str) -> Vec<String> {
         .find_iter(spaced.as_ref())
         .filter_map(|m| m.ok())
         .map(|m| m.as_str().to_lowercase())
-        .filter(|w| w.encode_utf16().count() > 1 && !STOP_WORDS.contains(&w.as_str()))
+        .filter(|w| w.chars().nth(1).is_some() && !STOP_WORDS.contains(&w.as_str()))
         .collect()
 }
 
-fn ends_with(word: &[u16], suffix: &str) -> bool {
-    let s: Vec<u16> = suffix.encode_utf16().collect();
-    word.ends_with(&s)
-}
-
 /// Strips common English inflections, keeping at least three letters, then a silent final "e" and a doubled final
-/// consonant.
-pub fn stem(word: &[u16]) -> Vec<u16> {
-    let cut = |suffix: &str, replacement: &str| -> Option<Vec<u16>> {
-        let n = suffix.encode_utf16().count();
-        if ends_with(word, suffix) && word.len() >= n + 3 {
+/// consonant. Lengths count characters.
+pub fn stem(word: &[char]) -> Vec<char> {
+    let ends = |suffix: &str| word.ends_with(&suffix.chars().collect::<Vec<_>>());
+    let cut = |suffix: &str, replacement: &str| -> Option<Vec<char>> {
+        let n = suffix.chars().count();
+        if ends(suffix) && word.len() >= n + 3 {
             let mut out = word[..word.len() - n].to_vec();
-            out.extend(replacement.encode_utf16());
+            out.extend(replacement.chars());
             Some(out)
         } else {
             None
@@ -218,28 +216,17 @@ pub fn stem(word: &[u16]) -> Vec<u16> {
         .or_else(|| cut("ing", ""))
         .or_else(|| cut("ed", ""))
         .or_else(|| {
-            cut("es", "").filter(|_| {
-                ends_with(word, "ses")
-                    || ends_with(word, "xes")
-                    || ends_with(word, "ches")
-                    || ends_with(word, "shes")
-            })
+            cut("es", "").filter(|_| ends("ses") || ends("xes") || ends("ches") || ends("shes"))
         })
-        .or_else(|| {
-            if ends_with(word, "ss") {
-                None
-            } else {
-                cut("s", "")
-            }
-        })
+        .or_else(|| if ends("ss") { None } else { cut("s", "") })
         .unwrap_or_else(|| word.to_vec());
     let mut stem = stripped;
-    if stem.len() > 3 && stem[stem.len() - 1] == b'e' as u16 {
+    if stem.len() > 3 && stem[stem.len() - 1] == 'e' {
         stem.pop();
     }
     if stem.len() > 3 && stem[stem.len() - 1] == stem[stem.len() - 2] {
         let last = stem[stem.len() - 1];
-        if !"aeiouls".encode_utf16().any(|c| c == last) {
+        if !"aeiouls".contains(last) {
             stem.pop();
         }
     }
@@ -251,7 +238,7 @@ mod tests {
     use super::*;
 
     fn stem_str(w: &str) -> String {
-        String::from_utf16(&stem(&w.encode_utf16().collect::<Vec<_>>())).unwrap()
+        stem(&w.chars().collect::<Vec<_>>()).iter().collect()
     }
 
     #[test]
@@ -274,5 +261,22 @@ mod tests {
             .embed_one("the and of")
             .iter()
             .all(|v| *v == 0.0));
+    }
+
+    #[test]
+    fn hashing_is_utf8_and_trigrams_are_whole_characters() {
+        // FNV-1a/64 over bytes, split between prefix and body without changing the value.
+        assert_eq!(fnv1a64("w:", "a"), fnv1a64("w:a", ""));
+        assert_eq!(fnv1a64("", ""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(fnv1a64("", "a"), 0xaf63_dc4c_8601_ec8c);
+        let embedder = BuiltInTextEmbedder::new(64);
+        let v = embedder.embed_one("\u{1F600}\u{1F601}\u{1F602} word");
+        assert!(v.iter().any(|x| *x != 0.0));
+        assert_eq!(embedder.version(), 3);
+        // A lone supplementary letter is one character (it was two UTF-16 units, so it used to pass the length rule).
+        assert_eq!(
+            tokens("\u{10400}x \u{10400}"),
+            vec!["\u{10428}x".to_string()]
+        );
     }
 }
