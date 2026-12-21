@@ -431,6 +431,11 @@ pub enum RunStepInput {
         /// The provider's run id.
         provider_run: String,
     },
+    /// A `Prepare` cannot be answered with a provider (the task's role is missing or disabled): it fails before it starts.
+    PrepareFailed {
+        /// The task.
+        task: String,
+    },
     /// A `StartSession` was refused.
     Refused {
         /// The task.
@@ -761,6 +766,7 @@ impl NativeRunMachine {
                     provider,
                     provider_run,
                 },
+                RunStepInput::PrepareFailed { task } => Input::PrepareFailed { task },
                 RunStepInput::Refused { task } => Input::Refused { task },
                 RunStepInput::Keeper { command } => Input::Keeper(match command {
                     RunCommand::ApprovePlanGate {
