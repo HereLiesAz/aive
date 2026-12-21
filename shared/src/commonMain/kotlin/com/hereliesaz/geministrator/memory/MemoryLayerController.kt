@@ -20,6 +20,10 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedurePattern
 import com.hereliesaz.geministrator.memory.procedural.ProcedureOperationDescriptor
 import com.hereliesaz.geministrator.memory.procedural.ProcedureCandidateProposalService
 import com.hereliesaz.geministrator.memory.procedural.ProcedureReference
+import com.hereliesaz.geministrator.memory.procedural.describeHabitsNatively
+import com.hereliesaz.geministrator.memory.procedural.eligibleHabitRefsNatively
+import com.hereliesaz.geministrator.memory.procedural.formHabitsNatively
+import com.hereliesaz.geministrator.memory.procedural.formSequencesNatively
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.PromptContextBlock
 import com.hereliesaz.geministrator.workflow.ManagedSessionHandle
