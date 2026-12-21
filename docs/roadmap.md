@@ -82,6 +82,7 @@ Rulings that bound all of it: nothing is deleted or deduplicated, the whole chat
 - OWNER-ONLY: everything in group 1, items 2, 7 and 8.
 - OWNER-ONLY: put the Console's support address in `AiOutputReporting.SUPPORT_EMAIL` (null today, so the keeper picks the recipient).
 - OWNER-ONLY: the Data safety form from `DATA_SAFETY.md` (including "Added 2026-12-20"), content rating from `LISTING.md`, and a check that `https://hereliesaz.github.io/aive/privacy` loads after the Pages deploy.
+- Share with the maintainer ([`PRIVACY.md`](PRIVACY.md#sharing-with-the-maintainer), [`../relay/README.md`](../relay/README.md#shared-reports)). BUILT, Kotlin unverified (group 7). OWNER-ONLY: set the Worker secret `REPORTS_OWNER_TOKEN`; add the two new Data safety rows in the Console. OPEN: the memory layer's delivery records set `ShareSources.recall`; see the switch work on a device.
 - OWNER-ONLY: keep the alpha testers opted in for the closed-test period if the account needs it.
 - OPEN: `fastlane/metadata/android/en-US/changelogs/whatsnew-en-US` (500 characters) wording before each release.
 - OPEN: confirm the merged Play manifest against `PERMISSIONS.md` (needs the first bundle explorer or a built manifest; not built here).

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node --check src/worker.js && node --check src/protocol.js",
+    "check": "node --check src/worker.js && node --check src/protocol.js && node --check src/reports.js",
     "test": "node --test"
   }
 }

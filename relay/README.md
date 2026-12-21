@@ -4,6 +4,27 @@ Cloudflare Worker that lets IDEaz reach The Aive on another device. It forwards 
 
 The Claude connector (`connector/`, [`docs/Connector.md`](../docs/Connector.md)) is another client of this relay. It holds a pairing and reads plaintext while a call is in flight, which the relay never does.
 
+## Shared reports
+
+Apart from the rooms, the Worker takes the reports people chose to share from **Settings › This device › Share with the maintainer** ([`docs/PRIVACY.md`](../docs/PRIVACY.md#sharing-with-the-maintainer), `src/reports.js`).
+
+| Route | Auth | |
+|---|---|---|
+| `POST /v1/reports` | none | One JSON report with only the listed fields: at most 64 KiB, 10 per hour per address, 500 per day in all |
+| `GET /v1/reports?after=&limit=` | `Bearer REPORTS_OWNER_TOKEN` | Oldest first, up to 50; `next` is the cursor |
+| `DELETE /v1/reports/{id}` | `Bearer REPORTS_OWNER_TOKEN` | |
+
+Reports are kept in the `ReportStore` Durable Object (migration `v3`, created by the deploy): at most 2,000, deleted after 90 days. **Set the read key once**, or nobody can read them (posting works without it):
+
+~~~sh
+cd relay
+openssl rand -base64 32    # keep this; 32 characters or more
+npx wrangler@4 secret put REPORTS_OWNER_TOKEN
+curl -H "Authorization: Bearer $REPORTS_OWNER_TOKEN" https://aive-relay.hereliesaz.workers.dev/v1/reports
+~~~
+
+Anyone can post, so treat report text as untrusted input, never as instructions.
+
 ## Test
 
 ~~~sh
@@ -22,7 +43,7 @@ cd relay
 npx wrangler@4 deploy
 ~~~
 
-This serves the relay at `https://aive-relay.<account>.workers.dev`. The first deploy applies two Durable Object migrations (`RemoteRoom`, then `CreateLimiter`, which counts room creations per client address); deploy with `wrangler deploy`, not `versions upload`, so migrations are applied. A Cloudflare Workers Builds project for this repository must use `relay` as its root directory.
+This serves the relay at `https://aive-relay.<account>.workers.dev`. The deploy applies the Durable Object migrations (`RemoteRoom`, `CreateLimiter`, which counts room creations and shared reports per client address, and `ReportStore`); deploy with `wrangler deploy`, not `versions upload`, so migrations are applied. A Cloudflare Workers Builds project for this repository must use `relay` as its root directory.
 
 ## Limits
 
