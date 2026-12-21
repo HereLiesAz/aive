@@ -197,7 +197,7 @@ class CreatureCardTest {
     }
 
     @Test
-    fun theSheetIsAPeekUntilItIsOpenedAndOpensForACreatureThatWaits() {
+    fun theSheetIsPlainContentWithNoHandle() {
         val facts = creatureCardFacts(run(), "build", listOf(engineer), emptyList(), emptyMap(), emptyMap(), emptyMap())
         fun shot(name: String, actions: List<CreatureAction>): ByteArray {
             val card = HudCard(

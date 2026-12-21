@@ -50,14 +50,11 @@ import com.hereliesaz.geministrator.resources.card_more_notes
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.places_child_tools
 import com.hereliesaz.geministrator.resources.places_child_authority
-import com.hereliesaz.geministrator.resources.hud_cd_card_sheet
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
-import com.hereliesaz.geministrator.resources.card_open_sheet
-import com.hereliesaz.geministrator.resources.card_shut_sheet
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -294,46 +291,12 @@ private fun AssignWork(send: (String) -> Unit) {
 internal const val MAX_ASSIGN_CHARS = 4_000
 
 /**
- * The card on a phone, tablet or the web, as in the keeper's mockup: a sheet over the rail with a drag handle. Shut it is a peek (the name,
- * what it is, a chevron); sweep the handle left, or tap it, and it opens to the whole card, and sweep right shuts it again. A creature that waits
- * on the keeper opens already, so what it asks is never hidden.
+ * The card on a phone, tablet or the web: a plain sheet over the rail. It has no handle: it is as tall as its content and, when the room above
+ * the prompts is less, scrolls inside what it is given (the parent bounds it), so it shrinks or fills with the other dialogs and the chat.
  */
 @Composable
 internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier = Modifier, body: @Composable () -> Unit) {
-    var expanded by remember(card.id) { mutableStateOf(card.actions.isNotEmpty()) }
-    Column(modifier.fillMaxWidth().frosted(RectangleShape)) {
-        val sheetName = stringResource(Res.string.hud_cd_card_sheet)
-        val openLabel = stringResource(Res.string.card_open_sheet)
-        val shutLabel = stringResource(Res.string.card_shut_sheet)
-        Box(
-            // Sweep the handle sideways: left opens the card, right shuts it. A vertical drag is never taken here, so it scrolls the card.
-            Modifier.fillMaxWidth().sideSwipe(follow = false) { side -> if (side == SwipeSide.Left) expanded = true else if (side == SwipeSide.Right) expanded = false }
-                .tappable({ expanded = !expanded }, label = sheetName)
-                .semantics {
-                    contentDescription = sheetName
-                    customActions = listOf(
-                        CustomAccessibilityAction(openLabel) { expanded = true; true },
-                        CustomAccessibilityAction(shutLabel) { expanded = false; true },
-                    )
-                },
-            contentAlignment = Alignment.Center,
-        ) { Box(Modifier.width(40.dp).height(4.dp).background(HudDim.copy(alpha = .6f), RectangleShape)) }
-        if (expanded) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).scrollWithArrows().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { body() }
-        } else {
-            Row(Modifier.fillMaxWidth().tappable({ expanded = true }, label = sheetName).padding(start = 20.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(card.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(card.subtitle.uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (card.description.isNotBlank()) Text(
-                    card.description, style = TextStyle(fontFamily = hudSerif(FontWeight.Normal, italic = true), fontSize = 15.sp, color = HudInk.copy(alpha = .85f)),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.3f).padding(horizontal = 12.dp),
-                )
-                Glyph(HudGlyph.Chevron, 16.dp, HudDim)
-            }
-        }
-    }
+    Column(modifier.fillMaxWidth().frosted(RectangleShape).scrollWithArrows().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) { body() }
 }
 
 @Composable
