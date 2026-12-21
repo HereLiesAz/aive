@@ -915,10 +915,10 @@ class NativeCoreParityTest {
                 status = WorkflowRunStatus.entries[rng.nextInt(WorkflowRunStatus.entries.size)], taskRuns = taskRuns, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
             )
             val before = com.hereliesaz.geministrator.workflow.RunMachineCrossings.count
-            val machine = com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.openRunMachine(definitionOf(tasks), run, undecided)
+            val machine = com.hereliesaz.geministrator.workflow.openRunMachine(definitionOf(tasks), run, undecided)
             machine.use {
-                assertEquals(com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(run, undecided), it.snapshot(), "Rust and Kotlin snapshot seed $seed differently")
-                val answer = it.step(listOf(com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.RunInput.Tick(5_000L + seed)))
+                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(run, undecided), it.snapshot(), "Rust and Kotlin snapshot seed $seed differently")
+                val answer = it.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(5_000L + seed)))
                 assertTrue(!answer.persist && answer.changes.isEmpty() && answer.entries.isEmpty() && answer.effects.isEmpty() && answer.runStatus == null, "an idle tick answered something for seed $seed")
             }
             assertEquals(3L, com.hereliesaz.geministrator.workflow.RunMachineCrossings.count - before, "open, snapshot and step are three crossings")
@@ -980,9 +980,9 @@ class NativeCoreParityTest {
             expected = expected.copy(status = deriveWorkflowStatusInKotlin(expected))
             released += expected.taskRuns.count { (id, r) -> r.status == TaskRunStatus.Ready && run.taskRuns[id]?.status == TaskRunStatus.Blocked }
             skipped += expected.taskRuns.count { (id, r) -> r.status == TaskRunStatus.Cancelled && run.taskRuns[id]?.status == TaskRunStatus.Blocked }
-            com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.openRunMachine(definition, run, undecided).use { machine ->
-                val answer = machine.step(listOf(com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.RunInput.Tick(2_000L + seed)))
-                assertEquals(com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(expected, undecided), machine.snapshot(), "Rust and Kotlin settle seed $seed differently")
+            com.hereliesaz.geministrator.workflow.openRunMachine(definition, run, undecided).use { machine ->
+                val answer = machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(2_000L + seed)))
+                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(expected, undecided), machine.snapshot(), "Rust and Kotlin settle seed $seed differently")
                 assertEquals(expected != run, answer.persist, "persist for seed $seed")
             }
         }
@@ -1000,10 +1000,10 @@ class NativeCoreParityTest {
                 id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
                 status = WorkflowRunStatus.Running, taskRuns = mapOf(a to taskRun), createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
             )
-            com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.openRunMachine(definitionOf(listOf(task)), run, roleBudgets = mapOf("role" to tokens[0]))
+            com.hereliesaz.geministrator.workflow.openRunMachine(definitionOf(listOf(task)), run, roleBudgets = mapOf("role" to tokens[0]))
         }
         fun report(verdict: com.hereliesaz.geministrator.workflow.RunVerdict, usage: Long?, status: com.hereliesaz.geministrator.workflow.ManagedSessionStatus = w) =
-            com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.RunInput.Reconcile(a, status, verdict, "words", usage, emptyList())
+            com.hereliesaz.geministrator.workflow.RunInput.Reconcile(a, status, verdict, "words", usage, emptyList())
         // The codes a verdict maps to are Kotlin's own constants.
         for ((verdict, code) in listOf(
             com.hereliesaz.geministrator.workflow.RunVerdict.GateTurnedBack to com.hereliesaz.geministrator.workflow.GATE_VERDICT_BLOCKED,
@@ -1057,13 +1057,13 @@ class NativeCoreParityTest {
                         .resolveEscalation(run, a, approved = true, nowEpochMillis = 5L)
                 }
             }
-            val machine = com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.openRunMachine(definition, run)
-            val rust = runCatching { machine.use { it.step(listOf(com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.RunInput.Keeper(com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.RunCommand.ResolveEscalation(a, true)))); it.snapshot() } }
+            val machine = com.hereliesaz.geministrator.workflow.openRunMachine(definition, run)
+            val rust = runCatching { machine.use { it.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Keeper(com.hereliesaz.geministrator.workflow.RunCommand.ResolveEscalation(a, true)))); it.snapshot() } }
             if (kotlin.isFailure) {
                 assertTrue(rust.isFailure, "Kotlin refused a retry from $status and Rust did not (seed $seed)")
             } else {
                 applied++
-                assertEquals(com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(kotlin.getOrThrow()).substringAfter(' '), rust.getOrThrow().substringAfter(' '), "retry from $status, seed $seed")
+                assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(kotlin.getOrThrow()).substringAfter(' '), rust.getOrThrow().substringAfter(' '), "retry from $status, seed $seed")
             }
         }
         assertTrue(applied in 5..299, "only $applied retries were legal")
@@ -1171,8 +1171,8 @@ class NativeCoreParityTest {
             )
             val definition = definitionOf(tasks).copy(concurrencyPolicy = com.hereliesaz.geministrator.domain.ConcurrencyPolicy(maxConcurrentTasks = limit))
             val active = taskRuns.values.count { it.status == TaskRunStatus.Running }
-            com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.openRunMachine(definition, run).use { machine ->
-                val answer = machine.step(listOf(com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.RunInput.Tick(1_000L)))
+            com.hereliesaz.geministrator.workflow.openRunMachine(definition, run).use { machine ->
+                val answer = machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(1_000L)))
                 val prepares = answer.effects.count { it.kind == "Prepare" }
                 assertTrue(prepares <= maxOf(0, limit - active), "asked about $prepares tasks with $limit slots and $active active (seed $seed)")
                 asked += prepares
@@ -1183,8 +1183,8 @@ class NativeCoreParityTest {
                     }
                 }
             }
-            val paused = com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.openRunMachine(definition, run, paused = true)
-            paused.use { assertTrue(it.step(listOf(com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.RunInput.Tick(1_000L))).effects.none { e -> e.kind == "Prepare" }, "a paused hive asked about a task (seed $seed)") }
+            val paused = com.hereliesaz.geministrator.workflow.openRunMachine(definition, run, paused = true)
+            paused.use { assertTrue(it.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(1_000L))).effects.none { e -> e.kind == "Prepare" }, "a paused hive asked about a task (seed $seed)") }
         }
         assertTrue(asked > 100, "only $asked tasks were asked about")
     }
@@ -1199,8 +1199,8 @@ class NativeCoreParityTest {
             taskRuns = mapOf(a to TaskRun(id = TaskRunId("ra"), taskDefinitionId = a, status = TaskRunStatus.Running, assignedRoleId = null)),
         )
         val definition = definitionOf(listOf(task))
-        com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.openRunMachine(definition, run, unavailableExecutors = setOf(a)).use { machine ->
-            val answer = machine.step(listOf(com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.RunInput.Tick(1L)))
+        com.hereliesaz.geministrator.workflow.openRunMachine(definition, run, unavailableExecutors = setOf(a)).use { machine ->
+            val answer = machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(1L)))
             if (task.isEffectfulStep()) {
                 assertEquals(TaskRunStatus.Escalated, answer.changes.single().status)
                 assertEquals(WorkflowRunFactory.OUTCOME_UNCERTAIN, answer.changes.single().code)
@@ -1228,7 +1228,7 @@ class NativeCoreParityTest {
             val definition = definitionOf(listOf(task))
             // Kotlin's reducer, stepped once a minute from the same start, is the oracle for when the machine stops the creature.
             var kotlinRun = run
-            val machine = com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.openRunMachine(definition, run)
+            val machine = com.hereliesaz.geministrator.workflow.openRunMachine(definition, run)
             machine.use {
                 var now = 10_000L
                 var stoppedAt: Long? = null
@@ -1242,7 +1242,7 @@ class NativeCoreParityTest {
                     kotlinRun = reduction.run
                     if (reduction.softened.isNotEmpty()) softs++
                     if (reduction.hardStops.isNotEmpty() && stoppedAt == null) stoppedAt = now
-                    val answer = it.step(listOf(com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.RunInput.Tick(now)))
+                    val answer = it.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(now)))
                     if (answer.changes.any { c -> c.status == TaskRunStatus.Failed } && machineStoppedAt == null) machineStoppedAt = now
                 }
                 assertEquals(stoppedAt, machineStoppedAt, "the creature was stopped at different times (seed $seed, $minutes minutes)")

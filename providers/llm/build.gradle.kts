@@ -1,3 +1,4 @@
+import aive.build.NativeCore
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -61,9 +62,8 @@ kotlin {
         }
 
         // The host tests run the Rust native core on the JVM: the JNA jar carries libjnidispatch (the shared AAR has only Android ABIs)
-        // and :shared:buildAiveFfiHost stages libaive_ffi under JNA's platform folder (docs/NATIVE-LIBRARIES.md).
+        // and jna.library.path (set on the test task below) points at the libaive_ffi that :shared:buildAiveFfiHost stages (docs/NATIVE-LIBRARIES.md).
         named("androidHostTest") {
-            resources.srcDir(project(":shared").layout.buildDirectory.dir("generated/aive-ffi/host"))
             dependencies {
                 runtimeOnly(libs.jna)
             }
@@ -92,6 +92,9 @@ tasks.withType<AbstractTestTask>().configureEach {
     outputs.cacheIf { liveRuntimeVerification.get() != "1" }
 }
 
-tasks.matching { it.name == "testAndroidHostTest" || (it.name.contains("HostTest") && it.name.endsWith("JavaRes")) }.configureEach {
-    dependsOn(":shared:buildAiveFfiHost")
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    if (name == "testAndroidHostTest") {
+        dependsOn(":shared:buildAiveFfiHost")
+        systemProperty("jna.library.path", project(":shared").layout.buildDirectory.dir("generated/aive-ffi/host/${NativeCore.jnaResourcePrefix()}").get().asFile.absolutePath)
+    }
 }
