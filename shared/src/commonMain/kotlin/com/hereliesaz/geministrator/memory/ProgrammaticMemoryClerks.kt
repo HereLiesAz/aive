@@ -331,13 +331,8 @@ private class ProgrammaticTagger(
  * alone: spread (share of sections it occurs in), casing (capitalised, acronym or identifier text
  * earns 0.5), and position, damped by ln(ln(3 + first section index)) so early mentions lead.
  */
-internal fun keyphraseImportance(text: String, sections: List<Int>, sectionCount: Int): Double {
-    if (sections.isEmpty()) return 0.0
-    val spread = sections.distinct().size.toDouble() / sectionCount.coerceAtLeast(1)
-    val casing = if (text.any(Char::isUpperCase) || text.any { it == '_' || it == '.' || it == '/' }) 0.5 else 0.0
-    val position = kotlin.math.ln(kotlin.math.ln(3.0 + sections.min()))
-    return (spread + casing) / position
-}
+internal fun keyphraseImportance(text: String, sections: List<Int>, sectionCount: Int): Double =
+    keyphraseImportanceNatively(text, sections, sectionCount)
 
 /** Tag node metadata written by the programmatic tagger. */
 internal const val TAG_KEY = "conceptKey"
@@ -355,72 +350,12 @@ internal const val PHRASE_SPAN = "span"
 internal const val PHRASE_SENTENCE = "sourceSentence"
 internal const val TAG_LIST_SEPARATOR = " | "
 
-internal fun String.nounTags(maxKeyphrases: Int = 6): List<String> {
-    val code = extractCodeSemanticHints(this).nounCandidates.map { it.trim() }.filter { it.length in 2..80 }
-    return (code + keyphrases(maxKeyphrases)).distinctBy { it.memorySemanticKey() }
-}
+internal fun String.nounTags(maxKeyphrases: Int = 6): List<String> = nounTagsNatively(this, maxKeyphrases)
 
-internal fun String.verbTags(): List<String> {
-    val code = extractCodeSemanticHints(this).verbCandidates
-    val words = WORD.findAll(this).mapNotNull { match ->
-        RuleBasedMemoryLexicon.resolveVerb(match.value, this)?.lemma ?: generalVerbLemma(match.value)
-    }
-    return (code + words).map(String::lowercase).distinct()
-}
+internal fun String.verbTags(): List<String> = verbTagsNatively(this)
 
 /** RAKE-style keyphrases: runs of content words between stopwords/verbs/punctuation, scored by degree. */
-internal fun String.keyphrases(max: Int): List<String> {
-    val phrases = mutableListOf<List<String>>()
-    PHRASE_BOUNDARY.split(this).forEach { fragment ->
-        var run = mutableListOf<String>()
-        WORD.findAll(fragment).forEach { match ->
-            val word = match.value
-            val lower = word.lowercase()
-            val boundary = lower in STOPWORDS || word.length < 3 || generalVerbLemma(word) != null ||
-                RuleBasedMemoryLexicon.resolveVerb(word, this) != null
-            if (boundary) {
-                if (run.isNotEmpty()) phrases += run
-                run = mutableListOf()
-            } else {
-                run += word
-                if (run.size == 3) {
-                    phrases += run
-                    run = mutableListOf()
-                }
-            }
-        }
-        if (run.isNotEmpty()) phrases += run
-    }
-    if (phrases.isEmpty()) return emptyList()
-    val frequency = hashMapOf<String, Int>()
-    val degree = hashMapOf<String, Int>()
-    phrases.forEach { phrase ->
-        phrase.forEach { word ->
-            val key = word.lowercase()
-            frequency[key] = (frequency[key] ?: 0) + 1
-            degree[key] = (degree[key] ?: 0) + phrase.size
-        }
-    }
-    return phrases
-        .map { phrase -> phrase.joinToString(" ") to phrase.sumOf { degree.getValue(it.lowercase()).toDouble() / frequency.getValue(it.lowercase()) } }
-        .distinctBy { it.first.lowercase() }
-        .sortedByDescending { it.second }
-        .take(max)
-        .map { it.first }
-}
-
-private fun generalVerbLemma(word: String): String? {
-    val lower = word.lowercase()
-    if (lower in GENERAL_VERBS) return lower
-    GENERAL_VERB_FORMS[lower]?.let { return it }
-    for ((suffix, replacement) in DETACHMENT) {
-        if (lower.length > suffix.length + 2 && lower.endsWith(suffix)) {
-            val candidate = lower.removeSuffix(suffix) + replacement
-            if (candidate in GENERAL_VERBS) return candidate
-        }
-    }
-    return null
-}
+internal fun String.keyphrases(max: Int): List<String> = keyphrasesNatively(this, max)
 
 // ---------------------------------------------------------------------------------------------
 // Phrases: an action and an entity found in the same section.
@@ -826,36 +761,9 @@ private fun String.idPart(): String = buildString {
 @OptIn(ExperimentalTime::class)
 private fun programmaticNowEpochMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
-private val WORD = Regex("[A-Za-z][A-Za-z0-9_'-]*")
-private val PHRASE_BOUNDARY = Regex("[.,;:!?()\\[\\]{}\"`\\n]+")
 private val NUMBER = Regex("\\b\\d+(?:[.,]\\d+)?\\b")
 private val QUOTED = Regex("\"[^\"]{1,80}\"|'[^'\\s][^']{0,79}'")
 private val NEGATION = Regex("\\b(not|never|no|none|cannot|can't|don't|doesn't|isn't|won't|without)\\b", RegexOption.IGNORE_CASE)
 private val ACKNOWLEDGEMENT = Regex(
     "^(ok(ay)?|done|thanks?( you)?|sure|got it|yes|no|on it|working on it|let me (check|look|see)[^.]*|sounds good)[.!]*$",
 )
-
-private val STOPWORDS = setOf(
-    "a", "an", "the", "of", "to", "in", "on", "at", "for", "with", "and", "or", "is", "are", "was", "were",
-    "be", "been", "being", "by", "as", "it", "its", "that", "this", "these", "those", "from", "into", "than",
-    "then", "so", "not", "no", "do", "does", "did", "has", "have", "had", "will", "would", "can", "could",
-    "should", "may", "might", "must", "we", "you", "i", "they", "he", "she", "them", "our", "your", "their",
-    "my", "me", "us", "if", "but", "also", "just", "only", "very", "any", "all", "each", "some", "more",
-    "most", "other", "such", "about", "over", "under", "after", "before", "when", "where", "which", "who",
-    "what", "why", "how", "there", "here", "now", "still", "yet", "via", "per", "out", "up", "down", "off",
-)
-
-private val GENERAL_VERBS = setOf(
-    "add", "change", "move", "rename", "refactor", "configure", "install", "uninstall", "migrate", "implement",
-    "replace", "investigate", "debug", "document", "review", "approve", "reject", "decide", "prefer", "choose",
-    "fix", "fail", "break", "require", "use", "need", "enable", "disable", "open", "close", "start", "stop",
-    "restart", "retry", "revert", "restore", "split", "combine", "extract", "inline", "export", "import",
-    "measure", "benchmark", "profile", "train", "quantize", "download", "upload", "sign", "verify", "report",
-)
-
-private val GENERAL_VERB_FORMS = mapOf(
-    "broke" to "break", "broken" to "break", "chose" to "choose", "chosen" to "choose",
-    "made" to "make", "found" to "find", "kept" to "keep", "left" to "leave", "began" to "start",
-)
-
-private val DETACHMENT = listOf("ies" to "y", "ed" to "e", "ed" to "", "ing" to "e", "ing" to "", "es" to "", "s" to "")

@@ -10,7 +10,6 @@ package com.hereliesaz.geministrator.memory
  */
 class LexicalMemoryTool(
     private val delegate: MemoryTool,
-    private val lexicon: MemoryLexicon = RuleBasedMemoryLexicon,
 ) : MemoryTool {
     override suspend fun bank(request: MemoryBankRequest): MemoryQueueEntry = delegate.bank(request)
 
@@ -28,7 +27,7 @@ class LexicalMemoryTool(
         val expandedTags = linkedSetOf<String>()
         query.tags.forEach { tag ->
             expandedTags += tag
-            expandedTags += tag.memoryLexicalTerms(lexicon)
+            expandedTags += lexicalTermsNatively(tag)
         }
         return delegate.grip(query.copy(tags = expandedTags.toList()))
     }
@@ -43,7 +42,7 @@ class LexicalMemoryTool(
     /** Normalized cues not already among the query's own words. */
     private fun String.lexicalCues(): List<String> {
         val own = lowercase().split(LEXICAL_CUE_SEPARATOR).toSet()
-        return memoryLexicalTerms(lexicon).filterNot { cue -> cue.equals(trim(), ignoreCase = true) || cue in own }
+        return lexicalTermsNatively(this).filterNot { cue -> cue.equals(trim(), ignoreCase = true) || cue in own }
     }
 }
 

@@ -26,6 +26,7 @@ pub mod habits_formation;
 pub mod habits_macros;
 pub mod habits_replay;
 pub mod habits_values;
+pub mod lexical;
 pub mod memory;
 pub mod run_machine;
 pub mod runtime;
@@ -39,7 +40,7 @@ pub mod lights;
 
 /// Bumped whenever an exported signature or its meaning changes. Kotlin checks it
 /// right after loading the library, so a stale `.so` is named, not misused.
-pub const ABI_VERSION: u32 = 44;
+pub const ABI_VERSION: u32 = 45;
 
 /// The ABI version this library was built with.
 #[uniffi::export]

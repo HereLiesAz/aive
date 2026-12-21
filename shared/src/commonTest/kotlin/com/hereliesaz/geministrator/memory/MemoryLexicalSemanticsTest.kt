@@ -3,7 +3,6 @@ package com.hereliesaz.geministrator.memory
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class MemoryLexicalSemanticsTest {
@@ -75,18 +74,7 @@ class MemoryLexicalSemanticsTest {
         assertTrue(lexical.all { it.relation == MemoryRelationKind.AssociatedWith })
         assertTrue(lexical.all { it.metadata["deterministic"] == "true" })
         assertTrue(lexical.all { it.metadata["heuristic"] == "true" })
-        assertTrue(lexical.any { it.metadata["featureKind"] == MemoryLexicalFeatureKind.VerbObject.name })
-    }
-
-    @Test
-    fun lexicalAnalysisProvidesConveyInspiredStructuralSignatures() {
-        val analysis = memoryLexicalFeatures("service writes cache")
-
-        assertTrue("write" in analysis.values(MemoryLexicalFeatureKind.VerbLemma))
-        assertTrue("service|write" in analysis.values(MemoryLexicalFeatureKind.SubjectVerb))
-        assertTrue("write|cache" in analysis.values(MemoryLexicalFeatureKind.VerbObject))
-        assertTrue("service|write|cache" in analysis.values(MemoryLexicalFeatureKind.SubjectVerbObject))
-        assertFalse(analysis.stronglyTechnical)
+        assertTrue(lexical.any { it.metadata["featureKind"] == "VerbObject" })
     }
 
     private fun technicalTagPacket(): MemoryWorkPacket = MemoryWorkPacket(
