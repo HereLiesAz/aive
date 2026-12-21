@@ -31,7 +31,7 @@ class MemoryPacketBudgetTest {
     fun twoPartSessionCompletesUnderTheDefaultPolicy() = runBlocking {
         // The TODO repro: this used to park at Associations (cursor=24) with
         // "Primary packet exceeds programmatic/AssociationLinker input budget".
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = AgentMemoryLayer.createWithMicroAgents(store, ProgrammaticMemoryClerks.all { 1_000L })
         layer.queue.enqueueSession(twoPartSession())
         val results = drain { layer.consolidateOne(1_000L) }
@@ -52,7 +52,7 @@ class MemoryPacketBudgetTest {
                 }
             }
         }
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = AgentMemoryLayer.createWithMicroAgents(store, tight, programmaticSemanticFastPaths = false)
         layer.queue.enqueueSession(twoPartSession(paragraphs + paragraphs.map { "Again: $it" }))
         val results = drain { layer.consolidateOne(1_000L) }
@@ -164,7 +164,7 @@ class MemoryPacketBudgetTest {
         override fun fitsInput(packet: MemoryWorkPacket) = packet.items.size <= maxItems
     }
 
-    private suspend fun storeWith(chunks: List<String>): InMemoryMemoryStore {
+    private suspend fun storeWith(chunks: List<String>): MemoryStore {
         val episodeId = MemoryEpisodeId("e")
         val episode = MemoryEpisode(
             id = episodeId,
@@ -182,7 +182,7 @@ class MemoryPacketBudgetTest {
             },
             createdAtEpochMillis = 1L,
         )
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         store.commit(
             0,
             MemoryStoreMutation(

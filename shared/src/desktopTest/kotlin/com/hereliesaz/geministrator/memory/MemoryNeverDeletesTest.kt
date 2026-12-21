@@ -31,7 +31,7 @@ class MemoryNeverDeletesTest {
 
     @Test
     fun theKnownStoresAreAddOnlyToo() {
-        listOf(InMemoryMemoryStore::class.java, SettingsMemoryStore::class.java, LineageMemoryStore::class.java, MemoryBanks::class.java)
+        listOf(RustMemoryBank::class.java, LineageMemoryStore::class.java, MemoryBanks::class.java)
             .forEach { type ->
                 val offending = names(type).filter { forbidden.containsMatchIn(it) }
                 assertTrue(offending.isEmpty(), "${type.simpleName} has $offending")

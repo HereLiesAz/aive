@@ -79,7 +79,7 @@ class MemoryLayerSettingsTest {
         val assembly = settings.assembleAgents(provider)
         assertEquals(MemoryEngineKind.HostedModel, assembly.resolved.getValue(MemoryMicroAgentRole.Sectioner))
 
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = AgentMemoryLayer.createWithMicroAgents(store, assembly.agents, settings.policy)
         layer.queue.enqueueSession(
             MemorySessionEnvelope("s", userPrompt = "Remember the hosted path.", parts = emptyList(), closedAtEpochMillis = 1),

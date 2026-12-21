@@ -39,7 +39,7 @@ class MemoryKeywordTriggersTest {
     @Test
     fun theTableIsBuiltFromStoredKeywordsAndUpdatedOnCommit() = runBlocking {
         val triggers = MemoryKeywordTriggers()
-        val store = KeywordTriggeringStore(InMemoryMemoryStore(snapshot("tag-automobile" to "automobile")), triggers)
+        val store = KeywordTriggeringStore(rustMemoryStore(snapshot("tag-automobile" to "automobile")), triggers)
         triggers.ensureCurrent(store.read())
         assertEquals(1.0f, triggers.match(listOf("car")).getValue(MemoryNodeId("tag-automobile")).weight)
         assertTrue("automobile" in triggers.keywords(), "the tag's own text is a keyword")
@@ -59,7 +59,7 @@ class MemoryKeywordTriggersTest {
 
     private suspend fun cue(message: String, level: Float, vararg tags: Pair<String, String>): String {
         val controller = MemoryLayerController(
-            banks = MemoryBanks.inMemory(mapOf("wf-kw" to InMemoryMemoryStore(snapshot(*tags)))),
+            banks = rustMemoryBanks(mapOf("wf-kw" to rustMemoryStore(snapshot(*tags)))),
             settingsStore = MemoryLayerSettingsStore(MapSettings()),
             engineProvider = object : MemoryEngineProvider {},
             scope = CoroutineScope(Dispatchers.Unconfined),
@@ -90,7 +90,7 @@ class MemoryKeywordTriggersTest {
 
     @Test
     fun explicitTagQueriesDoNotReadKeywords() = runBlocking {
-        val tool = NativeBackedMemoryTool(InMemoryMemoryStore(snapshot("tag-automobile" to "automobile")))
+        val tool = NativeBackedMemoryTool(rustMemoryStore(snapshot("tag-automobile" to "automobile")))
         assertTrue(tool.grip(MemoryTagQuery(tags = listOf("car"))).hits.none { it.node.id.value == "tag-automobile" })
         assertTrue(tool.grip(MemoryTagQuery(tags = listOf("automobile"))).hits.any { it.node.id.value == "tag-automobile" })
     }
