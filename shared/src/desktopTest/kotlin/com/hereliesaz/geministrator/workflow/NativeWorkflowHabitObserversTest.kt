@@ -26,12 +26,12 @@ import kotlin.test.assertTrue
 
 /**
  * docs/RUST-MEMORY-SWITCHOVER.md, slice 7. [NativeWorkflowHabitObservers], the app's observers, reads a keeper declining and then approving a habit's
- * approval task as the Kotlin [HabitReplayObserver] does: the decline is one receipt in the sink and read once, the approval reaches the ledger the
+ * approval task: the decline is one receipt in the sink and read once, the approval reaches the ledger the
  * keeper's screens read. Not yet run: Gradle is not run for this change.
  */
 class NativeWorkflowHabitObserversTest {
     @Test
-    fun theAppsObserversWriteWhatTheKotlinReplayObserverWrites() = runBlocking<Unit> {
+    fun theAppsObserversReadAKeepersDeclineOnceAndApprovalIntoTheLedger() = runBlocking<Unit> {
         NativeCore.require()
         val project = Project(ProjectId("project"), "p", createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L)
         val gate = TaskDefinition(

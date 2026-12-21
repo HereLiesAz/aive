@@ -45,7 +45,7 @@ interface ProcedureStore {
 
 /**
  * Per-workflow test/preview implementation, using exactly the same invariants as the
- * SQLDelight-backed [SqlProcedureStore]. No persistence is claimed.
+ * Rust-owned procedure store ([openNativeProcedureStore]). No persistence is claimed.
  */
 class InMemoryProcedureStore(
     val workflowId: String,

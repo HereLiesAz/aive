@@ -11,7 +11,7 @@ import uniffi.aive_ffi.habitSequencesForm
 import uniffi.aive_ffi.habitSlottedSequencesForm
 import uniffi.aive_ffi.habitsForm
 
-/** The JSON the receipts are stored with: the codec [SqlProcedureStore] writes with, which Rust's receipt bodies are proved equal to. */
+/** The JSON the receipts are stored with: the codec the Rust store reads and writes with, which Rust's receipt bodies are proved equal to. */
 private val receiptBodies = Json { encodeDefaults = true; ignoreUnknownKeys = false }
 
 private fun bodiesOf(traces: List<ProcedureTrace>): List<String> =

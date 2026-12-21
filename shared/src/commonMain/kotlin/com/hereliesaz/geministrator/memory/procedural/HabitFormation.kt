@@ -266,7 +266,7 @@ object HabitFormation {
         if (!failed && !completed) return null
 
         val verifications = receipts.filter { it.phase == ProcedureTracePhase.Verification }.map { it.verification }
-        // One rejection outweighs any approval, as in ProcedureVerifications.
+        // One rejection outweighs any approval,.
         val verification = when {
             ProcedureTraceVerification.Rejected in verifications -> ProcedureTraceVerification.Rejected
             ProcedureTraceVerification.Verified in verifications -> ProcedureTraceVerification.Verified

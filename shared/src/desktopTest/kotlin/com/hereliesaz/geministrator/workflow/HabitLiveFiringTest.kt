@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.NativeCore
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ArtifactRef
@@ -112,13 +113,29 @@ class HabitLiveFiringTest {
         propose = { r, prefix -> HabitStepReplay.planFor(habits, r, state.state.value, prefix) },
     )
 
-    private fun proposable(state: HabitReplayLedger, habits: List<FormedHabit> = listOf(habit())): suspend (String) -> Boolean =
-        { r -> HabitStepReplay.planFor(habits, r, state.state.value, "probe") is com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Proposed }
+    /** The app's observers ([NativeWorkflowHabitObservers], Rust) read [run]; a reference is proposable when [HabitStepReplay.planFor] proposes it. */
+    private suspend fun observeNatively(
+        observers: NativeWorkflowHabitObservers,
+        state: HabitReplayLedger,
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+    ) {
+        val saved = com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.habitRefProposer
+        com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.habitRefProposer = { r, prefix ->
+            HabitStepReplay.planFor(listOf(habit()), r, state.state.value, prefix)
+        }
+        try {
+            observers.observe(project, definition, run)
+        } finally {
+            com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.habitRefProposer = saved
+        }
+    }
 
     private suspend fun choices(state: HabitReplayLedger, text: String, events: Events = Events(), run: WorkflowRun = run(text)): List<HabitChoice> {
-        val observer = HabitReplayObserver({ state }, { true }, events, proposable = proposable(state))
-        observer.observe(project, definition(), run)
-        return observer.takeChoices()
+        NativeCore.require()
+        val observers = NativeWorkflowHabitObservers({ state }, { true }, events)
+        observeNatively(observers, state, definition(), run)
+        return observers.takeChoices()
     }
 
     private class Result(var definition: WorkflowDefinition, var run: WorkflowRun, var fired: Boolean = false)
@@ -188,7 +205,7 @@ class HabitLiveFiringTest {
         val done = first.run.copy(
             taskRuns = first.run.taskRuns + (gate.id to first.run.taskRuns.getValue(gate.id).copy(status = TaskRunStatus.Completed)),
         )
-        HabitReplayObserver({ state }, { true }, Events(), proposable(state)).observe(project, first.definition, done)
+        observeNatively(NativeWorkflowHabitObservers({ state }, { true }, Events()), state, first.definition, done)
         assertTrue(state.isContinuedUseApproved(op))
 
         // Later reruns are added without a fresh approval task.
@@ -263,10 +280,11 @@ class HabitLiveFiringTest {
         }
         val habit = ledger.state.value.habits.single()
         val events = Events()
-        val observer = HabitReplayObserver({ ledger }, { true }, events)
+        NativeCore.require()
+        val observers = NativeWorkflowHabitObservers({ ledger }, { true }, events)
         val started = run("Hello.\n/habit ${habit.ref}\n")
-        observer.observe(project, definition(), started)
-        assertTrue(observer.takeChoices().isEmpty())
+        observeNatively(observers, ledger, definition(), started)
+        assertTrue(observers.takeChoices().isEmpty())
         assertEquals(listOf("habit-invoked", "habit-not-eligible"), events.codes)
     }
 

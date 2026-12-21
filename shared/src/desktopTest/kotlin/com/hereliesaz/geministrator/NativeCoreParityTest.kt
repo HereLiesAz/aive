@@ -158,9 +158,7 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedureTrace
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceOutcome
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTracePhase
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink
-import com.hereliesaz.geministrator.memory.procedural.nativeHabitObserver
 import com.hereliesaz.geministrator.memory.procedural.openNativeProcedureStore
-import com.hereliesaz.geministrator.workflow.HabitReplayObserver
 import com.hereliesaz.geministrator.net.backoffMillis
 import com.hereliesaz.geministrator.net.backoffMillisInKotlin
 import com.hereliesaz.geministrator.net.parseRetryAfterMillis
@@ -1336,52 +1334,6 @@ class NativeCoreParityTest {
         assertEquals(oracle.read(), native.read())
         // A file: reopened, it is what was committed.
         assertEquals(oracle.read(), assertNotNull(openNativeProcedureStore("root", file.absolutePath)).read())
-    }
-
-    /**
-     * A keeper declining a habit's approval task, then approving it, read through [nativeHabitObserver] and through the Kotlin
-     * [HabitReplayObserver] (the oracle): the same receipt and the same replay ledger afterwards. The decline is read once per observer.
-     */
-    @Test
-    fun theNativeHabitObserverReadsAnEventAsTheKotlinReplayObserverDoes() = runBlocking {
-        NativeCore.require()
-        val project = Project(ProjectId("project"), "p", createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L)
-        val gate = TaskDefinition(
-            TaskDefinitionId("gate"), "Approve: Habit: github-action:ci.yml", "Approve the habit", null, executor = TaskExecutor.HumanApproval(),
-        )
-        val definition = WorkflowDefinition(WorkflowDefinitionId("wf"), "wf", tasks = listOf(gate))
-        fun run(status: TaskRunStatus) = WorkflowRun(
-            id = WorkflowRunId("run-1"), projectId = project.id, workflowDefinitionId = definition.id, objective = "o",
-            status = WorkflowRunStatus.Running,
-            taskRuns = mapOf(gate.id to TaskRun(TaskRunId("tr-gate"), gate.id, status, assignedRoleId = null)),
-            createdAtEpochMillis = 1L, updatedAtEpochMillis = 5_000L,
-        )
-        val kotlinReceipts = mutableListOf<ProcedureTrace>()
-        var stored: String? = "{}"
-        val ledger = HabitReplayLedgerInKotlin({ stored }, { stored = it })
-        val events = object : WorkflowEventSink {
-            override suspend fun append(event: WorkflowEvent) = Unit
-        }
-        val kotlin = HabitReplayObserver({ ledger }, { true }, events, proposable = { false }, sink = { ProcedureTraceSink { kotlinReceipts += it } })
-        val native = assertNotNull(nativeHabitObserver())
-
-        val declined = run(TaskRunStatus.Failed)
-        kotlin.observe(project, definition, declined)
-        val first = native.observe(project, definition, declined, "{}", true) { false }
-        assertEquals(1, kotlinReceipts.size)
-        assertEquals(kotlinReceipts, first.replay)
-        kotlin.observe(project, definition, declined)
-        assertTrue(native.observe(project, definition, declined, "{}", true) { false }.replay.isEmpty(), "the decline was read twice")
-        assertEquals(1, kotlinReceipts.size)
-
-        val approved = run(TaskRunStatus.Completed)
-        kotlin.observe(project, definition, approved)
-        val after = native.observe(project, definition, approved, "{}", true) { false }
-        val nativeLedger = assertNotNull(after.ledger)
-        assertEquals(ledger.state.value, HabitReplayLedger({ nativeLedger }, {}).state.value)
-        assertTrue("github-action:ci.yml" in ledger.state.value.continuedUseOperations)
-        // Without a ledger replay learns nothing.
-        assertTrue(assertNotNull(nativeHabitObserver()).observe(project, definition, declined, null, true) { false }.replay.isEmpty())
     }
 
     /** Two batches add the same records: the same sections, memories and links (order aside), floats within 1e-6. */
