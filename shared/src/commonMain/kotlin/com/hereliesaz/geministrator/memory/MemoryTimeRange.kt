@@ -34,21 +34,6 @@ internal object MemoryTimeRange {
         return node.sourceEpisodeIds.mapNotNull { episodes[it]?.createdAtEpochMillis }.minOrNull() ?: node.createdAtEpochMillis
     }
 
-    /** The union of [contributors]' ranges, as version metadata. */
-    fun metadataFor(snapshot: MemorySnapshot, contributors: Collection<MemoryNodeId>): Map<String, String> {
-        val ids = contributors.toSet()
-        val ranges = snapshot.nodes.filter { it.id in ids }.map { of(snapshot, it) }
-        if (ranges.isEmpty()) return emptyMap()
-        return mapOf(MEMORY_TIME_FROM to ranges.minOf { it.first }.toString(), MEMORY_TIME_TO to ranges.maxOf { it.last }.toString())
-    }
-
-    /** Distinct source episodes (deliberations excluded) over [contributors]: occurrences. */
-    fun occurrences(snapshot: MemorySnapshot, contributors: Collection<MemoryNodeId>): Int {
-        val ids = contributors.toSet()
-        val deliberationEpisodes = snapshot.episodes.filter { episode -> episode.chunks.any { it.kind == MemorySourceKind.Deliberation } }.mapTo(hashSetOf()) { it.id }
-        return snapshot.nodes.filter { it.id in ids }.flatMap { it.sourceEpisodeIds }.filter { it !in deliberationEpisodes }.toSet().size
-    }
-
     /** `~N times, yyyy-mm-dd – yyyy-mm-dd` (or one date) for a version; null for a raw memory. */
     fun label(node: MemoryNode): String? {
         val from = node.metadata[MEMORY_TIME_FROM]?.toLongOrNull() ?: return null

@@ -4,8 +4,8 @@ package com.hereliesaz.geministrator.memory.procedural
  * Slice 6 of docs/RUST-MEMORY-SWITCHOVER.md, third step: replay templates, the replay ledger's edits, the planner's decision and
  * ledger-driven eligibility (rust/crates/aive-ffi/src/habits_replay.rs). Every call is pure: the ledger's stored text goes in and, when an
  * edit changes it, the new text comes out; persisting it stays [HabitReplayLedger]'s. On Android and the desktop a library that is missing or
- * from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback. [ReplayGeneralizer],
- * [HabitReplayLedger], [HabitReplayPlanner], [HabitStepReplay] and [HabitCatalogue] stay as the oracle (`NativeCoreParityTest`). The app calls these:
+ * from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback. The Kotlin ledger edits, generalizer, planner decision, catalogue and `/habit` reader were deleted with their oracle
+ * (the Rust side keeps the frozen Java goldens, `scripts/gen-jvm-habits-fixture.java`). The app calls these:
  * [HabitReplayLedger] edits through [applyReplayLedgerNatively], [HabitReplayPlanner.decide] is [decideReplayNatively], `MemoryLayerController` asks
  * [eligibleHabitRefsNatively] and [habitCatalogueNatively], and the native replay observer reads `/habit` lines with [habitInvokeRefsNatively]. [HabitStepReplay.plan] and [HabitStepReplay.planFor] build workflow tasks and stay Kotlin.
  *
@@ -13,7 +13,7 @@ package com.hereliesaz.geministrator.memory.procedural
  * restarts the count and never disqualifies for good; nothing is deleted.
  */
 
-/** [ReplayGeneralizer.generalize] over [runs] (one class). */
+/** The template [runs] (one class) generalize to, or why not. */
 internal expect fun generalizeReplayNatively(
     runs: List<ReplaySourceRun>,
     minRuns: Int = HabitFormationSettings.DEFAULT_MIN_RUNS,
@@ -61,12 +61,12 @@ internal expect fun eligibleHabitRefsNatively(
     settings: HabitSettings = HabitSettings(),
 ): List<String>
 
-/** [HabitCatalogue.render] over the ledger and the habits [traces] form; null when there is nothing to show. */
+/** The catalogue of habits an agent is shown, over the ledger and the habits [traces] form; null when there is nothing to show. */
 internal expect fun habitCatalogueNatively(
     traces: List<ProcedureTrace>,
     ledger: String?,
     settings: HabitSettings = HabitSettings(),
 ): String?
 
-/** [HabitInvokeCommand.refsIn]. */
+/** The distinct `/habit proc:<ref>@<version>` references written as a command on a line of their own, at most three. */
 internal expect fun habitInvokeRefsNatively(text: String): List<String>

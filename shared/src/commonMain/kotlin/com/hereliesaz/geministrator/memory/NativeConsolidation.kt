@@ -22,8 +22,7 @@ internal data class NativeFoldPlan(
  * bank-reading ones open their own read-only connection for the call). The model-backed clerks stay Kotlin: Kotlin builds the packet and
  * chooses the clerk, and what a clerk that needs a model wrote crosses back only as text, to be fitted ([consolidateFitCondensationNatively]).
  * On Android and the desktop a library that is missing or from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable],
- * and so does a bank Rust cannot read; there is no fallback. A store with no file returns `null` and the caller
- * uses the Kotlin pass, which is also the oracle (`NativeCoreParityTest`).
+ * and so does a bank Rust cannot read; there is no fallback. A store with no file is mirrored into one ([NativeBankMirror]).
  */
 
 /**
@@ -32,7 +31,7 @@ internal data class NativeFoldPlan(
  */
 internal expect fun consolidateClerkNatively(role: MemoryMicroAgentRole, packet: MemoryWorkPacket, nowEpochMillis: Long): MemoryMutationBatch?
 
-/** The contrast step for [episodeId]: divergence markers and the variant register (`MemoryVariantRegister.mutationFor`). */
+/** The contrast step for [episodeId]: divergence markers and the variant register (`consolidate_contrast`). */
 internal expect fun consolidateContrastNatively(bankPath: String, episodeId: MemoryEpisodeId, nowEpochMillis: Long): MemoryMutationBatch?
 
 /**
@@ -74,6 +73,6 @@ internal expect fun consolidateCondensationClustersNatively(
 
 /**
  * [batch] (one version written for [sourceIds]) fitted to its sources' size budget, with the detail it drops as a linked memory and the edges
- * only the engine writes (`fitCondensation` and `condensationEngineEdges`).
+ * only the engine writes (`consolidate_fit_condensation`).
  */
 internal expect fun consolidateFitCondensationNatively(bankPath: String, sourceIds: List<MemoryNodeId>, batch: MemoryMutationBatch): MemoryMutationBatch?

@@ -109,9 +109,9 @@ class MemoryContrastRegisterTest {
     fun registerIsAddOnlyAndIdempotent() = runBlocking<Unit> {
         val store = store("c-1" to "The release ships on Tuesday 2026-05-04.", "c-2" to "The release ships on Friday 2026-05-07.")
         val snapshot = store.read()
-        val first = MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e-c-1"), 10L)
+        val first = store.nativeContrast(MemoryEpisodeId("e-c-1"), 10L)
         assertTrue(store.commit(snapshot.revision, first))
-        val again = MemoryVariantRegister.mutationFor(store.read(), MemoryEpisodeId("e-c-2"), 11L)
+        val again = store.nativeContrast(MemoryEpisodeId("e-c-2"), 11L)
         assertTrue(again.nodesToAdd.isEmpty() && again.edgesToAdd.isEmpty())
         val after = store.read()
         val attestation = after.edges.single { it.relation == MemoryRelationKind.Attests && it.metadata.containsKey(MemoryVariantRegister.EVENT_AT) && it.from.value == "c-1" }
@@ -122,7 +122,7 @@ class MemoryContrastRegisterTest {
     fun recallReturnsDivergentPartnersTogetherEvenWhenThePartnerIsHidden() = runBlocking<Unit> {
         val store = store("c-1" to "I chose Postgres for the database.", "c-2" to "I chose MySQL for the database.")
         val snapshot = store.read()
-        val register = MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e-c-1"), 10L)
+        val register = store.nativeContrast(MemoryEpisodeId("e-c-1"), 10L)
         // Hide c-2 from ranking entirely (as a covered source would be) to prove the unit holds anyway.
         val hider = MemoryNode(MemoryNodeId("cover"), MemoryNodeKind.Context, "Unrelated cover text.", createdAtEpochMillis = 1L)
         assertTrue(

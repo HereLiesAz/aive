@@ -43,8 +43,12 @@ class HabitOverrideTest {
     private fun anOverride(alternativeOperation: String? = new) =
         decision(10, ProcedureDeliberationOutcome.Overrides, "Use the v2 job.", alternativeOperation)
 
+    /** The facts the offer states for the habit of [old] over [traces], at time 20. */
+    private fun describeOld(traces: List<ProcedureTrace>): String =
+        describeHabitsNatively(traces, 20L).single { it.startsWith("- $old:") }
+
     private fun habit(traces: List<ProcedureTrace>, operation: String = old) =
-        HabitFormation.form(traces).first { it.operation == operation }
+        formHabitsNatively(traces).first { it.operation == operation }
 
     @Test
     fun anOverrideIsRequiredToNameItsAlternativeAndOnlyAnOverrideMay() {
@@ -115,14 +119,12 @@ class HabitOverrideTest {
 
     @Test
     fun theOfferStatesTheOverrideAndItsPassesAsDataAndNeverHidesTheHabit() {
-        val h = habit(oldUses + anOverride() + use("d", 11, new) + use("e", 12))
-        val text = assertNotNull(HabitOffers.render(listOf(HabitOffer(h, listOf("ci"))), 20L))
+        val text = describeOld(oldUses + anOverride() + use("d", 11, new) + use("e", 12))
         assertTrue(old + ": used 4 times" in text)
         assertTrue("Override by keeper: \"It deploys to the wrong stage.\" Instead: \"Use the v2 job.\"." in text)
         assertTrue("Since it was written this habit has been used 1 time and $new 1 time (it becomes a habit of its own at 3 uses)." in text)
 
-        val retired = habit(oldUses + anOverride() + use("d", 11, new) + use("e", 12, new) + use("g", 13, new))
-        val gone = assertNotNull(HabitOffers.render(listOf(HabitOffer(retired, listOf("ci"))), 20L))
+        val gone = describeOld(oldUses + anOverride() + use("d", 11, new) + use("e", 12, new) + use("g", 13, new))
         assertTrue("Earlier override by keeper (retired: its alternative $new has been used 3 times and is a habit of its own)" in gone)
         assertFalse("Instead:" in gone)
     }
