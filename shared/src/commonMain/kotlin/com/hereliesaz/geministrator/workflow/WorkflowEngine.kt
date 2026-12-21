@@ -799,6 +799,12 @@ class WorkflowEngine(
         return nextRun.copy(status = status)
     }
 
+    /**
+     * One reconcile pass. Kotlin reads every live session ([observeSession]); the run machine decides what each report means (the task's
+     * status through the transition table, the blocking code of a turned-back output, the journal entries in order) and which sessions a
+     * role budget or a step's token allowance stops (`STOPS`); Kotlin keeps the content (progress, the plan text, the keeper's question,
+     * the artifact bodies and their retention, the usage) and stops the sessions (docs/RUST-ENGINE-RUNLOOP.md, default 54).
+     */
     suspend fun reconcile(
         definition: WorkflowDefinition,
         run: WorkflowRun,
@@ -809,181 +815,51 @@ class WorkflowEngine(
         if (run.status.isTerminal()) return run
         var nextRun = run
 
-        for ((taskId, handle) in handles) {
-            val taskRun = nextRun.taskRuns[taskId] ?: continue
-            if (taskRun.status == TaskRunStatus.Completed || taskRun.status == TaskRunStatus.Cancelled) continue
+        val observations = handles.mapNotNull { (taskId, handle) ->
+            observeSession(definition, run, taskId, handle, nowEpochMillis, artifactIdFactory)
+        }
+        val budgets = runBudgetInputs(this, definition, run)
+        val observationInputs = observations.map { it.toInput() }
+        // The reports first, with no pass, so what comes back is what the reports mean; then the stops, which read the new totals.
+        val (reconcileResult, stopResult) = openRunMachine(definition, run, roleBudgets = runBudgetsOf(budgets)).use { machine ->
+            val reports = machine.step(listOf<RunInput>(RunInput.Tick(nowEpochMillis)) + budgets + observationInputs, 0)
+            reports to machine.step(emptyList(), RunPasses.STOPS)
+        }
+        val changes = reconcileResult.changes.associateBy { it.taskId }
+        val mergedByTask = mutableMapOf<TaskDefinitionId, List<ArtifactRef>>()
 
+        for (observation in observations) {
+            val taskId = observation.taskId
+            val taskRun = nextRun.taskRuns[taskId] ?: continue
             val previousStatus = taskRun.status
-            val status = sessionGateway.status(handle)
-            val providerProgress = sessionGateway.progress(handle)
-            // Usage is best effort, but cancellation of the cycle must still propagate.
-            var usageTotal = taskRun.usage
-            try {
-                sessionGateway.usageReport(handle)?.sanitized()?.let { usage ->
-                    usageTotal = usageTotal.plus(usage)
-                    eventSink.append(
-                        ProviderUsageRecorded(
-                            workflowRunId = nextRun.id,
-                            taskDefinitionId = taskId,
-                            providerId = handle.providerId,
-                            providerRunId = handle.providerRunId,
-                            inputTokens = usage.inputTokens,
-                            outputTokens = usage.outputTokens,
-                            costUsd = usage.costUsd,
-                            cacheHitFraction = usage.cacheHitFraction,
-                            latencyMillis = usage.latencyMillis,
-                            costUnknown = usage.costUnknown,
-                            tokensAvoided = usage.tokensAvoided,
-                            model = usage.model,
-                            modelConsistent = usage.modelConsistent,
-                            deliveredArtifactIds = usage.deliveredArtifactIds,
-                            deliveredMemoryAddresses = usage.deliveredMemoryAddresses,
-                            requestSha256 = usage.requestSha256,
-                            requestChars = usage.requestChars,
-                            occurredAtEpochMillis = nowEpochMillis,
-                        ),
-                    )
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-            }
-            val receivedArtifacts = sessionGateway.artifacts(handle).mapIndexed { index, artifact ->
-                ArtifactRef(
-                    id = artifactIdFactory(taskRun, artifact, index),
-                    kind = artifact.kind,
-                    taskRunId = taskRun.id,
-                    label = artifact.label,
-                    uri = artifact.uri,
-                    textContent = artifact.textContent,
-                    mediaType = artifact.mediaType,
-                    metadata = artifact.metadata,
-                    createdAtEpochMillis = nowEpochMillis,
-                )
-            }
-            // Labelled with where they came from (ContextTaint.kt); the provider cannot claim more trust.
-            val producingTask = definition.tasks.firstOrNull { it.id == taskId }
-            val durableArtifacts = if (producingTask == null) {
-                receivedArtifacts
-            } else {
-                definition.labelTaskOutputs(
-                    run = nextRun,
-                    task = producingTask,
-                    assigned = outputProvenanceOnProvider(
-                        (taskRun.executor ?: producingTask.effectiveExecutor())
-                            .outputProvenance(roleDefinition(nextRun, taskRun.assignedRoleId ?: producingTask.roleId)),
-                        handle.providerId,
-                    ),
-                    artifacts = receivedArtifacts,
-                )
-            }
-            // A gate (a task that requires a Verification artifact) whose artifact turns the work back
-            // fails, so what depends on it stays blocked (ArtifactVerdict.kt). No stated verdict, no change.
-            val gateVerdict = if (
-                status == ManagedSessionStatus.Completed &&
-                producingTask != null &&
-                ArtifactKind.Verification in producingTask.requiredArtifacts
-            ) {
-                ArtifactVerdicts.provenBlocking(durableArtifacts)
-            } else {
-                null
-            }
-            // A step made from a template must hand back what its contract declares (StepOutputValidator.kt).
-            val contractViolations = producingTask?.contract
-                ?.takeIf { status == ManagedSessionStatus.Completed && gateVerdict == null }
-                ?.let { checkStepOutputs(it, mergeArtifacts(taskRun.artifacts, durableArtifacts)) }
-                .orEmpty()
-            // A step that named a deterministic check must hand back output that passes it (TaskOutputValidators.kt).
-            val outputProblems = (producingTask?.verificationPolicy as? VerificationPolicy.Deterministic)
-                ?.takeIf { status == ManagedSessionStatus.Completed && gateVerdict == null && contractViolations.isEmpty() }
-                ?.let { outputValidators.problems(it.validatorId, mergeArtifacts(taskRun.artifacts, durableArtifacts)) }
-                .orEmpty()
-            if (outputProblems.isNotEmpty() && taskRun.status != TaskRunStatus.Failed) {
-                eventSink.append(VerificationFailed(nextRun.id, taskId, taskOutputRejectedMessage(outputProblems), nowEpochMillis))
-            }
-            val mappedStatus = if (gateVerdict != null || contractViolations.isNotEmpty() || outputProblems.isNotEmpty()) {
-                TaskRunStatus.Failed
-            } else {
-                when (status) {
-                    ManagedSessionStatus.Planning -> TaskRunStatus.Planning
-                    ManagedSessionStatus.AwaitingApproval -> TaskRunStatus.AwaitingApproval
-                    ManagedSessionStatus.Running -> TaskRunStatus.Running
-                    ManagedSessionStatus.Completed -> TaskRunStatus.Completed
-                    ManagedSessionStatus.Failed -> TaskRunStatus.Failed
-                    ManagedSessionStatus.Unknown -> taskRun.status
-                }
-            }
-            val safeStatus = if (
-                mappedStatus == taskRun.status || TaskRunTransitions.canTransition(taskRun.status, mappedStatus)
-            ) {
-                mappedStatus
-            } else {
-                taskRun.status
-            }
+            val change = changes[taskId]
+            val safeStatus = change?.status ?: taskRun.status
             // The agent's question to the keeper (docs/Agent-UI.md). A gateway that does not know
             // keeps what the task holds; an answered question stays answered even when replayed.
-            val questionState = try {
-                sessionGateway.keeperQuestion(handle)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                null
-            }
+            val questionState = observation.question
             val answeredQuestion = questionState?.answeredKey ?: taskRun.answeredKeeperQuestion
             val keeperQuestion = (if (questionState == null) taskRun.keeperQuestion else questionState.pending)
                 ?.takeUnless { AgentUi.questionKey(it) == answeredQuestion }
                 ?.takeUnless { safeStatus.isFinishedForQuestions() }
             // An attempt that did not pass never overwrites the output of one that did (ArtifactRetention.kt).
             val mergedArtifacts = mergeArtifactsKeepingPassed(
-                taskRun.artifacts, durableArtifacts,
+                taskRun.artifacts, observation.artifacts,
                 hadPassed = previousStatus == TaskRunStatus.Completed, attemptPassed = safeStatus != TaskRunStatus.Failed,
             )
-            val previousArtifactIds = taskRun.artifacts.mapTo(mutableSetOf()) { it.id }
-            mergedArtifacts
-                .filter { it.id !in previousArtifactIds }
-                .forEach { eventSink.append(ArtifactCreated(nextRun.id, taskId, it, nowEpochMillis)) }
-            if (safeStatus == TaskRunStatus.Completed && previousStatus != TaskRunStatus.Completed) {
-                eventSink.append(TaskCompleted(nextRun.id, taskId, nowEpochMillis))
-                // Only a compiled check that actually ran and passed counts as verified (outputProblems is empty by it).
-                (producingTask?.verificationPolicy as? VerificationPolicy.Deterministic)?.let { policy ->
-                    try {
-                        sessionGateway.recordVerifiedCompletion(handle,
-                            com.hereliesaz.geministrator.queen.verifiedSkillKind(producingTask.roleId?.value, policy.validatorId))
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (_: Exception) {
-                    }
-                }
-            }
+            mergedByTask[taskId] = mergedArtifacts
+            val providerProgress = observation.progress
+            val usageTotal = observation.usage?.let { taskRun.usage.plus(it) } ?: taskRun.usage
+            val blockingReason = change?.code?.takeIf { it.isNotEmpty() }
+                ?.let { BlockingReason(code = it, message = change.message.orEmpty()) }
+                ?: taskRun.blockingReason
             nextRun = nextRun.copy(
                 taskRuns = nextRun.taskRuns + (
                     taskId to taskRun.copy(
                         status = safeStatus,
                         artifacts = mergedArtifacts,
-                        progress = if (safeStatus == TaskRunStatus.Completed) {
-                            1f
-                        } else {
-                            providerProgress?.fraction ?: taskRun.progress
-                        },
+                        progress = if (safeStatus == TaskRunStatus.Completed) 1f else providerProgress?.fraction ?: taskRun.progress,
                         progressMessage = providerProgress?.message ?: taskRun.progressMessage,
-                        blockingReason = if (gateVerdict != null) {
-                            BlockingReason(
-                                code = GATE_VERDICT_BLOCKED,
-                                message = "The gate turned this work back (${gateVerdict.name.lowercase()}).",
-                            )
-                        } else if (contractViolations.isNotEmpty()) {
-                            BlockingReason(
-                                code = OUTPUT_CONTRACT_VIOLATION,
-                                message = contractViolationMessage(contractViolations),
-                            )
-                        } else if (outputProblems.isNotEmpty()) {
-                            BlockingReason(
-                                code = TASK_OUTPUT_REJECTED,
-                                message = taskOutputRejectedMessage(outputProblems),
-                            )
-                        } else {
-                            taskRun.blockingReason
-                        },
+                        blockingReason = blockingReason,
                         usage = usageTotal,
                         keeperQuestion = keeperQuestion,
                         answeredKeeperQuestion = answeredQuestion,
@@ -1001,8 +877,47 @@ class WorkflowEngine(
             )
         }
 
-        nextRun = stopRolesOverBudget(nextRun, handles, nowEpochMillis)
-        nextRun = stopStepsOverAllowance(definition, nextRun, handles, nowEpochMillis)
+        // The journal, in the machine's order: usage, a rejected output, the artifacts that are new, a completed task.
+        val observationsByTask = observations.associateBy { it.taskId }
+        val source = object : RunJournalSource {
+            override fun executorOf(taskId: TaskDefinitionId): TaskExecutor = error("A report journals no executor")
+            override fun responsibilityRoleOf(taskId: TaskDefinitionId): RoleDefinitionId? = null
+            override fun handleOf(taskId: TaskDefinitionId): ManagedSessionHandle? = observationsByTask[taskId]?.handle
+            override fun usageOf(taskId: TaskDefinitionId, cause: String): ManagedSessionUsage? = observationsByTask[taskId]?.usage
+            override fun artifactOf(taskId: TaskDefinitionId, artifactId: String): ArtifactRef? =
+                mergedByTask[taskId]?.firstOrNull { it.id.value == artifactId }
+            override fun outcomeUncertainReason(taskId: TaskDefinitionId): String = ""
+        }
+        for (entry in reconcileResult.entries) {
+            // The run's own end is journalled below, after readiness has settled what waits on a failure.
+            if (entry.kind == "WorkflowCompleted" || entry.kind == "WorkflowCancelled") continue
+            journalEvent(entry, run.id, source, nowEpochMillis)?.let { eventSink.append(it) }
+            if (entry.kind == "TaskCompleted") {
+                val producingTask = definition.tasks.firstOrNull { it.id.value == entry.taskId }
+                // Only a compiled check that actually ran and passed counts as verified (outputProblems is empty by it).
+                (producingTask?.verificationPolicy as? VerificationPolicy.Deterministic)?.let { policy ->
+                    val handle = observationsByTask[producingTask.id]?.handle ?: return@let
+                    try {
+                        sessionGateway.recordVerifiedCompletion(handle,
+                            com.hereliesaz.geministrator.queen.verifiedSkillKind(producingTask.roleId?.value, policy.validatorId))
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+
+        // The sessions the machine stopped: Kotlin stops them and words what it parks them with.
+        for (effect in stopResult.effects.filter { it.kind == "CancelSession" }) {
+            val taskId = TaskDefinitionId(effect.taskId)
+            val handle = handles[taskId] ?: continue
+            nextRun = when (effect.cause) {
+                "role_budget" -> stopForRoleBudget(run, nextRun, taskId, handle, nowEpochMillis)
+                "allowance" -> stopForAllowance(definition, run, nextRun, taskId, handle, nowEpochMillis)
+                else -> nextRun
+            }
+        }
         // A task that failed in this pass has not met its failure policy yet (the caller applies it
         // next): what is conditioned on its failure waits for that decision.
         val failedThisPass = nextRun.taskRuns
@@ -1519,42 +1434,38 @@ class WorkflowEngine(
 
     /**
      * Token budget circuit breaker for work under way: the provider session of a task whose role has
-     * spent its budget in this run is cancelled, and the task parked ([ROLE_BUDGET_SPENT]) as a fresh
-     * attempt, so raising the budget dispatches it again ([releaseRoleBudgetHolds]).
+     * spent its budget in this run (the machine says which, `STOPS`) is cancelled, and the task parked ([ROLE_BUDGET_SPENT]) as a
+     * fresh attempt, so raising the budget dispatches it again (the `BUDGET_HOLDS` pass).
      */
-    private suspend fun stopRolesOverBudget(
+    private suspend fun stopForRoleBudget(
         run: WorkflowRun,
-        handles: Map<TaskDefinitionId, ManagedSessionHandle>,
+        current: WorkflowRun,
+        taskId: TaskDefinitionId,
+        handle: ManagedSessionHandle,
         nowEpochMillis: Long,
     ): WorkflowRun {
-        var nextRun = run
-        for ((taskId, handle) in handles) {
-            val taskRun = nextRun.taskRuns[taskId] ?: continue
-            if (taskRun.status !in BUDGET_STOPPABLE) continue
-            val roleId = taskRun.assignedRoleId ?: continue
-            if (!roleBudgetSpent(nextRun, roleId)) continue
-            val stoppedUsage = stopSession(run, taskId, handle, nowEpochMillis)
-            TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Blocked)
-            nextRun = nextRun.copy(
-                taskRuns = nextRun.taskRuns + (
-                    taskId to taskRun.copy(
-                        usage = stoppedUsage?.let { taskRun.usage.plus(it) } ?: taskRun.usage,
-                        status = TaskRunStatus.Blocked,
-                        attempt = taskRun.attempt + 1,
-                        heldAttempts = taskRun.heldAttempts + 1,
-                        assignedProviderId = null,
-                        providerRunId = null,
-                        externalRunId = null,
-                        blockingReason = roleBudgetReason(nextRun, roleId),
-                        progress = null,
-                        progressMessage = null,
-                        providerPlan = null,
-                    )
-                ),
-                updatedAtEpochMillis = nowEpochMillis,
-            )
-        }
-        return nextRun
+        val taskRun = current.taskRuns[taskId] ?: return current
+        val roleId = taskRun.assignedRoleId ?: return current
+        val stoppedUsage = stopSession(run, taskId, handle, nowEpochMillis)
+        TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Blocked)
+        return current.copy(
+            taskRuns = current.taskRuns + (
+                taskId to taskRun.copy(
+                    usage = stoppedUsage?.let { taskRun.usage.plus(it) } ?: taskRun.usage,
+                    status = TaskRunStatus.Blocked,
+                    attempt = taskRun.attempt + 1,
+                    heldAttempts = taskRun.heldAttempts + 1,
+                    assignedProviderId = null,
+                    providerRunId = null,
+                    externalRunId = null,
+                    blockingReason = roleBudgetReason(current, roleId),
+                    progress = null,
+                    progressMessage = null,
+                    providerPlan = null,
+                )
+            ),
+            updatedAtEpochMillis = nowEpochMillis,
+        )
     }
 
     /**
@@ -1619,36 +1530,33 @@ class WorkflowEngine(
 
     /**
      * Token allowance breaker for a step made from a template: the provider session of a step that has used its whole
-     * allowance is cancelled and the step fails with [STEP_ALLOWANCE_EXCEEDED]. The caller does not retry it; the queen says so in Messages.
+     * allowance (the machine says which, `STOPS`) is cancelled and the step fails with [STEP_ALLOWANCE_EXCEEDED]. The caller does not
+     * retry it; the queen says so in Messages.
      */
-    private suspend fun stopStepsOverAllowance(
+    private suspend fun stopForAllowance(
         definition: WorkflowDefinition,
         run: WorkflowRun,
-        handles: Map<TaskDefinitionId, ManagedSessionHandle>,
+        current: WorkflowRun,
+        taskId: TaskDefinitionId,
+        handle: ManagedSessionHandle,
         nowEpochMillis: Long,
     ): WorkflowRun {
-        var nextRun = run
-        for ((taskId, handle) in handles) {
-            val taskRun = nextRun.taskRuns[taskId] ?: continue
-            if (taskRun.status !in BUDGET_STOPPABLE) continue
-            val task = definition.tasks.firstOrNull { it.id == taskId } ?: continue
-            if (!stepAllowanceSpent(task, taskRun)) continue
-            val stoppedUsage = stopSession(run, taskId, handle, nowEpochMillis)
-            val counted = taskRun.copy(usage = stoppedUsage?.let { taskRun.usage.plus(it) } ?: taskRun.usage)
-            TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Failed)
-            nextRun = nextRun.copy(
-                taskRuns = nextRun.taskRuns + (
-                    taskId to counted.copy(
-                        status = TaskRunStatus.Failed,
-                        blockingReason = stepAllowanceReason(task, counted),
-                        progress = null,
-                        progressMessage = null,
-                    )
-                ),
-                updatedAtEpochMillis = nowEpochMillis,
-            )
-        }
-        return nextRun
+        val taskRun = current.taskRuns[taskId] ?: return current
+        val task = definition.tasks.firstOrNull { it.id == taskId } ?: return current
+        val stoppedUsage = stopSession(run, taskId, handle, nowEpochMillis)
+        val counted = taskRun.copy(usage = stoppedUsage?.let { taskRun.usage.plus(it) } ?: taskRun.usage)
+        TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Failed)
+        return current.copy(
+            taskRuns = current.taskRuns + (
+                taskId to counted.copy(
+                    status = TaskRunStatus.Failed,
+                    blockingReason = stepAllowanceReason(task, counted),
+                    progress = null,
+                    progressMessage = null,
+                )
+            ),
+            updatedAtEpochMillis = nowEpochMillis,
+        )
     }
 
     private fun roleBudgetReason(run: WorkflowRun, roleId: RoleDefinitionId): BlockingReason {
@@ -1678,7 +1586,6 @@ class WorkflowEngine(
     private companion object {
         /** Plan drafts in flight at once in one pass: enough to overlap the waits, few enough not to flood a provider. */
         const val MAX_CONCURRENT_PLAN_DRAFTS = 4
-        val BUDGET_STOPPABLE = setOf(TaskRunStatus.Planning, TaskRunStatus.Running, TaskRunStatus.Verifying)
     }
     /** A task in one of these states has no agent left to answer: its question is dropped. */
     private fun TaskRunStatus.isFinishedForQuestions() = this in setOf(
