@@ -1,11 +1,14 @@
 package com.hereliesaz.geministrator.providers.llm
 
+import com.hereliesaz.geministrator.BilledTokens
+import com.hereliesaz.geministrator.estimateAbandonedTokens
+import com.hereliesaz.geministrator.generationAcceptsRecall
+import com.hereliesaz.geministrator.generationContinuationText
 import com.hereliesaz.geministrator.net.boundedTextOrTruncated
 import com.hereliesaz.geministrator.net.BoundedLineReader
 import com.hereliesaz.geministrator.net.parseRetryAfterMillis
 import com.hereliesaz.geministrator.net.RetryAfterHint
 import io.ktor.http.HttpHeaders
-import com.hereliesaz.geministrator.memory.MEMORY_MESSAGE_MARKER
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.pluginOrNull
@@ -201,7 +204,7 @@ class InterruptibleGeneration(
 
     /** Queues a memory message while a generation is streaming; false when nothing can take it. */
     suspend fun offer(message: String): Boolean = mutex.withLock {
-        if (!active || !message.startsWith(MEMORY_MESSAGE_MARKER) || interrupts >= maxInterrupts) return@withLock false
+        if (!generationAcceptsRecall(active, message, interrupts, maxInterrupts)) return@withLock false
         pending += message
         true
     }
@@ -218,8 +221,7 @@ class InterruptibleGeneration(
         try {
             if (isCancelled()) throw GenerationCancelled()
             var attemptPrompt = prompt
-            var abandonedInput = 0L
-            var abandonedOutput = 0L
+            var abandoned = BilledTokens.None
             while (true) {
                 val reasoning = StringBuilder()
                 val answer = StringBuilder()
@@ -246,18 +248,11 @@ class InterruptibleGeneration(
                         takeRecalls()?.let { throw MemoryInterrupt(it) }
                     }
                     flush()
-                    return if (abandonedInput == 0L && abandonedOutput == 0L) {
-                        result
-                    } else {
-                        // An abandoned stream is billed too, and reports no usage: its estimate is added so the interrupts count.
-                        result.copy(
-                            inputTokens = (result.inputTokens ?: 0L) + abandonedInput,
-                            outputTokens = (result.outputTokens ?: 0L) + abandonedOutput,
-                        )
-                    }
+                    // An abandoned stream is billed too, and reports no usage: its estimate is added so the interrupts count.
+                    val billed = BilledTokens(result.inputTokens, result.outputTokens).withAbandoned(abandoned.inputTokens ?: 0L, abandoned.outputTokens ?: 0L)
+                    return result.copy(inputTokens = billed.inputTokens, outputTokens = billed.outputTokens)
                 } catch (interrupt: MemoryInterrupt) {
-                    abandonedInput += estimateTokens(attemptPrompt.text.length)
-                    abandonedOutput += estimateTokens(reasoning.length + answer.length)
+                    abandoned = abandoned.plus(estimateAbandonedTokens(attemptPrompt.text.length), estimateAbandonedTokens(reasoning.length + answer.length))
                     attemptPrompt = continuation(prompt, reasoning.toString(), answer.toString(), interrupt.recalls)
                 }
             }
@@ -268,9 +263,6 @@ class InterruptibleGeneration(
             }
         }
     }
-
-    /** A deliberately high estimate (three characters a token) for a stream that was cut off and so reported nothing. */
-    private fun estimateTokens(chars: Int): Long = (chars + 2L) / 3L
 
     private suspend fun takeRecalls(): List<String>? = mutex.withLock {
         if (pending.isEmpty()) return@withLock null
@@ -287,26 +279,7 @@ class InterruptibleGeneration(
     private class MemoryInterrupt(val recalls: List<String>) : RuntimeException("memory interrupt")
 
     private fun continuation(prompt: CacheablePrompt, reasoning: String, answer: String, recalls: List<String>): CacheablePrompt =
-        prompt.copy(dynamicSuffix = continuationText(prompt.dynamicSuffix, reasoning, answer, recalls))
-
-    private fun continuationText(prompt: String, reasoning: String, answer: String, recalls: List<String>): String = buildString {
-        append(prompt)
-        append("\n\n")
-        if (reasoning.isNotBlank()) {
-            append("YOUR REASONING SO FAR\n")
-            append(reasoning.trim())
-            append("\n\n")
-        }
-        if (answer.isNotBlank()) {
-            append("YOUR ANSWER SO FAR\n")
-            append(answer.trim())
-            append("\n\n")
-        }
-        append("MEMORY\n")
-        append(recalls.joinToString("\n\n") { it.trim() })
-        append("\n\nYou were interrupted by memory. Continue from where you stopped, with what memory brought back in view, ")
-        append("and return the complete work product.")
-    }
+        prompt.copy(dynamicSuffix = generationContinuationText(prompt.dynamicSuffix, reasoning, answer, recalls))
 
     companion object {
         const val MAX_MEMORY_INTERRUPTS = 3

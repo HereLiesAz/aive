@@ -350,6 +350,46 @@ class StreamingTextGenerationTest {
     }
 
     @Test
+    fun anAbandonedStreamIsCountedAtThreeCharactersAToken() = runTest {
+        lateinit var generation: InterruptibleGeneration
+        val api = object : TextGenerationApi {
+            override suspend fun generate(prompt: String) = error("not used")
+            override suspend fun stream(prompt: String, onChunk: suspend (TextGenerationChunk) -> Unit): TextGenerationResult {
+                onChunk(TextGenerationChunk.Thinking("The #ledger keeps drifting, so check how it was fixed before. "))
+                onChunk(TextGenerationChunk.Text("answer"))
+                return TextGenerationResult("answer", inputTokens = 100, outputTokens = 10)
+            }
+        }
+        generation = InterruptibleGeneration(api, maxInterrupts = 1)
+        val result = generation.run("TASK") { generation.offer("$MEMORY_MESSAGE_MARKER ledger: rebuilt") }
+        // The abandoned attempt sent "TASK" (4 characters: 2 tokens) and produced 62 + 6 characters of thought and answer (23 tokens).
+        assertEquals(102L, result.inputTokens)
+        assertEquals(33L, result.outputTokens)
+    }
+
+    @Test
+    fun aRunThatWasNeverInterruptedReportsTheUsageItWasGiven() = runTest {
+        val api = object : TextGenerationApi {
+            override suspend fun generate(prompt: String) = error("not used")
+            override suspend fun stream(prompt: String, onChunk: suspend (TextGenerationChunk) -> Unit): TextGenerationResult {
+                onChunk(TextGenerationChunk.Text("answer"))
+                return TextGenerationResult("answer", inputTokens = null, outputTokens = 10)
+            }
+        }
+        val result = InterruptibleGeneration(api).run("TASK") { }
+        assertEquals(null, result.inputTokens, "a count nobody reported is not made up")
+        assertEquals(10L, result.outputTokens)
+    }
+
+    @Test
+    fun theGenerationTakesExactlyTheMemoryMarkerAndNothingBeforeItRuns() = runTest {
+        val generation = InterruptibleGeneration(object : TextGenerationApi {
+            override suspend fun generate(prompt: String) = error("not used")
+        })
+        assertFalse(generation.offer("$MEMORY_MESSAGE_MARKER before the run starts"), "no generation is running yet")
+    }
+
+    @Test
     fun aCancelledSessionNobodyIsWatchingIsNotKeptForever() = runTest {
         val api = object : TextGenerationApi {
             override suspend fun generate(prompt: String) = TextGenerationResult("unused")

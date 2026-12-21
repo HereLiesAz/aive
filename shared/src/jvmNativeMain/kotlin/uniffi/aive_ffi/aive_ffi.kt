@@ -911,6 +911,18 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_failure_should_fail_over(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_generation_accepts_recall(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_generation_continuation_text(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_generation_estimate_tokens(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_generation_spend(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_generation_spend_is_owed(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_generation_with_abandoned(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_retry_after_header_millis(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_cancelled_task_flags(
@@ -1339,6 +1351,18 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_aive_ffi_fn_func_failure_should_fail_over(`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_aive_ffi_fn_func_generation_accepts_recall(`active`: Byte,`message`: RustBuffer.ByValue,`interrupts`: Int,`maxInterrupts`: Int,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aive_ffi_fn_func_generation_continuation_text(`prompt`: RustBuffer.ByValue,`reasoning`: RustBuffer.ByValue,`answer`: RustBuffer.ByValue,`recalls`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_generation_estimate_tokens(`chars`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_func_generation_spend(`total`: RustBuffer.ByValue,`input`: RustBuffer.ByValue,`output`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_generation_spend_is_owed(`total`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aive_ffi_fn_func_generation_with_abandoned(`reported`: RustBuffer.ByValue,`abandonedInput`: Long,`abandonedOutput`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_retry_after_header_millis(`header`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_cancelled_task_flags(`run`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1710,6 +1734,24 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_failure_should_fail_over() and 0xFFFF) != 24764) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_generation_accepts_recall() and 0xFFFF) != 53133) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_generation_continuation_text() and 0xFFFF) != 53055) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_generation_estimate_tokens() and 0xFFFF) != 12707) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_generation_spend() and 0xFFFF) != 53862) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_generation_spend_is_owed() and 0xFFFF) != 35592) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_generation_with_abandoned() and 0xFFFF) != 55750) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_retry_after_header_millis() and 0xFFFF) != 32) {
@@ -6165,6 +6207,53 @@ public object FfiConverterTypeBankVectorPage: FfiConverterRustBuffer<BankVectorP
     override fun write(value: BankVectorPage, buf: ByteBuffer) {
             FfiConverterSequenceTypeBankVector.write(value.`vectors`, buf)
             FfiConverterOptionalString.write(value.`nextAfter`, buf)
+    }
+}
+
+
+
+/**
+ * Tokens a generation was billed, in Kotlin's `Long?` pair; `None` is "not reported", which is not zero.
+ */
+data class BilledTokens (
+    /**
+     * Billed prompt tokens, when any attempt reported them.
+     */
+    var `input`: kotlin.ULong?
+    , 
+    /**
+     * Billed reply tokens, when any attempt reported them.
+     */
+    var `output`: kotlin.ULong?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBilledTokens: FfiConverterRustBuffer<BilledTokens> {
+    override fun read(buf: ByteBuffer): BilledTokens {
+        return BilledTokens(
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BilledTokens) = (
+            FfiConverterOptionalULong.allocationSize(value.`input`) +
+            FfiConverterOptionalULong.allocationSize(value.`output`)
+    )
+
+    override fun write(value: BilledTokens, buf: ByteBuffer) {
+            FfiConverterOptionalULong.write(value.`input`, buf)
+            FfiConverterOptionalULong.write(value.`output`, buf)
     }
 }
 
@@ -21513,6 +21602,100 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterTypeFailureKind.lower(`kind`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether a generation takes a message from memory (Kotlin `InterruptibleGeneration.offer`). Pure.
+         */ fun `generationAcceptsRecall`(`active`: kotlin.Boolean, `message`: kotlin.String, `interrupts`: kotlin.UInt, `maxInterrupts`: kotlin.UInt): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_generation_accepts_recall(
+    
+        
+        FfiConverterBoolean.lower(`active`),
+        FfiConverterString.lower(`message`),
+        FfiConverterUInt.lower(`interrupts`),
+        FfiConverterUInt.lower(`maxInterrupts`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The dynamic prompt a generation restarts with after memory interrupted it (Kotlin `InterruptibleGeneration.continuationText`). Pure.
+         */ fun `generationContinuationText`(`prompt`: kotlin.String, `reasoning`: kotlin.String, `answer`: kotlin.String, `recalls`: List<kotlin.String>): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_generation_continuation_text(
+    
+        
+        FfiConverterString.lower(`prompt`),
+        FfiConverterString.lower(`reasoning`),
+        FfiConverterString.lower(`answer`),
+        FfiConverterSequenceString.lower(`recalls`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Tokens estimated for `chars` characters of a stream that was cut off and reported none (three characters a token, rounded up). Pure.
+         */ fun `generationEstimateTokens`(`chars`: kotlin.ULong): kotlin.ULong {
+            return FfiConverterULong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_generation_estimate_tokens(
+    
+        
+        FfiConverterULong.lower(`chars`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `total` plus one more attempt's counts; a missing count adds nothing (Kotlin `ToolCalling` `spend`). Pure.
+         */ fun `generationSpend`(`total`: BilledTokens, `input`: kotlin.ULong?, `output`: kotlin.ULong?): BilledTokens {
+            return FfiConverterTypeBilledTokens.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_generation_spend(
+    
+        
+        FfiConverterTypeBilledTokens.lower(`total`),
+        FfiConverterOptionalULong.lower(`input`),
+        FfiConverterOptionalULong.lower(`output`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether a failure with this total owes tokens: either count was seen (Kotlin `ToolCalling`'s rethrow test). Pure.
+         */ fun `generationSpendIsOwed`(`total`: BilledTokens): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_generation_spend_is_owed(
+    
+        
+        FfiConverterTypeBilledTokens.lower(`total`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A finished attempt's reported usage plus the estimate for the attempts memory abandoned (Kotlin `InterruptibleGeneration.run`). Pure.
+         */ fun `generationWithAbandoned`(`reported`: BilledTokens, `abandonedInput`: kotlin.ULong, `abandonedOutput`: kotlin.ULong): BilledTokens {
+            return FfiConverterTypeBilledTokens.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_generation_with_abandoned(
+    
+        
+        FfiConverterTypeBilledTokens.lower(`reported`),
+        FfiConverterULong.lower(`abandonedInput`),
+        FfiConverterULong.lower(`abandonedOutput`),_status)
 }
     )
     }
