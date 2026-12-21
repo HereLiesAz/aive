@@ -333,6 +333,13 @@ internal fun SpatialHiveField(
                         val move = view.right * (-input.x * .035f) + view.up * (input.y * .035f)
                         camera = camera.pan(move)
                     } else camera = camera.orbit(input.x, input.y)
+                    "grab" -> if (hudDrag == HudDrag.Pan) {
+                        // The toolbar's pan, the same grab: the plane through the centre follows the finger.
+                        val view = renderCamera.basis()
+                        val k = renderCamera.tanHalf * camera.pose.distance
+                        camera = camera.pan(view.right * (-(input.x2 - input.x) * k) + view.up * (-(input.y2 - input.y) * k))
+                    } else spatialGrabTurn(camera.pose, renderCamera.tanHalf, input.x, input.y, input.x2, input.y2)
+                        ?.let { camera = camera.orbit(it.azimuth, it.elevation) }
                     "pan" -> camera = camera.pan(SpatialPoint(input.x, input.y, input.z))
                     "zoom" -> camera = camera.zoom(input.x, zoomAllowed)
                     "error" -> onFailure()

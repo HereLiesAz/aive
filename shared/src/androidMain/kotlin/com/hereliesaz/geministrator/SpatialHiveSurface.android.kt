@@ -147,11 +147,13 @@ private class SpatialGlView(context: Context) : GLSurfaceView(context) {
                     return true
                 }
                 val x = event.getX(0); val y = event.getY(0)
-                val dx = x-lastX; val dy = y-lastY
                 if (abs(x-downX)+abs(y-downY) > android.view.ViewConfiguration.get(context).scaledTouchSlop) moved = true
-                // A finger drags the picture with it: right with the hand turns the view the way the desktop's right drag does not (it orbits the camera);
-                // the keeper reports the touch orbit backwards on the phone, and the desktop right, so only the touch's horizontal is reversed.
-                if (moved && !multi) input(SpatialRenderInput("orbit",x=-dx*.25f,y=dy*.25f))
+                // A finger takes hold of the globe: the point under it stays under it as it moves (spatialGrabTurn), at the finger's own speed.
+                if (moved && !multi && width > 0 && height > 0) {
+                    val from = spatialGrabPoint(lastX, lastY, width.toFloat(), height.toFloat())
+                    val to = spatialGrabPoint(x, y, width.toFloat(), height.toFloat())
+                    input(SpatialRenderInput("grab", x = from.first, y = from.second, x2 = to.first, y2 = to.second))
+                }
                 lastX = x; lastY = y
             }
             MotionEvent.ACTION_UP -> {
