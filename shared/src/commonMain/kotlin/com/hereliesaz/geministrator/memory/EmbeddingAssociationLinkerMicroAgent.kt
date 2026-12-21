@@ -18,7 +18,6 @@ class EmbeddingAssociationLinkerMicroAgent(
     private val minimumSimilarity: Float = 0.82f,
     private val maxLinksPerItem: Int = 6,
     private val maxCachedEmbeddings: Int = 4_096,
-    private val lexicon: MemoryLexicon = RuleBasedMemoryLexicon,
     private val filterLexicallyExplainedPairs: Boolean = true,
     private val nowEpochMillis: () -> Long = ::associationNowEpochMillis,
 ) : MemoryMicroAgent {
@@ -51,7 +50,7 @@ class EmbeddingAssociationLinkerMicroAgent(
                 val pairKey = associationPairKey(source.id, target.id)
                 if (pairKey !in evidenceByPair) {
                     val evidence = if (filterLexicallyExplainedPairs) {
-                        strongestMemoryLexicalPairEvidence(source.text, target.text, lexicon)
+                        lexicalPairEvidenceNatively(source.text, target.text)
                     } else {
                         null
                     }
