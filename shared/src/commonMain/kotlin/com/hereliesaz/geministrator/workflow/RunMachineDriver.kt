@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.domain.BlockingReason
+import com.hereliesaz.geministrator.domain.SpendCapKind
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRun
@@ -137,6 +138,34 @@ internal object RunMachineDriver {
         }
         if (next == run.taskRuns) return run
         return run.copy(taskRuns = next, updatedAtEpochMillis = nowEpochMillis)
+    }
+
+    /**
+     * `SpendCircuitBreakers`' run-cost and hourly caps as a machine step (`SPEND`): the caps and what was spent cross as whole
+     * micro-dollars, the machine says which cap is reached (`SpendStopRunCost`, `SpendStopRunCostUnknown`, `SpendStopHourly`), and Kotlin
+     * words the trip. [hourly] is null while the hour was not summed.
+     */
+    fun spendTrip(
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+        caps: SpendCaps,
+        hourly: HourlySpend?,
+        nowEpochMillis: Long,
+    ): SpendCapTrip? {
+        if (caps.runCostCapUsd == null && caps.hourlySpendCapUsd == null) return null
+        val inputs = listOf(RunInput.Tick(nowEpochMillis), runSpendingInput(run, caps, hourly))
+        val result = openRunMachine(definition, run).use { machine -> machine.step(inputs, RunPasses.SPEND) }
+        val kind = result.effects.firstOrNull { it.kind.startsWith("SpendStop") }?.kind ?: return null
+        return when (kind) {
+            "SpendStopRunCost" -> SpendCapTrip(SpendCapKind.RunCost, requireNotNull(caps.runCostCapUsd), run.knownCostUsd())
+            "SpendStopRunCostUnknown" ->
+                SpendCapTrip(SpendCapKind.RunCost, requireNotNull(caps.runCostCapUsd), run.knownCostUsd(), unknownCost = true)
+            else -> {
+                val cap = requireNotNull(caps.hourlySpendCapUsd)
+                val known = requireNotNull(hourly).knownUsd
+                SpendCapTrip(SpendCapKind.HourlySpend, cap, known, unknownCost = usdMicros(known) < usdMicros(cap))
+            }
+        }
     }
 }
 

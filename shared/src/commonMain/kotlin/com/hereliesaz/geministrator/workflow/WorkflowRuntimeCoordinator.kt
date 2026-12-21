@@ -474,7 +474,7 @@ class WorkflowRuntimeCoordinator(
         nextRun = settleDroppedHandles(nextRun, (state.handles - hardStopped).filterKeys { it !in nextHandles }, nowEpochMillis)
 
         // Spend circuit breakers: a reached cap stops the whole run before anything else starts.
-        spendCapTrip(previous = state.run, run = nextRun, nowEpochMillis = nowEpochMillis)?.let { trip ->
+        spendCapTrip(definition, previous = state.run, run = nextRun, nowEpochMillis = nowEpochMillis)?.let { trip ->
             return stopForSpendCap(project, definition, nextRun, nextHandles, trip, nowEpochMillis)
         }
 
@@ -544,7 +544,7 @@ class WorkflowRuntimeCoordinator(
                 run = nextRun,
                 existingHandles = nextHandles,
                 nowEpochMillis = nowEpochMillis,
-                spendGuard = spendGuardForDispatch(nextRun, nowEpochMillis),
+                spendGuard = spendGuardForDispatch(definition, nextRun, nowEpochMillis),
             )
             // A cap reached by usage that landed after this cycle's own check: nothing started, and the run stops.
             dispatched.spendTrip?.let { trip ->
@@ -793,6 +793,7 @@ class WorkflowRuntimeCoordinator(
      * minute otherwise. A Hall Monitor pause is left to its own review.
      */
     private suspend fun spendCapTrip(
+        definition: WorkflowDefinition,
         previous: WorkflowRun,
         run: WorkflowRun,
         nowEpochMillis: Long,
@@ -801,21 +802,19 @@ class WorkflowRuntimeCoordinator(
     ): SpendCapTrip? {
         if (run.globalPause != null || run.spendPause != null) return null
         val caps = spendCaps()
-        runCostTrip(run, caps)?.let { return it }
-        val hourlyCap = caps.hourlySpendCapUsd ?: return null
-        val lastCheck = lastHourlySpendCheckAtMillis
-        val costRose = run.knownCostUsd() > previous.knownCostUsd() ||
-            (run.hasUnpricedUsage() && !previous.hasUnpricedUsage())
-        if (!forceHourly && !costRose && lastCheck != null && nowEpochMillis - lastCheck < HOURLY_SPEND_RECHECK_MILLIS) return null
-        lastHourlySpendCheckAtMillis = nowEpochMillis
-        val spent = hourlySpend(persistence, nowEpochMillis, alsoRunId = run.id, ambient = ambientSpend)
-        return when {
-            spent.knownUsd >= hourlyCap -> SpendCapTrip(SpendCapKind.HourlySpend, hourlyCap, spent.knownUsd)
-            // Spend that could not be priced is not free: the cap stops what it cannot count, unless the keeper lifted that.
-            spent.unpricedUsage && !run.unpricedCostAccepted ->
-                SpendCapTrip(SpendCapKind.HourlySpend, hourlyCap, spent.knownUsd, unknownCost = true)
-            else -> null
+        // The hour is summed (a read of the store and the ledger, so Kotlin's) only while an hourly cap is set, when this run's cost
+        // rose, and at least once a minute otherwise; the machine compares what was summed with the caps.
+        var hourly: HourlySpend? = null
+        if (caps.hourlySpendCapUsd != null) {
+            val lastCheck = lastHourlySpendCheckAtMillis
+            val costRose = run.knownCostUsd() > previous.knownCostUsd() ||
+                (run.hasUnpricedUsage() && !previous.hasUnpricedUsage())
+            if (forceHourly || costRose || lastCheck == null || nowEpochMillis - lastCheck >= HOURLY_SPEND_RECHECK_MILLIS) {
+                lastHourlySpendCheckAtMillis = nowEpochMillis
+                hourly = hourlySpend(persistence, nowEpochMillis, alsoRunId = run.id, ambient = ambientSpend)
+            }
         }
+        return RunMachineDriver.spendTrip(definition, run, caps, hourly, nowEpochMillis)
     }
 
     /**
@@ -824,10 +823,10 @@ class WorkflowRuntimeCoordinator(
      * cycle's own check, which waits a minute between sums); later calls sum it again only when this run's cost has
      * risen since the call before, as the cycle's check does.
      */
-    private fun spendGuardForDispatch(start: WorkflowRun, nowEpochMillis: Long): suspend (WorkflowRun) -> SpendCapTrip? {
+    private fun spendGuardForDispatch(definition: WorkflowDefinition, start: WorkflowRun, nowEpochMillis: Long): suspend (WorkflowRun) -> SpendCapTrip? {
         var last: WorkflowRun? = null
         return { run ->
-            val trip = spendCapTrip(previous = last ?: start, run = run, nowEpochMillis = nowEpochMillis, forceHourly = last == null)
+            val trip = spendCapTrip(definition, previous = last ?: start, run = run, nowEpochMillis = nowEpochMillis, forceHourly = last == null)
             last = run
             trip
         }
