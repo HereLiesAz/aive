@@ -255,7 +255,7 @@ class ControlApi(
             "stop_run" -> host.stopRun(p.getValue("id"))
             "list_approvals" -> host.listApprovals()
             "approve_creature" -> {
-                if (!host.remoteApprovalAllowed) {
+                if (!host.remoteApprovalOn) {
                     controlError(ControlErrorCode.PolicyDenied, "Remote approval is off on this computer. The owner turns it on; until then approvals are decided in the app.")
                 }
                 host.approveCreature(p.getValue("id"), p.getValue("cid"))

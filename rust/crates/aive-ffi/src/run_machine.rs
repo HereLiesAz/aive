@@ -672,13 +672,10 @@ impl NativeRunMachine {
                 spend_stopped: config.spend_stopped,
             },
         );
+        // Set, never stepped: a step runs every pass, and what it decided (a task asked about, a gate opened, the
+        // tasks released) would be thrown away here while the machine went on believing Kotlin had been told.
         for b in role_budgets {
-            machine
-                .step(&[Input::RoleBudget {
-                    role: b.role,
-                    budget: Some(b.budget),
-                }])
-                .expect("a budget names no task");
+            machine.set_role_budget(b.role, b.budget);
         }
         Arc::new(Self {
             machine: Mutex::new(machine),
@@ -1052,6 +1049,25 @@ mod tests {
             .step(vec![RunStepInput::Release { task: "b".into() }])
             .unwrap();
         assert_eq!(out.deltas[0].status, Some(TaskRunStatusKind::Ready));
+    }
+
+    #[test]
+    fn opening_with_a_role_budget_asks_about_nothing_until_a_step_does() {
+        let mut a = task("a", TaskRunStatusKind::Ready);
+        a.executor = ExecutorKind::RoleAgent;
+        a.budget_role = "r".into();
+        let machine = NativeRunMachine::open(
+            WorkflowRunStatusKind::Running,
+            vec![a],
+            vec![RoleBudgetFact {
+                role: "r".into(),
+                budget: 100,
+            }],
+            config(),
+        );
+        let out = machine.step(vec![RunStepInput::Tick { now: 1 }]).unwrap();
+        assert_eq!(out.effects.len(), 1);
+        assert_eq!(out.effects[0].kind, "Prepare");
     }
 
     #[test]
