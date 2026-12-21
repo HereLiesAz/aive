@@ -164,6 +164,7 @@ import com.hereliesaz.geministrator.memory.NativeFoldKind
 import com.hereliesaz.geministrator.memory.ProgrammaticMemoryClerks
 import com.hereliesaz.geministrator.memory.SUMMARY_MILLIS
 import com.hereliesaz.geministrator.memory.consolidateClerkNatively
+import com.hereliesaz.geministrator.memory.MemoryConsolidationPolicy
 import com.hereliesaz.geministrator.memory.consolidateCondensationClustersNatively
 import com.hereliesaz.geministrator.memory.consolidateCondensationPlansNatively
 import com.hereliesaz.geministrator.memory.consolidateContrastNatively
@@ -1517,7 +1518,7 @@ class NativeCoreParityTest {
         val plans = assertNotNull(consolidateCondensationPlansNatively(path, MemoryEpisodeId("e1"), emptySet(), "p", 700))
         val rustClusters = plans.filter { it.kind == NativeFoldKind.Cluster }.map { it.memberIds }
         assertTrue(rustClusters.isNotEmpty(), "nine similar memories should offer a cluster")
-        assertEquals(rustClusters, assertNotNull(consolidateCondensationClustersNatively(path, emptySet(), "p", false)))
+        assertEquals(rustClusters, assertNotNull(consolidateCondensationClustersNatively(path, emptySet(), "p", false, MemoryConsolidationPolicy())))
 
         // The size-budget fold: a version too long for its sources is fitted by the same rule.
         val sources = rustClusters.first()

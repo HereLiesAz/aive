@@ -487,7 +487,7 @@ class MemoryConsolidator(
         projectId: String?,
         newestSettles: Boolean,
     ): Sequence<List<MemoryNode>> {
-        val ids = checkNotNull(consolidateCondensationClustersNatively(nativePath(), protectedEpisodeIds, projectId, newestSettles)) { "The native core has the cluster search" }
+        val ids = checkNotNull(consolidateCondensationClustersNatively(nativePath(), protectedEpisodeIds, projectId, newestSettles, policy)) { "The native core has the cluster search" }
         val nodes = snapshot.nodes.associateBy { it.id }
         return ids.asSequence().map { cluster -> cluster.mapNotNull(nodes::get) }
     }

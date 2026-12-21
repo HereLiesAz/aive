@@ -21,6 +21,21 @@ pub enum NodeKind {
 }
 
 impl NodeKind {
+    /// Every kind, in declaration order.
+    pub const ALL: [NodeKind; 11] = [
+        NodeKind::Context,
+        NodeKind::NounTag,
+        NodeKind::VerbTag,
+        NodeKind::Phrase,
+        NodeKind::Summary,
+        NodeKind::Category,
+        NodeKind::Frame,
+        NodeKind::Variant,
+        NodeKind::Deliberation,
+        NodeKind::Outline,
+        NodeKind::PairSummary,
+    ];
+
     /// The Kotlin enum constant name.
     pub fn name(self) -> &'static str {
         match self {

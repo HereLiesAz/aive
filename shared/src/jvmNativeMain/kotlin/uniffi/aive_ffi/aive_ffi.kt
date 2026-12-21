@@ -1259,7 +1259,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_clerk(`role`: RustBuffer.ByValue,`packet`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_consolidate_condensation_clusters(`path`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`newestSettles`: Byte,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_consolidate_condensation_clusters(`path`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`newestSettles`: Byte,`policy`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_condensation_plans(`path`: RustBuffer.ByValue,`episodeId`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1600,7 +1600,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_clerk() and 0xFFFF) != 17692) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_condensation_clusters() and 0xFFFF) != 14788) {
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_condensation_clusters() and 0xFFFF) != 49241) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_condensation_plans() and 0xFFFF) != 64851) {
@@ -7050,6 +7050,61 @@ public object FfiConverterTypeCodexCallRecord: FfiConverterRustBuffer<CodexCallR
             FfiConverterString.write(value.`args`, buf)
             FfiConverterString.write(value.`result`, buf)
             FfiConverterBoolean.write(value.`isError`, buf)
+    }
+}
+
+
+
+/**
+ * The fields of `MemoryConsolidationPolicy` the cluster search reads, as the app holds them.
+ */
+data class CondensationPolicy (
+    /**
+     * The weakest `SimilarTo` link that joins two memories.
+     */
+    var `minimumSimilarityWeight`: kotlin.Float
+    , 
+    /**
+     * The batch size the newest-settles pass cuts to.
+     */
+    var `condensationBatchSize`: kotlin.UInt
+    , 
+    /**
+     * By `MemoryNodeKind` name: a component of more than this many similar memories is offered. A kind not named never is.
+     */
+    var `maxSimilarPerKind`: Map<kotlin.String, kotlin.UInt>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCondensationPolicy: FfiConverterRustBuffer<CondensationPolicy> {
+    override fun read(buf: ByteBuffer): CondensationPolicy {
+        return CondensationPolicy(
+            FfiConverterFloat.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterMapStringUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CondensationPolicy) = (
+            FfiConverterFloat.allocationSize(value.`minimumSimilarityWeight`) +
+            FfiConverterUInt.allocationSize(value.`condensationBatchSize`) +
+            FfiConverterMapStringUInt.allocationSize(value.`maxSimilarPerKind`)
+    )
+
+    override fun write(value: CondensationPolicy, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`minimumSimilarityWeight`, buf)
+            FfiConverterUInt.write(value.`condensationBatchSize`, buf)
+            FfiConverterMapStringUInt.write(value.`maxSimilarPerKind`, buf)
     }
 }
 
@@ -22199,6 +22254,45 @@ public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<Li
 /**
  * @suppress
  */
+public object FfiConverterMapStringUInt: FfiConverterRustBuffer<Map<kotlin.String, kotlin.UInt>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.UInt> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, kotlin.UInt>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterUInt.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, kotlin.UInt>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterUInt.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, kotlin.UInt>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterUInt.write(v, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.String, kotlin.String>> {
     override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.String> {
         val len = buf.getInt()
@@ -22566,13 +22660,13 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * **Condensation cluster search**: the ordinary clusters (`condensationClusters`, the default policy) as lists of memory ids, in the order Kotlin
+         * **Condensation cluster search**: the ordinary clusters (`condensationClusters`, under the caller's `policy`) as lists of memory ids, in the order Kotlin
          * offers them, largest first. With `newest_settles` only the clusters whose newest member settles its older members' differences are
          * offered, newest first (the pass before the ordinary one). The contrast lexicon is WordNet's when Kotlin loaded it (`load_word_net`),
          * as `MemoryContrast` reads it in Kotlin, and none otherwise. Kotlin keeps the packet: it fits the slice, drops the declined keys and builds
          * the instruction.
          */
-    @Throws(FfiException::class) fun `consolidateCondensationClusters`(`path`: kotlin.String, `protectedEpisodeIds`: List<kotlin.String>, `projectId`: kotlin.String?, `newestSettles`: kotlin.Boolean): List<List<kotlin.String>> {
+    @Throws(FfiException::class) fun `consolidateCondensationClusters`(`path`: kotlin.String, `protectedEpisodeIds`: List<kotlin.String>, `projectId`: kotlin.String?, `newestSettles`: kotlin.Boolean, `policy`: CondensationPolicy): List<List<kotlin.String>> {
             return FfiConverterSequenceSequenceString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_consolidate_condensation_clusters(
@@ -22581,7 +22675,8 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterString.lower(`path`),
         FfiConverterSequenceString.lower(`protectedEpisodeIds`),
         FfiConverterOptionalString.lower(`projectId`),
-        FfiConverterBoolean.lower(`newestSettles`),_status)
+        FfiConverterBoolean.lower(`newestSettles`),
+        FfiConverterTypeCondensationPolicy.lower(`policy`),_status)
 }
     )
     }
