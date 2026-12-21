@@ -24,7 +24,7 @@
     <string name="memctl_backup_lead">Sealed on this device under your passphrase before it is saved, so the file is safe to keep anywhere. The passphrase is not stored: without it the file cannot be opened. Settings, keys and procedures are not in it.</string>
     <string name="memctl_backup_passphrase_hint">Passphrase</string>
     <string name="memctl_backup_passphrase_label">Backup passphrase</string>
-    <string name="memctl_backup_now">Back up</string>
+    <string name="memctl_backup_now">Backup</string>
     <string name="memctl_restore">Restore from a file</string>
     <string name="memctl_restore_confirm">Restoring adds the memory in the file to what each swarm already holds. Nothing held is replaced or removed. Continue?</string>
     <string name="memctl_restore_yes">Yes, add it</string>
