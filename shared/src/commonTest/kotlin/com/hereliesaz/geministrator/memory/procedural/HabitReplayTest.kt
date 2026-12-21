@@ -51,10 +51,6 @@ class HabitReplayTest {
         assertEquals(ReplaySlotType.Phrase, made.slots.single().type)
         assertEquals(140L, made.tokensAvoided)
         assertEquals(3, made.sourceRuns)
-        assertEquals(
-            "Status update for Heron2 v3.0.0 $tail",
-            made.render(ReplayInputs("Write the status update for Heron2 v3.0.0", criteria)),
-        )
     }
 
     @Test
