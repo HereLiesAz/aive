@@ -1447,6 +1447,7 @@ fun App(
                             localPlannerSetting, localOrchestrationSpecialistSetting, onDeviceSmallTaskSetting,
                             a2aServerSetting, remoteAccessSetting, crashReportingSetting, platformLimits,
                             motion = true,
+                            textSize = true,
                             localCrashLog = localCrashLogSetting,
                         ),
                         repositories = onSaveRepositoryCredential?.let {
@@ -1499,7 +1500,16 @@ private fun GeministratorTheme(content: @Composable () -> Unit) {
             ),
         ) {
             // HG2Gui has no press, hover or focus state: the capsule's own motion is the feedback, so no ripple under any control.
-            CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides NoPressIndication, content)
+            // The keeper's overall text size: the platform's font scale times theirs, for every sp below; dp layout does not move.
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val scaled = remember(density, TextScale.percent) {
+                androidx.compose.ui.unit.Density(density.density, TextScaleSteps.fontScale(density.fontScale, TextScale.percent))
+            }
+            CompositionLocalProvider(
+                androidx.compose.foundation.LocalIndication provides NoPressIndication,
+                androidx.compose.ui.platform.LocalDensity provides scaled,
+                content = content,
+            )
         }
     }
 }

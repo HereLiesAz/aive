@@ -167,18 +167,12 @@ internal fun SectionMenu(
                 HudIconButton(HudGlyph.Close, stringResource(Res.string.settings_close_named, title), onClose, tag = "settings-close")
             }
             header()
-            Column(Modifier.fillMaxWidth().listScroll(420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.fillMaxWidth().listScroll(420.dp)) {
                 sections.forEach { section ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { open = section }.testTag("settings-open-${section.name.lowercase()}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(section.title), style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
-                            sectionSummary(section, settings)?.let { Text(it, style = deviceDim) }
-                        }
-                        Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudDim))
-                    }
+                    NavRow(
+                        stringResource(section.title), sectionSummary(section, settings), { open = section },
+                        tag = "settings-open-${section.name.lowercase()}",
+                    )
                 }
             }
         } else {

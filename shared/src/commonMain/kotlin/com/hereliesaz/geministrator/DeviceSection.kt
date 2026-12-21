@@ -55,6 +55,21 @@ import com.hereliesaz.geministrator.resources.device_lan_asking
 import com.hereliesaz.geministrator.resources.device_lan_allowed
 import com.hereliesaz.geministrator.resources.device_pair_code
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.textsize_label
+import com.hereliesaz.geministrator.resources.textsize_detail
+import com.hereliesaz.geministrator.resources.textsize_option
+import com.hereliesaz.geministrator.resources.textsize_option_desc
+import com.hereliesaz.geministrator.resources.textsize_preview
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -88,13 +103,15 @@ internal class DeviceActions(
     val limits: PlatformLimits = PlatformLimits(),
     /** Offers the Reduce motion switch: the app's own, on top of the platform's setting, kept on this device ([AzphaltMotion]). */
     val motion: Boolean = false,
+    /** Offers the Text size choice (the app's own scale on top of the platform's, kept on this device: [TextScale]). */
+    val textSize: Boolean = false,
     /** The crash log kept on this computer, with ways to look at, copy and erase it; null where there is none ([LocalCrashLogSetting]). */
     val localCrashLog: LocalCrashLogSetting? = null,
 ) {
     /** There is something here to show. */
     val offered: Boolean
         get() = planner != null || specialists != null || smallTasks?.modelInstalled == true || agentServer != null || remote != null ||
-            crash != null || limits.remote != null || limits.localAgents != null || motion || localCrashLog != null
+            crash != null || limits.remote != null || limits.localAgents != null || motion || textSize || localCrashLog != null
 }
 
 internal val deviceDim: TextStyle
@@ -102,7 +119,8 @@ internal val deviceDim: TextStyle
 
 @Composable
 internal fun DeviceSection(device: DeviceActions) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        if (device.textSize) TextSizeRow()
         device.planner?.let { PlannerRow(it) }
         device.specialists?.let { SpecialistsRow(it) }
         // Only with a model on the device: a switch that does nothing before then is not offered.
@@ -119,7 +137,7 @@ internal fun DeviceSection(device: DeviceActions) {
         device.limits.localAgents?.let { Text(platformLimitLocalAgentsText(it), style = deviceDim) }
         if (device.motion) {
             // The app's own range can only turn motion down: the platform's request for none still counts when this is all the way up.
-            Column(Modifier.fillMaxWidth()) {
+            SectionItem {
                 val percent = (AzphaltMotion.keeperMotion * 100).toInt()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.device_motion_label), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
@@ -150,6 +168,37 @@ internal fun DeviceSection(device: DeviceActions) {
     }
 }
 
+/** Settings > This device > Text size: one choice for every word in the app, with a line showing the size as it will read. */
+@Composable
+internal fun TextSizeRow() {
+    val now = TextScale.percent
+    SectionItem {
+        Text(stringResource(Res.string.textsize_label), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+        Text(stringResource(Res.string.textsize_detail), style = deviceDim)
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TextScaleSteps.steps.forEach { step ->
+                val chosen = step == now
+                val desc = stringResource(Res.string.textsize_option_desc, step)
+                Box(
+                    Modifier.weight(1f).testTag("device-textsize-$step")
+                        .selectable(selected = chosen, role = Role.RadioButton, onClick = { TextScale.update(step) })
+                        .heightIn(min = SectionRules.MIN_TOUCH_DP.dp)
+                        .background(if (chosen) HudInk.copy(alpha = 0.28f) else androidx.compose.ui.graphics.Color.Transparent, RectangleShape)
+                        .controlEdge(strong = chosen)
+                        .semantics { contentDescription = desc },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        (if (chosen) "✓ " else "") + stringResource(Res.string.textsize_option, step),
+                        style = TextStyle(fontFamily = hudSerif(if (chosen) FontWeight.Bold else FontWeight.Medium), fontSize = 15.sp, color = HudInk),
+                    )
+                }
+            }
+        }
+        Text(stringResource(Res.string.textsize_preview), style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
+    }
+}
+
 /** The crash log on this computer: nothing is read until the keeper asks to see it, and nothing is ever sent. */
 @Composable
 private fun LocalCrashLogRows(log: LocalCrashLogSetting) {
@@ -174,7 +223,7 @@ private fun LocalCrashLogRows(log: LocalCrashLogSetting) {
 
 @Composable
 internal fun DeviceSwitch(name: String, on: Boolean, tag: String, detail: String? = null, onChange: (Boolean) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
+    SectionItem {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
             HudSwitch(on, onChange, name, tag = tag)
@@ -186,7 +235,7 @@ internal fun DeviceSwitch(name: String, on: Boolean, tag: String, detail: String
 /** A model that can be fetched or removed: its name and state, and the one verb that fits the state. */
 @Composable
 private fun ModelRow(name: String, state: String, verb: String, tag: String, onVerb: () -> Unit, busy: Boolean = false) {
-    Column(Modifier.fillMaxWidth()) {
+    SectionItem {
         Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(state, style = deviceDim)
         if (!busy) HudAction(verb, onVerb, tag = tag)

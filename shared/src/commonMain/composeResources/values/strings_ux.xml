@@ -554,6 +554,13 @@
     <string name="dialog_close">Close this window</string>
     <string name="card_open_sheet">Open the card</string>
     <string name="card_shut_sheet">Shut the card</string>
+    <string name="affordance_on">On</string>
+    <string name="affordance_off">Off</string>
+    <string name="textsize_label">Text size</string>
+    <string name="textsize_detail">Scales all the words in the app. Layout stays where it is.</string>
+    <string name="textsize_option">%1$d%%</string>
+    <string name="textsize_option_desc">Text size %1$d percent</string>
+    <string name="textsize_preview">The hive keeps what it learns. This line shows the size.</string>
     <string name="device_motion_label">Motion</string>
     <string name="device_motion_percent">%1$d of 100</string>
     <string name="device_motion_platform">The device already asks for no motion, so everything stays still here.</string>

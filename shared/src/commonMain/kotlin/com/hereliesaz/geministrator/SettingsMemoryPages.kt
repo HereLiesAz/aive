@@ -28,15 +28,15 @@ import org.jetbrains.compose.resources.stringResource
 internal fun MemoryPage(section: SettingsSection, memory: MemoryActions) {
     val now by memory.settings.collectAsState()
     val keeper = memory.keeper
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth()) {
         when (section) {
             SettingsSection.MemoryModels -> keeper?.let { MemoryModelsList(it.controller) }
             SettingsSection.MemoryEngines -> keeper?.let { MemoryEnginesList(it.controller, now) }
             SettingsSection.MemoryPolicy -> {
                 // Which writing roles are asked to name a bisociation pair (docs/Bisociation.md); the gate's logic is not here, only the list.
                 val asked by com.hereliesaz.geministrator.orchestration.BisociationRoles.enabled.collectAsState()
-                Text(stringResource(Res.string.bisoc_roles_label), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
-                Text(stringResource(Res.string.bisoc_roles_detail), style = TextStyle(fontFamily = hudSerif(), fontSize = 15.sp, color = HudInk.copy(alpha = 0.6f)))
+                SectionHeader(stringResource(Res.string.bisoc_roles_label))
+                Text(stringResource(Res.string.bisoc_roles_detail), style = deviceDim)
                 com.hereliesaz.geministrator.orchestration.BisociationRoles.DEFAULT.sorted().forEach { roleId ->
                     DeviceSwitch(
                         com.hereliesaz.geministrator.orchestration.BisociationRoles.displayName(roleId), roleId in asked, "bisociation-role-$roleId",

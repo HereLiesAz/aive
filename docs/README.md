@@ -20,6 +20,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 
 - [`Keepers-Room.md`](Keepers-Room.md) (**current**): the keeper's decisions. The HUD (wordmark, view button, mailbox), the bottom rail of places (Colony, Train, Memory, Evolve, then Settings), the log, Asks, place panels, the creature card, Settings, the camera, and what is not built yet. Includes the HUD concept plates.
 - [`Navigation-Map.md`](Navigation-Map.md) and [`nav-graph.json`](nav-graph.json) (**current**): the map of the world's surfaces, checked by `tools/navigation/check_navigation.py`.
+- [`UI-Conventions.md`](UI-Conventions.md) (**current**): text size, item separation and the look of tappable controls.
 - [`Vocabulary.md`](Vocabulary.md) (**current**): the words the world shows, and the terms the code and technical docs use for them.
 - [`Platform-Parity.md`](Platform-Parity.md) (**current**): what each platform has and lacks.
 - [`Agent-UI.md`](Agent-UI.md) (**current**): how an agent asks the keeper a question richer than text.
