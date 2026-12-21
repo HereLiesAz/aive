@@ -143,81 +143,15 @@ object WorkflowRunFactory {
             val conditionMet = settlement.met
             val conditionUnreachable = settlement.unreachable
 
-            // A repository mutation runs only after a person approved it. The validator demands an
-            // approval ancestor, but a skipped or cancelled approval also settles as "terminal", so
-            // the policy decision point checks that one was actually granted before releasing it.
-            val repositoryOperation = task.executor.withoutPlacement() as? TaskExecutor.RepositoryOperation
-            val repositoryDenial = if (conditionMet && repositoryOperation != null && repositoryOperation.isMutation()) {
-                val request = PolicyRequest(
-                    subject = PolicySubject.System,
-                    action = PolicyAction.RunRepositoryOperation(repositoryOperation.operation),
-                    resource = PolicyResource.task(taskId, run.repositorySnapshot),
-                    context = PolicyContext(
-                        workflowRunId = run.id,
-                        taskDefinitionId = taskId,
-                        approval = if (settlement.grantedApprovalAncestor) {
-                            ApprovalEvidence.Granted
-                        } else {
-                            ApprovalEvidence.None
-                        },
-                    ),
-                )
-                InProcessPolicyDecisionPoint.decide(request)
-                    .takeUnless { it.isAllowed }
-                    ?.also { onPolicyDecision?.invoke(request, it) }
-            } else {
-                null
-            }
-            // A step that declares an effect runs only with a person's approval: its plan gate, or an
-            // approval step before it that was actually granted (invariant 15).
-            val stepDenial = if (conditionMet && task.isEffectfulStep()) {
-                val granted = settlement.grantedApprovalAncestor
-                val request = PolicyRequest(
-                    subject = PolicySubject.System,
-                    action = PolicyAction.CallTool(
-                        tool = task.contract?.allowedTools?.firstOrNull() ?: task.name,
-                        mutating = true,
-                        stepEffect = true,
-                    ),
-                    resource = PolicyResource.task(taskId, run.repositorySnapshot),
-                    context = PolicyContext(
-                        workflowRunId = run.id,
-                        taskDefinitionId = taskId,
-                        approval = stepApprovalEvidence(task, hasApprovalAncestor = granted, granted = granted),
-                    ),
-                )
-                InProcessPolicyDecisionPoint.decide(request)
-                    .takeIf { it is PolicyDecision.RequireApproval || it.isDenied }
-                    ?.also { onPolicyDecision?.invoke(request, it) }
-            } else {
-                null
-            }
-            val mutationDenial = repositoryDenial ?: stepDenial
-            // A step whose required input has no value stays held, with the reason in plain words.
-            val missingInput = if (conditionMet) task.contract?.let(StepInstantiation::missingInputs).orEmpty() else emptyList()
-            // A check-work step whose work is an untemplated step's output that cannot be reviewed stays held, with the reason in plain words.
-            val checkRefusal = if (conditionMet && missingInput.isEmpty()) {
-                (CheckWorkWrap.decide(definition, run, task) as? CheckWorkWrapDecision.Refuse)?.reason
+            val veto = if (conditionMet) {
+                releaseVeto(definition, run, task, settlement.grantedApprovalAncestor, onPolicyDecision)
             } else {
                 null
             }
             when {
-                checkRefusal != null -> taskRun.copy(
-                    status = TaskRunStatus.Blocked,
-                    blockingReason = BlockingReason(code = CheckWorkWrap.CHECK_WORK_REFUSED, message = checkRefusal),
-                )
-                missingInput.isNotEmpty() -> taskRun.copy(
-                    blockingReason = BlockingReason(
-                        code = CONTRACT_INPUT_MISSING,
-                        message = "This step needs its ${missingInput.joinToString(", ")} before it can start.",
-                    ),
-                )
-                mutationDenial != null -> taskRun.copy(
-                    status = TaskRunStatus.Cancelled,
-                    blockingReason = BlockingReason(
-                        code = APPROVAL_NOT_GRANTED,
-                        message = mutationDenial.reason,
-                    ),
+                veto != null -> taskRun.copy(
+                    status = if (veto.cancel) TaskRunStatus.Cancelled else TaskRunStatus.Blocked,
+                    blockingReason = BlockingReason(code = veto.code, message = veto.message),
                 )
                 conditionMet -> taskRun.copy(
                     status = TaskRunStatus.Ready,
@@ -225,10 +159,7 @@ object WorkflowRunFactory {
                 )
                 conditionUnreachable -> taskRun.copy(
                     status = TaskRunStatus.Cancelled,
-                    blockingReason = BlockingReason(
-                        code = CONDITION_NOT_MET,
-                        message = "Task condition was not satisfied; task will not run.",
-                    ),
+                    blockingReason = BlockingReason(code = CONDITION_NOT_MET, message = CONDITION_NOT_MET_MESSAGE),
                 )
                 else -> taskRun
             }
@@ -241,6 +172,88 @@ object WorkflowRunFactory {
             taskRuns = refreshed,
             updatedAtEpochMillis = nowEpochMillis,
         )
+    }
+
+    /** Kotlin's veto on releasing a task whose dependencies are met: the blocking [code] and [message], and whether the task is [cancel]led. */
+    internal data class ReleaseVeto(val code: String, val message: String, val cancel: Boolean)
+
+    /** The blocking message of a task whose condition can never be met. */
+    internal const val CONDITION_NOT_MET_MESSAGE: String = "Task condition was not satisfied; task will not run."
+
+    /**
+     * Whether a task whose dependencies are met may be released: a repository mutation or a step that declares an effect needs an approval
+     * that was actually granted ([grantedApprovalAncestor]); a step whose required input has no value, or a check-work step whose work
+     * cannot be reviewed, stays held with the reason in plain words. Each non-allow policy decision is passed to [onPolicyDecision].
+     * Null releases the task. The rule [refreshReadiness] applies, and what the machine's `CheckRelease` effect asks of Kotlin.
+     */
+    internal fun releaseVeto(
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+        task: TaskDefinition,
+        grantedApprovalAncestor: Boolean,
+        onPolicyDecision: ((PolicyRequest, PolicyDecision) -> Unit)? = null,
+    ): ReleaseVeto? {
+        val taskId = task.id
+        // A repository mutation runs only after a person approved it. The validator demands an
+        // approval ancestor, but a skipped or cancelled approval also settles as "terminal", so
+        // the policy decision point checks that one was actually granted before releasing it.
+        val repositoryOperation = task.executor.withoutPlacement() as? TaskExecutor.RepositoryOperation
+        val repositoryDenial = if (repositoryOperation != null && repositoryOperation.isMutation()) {
+            val request = PolicyRequest(
+                subject = PolicySubject.System,
+                action = PolicyAction.RunRepositoryOperation(repositoryOperation.operation),
+                resource = PolicyResource.task(taskId, run.repositorySnapshot),
+                context = PolicyContext(
+                    workflowRunId = run.id,
+                    taskDefinitionId = taskId,
+                    approval = if (grantedApprovalAncestor) ApprovalEvidence.Granted else ApprovalEvidence.None,
+                ),
+            )
+            InProcessPolicyDecisionPoint.decide(request)
+                .takeUnless { it.isAllowed }
+                ?.also { onPolicyDecision?.invoke(request, it) }
+        } else {
+            null
+        }
+        // A step that declares an effect runs only with a person's approval: its plan gate, or an
+        // approval step before it that was actually granted (invariant 15).
+        val stepDenial = if (task.isEffectfulStep()) {
+            val request = PolicyRequest(
+                subject = PolicySubject.System,
+                action = PolicyAction.CallTool(
+                    tool = task.contract?.allowedTools?.firstOrNull() ?: task.name,
+                    mutating = true,
+                    stepEffect = true,
+                ),
+                resource = PolicyResource.task(taskId, run.repositorySnapshot),
+                context = PolicyContext(
+                    workflowRunId = run.id,
+                    taskDefinitionId = taskId,
+                    approval = stepApprovalEvidence(task, hasApprovalAncestor = grantedApprovalAncestor, granted = grantedApprovalAncestor),
+                ),
+            )
+            InProcessPolicyDecisionPoint.decide(request)
+                .takeIf { it is PolicyDecision.RequireApproval || it.isDenied }
+                ?.also { onPolicyDecision?.invoke(request, it) }
+        } else {
+            null
+        }
+        val mutationDenial = repositoryDenial ?: stepDenial
+        // A step whose required input has no value stays held, with the reason in plain words.
+        val missingInput = task.contract?.let(StepInstantiation::missingInputs).orEmpty()
+        // A check-work step whose work is an untemplated step's output that cannot be reviewed stays held, with the reason in plain words.
+        val checkRefusal = if (missingInput.isEmpty()) {
+            (CheckWorkWrap.decide(definition, run, task) as? CheckWorkWrapDecision.Refuse)?.reason
+        } else {
+            null
+        }
+        return when {
+            checkRefusal != null -> ReleaseVeto(CheckWorkWrap.CHECK_WORK_REFUSED, checkRefusal, cancel = false)
+            missingInput.isNotEmpty() ->
+                ReleaseVeto(CONTRACT_INPUT_MISSING, "This step needs its ${missingInput.joinToString(", ")} before it can start.", cancel = false)
+            mutationDenial != null -> ReleaseVeto(APPROVAL_NOT_GRANTED, mutationDenial.reason, cancel = true)
+            else -> null
+        }
     }
 
     /**
