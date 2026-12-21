@@ -448,6 +448,7 @@ internal fun SpatialWorld(
         val mailbox = remember { WorldMailbox() }
         val refs = remember { RefNavigator() }
         refs.place = { placeState.open = it }
+        refs.memory = { placeState.openMemory(it) }
         // The Hive crumb is the way back to the live run: it shuts the place panel, leaves any earlier tick the timeline is showing, and brings the camera to rest.
         refs.home = { placeState.open = null; log.goNow(); scrub.live(); driver.send(SpatialCameraCommand.Centre) }
         val queenSelection = remember { QueenSelection() }

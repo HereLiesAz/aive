@@ -100,7 +100,7 @@ class VocabularyInStringsTest {
             "settings_store_could_not_run",
             "card_rerun",
             "schedules_run_now",
-        )) put(key, "the verb on an action (Run now, Run a cycle now, Run again, Run tests, Run a review, Run on this phone)")
+        )) put(key, "the verb on an action (Run it, Run a cycle now, Run again, Run tests, Run a review, Run on this phone)")
     }
 
     @Test

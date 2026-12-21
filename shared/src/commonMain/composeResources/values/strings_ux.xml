@@ -6,7 +6,7 @@
     <string name="error_offline">Can't reach the service. Check your internet connection, then retry.</string>
     <string name="error_timed_out">The service took too long to answer. Retry, or switch to another source.</string>
     <string name="error_blocked">This source refused the request (the network address or the app, not a key). Try again later or from another network, or switch to another source.</string>
-    <string name="error_server_error">The service is having trouble right now. Retry in a moment, or switch to another source.</string>
+    <string name="error_server_error">The service is having trouble. Retry in a moment, or switch to another source.</string>
     <string name="error_no_agent">No connected agent can do this work. Connect an AI source, or give the neighborhood a repository its agent works in.</string>
     <string name="error_output_too_long">The plan was too long for the source's output limit. Try a shorter description, or a source with a larger limit.</string>
     <string name="error_input_too_long">This source cannot take a request this long. Use a source that takes longer requests, or shorten the task.</string>
@@ -69,7 +69,7 @@
     <string name="log_section_lead">The log is everything said in the world: your prompts, what the agents say and think as they work, the notes they pass one another, and what the app reports. It scrolls in the chat, and its handle makes the chat taller. It lasts until the app closes.</string>
     <string name="log_keep_label">Keep it between sessions</string>
     <string name="log_keep_switch_name">Keep the log between sessions</string>
-    <string name="log_keep_saved_now">Saved from now on.</string>
+    <string name="log_keep_saved_now">Saved, and kept as new lines arrive.</string>
     <string name="log_keep_saved_gone">The saved copy is deleted.</string>
     <string name="log_keep_detail">On, the last %1$d lines are saved on this device, unencrypted, in the app's private settings, and put back when the app opens. Off (the default), nothing is saved.</string>
     <string name="log_clear">Clear the log</string>
@@ -173,13 +173,13 @@
     <string name="hive_dep_undo">Undo</string>
     <string name="schedules_the_saved_schedules_could_no">The saved schedules could not be read, so none will start.</string>
     <string name="schedules_discard_them">Discard them</string>
-    <string name="schedules_run_now">Run now</string>
+    <string name="schedules_run_now">Run it</string>
     <string name="schedules_remove">Remove</string>
     <string name="schedules_nothing_is_scheduled">Nothing is scheduled.</string>
     <string name="schedules_schedule_a_hive">Schedule a hive</string>
     <string name="schedules_new_schedule">New schedule</string>
     <string name="schedules_make_it">Make it</string>
-    <string name="schedules_not_now">Not now</string>
+    <string name="schedules_not_now">Later</string>
     <string name="places_edit_a_copy">Edit a copy</string>
     <string name="settings_section_repositories">Repositories</string>
     <string name="settings_section_schedules">Schedules</string>
@@ -250,7 +250,7 @@
     <string name="more_my_own_endpoint">My own endpoint</string>
     <string name="more_a_model_you_run_or_reach_oll">A model you run or reach: Ollama (http://localhost:11434/v1), LM Studio (http://localhost:1234/v1), a server on your network, or any OpenAI-compatible service. On your own machine or network it costs nothing per call.</string>
     <string name="more_add">Add</string>
-    <string name="more_not_now">Not now</string>
+    <string name="more_not_now">Later</string>
     <string name="more_entire_missing">The entire command is not installed. See %1$s</string>
     <string name="more_entire_account">Signed in as %1$s</string>
     <string name="more_chat_pair_code">Send this in the chat to pair: %1$s</string>
@@ -280,13 +280,13 @@
     <string name="memsec_habits">Habits</string>
     <string name="memsec_habits_lead">Habits and procedures your swarms have formed</string>
     <string name="memsec_write">Write and import</string>
-    <string name="memsec_write_lead">Write a memory, import chat history or a swarm\'s memory</string>
+    <string name="memsec_write_lead">Write a memory, import chat history or a swarm's memory</string>
     <string name="memsec_banks">Banks and history</string>
     <string name="memsec_banks_lead">Which swarm to show, and look at one memory</string>
     <string name="memsec_backup">Export and backup</string>
     <string name="memsec_queue">Queue and work</string>
     <string name="memsec_queue_lead">What consolidation is doing and what it spent</string>
-    <string name="memsec_agents">Agents\' notes</string>
+    <string name="memsec_agents">Agents' notes</string>
     <string name="memsec_agents_lead">What agents said to one another, claims and objections</string>
     <string name="memsec_models_installed">%1$d of %2$d installed</string>
     <string name="memsec_engines_on_models">%1$d of %2$d stages use a model</string>
@@ -309,7 +309,7 @@
     <string name="memmodel_engine_programmatic">Plain code</string>
     <string name="memmodel_engine_local">On-device model</string>
     <string name="memmodel_engine_hosted">Hosted model</string>
-    <string name="memmodel_stage_now">%1$s: now %2$s</string>
+    <string name="memmodel_stage_now">%1$s: %2$s</string>
     <string name="memmodel_stage_running">Doing the work with: %1$s</string>
     <string name="memmodel_fell_back">Fell back to plain code. %1$s</string>
     <string name="memmodel_embedder_missing">Install the embedder above; until then the built-in space answers.</string>
@@ -327,7 +327,7 @@
     <string name="memmodel_attention_low">Rarely</string>
     <string name="memmodel_attention_even">Evenly</string>
     <string name="memmodel_attention_high">Often</string>
-    <string name="memmodel_attention_now">Now: %1$s</string>
+    <string name="memmodel_attention_now">Current: %1$s</string>
     <string name="habits_title">Habits</string>
     <string name="habits_lead">What your swarms keep doing the same way. Approve one to be replayed, or put your own words on it. Nothing here hides or blocks a habit.</string>
     <string name="habits_none">No habit has formed yet.</string>
@@ -409,7 +409,7 @@
     <string name="mempanel_queue_title">Consolidation</string>
     <string name="mempanel_queue_working">Working on step %1$d of %2$d.</string>
     <string name="mempanel_queue_waiting">%1$d waiting their turn.</string>
-    <string name="mempanel_queue_since_now">Last reworked just now (since this start).</string>
+    <string name="mempanel_queue_since_now">Last reworked a moment ago (since this start).</string>
     <string name="mempanel_queue_since_minutes">Last reworked %1$d minutes ago (since this start).</string>
     <string name="mempanel_queue_since_hours">Last reworked %1$d hours ago (since this start).</string>
     <string name="mempanel_queue_since_days">Last reworked %1$d days ago (since this start).</string>
@@ -431,7 +431,7 @@
     <string name="mempanel_bank_unreadable">%1$s (cannot be read)</string>
     <string name="mempanel_bank_choose">Show %1$s</string>
     <string name="mempanel_bank_neighborhoods">Neighborhoods</string>
-    <string name="mempanel_bank_expansion_row">%1$s now includes %2$s</string>
+    <string name="mempanel_bank_expansion_row">%1$s includes %2$s</string>
     <string name="mempanel_bank_expand_title">Widen a neighborhood</string>
     <string name="mempanel_bank_expand_lead">Pick the neighborhood that grows, then the one it takes in. This is added to the record; nothing is removed.</string>
     <string name="mempanel_bank_expand_grows">Grows: %1$s</string>
@@ -439,7 +439,7 @@
     <string name="mempanel_bank_expand_do">Widen it</string>
     <string name="mempanel_bank_expand_reason">Widened from Settings.</string>
     <string name="mempanel_bank_expand_by">you</string>
-    <string name="mempanel_bank_expand_done">%1$s now includes %2$s.</string>
+    <string name="mempanel_bank_expand_done">%1$s includes %2$s.</string>
 
     <string name="mempanel_inspect_title">Look at one memory</string>
     <string name="mempanel_inspect_lead">Pick a memory to see its earlier wordings, its links and the summary levels it sits under.</string>
@@ -535,7 +535,7 @@
     <string name="memory_web_search_field">Search the memory notes</string>
     <string name="memory_web_nothing_found">Nothing found.</string>
     <string name="memresp_title">What the memory does on its own</string>
-    <string name="memresp_lead">While the swarm is idle (now: %1$s) the memory reviews itself, one task at a time, each within its own budget. These only read, link and note; none merges, discards or settles anything.</string>
+    <string name="memresp_lead">While the swarm is idle (currently %1$s) the memory reviews itself, one task at a time, each within its own budget. These only read, link and note; none merges, discards or settles anything.</string>
     <string name="memresp_row">%1$s: %2$s. Every %3$s minutes, up to %4$s units; last ran: %5$s, spent %6$s units.</string>
     <string name="memresp_never">not yet</string>
     <string name="memsort_label">Idle creatures sort memory</string>
@@ -573,7 +573,7 @@
     <string name="device_motion_detail">All the way down holds the hive and the creatures still. Partway, they move slower and settle quicker; the memory clerks walk from half up.</string>
     <string name="device_auto_label">Adjust to this device</string>
     <string name="device_auto_detail">Heavy options turn down when the battery is low, the device is hot or memory is short, and back up when it recovers. What you set is the most it ever uses.</string>
-    <string name="device_auto_now">Turned down for now: %1$s.</string>
+    <string name="device_auto_now">Turned down: %1$s.</string>
     <string name="peerthreads_title">What the agents said to one another</string>
     <string name="peerthreads_lead">Notes between agents, newest conversation first. Only what was sent, refused, left uncertain or answered is shown.</string>
     <string name="peerthreads_none">No notes between agents yet.</string>
@@ -628,7 +628,7 @@
     <string name="dissent_resolve">Close this objection</string>
     <string name="peerretention_title">How long notes between agents are kept</string>
     <string name="peerretention_lead">A note older than this counts as expired. Choosing a length removes nothing by itself.</string>
-    <string name="peerretention_current">Now: %1$s</string>
+    <string name="peerretention_current">Current: %1$s</string>
     <string name="peerretention_one_hour">1 hour</string>
     <string name="peerretention_one_day">1 day</string>
     <string name="peerretention_seven_days">7 days</string>
@@ -808,7 +808,7 @@
     <string name="rt_no_reviewer">No reviewer is set up, so the swarm is not re-planned.</string>
     <string name="rt_only_running_replan">Only a swarm that is running can be re-planned.</string>
     <string name="rt_no_review_role">No role may review a plan, so the swarm is not re-planned.</string>
-    <string name="rt_cannot_review_now">The plan cannot be reviewed now, so the swarm is not re-planned.</string>
+    <string name="rt_cannot_review_now">The plan cannot be reviewed, so the swarm is not re-planned.</string>
     <string name="rt_plan_not_approved">The plan was not approved by its review.</string>
     <string name="rt_plan_adds_nothing">The plan adds no steps.</string>
     <string name="rt_say_objection">Say what you object to first.</string>

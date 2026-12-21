@@ -166,6 +166,16 @@
      "id": "memory.note",
      "symbol": "NotePanel",
      "what": "a memory's note with its links and backlinks, opened from its spore"
+    },
+    {
+     "id": "memory.pages",
+     "symbol": "MemoryPage",
+     "what": "every memory control, setting and status lives on one of the Memory place's pages; a link from elsewhere (Ref.MemorySection, WorldPlaceState.openMemory) opens that page"
+    },
+    {
+     "id": "memory.habit-offers",
+     "symbol": "HabitOffersPanel",
+     "what": "the habits offered as a step in a hive, adopted or dismissed on the Habits page (not in Evolve)"
     }
    ]
   },

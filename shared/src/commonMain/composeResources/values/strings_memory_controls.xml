@@ -24,7 +24,7 @@
     <string name="memctl_backup_lead">Sealed on this device under your passphrase before it is saved, so the file is safe to keep anywhere. The passphrase is not stored: without it the file cannot be opened. Settings, keys and procedures are not in it.</string>
     <string name="memctl_backup_passphrase_hint">Passphrase</string>
     <string name="memctl_backup_passphrase_label">Backup passphrase</string>
-    <string name="memctl_backup_now">Back up now</string>
+    <string name="memctl_backup_now">Back up</string>
     <string name="memctl_restore">Restore from a file</string>
     <string name="memctl_restore_confirm">Restoring adds the memory in the file to what each swarm already holds. Nothing held is replaced or removed. Continue?</string>
     <string name="memctl_restore_yes">Yes, add it</string>
@@ -42,4 +42,7 @@
     <string name="setup_memory_hosted_allow">Bring it in</string>
     <string name="setup_memory_hosted_decline">Do not bring it in</string>
     <string name="setup_memory_hosted_declined">Nothing was brought in.</string>
+    <string name="habitoffers_title">Habits offered as steps</string>
+    <string name="habitoffers_lead">A habit your swarms formed can become a step in a hive, with an approval in front of it. Adopt it to add the step, or dismiss it.</string>
+    <string name="habitoffers_adopted">Adopted</string>
 </resources>

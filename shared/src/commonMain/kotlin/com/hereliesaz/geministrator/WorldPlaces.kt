@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -230,7 +231,13 @@ internal class WorldPlaceState {
     /** Bumped when something the places show changed under them (a child adopted), so what decides which places are offered looks again. */
     var revision by mutableIntStateOf(0)
 
+    /** The Memory page to open on when the Memory place opens (a link from elsewhere names it); cleared when the place shuts. */
+    var memorySection by mutableStateOf<SettingsSection?>(null)
+
     fun toggle(place: HudPlace) { open = if (open == place) null else place }
+
+    /** Opens the Memory place on [section]: the one way into a memory control from anywhere else in the app. */
+    fun openMemory(section: SettingsSection) { memorySection = section; open = HudPlace.Memory }
 }
 
 internal val LocalWorldPlace = staticCompositionLocalOf<WorldPlaceState?> { null }
@@ -253,7 +260,10 @@ internal fun WorldPlacePanel(
         }
         HudPlace.Train -> if (actions != null && trainTarget != null) TrainPanel(actions, trainTarget, modifier)
         HudPlace.Memory -> if (settings != null && settings.sectionsIn(SettingsGroup.Memory).isNotEmpty()) PlaceCard(modifier) {
-            SectionMenu(stringResource(Res.string.places_more_memory), settings, SettingsGroup.Memory, onClose)
+            val state = LocalWorldPlace.current
+            // A link that named a page opens on it; the name is spent once the place shuts, so the rail's own Memory opens on the index.
+            DisposableEffect(state) { onDispose { state?.memorySection = null } }
+            SectionMenu(stringResource(Res.string.places_more_memory), settings, SettingsGroup.Memory, onClose, startOn = state?.memorySection)
         }
         HudPlace.Evolve -> {
             // Opens on what needs attention: a package file waiting (the Store), or the Sources when they failed.
@@ -382,7 +392,7 @@ private fun WorkPanel(
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Text(runStatusWord(run.status).uppercase() + "  ·  " + run.objective.lineSequence().firstOrNull().orEmpty(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!merging && run.objective.isNotBlank()) HudAction(stringResource(Res.string.bisociate_from_here), { BisociateSeed.offer(run.objective); placeState?.open = HudPlace.Memory }, tag = "work-bisociate-${run.id.value}")
+                    if (!merging && run.objective.isNotBlank()) HudAction(stringResource(Res.string.bisociate_from_here), { BisociateSeed.offer(run.objective); placeState?.openMemory(SettingsSection.MemoryWrite) }, tag = "work-bisociate-${run.id.value}")
                 }
                 if (merging) ChoiceItem(isPicked, openOrPick, project.name, tag = "work-run-${run.id.value}", content = lines)
                 else TapItem(openOrPick, project.name, tag = "work-run-${run.id.value}", content = lines)

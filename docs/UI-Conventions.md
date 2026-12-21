@@ -39,6 +39,10 @@ Inventory of everything that acts on or for the Queen, and where each now lives 
 
 Nothing was removed without another home. The mailbox's list of what waits on you is an index to the cards, not a second set of controls.
 
+## One home for memory, and no 'now'
+
+All memory controls, settings and statuses live in the Memory place's section list and nowhere else (see [Navigation-Map.md](Navigation-Map.md), "Sections and pages"); anything else that needs one links to its page with `Ref.MemorySection` or `WorldPlaceState.openMemory`, never a second copy. The word "now" does not appear in interface text (Run it, Later, Back up, Current: a name, not "Now: a name"). A string resource needs no backslash before an apostrophe: the resource reader prints it.
+
 ## Tappable controls
 
 - `tappable` modifier: 48dp minimum height, a tint while pressed, a heavy edge while focused, the click label for screen readers.
