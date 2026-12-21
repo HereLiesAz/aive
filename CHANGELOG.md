@@ -6,6 +6,9 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### Added (Rust: the rejected-reasoning-option rule in `aive-rules`)
+- `rust/crates/aive-rules/src/reasoning.rs`: `rejects_reasoning` (400 or 422 whose body names thinking, reasoning, thought, budget_tokens, adaptive, stream_options or include_usage, ASCII case folded) and `reasoning_retry`, ported from `StreamRejected.rejectsReasoning` and `withReasoningFallback`. Not exported over FFI and not called from Kotlin: `providers:llm` sits below `shared` and cannot reach the generated `uniffi` bindings (they live in `shared/jvmNativeMain`), so the Kotlin caller cannot switch without moving that module boundary. Kotlin stays the behaviour of record.
+- Ran: `cargo fmt`, `cargo clippy -p aive-rules --all-targets -- -D warnings`, `cargo test -p aive-rules` (18 passed, 3 new). No Gradle.
 ### Fixed (CI test failures on main; nothing here was compiled)
 Each fix is from reading CI's logs and the test report; no Gradle ran, CI is the compile.
 - `:shared:compileTestKotlinDesktop` failed with `INVISIBLE_REFERENCE`: `RunFactsTest` and `MeshOwnedTaskCancelTest` each declared a private top-level `IdleGateway` in the same package (and `WorkflowEngineOutputCheckTest` and the desktop `RunOracleTest` each a private `ScriptedGateway`), and the desktop test compilation sees commonTest and desktopTest together, so the names collided. `RunFactsTest`'s is now `ReportingGateway`, `WorkflowEngineOutputCheckTest`'s `CompletingGateway`.
