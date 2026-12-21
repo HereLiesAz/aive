@@ -3,10 +3,15 @@ package com.hereliesaz.geministrator.workflow
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRun
+<<<<<<< HEAD
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+=======
+import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.domain.WorkflowRun
+>>>>>>> origin/main
 
 /**
  * Drives the run machine for the passes `cycleLocked` has moved onto it (docs/RUST-ENGINE-RUNLOOP.md, default 48). One machine is
@@ -57,6 +62,7 @@ internal object RunMachineDriver {
         }
         return DeadlineOutcome(run.copy(taskRuns = next), hardStopped)
     }
+<<<<<<< HEAD
 
     /**
      * `releaseRoleBudgetHolds` as a machine step: a task parked for a spent role budget is Ready again once its role has budget (the
@@ -79,4 +85,6 @@ internal object RunMachineDriver {
         val status = if (run.status == WorkflowRunStatus.AwaitingHuman || run.status.isTerminal()) run.status else WorkflowRunStatus.Running
         return run.copy(status = status, taskRuns = next, updatedAtEpochMillis = nowEpochMillis)
     }
+=======
+>>>>>>> origin/main
 }
