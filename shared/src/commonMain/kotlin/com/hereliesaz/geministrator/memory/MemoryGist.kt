@@ -18,7 +18,7 @@ internal const val DETAIL_RECALL_CEILING_CHARS = 1_500
  * the deepest level it follows the memory's size and importance: its current text cut to `size × importance` (importance is its weight,
  * `confidence × (1 − (1 − salience)(1 − strength))`, the measure a fold keeps sentences by), never below the detail gist line, never above
  * the text or [DETAIL_RECALL_CEILING_CHARS]. A memory saved in great detail and weighty therefore shows much of it; a thin or slight one shows its gist.
- * [strength] is the memory's associative strength when it is at hand (0 otherwise).
+ * [strength] is the memory's associative strength ([associativeStrength] of its links).
  */
 internal fun recallChars(node: MemoryNode, depth: MemoryDepth, strength: Double = 0.0): Int {
     if (depth != MemoryDepth.Detail) return GIST_CHARS
@@ -27,6 +27,13 @@ internal fun recallChars(node: MemoryNode, depth: MemoryDepth, strength: Double 
     val wanted = (size * weight).toInt()
     return minOf(size, DETAIL_RECALL_CEILING_CHARS, maxOf(DETAIL_GIST_CHARS, wanted))
 }
+
+/**
+ * How strongly [id] is associated: the associative links ([isAssociativeEvidence]) of [edges] that start or end at it, accumulated
+ * with diminishing returns ([accumulateAssociationEvidence]), the same strength a fold weighs a contributor by.
+ */
+internal fun associativeStrength(id: MemoryNodeId, edges: List<MemoryEdge>): Double =
+    accumulateAssociationEvidence(edges.filter { it.relation.isAssociativeEvidence() && (it.from == id || it.to == id) }).toDouble()
 
 /** [text] on one line, cut at a word boundary to at most [maxChars] (plus an ellipsis when cut). */
 internal fun gistOf(text: String, maxChars: Int = GIST_CHARS): String {
