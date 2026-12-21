@@ -6,6 +6,7 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **A broken improvement loop is not started unattended again.** A scheduled or remote start of a Self-improvement cycle that no longer keeps its own rules is refused with the reasons; you can still start it yourself.
 - **The improvement loop sees its evidence again.** Every start of the Self-improvement cycle (by hand or on its schedule) puts the swarm's counts, and the loop as it is, into the run's objective, marked as outside content; `SwarmEvidence` had no caller since the world-only interface. It now includes what memory delivered to models, as counts by origin, size, uptake and outcome. Nothing in recall reads it. Kotlin not compiled here (CI).
 - **Review findings:** selecting a shared or walking creature highlights it again; a project's first session recalls by its repository; stored reports expire although new ones keep arriving; one report cannot be sent twice.
 - **Build fix:** `MaintainerShare`'s improvement-count source is a suspending function; the app did not compile since report sharing was merged.

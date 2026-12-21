@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /** The improvement loop starts with the swarm's evidence in its objective (SELF_IMPROVEMENT.md §2). */
@@ -51,6 +52,30 @@ class LoopEvidenceLaunchTest {
             assertEquals(ContextProvenance.ExternalContent, run.objectiveProvenance)
         } finally {
             ShareSources.recall = previous
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun onlyTheKeeperCanStartALoopThatNoLongerKeepsItsRules(): Unit = runBlocking {
+        val persistence = InMemoryWorkflowPersistence()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val loop = SelfImprovementLoop.definition()
+        val broken = loop.copy(
+            tasks = loop.tasks.map { if (it.id.value == SelfImprovementLoop.FINAL_STEP) it.copy(holdOutput = true) else it },
+        )
+        try {
+            val runtime = ApplicationRuntime.create(providers = listOf(AnyRoleProvider()), scope = scope, persistence = persistence)
+
+            val refused = assertFailsWith<IllegalArgumentException> {
+                runtime.launchSavedWorkflow(definition = broken, objective = "Run a cycle")
+            }
+            assertTrue("withhold" in refused.message.orEmpty(), refused.message)
+            assertTrue(persistence.projects.all().isEmpty(), "A refused start leaves nothing behind")
+
+            runtime.launchSavedWorkflow(definition = broken, objective = "Run a cycle", startedByKeeper = true)
+            assertEquals(1, persistence.projects.all().flatMap { persistence.runs.byProject(it.id) }.size)
+        } finally {
             scope.cancel()
         }
     }

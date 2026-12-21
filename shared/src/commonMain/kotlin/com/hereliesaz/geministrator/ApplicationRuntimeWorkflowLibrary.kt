@@ -20,6 +20,7 @@ import com.hereliesaz.geministrator.share.ShareSources
 import com.hereliesaz.geministrator.workflow.WorkflowDefinitionPreparer
 import com.hereliesaz.geministrator.workflow.WorkflowLaunchService
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementState
+import com.hereliesaz.geministrator.workflow.improvement.LoopIntegrity
 import com.hereliesaz.geministrator.workflow.improvement.RecallEvidence
 import com.hereliesaz.geministrator.workflow.improvement.SelfImprovementLoop
 import com.hereliesaz.geministrator.workflow.improvement.SwarmEvidence
@@ -82,7 +83,16 @@ suspend fun ApplicationRuntime.launchSavedWorkflow(
     planStore: ReviewedPlanStore? = null,
     /** Where [objective] came from; a remote agent's or a model-fed schedule's objective is not the keeper's own typing. */
     objectiveProvenance: ContextProvenance = ContextProvenance.KeeperWritten,
+    /**
+     * The keeper started this hive themselves. Every other start (a schedule, a web call or new mail, a remote interface) is
+     * refused for an improvement loop that no longer keeps its own rules (SELF_IMPROVEMENT.md §4); the keeper's is not.
+     */
+    startedByKeeper: Boolean = false,
 ) {
+    if (!startedByKeeper && definition.id.value == SelfImprovementLoop.HIVE_ID) {
+        // An IllegalArgumentException, so a remote interface is told why; a schedule keeps the reason in its note.
+        LoopIntegrity.startRefusal(definition, resolveRoleCollection(persistence.roles.all()))?.let { throw IllegalArgumentException(it) }
+    }
     // The improvement loop starts with the swarm's evidence however it is started. The evidence quotes earlier model text,
     // so a run that carries it is external content to the context-taint rule, whoever typed the rest.
     val isLoop = definition.id.value == SelfImprovementLoop.HIVE_ID
