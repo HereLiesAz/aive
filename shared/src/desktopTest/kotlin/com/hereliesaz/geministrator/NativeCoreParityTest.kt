@@ -163,9 +163,8 @@ import com.hereliesaz.geministrator.memory.MemoryConsolidationStage
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
 import com.hereliesaz.geministrator.memory.MemoryMutationBatch
 import com.hereliesaz.geministrator.memory.MemoryPairSummaries
-import com.hereliesaz.geministrator.memory.MemoryRewrite
+import com.hereliesaz.geministrator.memory.MEMORY_ORIGINAL_SIZE
 import com.hereliesaz.geministrator.memory.MemorySummarizerChain
-import com.hereliesaz.geministrator.memory.MemoryVariantRegister
 import com.hereliesaz.geministrator.memory.MemoryWorkItem
 import com.hereliesaz.geministrator.memory.MemoryWorkPacket
 import com.hereliesaz.geministrator.memory.NativeFoldKind
@@ -1490,15 +1489,9 @@ class NativeCoreParityTest {
         val snapshot = store.read()
         val path = file.absolutePath
 
-        // Contrast and variants.
-        val kotlinContrast = MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e2"), 500)
+        // Contrast and variants: Rust's alone (the Java golden `jvm_variant_parity.rs` froze the Kotlin step it replaced).
         val rustContrast = assertNotNull(consolidateContrastNatively(path, MemoryEpisodeId("e2"), 500))
-        assertTrue(kotlinContrast.nodesToAdd.isNotEmpty(), "the two ports should contrast")
-        assertBatchesAgree(
-            "contrast",
-            MemoryMutationBatch(kotlinContrast.sectionsToAdd, kotlinContrast.nodesToAdd, kotlinContrast.edgesToAdd),
-            rustContrast,
-        )
+        assertTrue(rustContrast.nodesToAdd.isNotEmpty(), "the two ports should contrast")
 
         // Pair summaries: the oldest two links. Only the time the summarizer took is left out; it is a stopwatch.
         val chain = MemorySummarizerChain()
@@ -1524,15 +1517,11 @@ class NativeCoreParityTest {
         val version = MemoryNode(
             id = MemoryNodeId("v"), kind = MemoryNodeKind.Context, text = long, sourceEpisodeIds = setOf(MemoryEpisodeId("e1")), createdAtEpochMillis = 700,
         )
-        val fitted = MemoryRewrite.fit(snapshot, long, sources)
         val rust = assertNotNull(consolidateFitCondensationNatively(path, sources, MemoryMutationBatch(nodesToAdd = listOf(version))))
         val fittedNode = rust.nodesToAdd.first { it.id == version.id }
-        assertEquals(fitted.text, fittedNode.text)
         assertTrue(fittedNode.text.length < long.length, "the version did not shrink")
-        val wantMetadata = MemoryRewrite.versionMetadata(snapshot, sources)
-        wantMetadata.forEach { (key, value) -> assertEquals(value, fittedNode.metadata[key], "metadata $key") }
-        val spill = MemoryRewrite.spillFor(version.copy(text = fitted.text), fitted.dropped)
-        assertEquals(spill?.first?.id, rust.nodesToAdd.firstOrNull { it.id != version.id }?.id)
+        assertNotNull(fittedNode.metadata[MEMORY_ORIGINAL_SIZE], "the version carries its curve state")
+        assertEquals(MemoryNodeId("detail:v"), rust.nodesToAdd.firstOrNull { it.id != version.id }?.id, "the dropped detail is its own memory")
         assertEquals(
             sources.map { MemoryEdgeId("v:supersedes:${it.value}") }.toSet(),
             rust.edgesToAdd.filter { it.relation == MemoryRelationKind.Supersedes }.map { it.id }.toSet(),

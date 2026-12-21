@@ -233,8 +233,7 @@ class MemoryLineageBanksTest {
         w.memory.registerWorkflow("wf", "P")
         w.write("wf", "c1" to "I chose Postgres for the database.", "c2" to "I chose MySQL for the database.")
         val view = w.view("wf")
-        val snapshot = view.read()
-        view.commit(snapshot.revision, MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e-c1"), 2L))
+        view.commit(view.read().revision, view.nativeContrast(MemoryEpisodeId("e-c1"), 2L))
         return LexicalMemoryTool(NativeBackedMemoryTool(view, MemoryConsolidationQueue(view)))
     }
 
@@ -307,8 +306,7 @@ class MemoryLineageBanksTest {
 
         // New contrasting evidence reopens it as a live divergence.
         w.write("wf", "c4" to "The billing service stores orders in SQLite. It runs in the staging cluster.", at = 6L)
-        val snapshot = view.read()
-        view.commit(snapshot.revision, MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e-c4"), 7L))
+        view.commit(view.read().revision, view.nativeContrast(MemoryEpisodeId("e-c4"), 7L))
         val reopened = w.memory.recallFor("wf", "billing orders").single { it.node.id == current.node.id }
         assertEquals(listOf("c4"), reopened.conflicts.map { it.id.value })
     }
@@ -379,28 +377,6 @@ class MemoryLineageBanksTest {
         val fitted = MemoryRewrite.compress(text, 40, weight)
         assertEquals("The timeout is 30 seconds.", fitted.text)
         assertEquals(2, fitted.dropped.size)
-        val spill = MemoryRewrite.spillFor(node("v", fitted.text), fitted.dropped)
-        assertEquals("detail:v", spill!!.first.id.value)
-    }
-
-    // ---- time ranges ------------------------------------------------------------------------------
-
-    @Test
-    fun consolidatedVersionsCarryAWideningTimeRangeAndHistoryKeepsExactTimes() {
-        val snapshot = MemorySnapshot(
-            episodes = listOf(episode("a", "w", 100L), episode("b", "w", 300L), episode("c", "w", 50L)),
-            nodes = listOf(node("a", "First."), node("b", "Second."), node("c", "Third, on 2024-03-01.")),
-        )
-        val first = MemoryTimeRange.metadataFor(snapshot, listOf(MemoryNodeId("a"), MemoryNodeId("b")))
-        assertEquals("100", first[MEMORY_TIME_FROM])
-        assertEquals("300", first[MEMORY_TIME_TO])
-        val version = node("v", "First. Second.").copy(metadata = first)
-        val wider = MemoryTimeRange.metadataFor(snapshot.copy(nodes = snapshot.nodes + version), listOf(version.id, MemoryNodeId("c")))
-        assertEquals("100", wider[MEMORY_TIME_FROM])
-        assertEquals(MemoryTimeRange.exactTime(snapshot, snapshot.nodes[2]).toString(), wider[MEMORY_TIME_TO])
-        assertEquals("2024-03-01", MemoryTimeRange.isoDate(wider.getValue(MEMORY_TIME_TO).toLong()))
-        assertNull(MemoryTimeRange.label(snapshot.nodes.first()), "a raw memory keeps its exact time")
-        assertEquals(100L, MemoryTimeRange.exactTime(snapshot, snapshot.nodes.first()))
     }
 
     // ---- raw history is never removed -------------------------------------------------------------

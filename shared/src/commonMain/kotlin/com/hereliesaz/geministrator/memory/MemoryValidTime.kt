@@ -32,15 +32,6 @@ internal object MemoryValidTime {
         }
     }
 
-    /**
-     * A version restating [sources] holds once every one of them does: the latest of their
-     * valid-from times, or null when none of them is in [snapshot].
-     */
-    fun versionValidFrom(snapshot: MemorySnapshot, sources: Collection<MemoryNodeId>): Long? {
-        val ids = sources.toSet()
-        return snapshot.nodes.filter { it.id in ids }.maxOfOrNull { it.validFromEpochMillis }
-    }
-
     /** The end of each superseded memory's valid time (the earliest, if superseded more than once). */
     fun validUntilByNode(snapshot: MemorySnapshot): Map<MemoryNodeId, Long> {
         val nodesById = snapshot.nodes.associateBy(MemoryNode::id)
