@@ -70,6 +70,12 @@ data class AgentOrchestrationContext(
      * workflow redacts objectives. Local Git checkpoints name it in their commit message.
      */
     val taskName: String? = null,
+    /**
+     * The identity of the repository the project is linked to
+     * ([com.hereliesaz.geministrator.memory.memoryRepositoryKey]), null without one. Projects with the same one
+     * share a repository memory collective.
+     */
+    val repositoryId: String? = null,
 )
 
 data class AgentTaskRequest(

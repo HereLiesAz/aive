@@ -1,4 +1,4 @@
-//! Heredity: the workflow lineage DAG and project membership (`MemoryLineage`), add-only, and the
+//! Heredity: the workflow lineage DAG and project and repository membership (`MemoryLineage`), add-only, and the
 //! bank file stem. A workflow reads its ancestors' banks by reference; nothing is copied and nothing
 //! is ever written into an ancestor's bank.
 
@@ -38,6 +38,15 @@ pub struct MemoryProjectExpansion {
     pub recorded_at_epoch_millis: i64,
 }
 
+/// `MemoryRepositoryRecord`: a project is part of a repository.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryRepositoryRecord {
+    pub project_id: String,
+    pub repository_id: String,
+    pub recorded_at_epoch_millis: i64,
+}
+
 /// `MemoryLineageLog`: the stored form.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct MemoryLineageLog {
@@ -47,6 +56,8 @@ pub struct MemoryLineageLog {
     pub parents: Vec<MemoryParentRecord>,
     #[serde(default)]
     pub expansions: Vec<MemoryProjectExpansion>,
+    #[serde(default)]
+    pub repositories: Vec<MemoryRepositoryRecord>,
 }
 
 /// What [`MemoryLineage::register_workflow`] changed.
@@ -63,7 +74,7 @@ impl MemoryLineageChange {
     }
 }
 
-/// How many sibling workflows' banks one recall reads (the newest by registration).
+/// How many sibling workflows' banks, per level (project, repository), a habit is formed from (the newest by registration).
 pub const MAX_READ_ONLY_NEIGHBOURS: usize = 12;
 
 /// The log with the indexes that keep every append and walk proportional to what it touches.
@@ -78,6 +89,9 @@ struct State {
     child_count: HashMap<String, usize>,
     links: HashSet<(String, String)>,
     expansions_by_project: HashMap<String, Vec<String>>,
+    repositories: Vec<MemoryRepositoryRecord>,
+    repositories_by_project: HashMap<String, Vec<String>>,
+    projects_by_repository: HashMap<String, Vec<String>>,
 }
 
 impl State {
@@ -86,6 +100,9 @@ impl State {
         log.workflows.into_iter().for_each(|w| s.add_workflow(w));
         log.parents.into_iter().for_each(|p| s.add_parent(p));
         log.expansions.into_iter().for_each(|e| s.add_expansion(e));
+        log.repositories
+            .into_iter()
+            .for_each(|r| s.add_repository(r));
         s
     }
 
@@ -94,6 +111,7 @@ impl State {
             workflows: self.workflows.clone(),
             parents: self.parents.clone(),
             expansions: self.expansions.clone(),
+            repositories: self.repositories.clone(),
         }
     }
 
@@ -126,6 +144,48 @@ impl State {
             .or_default()
             .push(e.incorporates_project_id.clone());
         self.expansions.push(e);
+    }
+
+    fn add_repository(&mut self, r: MemoryRepositoryRecord) {
+        self.repositories_by_project
+            .entry(r.project_id.clone())
+            .or_default()
+            .push(r.repository_id.clone());
+        self.projects_by_repository
+            .entry(r.repository_id.clone())
+            .or_default()
+            .push(r.project_id.clone());
+        self.repositories.push(r);
+    }
+
+    /// `roots` and every project they have incorporated, transitively.
+    fn expanded(&self, roots: &[String]) -> HashSet<String> {
+        let mut projects: HashSet<String> = roots.iter().cloned().collect();
+        let mut frontier = roots.to_vec();
+        while let Some(p) = frontier.pop() {
+            for inc in self.expansions_by_project.get(&p).into_iter().flatten() {
+                if projects.insert(inc.clone()) {
+                    frontier.push(inc.clone());
+                }
+            }
+        }
+        projects
+    }
+
+    /// The workflows of `projects`, in the order registered.
+    fn workflows_in(&self, projects: &HashSet<String>) -> Vec<String> {
+        let mut seen = HashSet::new();
+        self.workflows
+            .iter()
+            .map(|w| &w.workflow_id)
+            .filter(|id| seen.insert(*id))
+            .filter(|id| {
+                self.latest_project
+                    .get(*id)
+                    .is_some_and(|p| projects.contains(p))
+            })
+            .cloned()
+            .collect()
     }
 
     fn parents_of(&self, id: &str) -> Vec<String> {
@@ -332,58 +392,103 @@ impl MemoryLineage {
         self.state.latest_project.get(workflow_id).cloned()
     }
 
-    /// Every workflow of `project_id`, including those of the projects it has incorporated (transitively).
-    pub fn project_workflows(&self, project_id: &str) -> Vec<String> {
-        let mut projects: Vec<String> = vec![project_id.to_string()];
-        let mut frontier = vec![project_id.to_string()];
-        while !frontier.is_empty() {
-            let mut next = Vec::new();
-            for p in &frontier {
-                for inc in self
-                    .state
-                    .expansions_by_project
-                    .get(p)
-                    .into_iter()
-                    .flatten()
-                {
-                    if !projects.contains(inc) {
-                        projects.push(inc.clone());
-                        next.push(inc.clone());
-                    }
-                }
-            }
-            frontier = next;
+    /// Records that `project_id` is part of `repository_id`. False when that was already recorded.
+    pub fn link_repository(
+        &mut self,
+        project_id: &str,
+        repository_id: &str,
+        at: i64,
+    ) -> Result<bool> {
+        if project_id.trim().is_empty() || repository_id.trim().is_empty() {
+            return Err(MemoryError::Invalid(
+                "A repository link names a project and a repository".into(),
+            ));
         }
-        let mut seen = HashSet::new();
-        self.state
-            .workflows
+        if self
+            .repositories_of(project_id)
             .iter()
-            .map(|w| w.workflow_id.clone())
-            .filter(|id| seen.insert(id.clone()))
-            .filter(|id| {
-                self.state
-                    .latest_project
-                    .get(id)
-                    .is_some_and(|p| projects.contains(p))
-            })
-            .collect()
+            .any(|r| r == repository_id)
+        {
+            return Ok(false);
+        }
+        self.state.add_repository(MemoryRepositoryRecord {
+            project_id: project_id.into(),
+            repository_id: repository_id.into(),
+            recorded_at_epoch_millis: at,
+        });
+        Ok(true)
     }
 
-    /// Workflows whose banks `workflow_id` may read, read-only, at recall: the other workflows of its
-    /// project (with expansions) that are neither it nor its ancestors; the newest [`MAX_READ_ONLY_NEIGHBOURS`].
-    pub fn read_only_neighbours_of(&self, workflow_id: &str) -> Vec<String> {
+    /// The repositories a project has been linked to, in the order recorded.
+    pub fn repositories_of(&self, project_id: &str) -> Vec<String> {
+        self.state
+            .repositories_by_project
+            .get(project_id)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Every workflow of `project_id`, including those of the projects it has incorporated (transitively).
+    pub fn project_workflows(&self, project_id: &str) -> Vec<String> {
+        self.state
+            .workflows_in(&self.state.expanded(&[project_id.to_string()]))
+    }
+
+    /// Every workflow of every project linked to `repository_id` (with their expansions), in the order registered.
+    pub fn repository_workflows(&self, repository_id: &str) -> Vec<String> {
+        let roots = self
+            .state
+            .projects_by_repository
+            .get(repository_id)
+            .cloned()
+            .unwrap_or_default();
+        self.state.workflows_in(&self.state.expanded(&roots))
+    }
+
+    /// The other workflows of the run's project, then those of the other projects of its repository;
+    /// neither holds the run, an ancestor, or the other's entries.
+    fn collective_of(&self, workflow_id: &str) -> (Vec<String>, Vec<String>) {
         let Some(project) = self.project_of(workflow_id) else {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         };
-        let mut lineage: HashSet<String> = self.ancestors_of(workflow_id).into_iter().collect();
-        lineage.insert(workflow_id.to_string());
-        let all: Vec<String> = self
-            .project_workflows(&project)
-            .into_iter()
-            .filter(|w| !lineage.contains(w))
+        let mut seen: HashSet<String> = self.ancestors_of(workflow_id).into_iter().collect();
+        seen.insert(workflow_id.to_string());
+        let mut in_project = self.project_workflows(&project);
+        in_project.retain(|w| seen.insert(w.clone()));
+        let siblings: Vec<String> = self
+            .repositories_of(&project)
+            .iter()
+            .flat_map(|r| {
+                self.state
+                    .projects_by_repository
+                    .get(r)
+                    .into_iter()
+                    .flatten()
+            })
+            .cloned()
             .collect();
-        let skip = all.len().saturating_sub(MAX_READ_ONLY_NEIGHBOURS);
-        all.into_iter().skip(skip).collect()
+        let mut in_repository = self.state.workflows_in(&self.state.expanded(&siblings));
+        in_repository.retain(|w| seen.insert(w.clone()));
+        (in_project, in_repository)
+    }
+
+    /// The banks above a run's lineage, all of them, in the order recall walks them: project, then repository.
+    pub fn heredity_of(&self, workflow_id: &str) -> Vec<String> {
+        let (mut project, repository) = self.collective_of(workflow_id);
+        project.extend(repository);
+        project
+    }
+
+    /// Workflows whose banks a run's habits may read, read-only: the newest [`MAX_READ_ONLY_NEIGHBOURS`]
+    /// of its project and then of its repository ([`MemoryLineage::heredity_of`]).
+    pub fn read_only_neighbours_of(&self, workflow_id: &str) -> Vec<String> {
+        fn newest(mut all: Vec<String>) -> Vec<String> {
+            all.split_off(all.len().saturating_sub(MAX_READ_ONLY_NEIGHBOURS))
+        }
+        let (project, repository) = self.collective_of(workflow_id);
+        let mut out = newest(project);
+        out.extend(newest(repository));
+        out
     }
 
     /// The lineage path from `producer` to `reader` through parent links (shortest), or none when

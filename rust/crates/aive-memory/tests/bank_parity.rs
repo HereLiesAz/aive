@@ -607,6 +607,36 @@ fn lineage_is_add_only_and_acyclic() {
     assert_eq!(l.project_of("a").as_deref(), Some("p1"));
 }
 
+/// Projects linked to one repository share it: the walk is project, then repository, and nothing else.
+#[test]
+fn projects_of_one_repository_share_a_collective() {
+    let mut l = MemoryLineage::new();
+    l.register_workflow("mine", Some("p1"), &[], 1).unwrap();
+    l.register_workflow("far", Some("p2"), &[], 2).unwrap();
+    l.register_workflow("elsewhere", Some("p3"), &[], 3)
+        .unwrap();
+    l.register_workflow("near", Some("p1"), &[], 4).unwrap();
+    assert!(l.link_repository("p1", "github:o/r", 5).unwrap());
+    assert!(l.link_repository("p2", "github:o/r", 6).unwrap());
+    assert!(l.link_repository("p3", "github:o/other", 7).unwrap());
+    assert!(!l.link_repository("p1", "github:o/r", 8).unwrap());
+    assert!(l.link_repository("p1", " ", 9).is_err());
+    assert_eq!(l.heredity_of("mine"), vec!["near", "far"]);
+    assert_eq!(l.read_only_neighbours_of("mine"), vec!["near", "far"]);
+    assert_eq!(
+        l.repository_workflows("github:o/r"),
+        vec!["mine", "far", "near"]
+    );
+    // Linking elsewhere later removes nothing.
+    l.link_repository("p1", "github:o/other", 10).unwrap();
+    assert_eq!(l.heredity_of("mine"), vec!["near", "far", "elsewhere"]);
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut index = IndexFile::open(&dir.path().join(INDEX_FILE), false).unwrap();
+    l.save(&mut index).unwrap();
+    assert_eq!(MemoryLineage::load(&index).unwrap().log(), l.log());
+}
+
 #[test]
 fn index_file_holds_the_lineage_and_bank_registry() {
     let dir = tempfile::tempdir().unwrap();

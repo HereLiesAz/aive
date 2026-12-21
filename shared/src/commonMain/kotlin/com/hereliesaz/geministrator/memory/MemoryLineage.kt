@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.domain.RepositoryRef
+import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.putIfAbsent
 import com.hereliesaz.geministrator.persistence.ChunkedStringSettings
 import com.russhwolf.settings.Settings
@@ -17,11 +19,13 @@ import kotlinx.serialization.Serializable
  *   nothing is copied and nothing is ever written into an ancestor's bank.
  * - A **project** is the set of workflow runs regarding it. A project can expand at any time to
  *   incorporate another project and so all its workflows (an append-only record).
- * - Within a project, the banks of workflows outside a workflow's lineage are readable at recall,
- *   read-only, ranked after the lineage and labelled. Nothing outside the project is accessible.
+ * - A **repository** collective is the set of projects linked to the same repository (an append-only
+ *   record, [memoryRepositoryKey]). It is a view over its runs' banks: nothing is copied into it.
+ * - Recall walks run (its lineage), then project, then repository: the banks of workflows outside a
+ *   workflow's lineage are read, read-only and labelled.
  *
- * This graph is add-only: workflows, parent links and project expansions are appended and never
- * removed, and never cut to a limit (storage is never the concern). Which memory is right is never decided here.
+ * This graph is add-only: workflows, parent links, project expansions and repository links are appended
+ * and never removed, and never cut to a limit (storage is never the concern). Which memory is right is never decided here.
  */
 @Serializable
 data class MemoryWorkflowRecord(
@@ -47,11 +51,39 @@ data class MemoryProjectExpansion(
     val recordedAtEpochMillis: Long,
 )
 
+/** [projectId] is part of the repository [repositoryId] ([memoryRepositoryKey]). Appended, never removed. */
+@Serializable
+data class MemoryRepositoryRecord(
+    val projectId: String,
+    val repositoryId: String,
+    val recordedAtEpochMillis: Long,
+)
+
+/**
+ * The identity two projects must have in common to share a repository collective: the forge and `owner/name`
+ * (case-insensitive, as GitHub and GitLab compare them), or a local repository's folder. Null without a repository
+ * or without enough to name one. A local clone and its remote are different identities: nothing here reads Git.
+ */
+fun memoryRepositoryKey(repository: RepositoryRef?): String? {
+    if (repository == null) return null
+    return when (repository.source) {
+        RepositorySource.Local ->
+            repository.localPath?.trim()?.trimEnd('/', '\\')?.takeIf(String::isNotEmpty)?.let { "local:$it" }
+        RepositorySource.GitHub, RepositorySource.GitLab -> {
+            val owner = repository.owner.trim().trim('/')
+            val name = repository.name.trim().trim('/').removeSuffix(".git")
+            if (owner.isEmpty() || name.isEmpty()) null
+            else "${repository.source.name.lowercase()}:${owner.lowercase()}/${name.lowercase()}"
+        }
+    }
+}
+
 @Serializable
 data class MemoryLineageLog(
     val workflows: List<MemoryWorkflowRecord> = emptyList(),
     val parents: List<MemoryParentRecord> = emptyList(),
     val expansions: List<MemoryProjectExpansion> = emptyList(),
+    val repositories: List<MemoryRepositoryRecord> = emptyList(),
 )
 
 /** What [MemoryLineage.registerWorkflow] changed. */
@@ -60,7 +92,7 @@ data class MemoryLineageChange(val newWorkflow: Boolean, val newParents: List<St
 }
 
 /**
- * The workflow lineage DAG and project membership, add-only. [settings] persists it; null keeps it
+ * The workflow lineage DAG and project and repository membership, add-only. [settings] persists it; null keeps it
  * in memory (tests, previews).
  */
 class MemoryLineage(
@@ -76,13 +108,16 @@ class MemoryLineage(
 
     /**
      * Records [workflowId] (in [projectId], if any) and any of [parents] not yet recorded. Parents
-     * are only ever added. A parent that would make the graph cyclic is refused.
+     * are only ever added. A parent that would make the graph cyclic is refused. With [repositoryId],
+     * the project is also recorded as part of that repository ([linkRepository]); without a project
+     * there is nothing to link.
      */
     suspend fun registerWorkflow(
         workflowId: String,
         projectId: String?,
         parents: List<String> = emptyList(),
         atEpochMillis: Long,
+        repositoryId: String? = null,
     ): MemoryLineageChange = mutex.withLock {
         require(workflowId.isNotBlank()) { "A workflow needs an id" }
         val state = load()
@@ -101,6 +136,10 @@ class MemoryLineage(
             if (!state.hasWorkflow(parent)) state.addWorkflow(MemoryWorkflowRecord(parent, null, atEpochMillis))
             state.addParent(MemoryParentRecord(workflowId, parent, atEpochMillis))
             added += parent
+        }
+        val repository = repositoryId?.takeIf(String::isNotBlank)
+        if (project != null && repository != null && !state.hasRepositoryLink(project, repository)) {
+            state.addRepository(MemoryRepositoryRecord(project, repository, atEpochMillis))
         }
         save(state)
         MemoryLineageChange(newWorkflow, added)
@@ -129,27 +168,60 @@ class MemoryLineage(
     /** The project a workflow belongs to (its latest membership record), or null. */
     suspend fun projectOf(workflowId: String): String? = mutex.withLock { load().projectOf(workflowId) }
 
+    /** Records that [projectId] is part of [repositoryId]. False when that was already recorded. */
+    suspend fun linkRepository(projectId: String, repositoryId: String, atEpochMillis: Long): Boolean {
+        require(projectId.isNotBlank() && repositoryId.isNotBlank()) { "A repository link names a project and a repository" }
+        return mutex.withLock {
+            val state = load()
+            if (state.hasRepositoryLink(projectId, repositoryId)) return@withLock false
+            state.addRepository(MemoryRepositoryRecord(projectId, repositoryId, atEpochMillis))
+            save(state)
+            true
+        }
+    }
+
+    /** The repositories [projectId] has been linked to, in the order recorded. */
+    suspend fun repositoriesOf(projectId: String): List<String> = mutex.withLock { load().repositoriesOf(projectId) }
+
     /** Every workflow of [projectId], including those of the projects it has incorporated (transitively). */
     suspend fun projectWorkflows(projectId: String): List<String> = mutex.withLock {
         val state = load()
-        val projects = linkedSetOf(projectId)
-        var frontier = listOf(projectId)
-        while (frontier.isNotEmpty()) {
-            frontier = frontier.flatMap { p -> state.incorporatedBy(p) }.filter { projects.add(it) }
-        }
-        state.workflowIds().filter { state.projectOf(it) in projects }
+        state.workflowsIn(state.expanded(listOf(projectId)))
+    }
+
+    /** Every workflow of every project linked to [repositoryId] (with their expansions), in the order registered. */
+    suspend fun repositoryWorkflows(repositoryId: String): List<String> = mutex.withLock {
+        val state = load()
+        state.workflowsIn(state.expanded(state.projectsIn(repositoryId)))
     }
 
     /**
-     * Workflows whose banks [workflowId] may read, read-only, at recall: the other workflows of its
-     * project (with expansions) that are neither it nor its ancestors. Empty without a project.
+     * The walk above [workflowId]'s own lineage: the other workflows of its project (with expansions), and then
+     * those of the other projects of its repository. Neither list holds [workflowId], an ancestor, or the other's
+     * entries; both are in the order registered. Both empty without a project.
+     */
+    private suspend fun collectiveOf(workflowId: String): Pair<List<String>, List<String>> = mutex.withLock {
+        val state = load()
+        val project = state.projectOf(workflowId) ?: return@withLock emptyList<String>() to emptyList<String>()
+        val seen = (state.ancestorsOf(workflowId) + workflowId).toHashSet()
+        val inProject = state.workflowsIn(state.expanded(listOf(project))).filter(seen::add)
+        val siblings = state.repositoriesOf(project).flatMap(state::projectsIn)
+        val inRepository = state.workflowsIn(state.expanded(siblings)).filter(seen::add)
+        inProject to inRepository
+    }
+
+    /** The banks above [workflowId]'s lineage, all of them, in the order recall walks them: its project's, then its repository's. */
+    suspend fun heredityOf(workflowId: String): List<String> = collectiveOf(workflowId).let { (project, repository) -> project + repository }
+
+    /**
+     * The workflows whose banks [workflowId]'s habits may read, read-only: its project's and then its repository's
+     * ([heredityOf]), the newest [MAX_READ_ONLY_NEIGHBOURS] of each. Empty without a project.
      */
     suspend fun readOnlyNeighboursOf(workflowId: String): List<String> {
-        val project = projectOf(workflowId) ?: return emptyList()
-        val lineage = (ancestorsOf(workflowId) + workflowId).toSet()
-        // Recall searches every neighbour's bank at each task start, and a project only gains workflows:
-        // the most recently registered [MAX_READ_ONLY_NEIGHBOURS] are searched, not all of them.
-        return projectWorkflows(project).filter { it !in lineage }.takeLast(MAX_READ_ONLY_NEIGHBOURS)
+        // These banks are searched whole at each task start, and a collective only gains workflows:
+        // the most recently registered of each level are searched, not all of them.
+        val (project, repository) = collectiveOf(workflowId)
+        return project.takeLast(MAX_READ_ONLY_NEIGHBOURS) + repository.takeLast(MAX_READ_ONLY_NEIGHBOURS)
     }
 
     /**
@@ -187,7 +259,7 @@ class MemoryLineage(
     suspend fun isMerge(workflowId: String): Boolean = parentsOf(workflowId).size > 1
 
     companion object {
-        /** How many sibling workflows' banks one recall reads (the newest by registration). */
+        /** How many sibling workflows' banks, per level (project, repository), a habit is formed from (the newest by registration). */
         const val MAX_READ_ONLY_NEIGHBOURS: Int = 12
 
         /** The lineage persisted in the platform's default settings. */
@@ -208,14 +280,18 @@ class MemoryLineage(
         private val childCount = HashMap<String, Int>()
         private val links = HashSet<Pair<String, String>>()
         private val expansionsByProject = HashMap<String, ArrayList<String>>()
+        private val repositories = ArrayList<MemoryRepositoryRecord>(log.repositories.size)
+        private val repositoriesByProject = HashMap<String, ArrayList<String>>()
+        private val projectsByRepository = HashMap<String, ArrayList<String>>()
 
         init {
             log.workflows.forEach(::addWorkflow)
             log.parents.forEach(::addParent)
             log.expansions.forEach(::addExpansion)
+            log.repositories.forEach(::addRepository)
         }
 
-        fun toLog() = MemoryLineageLog(workflows.toList(), parents.toList(), expansions.toList())
+        fun toLog() = MemoryLineageLog(workflows.toList(), parents.toList(), expansions.toList(), repositories.toList())
 
         fun hasWorkflow(id: String) = id in lastProject
         fun lastRecordProject(id: String): String? = lastProject[id]
@@ -224,6 +300,28 @@ class MemoryLineage(
         fun projectOf(id: String): String? = latestProject[id]
         fun parentsOf(id: String): List<String> = parentsByChild[id] ?: emptyList()
         fun incorporatedBy(project: String): List<String> = expansionsByProject[project] ?: emptyList()
+        fun repositoriesOf(project: String): List<String> = repositoriesByProject[project] ?: emptyList()
+        fun projectsIn(repository: String): List<String> = projectsByRepository[repository] ?: emptyList()
+        fun hasRepositoryLink(project: String, repository: String) = repository in repositoriesOf(project)
+
+        /** [roots] and every project they have incorporated, transitively. */
+        fun expanded(roots: List<String>): Set<String> {
+            val projects = roots.toCollection(linkedSetOf())
+            var frontier = projects.toList()
+            while (frontier.isNotEmpty()) {
+                frontier = frontier.flatMap { incorporatedBy(it) }.filter { projects.add(it) }
+            }
+            return projects
+        }
+
+        fun workflowsIn(projects: Set<String>): List<String> =
+            if (projects.isEmpty()) emptyList() else workflowIds().filter { projectOf(it) in projects }
+
+        fun addRepository(record: MemoryRepositoryRecord) {
+            repositories += record
+            repositoriesByProject.getOrPut(record.projectId) { ArrayList() } += record.repositoryId
+            projectsByRepository.getOrPut(record.repositoryId) { ArrayList() } += record.projectId
+        }
 
         fun addWorkflow(record: MemoryWorkflowRecord) {
             workflows += record

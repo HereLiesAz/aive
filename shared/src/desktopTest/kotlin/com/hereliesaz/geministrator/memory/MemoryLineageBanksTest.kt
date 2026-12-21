@@ -3,6 +3,8 @@ package com.hereliesaz.geministrator.memory
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.ProviderRunId
+import com.hereliesaz.geministrator.domain.RepositoryRef
+import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.providers.AgentEvent
@@ -165,6 +167,47 @@ class MemoryLineageBanksTest {
         w.memory.expandProject("P", "Q", by = "user", reason = "Q was folded into P")
         assertTrue(w.memory.recallFor("mine", "keystore").any { it.node.id.value == "x1" && it.provenance?.readOnlyFromWorkflow == "elsewhere" })
         assertEquals(1, w.lineage.log().expansions.size)
+    }
+
+    /** Projects linked to one repository share it; recall walks run, project, repository, and copies nothing. */
+    @Test
+    fun recallWalksRunThenProjectThenRepository() = runBlocking<Unit> {
+        val w = World()
+        // Registered out of walk order, so bank registration order alone cannot produce it.
+        w.memory.registerWorkflow("elsewhere", "R", repositoryId = "github:o/other")
+        w.memory.registerWorkflow("cousin", "Q", repositoryId = "github:o/r")
+        w.memory.registerWorkflow("sibling", "P", repositoryId = "github:o/r")
+        w.memory.registerWorkflow("mine", "P", repositoryId = "github:o/r")
+        w.write("elsewhere", "x1" to "The other keystore is on a laptop.")
+        w.write("cousin", "q1" to "The staging keystore is in the bucket.")
+        w.write("sibling", "s1" to "The staging keystore is in the bucket.")
+        w.write("mine", "m1" to "The release keystore is in the vault.")
+
+        assertEquals(listOf("sibling", "cousin"), w.lineage.heredityOf("mine"))
+        assertEquals(listOf("sibling", "cousin"), w.lineage.readOnlyNeighboursOf("mine"))
+        assertEquals(listOf("cousin", "sibling", "mine"), w.lineage.repositoryWorkflows("github:o/r"))
+        val order = w.memory.recallFor("mine", "keystore").map { it.node.id.value }
+        assertEquals(listOf("m1", "s1", "q1", "x1"), order, "The same text in two banks is held and recalled twice")
+        assertEquals(listOf("q1"), w.banks.store("cousin").read().nodes.map { it.id.value })
+    }
+
+    @Test
+    fun repositoryLinksAreAddOnlyAndKeyedByForgeOwnerAndName() = runBlocking<Unit> {
+        val settings = MapSettings()
+        val lineage = MemoryLineage(settings)
+        lineage.registerWorkflow("a", "P", atEpochMillis = 1L, repositoryId = "github:o/r")
+        assertTrue(!lineage.linkRepository("P", "github:o/r", 2L))
+        assertTrue(lineage.linkRepository("P", "github:o/moved", 3L))
+        assertEquals(listOf("github:o/r", "github:o/moved"), MemoryLineage(settings).repositoriesOf("P"))
+        // Without a project there is nothing to link.
+        lineage.registerWorkflow("loose", null, atEpochMillis = 4L, repositoryId = "github:o/r")
+        assertEquals(listOf("a"), lineage.repositoryWorkflows("github:o/r"))
+
+        assertEquals("github:o/r", memoryRepositoryKey(RepositoryRef("O", "R.git")))
+        assertEquals("gitlab:o/r", memoryRepositoryKey(RepositoryRef("o", "r", source = RepositorySource.GitLab)))
+        assertEquals("local:/src/r", memoryRepositoryKey(RepositoryRef("", "r", source = RepositorySource.Local, localPath = "/src/r/")))
+        assertNull(memoryRepositoryKey(RepositoryRef("", "r")))
+        assertNull(memoryRepositoryKey(null))
     }
 
     @Test
