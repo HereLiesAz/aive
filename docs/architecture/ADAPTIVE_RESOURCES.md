@@ -25,7 +25,7 @@ A lever changes only after the same answer three readings running (ten seconds a
 
 ## Built and not built
 
-Built: the conditions and levers, the policy, the hysteresis, the poll, the motion ceiling, the Lean cap and the switch. Android source built (`AndroidDeviceConditions`: battery, charging, battery saver, thermal status, metered connection; set at start in `MainActivity`). Desktop source built for Linux (the kernel's power-supply and thermal files) and macOS (`pmset -g batt`); Windows reads nothing yet (`DesktopDeviceConditions`). The consolidation and embedding levers are read by the memory layer. Not built: choosing subgraph recall by bank size (with `MemoryLayerSettings.subgraphRecall` as the manual override).
+Built: the conditions and levers, the policy, the hysteresis, the poll, the motion ceiling, the Lean cap and the switch. Android source built (`AndroidDeviceConditions`: battery, charging, battery saver, thermal status, metered connection; set at start in `MainActivity`). Desktop source built for Linux (the kernel's power-supply and thermal files), macOS (`pmset -g batt`) and Windows (battery charge and status from `Win32_Battery`, at most once a minute; no temperature or battery saver there) (`DesktopDeviceConditions`). The consolidation and embedding levers are read by the memory layer. Not built: choosing subgraph recall by bank size (with `MemoryLayerSettings.subgraphRecall` as the manual override).
 
 ## Motion is planned the same way (`MotionPlan`, `MotionFit`)
 

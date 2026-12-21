@@ -45,4 +45,31 @@ class DesktopDeviceConditionsTest {
         assertEquals(false, read.charging)
         assertEquals(ThermalState.Hot, read.thermal)
     }
+
+    @Test
+    fun windowsBatteryOutputGivesPercentAndPower() {
+        assertEquals(42 to false, DesktopDeviceConditions.parseWindowsBattery("42 1\r\n"))
+        assertEquals(9 to false, DesktopDeviceConditions.parseWindowsBattery("9 5"))
+        assertEquals(88 to true, DesktopDeviceConditions.parseWindowsBattery("88 2"))
+        assertEquals(null to null, DesktopDeviceConditions.parseWindowsBattery(""))
+    }
+
+    @Test
+    fun windowsIsAskedAtMostOnceAMinute() {
+        var asked = 0
+        var now = 0L
+        val conditions = DesktopDeviceConditions(
+            osName = "Windows 11",
+            windowsQuery = { asked++; "55 1" },
+            background = { it.run() },
+            nowMillis = { now },
+        )
+        assertEquals(55, conditions.read().batteryPercent)
+        now = 59_000
+        assertEquals(false, conditions.read().charging)
+        assertEquals(1, asked)
+        now = 60_000
+        conditions.read()
+        assertEquals(2, asked)
+    }
 }

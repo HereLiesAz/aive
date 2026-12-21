@@ -146,7 +146,6 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] `aive serve` ignores Source switches; `aive-cli` does not link `aive-runtime`; no Rust MCP server.
 - [ ] MCP: Android sandbox and stdio, async scripts, durable tasks, per-role servers, Responses tools, a live acceptance test.
 - [ ] No app builds a mesh transport; the CLI daemon cannot join a pool.
-- [ ] Windows reports no device conditions.
 - [ ] Genealogy findings trigger nothing. BITCOS kernels and tokenizer. Orchestration prompts 12 to 18.
 
 **Memory**
