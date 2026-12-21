@@ -69,18 +69,30 @@ macro_rules! id_type {
     };
 }
 
-id_type!(/// `MemoryEpisodeId`.
-    MemoryEpisodeId);
-id_type!(/// `MemoryChunkId`.
-    MemoryChunkId);
-id_type!(/// `MemorySectionId`.
-    MemorySectionId);
-id_type!(/// `MemoryNodeId`.
-    MemoryNodeId);
-id_type!(/// `MemoryEdgeId`.
-    MemoryEdgeId);
-id_type!(/// `MemoryQueueId`.
-    MemoryQueueId);
+id_type!(
+    /// `MemoryEpisodeId`.
+    MemoryEpisodeId
+);
+id_type!(
+    /// `MemoryChunkId`.
+    MemoryChunkId
+);
+id_type!(
+    /// `MemorySectionId`.
+    MemorySectionId
+);
+id_type!(
+    /// `MemoryNodeId`.
+    MemoryNodeId
+);
+id_type!(
+    /// `MemoryEdgeId`.
+    MemoryEdgeId
+);
+id_type!(
+    /// `MemoryQueueId`.
+    MemoryQueueId
+);
 
 /// `MemorySourceKind`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
