@@ -123,7 +123,7 @@ class RunFactsTest {
 
     @Test
     fun theBudgetOfEachRoleATaskCountsAgainstCrossesAndAClearedBudgetIsNull() {
-        val gateway = IdleGateway()
+        val gateway = ReportingGateway()
         val engine = WorkflowEngine(gateway, BuiltInRoles.all)
         val live = run(taskRun(a, TaskRunStatus.Running), taskRun(b, TaskRunStatus.Blocked))
         val inputs = runBudgetInputs(engine, definition, live)
@@ -136,7 +136,7 @@ class RunFactsTest {
 
     @Test
     fun aSessionsReportCrossesAsTokensAndKeysAndKeepsItsBodiesInKotlin() = runBlocking<Unit> {
-        val gateway = IdleGateway(
+        val gateway = ReportingGateway(
             status = ManagedSessionStatus.Completed,
             usage = ManagedSessionUsage(inputTokens = 300L, outputTokens = 200L, costUsd = 0.1),
             artifacts = listOf(ProviderArtifact(kind = ArtifactKind.Research, label = "Result", textContent = "body")),
@@ -157,7 +157,7 @@ class RunFactsTest {
 
     @Test
     fun aSessionWithNoUsageReportCrossesWithNullTokensAndAFinishedTaskIsNotObserved() = runBlocking<Unit> {
-        val engine = WorkflowEngine(IdleGateway(), BuiltInRoles.all)
+        val engine = WorkflowEngine(ReportingGateway(), BuiltInRoles.all)
         val live = run(taskRun(a, TaskRunStatus.Running), taskRun(b, TaskRunStatus.Completed))
         assertNull(engine.observeSession(definition, live, a, handle, 10L) { _, _, _ -> ArtifactId("x") }!!.toInput().usageTokens)
         assertNull(engine.observeSession(definition, live, b, handle, 10L) { _, _, _ -> ArtifactId("x") })
@@ -165,7 +165,7 @@ class RunFactsTest {
     }
 }
 
-private class IdleGateway(
+private class ReportingGateway(
     private val status: ManagedSessionStatus = ManagedSessionStatus.Running,
     private val usage: ManagedSessionUsage? = null,
     private val artifacts: List<ProviderArtifact> = emptyList(),

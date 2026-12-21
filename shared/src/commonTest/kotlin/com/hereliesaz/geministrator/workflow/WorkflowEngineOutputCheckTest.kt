@@ -73,7 +73,7 @@ class WorkflowEngineOutputCheckTest {
     @Test
     fun aDeterministicCheckThatFailsTurnsTheAttemptBackWithItsReason() = runBlocking {
         val def = definition(task("write", VerificationPolicy.Deterministic("must-say-ok")))
-        val gateway = ScriptedGateway(done = setOf("Do write"), text = "nothing useful")
+        val gateway = CompletingGateway(done = setOf("Do write"), text = "nothing useful")
         val events = InMemoryWorkflowEventSink()
         val engine = WorkflowEngine(gateway, BuiltInRoles.all, events, outputValidators = mustSayOk)
         val started = engine.dispatchReadyTasks(project, def, newRun(def), nowEpochMillis = 10L)
@@ -101,7 +101,7 @@ class WorkflowEngineOutputCheckTest {
     fun aRetryKeepsTheReasonForTheNextPrompt() = runBlocking {
         val two = task("write", VerificationPolicy.Deterministic("must-say-ok")).copy(retryPolicy = RetryPolicy(maxAttempts = 3))
         val def = definition(two)
-        val gateway = ScriptedGateway(done = setOf("Do write"), text = "nothing useful")
+        val gateway = CompletingGateway(done = setOf("Do write"), text = "nothing useful")
         val engine = WorkflowEngine(gateway, BuiltInRoles.all, InMemoryWorkflowEventSink(), outputValidators = mustSayOk)
         val started = engine.dispatchReadyTasks(project, def, newRun(def), nowEpochMillis = 10L)
         val reconciled = engine.reconcile(def, started.run, started.handles, 20L, ids)
@@ -117,7 +117,7 @@ class WorkflowEngineOutputCheckTest {
     @Test
     fun aDeterministicCheckThatPassesCompletesTheStep() = runBlocking {
         val def = definition(task("write", VerificationPolicy.Deterministic("must-say-ok")))
-        val gateway = ScriptedGateway(done = setOf("Do write"), text = "all OK here")
+        val gateway = CompletingGateway(done = setOf("Do write"), text = "all OK here")
         val engine = WorkflowEngine(gateway, BuiltInRoles.all, InMemoryWorkflowEventSink(), outputValidators = mustSayOk)
         val started = engine.dispatchReadyTasks(project, def, newRun(def), nowEpochMillis = 10L)
 
@@ -130,7 +130,7 @@ class WorkflowEngineOutputCheckTest {
     @Test
     fun anUnknownCheckIdIsAViolationNotAPass() = runBlocking {
         val def = definition(task("write", VerificationPolicy.Deterministic("not-registered")))
-        val gateway = ScriptedGateway(done = setOf("Do write"), text = "all OK here")
+        val gateway = CompletingGateway(done = setOf("Do write"), text = "all OK here")
         val engine = WorkflowEngine(gateway, BuiltInRoles.all, InMemoryWorkflowEventSink())
         val started = engine.dispatchReadyTasks(project, def, newRun(def), nowEpochMillis = 10L)
 
@@ -142,7 +142,7 @@ class WorkflowEngineOutputCheckTest {
     @Test
     fun anOptionalCreatureThatFailsForGoodIsSkippedAndTheRunCompletes() = runBlocking {
         val def = definition(task("main"), task("extra", optional = true))
-        val gateway = ScriptedGateway(done = setOf("Do main"), text = "x")
+        val gateway = CompletingGateway(done = setOf("Do main"), text = "x")
         val engine = WorkflowEngine(gateway, BuiltInRoles.all, InMemoryWorkflowEventSink())
         val started = engine.dispatchReadyTasks(project, def, newRun(def), nowEpochMillis = 10L)
         val extraId = TaskDefinitionId("extra")
@@ -161,7 +161,7 @@ class WorkflowEngineOutputCheckTest {
     @Test
     fun aRequiredCreatureThatFailsStillEndsTheRun() = runBlocking<Unit> {
         val def = definition(task("main"))
-        val engine = WorkflowEngine(ScriptedGateway(done = emptySet(), text = "x"), BuiltInRoles.all, InMemoryWorkflowEventSink())
+        val engine = WorkflowEngine(CompletingGateway(done = emptySet(), text = "x"), BuiltInRoles.all, InMemoryWorkflowEventSink())
         val started = engine.dispatchReadyTasks(project, def, newRun(def), nowEpochMillis = 10L)
         val id = TaskDefinitionId("main")
         val failedRun = started.run.copy(
@@ -176,7 +176,7 @@ class WorkflowEngineOutputCheckTest {
 }
 
 /** Starts every session; a session whose objective is in [done] reports Completed with one artifact of [text]. */
-private class ScriptedGateway(private val done: Set<String>, private val text: String) : ManagedSessionGateway {
+private class CompletingGateway(private val done: Set<String>, private val text: String) : ManagedSessionGateway {
     private val providerId = AgentProviderId("scripted")
     private val objectives = mutableMapOf<TaskRunId, String>()
 
