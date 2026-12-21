@@ -377,7 +377,9 @@ val hostAiveFfiDir = project(":shared").layout.buildDirectory.dir("generated/aiv
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     if (name.endsWith("UnitTest")) {
         dependsOn(":shared:buildAiveFfiHost")
-        classpath = files(hostJna) + classpath
+        // AGP assigns the test classpath after this block runs, so a plain assignment here is overwritten and the JNA AAR's jar (no
+        // libjnidispatch for the host) wins. Prepending at execution time is what keeps the host jar first.
+        doFirst { classpath = files(hostJna) + classpath }
         systemProperty("jna.library.path", hostAiveFfiDir.get().asFile.absolutePath)
     }
 }

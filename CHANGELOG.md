@@ -6,6 +6,11 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### Fixed (CI test failures on main; nothing here was compiled)
+Each fix is from reading CI's logs and the test report; no Gradle ran, CI is the compile.
+- `:shared:compileTestKotlinDesktop` failed with `INVISIBLE_REFERENCE`: `RunFactsTest` and `MeshOwnedTaskCancelTest` each declared a private top-level `IdleGateway` in the same package (and `WorkflowEngineOutputCheckTest` and the desktop `RunOracleTest` each a private `ScriptedGateway`), and the desktop test compilation sees commonTest and desktopTest together, so the names collided. `RunFactsTest`'s is now `ReportingGateway`, `WorkflowEngineOutputCheckTest`'s `CompletingGateway`.
+- androidApp's `testGithubDebugUnitTest` and `testPlayDebugUnitTest` failed `AndroidWorkflowLifecycleSmokeTest` with `UnsatisfiedLinkError` for `libjnidispatch.so`: the host JNA jar prepended to the test classpath at configuration time was overwritten when AGP assigned the classpath, leaving only the JNA AAR. The prepend now happens in `doFirst`, at execution time, so `jna.library.path` and the host jar both take effect.
+
 ### Fixed (CI's first real Kotlin compile of main; nothing here was compiled)
 Each fix below is from reading CI's errors and the source; no Gradle ran, CI is the compile.
 - `shared/src/jvmNativeMain/.../memory/NativeLexical.jvm.kt` and `NativeAssociation.jvm.kt`: removed their private copies of `refusing`, which clashed with the internal one in `NativeConsolidation.jvm.kt` (the cause of the `kind`/`value`/`weight` and "ambiguity" errors).
