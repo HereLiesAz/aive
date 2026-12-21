@@ -43,7 +43,7 @@ class LocalAgentsVisibleTest {
             LoadAzphaltFonts()
             CompositionLocalProvider(LocalCliAgentHost provides host) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
-                    Column(Modifier.width(360.dp).background(GlassTintFlat).padding(16.dp)) {
+                    Column(Modifier.width(360.dp).background(Color(0xD9061A1C)).padding(16.dp)) {
                         SettingsPanel(settings, onClose = {}, startOn = SettingsSection.LocalAgents)
                     }
                 }

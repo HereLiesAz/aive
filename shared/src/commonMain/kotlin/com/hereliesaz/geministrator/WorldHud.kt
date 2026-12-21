@@ -220,10 +220,10 @@ private fun CardTitleRow(c: HudCommands, title: @Composable () -> Unit) {
     }
 }
 
-// On the one light glass (dialogSurface, the rail): dark ink, a darker-teal dim and a dark hairline. Contrast is held by GlassContrastTest.
-private val Ink = GlassInk
-private val Dim = GlassDim
-private val GlassLine = GlassHairline
+private val Ink = Color(0xFFE9F1EF)
+private val Dim = Color(0xFF9DB3AF)
+private val Glass = Color(0xA6061A1C)
+private val GlassLine = Color(0x33FFFFFF)
 private val Ember = Color(0xFFF08A5D)
 
 /** The HUD's words: Azrienoch, serifs all the way up. It has no italic, so [italic] changes nothing. */
@@ -284,8 +284,7 @@ internal fun Glyph(g: HudGlyph, size: Dp = 20.dp, color: Color = Ink, modifier: 
 
 /** An icon that does something; dimmed and inert when [live] is false. */
 @Composable
-private fun IconButton(g: HudGlyph, live: Boolean, description: String, size: Dp = 20.dp, selected: Boolean = false, onWorld: Boolean = false, onClick: () -> Unit = {}) {
-    val tone = if (onWorld) WorldInk else Ink
+private fun IconButton(g: HudGlyph, live: Boolean, description: String, size: Dp = 20.dp, selected: Boolean = false, onClick: () -> Unit = {}) {
     // The drawn circle stays size + 18dp; the touch area is never under 48dp (the outer Box), as the platform guidelines ask.
     Box(
         // Stated outright: the Material helper only enforces its minimum where the platform asks for touch targets, and a desktop window does not.
@@ -296,15 +295,11 @@ private fun IconButton(g: HudGlyph, live: Boolean, description: String, size: Dp
     ) {
         Box(
             Modifier.size(size + 18.dp).alpha(if (live) 1f else .38f)
-                .then(if (live) Modifier.border(if (selected) 2.dp else 1.dp, tone.copy(alpha = if (selected) .9f else .45f), RectangleShape) else Modifier),
+                .then(if (live) Modifier.border(if (selected) 2.dp else 1.dp, Ink.copy(alpha = if (selected) .9f else .45f), RectangleShape) else Modifier),
             contentAlignment = Alignment.Center,
-        ) { Glyph(g, size, if (selected) tone else tone.copy(alpha = .85f)) }
+        ) { Glyph(g, size, if (selected) Ink else Ink.copy(alpha = .85f)) }
     }
 }
-
-/** Text and line work drawn straight on the world, on no panel (wordmark, crumbs, names, the mailbox's envelope, the tour's ring): the cream the world has always had. */
-internal val WorldInk = Color(0xFFE9F1EF)
-internal val WorldDim = Color(0xFF9DB3AF)
 
 // What the world's other controls (WorldControls.kt) share with the HUD: the same cream, the same faces, the same hand-drawn line glyphs.
 internal val HudInk = Ink
@@ -359,14 +354,14 @@ private fun HudLabels(labels: List<HudLabel>, width: Dp, height: Dp, hideSelecte
             Canvas(Modifier.fillMaxSize()) {
                 val at = Offset(LABEL_ANCHOR_X.toPx(), LABEL_ANCHOR_Y.toPx())
                 val corner = Offset(at.x + 34.dp.toPx(), at.y - 37.dp.toPx())
-                val tone = WorldInk.copy(alpha = if (l.selected) .95f else .7f)
+                val tone = Ink.copy(alpha = if (l.selected) .95f else .7f)
                 drawLine(tone, at, corner, strokeWidth = 1f)
                 drawLine(tone, corner, Offset(corner.x + 120.dp.toPx(), corner.y), strokeWidth = 1f)
                 drawCircle(tone, 2.5.dp.toPx(), at)
             }
             Column(Modifier.offset(LABEL_ANCHOR_X + 36.dp, LABEL_ANCHOR_Y - 62.dp).width(150.dp)) {
-                Text(l.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = if (l.selected) 22.sp else 18.sp, color = WorldInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(l.subtitle.uppercase(), style = capsStyle(9, WorldDim), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(l.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = if (l.selected) 22.sp else 18.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(l.subtitle.uppercase(), style = capsStyle(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -388,9 +383,9 @@ private fun Workspace(model: HudModel, c: HudCommands) {
         // Top: the wordmark, and the view button and the mailbox at the right; Settings is the last item of the rail. The places are the rail along the bottom.
         Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             AppMark(32.dp); Spacer(Modifier.width(14.dp))
-            Wordmark(TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = WorldInk))
+            Wordmark(TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 32.sp, color = Ink))
             Spacer(Modifier.weight(1f))
-            IconButton(HudGlyph.Target, true, stringResource(Res.string.hud_cd_view), selected = viewOpen, onWorld = true) { viewOpen = !viewOpen }
+            IconButton(HudGlyph.Target, true, stringResource(Res.string.hud_cd_view), selected = viewOpen) { viewOpen = !viewOpen }
             MailboxButton()
         }
         // Right: the camera's controls when asked for, and the selected creature under them.
@@ -506,7 +501,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             AppMark(24.dp); Spacer(Modifier.width(14.dp))
-            Wordmark(capsStyle(15, WorldInk))
+            Wordmark(capsStyle(15, Ink))
             if (wide) { Spacer(Modifier.width(28.dp)); Crumb(model.crumb) }
             Spacer(Modifier.weight(1f))
             MailboxButton()
@@ -627,18 +622,18 @@ private fun CrumbTrail(parts: List<Pair<String, Ref?>>) {
         for ((i, pair) in parts.withIndex()) {
             val (part, ref) = pair
             val last = i == parts.lastIndex
-            if (i > 0) Text("›", style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = WorldDim), modifier = Modifier.padding(horizontal = 10.dp))
+            if (i > 0) Text("›", style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim), modifier = Modifier.padding(horizontal = 10.dp))
             Column(Modifier.width(IntrinsicSize.Max)) {
-                val crumbStyle = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = if (last) WorldInk else WorldDim)
+                val crumbStyle = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = if (last) Ink else Dim)
                 if (ref != null && !last) RefText(part, ref, crumbStyle, maxLines = 1) else Text(part, style = crumbStyle, maxLines = 1)
-                if (last) Box(Modifier.fillMaxWidth().height(1.dp).background(WorldInk))
+                if (last) Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
             }
         }
         if (viewing != null) {
-            Text("·", style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = WorldDim), modifier = Modifier.padding(horizontal = 10.dp))
+            Text("·", style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim), modifier = Modifier.padding(horizontal = 10.dp))
             Text(
                 stringResource(Res.string.timeline_viewing, viewing, LocalTimelineLast.current),
-                style = TextStyle(fontFamily = serif(FontWeight.Bold), fontSize = 15.sp, color = WorldInk), maxLines = 1,
+                style = TextStyle(fontFamily = serif(FontWeight.Bold), fontSize = 15.sp, color = Ink), maxLines = 1,
             )
         }
     }
@@ -655,7 +650,7 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
         Box(Modifier.fillMaxSize().abovePrompts()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppMark(24.dp); Spacer(Modifier.width(14.dp))
-                Wordmark(capsStyle(15, WorldInk))
+                Wordmark(capsStyle(15, Ink))
                 if (wide) { Spacer(Modifier.width(28.dp)); CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive) to Ref.Hive, stringResource(Res.string.hud_place_swarm) to null)) }
                 Spacer(Modifier.weight(1f))
                 MailboxButton()

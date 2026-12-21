@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -35,8 +34,8 @@ import com.hereliesaz.geministrator.resources.settings_close_named
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * The one dialog style. Every dialog, every section page, the chat log, the prompt box and the footer stand in this: the same light frosted glass (no dark
- * scrim, no dark fill; the dark ink on it is tested against light and dark worlds, GlassContrastTest), the same hairline edge, square corners, a fixed header (back where a parent page is standing, the
+ * The one dialog style. Every dialog, every section page, the chat log, the prompt box and the footer stand in this: the same translucent frosted glass (the world shows
+ * through; no scrim, no opaque or dark fill behind it; GlassContrastTest holds the cream text on it), the same hairline edge, square corners, a fixed header (back where a parent page is standing, the
  * title, the window's own actions, close), the same padding, and one scrolling body under the header, so the header never scrolls away. Widths stay
  * with DialogWidths, sizing with the DialogManager; there is no handle (only the chat sheet has one).
  */
@@ -49,7 +48,7 @@ internal val DialogOutline = HudLine
 internal val LocalInsideSurface = compositionLocalOf { false }
 
 /**
- * The dialog's surface: light glass, the one outline, square. Everything that is a dialog or a card over the world wears this and no other
+ * The dialog's surface: glass, the one outline, square. Everything that is a dialog or a card over the world wears this and no other
  * background or edge. Inside another surface ([LocalInsideSurface]) it keeps neither glass nor edge, only a separation line along its top.
  */
 @Composable

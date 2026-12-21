@@ -57,7 +57,7 @@ class AgentQuestionCardsTest {
         val bytes = ImageComposeScene(width = 440, height = 400, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.width(360.dp).background(GlassTintFlat).padding(16.dp)) {
+                Column(Modifier.width(360.dp).background(Color(0xD9061A1C)).padding(16.dp)) {
                     AgentQuestionCard(AgentQuestion("t", "Deployer", message)) { null }
                 }
             }
@@ -74,7 +74,7 @@ class AgentQuestionCardsTest {
         val bytes = ImageComposeScene(width = 440, height = 260, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.width(360.dp).background(GlassTintFlat).padding(16.dp)) {
+                Column(Modifier.width(360.dp).background(Color(0xD9061A1C)).padding(16.dp)) {
                     AgentQuestionCard(AgentQuestion("t", "Deployer", "Which branch should I use?")) { null }
                 }
             }

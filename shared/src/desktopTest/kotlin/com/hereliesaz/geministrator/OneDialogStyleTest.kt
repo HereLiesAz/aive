@@ -1,7 +1,6 @@
 package com.hereliesaz.geministrator
 
 import java.io.File
-import androidx.compose.ui.graphics.luminance
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -23,26 +22,25 @@ class OneDialogStyleTest {
         assertEquals(listOf("DialogFrame.kt", "WorldHud.kt"), hits.sorted(), "dialogs and cards wear `dialogSurface()`; only the HUD rail is plain glass")
     }
 
-    /** A colour literal's alpha-less RGB is dark when its brightest channel is under 0x60; only the colour tokens (FrostedGlass.kt's ink) may hold such a value. */
-    private val colourLiteral = Regex("""Color\(0x([0-9A-Fa-f]{8})\)""")
-
     @Test
-    fun noDarkFillOrScrimExistsOutsideTheColourTokens() {
-        val dark = lines().filter { code(it) && it.first !in setOf("FrostedGlass.kt", "WorldHud.kt", "SpatialHiveField.kt", "WorldMailbox.kt", "TourOverlay.kt", "SpatialWorld.kt") }
-            .filter { l -> colourLiteral.findAll(l.third).any { m -> val v = m.groupValues[1]; v.take(2).toInt(16) >= 0x80 && (2..6 step 2).all { v.substring(it, it + 2).toInt(16) < 0x60 } } }
+    fun noPageOrCardPaintsAnOpaqueOrDarkFillOrScrimBehindADialog() {
+        // Fills that are Color.Black, a scrim, or a near-black opaque literal (alpha >= 0xC0, every channel under 0x60) belong to nothing that stands behind a dialog's text.
+        val literal = Regex("""Color\(0x([0-9A-Fa-f]{8})\)""")
+        val dark = lines().filter { code(it) && it.first != "FrostedGlass.kt" && it.first != "WorldHud.kt" }
+            .filter { l -> literal.findAll(l.third).any { m -> val v = m.groupValues[1]; v.take(2).toInt(16) >= 0xC0 && (2..6 step 2).all { v.substring(it, it + 2).toInt(16) < 0x60 } } }
             .map { it.first to it.second }
-        assertTrue(dark.isEmpty(), "no near-black fill behind dialogs or chat: $dark")
-        val named = lines().filter { code(it) && ("background(Color.Black" in it.third || "CHAT_SCRIM" in it.third || "DialogScrim" in it.third || "061A1C" in it.third || "041416" in it.third) }
+        assertTrue(dark.isEmpty(), "no opaque near-black fill: $dark")
+        val named = lines().filter { code(it) && ("background(Color.Black" in it.third || "CHAT_SCRIM" in it.third || "DialogScrim" in it.third || "061A1C" in it.third && it.first != "FrostedGlass.kt" && it.first != "WorldHud.kt") }
             .map { it.first to it.second }
-        assertTrue(named.isEmpty(), "the dark scrim is gone: $named")
+        assertTrue(named.isEmpty(), "the dark scrim is gone, and the glass tint is defined once (FrostedGlass.kt): $named")
     }
 
     @Test
-    fun theSurfaceIsTheLightGlassAndNothingUnderIt() {
+    fun theSurfaceIsTheGlassAndTheOutlineAndNothingUnderIt() {
         val surface = lines().filter { it.first == "DialogFrame.kt" && code(it) && "frosted(RectangleShape)" in it.third }
         assertEquals(1, surface.size)
         assertTrue(".background(" !in surface.single().third, "dialogSurface draws glass and the outline only")
-        assertTrue(GlassTint.luminance() > .85f && GlassTintFlat.luminance() > .85f)
+        assertTrue(FrostTint.alpha < .5f && FrostTintFlat.alpha < .8f, "the glass is translucent")
     }
 
     @Test
