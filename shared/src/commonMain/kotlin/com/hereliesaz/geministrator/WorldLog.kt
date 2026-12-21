@@ -429,7 +429,8 @@ internal class WorldLog {
 internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: ((LogLine) -> Unit)? = null) {
     // The mailbox (onJump) lists everything; the chat is narrowed to the focused role.
     val focus = if (onJump == null) log.focus else null
-    val visible = if (onJump == null) log.shown else log.lines
+    // A line with nothing in it (no text and no whole message) is not drawn: it would be a speaker and a bare Report link over empty space.
+    val visible = (if (onJump == null) log.shown else log.lines).filter { it.text.isNotBlank() || !it.whole.isNullOrBlank() }
     if (visible.isEmpty() && focus == null) return
     // A line that was cut opens to the whole message when tapped, and shuts when tapped again.
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LogLine?>(null) }
@@ -462,7 +463,7 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
             is LogTarget.Action -> target.onClick()
         }
     }
-    Column(modifier.padding(horizontal = 4.dp)) {
+    Column(modifier.padding(horizontal = ChatSpacing.MARGIN)) {
         if (focus != null) {
             // Said once, with the way back: the chat is narrowed, and never silently.
             Text(
@@ -477,7 +478,7 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
             val here = Modifier.bringIntoViewRequester(spot)
             Row(
                 here.fillMaxWidth().then(if (onJump != null) Modifier.tappable({ onJump(line) }, label = stringResource(Res.string.log_jump)) else Modifier)
-                    .padding(vertical = SectionRules.ITEM_PADDING_DP.dp),
+                    .padding(vertical = ChatSpacing.ENTRY_PADDING),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
             Column(Modifier.weight(1f)) {
@@ -488,9 +489,9 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
                 }
                 val whole = line.whole
                 val times = if (line.count > 1) " " + stringResource(Res.string.log_repeat_count, line.count) else ""
-                if (whole == null) Text(line.text + times, style = lineStyle(line.voice))
+                if (whole == null) Paragraphs(line.text + times, lineStyle(line.voice))
                 else {
-                    Text((if (open == line) whole else line.text) + times, style = lineStyle(line.voice))
+                    Paragraphs((if (open == line) whole else line.text) + times, lineStyle(line.voice))
                     Text(
                         stringResource(if (open == line) Res.string.affordance_less else Res.string.affordance_more).uppercase(), style = hudCaps(10, HudInk).copy(shadow = readable),
                         modifier = Modifier.tappable({ open = if (open == line) null else line }, label = stringResource(if (open == line) Res.string.log_shorten else Res.string.log_read_all)).padding(vertical = 10.dp).testTag("log-more"),
@@ -518,6 +519,29 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
             SectionDivider()
         }
     }
+}
+
+/** The spacing of the chat log: one margin on each side inside the panel, room between messages, and a visible gap between paragraphs. */
+internal object ChatSpacing {
+    /** Between the panel's edge and the text, each side. */
+    val MARGIN = 16.dp
+
+    /** Above and below each message (the divider sits between two of them). */
+    val ENTRY_PADDING = 16.dp
+
+    /** Between the paragraphs of one message. */
+    val PARAGRAPH_GAP = 12.dp
+
+    /** [text] as its paragraphs: split at every line break, blank pieces dropped and trailing space trimmed, so a message with blank lines in it never draws empty rows. */
+    fun paragraphsOf(text: String): List<String> = text.split('\n').map { it.trimEnd() }.filter { it.isNotBlank() }
+}
+
+/** [text] set as separate paragraphs with a visible gap between them. */
+@Composable
+private fun Paragraphs(text: String, style: TextStyle) {
+    val parts = ChatSpacing.paragraphsOf(text)
+    if (parts.size <= 1) { Text(parts.firstOrNull() ?: text, style = style); return }
+    Column(verticalArrangement = Arrangement.spacedBy(ChatSpacing.PARAGRAPH_GAP)) { parts.forEach { Text(it, style = style) } }
 }
 
 /** The tallest the log stands; what the keeper must decide is never pushed off the screen by what was said. */
