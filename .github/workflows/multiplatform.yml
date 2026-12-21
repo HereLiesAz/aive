@@ -13,6 +13,7 @@ on:
     branches:
       - main
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # Least privilege: each job below declares what it needs. id-token is only for the central
@@ -25,7 +26,7 @@ concurrency:
   # a manual dispatch) gets a group of its own per commit, so no run is cancelled or replaced while pending and each merge
   # commit finishes its own run.
   group: aive-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GITHUB_TOKEN: ${{ github.token }}
@@ -34,7 +35,7 @@ jobs:
   version:
     name: Resolve four-part version
     # Secrets are withheld from fork and Dependabot pull requests; this job needs GH_TOKEN, so those wait for a trusted push.
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    if: (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -60,7 +61,7 @@ jobs:
 
   build:
     # Secrets are withheld from fork and Dependabot pull requests; this job needs GH_TOKEN, so those wait for a trusted push.
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    if: (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -468,8 +469,10 @@ jobs:
           summary: "Kotlin parity-oracle tests (informational, not gating): ${{ steps.parity.outcome }}"
 
   connector-tests:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Claude connector tests (Node)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
