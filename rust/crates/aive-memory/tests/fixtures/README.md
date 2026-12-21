@@ -1,6 +1,6 @@
 # Fixtures
 
-`kotlin-bank/memory.db` was written by the **real Kotlin `SqlMemoryStore`** (`desktopSqlMemoryStore`), driven by
+`kotlin-bank/memory.db` was written by the **real Kotlin `SqlMemoryStore`** (`desktopSqlMemoryStore`; both are deleted from the app, so the generators below are frozen and no longer build against it, and the fixtures are the goldens), driven by
 `generator/GenerateBank.java` (three commits, two vectors). Regenerate with the shared-desktop jar and its classpath
 from an installed `memoryServer` build:
 
