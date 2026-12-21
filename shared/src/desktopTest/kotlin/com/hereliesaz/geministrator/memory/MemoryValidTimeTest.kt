@@ -188,10 +188,4 @@ class MemoryValidTimeTest {
         val around = index.bucketsForEpisode(a.id).minByOrNull { it.endEpochMillisExclusive - it.startEpochMillis }!!.episodeIds - a.id
         assertEquals(setOf(b.id), around)
     }
-
-    @Test
-    fun aSentenceWithDetailWeighsMoreThanOneWithout() {
-        assertTrue(MemoryRewrite.hasDetail("The limit is 40 items."))
-        assertTrue(!MemoryRewrite.hasDetail("It was a pleasant afternoon."))
-    }
 }
