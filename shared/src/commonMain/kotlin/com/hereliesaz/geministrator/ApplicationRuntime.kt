@@ -444,10 +444,17 @@ class ApplicationRuntime private constructor(
 
     internal suspend fun activeRunId(): String? = runtimeMutex.withLock { current?.state?.run?.id?.value }
 
+    /**
+     * The stored roles as the keeper's selected generations resolve them ([com.hereliesaz.geministrator.template.LaunchRoles]): what
+     * the queen's own calls speak as. For reading only: nothing made from these may be written back to the role store.
+     */
+    internal suspend fun rolesInEffect(): List<RoleDefinition> =
+        com.hereliesaz.geministrator.template.LaunchRoles.resolve(activeRoles(resolveRoleCollection(persistence.roles.all())))
+
     /** Return the exact roster snapshot used to construct the training voices, not a later revision. */
     internal suspend fun trainingModels(): Pair<DisputeModels?, List<RoleDefinition>> {
         val source = disputeModelSource ?: return disputeModels to emptyList()
-        val roles = activeRoles(resolveRoleCollection(persistence.roles.all()))
+        val roles = rolesInEffect()
         return resolveDisputeModels(source, roles) to roles
     }
 
@@ -761,7 +768,7 @@ class ApplicationRuntime private constructor(
     ): com.hereliesaz.geministrator.queen.CollectiveConversation {
         require(question.isNotBlank() && question.length <= 1500)
         val conversationId = conversation.id
-        val roster = activeRoles(resolveRoleCollection(persistence.roles.all()))
+        val roster = rolesInEffect()
         val models = resolveDisputeModels()
         // Conversation identity is provenance/attention context only. Recall is collective.
         val recallBanks = listOf(conversationId)
@@ -809,7 +816,7 @@ class ApplicationRuntime private constructor(
             com.hereliesaz.geministrator.queen.answerCollectively(
                 question, conversation.context(), specialists, facilitator,
                 admitRole = { voice ->
-                    val current = activeRoles(resolveRoleCollection(persistence.roles.all()))
+                    val current = rolesInEffect()
                         .singleOrNull { it.id.value == voice.role }
                     current != null && current == roster.singleOrNull { it.id.value == voice.role }
                 },
@@ -1864,7 +1871,7 @@ class ApplicationRuntime private constructor(
         }
         // Her question carries the same bounded, role-scoped passive cues as every other model call she makes (docs/passive-memory-tag-audit.md).
         val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(listOf(run.id.value), captureWorkflowId = run.id.value)
-        val queen = memory.configuredVoice(model, BuiltInRoles.Orchestrator.id.value, "revision:${run.id.value}", activeRoles(resolveRoleCollection(persistence.roles.all())))
+        val queen = memory.configuredVoice(model, BuiltInRoles.Orchestrator.id.value, "revision:${run.id.value}", rolesInEffect())
         return try { negotiateRunRevision { base, baseHash, feedback ->
             val steps = com.hereliesaz.geministrator.orchestration.RunExtension.stepsOf(base) ?: return@negotiateRunRevision null
             if (!queenCallAllowed() || advisoryGateFor(model.uses) != com.hereliesaz.geministrator.queen.CallDecision.Allow) return@negotiateRunRevision null
@@ -2572,7 +2579,7 @@ class ApplicationRuntime private constructor(
         roleSnapshot: List<RoleDefinition>? = null,
     ): DisputeModels? {
         if (source == null) return disputeModels
-        val roles = roleSnapshot ?: activeRoles(resolveRoleCollection(persistence.roles.all()))
+        val roles = roleSnapshot ?: rolesInEffect()
         val built = source.models(roles) ?: return null
         val allows: suspend () -> Boolean = { queenCallAllowed() }
         val queen = com.hereliesaz.geministrator.queen.cappedModel(built.queen, allows)

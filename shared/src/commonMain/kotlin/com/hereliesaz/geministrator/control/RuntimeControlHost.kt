@@ -158,7 +158,8 @@ class RuntimeControlHost(
 
     override suspend fun getRole(id: String): JsonObject {
         val role = roles(rt()).firstOrNull { it.id.value == id } ?: fail(ControlErrorCode.NotFound, "No role $id")
-        return roleJson(role, withInstructions = true)
+        // The instructions the role is launched with: the selected generation's when one was adopted. A read only; saves use the stored role.
+        return roleJson(com.hereliesaz.geministrator.template.LaunchRoles.resolve(listOf(role)).single(), withInstructions = true)
     }
 
     override suspend fun listRuns(hiveId: String?, limit: Int): JsonElement {

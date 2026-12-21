@@ -691,7 +691,7 @@ fun App(
             // The run the tutorial started on, taken before anything else can replace the current one.
             val tutorialRunId = runtime?.currentRunId()
             try {
-                val roles = resolveRoleCollection(workflowPersistence.roles.all())
+                val roles = com.hereliesaz.geministrator.template.LaunchRoles.resolve(resolveRoleCollection(workflowPersistence.roles.all()))
                 val base = modelFor(com.hereliesaz.geministrator.queen.orchestratorPin(roles))
                 if (base == null) {
                     appLog("AiveTutorial", "No usable Source for the queen: the tutorial layer is not started")

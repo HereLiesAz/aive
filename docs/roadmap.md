@@ -142,7 +142,7 @@ Open in some document or in the code, and missing above. Found by search and tar
 
 **Engine**
 - [ ] Run-machine slice 8: `cycleLocked`, its counters and measurements; the Antagonist's ceiling is invisible to the machine; parallel forked runs.
-- [ ] blockers part-wired; role revisions not reaching the Role tab; the chunker unwired; the ladder validator is not a gate.
+- [ ] blockers part-wired; the chunker unwired; the ladder validator is not a gate.
 - [ ] `aive-cli` does not link `aive-runtime`; no Rust MCP server.
 - [ ] MCP: Android sandbox and stdio, async scripts, durable tasks, per-role servers, Responses tools, a live acceptance test.
 - [ ] No app builds a mesh transport; the CLI daemon cannot join a pool.
