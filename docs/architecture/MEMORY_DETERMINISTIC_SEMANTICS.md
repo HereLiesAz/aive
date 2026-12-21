@@ -172,7 +172,7 @@ A future WordNet/VerbNet-backed `MemoryLexicon` may provide stable synset/sense 
 
 ## GRIP
 
-`LexicalMemoryTool` decorates the existing `GraphMemoryTool`.
+`LexicalMemoryTool` decorates `NativeBackedMemoryTool` (Rust recall; `GraphMemoryTool` was removed on 2026-12-21).
 
 Before free-text or tag-addressed GRIP, it adds normalized lexical cues using the same deterministic analyzer used by consolidation. For example, a query containing `writes` can additionally address a stored `write` action cue.
 

@@ -131,7 +131,7 @@ class MemoryValidTimeTest {
         assertEquals(300L, snapshot.validUntilOf(MemoryNodeId("c-1")))
         assertNull(snapshot.validUntilOf(merged.id))
 
-        val tool = GraphMemoryTool(store)
+        val tool = NativeBackedMemoryTool(store)
         suspend fun recalled(at: Long?) = tool
             .grip(MemoryQuery("connection pool", MemoryResolution.Context, validAtEpochMillis = at))
             .hits.map { it.node.id.value }.toSet()

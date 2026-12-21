@@ -123,12 +123,6 @@ import com.hereliesaz.geministrator.resources.bisoc_roles_label
 import com.hereliesaz.geministrator.resources.memsort_detail_off
 import com.hereliesaz.geministrator.resources.memsort_detail_on
 import com.hereliesaz.geministrator.resources.memsort_label
-import com.hereliesaz.geministrator.resources.memreach_detail_off
-import com.hereliesaz.geministrator.resources.memreach_detail_on
-import com.hereliesaz.geministrator.resources.memreach_label
-import com.hereliesaz.geministrator.resources.memsub_detail_off
-import com.hereliesaz.geministrator.resources.memsub_detail_on
-import com.hereliesaz.geministrator.resources.memsub_label
 import com.hereliesaz.geministrator.resources.more_add
 import com.hereliesaz.geministrator.resources.more_not_now
 import androidx.compose.foundation.layout.Arrangement

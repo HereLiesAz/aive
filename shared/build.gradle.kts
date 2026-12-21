@@ -308,12 +308,12 @@ val boundedMemoryTestPattern = "*BoundedMemoryTest"
 tasks.matching { it.name == "desktopTest" }.configureEach {
     (this as? org.gradle.api.tasks.testing.Test)?.filter?.excludeTestsMatching(boundedMemoryTestPattern)
 }
-// The recall-index measurement (MemoryIndexMeasurementTest) prints deterministic counts, not timings; they are the figures docs/architecture/BOUNDED_MEMORY.md
+// The bank-read measurement (MemorySqlBankReadMeasurementTest) prints deterministic counts, not timings; they are the figures docs/architecture/BOUNDED_MEMORY.md
 // records. desktopTest does not show test output, so this prints that one class's (and not the other tests') into the job log, pass or fail.
 tasks.matching { it.name == "desktopTest" }.configureEach {
     (this as? org.gradle.api.tasks.testing.Test)?.addTestOutputListener(object : org.gradle.api.tasks.testing.TestOutputListener {
         override fun onOutput(testDescriptor: org.gradle.api.tasks.testing.TestDescriptor, outputEvent: org.gradle.api.tasks.testing.TestOutputEvent) {
-            if (testDescriptor.className?.endsWith("MemoryIndexMeasurementTest") == true || testDescriptor.className?.endsWith("MemorySqlBankReadMeasurementTest") == true) {
+            if (testDescriptor.className?.endsWith("MemorySqlBankReadMeasurementTest") == true) {
                 print(outputEvent.message)
             }
         }

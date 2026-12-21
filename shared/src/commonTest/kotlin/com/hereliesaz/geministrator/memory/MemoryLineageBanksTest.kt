@@ -235,7 +235,7 @@ class MemoryLineageBanksTest {
         val view = w.view("wf")
         val snapshot = view.read()
         view.commit(snapshot.revision, MemoryVariantRegister.mutationFor(snapshot, MemoryEpisodeId("e-c1"), 2L))
-        return LexicalMemoryTool(GraphMemoryTool(view, MemoryConsolidationQueue(view)))
+        return LexicalMemoryTool(NativeBackedMemoryTool(view, MemoryConsolidationQueue(view)))
     }
 
     // ---- no deliberation command for agents ---------------------------------------------------

@@ -18,7 +18,7 @@ import kotlin.time.TimeSource
  * Every commit is one transaction that inserts only the mutation's rows and bumps the revision, so
  * persistence costs the size of the change. The store holds no decoded copy of the bank: [read] decodes it
  * from the database, [readSince] decodes only the rows added since an earlier read, and whoever wants to keep
- * a bank in memory (recall's per-bank index, the bank snapshot held under [RecallIndexBudget]) holds it once,
+ * a bank in memory (recall's per-bank index, the bank snapshot held under [BankSnapshotBudget]) holds it once,
  * under one budget (docs/architecture/BOUNDED_MEMORY.md).
  *
  * The schema must already exist on [driver] (platform factories create it). One instance per
@@ -145,8 +145,6 @@ class SqlMemoryStore(
             queries.supersededAmong(chunk).awaitAsList().map { MemoryNodeId(it) }
         }
     }
-
-    override val supportsKeyedRecall: Boolean get() = true
 
     override suspend fun memoryCount(): Int = mutex.withLock { queries.clerkCount().awaitAsOne().toInt() }
 

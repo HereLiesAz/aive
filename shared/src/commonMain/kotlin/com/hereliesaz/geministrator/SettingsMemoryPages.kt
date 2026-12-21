@@ -42,16 +42,6 @@ internal fun MemoryPage(section: SettingsSection, memory: MemoryActions) {
                         com.hereliesaz.geministrator.orchestration.BisociationRoles.displayName(roleId), roleId in asked, "bisociation-role-$roleId",
                     ) { on -> com.hereliesaz.geministrator.orchestration.BisociationRoles.set(roleId, on) }
                 }
-                // Recall from entry points: off until switched on; for a very large memory (docs/architecture/BOUNDED_MEMORY.md).
-                DeviceSwitch(
-                    stringResource(Res.string.memsub_label), now.subgraphRecall, "memory-subgraph-recall",
-                    detail = stringResource(if (now.subgraphRecall) Res.string.memsub_detail_on else Res.string.memsub_detail_off),
-                ) { on -> memory.update { it.copy(subgraphRecall = on) } }
-                // Generations reach: keep only the nearest banks' recall indexes in RAM; recall results do not change.
-                DeviceSwitch(
-                    stringResource(Res.string.memreach_label), now.generationsReach > 0, "memory-generations-reach",
-                    detail = stringResource(if (now.generationsReach > 0) Res.string.memreach_detail_on else Res.string.memreach_detail_off),
-                ) { on -> memory.update { it.copy(generationsReach = if (on) com.hereliesaz.geministrator.memory.MemoryLayerSettings.LIMITED_GENERATIONS_REACH else 0) } }
                 // Idle creatures weigh memories by how relevant each finds them: off until switched on, because it spends tokens.
                 DeviceSwitch(
                     stringResource(Res.string.memsort_label), now.creaturesSortMemory, "memory-creatures-sort",

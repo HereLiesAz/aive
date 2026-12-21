@@ -41,7 +41,7 @@ class MemoryBankingAttentionTest {
     fun memoryToolBanksIntoSamePriorityQueue() = runBlocking {
         val store = InMemoryMemoryStore()
         val queue = MemoryConsolidationQueue(store)
-        val tool = GraphMemoryTool(store, queue)
+        val tool = NativeBackedMemoryTool(store, queue)
 
         val entry = tool.bank(
             MemoryBankRequest(
@@ -133,7 +133,7 @@ class MemoryBankingAttentionTest {
                 ),
             ),
         )
-        val tool = GraphMemoryTool(store)
+        val tool = NativeBackedMemoryTool(store)
 
         val ambient = tool.grip(MemoryQuery(text = "Web Wasm", projectId = "project"))
         assertTrue(ambient.hits.isNotEmpty())

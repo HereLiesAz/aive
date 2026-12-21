@@ -81,7 +81,7 @@ class MemoryBridgeFoldTest {
         assertTrue(snapshot.edges.any { it.relation == MemoryRelationKind.Diverges && setOf(it.from.value, it.to.value) == setOf("a", "b") })
         assertTrue(snapshot.nodes.none { it.kind == MemoryNodeKind.Deliberation })
         // Recall returns the one current memory, not a divergence unit.
-        val hits = GraphMemoryTool(store).grip(MemoryQuery("billing service orders", resolution = MemoryResolution.Context)).hits
+        val hits = NativeBackedMemoryTool(store).grip(MemoryQuery("billing service orders", resolution = MemoryResolution.Context)).hits
         assertEquals(listOf(version.id), hits.map { it.node.id })
         assertTrue(hits.single().conflicts.isEmpty())
     }
@@ -158,7 +158,7 @@ class MemoryBridgeFoldTest {
         assertTrue(snapshot.edges.none { it.relation == MemoryRelationKind.Supersedes })
         assertTrue(snapshot.nodes.none { it.id.value.startsWith("bridge:") })
         assertTrue(snapshot.declinedCondensations.isNotEmpty(), "the cluster is not offered again")
-        val hit = GraphMemoryTool(store).grip(MemoryQuery("Postgres database", resolution = MemoryResolution.Context)).hits.first { it.node.id.value == "a" }
+        val hit = NativeBackedMemoryTool(store).grip(MemoryQuery("Postgres database", resolution = MemoryResolution.Context)).hits.first { it.node.id.value == "a" }
         assertTrue(hit.conflicts.isNotEmpty(), "still a divergence unit")
     }
 
@@ -224,7 +224,7 @@ class MemoryBridgeFoldTest {
         )
         assertTrue(listOf("a", "b", "m", first.id.value, second.id.value).all { id -> snapshot.nodes.any { it.id.value == id } })
         // Recall returns only the current memory, with no divergence unit left.
-        val hits = GraphMemoryTool(store).grip(MemoryQuery("pen black", resolution = MemoryResolution.Context)).hits
+        val hits = NativeBackedMemoryTool(store).grip(MemoryQuery("pen black", resolution = MemoryResolution.Context)).hits
         assertEquals(listOf(last.id), hits.map { it.node.id })
         assertTrue(hits.single().conflicts.isEmpty())
     }

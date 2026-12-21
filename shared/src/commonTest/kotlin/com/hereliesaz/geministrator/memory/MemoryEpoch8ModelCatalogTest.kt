@@ -25,6 +25,19 @@ class MemoryEpoch8ModelCatalogTest {
     }
 
     @Test
+    fun theEpoch8ProductionArtifactIsTheFp16ExportBecauseInt8DoesNotLoad() {
+        val summary = MemoryEpoch8LocalModelLibrary.productionArtifactFor(MemoryMicroAgentRole.SummarySynthesizer)
+        assertEquals("haive-specialist_06_summary_synthesizer-fp16-epoch8.tar.gz", summary.assetName)
+        assertEquals("a2e42c5320462b38f719aef430902ff5d55ff0a4393fca48c2fcde757b7e76ca", summary.sha256)
+        assertEquals("fp16", summary.precision)
+        // The embedding linker is a standalone export, unchanged.
+        assertEquals(
+            "haive-specialist_08_association_linker-onnx-epoch8.tar.gz",
+            MemoryEpoch8LocalModelLibrary.productionArtifactFor(MemoryMicroAgentRole.AssociationLinker).assetName,
+        )
+    }
+
+    @Test
     fun unreleasedClerksHaveNoBundleButStillAModelSpec() {
         MemoryMicroAgentRole.entries.forEach { role ->
             val spec = MemoryEpoch8ModelCatalog.modelSpec(role)
