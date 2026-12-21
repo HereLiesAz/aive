@@ -11,9 +11,19 @@ import com.hereliesaz.geministrator.resources.chat_show
 import com.hereliesaz.geministrator.resources.chat_taller
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -116,6 +126,14 @@ internal object ChatDetents {
         return best
     }
 
+    /**
+     * How far a finger moved vertically between two events, measured in the screen's frame: a pointer's own position is local to the handle,
+     * and the handle rides the chat's top edge, which moves as the chat is resized. Read locally, the edge's own motion is subtracted
+     * from the finger's and a drag up keeps cancelling itself; adding the handle's origin ([originY]) to each reading takes that out.
+     */
+    fun fingerDy(previousLocalY: Float, previousOriginY: Float, localY: Float, originY: Float): Float =
+        (localY + originY) - (previousLocalY + previousOriginY)
+
     /** Where a sideways sweep leaves the chat: left is taller, right is shorter, anything else changes nothing. Vertical drags on the handle are read by [settle]; on the log they scroll it. */
     fun swiped(index: Int, side: SwipeSide): Int = when (side) {
         SwipeSide.Left -> taller(index)
@@ -137,6 +155,10 @@ internal fun ChatDetentHandle(
     onDragStop: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var origin by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val onDragStartRef by rememberUpdatedState(onDragStart)
+    val onDragRef by rememberUpdatedState(onDrag)
+    val onDragStopRef by rememberUpdatedState(onDragStop)
     val resizeLabel = stringResource(Res.string.chat_resize)
     val tallerLabel = stringResource(Res.string.chat_taller)
     val shorterLabel = stringResource(Res.string.chat_shorter)
@@ -149,12 +171,35 @@ internal fun ChatDetentHandle(
                     CustomAccessibilityAction(shorterLabel) { onDetent(ChatDetents.shorter(detent)); true },
                 )
             }
-            .draggable(
-                state = rememberDraggableState { dy -> onDrag(dy) },
-                orientation = Orientation.Vertical,
-                onDragStarted = { onDragStart() },
-                onDragStopped = { velocity -> onDragStop(velocity) },
-            )
+            .onGloballyPositioned { origin = it }
+            .pointerInput(Unit) {
+                // The drag is read in the screen's frame (ChatDetents.fingerDy): the handle moves with the chat's top edge as the chat grows.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    fun originY() = origin?.takeIf { it.isAttached }?.boundsInRoot()?.top ?: 0f
+                    var lastLocal = down.position.y
+                    var lastOrigin = originY()
+                    var total = 0f
+                    var dragging = false
+                    val tracker = VelocityTracker()
+                    tracker.addPosition(down.uptimeMillis, androidx.compose.ui.geometry.Offset(0f, lastLocal + lastOrigin))
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        val o = originY()
+                        val dy = ChatDetents.fingerDy(lastLocal, lastOrigin, change.position.y, o)
+                        lastLocal = change.position.y; lastOrigin = o
+                        tracker.addPosition(change.uptimeMillis, androidx.compose.ui.geometry.Offset(0f, lastLocal + o))
+                        if (change.changedToUpIgnoreConsumed() || !change.pressed) {
+                            if (dragging) { onDragStopRef(tracker.calculateVelocity().y); change.consume() }
+                            break
+                        }
+                        total += dy
+                        if (!dragging && abs(total) > viewConfiguration.touchSlop) { dragging = true; onDragStartRef(); onDragRef(total) }
+                        else if (dragging) onDragRef(dy)
+                        if (dragging) change.consume()
+                    }
+                }
+            }
             .sideSwipe(follow = false) { side -> onDetent(ChatDetents.swiped(detent, side)) }
             .tappable({ onDetent(ChatDetents.next(detent)) }, label = stringResource(if (detent == ChatDetents.COLLAPSED) Res.string.chat_show else Res.string.chat_taller)),
         contentAlignment = Alignment.Center,
