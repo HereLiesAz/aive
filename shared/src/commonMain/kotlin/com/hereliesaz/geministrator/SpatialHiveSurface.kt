@@ -29,16 +29,16 @@ internal expect fun SpatialHiveSurface(
 
 /** Keep mesh and selection geometry together; an older mesh must not pick from a newer frame. */
 internal data class SpatialMeshSnapshot(
-    val frame: SpatialRenderFrame, val world: FloatArray,
+    val frame: SpatialRenderFrame, val world: SpatialWorldMesh,
     /** The movers' vertices (see [SpatialMoverMesh]) and how many each has, in the order of [SpatialRenderFrame.movers]. */
     val movers: FloatArray = FloatArray(0), val moverCounts: IntArray = IntArray(0),
-    /** How many floats at the end of [world] are translucent: drawn last, added to what is behind, never written to depth. */
+    /** How many floats at the end of [world] are translucent (as [SpatialWorldMesh.glassFloats]): drawn last, added to what is behind, never written to depth. */
     val glassFloats: Int = 0,
     /** The far water's cells as shapes and places: the shapes are the first floats of [world] (see [SpatialInstances]). */
     val instances: SpatialInstances = SpatialInstances.None,
 ) {
     /** Both parts joined into one array (a copy): a surface uploads them apart, so the world is never re-sent for the movers. */
-    val vertices: FloatArray get() = world + movers
+    val vertices: FloatArray get() = world.vertices + movers
 }
 
 /**
@@ -70,14 +70,14 @@ internal fun rememberSpatialMesh(frame: SpatialRenderFrame): State<SpatialMeshSn
             value = withContext(Dispatchers.Default) { next to next.staticMesh() }
             // Said to the system log (tag System.out): how often the world is rebuilt and what it costs, since a rebuild every few frames is a freeze.
             builds++
-            println("AiveWorld build #$builds took ${started.elapsedNow().inWholeMilliseconds} ms: ${value?.second?.vertices?.size?.times(4L)?.div(1_000_000L)} MB")
+            println("AiveWorld build #$builds took ${started.elapsedNow().inWholeMilliseconds} ms: ${value?.second?.floats?.times(4L)?.div(1_000_000L)} MB")
         }
     }
     return produceState<SpatialMeshSnapshot?>(null, frame, built) {
         val base = built?.takeIf { it.first == world } ?: return@produceState
         value = withContext(Dispatchers.Default) {
             val movers = frame.moverTriangles()
-            SpatialMeshSnapshot(frame, base.second.vertices, movers.vertices, movers.counts, base.second.glassFloats, base.second.instances)
+            SpatialMeshSnapshot(frame, base.second, movers.vertices, movers.counts, base.second.glassFloats, base.second.instances)
         }
     }
 }

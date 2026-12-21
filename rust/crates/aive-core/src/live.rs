@@ -11,7 +11,7 @@
 //! Same rules and float operations as the Kotlin it replaces (`SpatialSignals.kt`, `SpatialHiveMotion.kt`).
 
 use crate::lights::{
-    beat_light, blue_mixes, build_lights, BodyIn, BurstIn, Light, LightsIn, PulseIn, SporeIn, UseIn,
+    blue_mixes, build_lights, BodyIn, BurstIn, Light, LightsIn, PulseIn, SporeIn, UseIn,
 };
 use std::collections::HashMap;
 
@@ -265,16 +265,6 @@ impl LiveState {
     }
 }
 
-/// The light of the queen alone, before there is a run to draw (`EmptyHive`): her beat at a phase, as the shader draws it.
-pub fn resting_queen_light(radius: f32, phase: f32) -> Light {
-    Light {
-        at: [0.0, 0.0, 0.0],
-        radius: radius * 3.2,
-        color: [1.0, 0.72, 0.35],
-        strength: 1.4 * beat_light(phase),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -489,14 +479,5 @@ mod tests {
         frame.now_millis = 1_000 + 2_500;
         frame.uses = vec![use_at("node:1", 1_000)];
         assert!(state.step(&frame).blue.is_empty());
-    }
-
-    #[test]
-    fn the_resting_queen_beats_at_the_origin_and_is_dark_before_the_next_beat() {
-        let lit = resting_queen_light(0.42, 0.0);
-        assert_eq!(lit.at, [0.0, 0.0, 0.0]);
-        assert!((lit.radius - 0.42 * 3.2).abs() < 1e-6);
-        assert_eq!(lit.strength, 1.4);
-        assert!(resting_queen_light(0.42, 0.5).strength < lit.strength);
     }
 }

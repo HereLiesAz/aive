@@ -176,8 +176,58 @@ internal fun SpatialRenderFrame.triangles(): FloatArray = staticTriangles() + mo
 /** Everything but the movers: the world, which only changes when the scene does. */
 internal fun SpatialRenderFrame.staticTriangles(): FloatArray = staticMesh().vertices
 
-/** The world's vertices, opaque first and the translucent [glassFloats] last (a surface draws those after everything, added to what is behind). */
-internal class SpatialWorldMesh(val vertices: FloatArray, val glassFloats: Int, val instances: SpatialInstances = SpatialInstances.None)
+/**
+ * One run of the world's vertices, whole vertices, in the order the renderer draws them: either built on the Kotlin heap ([HeapSegment]) or
+ * leased from the native core ([LeasedSegment] in `jvmNativeMain`), which a renderer uploads straight from native memory without a copy in between.
+ */
+internal abstract class WorldSegment {
+    /** How many floats it has (a whole number of vertices). */
+    abstract val floats: Int
+
+    /** Writes every float into [out] from [at]. */
+    abstract fun copyTo(out: FloatArray, at: Int)
+
+    /** Lets go of the native memory behind it, if any; it must not be read after. The heap's is the collector's. */
+    open fun release() {}
+}
+
+/** Floats built in Kotlin: the first [floats] of [array]. */
+internal class HeapSegment(val array: FloatArray, override val floats: Int) : WorldSegment() {
+    override fun copyTo(out: FloatArray, at: Int) { array.copyInto(out, at, 0, floats) }
+}
+
+/**
+ * The world's vertices as [segments] (the cell templates, then the opaque vertices, then the translucent [glassFloats] last: a surface draws those
+ * after everything, added to what is behind). A renderer uploads the segments one after another, so the native part of the world is never copied
+ * onto the Kotlin heap; [vertices] is the one array of them all (a copy, made once) for what needs it (tests, a single creature's body view).
+ * Native segments are freed with their owner when nothing holds the mesh any more, or at [vertices]; a renderer must never be handed a released one.
+ */
+internal class SpatialWorldMesh(parts: List<WorldSegment>, val glassFloats: Int, val instances: SpatialInstances = SpatialInstances.None) {
+    @Volatile var segments: List<WorldSegment> = parts
+        private set
+
+    /** How many floats the world has in all. */
+    val floats: Int = parts.sumOf { it.floats }
+
+    /** Every vertex in one array; makes it on the first call, and frees the native segments, after which the world is this array alone. */
+    val vertices: FloatArray
+        @Synchronized get() {
+            val only = segments.singleOrNull()
+            if (only is HeapSegment && only.array.size == only.floats) return only.array
+            val out = FloatArray(floats)
+            var at = 0
+            for (segment in segments) { segment.copyTo(out, at); at += segment.floats }
+            segments.forEach { it.release() }
+            segments = listOf(HeapSegment(out, out.size))
+            return out
+        }
+
+    companion object {
+        /** A world that is [vertices] alone. */
+        fun of(vertices: FloatArray, glassFloats: Int = 0, instances: SpatialInstances = SpatialInstances.None) =
+            SpatialWorldMesh(listOf(HeapSegment(vertices, vertices.size)), glassFloats, instances)
+    }
+}
 
 /**
  * The memory network's mycelium for [cords] (all of kind `Memory`), built in one batch by the native core (`aive_core::mesh::mycelium`
@@ -413,8 +463,7 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
     cells.mycelium(builder.myceliumParts())
     val (templates, instances) = cells.finish()
     // The shapes first, then the world's own opaque vertices, then the translucent last: a renderer draws the shapes once for each place.
-    val vertices = builder.finish(templates)
-    return SpatialWorldMesh(vertices, builder.glassFloats, instances)
+    return builder.finishWorld(templates, instances)
 }
 
 /** The movers' vertices, one body after another, and how many vertices each has (for the renderer to draw each at its own place). */
@@ -654,7 +703,10 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
     private var opticalMultiplier = 1f
     private var surfaceMaterial = SpatialMaterials.Solid
 
-    /** The vertices, exactly; the builder lets go of its working array first, so the world is held once, not twice. */
+    /**
+     * The vertices as one array, exactly (the movers', and what a test reads). The native segments are copied in and freed here, since nothing
+     * will read them again.
+     */
     fun finish(head: FloatArray = FloatArray(0)): FloatArray {
         // The [head] (the cell templates) is written into the one array, so the world is not copied again to put them in front.
         val out = FloatArray(head.size + chunks.size + glassChunks.size)
@@ -662,9 +714,23 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         chunks.copyInto(out, head.size)
         glassChunks.copyInto(out, head.size + chunks.size)
         glassFloats = glassChunks.size
-        // What was built is let go before the caller holds the whole: the world is in memory once, not once as chunks and once as the array.
+        chunks.release(); glassChunks.release()
         chunks = FloatChunks(); glassChunks = FloatChunks()
         return out
+    }
+
+    /**
+     * The world as [SpatialWorldMesh] segments, nothing copied: the [head] (the cell templates), then the opaque, then the translucent, each
+     * kept as the heap pieces and the leased native chunks it was built from. The builder lets go of them, so the world is held once.
+     */
+    fun finishWorld(head: FloatArray, instances: SpatialInstances): SpatialWorldMesh {
+        val segments = ArrayList<WorldSegment>()
+        if (head.isNotEmpty()) segments += HeapSegment(head, head.size)
+        segments += chunks.segments()
+        segments += glassChunks.segments()
+        glassFloats = glassChunks.size
+        chunks = FloatChunks(); glassChunks = FloatChunks()
+        return SpatialWorldMesh(segments, glassFloats, instances)
     }
 
     /**
@@ -2642,23 +2708,24 @@ void main(){
  * of vertices ([SPATIAL_VERTEX_FLOATS] divides each size).
  */
 internal class FloatChunks {
-    private val full = ArrayList<FloatArray>()
-    private val fullUsed = ArrayList<Int>()
+    private val parts = ArrayList<WorldSegment>()
     private var current = FloatArray(0)
     private var used = 0
+    private var nextSize = FIRST_CHUNK_FLOATS
 
-    /** How many floats have been reserved. */
+    /** How many floats have been reserved or leased. */
     var size = 0
         private set
 
     /** The chunk the last [reserve]d floats are in. */
     val array: FloatArray get() = current
 
-    /** Makes room for [count] floats (at most [MAX_CHUNK_FLOATS]) and returns where they start in [array]. */
+    /** Makes room for [count] floats (at most [FIRST_CHUNK_FLOATS]) and returns where they start in [array]. */
     fun reserve(count: Int): Int {
         if (used + count > current.size) {
-            if (current.isNotEmpty()) { full += current; fullUsed += used }
-            current = FloatArray(if (current.isEmpty()) FIRST_CHUNK_FLOATS else minOf(current.size * 2, MAX_CHUNK_FLOATS))
+            close()
+            current = FloatArray(nextSize)
+            nextSize = minOf(nextSize * 2, MAX_CHUNK_FLOATS)
             used = 0
         }
         val at = used
@@ -2667,12 +2734,32 @@ internal class FloatChunks {
         return at
     }
 
+    /** Appends [segment] (whole vertices, built elsewhere: the native core's, not copied) after everything so far. */
+    fun lease(segment: WorldSegment) {
+        close()
+        parts += segment
+        size += segment.floats
+    }
+
+    /** Ends the heap chunk being filled, so what follows goes after it. */
+    private fun close() {
+        if (used > 0) parts += HeapSegment(current, used)
+        current = FloatArray(0)
+        used = 0
+    }
+
+    /** Every part, in order. */
+    fun segments(): List<WorldSegment> { close(); return parts.toList() }
+
     /** Writes every float, in order, into [out] from [at]. */
     fun copyInto(out: FloatArray, at: Int) {
+        close()
         var to = at
-        for (i in full.indices) { full[i].copyInto(out, to, 0, fullUsed[i]); to += fullUsed[i] }
-        current.copyInto(out, to, 0, used)
+        for (part in parts) { part.copyTo(out, to); to += part.floats }
     }
+
+    /** Frees the native memory leased into it; nothing may read it after. */
+    fun release() { parts.forEach { it.release() } }
 
     companion object {
         const val FIRST_CHUNK_FLOATS = 4_096

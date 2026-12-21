@@ -265,24 +265,15 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
         if (uploaded !== current) {
             if (current != null) {
                 fun floats(data: FloatArray) = ByteBuffer.allocateDirect(data.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer().also { it.put(data); it.flip() }
-                // The world is about 40 MB: it goes to the GPU through one 2 MB buffer, a piece at a time, never as a second 40 MB copy beside it.
-                fun uploadWorld(data: FloatArray) {
-                    var at=0
-                    while(at<data.size) {
-                        val n=minOf(UPLOAD_CHUNK_FLOATS,data.size-at)
-                        val chunk=uploadScratch.also { it.clear(); it.put(data,at,n); it.flip() }
-                        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER,at*4,n*4,chunk)
-                        at+=n
-                    }
-                }
                 GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffer)
                 if (moversOnlyChanged(uploaded, current)) {
                     // Only a clerk moved: rewrite the buffer's tail, not the world.
-                    GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER,current.world.size*4,current.movers.size*4,floats(current.movers))
+                    GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER,current.world.floats*4,current.movers.size*4,floats(current.movers))
                 } else {
-                    GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,(current.world.size+MOVER_RESERVE_FLOATS)*4,null,GLES30.GL_DYNAMIC_DRAW)
-                    uploadWorld(current.world)
-                    GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER,current.world.size*4,current.movers.size*4,floats(current.movers))
+                    GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,(current.world.floats+MOVER_RESERVE_FLOATS)*4,null,GLES30.GL_DYNAMIC_DRAW)
+                    // The world goes to the GPU from where it is: native segments from their own memory, heap ones through one 2 MB buffer.
+                    uploadWorld(current.world, uploadScratch) { at, bytes, data -> GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, at.toInt(), bytes, data) }
+                    GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER,current.world.floats*4,current.movers.size*4,floats(current.movers))
                 }
                 if (!moversOnlyChanged(uploaded, current)) {
                     // The far water's cells: a few shapes, drawn once for each place (see SpatialInstances).
@@ -296,8 +287,8 @@ private class SpatialGlRenderer(private val failed: () -> Unit) : GLSurfaceView.
                 shapeTable=current.instances.table
                 glassFrom=current.instances.glassFrom
                 segmentFrom=current.instances.segmentFrom
-                count=(current.world.size+current.movers.size)/SPATIAL_VERTEX_FLOATS
-                worldVertices=current.world.size/SPATIAL_VERTEX_FLOATS
+                count=(current.world.floats+current.movers.size)/SPATIAL_VERTEX_FLOATS
+                worldVertices=current.world.floats/SPATIAL_VERTEX_FLOATS
                 glassVertices=current.glassFloats/SPATIAL_VERTEX_FLOATS
                 moverCounts=current.moverCounts
             } else { count=0; worldVertices=0; glassVertices=0; templateVertices=0; shapeTable=IntArray(0); moverCounts=IntArray(0) }
