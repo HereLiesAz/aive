@@ -129,11 +129,8 @@ class AgentMemoryLayer private constructor(
             embedder: com.hereliesaz.geministrator.vector.TextEmbedder? = MemoryVectorEmbedder(),
             /** What recall reads when it is not [store]: a workflow's consolidators work on its own bank, and recall on the lineage. */
             recallStore: MemoryStore = store,
-            subgraphRecall: Boolean = false,
             /** The better embedder of the second stage, if one is ready: recall re-ranks its top hits with the vectors it made. */
             secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
-            indexBudget: RecallIndexBudget? = null,
-            generationsReach: Int = 0,
         ): AgentMemoryLayer {
             val queue = MemoryConsolidationQueue(
                 store,
@@ -141,14 +138,8 @@ class AgentMemoryLayer private constructor(
             )
             // Waiting embedding requests are embedded together, the most urgent first; a model takes its own processor lane when it runs.
             val laneEmbedder = embedder?.let { com.hereliesaz.geministrator.scheduling.BatchingTextEmbedder(it) }
-            val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, subgraphRecall = subgraphRecall, secondEmbedder = secondEmbedder, indexBudget = indexBudget, generationsReach = generationsReach)
-            // Android and the desktop recall in Rust over the banks' files (docs/RUST-MEMORY-SWITCHOVER.md, slice 2); the graph tool is its fallback for a
-            // store with no file, and stays the oracle.
-            val recallTool: MemoryTool = if (nativeRecallSupported) {
-                NativeBackedMemoryTool(graphTool, recallStore, summarizer, embedder = laneEmbedder, secondEmbedder = secondEmbedder)
-            } else {
-                graphTool
-            }
+            // Recall is Rust's over the banks' files (docs/RUST-MEMORY-SWITCHOVER.md, slice 7); a store with no file is recalled through a Rust-owned mirror.
+            val recallTool: MemoryTool = NativeBackedMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, secondEmbedder = secondEmbedder)
             return AgentMemoryLayer(
                 store = store,
                 tool = LexicalMemoryTool(recallTool, lexicon),
@@ -177,10 +168,7 @@ class AgentMemoryLayer private constructor(
             summarizer: MemorySummarizerChain = summarizerChainFor(agents),
             embedder: com.hereliesaz.geministrator.vector.TextEmbedder? = embedderFor(agents),
             recallStore: MemoryStore = store,
-            subgraphRecall: Boolean = false,
             secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
-            indexBudget: RecallIndexBudget? = null,
-            generationsReach: Int = 0,
         ): AgentMemoryLayer {
             val routedAgents = if (programmaticSemanticFastPaths) {
                 agents.withProgrammaticSemanticFastPaths()
@@ -198,10 +186,7 @@ class AgentMemoryLayer private constructor(
                 summarizer = summarizer,
                 embedder = embedder,
                 recallStore = recallStore,
-                subgraphRecall = subgraphRecall,
                 secondEmbedder = secondEmbedder,
-                indexBudget = indexBudget,
-                generationsReach = generationsReach,
             )
         }
 

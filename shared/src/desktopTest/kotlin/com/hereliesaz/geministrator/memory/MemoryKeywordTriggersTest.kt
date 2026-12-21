@@ -90,7 +90,7 @@ class MemoryKeywordTriggersTest {
 
     @Test
     fun explicitTagQueriesDoNotReadKeywords() = runBlocking {
-        val tool = GraphMemoryTool(InMemoryMemoryStore(snapshot("tag-automobile" to "automobile")))
+        val tool = NativeBackedMemoryTool(InMemoryMemoryStore(snapshot("tag-automobile" to "automobile")))
         assertTrue(tool.grip(MemoryTagQuery(tags = listOf("car"))).hits.none { it.node.id.value == "tag-automobile" })
         assertTrue(tool.grip(MemoryTagQuery(tags = listOf("automobile"))).hits.any { it.node.id.value == "tag-automobile" })
     }

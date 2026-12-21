@@ -133,9 +133,6 @@ interface MemoryStore {
         return if (counted > ids.size || (counted > 0 && ids[counted - 1] != last)) null else ids.drop(counted)
     }
 
-    /** Whether this store answers the keyed reads above from indexes, so recall may work from entry points ([GraphMemoryTool]'s subgraph path). */
-    val supportsKeyedRecall: Boolean get() = false
-
     /** How many clerk-made memories the bank holds. */
     suspend fun memoryCount(): Int = read().nodes.count { it.kind.isClerkMemory }
 
@@ -196,7 +193,6 @@ class InMemoryMemoryStore(
     /** The vectors recall saves for this bank; null (the default) keeps none, as before. */
     override val vectors: MemoryVectorStore? = null,
 ) : MemoryStore {
-    override val supportsKeyedRecall: Boolean get() = true
 
     private val mutex = Mutex()
     private var snapshot = initial

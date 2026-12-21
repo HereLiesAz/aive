@@ -134,7 +134,7 @@ class MemoryContrastRegisterTest {
                 ),
             ),
         )
-        val tool = GraphMemoryTool(store)
+        val tool = NativeBackedMemoryTool(store)
 
         // Default query: divergence surfacing is on.
         val hit = tool.grip(MemoryQuery("Postgres database", resolution = MemoryResolution.Context)).hits.single { it.node.id.value == "c-1" }
@@ -166,7 +166,7 @@ class MemoryContrastRegisterTest {
         val generalized = snapshot.nodes.single { it.id.value.startsWith("g-") }
         assertEquals(setOf("c-1", "c-2", "c-3"), snapshot.historyOf(generalized.id).map { it.id.value }.toSet())
         // Default recall returns the current version only.
-        val hits = GraphMemoryTool(store).grip(MemoryQuery("connection pool", resolution = MemoryResolution.Context)).hits
+        val hits = NativeBackedMemoryTool(store).grip(MemoryQuery("connection pool", resolution = MemoryResolution.Context)).hits
         assertEquals(listOf(generalized.id), hits.map { it.node.id })
     }
 
