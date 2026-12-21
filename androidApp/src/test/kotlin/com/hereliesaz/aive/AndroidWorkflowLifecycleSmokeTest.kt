@@ -32,11 +32,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 class AndroidWorkflowLifecycleSmokeTest {
     @Test
@@ -70,6 +71,9 @@ class AndroidWorkflowLifecycleSmokeTest {
                 providers = listOf(provider),
                 inferenceFabric = BlueprintCompoundInferenceFabric(),
                 genealogyGovernance = InferenceGenealogyGovernanceRuntime(),
+                // Without this the registry's own stores (peer mail, specialist profiles) open the device's Settings, which needs
+                // an Android Context that a JVM unit test does not have. The app's own registry is given the same store.
+                inferenceSettings = persistence.inferenceSettings,
             ),
         )
 
@@ -80,9 +84,9 @@ class AndroidWorkflowLifecycleSmokeTest {
                 orchestrationRuntime = planner,
             )
 
-            withTimeout(10_000L) {
+            withTimeoutOrNull(10_000L) {
                 while (provider.startedTaskIds.isEmpty()) delay(25L)
-            }
+            } ?: fail("No provider session started. ${describe(runtime.state.value)}")
 
             val packet = packets.single()
             assertEquals("Implement the requested objective", packet.objective)
@@ -125,6 +129,9 @@ class AndroidWorkflowLifecycleSmokeTest {
                 providers = listOf(provider),
                 inferenceFabric = BlueprintCompoundInferenceFabric(),
                 genealogyGovernance = InferenceGenealogyGovernanceRuntime(),
+                // Without this the registry's own stores (peer mail, specialist profiles) open the device's Settings, which needs
+                // an Android Context that a JVM unit test does not have. The app's own registry is given the same store.
+                inferenceSettings = persistence.inferenceSettings,
             ),
         )
 
@@ -135,7 +142,7 @@ class AndroidWorkflowLifecycleSmokeTest {
                 repository = com.hereliesaz.geministrator.domain.RepositoryRef("test", "project"),
             )
 
-            withTimeout(15_000L) {
+            withTimeoutOrNull(15_000L) {
                 val gated = listOf("implementation--pre-code-tests", "implementation", "implementation--post-code-tests").map(::TaskDefinitionId)
                 val approved = mutableSetOf<TaskDefinitionId>()
                 while (true) {
@@ -158,7 +165,7 @@ class AndroidWorkflowLifecycleSmokeTest {
                     }
                     delay(25L)
                 }
-            }
+            } ?: fail("The release approval was never asked for. ${describe(runtime.state.value)}")
 
             val completed = runtime.state.value as ApplicationRuntimeState.Live
             assertEquals(WorkflowRunStatus.Completed, completed.presentation.run.status)
@@ -178,6 +185,14 @@ class AndroidWorkflowLifecycleSmokeTest {
             runtime.close()
             scope.cancel()
         }
+    }
+}
+
+/** Where the run stood when a wait ran out: a step that failed quietly says why here, not only that time ran out. */
+private fun describe(state: ApplicationRuntimeState): String {
+    val run = (state as? ApplicationRuntimeState.Live)?.presentation?.run ?: return "State: $state"
+    return "Run ${run.status}: " + run.taskRuns.entries.joinToString("; ") { (id, task) ->
+        "${id.value}=${task.status} ${task.blockingReason?.message.orEmpty()} ${task.progressMessage.orEmpty()} ${task.lastFailure.orEmpty()}".trim()
     }
 }
 
