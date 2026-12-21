@@ -43,7 +43,7 @@ internal class WorldBackdrop {
 
 internal val LocalWorldBackdrop = compositionLocalOf<WorldBackdrop?> { null }
 
-/** How tall the prompts floating over the bottom of the world are, so the HUD's controls sit above them. */
+/** Where the prompts end, measured up from the screen's bottom (the bars, the rail of places or the keyboard, and the box above them): the one bottom edge the HUD, dock, timeline and tour stand on. */
 internal val LocalHudBottomInset = compositionLocalOf { 0.dp }
 
 /** The top of the screen the HUD keeps for itself (wordmark, crumbs, mailbox): a sheet standing over the bottom never grows into it. */

@@ -171,8 +171,8 @@ internal val TIMELINE_MIN_HEIGHT = 96.dp
  *
  * Desktop: the chat is the middle column alone, not a sheet, so the rail runs the full height of the edge, from under the wordmark and
  * breadcrumbs to the toolbar (the side columns' own bounds, [DESKTOP_COLUMN_TOP] and [desktopColumnBottom]), whatever the chat's height.
- * Immersive: it starts under the breadcrumbs and ends at the top of the chat sheet, [promptsInset] being everything the prompts take from
- * the bottom (the chat, the box and the rail of places, `LocalHudBottomInset`), and fades out over the last [TIMELINE_FADE] so it never
+ * Immersive: it starts under the breadcrumbs and ends at the top of the chat sheet, [promptsInset] being where the prompts end from the screen's
+ * bottom (`LocalHudBottomInset`: the bars or the keyboard, the rail, the box and the chat), and fades out over the last [TIMELINE_FADE] so it never
  * meets the chat or the prompt box.
  */
 internal data class TimelineBounds(val top: Dp, val bottom: Dp, val fade: Dp) {

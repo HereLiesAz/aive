@@ -32,6 +32,15 @@ internal fun hudBandBottom(wide: Boolean): Dp = if (wide) DESKTOP_COLUMN_TOP els
 internal fun Modifier.belowHudBand(wide: Boolean = false): Modifier =
     windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = hudBandBottom(wide))
 
+/**
+ * The HUD, the timeline and the tour stand above the prompts: the sides and the top keep clear of the system bars and the cutout, and the bottom is
+ * [LocalHudBottomInset], the prompts' top edge from the screen's bottom, which already holds the bars, the rail and the keyboard. The bottom's safe inset is
+ * not added again, so nothing is counted twice.
+ */
+@Composable
+internal fun Modifier.abovePrompts(): Modifier =
+    windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).padding(bottom = LocalHudBottomInset.current)
+
 /** The band's bottom measured from the screen's top on a phone: [belowHudBand] as a number. */
 @Composable
 internal fun hudBandTop(): Dp = with(LocalDensity.current) { WindowInsets.safeDrawing.getTop(this).toDp() } + hudBandBottom(false)

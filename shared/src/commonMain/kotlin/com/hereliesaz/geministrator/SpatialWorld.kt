@@ -384,8 +384,8 @@ internal fun SpatialWorld(
     ) {
         // What is asked of the keeper floats over the bottom of the world as frosted glass.
         val density = androidx.compose.ui.platform.LocalDensity.current
-        var promptsHeight by remember { mutableStateOf(0.dp) }
-        var promptsContent by remember { mutableStateOf(0.dp) }
+        // The prompts' top edge, measured up from the screen's bottom (LocalHudBottomInset): the inset the box stands on plus the box's content. One number for everyone.
+        var promptsTop by remember { mutableStateOf(0.dp) }
         val dialogs = remember { DialogManager() }
         // The timeline: where the keeper has scrubbed to (null is the live run), and what the world shows there, read-only (a copy of the run as the
         // journal had it at that tick; nothing is stored). The chat tree's open nodes are one object shared with the rail.
@@ -468,7 +468,7 @@ internal fun SpatialWorld(
         // The rail of places is there whenever there is somewhere else to go: always once a run is on, else when something else is on offer.
         val railShown = liveWorkflow != null || availablePlaces.size > 1 || settings != null
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
-        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalDialogs provides dialogs, LocalWorldMailbox provides mailbox, LocalRefNavigator provides refs, LocalQueenSelection provides queenSelection, LocalWorldLog provides log,
+        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsTop, LocalDialogs provides dialogs, LocalWorldMailbox provides mailbox, LocalRefNavigator provides refs, LocalQueenSelection provides queenSelection, LocalWorldLog provides log,
             LocalChatTreeState provides chatTreeState, LocalTimelineScrub provides scrub, LocalTimelineLast provides com.hereliesaz.geministrator.workflow.lastTick(runEvents)) {
             // Back (Android) and Escape (desktop, web) close the topmost surface over the world, one at a time; with none open they are left alone.
             val placeShown = placeState.open != null && (places != null || settings != null)
@@ -504,10 +504,10 @@ internal fun SpatialWorld(
                 // The saved hives are being opened, or could not be: said in the glass, with a way on.
                 StartupNoticeCard(runtimeState, onRetryStore, onStartFresh, Modifier.align(Alignment.Center))
                 // The run's timeline: a rail down the right edge, under the breadcrumbs. On a phone or tablet it stops at the top of the chat and fades behind it
-                // (promptsHeight is everything the prompts take from the bottom); on a desktop window the chat is a column of its own, so it runs the full edge.
-                if (liveWorkflow != null) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom + WindowInsetsSides.Top))) {
+                // (promptsTop is where the prompts end, from the screen's bottom); on a desktop window the chat is a column of its own, so it runs the full edge.
+                if (liveWorkflow != null) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only((if (isDesktopApp()) WindowInsetsSides.Horizontal + WindowInsetsSides.Top + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal + WindowInsetsSides.Top)))) {
                     val layout = if (isDesktopApp()) TimelineLayout.Desktop else TimelineLayout.Immersive
-                    val bounds = timelineBounds(layout, railShown, promptsHeight)
+                    val bounds = timelineBounds(layout, railShown, promptsTop)
                     if (bounds.shown(maxHeight)) RunTimeline(
                         liveWorkflow, runEvents, bounds, scrub,
                         Modifier.align(Alignment.TopEnd).padding(top = bounds.top).height(bounds.height(maxHeight)),
@@ -580,10 +580,10 @@ internal fun SpatialWorld(
                 // What is asked of the keeper stands on the rail of places, which is part of the height the HUD keeps clear of.
                 // The prompts' bottom edge is one thing, read at layout time (never from a composition-time copy that lags the keyboard): the keyboard's top when it is
                 // open, else the rail of places over the system bars (promptsBottomInsets). The box stands a fixed 16dp above it, whatever the chat or the dialogs measure;
-                // the chat and the dialogs flow above the box. The size reported is the content alone, with no inset in it, so the dock below uses the same inset and the same gap.
+                // the chat and the dialogs flow above the box. The size reported is the whole box with its inset (promptsTop), and the dock, the HUD, the timeline and the tour all stand on that.
         val railPad = if (railShown) HUD_RAIL_HEIGHT else 0.dp
         val promptsInsets = promptsBottomInsets(railPad)
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(promptsInsets).onSizeChanged { promptsContent = with(density) { it.height.toDp() }; promptsHeight = promptsContent + railPad }) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsTop = with(density) { it.height.toDp() } }.windowInsetsPadding(promptsInsets)) {
                     // On a desktop window the chat is the middle column alone: its width leaves the two side columns theirs (desktopColumnWidths).
                     if (isDesktopApp()) BoxWithConstraints(Modifier.fillMaxWidth()) { prompts(Modifier.align(Alignment.BottomCenter), desktopColumnWidths(maxWidth).chat) }
                     else prompts(Modifier.align(Alignment.BottomCenter), DESKTOP_CHAT_MAX)
@@ -599,7 +599,7 @@ internal fun SpatialWorld(
                 // The dock stands below the HUD's top band (belowHudBand) and above the prompts.
                 if (!isDesktopApp()) DialogDock(
                     dialogs,
-                    Modifier.align(Alignment.BottomCenter).belowHudBand().windowInsetsPadding(promptsInsets).padding(start = 16.dp, end = 16.dp, bottom = promptsContent + 16.dp).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
+                    Modifier.align(Alignment.BottomCenter).belowHudBand().padding(start = 16.dp, end = 16.dp, bottom = promptsTop + 16.dp).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
                 )
                 // The mailbox is a dialog over everything: what stood under it is put away rather than drawn through it.
                 androidx.compose.runtime.LaunchedEffect(mailbox.open) { if (mailbox.open) dialogs.closeAll() }
