@@ -23,7 +23,7 @@ sealed class AddonScreenItem {
     @Serializable
     data class Status(val label: String, val status: String) : AddonScreenItem()
     @Serializable
-    data class Button(val label: String, val actionId: String) : AddonScreenItem()
+    data class Action(val label: String, val actionId: String) : AddonScreenItem()
     @Serializable
     data class TextInput(val label: String, val bindingId: String) : AddonScreenItem()
     @Serializable

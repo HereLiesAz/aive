@@ -1,0 +1,3 @@
+# The package manifests hold SHA-256 digests of these files' bytes, so a checkout must not rewrite their line endings
+# (Git for Windows would turn LF into CRLF).
+docs/azphalt-packages/** -text

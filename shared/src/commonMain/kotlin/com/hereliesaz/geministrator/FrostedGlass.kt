@@ -88,6 +88,11 @@ internal val FrostTint = Color(0x33061A1C)
 internal val FrostTintFlat = Color(0xB3061A1C)
 internal val FrostSheen = listOf(Color(0x1AFFFFFF), Color(0x08FFFFFF))
 
+/** The world's own dark tones: the water behind everything, the halo under text drawn straight on it, and the ink on the mailbox badge. */
+internal val WorldWater = Color(0xFF103B45)
+internal val TextShadowInk = Color(0xF2000000)
+internal val BadgeInk = Color(0xFF1B0F08)
+
 /**
  * Frosted glass: what is behind the panel, blurred, under a faint tint. It draws no edge: the one outline is `dialogSurface`'s (DialogFrame.kt). Where the world cannot be sampled the panel
  * is a slightly denser tint instead, so its text stays readable. Put it where `background` would go, before the padding.

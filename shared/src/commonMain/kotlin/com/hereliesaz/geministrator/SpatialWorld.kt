@@ -627,7 +627,7 @@ internal fun worldProjectName(objective: String): String {
  */
 private fun Modifier.worldGround(): Modifier =
     if (spatialSurfaceIsBehindCompose()) drawBehind { drawRect(Color.Transparent, blendMode = BlendMode.Clear) }
-    else background(Color(0xFF103B45))
+    else background(WorldWater)
 
 private const val IDLE_DISTANCE = 7.2f
 private val IDLE_TILT = kotlin.math.atan(1.8f / 7f)

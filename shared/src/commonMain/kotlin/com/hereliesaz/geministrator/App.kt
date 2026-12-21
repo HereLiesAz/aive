@@ -1538,11 +1538,7 @@ private fun GeministratorTheme(content: @Composable () -> Unit) {
         MaterialTheme(
             colorScheme = GeministratorColors,
             typography = GeministratorTypography,
-            shapes = androidx.compose.material3.Shapes(
-                extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(0.dp), small = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
-                medium = androidx.compose.foundation.shape.RoundedCornerShape(0.dp), large = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
-                extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
-            ),
+            shapes = squareShapes(),
         ) {
             // HG2Gui has no press, hover or focus state: the capsule's own motion is the feedback, so no ripple under any control.
             // The keeper's overall text size: the platform's font scale times theirs, for every sp below; dp layout does not move.
@@ -1592,4 +1588,14 @@ private fun <T> Result<T>.logFailure(tag: String, what: String): Result<T> = onF
     // Leaving the composition cancels the coroutine; that is not a failure to log or show, so it propagates.
     if (it is CancellationException) throw it
     appLog(tag, "$what: ${it::class.simpleName}: ${it.message}".take(300))
+}
+
+/** Material's own surfaces (menus, sheets, dialogs) with no corner: every default shape with its corner size zeroed. */
+private fun squareShapes(): androidx.compose.material3.Shapes {
+    val of = androidx.compose.material3.Shapes()
+    val square = androidx.compose.foundation.shape.ZeroCornerSize
+    return androidx.compose.material3.Shapes(
+        extraSmall = of.extraSmall.copy(square), small = of.small.copy(square), medium = of.medium.copy(square),
+        large = of.large.copy(square), extraLarge = of.extraLarge.copy(square),
+    )
 }

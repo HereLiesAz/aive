@@ -100,7 +100,7 @@ internal fun MailboxButton() {
             Box(
                 Modifier.align(Alignment.TopEnd).size(17.dp).background(Color(0xFFE8895A), RectangleShape),
                 contentAlignment = Alignment.Center,
-            ) { Text(if (waiting > 9) "9+" else waiting.toString(), style = TextStyle(fontSize = 10.sp, color = Color(0xFF1B0F08))) }
+            ) { Text(if (waiting > 9) "9+" else waiting.toString(), style = TextStyle(fontSize = 10.sp, color = BadgeInk)) }
         }
     }
 }

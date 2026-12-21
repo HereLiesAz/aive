@@ -24,7 +24,7 @@ class TimelineModelTest {
         ChatStep(id, id, setOf(id), parent, status, null, false)
     private fun file(task: String, id: String, name: String) = ArtifactCreated(
         run, TaskDefinitionId(task),
-        ArtifactRef(ArtifactId(id), ArtifactKind.Specification, TaskRunId("tr-$task"), name, createdAtEpochMillis = 1),
+        ArtifactRef(ArtifactId(id), ArtifactKind.Specification, TaskRunId("tr-$task"), name, textContent = name, createdAtEpochMillis = 1),
         1,
     )
     private val tree = buildChatTree(emptyList(), listOf(step("a"), step("b", parent = "a"), step("c", parent = "b")), "Queen", ChatStatus.Working)

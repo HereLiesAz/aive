@@ -51,7 +51,7 @@ class DesktopCliAgentsTest {
         val before = host.statuses()
         assertEquals(CliAgentSpecs.all.map { it.id }, before.map { it.spec.id })
         val claude = before.first { it.spec.id == "cli-claude" }
-        assertEquals("/usr/local/bin/claude", claude.path)
+        assertEquals(File("/usr/local/bin/claude").absolutePath, claude.path)
         assertEquals(null, claude.version, "listing a CLI that is off does not run it")
         assertEquals(emptyList(), runner.commands, "no program was started just to list the screen")
         assertFalse(claude.enabled || claude.passKeys || claude.allowProjectConfig, "off by default, no key passed, no project settings")

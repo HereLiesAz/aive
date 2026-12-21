@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Failing desktop tests fixed (UI lints, layout, camera, timeline, Windows).** The story rail and fork form now say Story and swarm, and "project" reads neighborhood in the export button and its message; Material shapes are squared without naming a rounded shape; the water, text halo and badge ink colours are named tokens (same values); `AddonScreenItem.Button` is `AddonScreenItem.Action` (nothing draws it). Test fixtures and expectations that could not hold were corrected (an artifact with no content, a chat taller than the room, a camera height measured from the old orbit centre, forward-slash paths on Windows), and `.gitattributes` keeps the package files' bytes so their digests match on Windows. NOT run: nothing was compiled or tested.
+
 - **GitLab repository retrieval.** `GitLabRepositoryChunkSource` sits beside the GitHub and local chunk sources and is wired on Android and desktop for a linked GitLab account (gitlab.com only); relevant files are fetched through the REST API, cached by blob id, and fed to the context packer. NOT run: Gradle.
 
 - **Scripts and test commands can have a habit operation.** `TaskExecutor.Script`, `TaskExecutor.TestRunner` and a role's script source take an optional host-supplied `operationName`; receipts name them `script:<name>` / `test:<name>`, the source and command are still never read, and such a habit cannot be rebuilt into a task. No screen sets the name. NOT run: Gradle.
