@@ -345,13 +345,13 @@ internal object MemoryPairSummaries {
      * [step] by the native core for a bank with a file (docs/RUST-MEMORY-SWITCHOVER.md, slice 7: `consolidate_pair_summaries`): Rust summarizes the
      * oldest [limit] links that lack a summary and Kotlin commits them under its own revision check, as [write] does. A chain with an embedder has
      * its paragraphs embedded here first (the vectors cross to Rust, which ranks them as the centroid engine), so the engines are the chain's own.
-     * A chain with a model clerk, or a store with no file (tests), runs [step]: Rust has the model engine but the app has no clerk to hand it (no
+     * A chain with a model clerk or an observer (the corpus generator's), or a store with no file (tests), runs [step]: Rust has the model engine but the app has no clerk to hand it (no
      * clerk is released), and the Kotlin pass is the oracle. The native counts per engine and milliseconds are not recorded (the pair count is).
      * A missing or refusing native core throws [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback.
      */
     suspend fun stepOnBank(store: MemoryStore, nowEpochMillis: Long, chain: MemorySummarizerChain, limit: Int = PAIR_SUMMARIES_PER_PASS): Int {
         val path = store.physicalBanks().firstOrNull()?.store?.bankFilePath
-        if (path == null || chain.hasModel) return step(store, nowEpochMillis, chain, limit)
+        if (path == null || chain.hasModel || chain.isObserved) return step(store, nowEpochMillis, chain, limit)
         repeat(COMMIT_ATTEMPTS) {
             val snapshot = store.read()
             val texts = if (chain.hasEmbedder) {
