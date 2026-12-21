@@ -9,7 +9,7 @@ import kotlin.math.sin
 /** Camera context changes within the same world, not a destination or a new application screen. */
 internal enum class SpatialCameraMode { Swarm, Memory }
 
-/** Y is north. Orbit center and gaze are independent only while nothing is selected: a selected creature is both (the globe's core). */
+/** Y is north. Orbit center and gaze differ only while the camera moves by itself (ambient focus); a hand on the camera (orbit, pan, zoom) makes the gaze the centre. */
 internal data class SpatialCameraPose(
     val azimuth: Float = 0f,
     val elevation: Float = 7f,
@@ -94,7 +94,7 @@ internal data class SpatialCameraState(
 
     /** Pan translates eye and gaze by the same world-space displacement. */
     fun pan(delta: SpatialPoint): SpatialCameraState =
-        if (!delta.finite()) this else interrupt(pose.copy(center = pose.center + delta, gaze = pose.gaze + delta))
+        if (!delta.finite()) this else interrupt(pose.copy(center = pose.center + delta))
 
     /**
      * A multiplicative zoom keeps distance positive and bounds the closest approach. The keeper may zoom only on something
@@ -106,8 +106,11 @@ internal data class SpatialCameraState(
         return interrupt(pose.copy(distance = next)).copy(home = next)
     }
 
-    /** The keeper's hand on the camera adopts the distance it was travelling to, so taking over never moves the eye. */
-    private fun interrupt(next: SpatialCameraPose) = copy(pose = next, target = next, manual = true, selected = false, home = reach)
+    /**
+     * The keeper's hand on the camera adopts the distance it was travelling to, so taking over never moves the eye, and looks at the orbit centre, so the
+     * globe the drag grabs (SpatialArcball.kt) is centred on the middle of the screen with no offset to allow for.
+     */
+    private fun interrupt(next: SpatialCameraPose) = copy(pose = next.copy(gaze = next.center), target = next.copy(gaze = next.center), manual = true, selected = false, home = reach)
 
     /** Frame-rate-independent easing. Reduced motion applies the target without animation. */
     fun advance(seconds: Float, reducedMotion: Boolean): SpatialCameraState = advance(seconds, if (reducedMotion) 0f else 1f)

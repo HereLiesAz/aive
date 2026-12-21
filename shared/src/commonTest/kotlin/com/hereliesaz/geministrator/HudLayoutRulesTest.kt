@@ -7,23 +7,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class HudLayoutRulesTest {
-    @Test
-    fun onAPhoneTheMemorySearchStartsBelowTheWholeHeader() {
-        assertEquals(HUD_TOP_RESERVE, memorySearchTop(desktop = false))
-        assertTrue(memorySearchTop(false) >= 104.dp)
-        assertEquals(92.dp, memorySearchTop(desktop = true))
-    }
-
     // The top band (wordmark, breadcrumbs, mailbox) is reserved: every placement takes its top from one function and none starts above it.
     @Test
     fun everyPlacementStandsBelowTheHudBand() {
         assertEquals(HUD_TOP_RESERVE, hudBandBottom(wide = false))
         assertEquals(DESKTOP_COLUMN_TOP, hudBandBottom(wide = true))
-        assertEquals(hudBandBottom(false), clampBelowHudBand(60.dp, wide = false))
-        assertEquals(200.dp, clampBelowHudBand(200.dp, wide = false))
-        assertTrue(memorySearchTop(false) >= hudBandBottom(false))
-        assertTrue(memorySearchTop(true) >= hudBandBottom(true))
-        assertTrue(TIMELINE_TOP_IMMERSIVE >= hudBandBottom(false))
+        assertEquals(hudBandBottom(false) + 8.dp, TIMELINE_TOP_IMMERSIVE)
         assertTrue(timelineBounds(TimelineLayout.Desktop, true, 0.dp).top >= hudBandBottom(true))
         // A sheet capped by sheetMaxHeight leaves the band's room whatever its content asks.
         assertTrue(700.dp - sheetMaxHeight(700.dp) >= hudBandBottom(false))

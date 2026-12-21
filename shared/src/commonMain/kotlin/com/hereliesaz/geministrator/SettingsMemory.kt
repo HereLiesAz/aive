@@ -152,7 +152,7 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
                         val files = keeper.files ?: return@launchWork Said(Res.string.memctl_backup_unavailable)
                         MemoryBackup.backUp(keeper.controller, LocalFileMemoryBackupDestination(files), passphrase, keeper.now()).said()
                     }
-                }, tag = "memory-backup-now")
+                }, tag = "memory-backup")
                 HudAction(stringResource(Res.string.memctl_restore), { pending = Pending.Restore }, tag = "memory-restore")
             }
             Text(stringResource(Res.string.memctl_backup_clouds), style = deviceDim)

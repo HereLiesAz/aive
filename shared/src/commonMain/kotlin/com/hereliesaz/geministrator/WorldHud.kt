@@ -522,7 +522,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                 }
             }
             if (wide) Column(
-                Modifier.align(Alignment.TopEnd).padding(top = clampBelowHudBand(92.dp, true), end = 24.dp, bottom = 96.dp).width(DialogWidths.SideCard)
+                Modifier.align(Alignment.TopEnd).padding(top = hudBandBottom(true) + 12.dp, end = 24.dp, bottom = 96.dp).width(DialogWidths.SideCard)
                     .dialogSurface().scrollWithArrows().padding(DIALOG_PAD),
             ) { body() } else CreatureCardSheet(card, c, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp), body)
         }

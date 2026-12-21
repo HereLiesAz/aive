@@ -24,7 +24,7 @@
   ],
   "capabilities": [
     {
-      "id": "aive-colony-status",
+      "id": "aive-swarm-status",
       "title": "Look at the swarm",
       "status": "available",
       "description": "Read what The Aive holds right now: version and readiness, hives, roles, runs, providers, Sources, vendor CLI agents and settings. Read-only.",

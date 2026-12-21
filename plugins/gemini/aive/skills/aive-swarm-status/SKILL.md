@@ -1,5 +1,5 @@
 ---
-name: aive-colony-status
+name: aive-swarm-status
 description: "Look at the swarm. Read what The Aive holds right now: version and readiness, hives, roles, runs, providers, Sources, vendor CLI agents and settings. Read-only. Use when: The user asks what is running, what hives or roles exist, which providers are connected, or whether the app is ready."
 ---
 

@@ -45,4 +45,26 @@ class PromptsLayoutTest {
         assertEquals(closed.boxBottomPx, loop(0, 600).first().boxBottomPx)
         assertEquals(open.boxBottomPx, loop(800, 600).first().boxBottomPx)
     }
+
+    // The box's gap above whatever is under it is the same with the keyboard closed or open, whatever the chat or the dialogs measure.
+    @Test fun insetIsTheKeyboardWhenOpenElseTheRailOverTheBars() {
+        assertEquals(800, promptsInsetPx(imePx = 800, barsPx = 130, railPx = 126))
+        assertEquals(256, promptsInsetPx(imePx = 0, barsPx = 130, railPx = 126))
+        assertEquals(126, promptsInsetPx(imePx = 0, barsPx = 0, railPx = 126))
+    }
+
+    @Test fun boxGapAboveItsNeighbourIsConstantAndIndependentOfChatDetentAndDialogs() {
+        val boxContent = 150
+        for (ime in listOf(0, 800)) for (chat in listOf(0, 300, 900)) for (dialogs in 0..3) {
+            val neighbourTop = if (ime > 0) ime else bars + rail
+            val inset = promptsInsetPx(ime, bars, rail)
+            // The box's bottom is the inset up from the screen's bottom; the chat and dialogs stand above its top and never move it.
+            assertEquals(gap, inset - neighbourTop + gap)
+            val room = roomAboveBoxPx(screen, top, inset, boxContent, gap)
+            val above = minOf(chat + dialogs * 100, room)
+            assertTrue(screen - inset - boxContent - gap - above >= top, "chat and dialogs stay under the top reserve and above the box")
+        }
+    }
+
+    @Test fun keyboardOpenRoomIsWhatIsLeftAboveTheBox() = assertEquals(2400 - 300 - 800 - 150 - 48, roomAboveBoxPx(screen, top, promptsInsetPx(800, bars, rail), 150, gap))
 }

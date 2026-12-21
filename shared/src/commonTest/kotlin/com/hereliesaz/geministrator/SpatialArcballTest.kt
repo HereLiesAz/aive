@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 /** Drag to orbit takes hold of the globe: the point under the finger stays under it. */
 class SpatialArcballTest {
-    private val tan = .45f
+    private val tan = .178f
     private val pose = SpatialCameraPose(azimuth = 30f, elevation = 20f, distance = 9.2f)
 
     private fun turned(p: SpatialCameraPose, t: SpatialGrabTurn) = p.copy(azimuth = p.azimuth + t.azimuth, elevation = p.elevation + t.elevation)
@@ -34,7 +34,7 @@ class SpatialArcballTest {
         val right = SpatialPoint(cos(a), 0f, -sin(a)); val up = SpatialPoint(-sin(a) * sin(e), cos(e), -cos(a) * sin(e))
         val ray = (back * -1f + right * (x * tan) + up * (y * tan)).unit()
         val eye = back * p.distance
-        val r = p.distance * SPATIAL_GLOBE_FRACTION
+        val r = spatialGlobeRadius(p.distance, tan)
         val along = -(eye.x * ray.x + eye.y * ray.y + eye.z * ray.z)
         val c = eye + ray * along
         return eye + ray * (along - kotlin.math.sqrt(r * r - (c.x * c.x + c.y * c.y + c.z * c.z)))
@@ -47,7 +47,7 @@ class SpatialArcballTest {
         // Centre, mid-way and near the rim: each is grabbed exactly, and follows the finger 1:1 wherever it goes.
         for ((fx, fy) in listOf(0f to 0f, .1f to -.05f, -.18f to .12f, .22f to .02f)) {
             val held = grab(fx, fy)
-            assertTrue(held.dotWith(globeAt(pose, fx, fy)) > 0f && abs(held.length() - pose.distance * SPATIAL_GLOBE_FRACTION) < 1e-3f)
+            assertTrue(held.dotWith(globeAt(pose, fx, fy)) > 0f && abs(held.length() - spatialGlobeRadius(pose.distance, tan)) < 1e-3f)
             val turn = assertNotNull(spatialGrabTurn(pose, tan, held, fx + .05f, fy - .03f))
             val (x, y) = screenOf(turned(pose, turn), held)
             assertEquals(fx + .05f, x, 2e-3f); assertEquals(fy - .03f, y, 2e-3f)
@@ -64,7 +64,7 @@ class SpatialArcballTest {
     @Test
     fun aTouchOutsideTheSilhouetteGrabsTheNearestRimPointAndStillDrags() {
         val held = grab(1.5f, 0f)
-        val radius = pose.distance * SPATIAL_GLOBE_FRACTION
+        val radius = spatialGlobeRadius(pose.distance, tan)
         assertEquals(radius, held.length(), 1e-3f)
         val turn = assertNotNull(spatialGrabTurn(pose, tan, held, 1.4f, .1f))
         assertTrue(turn.azimuth.isFinite() && turn.elevation.isFinite() && abs(turn.azimuth) < 180f)
@@ -139,9 +139,18 @@ class SpatialArcballTest {
     }
 
     @Test
+    fun aHandOnTheCameraLooksAtTheOrbitCentre() {
+        // Ambient focus moves only the gaze; the first touch (orbit, pan or zoom) makes the camera look at the centre the globe is about.
+        val ambient = SpatialCameraState().focus(SpatialPoint(3f, 1f, -2f), explicit = false).advance(1f, true)
+        assertTrue(ambient.pose.gaze != ambient.pose.center)
+        for (touched in listOf(ambient.orbit(5f, 2f), ambient.pan(SpatialPoint(1f, 0f, 0f)), ambient.zoom(.9f))) {
+            assertEquals(touched.pose.center, touched.pose.gaze); assertEquals(touched.pose.center, touched.target.gaze)
+        }
+    }
+
+    @Test
     fun theGlobeIsAsBigAsTheWindowSeesNotHalfTheDistance() {
         assertEquals(phonePose.distance * phoneTan * SPATIAL_GLOBE_COVER, spatialGlobeRadius(phonePose.distance, phoneTan), 1e-4f)
-        assertEquals(phonePose.distance * SPATIAL_GLOBE_FRACTION, spatialGlobeRadius(phonePose.distance, .9f), 1e-4f)
         val held = assertNotNull(spatialGrabAt(phonePose, phoneTan, 0f, 0f))
         assertEquals(spatialGlobeRadius(phonePose.distance, phoneTan), held.length(), 1e-3f)
     }

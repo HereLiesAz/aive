@@ -200,9 +200,8 @@ internal fun WorldPrompts(
     val windows = LocalDialogs.current.takeUnless { dialogsApart }
     val windowsWant = windows?.wantedHeight ?: 0.dp
     val windowsFloor = windows?.floorHeight ?: 0.dp
-    // The box is padded by the bottom inset only, so the status bar and cutout above are taken off here: the chat never reaches the HUD's top band (hudBandBottom).
-    val safeTop = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.safeDrawing.getTop(this).toDp() }
-    val room = (maxHeight - safeTop - hudBandBottom(false) - ChatDetents.CHROME).coerceAtLeast(0.dp)
+    // The box is padded by the bottom inset only, so the status bar, the cutout and the band above are taken off here ([hudBandTop]): the chat never reaches the HUD's top band.
+    val room = (maxHeight - hudBandTop() - ChatDetents.CHROME).coerceAtLeast(0.dp)
     val chatMax = ChatDetents.height(if (folded) ChatDetents.DEFAULT else detent, room, windowsWant, windowsFloor)
     val chatMin = if (sized && !folded) ChatDetents.minHeight(detent, room, windowsWant, windowsFloor) else 0.dp
     // Read here: inside the Column below, BoxWithConstraints' own receiver is shut out (a DSL marker), so maxHeight cannot be named there.

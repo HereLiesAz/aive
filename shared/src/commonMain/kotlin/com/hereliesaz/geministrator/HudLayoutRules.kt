@@ -1,5 +1,14 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.pow
@@ -15,11 +24,17 @@ import kotlin.math.pow
  */
 internal fun hudBandBottom(wide: Boolean): Dp = if (wide) DESKTOP_COLUMN_TOP else HUD_TOP_RESERVE
 
-/** [top] lifted to the band's bottom when it would stand in the band. */
-internal fun clampBelowHudBand(top: Dp, wide: Boolean): Dp = maxOf(top, hudBandBottom(wide))
+/**
+ * The one way anything stands below the band: the status bar and camera cutout, then the band itself. The dock, the mailbox card, the Memory search and the
+ * tour card use it as a modifier; the chat, which is padded by the bottom inset only, takes the same sum as a number ([hudBandTop]).
+ */
+@Composable
+internal fun Modifier.belowHudBand(wide: Boolean = false): Modifier =
+    windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = hudBandBottom(wide))
 
-/** Where the Memory search starts below the top: on a desktop it stands at the side, on a phone it clears the whole header (title and trail). */
-internal fun memorySearchTop(desktop: Boolean): Dp = if (desktop) hudBandBottom(true) + 12.dp else hudBandBottom(false)
+/** The band's bottom measured from the screen's top on a phone: [belowHudBand] as a number. */
+@Composable
+internal fun hudBandTop(): Dp = with(LocalDensity.current) { WindowInsets.safeDrawing.getTop(this).toDp() } + hudBandBottom(false)
 
 /** The scrim behind chat text: how opaque the dark panel is at the top and at the bottom (0..255). */
 internal const val CHAT_SCRIM_TOP_ALPHA = 0xD9

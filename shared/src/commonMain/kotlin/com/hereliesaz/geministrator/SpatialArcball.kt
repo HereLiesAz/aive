@@ -10,25 +10,21 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Drag-to-orbit as grabbing a globe. The orbit is a sphere about the camera's centre; a selected creature is that centre and the gaze (SpatialCameraState.focus), so the globe's core is the creature and the grab is exact; the finger takes hold of the point of it nearest the camera under
+ * Drag-to-orbit as grabbing a globe. The orbit is a sphere about the camera's centre; the camera looks at that centre while a hand is on it (SpatialCameraState.orbit), and a selected creature is the centre, so the grab is exact; the finger takes hold of the point of it nearest the camera under
  * the touch, and as the finger moves that point stays under it, so the surface travels the finger's own way at the finger's own speed.
  *
  * Screen positions are in "height units": the window's height spans -1 (bottom) to 1 (top), x grows right and is zero at the middle (it reaches
  * ±aspect at the sides), so a pixel is the same distance either way and the lens needs only [tanHalf].
  */
-internal const val SPATIAL_GLOBE_FRACTION = .5f
-
 /**
  * How far past the window's half-height the globe's silhouette reaches (1 is exactly the screen's top and bottom at the centre's depth). The lens is
- * narrow, so a globe of half the distance is several screens tall and the surface under the finger turns only a fraction of what the content
- * beside it needs: the world trailed the finger. The globe is as big as the window sees (and no bigger than [SPATIAL_GLOBE_FRACTION] of the distance),
- * so what the finger takes hold of travels with it.
+ * narrow, so a globe sized by the distance alone is several screens tall and the surface under the finger turns only a fraction of what the content
+ * beside it needs: the world trailed the finger. The globe is as big as the window sees, so what the finger takes hold of travels with it.
  */
 internal const val SPATIAL_GLOBE_COVER = 1.2f
 
 /** The globe's radius for a camera [distance] out through a lens of [tanHalf]. */
-internal fun spatialGlobeRadius(distance: Float, tanHalf: Float): Float =
-    minOf(distance * SPATIAL_GLOBE_FRACTION, distance * tanHalf * SPATIAL_GLOBE_COVER)
+internal fun spatialGlobeRadius(distance: Float, tanHalf: Float): Float = distance * tanHalf * SPATIAL_GLOBE_COVER
 
 /** What the camera turns by (degrees), as [SpatialCameraState.orbit] takes it. */
 internal data class SpatialGrabTurn(val azimuth: Float, val elevation: Float)
