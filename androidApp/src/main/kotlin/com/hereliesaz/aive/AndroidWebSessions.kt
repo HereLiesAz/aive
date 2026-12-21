@@ -136,6 +136,8 @@ internal object WebSignInCoordinator {
     }
 
     fun finish(result: WebSignInResult) {
+        // A sign-in that worked leaves no stale "Google is blocked" note behind to read as a reply later.
+        if (result.signedIn) googleBlockedFor = null
         pending?.result?.complete(result)
         pending = null
     }
