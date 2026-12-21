@@ -241,10 +241,22 @@ internal data class RunStepResult(
     val persist: Boolean,
 )
 
+/** The passes of a step (`aive_core::workflow::run::passes`); a step runs the ones in the mask, in this order. */
+internal object RunPasses {
+    const val BUDGET_HOLDS = 1
+    const val STOPS = 2
+    const val DEADLINES = 4
+    const val SPEND = 8
+    const val SETTLE = 16
+    const val SYSTEM = 32
+    const val DISPATCH = 64
+    const val ALL = 127
+}
+
 /** A machine opened over one run. Close it when the run is dropped. */
 internal interface RunMachineHandle : AutoCloseable {
     /** One crossing: the inputs of a cycle in, what to do out. Throws `IllegalArgumentException("Illegal task transition: ...")` as `TaskRunTransitions.requireAllowed` does. */
-    fun step(inputs: List<RunInput>): RunStepResult
+    fun step(inputs: List<RunInput>, passes: Int = RunPasses.ALL): RunStepResult
 
     /** The canonical snapshot ([runSnapshotInKotlin] is the oracle for it). */
     fun snapshot(): String

@@ -1013,6 +1013,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativerunmachine_step(
     ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativerunmachine_step_passes(
+    ): Int
     external fun uniffi_aive_ffi_checksum_constructor_nativebank_open(
     ): Int
     external fun uniffi_aive_ffi_checksum_constructor_nativehabitobservers_new(
@@ -1162,6 +1164,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_method_nativerunmachine_snapshot(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_nativerunmachine_step(`ptr`: Long,`inputs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativerunmachine_step_passes(`ptr`: Long,`inputs`: RustBuffer.ByValue,`passes`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_abi_version(uniffi_out_err: Pointer, 
     ): Int
@@ -1843,6 +1847,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_nativerunmachine_step() and 0xFFFF) != 15713) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativerunmachine_step_passes() and 0xFFFF) != 37081) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_constructor_nativebank_open() and 0xFFFF) != 40334) {
@@ -4918,6 +4925,11 @@ public interface NativeRunMachineInterface {
      */
     fun `step`(`inputs`: List<RunStepInput>): RunStepOutput
     
+    /**
+     * [`step`](Self::step) running only the passes in the `passes` mask (`aive_core::workflow::run::passes`).
+     */
+    fun `stepPasses`(`inputs`: List<RunStepInput>, `passes`: kotlin.UInt): RunStepOutput
+    
     companion object
 }
 
@@ -5059,6 +5071,25 @@ open class NativeRunMachine: Disposable, AutoCloseable, NativeRunMachineInterfac
         it,
         
         FfiConverterSequenceTypeRunStepInput.lower(`inputs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * [`step`](Self::step) running only the passes in the `passes` mask (`aive_core::workflow::run::passes`).
+     */
+    @Throws(FfiException::class)override fun `stepPasses`(`inputs`: List<RunStepInput>, `passes`: kotlin.UInt): RunStepOutput {
+            return FfiConverterTypeRunStepOutput.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativerunmachine_step_passes(
+        it,
+        
+        FfiConverterSequenceTypeRunStepInput.lower(`inputs`),
+        FfiConverterUInt.lower(`passes`),_status)
 }
     }
     )

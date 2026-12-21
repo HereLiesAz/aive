@@ -123,10 +123,10 @@ internal actual fun openRunMachine(
 }
 
 private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachineHandle {
-    override fun step(inputs: List<RunInput>): RunStepResult {
+    override fun step(inputs: List<RunInput>, passes: Int): RunStepResult {
         RunMachineCrossings.record()
         val out = try {
-            machine.step(
+            machine.stepPasses(
                 inputs.map {
                     when (it) {
                         is RunInput.Tick -> RunStepInput.Tick(it.nowEpochMillis)
@@ -192,6 +192,7 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                         is RunInput.Veto -> RunStepInput.Veto(it.taskId.value, it.code, it.message, it.cancel)
                     }
                 },
+                passes.toUInt(),
             )
         } catch (refused: FfiException.Run) {
             val reason = refused.reason
