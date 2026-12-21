@@ -245,7 +245,7 @@ internal fun WorldPrompts(
                 .scrollWithArrows(chat)
                 .padding(horizontal = ChatMargins.INNER),
             verticalArrangement = Arrangement.spacedBy(ChatMargins.PANEL_GAP),
-        ) {
+        ) { androidx.compose.runtime.CompositionLocalProvider(LocalInsideSurface provides true) {
         // With Settings open the keeper is not reading the log, and the panel needs the room.
         if (!settingsInline && !folded) WorldLogView(log, Modifier.fillMaxWidth(), presentation = liveWorkflow)
         // A message tapped in the mailbox opens the chat at its spot: a folded chat opens first; the asks are brought into view here.
@@ -278,7 +278,7 @@ internal fun WorldPrompts(
         }
         // Air under the last line, so the end of the log reads as the end.
         if (!settingsInline && !folded && log.lines.isNotEmpty()) Spacer(Modifier.height(ChatDetents.BOTTOM_SPACE))
-        }
+        } }
         if (running) {
             // The footer is a card like the box above it, so both stand on the same edges.
             HudCard { Row(horizontalArrangement = Arrangement.spacedBy(ChatMargins.CONTROL_GAP)) {

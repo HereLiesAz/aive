@@ -21,7 +21,6 @@ import com.hereliesaz.geministrator.resources.hud_cd_mailbox
 import com.hereliesaz.geministrator.resources.hud_cd_mailbox_waiting
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -140,7 +139,7 @@ internal fun MailboxDialog(log: WorldLog) {
                     HudCaption(stringResource(Res.string.mailbox_everything_said))
                     if (log.lines.isEmpty()) Text(stringResource(Res.string.mailbox_nothing_has_been_said_yet), style = mailboxText)
                     // A tap on a message takes you to it in the chat, where it was said.
-                    WorldLogView(log, Modifier.fillMaxWidth().border(0.dp, Color.Transparent), onJump = mailbox::showLine)
+                    WorldLogView(log, Modifier.fillMaxWidth(), onJump = mailbox::showLine)
                 }
             } }
         }

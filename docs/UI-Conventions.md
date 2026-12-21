@@ -59,6 +59,10 @@ The prompts' top edge, measured up from the screen's bottom, is `LocalHudBottomI
 
 The handle is read by one `pointerInput` in the screen's frame (`ChatDetentHandle`, `ChatDetents.fingerDy`): the chat follows the finger live and settles at the nearest detent along the fling (`ChatDetents.settle`). Its room is one sum in `WorldPrompts.kt`: the box parent's height less `hudBandTop()` and `ChatDetents.CHROME`; `ChatDetents.ceiling` is the one limit for the detents and the drag. What is open in the chat tree is one `ChatTreeState` (`TimelineModel.kt`), read by the chat and the timeline rail alike; neither keeps a map or a default rule of its own.
 
+## One outline
+
+Every dialog and panel is edged by one thin line, `DialogOutline` at `DialogOutlineWidth` (DialogFrame.kt), drawn by `dialogSurface()` and by nothing else: the chat log panel, the prompt box and its footer card, the places, Settings and Memory dialogs (`DialogFrame`), the Queen's card, the mailbox card, creature cards (sheet and side column), the note and view panels, the tour strip and closing card, ask cards and every `HudCard`. `frosted()` is glass only and draws no edge. A card inside a surface that already has the outline (the dialog body, the chat panel: `LocalInsideSurface`) is parted by a separation line along its top, never edged a second time. The timeline rail (`RunTimeline.kt`) is bare line work with no outline and does not use `dialogSurface`. Controls keep their own `controlEdge` (a button, not a surface). `OneDialogStyleTest` scans for any other draw of the outline colour and for the timeline using it.
+
 ## Tappable controls
 
 - `tappable` modifier: 48dp minimum height, a tint while pressed, a heavy edge while focused, the click label for screen readers.
