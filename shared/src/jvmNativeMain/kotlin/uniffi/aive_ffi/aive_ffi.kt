@@ -937,7 +937,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_handle_task_failure(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_replay_run_at(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_retry_backoff_millis(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_run_activity(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_settle_task_readiness(
     ): Int
@@ -1393,8 +1397,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_handle_task_failure(`facts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_replay_run_at(`events`: RustBuffer.ByValue,`ui`: RustBuffer.ByValue,`tick`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_retry_backoff_millis(`attempt`: Int,`seed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_aive_ffi_fn_func_run_activity(`events`: RustBuffer.ByValue,`buckets`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_settle_task_readiness(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_task_transition_allowed(`from`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1795,7 +1803,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_handle_task_failure() and 0xFFFF) != 14466) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_replay_run_at() and 0xFFFF) != 14068) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_retry_backoff_millis() and 0xFFFF) != 60014) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_run_activity() and 0xFFFF) != 9073) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_settle_task_readiness() and 0xFFFF) != 40681) {
@@ -11798,6 +11812,101 @@ public object FfiConverterTypeReplayDecisionRecord: FfiConverterRustBuffer<Repla
 
 
 /**
+ * The facts of one run event a replay reads (`aive_core::workflow::timeline::ReplayEvent`).
+ */
+data class ReplayEventView (
+    /**
+     * The kind, as Kotlin names its `WorkflowEvent`.
+     */
+    var `kind`: kotlin.String
+    , 
+    /**
+     * The task, empty for the run.
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * `AgentAssigned`: the role.
+     */
+    var `role`: kotlin.String
+    , 
+    /**
+     * `TaskStarted`: the attempt; `RetryScheduled`: the next attempt.
+     */
+    var `attempt`: kotlin.UInt
+    , 
+    /**
+     * `ArtifactCreated`: the artifact id.
+     */
+    var `artifact`: kotlin.String
+    , 
+    /**
+     * The reason a failure, escalation, failed check or retry carries.
+     */
+    var `reason`: kotlin.String
+    , 
+    /**
+     * `ProviderUsageRecorded`: input plus output tokens.
+     */
+    var `tokens`: kotlin.ULong
+    , 
+    /**
+     * `ProviderUsageRecorded`: the memory addresses the request carried.
+     */
+    var `memory`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReplayEventView: FfiConverterRustBuffer<ReplayEventView> {
+    override fun read(buf: ByteBuffer): ReplayEventView {
+        return ReplayEventView(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReplayEventView) = (
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterString.allocationSize(value.`role`) +
+            FfiConverterUInt.allocationSize(value.`attempt`) +
+            FfiConverterString.allocationSize(value.`artifact`) +
+            FfiConverterString.allocationSize(value.`reason`) +
+            FfiConverterULong.allocationSize(value.`tokens`) +
+            FfiConverterSequenceString.allocationSize(value.`memory`)
+    )
+
+    override fun write(value: ReplayEventView, buf: ByteBuffer) {
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterString.write(value.`role`, buf)
+            FfiConverterUInt.write(value.`attempt`, buf)
+            FfiConverterString.write(value.`artifact`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+            FfiConverterULong.write(value.`tokens`, buf)
+            FfiConverterSequenceString.write(value.`memory`, buf)
+    }
+}
+
+
+
+/**
  * What the keeper can change about how a text habit forms (Kotlin `HabitFormationSettings`).
  */
 data class ReplayFormationRecord (
@@ -11993,6 +12102,180 @@ public object FfiConverterTypeReplayQueryRecord: FfiConverterRustBuffer<ReplayQu
             FfiConverterString.write(value.`inputs`, buf)
             FfiConverterSequenceString.write(value.`requiredArtifactKinds`, buf)
             FfiConverterBoolean.write(value.`constrained`, buf)
+    }
+}
+
+
+
+/**
+ * A run at a tick (`aive_core::workflow::timeline::ReplayState`).
+ */
+data class ReplayStateView (
+    /**
+     * How many events were applied.
+     */
+    var `tick`: kotlin.ULong
+    , 
+    /**
+     * The run's status.
+     */
+    var `run`: ReplayRunStatus
+    , 
+    /**
+     * The run's failure reason, empty for none.
+     */
+    var `runReason`: kotlin.String
+    , 
+    /**
+     * The tasks, by id.
+     */
+    var `tasks`: List<ReplayTaskView>
+    , 
+    /**
+     * Tokens spent so far.
+     */
+    var `tokens`: kotlin.ULong
+    , 
+    /**
+     * The memory addresses delivered so far, sorted and unique.
+     */
+    var `memory`: List<kotlin.String>
+    , 
+    /**
+     * The UI records written at or before the tick, in order.
+     */
+    var `ui`: List<UiRecordView>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReplayStateView: FfiConverterRustBuffer<ReplayStateView> {
+    override fun read(buf: ByteBuffer): ReplayStateView {
+        return ReplayStateView(
+            FfiConverterULong.read(buf),
+            FfiConverterTypeReplayRunStatus.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeReplayTaskView.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeUiRecordView.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReplayStateView) = (
+            FfiConverterULong.allocationSize(value.`tick`) +
+            FfiConverterTypeReplayRunStatus.allocationSize(value.`run`) +
+            FfiConverterString.allocationSize(value.`runReason`) +
+            FfiConverterSequenceTypeReplayTaskView.allocationSize(value.`tasks`) +
+            FfiConverterULong.allocationSize(value.`tokens`) +
+            FfiConverterSequenceString.allocationSize(value.`memory`) +
+            FfiConverterSequenceTypeUiRecordView.allocationSize(value.`ui`)
+    )
+
+    override fun write(value: ReplayStateView, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`tick`, buf)
+            FfiConverterTypeReplayRunStatus.write(value.`run`, buf)
+            FfiConverterString.write(value.`runReason`, buf)
+            FfiConverterSequenceTypeReplayTaskView.write(value.`tasks`, buf)
+            FfiConverterULong.write(value.`tokens`, buf)
+            FfiConverterSequenceString.write(value.`memory`, buf)
+            FfiConverterSequenceTypeUiRecordView.write(value.`ui`, buf)
+    }
+}
+
+
+
+/**
+ * One task of a replayed run.
+ */
+data class ReplayTaskView (
+    /**
+     * The task id.
+     */
+    var `task`: kotlin.String
+    , 
+    /**
+     * Its status at the tick.
+     */
+    var `status`: ReplayTaskStatus
+    , 
+    /**
+     * The attempt last started or scheduled.
+     */
+    var `attempt`: kotlin.UInt
+    , 
+    /**
+     * The role last assigned, empty for none.
+     */
+    var `role`: kotlin.String
+    , 
+    /**
+     * Artifact ids made, in order.
+     */
+    var `artifacts`: List<kotlin.String>
+    , 
+    /**
+     * The last reason written for it.
+     */
+    var `reason`: kotlin.String
+    , 
+    /**
+     * Tokens its usage reports summed.
+     */
+    var `tokens`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReplayTaskView: FfiConverterRustBuffer<ReplayTaskView> {
+    override fun read(buf: ByteBuffer): ReplayTaskView {
+        return ReplayTaskView(
+            FfiConverterString.read(buf),
+            FfiConverterTypeReplayTaskStatus.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReplayTaskView) = (
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterTypeReplayTaskStatus.allocationSize(value.`status`) +
+            FfiConverterUInt.allocationSize(value.`attempt`) +
+            FfiConverterString.allocationSize(value.`role`) +
+            FfiConverterSequenceString.allocationSize(value.`artifacts`) +
+            FfiConverterString.allocationSize(value.`reason`) +
+            FfiConverterULong.allocationSize(value.`tokens`)
+    )
+
+    override fun write(value: ReplayTaskView, buf: ByteBuffer) {
+            FfiConverterString.write(value.`task`, buf)
+            FfiConverterTypeReplayTaskStatus.write(value.`status`, buf)
+            FfiConverterUInt.write(value.`attempt`, buf)
+            FfiConverterString.write(value.`role`, buf)
+            FfiConverterSequenceString.write(value.`artifacts`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+            FfiConverterULong.write(value.`tokens`, buf)
     }
 }
 
@@ -16421,6 +16704,124 @@ public object FfiConverterTypeReplayLedgerOp : FfiConverterRustBuffer<ReplayLedg
 
 
 /**
+ * Where the run stands in a replay.
+ */
+
+enum class ReplayRunStatus {
+    
+    /**
+     * No end event yet.
+     */
+    RUNNING,
+    /**
+     * Completed.
+     */
+    COMPLETED,
+    /**
+     * Failed.
+     */
+    FAILED,
+    /**
+     * Cancelled.
+     */
+    CANCELLED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReplayRunStatus: FfiConverterRustBuffer<ReplayRunStatus> {
+    override fun read(buf: ByteBuffer) = try {
+        ReplayRunStatus.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ReplayRunStatus) = 4UL
+
+    override fun write(value: ReplayRunStatus, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Where a task stands in a replay.
+ */
+
+enum class ReplayTaskStatus {
+    
+    /**
+     * Named but not ready.
+     */
+    PENDING,
+    /**
+     * Ready to start.
+     */
+    READY,
+    /**
+     * A session works on it.
+     */
+    RUNNING,
+    /**
+     * Waiting for a retry.
+     */
+    RETRYING,
+    /**
+     * Waiting for a person.
+     */
+    AWAITING_HUMAN,
+    /**
+     * Done.
+     */
+    COMPLETED,
+    /**
+     * Failed for good.
+     */
+    FAILED,
+    /**
+     * Cancelled.
+     */
+    CANCELLED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReplayTaskStatus: FfiConverterRustBuffer<ReplayTaskStatus> {
+    override fun read(buf: ByteBuffer) = try {
+        ReplayTaskStatus.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ReplayTaskStatus) = 4UL
+
+    override fun write(value: ReplayTaskStatus, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * A keeper command or a decided gate (`WorkflowEngine`'s functions of the same names).
  */
 sealed class RunCommand {
@@ -19095,6 +19496,34 @@ public object FfiConverterSequenceInt: FfiConverterRustBuffer<List<kotlin.Int>> 
 /**
  * @suppress
  */
+public object FfiConverterSequenceULong: FfiConverterRustBuffer<List<kotlin.ULong>> {
+    override fun read(buf: ByteBuffer): List<kotlin.ULong> {
+        val len = buf.getInt()
+        return List<kotlin.ULong>(len) {
+            FfiConverterULong.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.ULong>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterULong.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.ULong>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterULong.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceFloat: FfiConverterRustBuffer<List<kotlin.Float>> {
     override fun read(buf: ByteBuffer): List<kotlin.Float> {
         val len = buf.getInt()
@@ -20411,6 +20840,62 @@ public object FfiConverterSequenceTypeRecallPair: FfiConverterRustBuffer<List<Re
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeReplayEventView: FfiConverterRustBuffer<List<ReplayEventView>> {
+    override fun read(buf: ByteBuffer): List<ReplayEventView> {
+        val len = buf.getInt()
+        return List<ReplayEventView>(len) {
+            FfiConverterTypeReplayEventView.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ReplayEventView>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeReplayEventView.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ReplayEventView>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeReplayEventView.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeReplayTaskView: FfiConverterRustBuffer<List<ReplayTaskView>> {
+    override fun read(buf: ByteBuffer): List<ReplayTaskView> {
+        val len = buf.getInt()
+        return List<ReplayTaskView>(len) {
+            FfiConverterTypeReplayTaskView.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ReplayTaskView>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeReplayTaskView.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ReplayTaskView>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeReplayTaskView.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeRoleBalance: FfiConverterRustBuffer<List<RoleBalance>> {
     override fun read(buf: ByteBuffer): List<RoleBalance> {
         val len = buf.getInt()
@@ -20849,6 +21334,34 @@ public object FfiConverterSequenceTypeTaskStatusFact: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeTaskStatusFact.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeUiRecordView: FfiConverterRustBuffer<List<UiRecordView>> {
+    override fun read(buf: ByteBuffer): List<UiRecordView> {
+        val len = buf.getInt()
+        return List<UiRecordView>(len) {
+            FfiConverterTypeUiRecordView.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<UiRecordView>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeUiRecordView.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<UiRecordView>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeUiRecordView.write(it, buf)
         }
     }
 }
@@ -22896,6 +23409,25 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
+         * The run's state at `tick`, rebuilt from its journal alone: the first `tick` events folded and the UI records written at
+         * or before it. A tick past the end is the end. Refused when the UI records are not numbered from 0 without gaps in journal
+         * order. Pure.
+         */
+    @Throws(FfiException::class) fun `replayRunAt`(`events`: List<ReplayEventView>, `ui`: List<UiRecordView>, `tick`: kotlin.ULong): ReplayStateView {
+            return FfiConverterTypeReplayStateView.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_replay_run_at(
+    
+        
+        FfiConverterSequenceTypeReplayEventView.lower(`events`),
+        FfiConverterSequenceTypeUiRecordView.lower(`ui`),
+        FfiConverterULong.lower(`tick`),_status)
+}
+    )
+    }
+    
+
+        /**
          * How long a creature waits before retrying a provider failure on `attempt` (Kotlin `retryBackoffMillis`): 5 s doubling to
          * 60 s, with up to 20% jitter from `seed` and the attempt; the same every time it is asked. Pure.
          */ fun `retryBackoffMillis`(`attempt`: kotlin.Int, `seed`: kotlin.String): kotlin.Long {
@@ -22906,6 +23438,21 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterInt.lower(`attempt`),
         FfiConverterString.lower(`seed`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The activity of a run's journal in `buckets` equal slices (events plus thousands of tokens), for the scrubber's histogram.
+         */ fun `runActivity`(`events`: List<ReplayEventView>, `buckets`: kotlin.UInt): List<kotlin.ULong> {
+            return FfiConverterSequenceULong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_run_activity(
+    
+        
+        FfiConverterSequenceTypeReplayEventView.lower(`events`),
+        FfiConverterUInt.lower(`buckets`),_status)
 }
     )
     }
