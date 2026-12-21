@@ -69,7 +69,7 @@ class ChatDetentsTest {
         assertEquals(0, ChatDetents.settle(320.dp, 0f, heights))
         assertEquals(1, ChatDetents.settle(560.dp, 0f, heights))
         assertEquals(2, ChatDetents.settle(850.dp, 0f, heights))
-        assertEquals(ChatDetents.COLLAPSED, ChatDetents.settle(40.dp, 0f, heights))
+        assertEquals(ChatDetents.HIDDEN, ChatDetents.settle(40.dp, 0f, heights))
     }
 
     @Test
@@ -80,7 +80,7 @@ class ChatDetentsTest {
         assertEquals(1, ChatDetents.settle(440.dp, -1500f, heights))
         // Flung downward from 600 it folds toward the lowest, and hard enough it folds away.
         assertEquals(0, ChatDetents.settle(600.dp, 1500f, heights))
-        assertEquals(ChatDetents.COLLAPSED, ChatDetents.settle(300.dp, 3000f, heights))
+        assertEquals(ChatDetents.HIDDEN, ChatDetents.settle(300.dp, 3000f, heights))
     }
 
     @Test
@@ -128,5 +128,15 @@ class ChatDetentsTest {
         val tallest = ChatDetents.height(ChatDetents.fractions.lastIndex, room)
         assertTrue(tallest + ChatDetents.CHROME + ChatDetents.RESERVE + HUD_TOP_RESERVE <= 728.dp)
         assertTrue(tallest < 728.dp * .6f, "the chat takes over the screen")
+    }
+
+    @Test fun aClosedChatHasNoHeightAndOpensAtTheDefaultNeverFolded() {
+        assertEquals(0.dp, ChatDetents.minHeight(ChatDetents.HIDDEN, 1000.dp))
+        assertEquals(0, ChatDetents.next(ChatDetents.HIDDEN))
+        assertEquals(0, ChatDetents.taller(ChatDetents.HIDDEN))
+        assertEquals(ChatDetents.HIDDEN, ChatDetents.shorter(ChatDetents.HIDDEN))
+        assertEquals(ChatDetents.DEFAULT, ChatDetents.afterAsk(ChatDetents.HIDDEN))
+        assertEquals(ChatDetents.DEFAULT, ChatDetents.afterAsk(ChatDetents.COLLAPSED))
+        assertEquals(2, ChatDetents.afterAsk(2))
     }
 }

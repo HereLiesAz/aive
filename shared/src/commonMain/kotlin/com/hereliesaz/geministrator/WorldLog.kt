@@ -1,6 +1,5 @@
 package com.hereliesaz.geministrator
 
-import com.hereliesaz.geministrator.resources.log_jump
 import com.hereliesaz.geministrator.resources.log_repeat_count
 import com.hereliesaz.geministrator.resources.log_shorten
 import com.hereliesaz.geministrator.resources.log_read_all
@@ -12,7 +11,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Alignment
 import com.hereliesaz.geministrator.resources.affordance_more
 import com.hereliesaz.geministrator.resources.affordance_less
@@ -383,56 +381,34 @@ internal class WorldLog {
 }
 
 /**
- * Every line said, oldest first, so the log does not keep a box or a scrim of its own (the chat scrolls, see WorldPrompts). The chat ([onJump] null) is the
- * tree of what was said, grouped under the queen and the steps of [presentation] as the world draws them ([ChatTreeView]); the mailbox ([onJump]) lists every line flat.
+ * Every line said, oldest first, so the log does not keep a box or a scrim of its own (the chat scrolls, see WorldPrompts). It is the
+ * tree of what was said, grouped under the queen and the steps of [presentation] as the world draws them ([ChatTreeView]); the mailbox link filters it (see [chatFilter]).
  */
 @Composable
-internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: ((LogLine) -> Unit)? = null, presentation: LiveWorkflowPresentation? = null) {
+internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, presentation: LiveWorkflowPresentation? = null) {
     // A line with nothing in it (no text and no whole message) is not drawn: it would be a speaker and a bare Report link over empty space.
     val visible = log.lines.filter { it.text.isNotBlank() || !it.whole.isNullOrBlank() }
     if (visible.isEmpty()) return
     val mailbox = LocalWorldMailbox.current
     val place = LocalWorldPlace.current
     val follow: (LogTarget) -> Unit = { target ->
-        // The mailbox shows the log too: it shuts first so the place it names is not under it.
-        mailbox?.open = false
         when (target) {
             is LogTarget.Creature -> { place?.open = null; mailbox?.pick?.invoke(target.id) }
             LogTarget.Sources -> place?.open = HudPlace.Evolve
             is LogTarget.Action -> target.onClick()
         }
     }
-    if (onJump == null) { ChatTreeView(log, visible, presentation, follow, modifier); return }
-    // A line that was cut opens to the whole message when tapped, and shuts when tapped again.
-    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LogLine?>(null) }
-    Column(modifier.padding(horizontal = ChatMargins.INNER)) {
-        visible.forEach { line ->
-            Row(
-                Modifier.fillMaxWidth().tappable({ onJump(line) }, label = stringResource(Res.string.log_jump)).padding(vertical = ChatSpacing.ENTRY_PADDING),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) { LogLineContent(line, open == line, { open = if (open == line) null else line }, follow, inChat = false, hideSpeaker = null) }
-                Chevron()
-            }
-            SectionDivider()
-        }
-    }
+    ChatTreeView(log, visible, presentation, follow, modifier)
 }
 
 /**
  * One line's words and what hangs from it. [hideSpeaker] is the name of the node the line stands under in the chat tree: a line by that speaker does
- * not say it again. [inChat] is the tree: the way to a creature is the node's own row there, so the line does not offer it again; the mailbox has no rows, so it does.
+ * not say it again. The way to a creature is the node's own row in the tree, so the line does not offer it again.
  */
 @Composable
-internal fun LogLineContent(line: LogLine, whole: Boolean, onToggleWhole: () -> Unit, follow: (LogTarget) -> Unit, inChat: Boolean, hideSpeaker: String?) {
-    val mailbox = LocalWorldMailbox.current
-    val place = LocalWorldPlace.current
+internal fun LogLineContent(line: LogLine, whole: Boolean, onToggleWhole: () -> Unit, follow: (LogTarget) -> Unit, hideSpeaker: String?) {
     val reportOutput = LocalAiOutputReport.current
-    val creatureRef = (line.target as? LogTarget.Creature)?.let { Ref.Creature(it.id) }
-    (line.speaker ?: if (line.voice == LogVoice.Keeper) stringResource(Res.string.log_you) else null)?.takeUnless { hideSpeaker != null && it.equals(hideSpeaker, ignoreCase = true) }?.let { who ->
-        if (creatureRef != null && !inChat) RefText(who.uppercase(), creatureRef, hudCaps(10).copy(shadow = readable), afterGo = { mailbox?.open = false; place?.open = null })
-        else Text(who.uppercase(), style = hudCaps(10).copy(shadow = readable))
-    }
+    (line.speaker ?: if (line.voice == LogVoice.Keeper) stringResource(Res.string.log_you) else null)?.takeUnless { hideSpeaker != null && it.equals(hideSpeaker, ignoreCase = true) }?.let { who -> Text(who.uppercase(), style = hudCaps(10).copy(shadow = readable)) }
     val full = line.whole
     val times = if (line.count > 1) " " + stringResource(Res.string.log_repeat_count, line.count) else ""
     if (full == null) Paragraphs(line.text + times, lineStyle(line.voice))
@@ -444,7 +420,7 @@ internal fun LogLineContent(line: LogLine, whole: Boolean, onToggleWhole: () -> 
         )
     }
     // What a creature said is AI-generated: where the build offers a way to report offensive output (Google Play asks for one), it is here.
-    if (reportOutput != null && inChat && (line.voice == LogVoice.Agent || line.voice == LogVoice.Thought)) {
+    if (reportOutput != null && (line.voice == LogVoice.Agent || line.voice == LogVoice.Thought)) {
         val reportLabel = stringResource(Res.string.log_report_label)
         Text(
             stringResource(Res.string.log_report).uppercase(), style = hudCaps(10).copy(shadow = readable),
@@ -453,7 +429,7 @@ internal fun LogLineContent(line: LogLine, whole: Boolean, onToggleWhole: () -> 
         )
     }
     // Whatever the line is about is one tap away: the Sources, or a way the platform gave (a creature's own way is its row in the chat tree).
-    line.target?.takeUnless { inChat && it is LogTarget.Creature }?.let { target ->
+    line.target?.takeUnless { it is LogTarget.Creature }?.let { target ->
         Text(
             target.localLabel(line.speaker).uppercase(), style = hudCaps(10, HudInk).copy(shadow = readable),
             modifier = Modifier.tappable({ follow(target) }, label = target.localLabel(line.speaker)).padding(vertical = 10.dp).testTag("log-link"),
