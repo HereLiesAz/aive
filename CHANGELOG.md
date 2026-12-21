@@ -6,6 +6,15 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### Fixed (CI's first real Kotlin compile of main; nothing here was compiled)
+Each fix below is from reading CI's errors and the source; no Gradle ran, CI is the compile.
+- `shared/src/jvmNativeMain/.../memory/NativeLexical.jvm.kt` and `NativeAssociation.jvm.kt`: removed their private copies of `refusing`, which clashed with the internal one in `NativeConsolidation.jvm.kt` (the cause of the `kind`/`value`/`weight` and "ambiguity" errors).
+- `shared/src/commonMain/.../memory/MemoryLexicalPairEvidence.kt`: removed duplicate `PHRASE_SENTENCE` and `TAG_LIST_SEPARATOR` (they live in `ProgrammaticMemoryClerks.kt`); this was also the `it` error in `MemorySynthesis.kt`.
+- `shared/src/commonMain/.../tour/TourOverlay.kt`: imported `DialogWidths` (it is in the parent package).
+- `shared/src/commonMain/.../App.kt`: the theme's `Shapes` now take `RoundedCornerShape(0.dp)` (they need `CornerBasedShape`, not `RectangleShape`).
+- `shared/src/commonMain/.../SectionKit.kt`: `controlEdge` width is `2f`/`1.5f` so `.dp` resolves.
+- `shared/src/commonMain/.../workflow/WorkflowEngine.kt`: null-safe read of the nullable `ManagedSessionUsage` from `toUsage()`.
+
 - **Fix: `SlottedActionBody.kt` closed its doc comment early (`*/` mid-comment), a syntax error that stopped the first CI Kotlin compile (Android CI unit-tests, run 50731267521).** The stray ` *` / ` */` pair is removed so the KDoc is one comment. Compiled/run: nothing locally (Gradle not run); CI is the compile.
 
 - **Chat log gets a margin and room; the prompt box is bottom-anchored with one constant gap, keyboard open or closed.** `WorldLogView` pads the log 16dp each side inside the panel (`ChatSpacing.MARGIN`, was 4dp), 16dp above and below each message and sets each message as paragraphs with a 12dp gap (`ChatSpacing.paragraphsOf`, split at line breaks, blanks dropped); a line with no text and no whole message is not drawn (render only; the log keeps it), which removes the bare REPORT entry. Root cause of the box floating and overlapping: the dialog dock was inset only by the prompts' height while the box was lifted by the keyboard, and that height was `measured - imeBottom` with `imeBottom` read in composition, a copy that lags the keyboard's layout-time inset, so the dock's reserve and the box disagreed by whatever the keyboard did between frames. Now one inset, `promptsInsetPx` (the keyboard when open, else the rail over the system bars, applied at layout time with `windowInsetsPadding`), places both the box and the dock; the size reported is the box's content alone, so the box sits a fixed 16dp above its bottom neighbour and the chat and dialogs flow above it. Tests: `ChatSpacingTest` (commonTest) and `PromptsHeightTest` (desktopTest: gap identical with keyboard closed/open and across chat detents and dialog counts). Ran: nothing Kotlin was compiled and Gradle was not run (owner rule); CI is the first compile and test. Not reproduced on a device.

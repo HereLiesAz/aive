@@ -454,7 +454,7 @@ class WorkflowEngine(
                                 updatedAtEpochMillis = nowEpochMillis,
                             )
                             eventSink.append(HumanDecisionRequired(nextRun.id, pending.task.id, "Plan approval", nowEpochMillis))
-                            answers += RunInput.Drafted(pending.task.id, draft.toUsage().let { (it.inputTokens ?: 0L) + (it.outputTokens ?: 0L) }, plan = true)
+                            answers += RunInput.Drafted(pending.task.id, draft.toUsage().let { (it?.inputTokens ?: 0L) + (it?.outputTokens ?: 0L) }, plan = true)
                         } else {
                             // The provider plans inside its own run: it starts now, if the machine finds a slot and its provider's limit allow.
                             pendingStarts[pending.task.id] = pending

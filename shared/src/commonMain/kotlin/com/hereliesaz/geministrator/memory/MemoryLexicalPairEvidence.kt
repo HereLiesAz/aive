@@ -14,6 +14,3 @@ data class MemoryLexicalPairEvidence(
     val value: String,
     val weight: Float,
 )
-
-internal const val PHRASE_SENTENCE = "sourceSentence"
-internal const val TAG_LIST_SEPARATOR = " | "
