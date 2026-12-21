@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.domain.PortType
 import com.hereliesaz.geministrator.domain.TaskCondition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
@@ -29,6 +30,14 @@ sealed interface WorkflowValidationError {
     data class MissingRepositoryMutationApproval(val taskId: TaskDefinitionId) : WorkflowValidationError
     data class MissingStepApproval(val taskId: TaskDefinitionId) : WorkflowValidationError
     data class UnboundContractInput(val taskId: TaskDefinitionId, val port: String) : WorkflowValidationError
+    /** [port] of [taskId] is bound to [from], whose output is a kind the port does not take ([portTypeMismatches]). */
+    data class MismatchedContractInput(
+        val taskId: TaskDefinitionId,
+        val port: String,
+        val from: TaskDefinitionId,
+        val expected: PortType,
+        val produced: PortType,
+    ) : WorkflowValidationError
     data class SelfDependency(val taskId: TaskDefinitionId) : WorkflowValidationError
     data class Cycle(val taskIds: Set<TaskDefinitionId>) : WorkflowValidationError
 }
@@ -48,6 +57,8 @@ fun WorkflowValidationError.humanReadable(): String = when (this) {
         "Step '${taskId.value}' changes something outside its own output, so it needs your approval: turn its approval on, or put an approval step before it."
     is WorkflowValidationError.UnboundContractInput ->
         "Step '${taskId.value}' takes its '$port' input from a step it does not wait for."
+    is WorkflowValidationError.MismatchedContractInput ->
+        "Step '${taskId.value}' takes $expected in its '$port' input, and step '${from.value}' makes $produced."
     is WorkflowValidationError.SelfDependency ->
         "Task '${taskId.value}' lists itself as a dependency. A task cannot depend on itself."
     is WorkflowValidationError.Cycle ->
@@ -73,9 +84,11 @@ fun TaskExecutor?.withoutPlacement(): TaskExecutor? = (this as? TaskExecutor.Dis
 internal expect fun validateWorkflowGraph(definition: WorkflowDefinition): List<WorkflowValidationError>
 
 object WorkflowGraphValidator {
-    fun validate(definition: WorkflowDefinition): List<WorkflowValidationError> = validateWorkflowGraph(definition)
+    /** The graph's problems (Rust), then the inputs bound to a kind of output their port does not take ([portTypeMismatches]). */
+    fun validate(definition: WorkflowDefinition): List<WorkflowValidationError> =
+        validateWorkflowGraph(definition) + portTypeMismatches(definition)
 
-    /** The Kotlin rule, unchanged: the oracle the Rust port is tested against. */
+    /** The Kotlin rule: the oracle the Rust port is tested against. */
     internal fun validateInKotlin(definition: WorkflowDefinition): List<WorkflowValidationError> {
         val errors = mutableListOf<WorkflowValidationError>()
         val grouped = definition.tasks.groupBy { it.id }
@@ -185,6 +198,7 @@ object WorkflowGraphValidator {
             errors += WorkflowValidationError.Cycle(cycleNodes)
         }
 
+        errors += portTypeMismatches(definition)
         return errors
     }
 
