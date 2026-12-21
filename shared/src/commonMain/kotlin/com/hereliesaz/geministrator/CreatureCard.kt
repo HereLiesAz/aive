@@ -221,7 +221,7 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
         CardTab.Overview -> {
             if (card.description.isNotBlank()) Text(card.description, style = TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 17.sp, color = HudInk.copy(alpha = .9f)), modifier = Modifier.padding(vertical = 14.dp))
             CardLine(stringResource(Res.string.card_line_state)) {
-                Box(Modifier.width(7.dp).height(7.dp).background(card.stateColor, androidx.compose.foundation.shape.CircleShape)); Spacer(Modifier.width(8.dp))
+                Box(Modifier.width(7.dp).height(7.dp).background(card.stateColor, androidx.compose.ui.graphics.RectangleShape)); Spacer(Modifier.width(8.dp))
                 Text(card.state, style = cardSerif)
             }
             // What it last said runs long, so it stacks under its name: beside it, the name was squeezed to a letter a line.
@@ -253,9 +253,9 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
         CardTab.Role -> if (editor != null) card.facts.edit?.let { RoleEditor(it, editor) }
         CardTab.Memory -> Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             card.notes.take(MAX_NOTES_SHOWN).forEach { note ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { c.openNote(note.id) }, verticalAlignment = Alignment.CenterVertically) {
-                    Text(note.title, style = cardSerif.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Text(stringResource(if (note.wrote) Res.string.card_note_wrote else Res.string.card_note_read), style = hudCaps(9), modifier = Modifier.padding(start = 10.dp))
+                TapItem({ c.openNote(note.id) }, note.title, tag = "card-note-${note.id}") {
+                    Text(note.title, style = cardSerif.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(if (note.wrote) Res.string.card_note_wrote else Res.string.card_note_read), style = hudCaps(9))
                 }
             }
             if (card.notes.size > MAX_NOTES_SHOWN) Text(stringResource(Res.string.card_more_notes, card.notes.size - MAX_NOTES_SHOWN), style = hudCaps(9), modifier = Modifier.padding(top = 4.dp))
@@ -308,7 +308,7 @@ internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier
         Box(
             // Sweep the handle sideways: left opens the card, right shuts it. A vertical drag is never taken here, so it scrolls the card.
             Modifier.fillMaxWidth().sideSwipe(follow = false) { side -> if (side == SwipeSide.Left) expanded = true else if (side == SwipeSide.Right) expanded = false }
-                .heightIn(min = 48.dp).clickable(onClickLabel = sheetName, role = Role.Button) { expanded = !expanded }
+                .tappable({ expanded = !expanded }, label = sheetName)
                 .semantics {
                     contentDescription = sheetName
                     customActions = listOf(
@@ -321,7 +321,7 @@ internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier
         if (expanded) {
             Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).scrollWithArrows().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { body() }
         } else {
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = true }.padding(start = 20.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().tappable({ expanded = true }, label = sheetName).padding(start = 20.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(card.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(card.subtitle.uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -338,9 +338,8 @@ internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier
 
 @Composable
 private fun CardLine(label: String, content: @Composable () -> Unit) {
-    Column {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(HudLine))
-        Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+    SectionItem {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudDim), modifier = Modifier.weight(1f))
             content()
         }
@@ -373,9 +372,8 @@ private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
         HudField(text, { text = it.take(com.hereliesaz.geministrator.domain.KeeperInstructions.MAX_CHARS); outcome = null }, stringResource(Res.string.card_role_hint), stringResource(Res.string.card_role_field))
         Text(stringResource(Res.string.card_works_with), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
         (listOf<Pair<String?, String>>(null to stringResource(Res.string.card_any_source)) + editor.providers.map { it.first to it.second }).forEach { (id, name) ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { provider = id; outcome = null }, verticalAlignment = Alignment.CenterVertically) {
-                Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (provider == id) HudInk else HudDim), modifier = Modifier.weight(1f))
-                if (provider == id) Glyph(HudGlyph.Check, 16.dp)
+            ChoiceItem(provider == id, { provider = id; outcome = null }, name, tag = "role-source-${id ?: "any"}") {
+                Text(name, style = TextStyle(fontFamily = hudSerif(if (provider == id) FontWeight.Bold else FontWeight.Medium), fontSize = 17.sp, color = HudInk))
             }
         }
         Text(stringResource(Res.string.card_applies_later), style = hudCaps(9), modifier = Modifier.padding(top = 6.dp))

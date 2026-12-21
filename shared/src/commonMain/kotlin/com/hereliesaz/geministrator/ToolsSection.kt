@@ -86,7 +86,7 @@ internal fun ToolsSection(tools: ToolsActions) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(Res.string.mcp_servers_lead), style = toolsDim)
         servers.forEach { server ->
-            Column(Modifier.fillMaxWidth()) {
+            SectionItem {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(server.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
@@ -137,7 +137,7 @@ internal fun ToolsSection(tools: ToolsActions) {
 
 @Composable
 private fun ToolSwitch(name: String, detail: String, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
+    SectionItem {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
             HudSwitch(on, onChange, name, tag = tag)
@@ -202,7 +202,7 @@ private fun AddServer(host: McpHost, onAdded: () -> Unit) {
         if (catalogDown) Text(stringResource(Res.string.mcp_registry_unavailable), style = toolsDim)
         if (results?.isEmpty() == true) Text(stringResource(Res.string.mcp_registry_no_results), style = toolsDim)
         results?.forEach { lead ->
-            Column(Modifier.fillMaxWidth()) {
+            SectionItem {
                 Text(lead.name, style = toolsInk)
                 Text(listOf(lead.version, lead.description, lead.url).filter(String::isNotBlank).joinToString(" · "), style = toolsDim)
                 HudCaption(stringResource(Res.string.mcp_registry_unverified))

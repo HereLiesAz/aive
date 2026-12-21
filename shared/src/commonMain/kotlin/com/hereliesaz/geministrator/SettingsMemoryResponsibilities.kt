@@ -42,7 +42,7 @@ internal fun MemoryResponsibilitiesPanel(keeper: MemoryKeeperActions) {
         Text(stringResource(Res.string.memresp_lead, sleep.name), style = deviceDim)
         rows.forEach { row ->
             val last = row.lastRanMinutesAgo?.let { "$it min ago" } ?: stringResource(Res.string.memresp_never)
-            Text(stringResource(Res.string.memresp_row, row.id, row.description, row.everyMinutes.toString(), row.budgetUnits.toString(), last, row.lastUnitsSpent.toString()), style = deviceDim)
+            SectionItem { Text(stringResource(Res.string.memresp_row, row.id, row.description, row.everyMinutes.toString(), row.budgetUnits.toString(), last, row.lastUnitsSpent.toString()), style = deviceDim) }
         }
     }
 }

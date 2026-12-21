@@ -75,7 +75,7 @@ internal fun RefText(
     val bold = style.copy(fontWeight = FontWeight.Bold)
     if (nav == null) { Text(text, style = bold, modifier = modifier, maxLines = maxLines, overflow = overflow); return }
     Text(
-        text, style = bold, maxLines = maxLines, overflow = overflow,
-        modifier = modifier.clickable(onClickLabel = ref.clickLabel(text), role = Role.Button) { if (nav.go(ref)) afterGo() },
+        text, style = bold.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), maxLines = maxLines, overflow = overflow,
+        modifier = modifier.tappable({ if (nav.go(ref)) afterGo() }, label = ref.clickLabel(text)),
     )
 }

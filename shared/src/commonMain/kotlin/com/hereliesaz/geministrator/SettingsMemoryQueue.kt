@@ -87,6 +87,7 @@ internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
         } else {
             Text(stringResource(Res.string.mempanel_queue_parked_title), style = deviceDim)
             parked.forEach { row ->
+                SectionItem {
                 val error = parkedErrorLine(row.error)
                 Text(
                     if (error == null) stringResource(Res.string.mempanel_queue_parked_row_plain, row.stage.ordinal + 1, row.attempt)
@@ -95,6 +96,7 @@ internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
                 )
                 HudAction(stringResource(Res.string.mempanel_queue_retry), { work { controller.retry(row.id) } }, tag = "memory-queue-retry-${row.id.value}")
                 HudAction(stringResource(Res.string.mempanel_queue_discard), { work { controller.discard(row.id) } }, tag = "memory-queue-discard-${row.id.value}")
+                }
             }
             Text(stringResource(Res.string.mempanel_queue_discard_note), style = deviceDim)
             if (parked.size > 1) {

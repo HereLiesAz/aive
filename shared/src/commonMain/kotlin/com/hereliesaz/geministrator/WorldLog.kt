@@ -13,6 +13,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
+import com.hereliesaz.geministrator.resources.affordance_more
+import com.hereliesaz.geministrator.resources.affordance_less
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -458,20 +462,25 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
             is LogTarget.Action -> target.onClick()
         }
     }
-    Column(modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.padding(horizontal = 4.dp)) {
         if (focus != null) {
             // Said once, with the way back: the chat is narrowed, and never silently.
             Text(
                 stringResource(Res.string.log_focus_notice, focus.names.firstOrNull().orEmpty()).uppercase(),
                 style = hudCaps(10, HudInk).copy(shadow = readable),
-                modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = stringResource(Res.string.log_show_everything), role = Role.Button) { log.focus = null }.padding(vertical = 10.dp).testTag("log-focus-clear"),
+                modifier = Modifier.fillMaxWidth().tappable({ log.focus = null }, label = stringResource(Res.string.log_show_everything)).padding(vertical = 10.dp).testTag("log-focus-clear"),
             )
             if (visible.isEmpty()) Text(stringResource(Res.string.log_focus_empty), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim, shadow = readable))
         }
         visible.forEach { line ->
             val spot = spots.getOrPut(line) { BringIntoViewRequester() }
             val here = Modifier.bringIntoViewRequester(spot)
-            Column(here.let { if (onJump != null) it.clickable(onClickLabel = stringResource(Res.string.log_jump), role = Role.Button) { onJump(line) } else it }) {
+            Row(
+                here.fillMaxWidth().then(if (onJump != null) Modifier.tappable({ onJump(line) }, label = stringResource(Res.string.log_jump)) else Modifier)
+                    .padding(vertical = SectionRules.ITEM_PADDING_DP.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+            Column(Modifier.weight(1f)) {
                 val creatureRef = (line.target as? LogTarget.Creature)?.let { Ref.Creature(it.id) }
                 (line.speaker ?: if (line.voice == LogVoice.Keeper) stringResource(Res.string.log_you) else null)?.let { who ->
                     if (creatureRef != null) RefText(who.uppercase(), creatureRef, hudCaps(10).copy(shadow = readable), afterGo = { mailbox?.open = false; place?.open = null })
@@ -480,28 +489,33 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
                 val whole = line.whole
                 val times = if (line.count > 1) " " + stringResource(Res.string.log_repeat_count, line.count) else ""
                 if (whole == null) Text(line.text + times, style = lineStyle(line.voice))
-                else Text(
-                    (if (open == line) whole else line.text) + times, style = lineStyle(line.voice),
-                    modifier = Modifier.clickable(onClickLabel = stringResource(if (open == line) Res.string.log_shorten else Res.string.log_read_all), role = Role.Button) { open = if (open == line) null else line },
-                )
+                else {
+                    Text((if (open == line) whole else line.text) + times, style = lineStyle(line.voice))
+                    Text(
+                        stringResource(if (open == line) Res.string.affordance_less else Res.string.affordance_more).uppercase(), style = hudCaps(10, HudInk).copy(shadow = readable),
+                        modifier = Modifier.tappable({ open = if (open == line) null else line }, label = stringResource(if (open == line) Res.string.log_shorten else Res.string.log_read_all)).padding(vertical = 10.dp).testTag("log-more"),
+                    )
+                }
                 // What a creature said is AI-generated: where the build offers a way to report offensive output (Google Play asks for one), it is here.
                 if (reportOutput != null && onJump == null && (line.voice == LogVoice.Agent || line.voice == LogVoice.Thought)) {
                     val reportLabel = stringResource(Res.string.log_report_label)
                     Text(
                         stringResource(Res.string.log_report).uppercase(), style = hudCaps(10).copy(shadow = readable),
-                        modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = reportLabel, role = Role.Button) {
-                            reportOutput(AiOutputReport(line.speaker, (line.target as? LogTarget.Creature)?.id, line.whole ?: line.text))
-                        }.padding(vertical = 10.dp).testTag("log-report"),
+                        modifier = Modifier.tappable({ reportOutput(AiOutputReport(line.speaker, (line.target as? LogTarget.Creature)?.id, line.whole ?: line.text)) }, label = reportLabel)
+                            .padding(vertical = 10.dp).testTag("log-report"),
                     )
                 }
                 // Whatever the line is about is one tap away: the creature that said it, or the Sources.
                 line.target?.let { target ->
                     Text(
                         target.localLabel(line.speaker).uppercase(), style = hudCaps(10, HudInk).copy(shadow = readable),
-                        modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = target.localLabel(line.speaker), role = Role.Button) { follow(target) }.padding(vertical = 10.dp).testTag("log-link"),
+                        modifier = Modifier.tappable({ follow(target) }, label = target.localLabel(line.speaker)).padding(vertical = 10.dp).testTag("log-link"),
                     )
                 }
             }
+            if (onJump != null) Chevron()
+            }
+            SectionDivider()
         }
     }
 }
@@ -637,7 +651,7 @@ internal fun LogSection() {
     val clearedWord = stringResource(Res.string.log_cleared)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(Res.string.log_section_lead), style = dim)
-        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        SectionItem { androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(stringResource(Res.string.log_keep_label), style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), modifier = Modifier.weight(1f))
             HudSwitch(keep, {
                 keep = it
@@ -646,7 +660,7 @@ internal fun LogSection() {
                 if (it) log?.let { shown -> WorldLogKeeping.save(shown.lines.toList()) }
                 said = if (it) savedNow else savedGone
             }, stringResource(Res.string.log_keep_switch_name), tag = "log-keep")
-        }
+        } }
         Text(stringResource(Res.string.log_keep_detail, WorldLogKeeping.KEPT_LINES), style = dim)
         var reload by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(WorldLogKeeping.reloadLines) }
         HudAction(stringResource(Res.string.log_reload_label, reload), {

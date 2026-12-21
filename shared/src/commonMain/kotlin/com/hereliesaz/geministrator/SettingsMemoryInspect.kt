@@ -89,7 +89,9 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
         if (open == null) {
             if (memories.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_none), style = deviceDim)
             memories.forEach { node ->
-                HudAction(stringResource(Res.string.mempanel_inspect_pick, memoryTitle(node)), { look(node) }, tag = "memory-inspect-${node.id.value}")
+                TapItem({ look(node) }, stringResource(Res.string.mempanel_inspect_pick, memoryTitle(node)), tag = "memory-inspect-${node.id.value}") {
+                    Text(memoryTitle(node), style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
+                }
             }
         } else {
             Text(memoryTitle(open.node, max = 200), style = deviceDim)
@@ -97,25 +99,25 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
 
             Text(stringResource(Res.string.mempanel_inspect_history), style = inspectTitle)
             if (open.history.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_history_none), style = deviceDim)
-            open.history.forEach { Text(memoryTitle(it, max = 200), style = deviceDim) }
+            open.history.forEach { SectionItem { Text(memoryTitle(it, max = 200), style = deviceDim) } }
 
             Text(stringResource(Res.string.mempanel_inspect_links), style = inspectTitle)
             if (open.links.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_links_none), style = deviceDim)
             open.links.forEach { row ->
                 val partner = row.partner?.let { memoryTitle(it) }.orEmpty()
                 val summary = row.summary?.let { memoryTitle(it, max = 200) }
-                Text(if (summary == null) partner else stringResource(Res.string.mempanel_inspect_link_pair, partner, summary), style = deviceDim)
+                SectionItem { Text(if (summary == null) partner else stringResource(Res.string.mempanel_inspect_link_pair, partner, summary), style = deviceDim) }
             }
 
             Text(stringResource(Res.string.mempanel_inspect_levels), style = inspectTitle)
             if (open.levels.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_levels_none), style = deviceDim)
-            open.levels.forEach { Text(memoryTitle(it, max = 200), style = deviceDim) }
+            open.levels.forEach { SectionItem { Text(memoryTitle(it, max = 200), style = deviceDim) } }
 
             Text(stringResource(Res.string.mempanel_inspect_outline), style = inspectTitle)
             if (open.outline.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_outline_none), style = deviceDim)
             open.outline.forEach { row ->
                 // Depth is shown by indenting with spaces, not by words.
-                Text("  ".repeat(row.level.coerceIn(0, 8)) + memoryTitle(row.node, max = 160), style = deviceDim)
+                SectionItem { Text("  ".repeat(row.level.coerceIn(0, 8)) + memoryTitle(row.node, max = 160), style = deviceDim) }
             }
 
             HudAction(stringResource(Res.string.mempanel_inspect_close), { looking = null }, tag = "memory-inspect-close")
@@ -132,7 +134,7 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
                 style = deviceDim,
             )
             metrics.byEngine.entries.sortedBy { it.key }.forEach { (engine, count) ->
-                Text(stringResource(Res.string.mempanel_cost_engine, engine, count), style = deviceDim)
+                SectionItem { Text(stringResource(Res.string.mempanel_cost_engine, engine, count), style = deviceDim) }
             }
         }
     }

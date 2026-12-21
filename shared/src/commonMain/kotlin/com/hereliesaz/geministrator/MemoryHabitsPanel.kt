@@ -181,6 +181,7 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions) {
         if (habits.isNotEmpty() && shown.isEmpty()) Text(stringResource(Res.string.habits_no_match), style = deviceDim)
 
         shown.forEach { habit ->
+            SectionItem {
             SelectionContainer { Text(descriptions[habit.operation].orEmpty(), style = deviceDim) }
             if (open != habit.operation) {
                 HudAction(stringResource(Res.string.habits_words_open), { open = habit.operation; message = null }, tag = "habit-open-${habit.operation}")
@@ -221,11 +222,13 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions) {
                     onClose = { open = null },
                 )
             }
+            }
         }
 
         if (sequences.isNotEmpty()) {
             Text(stringResource(Res.string.habits_sequences_title), style = habitsTitle)
             sequences.forEach { sequence ->
+                SectionItem {
                 Text(
                     stringResource(
                         Res.string.habits_sequence_line,
@@ -248,6 +251,7 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions) {
                         }
                     }
                 }, tag = "habit-sequence-propose-${sequence.operations.first()}")
+                }
             }
         }
 
@@ -258,6 +262,7 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions) {
         if (tasks != null && host != null) {
             if (authored.isEmpty()) Text(stringResource(Res.string.habits_no_authored), style = deviceDim)
             authored.forEach { entry ->
+                SectionItem {
                 HudAction(stringResource(Res.string.habits_add_to, entry.definition.name), {
                     scope.launch {
                         message = try {
@@ -271,6 +276,7 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions) {
                         }
                     }
                 }, tag = "habit-add-${entry.definition.id.value}")
+                }
             }
         }
 
@@ -322,6 +328,7 @@ private fun ReplayApprovals(habits: List<FormedHabit>) {
     )
     FormationSettingsRows()
     state.habits.forEach { habit ->
+        SectionItem {
         val on = habit.status == ReplayStatus.Active
         val since = state.sources.count { it.classId == habit.id && habit.lastDeclineAtEpochMillis?.let { at -> it.atEpochMillis > at } != false }
         val status = when {
@@ -341,8 +348,10 @@ private fun ReplayApprovals(habits: List<FormedHabit>) {
             { if (on) ledger.revoke(habit.id) else ledger.reinstate(habit.id) },
             tag = "habit-replay-${habit.id}",
         )
+        }
     }
     candidates.forEach { habit ->
+        SectionItem {
         val on = MemoryHabitsPanelLogic.continuedUseApproved(habit, state)
         val preview = (HabitInvocation.propose(habit, com.hereliesaz.geministrator.domain.TaskDefinitionId("preview")) as? HabitInvocation.Result.Proposed)
             ?.task?.objective ?: habit.operation
@@ -359,6 +368,7 @@ private fun ReplayApprovals(habits: List<FormedHabit>) {
             { if (on) ledger.revokeContinuedUse(habit.operation) else ledger.approveContinuedUse(habit.operation) },
             tag = "habit-replay-steps-${habit.operation}",
         )
+        }
     }
 }
 
@@ -408,6 +418,7 @@ private fun ProcedureLibrary(
     if (found != null) {
         if (found.isEmpty()) Text(stringResource(Res.string.habits_patterns_none), style = deviceDim)
         found.forEach { pattern ->
+            SectionItem {
             val order = if (pattern.observedOrderOnly) " " + stringResource(Res.string.habits_pattern_order_only) else ""
             Text(
                 stringResource(
@@ -423,10 +434,11 @@ private fun ProcedureLibrary(
                     said = null
                 }, enabled = !busy, tag = "habit-pattern-make-${found.indexOf(pattern)}")
             }
+            }
         }
     }
     val chosen = draft
-    if (chosen != null) {
+    if (chosen != null) SectionItem {
         HudField(draftName, { draftName = it }, stringResource(Res.string.habits_candidate_name_hint), stringResource(Res.string.habits_candidate_name_label))
         HudAction(stringResource(Res.string.habits_candidate_save), {
             val descriptors = MemoryHabitsPanelLogic.descriptorsFor(chosen)
@@ -451,6 +463,7 @@ private fun ProcedureLibrary(
     }
 
     // Export and import of procedures.
+    SectionItem {
     HudAction(stringResource(Res.string.habits_export), {
         work {
             val folder = ArtifactFolderSettings.folder(MemoryWebExport.FOLDER_KEY)
@@ -489,6 +502,7 @@ private fun ProcedureLibrary(
         }, enabled = !busy, tag = "habit-import-yes")
         HudAction(stringResource(Res.string.habits_import_cancel), { pendingImport = null }, tag = "habit-import-cancel")
     }
+    }
     said?.let { Text(it, style = deviceDim) }
 }
 
@@ -503,6 +517,7 @@ private fun FormationSettingsRows() {
             current = updated
         }
     }
+    SectionItem {
     Text(
         stringResource(
             Res.string.habits_formation_line,
@@ -516,4 +531,5 @@ private fun FormationSettingsRows() {
     HudAction(stringResource(Res.string.habits_formation_share_more), { change { current.copy(minSkeletonShare = current.minSkeletonShare + 0.05) } }, tag = "habit-formation-share-more")
     HudAction(stringResource(Res.string.habits_formation_window_less), { change { current.copy(runsPerClass = current.runsPerClass - 1) } }, tag = "habit-formation-window-less")
     HudAction(stringResource(Res.string.habits_formation_window_more), { change { current.copy(runsPerClass = current.runsPerClass + 1) } }, tag = "habit-formation-window-more")
+    }
 }

@@ -29,7 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,14 +88,14 @@ internal fun MailboxButton() {
     val count = if (waiting > 0) stringResource(Res.string.hud_cd_mailbox_waiting, waiting) else null
     // The envelope is drawn 20dp inside a 48dp touch area (it was 38dp).
     Box(
-        Modifier.size(48.dp).clickable(onClickLabel = name, role = Role.Button) { mailbox.open = true }
+        Modifier.size(48.dp).tappable({ mailbox.open = true }, label = name)
             .semantics { contentDescription = name; if (count != null) stateDescription = count },
         contentAlignment = Alignment.Center,
     ) {
         Glyph(HudGlyph.Mail, 20.dp, if (mailbox.open) HudInk else HudInk.copy(alpha = .85f))
         if (waiting > 0) {
             Box(
-                Modifier.align(Alignment.TopEnd).size(17.dp).background(Color(0xFFE8895A), CircleShape),
+                Modifier.align(Alignment.TopEnd).size(17.dp).background(Color(0xFFE8895A), RectangleShape),
                 contentAlignment = Alignment.Center,
             ) { Text(if (waiting > 9) "9+" else waiting.toString(), style = TextStyle(fontSize = 10.sp, color = Color(0xFF1B0F08))) }
         }
@@ -126,13 +126,13 @@ internal fun MailboxDialog(log: WorldLog) {
                     HudCaption(stringResource(Res.string.mailbox_needs_you))
                     if (mailbox.waiting == 0) Text(stringResource(Res.string.mailbox_nothing_is_waiting_for_you), style = mailboxText)
                     mailbox.creatures.forEach { w ->
-                        Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { shut(); mailbox.pick(w.id) }.padding(vertical = 4.dp)) {
+                        TapItem({ shut(); mailbox.pick(w.id) }, w.title, tag = "mailbox-creature-${w.id}") {
                             RefText(w.title, Ref.Creature(w.id), TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1, afterGo = shut)
                             Text(w.subtitle.uppercase(), style = hudCaps(9))
                         }
                     }
                     mailbox.asking.forEach { title ->
-                        Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { mailbox.showCards() }.padding(vertical = 4.dp)) {
+                        TapItem({ mailbox.showCards() }, title) {
                             Text(title, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 2)
                             Text(stringResource(Res.string.mailbox_in_the_chat), style = hudCaps(9))
                         }

@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.queen.QueenLevel
@@ -44,11 +45,8 @@ internal fun QueenSection(queen: QueenActions) {
             val (nameRes, whatRes) = queenLevelWords(option)
             val name = stringResource(nameRes)
             val what = stringResource(whatRes)
-            Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { queen.set(option); level = option }.padding(vertical = 6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = if (level == option) HudInk else HudDim), modifier = Modifier.weight(1f))
-                    if (level == option) Glyph(HudGlyph.Check, 16.dp)
-                }
+            ChoiceItem(level == option, { queen.set(option); level = option }, name, tag = "queen-level-${option.name}") {
+                Text(name, style = TextStyle(fontFamily = hudSerif(if (level == option) FontWeight.Bold else FontWeight.Medium), fontSize = 19.sp, color = HudInk))
                 Text(what, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
             }
         }

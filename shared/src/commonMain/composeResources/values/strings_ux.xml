@@ -550,6 +550,8 @@
     <string name="card_open_sheet">Open the card</string>
     <string name="card_shut_sheet">Shut the card</string>
     <string name="affordance_on">On</string>
+    <string name="affordance_more">More</string>
+    <string name="affordance_less">Less</string>
     <string name="affordance_off">Off</string>
     <string name="textsize_label">Text size</string>
     <string name="textsize_detail">Scales all the words in the app. Layout stays where it is.</string>

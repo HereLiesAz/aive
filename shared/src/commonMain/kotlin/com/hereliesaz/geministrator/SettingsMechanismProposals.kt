@@ -39,6 +39,7 @@ internal fun MechanismProposalsPanel(keeper: MemoryKeeperActions) {
         Text(stringResource(Res.string.mechprop_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(stringResource(Res.string.mechprop_lead), style = deviceDim)
         open.forEach { proposal ->
+            SectionItem {
             Text(stringResource(Res.string.mechprop_row, proposal.mechanism.replace('_', ' '), proposal.matched.joinToString(", "), proposal.note), style = deviceDim)
             HudAction(stringResource(Res.string.mechprop_accept), {
                 scope.launch {
@@ -56,6 +57,7 @@ internal fun MechanismProposalsPanel(keeper: MemoryKeeperActions) {
             HudAction(stringResource(Res.string.mechprop_dismiss), {
                 scope.launch { MechanismProposalStore.device.remove(proposal.id); revision++ }
             }, tag = "mechprop-dismiss-${proposal.id}")
+            }
         }
     }
 }
