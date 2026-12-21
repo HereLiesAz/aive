@@ -2,7 +2,7 @@
 //! keeps the beat clocks and the motion phase, and ONE call per frame (`step`) takes the frame's bodies with their tasks' facts, spores,
 //! tethers, uses, deliveries and bursts and returns the whole [`LiveSnapshotRecord`]: the motion phase, the rates and phases, the blue
 //! glow of each used spore and the lights. Never one crossing per creature. Kotlin keeps its own objects; what crosses is ids, positions,
-//! radii, times and flat task facts going in. `build_spatial_lights` is the earlier per-frame light alone, kept until Kotlin has switched to the swarm.
+//! radii, times and flat task facts going in.
 
 use super::PointRecord;
 use aive_core::lights;
@@ -201,7 +201,7 @@ pub struct LiveSnapshotRecord {
     pub phases: Vec<LightValueRecord>,
     /// The rate each sender's pulses leave at.
     pub pulse_rates: Vec<LightValueRecord>,
-    /// The blue mix of every spore a use has lit.
+    /// The blue mix of every spore a use has lit, held by the frame or not.
     pub blue: Vec<LightValueRecord>,
     /// The frame's lights, strongest first, at most 48.
     pub lights: Vec<LightRecord>,
@@ -342,92 +342,6 @@ impl NativeLiveSwarm {
     }
 }
 
-fn values(list: Vec<LightValueRecord>) -> Vec<(String, f32)> {
-    list.into_iter().map(|v| (v.id, v.value)).collect()
-}
-
-/// Works out one frame's lights (`aive_core::lights::build_lights`, Kotlin `spatialLights`): strongest first, at most 48. `rates`,
-/// `phases` and `pulse_rates` are the maps the renderer holds, in their iteration order (the order the lights are added in, which decides
-/// ties). One crossing per frame.
-#[uniffi::export]
-#[allow(clippy::too_many_arguments)]
-pub fn build_spatial_lights(
-    now_millis: i64,
-    bodies: Vec<LightBodyRecord>,
-    spores: Vec<LightSporeRecord>,
-    connections: Vec<LightLinkRecord>,
-    uses: Vec<LightUseRecord>,
-    pulses: Vec<LightPulseRecord>,
-    rates: Vec<LightValueRecord>,
-    phases: Vec<LightValueRecord>,
-    pulse_rates: Vec<LightValueRecord>,
-    bursts: Vec<LightBurstRecord>,
-) -> Vec<LightRecord> {
-    let input = lights::LightsIn {
-        now_millis,
-        bodies: bodies
-            .into_iter()
-            .map(|b| lights::BodyIn {
-                position: array(&b.position),
-                id: b.id,
-                radius: b.radius,
-                queen: b.queen,
-                insane: b.insane,
-                surface: b.surface,
-            })
-            .collect(),
-        spores: spores
-            .into_iter()
-            .map(|s| lights::SporeIn {
-                position: array(&s.position),
-                id: s.id,
-                radius: s.radius,
-            })
-            .collect(),
-        connections: connections.into_iter().map(|c| (c.from, c.to)).collect(),
-        uses: uses
-            .into_iter()
-            .map(|u| lights::UseIn {
-                spore: u.spore,
-                at_millis: u.at_millis,
-            })
-            .collect(),
-        pulses: pulses
-            .into_iter()
-            .map(|p| lights::PulseIn {
-                from: p.from,
-                to: p.to,
-                at_millis: p.at_millis,
-            })
-            .collect(),
-        rates: values(rates),
-        phases: values(phases),
-        pulse_rates: values(pulse_rates),
-        bursts: bursts
-            .into_iter()
-            .map(|b| lights::BurstIn {
-                task: b.task,
-                at_millis: b.at_millis,
-            })
-            .collect(),
-    };
-    lights::build_lights(&input)
-        .into_iter()
-        .map(|l| LightRecord {
-            at: PointRecord {
-                x: l.at[0],
-                y: l.at[1],
-                z: l.at[2],
-            },
-            radius: l.radius,
-            red: l.color[0],
-            green: l.color[1],
-            blue: l.color[2],
-            strength: l.strength,
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -538,104 +452,8 @@ mod tests {
         assert_eq!(out.lights.len(), 1);
         assert_eq!((out.lights[0].red, out.lights[0].blue), (0.25, 1.0));
         assert_eq!(out.lights[0].strength, 1.7);
-        assert_eq!(out.blue.len(), 1);
+        // Every lit spore is reported (the caller keeps the ones it holds); only the frame's own is a light.
+        assert_eq!(out.blue.len(), 2);
         assert_eq!(out.blue[0].id, "s");
-    }
-}
-
-#[cfg(test)]
-mod build_tests {
-    use super::*;
-
-    fn at(x: f32) -> PointRecord {
-        PointRecord { x, y: 0.0, z: 0.0 }
-    }
-
-    fn body(id: &str, queen: bool) -> LightBodyRecord {
-        LightBodyRecord {
-            id: id.into(),
-            position: at(1.0),
-            radius: 0.5,
-            queen,
-            insane: false,
-            surface: false,
-        }
-    }
-
-    #[test]
-    fn a_quiet_frame_has_no_light() {
-        let out = build_spatial_lights(
-            1_000,
-            vec![body("n", true)],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-        );
-        assert!(out.is_empty());
-    }
-
-    #[test]
-    fn a_beating_queen_is_bigger_and_brighter() {
-        let beat = |queen| {
-            build_spatial_lights(
-                0,
-                vec![body("a", queen)],
-                vec![],
-                vec![],
-                vec![],
-                vec![],
-                vec![LightValueRecord {
-                    id: "a".into(),
-                    value: 1.0,
-                }],
-                vec![LightValueRecord {
-                    id: "a".into(),
-                    value: 0.0,
-                }],
-                vec![],
-                vec![],
-            )
-            .remove(0)
-        };
-        let (queen, creature) = (beat(true), beat(false));
-        assert!(queen.radius > creature.radius && queen.strength > creature.strength);
-        assert_eq!(creature.strength, 0.5);
-    }
-
-    #[test]
-    fn a_used_spore_in_the_frame_flips_blue_and_one_that_is_not_does_not() {
-        let out = build_spatial_lights(
-            200,
-            vec![],
-            vec![LightSporeRecord {
-                id: "s".into(),
-                position: at(2.0),
-                radius: 0.1,
-            }],
-            vec![],
-            vec![
-                LightUseRecord {
-                    spore: "s".into(),
-                    at_millis: 0,
-                },
-                LightUseRecord {
-                    spore: "elsewhere".into(),
-                    at_millis: 0,
-                },
-            ],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-        );
-        assert_eq!(out.len(), 1);
-        assert_eq!((out[0].red, out[0].blue), (0.25, 1.0));
-        assert_eq!(out[0].strength, 1.7);
     }
 }

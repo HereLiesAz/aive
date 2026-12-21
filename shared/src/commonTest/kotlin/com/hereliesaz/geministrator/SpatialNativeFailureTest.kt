@@ -42,14 +42,21 @@ class SpatialNativeFailureTest {
         assertEquals(listOf("memory-one"), result.getOrThrow().spores.map { it.id })
     }
 
-    @Test
-    fun theFramesLightReportsTheNamedFailureInsteadOfThrowing() {
-        val frame = SpatialRenderFrame(listOf(SpatialRenderBody("queen", SpatialPoint.Origin, 1, "Nucleus", "Running", 0f, .42f)), emptyList(), emptyList())
-        val missingLights: (Long, SpatialHiveScene, SpatialRenderFrame, List<SporeUse>, List<TransferPulse>, Map<String, Float>, Map<String, Float>,
-            List<CompletionBurst>, Map<String, Float>) -> List<SpatialLight> =
-            { _, _, _, _, _, _, _, _, _ -> throw NativeCoreUnavailable("the library 'aive_ffi' did not load (no such file)") }
+    private val swarmWorld = SwarmWorld(
+        null, emptyMap(), "queen", SpatialRenderFrame(listOf(SpatialRenderBody("queen", SpatialPoint.Origin, 1, "Nucleus", "Running", 0f, .42f)), emptyList(), emptyList()),
+        emptyList(), emptyList(), emptyList(), emptyList(), settingUp = false, editingCopy = false, motionScale = 1f,
+    )
 
-        val result = spatialLightsOrNativeFailure(0L, world, frame, emptyList(), emptyList(), emptyMap(), emptyMap(), lights = missingLights)
+    private fun swarm(answer: () -> SwarmSnapshot) = object : LiveSwarm {
+        override fun step(nowEpochMillis: Long, seconds: Float, reduced: Boolean, world: SwarmWorld): SwarmSnapshot = answer()
+        override fun close() {}
+    }
+
+    @Test
+    fun theSwarmsStepReportsTheNamedFailureInsteadOfThrowing() {
+        val missing = swarm { throw NativeCoreUnavailable("the library 'aive_ffi' did not load (no such file)") }
+
+        val result = missing.stepOrNativeFailure(0L, 0f, false, swarmWorld)
 
         val failure = result.exceptionOrNull()
         assertTrue(failure is NativeCoreUnavailable)
@@ -57,12 +64,12 @@ class SpatialNativeFailureTest {
     }
 
     @Test
-    fun otherFailuresOfTheLightStillThrow() {
-        val frame = SpatialRenderFrame(emptyList(), emptyList(), emptyList())
-        val broken: (Long, SpatialHiveScene, SpatialRenderFrame, List<SporeUse>, List<TransferPulse>, Map<String, Float>, Map<String, Float>,
-            List<CompletionBurst>, Map<String, Float>) -> List<SpatialLight> = { _, _, _, _, _, _, _, _, _ -> error("bug") }
-        assertFailsWith<IllegalStateException> {
-            spatialLightsOrNativeFailure(0L, world, frame, emptyList(), emptyList(), emptyMap(), emptyMap(), lights = broken)
-        }
+    fun aWorkingSwarmReturnsItsSnapshot() {
+        assertEquals(SwarmSnapshot.Rest, swarm { SwarmSnapshot.Rest }.stepOrNativeFailure(0L, 0f, false, swarmWorld).getOrThrow())
+    }
+
+    @Test
+    fun otherFailuresOfTheSwarmStillThrow() {
+        assertFailsWith<IllegalStateException> { swarm { error("bug") }.stepOrNativeFailure(0L, 0f, false, swarmWorld) }
     }
 }

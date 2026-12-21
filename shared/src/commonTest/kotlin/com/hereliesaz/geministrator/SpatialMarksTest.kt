@@ -60,20 +60,4 @@ class SpatialMarksTest {
         val whole = SpatialRenderFrame(emptyList(), emptyList(), listOf(SpatialRenderCord(spatialHyphaPoints("x", SpatialPoint.Origin, SpatialPoint(4f, 0f, 0f)), .027f, "Dependency"))).triangles()
         assertTrue(dashed.isNotEmpty() && dashed.all(Float::isFinite) && dashed.size != whole.size)
     }
-
-    @Test
-    fun aSickEchoAndAWaitingCreatureGlowAndNothingElseDoes() {
-        val scene = scene(listOf(
-            creature("sick", SpatialPoint(3f, 0f, 0f), listOf(SPATIAL_MARK_INSANE)),
-            creature("waits", SpatialPoint(-3f, 0f, 0f), listOf(SPATIAL_MARK_SURFACE)),
-            creature("fine", SpatialPoint(0f, 0f, 3f), listOf(SPATIAL_MARK_HELD)),
-        ))
-        val frame = scene.renderFrame(SpatialTissueJournal("run"))
-        val lights = spatialLights(0L, scene, frame, emptyList(), emptyList(), emptyMap(), emptyMap())
-        val green = lights.filter { it.green > it.red && it.green > it.blue }
-        val warm = lights.filter { it.red >= .99f && it.green > .7f }
-        assertEquals(listOf(SpatialPoint(3f, 0f, 0f)), green.map { it.at })
-        assertEquals(listOf(SpatialPoint(-3f, 0f, 0f)), warm.map { it.at })
-        assertEquals(2, lights.size) // a held output is a ring, not a glow
-    }
 }

@@ -11,8 +11,6 @@ class SpatialHiveMotionTest {
         val p=SpatialPoint(2f,-3f,4f)
         assertEquals(p,spatialMotionPoint(p,0f))
         assertEquals(SpatialPoint.Origin,spatialMotionPoint(SpatialPoint.Origin,1.7f))
-        assertEquals(0f,advanceSpatialMotion(1f,2f,true))
-        assertEquals(1f,advanceSpatialMotion(1f,Float.NaN,false))
     }
 
     @Test fun clockWrapAndLocalMotionRemainContinuousAndBounded() {
@@ -30,7 +28,6 @@ class SpatialHiveMotionTest {
             val moved=spatialMotionPoint(p,i*period/128f)
             assertTrue((moved-p).length()<.5f)
         }
-        assertEquals(.5f,advanceSpatialMotion(.5f,64f,false),.00001f)
     }
 
     @Test fun nearbyTissueSamplesDoNotJumpAcrossTheField() {
