@@ -104,5 +104,26 @@ class SpatialArcballTest {
         assertEquals(0f, still.azimuth, 1e-3f); assertEquals(0f, still.elevation, 1e-3f)
     }
 
+    @Test
+    fun aSelectedCreatureOffOriginIsTheGlobesCoreAndTheCentreOfTheScreen() {
+        val creature = SpatialPoint(3f, 1f, -2f)
+        val state = SpatialCameraState().focus(creature, explicit = true).advance(1f, true)
+        assertEquals(creature, state.pose.center); assertEquals(creature, state.pose.gaze)
+        // The eye looks straight at the creature: it is the centre of the screen.
+        val eye = state.pose.eye()
+        val look = (state.pose.gaze - eye).unit()
+        val a = state.pose.azimuth * PI.toFloat() / 180f; val e = state.pose.elevation * PI.toFloat() / 180f
+        val back = SpatialPoint(sin(a) * cos(e), sin(e), cos(a) * cos(e))
+        assertEquals(1f, -(look.x * back.x + look.y * back.y + look.z * back.z), 1e-4f)
+        // And a grab about it is exact: the held point stays under the finger.
+        val held = assertNotNull(spatialGrabAt(state.pose, tan, .12f, -.07f))
+        val turned = state.orbit(0f, 0f).pose.let { p -> turned(p, assertNotNull(spatialGrabTurn(p, tan, held, .2f, .04f))) }
+        val (x, y) = screenOf(turned, held)
+        assertEquals(.2f, x, 2e-3f); assertEquals(.04f, y, 2e-3f)
+        // Letting go sends centre and gaze back to rest together.
+        val freed = state.clearFocus().advance(1f, true).pose
+        assertEquals(SpatialPoint.Origin, freed.center); assertEquals(SpatialPoint.Origin, freed.gaze)
+    }
+
     private fun SpatialPoint.dotWith(o: SpatialPoint) = x * o.x + y * o.y + z * o.z
 }
