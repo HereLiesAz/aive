@@ -153,7 +153,7 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                             ),
                         )
                         is RunInput.RoleBudget -> RunStepInput.RoleBudget(it.roleId, it.budget?.toULong())
-                        is RunInput.Stopped -> RunStepInput.Stopped(it.taskId.value, it.usageTokens?.toULong())
+                        is RunInput.Stopped -> RunStepInput.Stopped(it.taskId.value, it.usageTokens?.toULong(), it.refusal)
                         is RunInput.Clock -> RunStepInput.Clock(it.taskId.value, it.progressAt, it.autoMillis, it.autoHardMillis, it.awaits)
                         is RunInput.Spending -> RunStepInput.Spending(
                             it.runCostCapMicros, it.hourlyCapMicros, it.runKnownMicros, it.runUnpriced, it.hourlyKnownMicros, it.hourlyUnpriced,
@@ -216,8 +216,10 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                 )
             },
             runStatus = out.runStatus?.let(::workflowStatusOf),
-            entries = out.events.map { RunJournalEntry(it.kind, it.task) },
-            effects = out.effects.map { RunEffect(it.kind, it.task, it.attempt.toInt()) },
+            entries = out.events.map {
+                RunJournalEntry(it.kind, it.task, it.cause, it.reason, it.role, it.attempt.toInt(), it.artifact, it.runId)
+            },
+            effects = out.effects.map { RunEffect(it.kind, it.task, it.attempt.toInt(), it.provider, it.planning, it.cause) },
             persist = out.persist,
         )
     }

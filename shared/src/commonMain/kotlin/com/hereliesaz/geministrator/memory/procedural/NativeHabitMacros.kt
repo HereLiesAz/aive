@@ -12,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
  * memory: these calls parse, canonicalize and address a body and never store one. On Android and the desktop a library that is missing or
  * from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback; [HabitDecisions],
  * [ActionBody], [SlottedActionBody] and [com.hereliesaz.geministrator.memory.EventCues] stay as the oracle (`NativeCoreParityTest`). The app calls these:
- * `HabitDecisionObserver` parses with [parseHabitDecisionsNatively], `MemoryLayerController.recordAction` asks [actionBodyOfNatively], the
+ * the native decision observer parses with [parseHabitDecisionsNatively], `MemoryLayerController.recordAction` asks [actionBodyOfNatively], the
  * slotted fold is [foldActionsNatively], and the event cues are [eventCueTextNatively], [eventCueWordsNatively] and [eventCueMatchesNatively]
  * (`EventCues.nativeCueTextOf`, `nativeMatches`). The macro planner's recall is [habitRefsRecallNatively] (`habit_refs_recall`: the references an event recalls, with the
  * calls it filled for Kotlin to write to the sidecar). The stateful event-cue matcher and the task builders stay Kotlin.

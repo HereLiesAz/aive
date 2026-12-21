@@ -10921,6 +10921,21 @@ data class RunEffect (
      * The attempt.
      */
     var `attempt`: kotlin.UInt
+    , 
+    /**
+     * `StartSession` and `DraftPlan`: the provider chosen.
+     */
+    var `provider`: kotlin.String
+    , 
+    /**
+     * `StartSession`: the session starts as a planning session.
+     */
+    var `planning`: kotlin.Boolean
+    , 
+    /**
+     * `CancelSession`: `deadline`, `role_budget` or `allowance`; `EnsureGate`: `outcome_uncertain`.
+     */
+    var `cause`: kotlin.String
     
 ){
     
@@ -10940,19 +10955,28 @@ public object FfiConverterTypeRunEffect: FfiConverterRustBuffer<RunEffect> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: RunEffect) = (
             FfiConverterString.allocationSize(value.`kind`) +
             FfiConverterString.allocationSize(value.`task`) +
-            FfiConverterUInt.allocationSize(value.`attempt`)
+            FfiConverterUInt.allocationSize(value.`attempt`) +
+            FfiConverterString.allocationSize(value.`provider`) +
+            FfiConverterBoolean.allocationSize(value.`planning`) +
+            FfiConverterString.allocationSize(value.`cause`)
     )
 
     override fun write(value: RunEffect, buf: ByteBuffer) {
             FfiConverterString.write(value.`kind`, buf)
             FfiConverterString.write(value.`task`, buf)
             FfiConverterUInt.write(value.`attempt`, buf)
+            FfiConverterString.write(value.`provider`, buf)
+            FfiConverterBoolean.write(value.`planning`, buf)
+            FfiConverterString.write(value.`cause`, buf)
     }
 }
 
@@ -10971,6 +10995,37 @@ data class RunEvent (
      * The task, empty for the run.
      */
     var `task`: kotlin.String
+    , 
+    /**
+     * Why the machine wrote it where the kind does not say (`human_approval`, `plan_gate`, `outcome_uncertain`,
+     * `escalation_rejected`, `observed`, `stopped`); see `aive_core::workflow::run::Event`.
+     */
+    var `cause`: kotlin.String
+    , 
+    /**
+     * The reason Kotlin sent in with the input, or the verdict's message for `VerificationFailed`; empty for none.
+     */
+    var `reason`: kotlin.String
+    , 
+    /**
+     * `AgentAssigned`: the acting role.
+     */
+    var `role`: kotlin.String
+    , 
+    /**
+     * `TaskStarted`: the attempt.
+     */
+    var `attempt`: kotlin.UInt
+    , 
+    /**
+     * `ArtifactCreated`: the new artifact's id.
+     */
+    var `artifact`: kotlin.String
+    , 
+    /**
+     * `ExternalRunCancelFailed`: the provider's run id.
+     */
+    var `runId`: kotlin.String
     
 ){
     
@@ -10989,17 +11044,35 @@ public object FfiConverterTypeRunEvent: FfiConverterRustBuffer<RunEvent> {
         return RunEvent(
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: RunEvent) = (
             FfiConverterString.allocationSize(value.`kind`) +
-            FfiConverterString.allocationSize(value.`task`)
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterString.allocationSize(value.`cause`) +
+            FfiConverterString.allocationSize(value.`reason`) +
+            FfiConverterString.allocationSize(value.`role`) +
+            FfiConverterUInt.allocationSize(value.`attempt`) +
+            FfiConverterString.allocationSize(value.`artifact`) +
+            FfiConverterString.allocationSize(value.`runId`)
     )
 
     override fun write(value: RunEvent, buf: ByteBuffer) {
             FfiConverterString.write(value.`kind`, buf)
             FfiConverterString.write(value.`task`, buf)
+            FfiConverterString.write(value.`cause`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+            FfiConverterString.write(value.`role`, buf)
+            FfiConverterUInt.write(value.`attempt`, buf)
+            FfiConverterString.write(value.`artifact`, buf)
+            FfiConverterString.write(value.`runId`, buf)
     }
 }
 
@@ -15064,7 +15137,11 @@ sealed class RunStepInput {
         /**
          * Its last usage, when it reported any.
          */
-        val `tokens`: kotlin.ULong?) : RunStepInput()
+        val `tokens`: kotlin.ULong?, 
+        /**
+         * The provider refused to stop it (`cancelFailure`): its words; the usage is then not read.
+         */
+        val `refusal`: kotlin.String?) : RunStepInput()
         
     {
         
@@ -15258,6 +15335,7 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
             14 -> RunStepInput.Stopped(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
+                FfiConverterOptionalString.read(buf),
                 )
             15 -> RunStepInput.Tick(
                 FfiConverterLong.read(buf),
@@ -15405,6 +15483,7 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
                 4UL
                 + FfiConverterString.allocationSize(value.`task`)
                 + FfiConverterOptionalULong.allocationSize(value.`tokens`)
+                + FfiConverterOptionalString.allocationSize(value.`refusal`)
             )
         }
         is RunStepInput.Tick -> {
@@ -15548,6 +15627,7 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
                 buf.putInt(14)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterOptionalULong.write(value.`tokens`, buf)
+                FfiConverterOptionalString.write(value.`refusal`, buf)
                 Unit
             }
             is RunStepInput.Tick -> {

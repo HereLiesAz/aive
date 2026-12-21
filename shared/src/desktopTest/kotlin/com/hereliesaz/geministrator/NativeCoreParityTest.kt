@@ -50,7 +50,6 @@ import com.hereliesaz.geministrator.memory.RuleBasedMemoryLexicon
 import com.hereliesaz.geministrator.memory.associateLexicallyNatively
 import com.hereliesaz.geministrator.memory.associateProgrammaticallyNatively
 import com.hereliesaz.geministrator.memory.lexicalAssociationCandidates
-import com.hereliesaz.geministrator.memory.programmaticAssociationCandidates
 import com.hereliesaz.geministrator.memory.webGraphNatively
 import com.hereliesaz.geministrator.memory.webLayoutNatively
 import com.hereliesaz.geministrator.memory.procedural.formSlottedSequencesNatively
@@ -71,16 +70,12 @@ import com.hereliesaz.geministrator.memory.MemoryTagQuery
 import com.hereliesaz.geministrator.memory.MemoryVectorEmbedder
 import com.hereliesaz.geministrator.memory.NativeBackedMemoryTool
 import com.hereliesaz.geministrator.memory.NativeRecallOptions
-import com.hereliesaz.geministrator.memory.readBankNatively
-import com.hereliesaz.geministrator.memory.readBankSinceNatively
-import com.hereliesaz.geministrator.memory.snapshotOfNativeRows
 import com.hereliesaz.geministrator.memory.recallLineageNatively
 import com.hereliesaz.geministrator.memory.MemoryRelationKind
 import com.hereliesaz.geministrator.memory.MemoryResolution
 import com.hereliesaz.geministrator.memory.MemorySnapshot
 import com.hereliesaz.geministrator.memory.MemoryStoreMutation
 import com.hereliesaz.geministrator.memory.MemoryTextEmbedder
-import com.hereliesaz.geministrator.memory.SettingsMemoryStore
 import com.hereliesaz.geministrator.memory.desktopMemoryBank
 import com.hereliesaz.geministrator.memory.StoredVector
 import com.hereliesaz.geministrator.memory.MemoryVectorStore
@@ -158,9 +153,7 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedureTrace
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceOutcome
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTracePhase
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink
-import com.hereliesaz.geministrator.memory.procedural.nativeHabitObserver
 import com.hereliesaz.geministrator.memory.procedural.openNativeProcedureStore
-import com.hereliesaz.geministrator.workflow.HabitReplayObserver
 import com.hereliesaz.geministrator.net.backoffMillis
 import com.hereliesaz.geministrator.net.backoffMillisInKotlin
 import com.hereliesaz.geministrator.net.parseRetryAfterMillis
@@ -184,7 +177,6 @@ import com.hereliesaz.geministrator.memory.consolidateContrastNatively
 import com.hereliesaz.geministrator.memory.consolidateFitCondensationNatively
 import com.hereliesaz.geministrator.memory.consolidatePairSummariesNatively
 import com.hereliesaz.geministrator.memory.WebGroup
-import com.hereliesaz.geministrator.memory.desktopSqlMemoryStore
 import com.hereliesaz.geministrator.memory.pairSummaryTextsNatively
 import com.hereliesaz.geministrator.memory.recallBankNatively
 import kotlinx.coroutines.runBlocking
@@ -193,7 +185,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -1335,52 +1326,6 @@ class NativeCoreParityTest {
         assertEquals(oracle.read(), assertNotNull(openNativeProcedureStore("root", file.absolutePath)).read())
     }
 
-    /**
-     * A keeper declining a habit's approval task, then approving it, read through [nativeHabitObserver] and through the Kotlin
-     * [HabitReplayObserver] (the oracle): the same receipt and the same replay ledger afterwards. The decline is read once per observer.
-     */
-    @Test
-    fun theNativeHabitObserverReadsAnEventAsTheKotlinReplayObserverDoes() = runBlocking {
-        NativeCore.require()
-        val project = Project(ProjectId("project"), "p", createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L)
-        val gate = TaskDefinition(
-            TaskDefinitionId("gate"), "Approve: Habit: github-action:ci.yml", "Approve the habit", null, executor = TaskExecutor.HumanApproval(),
-        )
-        val definition = WorkflowDefinition(WorkflowDefinitionId("wf"), "wf", tasks = listOf(gate))
-        fun run(status: TaskRunStatus) = WorkflowRun(
-            id = WorkflowRunId("run-1"), projectId = project.id, workflowDefinitionId = definition.id, objective = "o",
-            status = WorkflowRunStatus.Running,
-            taskRuns = mapOf(gate.id to TaskRun(TaskRunId("tr-gate"), gate.id, status, assignedRoleId = null)),
-            createdAtEpochMillis = 1L, updatedAtEpochMillis = 5_000L,
-        )
-        val kotlinReceipts = mutableListOf<ProcedureTrace>()
-        var stored: String? = "{}"
-        val ledger = HabitReplayLedgerInKotlin({ stored }, { stored = it })
-        val events = object : WorkflowEventSink {
-            override suspend fun append(event: WorkflowEvent) = Unit
-        }
-        val kotlin = HabitReplayObserver({ ledger }, { true }, events, proposable = { false }, sink = { ProcedureTraceSink { kotlinReceipts += it } })
-        val native = assertNotNull(nativeHabitObserver())
-
-        val declined = run(TaskRunStatus.Failed)
-        kotlin.observe(project, definition, declined)
-        val first = native.observe(project, definition, declined, "{}", true) { false }
-        assertEquals(1, kotlinReceipts.size)
-        assertEquals(kotlinReceipts, first.replay)
-        kotlin.observe(project, definition, declined)
-        assertTrue(native.observe(project, definition, declined, "{}", true) { false }.replay.isEmpty(), "the decline was read twice")
-        assertEquals(1, kotlinReceipts.size)
-
-        val approved = run(TaskRunStatus.Completed)
-        kotlin.observe(project, definition, approved)
-        val after = native.observe(project, definition, approved, "{}", true) { false }
-        val nativeLedger = assertNotNull(after.ledger)
-        assertEquals(ledger.state.value, HabitReplayLedger({ nativeLedger }, {}).state.value)
-        assertTrue("github-action:ci.yml" in ledger.state.value.continuedUseOperations)
-        // Without a ledger replay learns nothing.
-        assertTrue(assertNotNull(nativeHabitObserver()).observe(project, definition, declined, null, true) { false }.replay.isEmpty())
-    }
-
     /** Two batches add the same records: the same sections, memories and links (order aside), floats within 1e-6. */
     private fun assertBatchesAgree(label: String, kotlin: MemoryMutationBatch, rust: MemoryMutationBatch) {
         assertEquals(kotlin.sectionsToAdd.sortedBy { it.id.value }, rust.sectionsToAdd.sortedBy { it.id.value }, "$label: sections")
@@ -1472,7 +1417,7 @@ class NativeCoreParityTest {
     fun theNativePairSummariesRankWithTheVectorsKotlinEmbeds() = runBlocking {
         NativeCore.require()
         val file = java.io.File.createTempFile("aive-native-pairs", ".db").apply { delete(); deleteOnExit() }
-        val store = desktopSqlMemoryStore(file)
+        val store = desktopMemoryBank(file)
         fun body(topic: String) = (0 until 6).joinToString("\n\n") { i ->
             "The $topic stage $i reported that the runner finished step number $i after ${10 + i * 7} seconds and nothing else changed."
         }
@@ -1514,7 +1459,7 @@ class NativeCoreParityTest {
     }
 
     private fun contrastBank(file: java.io.File) = runBlocking {
-        val store = desktopSqlMemoryStore(file)
+        val store = desktopMemoryBank(file)
         val episodes = listOf(
             MemoryEpisode(MemoryEpisodeId("e1"), "s", projectId = "p", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 100),
             MemoryEpisode(MemoryEpisodeId("e2"), "s", projectId = "p", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 200),
@@ -1725,216 +1670,6 @@ class NativeCoreParityTest {
         assertEquals(habits.map { HabitOffers.describe(it, now) }, assertNotNull(describeHabitsNatively(traces, now)))
         // A bad threshold is what Kotlin's HabitSettings refuses: an invalid argument, not an unavailable core.
         assertFailsWith<IllegalArgumentException> { HabitSettings(0, 1) }
-    }
-
-    /**
-     * Slice 3 of docs/RUST-MEMORY-SWITCHOVER.md. A bank file Kotlin wrote (the real [desktopSqlMemoryStore]) is read whole and incrementally by Rust
-     * ([readBankNatively], [readBankSinceNatively]) and by the store's own driver ([SqlMemoryStore.read], [SqlMemoryStore.readSince], the oracle): the same
-     * snapshot, record for record, in every case: an empty bank, a bank that has not moved, one that has grown, and a snapshot of another bank (not a prefix, so read whole).
-     * Not yet run: Gradle is not run for this change.
-     */
-    @Test
-    fun wholeBankReadsAgreeWithTheKotlinRead() = runBlocking {
-        NativeCore.require()
-        fun bankFile() = java.io.File.createTempFile("aive-native-bank-read", ".db").apply { delete(); deleteOnExit() }
-        val file = bankFile()
-        val store = desktopSqlMemoryStore(file)
-        val json = SettingsMemoryStore.defaultJson
-        fun rust(path: java.io.File, previous: MemorySnapshot? = null) = snapshotOfNativeRows(
-            json, checkNotNull(if (previous == null) readBankNatively(path.absolutePath) else readBankSinceNatively(path.absolutePath, previous)), previous,
-        )
-        assertEquals(store.read(), rust(file), "an empty bank")
-        val episode = MemoryEpisode(MemoryEpisodeId("ep-1"), "s", projectId = "p1", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1_000)
-        fun node(prefix: String, i: Int) = MemoryNode(
-            id = MemoryNodeId("$prefix-$i"), kind = MemoryNodeKind.Context, text = "memory number $i about the daemon and the cache",
-            sourceEpisodeIds = setOf(episode.id), salience = 0.3f + 0.01f * i, confidence = 0.9f, createdAtEpochMillis = 2_000L + i,
-        )
-        fun chain(prefix: String, from: Int, until: Int) = (from until until).map { i ->
-            MemoryEdge(MemoryEdgeId("$prefix-e-$i"), MemoryNodeId("$prefix-$i"), MemoryNodeId("$prefix-${i - 1}"), MemoryRelationKind.AssociatedWith, 0.5f, 3_000L + i)
-        }
-        val queued = MemoryQueueEntry(MemoryQueueId("q-1"), 1, episode.id, createdAtEpochMillis = 1_500)
-        assertTrue(
-            store.commit(
-                0,
-                MemoryStoreMutation(
-                    episodesToAdd = listOf(episode),
-                    nodesToAdd = (0 until 30).map { node("n", it) },
-                    edgesToAdd = chain("n", 1, 30),
-                    queueUpserts = listOf(queued),
-                    condensationDeclinesToAdd = listOf("n-1|n-2"),
-                ),
-            ),
-        )
-        val first = rust(file)
-        assertEquals(store.read(), first, "a whole read")
-        assertEquals(30, first.nodes.size)
-        assertSame(first, rust(file, first), "a bank that has not moved is the earlier read itself")
-        assertTrue(
-            store.commit(
-                first.revision,
-                MemoryStoreMutation(
-                    nodesToAdd = (30 until 35).map { node("n", it) },
-                    edgesToAdd = chain("n", 30, 35),
-                    queueUpserts = listOf(queued.copy(status = MemoryQueueStatus.Complete)),
-                ),
-            ),
-        )
-        val second = rust(file, first)
-        assertEquals(store.read(), second, "an incremental read")
-        assertEquals(store.readSince(first), second)
-        assertEquals(35, second.nodes.size)
-        assertSame(first.nodes[0], second.nodes[0], "the records the earlier read holds are shared, not decoded again")
-        assertEquals(MemoryQueueStatus.Complete, second.queue.single().status, "the queue changes in place and is read fresh")
-        // A snapshot of another bank is not a prefix of this one: it is read whole.
-        val other = desktopSqlMemoryStore(bankFile())
-        assertTrue(other.commit(0, MemoryStoreMutation(episodesToAdd = listOf(episode), nodesToAdd = (0 until 10).map { node("o", it) })))
-        val foreign = other.read()
-        assertEquals(store.read(), rust(file, foreign), "an earlier read of another bank")
-        assertFailsWith<NativeCoreUnavailable> { readBankNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath) }
-        store.close()
-        other.close()
-    }
-
-    /**
-     * Slice 4 of docs/RUST-MEMORY-SWITCHOVER.md. The same commits go to the Kotlin [desktopSqlMemoryStore] (the oracle) and to the bank Rust owns
-     * ([desktopMemoryBank]); every answer the store gives (whole and incremental reads, each keyed read, the vectors, the refusals) comes back the
-     * same, and the file each wrote is opened by the other (the migration-free cut: nothing is converted). Not yet run: Gradle is not run for this change.
-     */
-    @Test
-    fun theRustOwnedBankAgreesWithTheKotlinStoreAndOpensItsFile() = runBlocking {
-        NativeCore.require()
-        fun bankFile() = java.io.File.createTempFile("aive-native-owned", ".db").apply { delete(); deleteOnExit() }
-        val kotlinFile = bankFile()
-        val rustFile = bankFile()
-        val kotlin = desktopSqlMemoryStore(kotlinFile, allowExternalReferences = true)
-        val rust = desktopMemoryBank(rustFile, allowExternalReferences = true)
-        val e1 = MemoryEpisode(MemoryEpisodeId("ep-1"), "session-a", projectId = "p1", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1_000)
-        val e2 = MemoryEpisode(MemoryEpisodeId("ep-2"), "session-b", projectId = "p2", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 5_000)
-        val section = MemorySection(MemorySectionId("sec-1"), e1.id, emptySet(), 0, "the first section of the first episode")
-        fun node(id: String, kind: MemoryNodeKind, text: String, episode: MemoryEpisode, at: Long, metadata: Map<String, String> = emptyMap()) = MemoryNode(
-            id = MemoryNodeId(id), kind = kind, text = text, sourceEpisodeIds = setOf(episode.id), sourceSectionIds = if (episode == e1 && kind == MemoryNodeKind.Context) setOf(section.id) else emptySet(),
-            salience = 0.2f + (at % 7) * 0.1f, confidence = 0.8f, createdAtEpochMillis = at, metadata = metadata,
-        )
-        val first = MemoryStoreMutation(
-            episodesToAdd = listOf(e1),
-            sectionsToAdd = listOf(section),
-            nodesToAdd = listOf(
-                node("c-1", MemoryNodeKind.Context, "Gradle builds are slow because the daemon restarts on every change", e1, 2_000),
-                node("c-2", MemoryNodeKind.Context, "The daemon keeps compiled classes warm so a second build is faster", e1, 2_001),
-                node("c-3", MemoryNodeKind.Context, "Keeper preferences stay on the device and never leave it", e1, 2_002),
-                node("t-gradle", MemoryNodeKind.NounTag, "gradle", e1, 2_100, mapOf("aliases" to "build tool")),
-                node("t-daemon", MemoryNodeKind.NounTag, "daemon", e1, 2_101),
-            ),
-            edgesToAdd = listOf(
-                MemoryEdge(MemoryEdgeId("i-1"), MemoryNodeId("t-gradle"), MemoryNodeId("c-1"), MemoryRelationKind.Indexes, 1f, 2_200),
-                MemoryEdge(MemoryEdgeId("i-2"), MemoryNodeId("t-daemon"), MemoryNodeId("c-1"), MemoryRelationKind.Indexes, 0.9f, 2_201),
-                MemoryEdge(MemoryEdgeId("i-3"), MemoryNodeId("t-daemon"), MemoryNodeId("c-2"), MemoryRelationKind.Indexes, 0.5f, 2_202),
-            ),
-            queueUpserts = listOf(MemoryQueueEntry(MemoryQueueId("q-1"), 1, e1.id, createdAtEpochMillis = 1_500)),
-            condensationDeclinesToAdd = listOf("c-1|c-2"),
-        )
-        val second = MemoryStoreMutation(
-            episodesToAdd = listOf(e2),
-            nodesToAdd = listOf(node("c-4", MemoryNodeKind.Context, "Warm cache builds take ten minutes", e2, 6_000)),
-            edgesToAdd = listOf(MemoryEdge(MemoryEdgeId("s-1"), MemoryNodeId("c-4"), MemoryNodeId("c-1"), MemoryRelationKind.Supersedes, 1f, 6_100)),
-            queueUpserts = listOf(
-                MemoryQueueEntry(MemoryQueueId("q-1"), 1, e1.id, status = MemoryQueueStatus.Complete, createdAtEpochMillis = 1_500),
-                MemoryQueueEntry(MemoryQueueId("q-2"), 2, e2.id, createdAtEpochMillis = 5_500),
-            ),
-        )
-        assertEquals(kotlin.read(), rust.read(), "an empty bank")
-        assertTrue(kotlin.commit(0, first))
-        assertTrue(rust.commit(0, first))
-        val afterFirst = rust.read()
-        assertEquals(kotlin.read(), afterFirst)
-        assertEquals(kotlin.commit(0, second), rust.commit(0, second), "a stale revision is false on both")
-        assertTrue(kotlin.commit(1, second))
-        assertTrue(rust.commit(1, second))
-        val whole = rust.read()
-        assertEquals(kotlin.read(), whole)
-        assertEquals(kotlin.readSince(afterFirst), rust.readSince(afterFirst), "an incremental read")
-        assertSame(whole, rust.readSince(whole), "a bank that has not moved is the earlier read itself")
-        assertEquals(kotlin.revision(), rust.revision())
-        // The refusals: a duplicate, a link to nowhere, and the rewrite rule are IllegalArgumentException, and nothing is written.
-        val duplicate = MemoryStoreMutation(nodesToAdd = listOf(node("c-1", MemoryNodeKind.Context, "again", e1, 7_000)))
-        assertFailsWith<IllegalArgumentException> { kotlin.commit(2, duplicate) }
-        assertFailsWith<IllegalArgumentException> { rust.commit(2, duplicate) }
-        val dangling = MemoryStoreMutation(edgesToAdd = listOf(MemoryEdge(MemoryEdgeId("d-1"), MemoryNodeId("c-1"), MemoryNodeId("nowhere"), MemoryRelationKind.SimilarTo, 1f, 7_001)))
-        val strict = desktopSqlMemoryStore(bankFile())
-        assertFailsWith<IllegalArgumentException> { strict.commit(0, dangling) }
-        assertFailsWith<IllegalArgumentException> { desktopMemoryBank(bankFile()).commit(0, dangling) }
-        assertEquals(2, rust.revision())
-
-        val ids = listOf(MemoryNodeId("c-1"), MemoryNodeId("c-3"), MemoryNodeId("missing"), MemoryNodeId("t-daemon"))
-        assertEquals(kotlin.nodesByIds(ids).toSet(), rust.nodesByIds(ids).toSet())
-        assertEquals(emptyList(), rust.nodesByIds(emptyList()))
-        assertEquals(kotlin.edgesTouching(MemoryNodeId("c-1"), 10), rust.edgesTouching(MemoryNodeId("c-1"), 10))
-        assertEquals(kotlin.edgesTouching(MemoryNodeId("c-1"), 1), rust.edgesTouching(MemoryNodeId("c-1"), 1))
-        assertEquals(kotlin.candidatesByTerms(listOf("gradle", "daemon", "warm"), 5), rust.candidatesByTerms(listOf("gradle", "daemon", "warm"), 5))
-        assertEquals(
-            kotlin.relatedCandidates(listOf("keeper"), listOf(MemoryNodeId("c-2"))),
-            rust.relatedCandidates(listOf("keeper"), listOf(MemoryNodeId("c-2"))),
-        )
-        val kinds = setOf(MemoryNodeKind.Context, MemoryNodeKind.NounTag)
-        assertEquals(kotlin.nodesInEpisode(e1.id, kinds), rust.nodesInEpisode(e1.id, kinds))
-        assertEquals(kotlin.edgesOfRelation(MemoryRelationKind.Indexes, 0f), rust.edgesOfRelation(MemoryRelationKind.Indexes, 0f))
-        assertEquals(kotlin.edgesOfRelation(MemoryRelationKind.Indexes, 0.8f), rust.edgesOfRelation(MemoryRelationKind.Indexes, 0.8f))
-        assertEquals(
-            kotlin.edgesOfRelationTouching(MemoryRelationKind.Indexes, listOf(MemoryNodeId("c-2"))).toSet(),
-            rust.edgesOfRelationTouching(MemoryRelationKind.Indexes, listOf(MemoryNodeId("c-2"))).toSet(),
-        )
-        assertEquals(kotlin.supersededAmong(ids), rust.supersededAmong(ids))
-        assertEquals(setOf(MemoryNodeId("c-1")), rust.supersededAmong(ids))
-        assertEquals(kotlin.sectionsByIds(listOf(section.id)), rust.sectionsByIds(listOf(section.id)))
-        assertEquals(kotlin.episodesByIds(listOf(e1.id, e2.id)), rust.episodesByIds(listOf(e1.id, e2.id)))
-        assertEquals(kotlin.episodesBySource("session-b"), rust.episodesBySource("session-b"))
-        for (status in MemoryQueueStatus.values()) assertEquals(kotlin.queueEntries(status), rust.queueEntries(status), "queue $status")
-        assertEquals(kotlin.firstNodeId(), rust.firstNodeId())
-        assertEquals(kotlin.episodeIds(), rust.episodeIds())
-        assertEquals(kotlin.episodeIdsAfter(1, e1.id), rust.episodeIdsAfter(1, e1.id))
-        assertEquals(kotlin.episodeIdsAfter(1, e2.id), rust.episodeIdsAfter(1, e2.id))
-        assertEquals(kotlin.episodeIdsAfter(0, null), rust.episodeIdsAfter(0, null))
-        assertEquals(kotlin.memoryCount(), rust.memoryCount())
-        for (term in listOf("gradle", "daemon", "nothing")) assertEquals(kotlin.termMemoryCount(term), rust.termMemoryCount(term), "term $term")
-        assertEquals(kotlin.recentClerkNodes(3, 1), rust.recentClerkNodes(3, 1))
-
-        // The vectors: saved, listed, fetched and counted as missing the same.
-        val space = "toy@1/3"
-        assertEquals(kotlin.clerkNodesWithoutVectors(space, 100), rust.clerkNodesWithoutVectors(space, 100))
-        val saved = listOf("c-1", "c-2", "t-gradle").mapIndexed { i, id -> StoredVector(id, "text $id".hashCode(), floatArrayOf(i + 0.5f, -1f, 0.25f)) }
-        kotlin.vectors!!.save(space, saved)
-        rust.vectors!!.save(space, saved)
-        suspend fun MemoryVectorStore.listed(): List<Triple<String, Int, List<Float>>> {
-            val out = ArrayList<Triple<String, Int, List<Float>>>()
-            load(space) { id, hash, v -> out.add(Triple(id, hash, v.toList())) }
-            return out
-        }
-        assertEquals(kotlin.vectors!!.listed(), rust.vectors!!.listed())
-        assertEquals(3, rust.vectors!!.listed().size)
-        assertEquals(
-            kotlin.vectors!!.fetchHashed(space, listOf("c-1", "t-gradle", "missing")).mapValues { it.value.textHash to it.value.vector.toList() },
-            rust.vectors!!.fetchHashed(space, listOf("c-1", "t-gradle", "missing")).mapValues { it.value.textHash to it.value.vector.toList() },
-        )
-        assertEquals(kotlin.vectors!!.fetch(space, listOf("c-2")).mapValues { it.value.toList() }, rust.vectors!!.fetch(space, listOf("c-2")).mapValues { it.value.toList() })
-        assertEquals(kotlin.clerkNodesWithoutVectors(space, 100), rust.clerkNodesWithoutVectors(space, 100))
-
-        // The migration-free cut: each file is opened by the other, and what one wrote the other reads as it was.
-        val kotlinSnapshot = kotlin.read()
-        kotlin.close()
-        rust.close()
-        val rustOnKotlinFile = desktopMemoryBank(kotlinFile, allowExternalReferences = true)
-        assertEquals(kotlinSnapshot, rustOnKotlinFile.read(), "Rust opens the file Kotlin wrote")
-        val third = MemoryStoreMutation(nodesToAdd = listOf(node("c-5", MemoryNodeKind.Context, "written by Rust into a Kotlin file", e2, 8_000)))
-        assertTrue(rustOnKotlinFile.commit(2, third))
-        rustOnKotlinFile.close()
-        val kotlinOnRustFile = desktopSqlMemoryStore(rustFile, allowExternalReferences = true)
-        assertEquals(whole, kotlinOnRustFile.read(), "Kotlin opens the file Rust wrote")
-        assertTrue(kotlinOnRustFile.commit(2, third))
-        kotlinOnRustFile.close()
-        val kotlinAgain = desktopSqlMemoryStore(kotlinFile, allowExternalReferences = true)
-        assertEquals("c-5", kotlinAgain.read().nodes.last().id.value, "Kotlin reads what Rust added to its file")
-        kotlinAgain.close()
-        strict.close()
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------
@@ -2196,7 +1931,7 @@ class NativeCoreParityTest {
 
     /** A bank file of three episodes (two projects) whose memories share code identifiers, categories, actions and a source episode. */
     private fun associationBank(file: java.io.File) = runBlocking {
-        val store = desktopSqlMemoryStore(file)
+        val store = desktopMemoryBank(file)
         val episodes = listOf(
             MemoryEpisode(MemoryEpisodeId("e1"), "session-a", projectId = "p", userPrompt = "Fix the web layout", chunks = emptyList(), createdAtEpochMillis = 1_000),
             MemoryEpisode(MemoryEpisodeId("e2"), "session-a", projectId = "p", userPrompt = "Bound the associators", chunks = emptyList(), createdAtEpochMillis = 1_000 + 20 * 60_000L),
@@ -2227,9 +1962,9 @@ class NativeCoreParityTest {
     /** What an edge says, with its id: the comparison of one candidate list against another (order matters). */
     private fun MemoryEdge.said() = listOf(id.value, from.value, to.value, relation.name, weight.toString(), createdAtEpochMillis.toString(), metadata.toSortedMap().toString())
 
-    /** The lexical and programmatic associators over a bank file make the edges the Kotlin rules make, in the same order, and the wired associators commit them. */
+    /** The lexical associator over a bank file makes the edges the Kotlin rule makes, in the same order (the Kotlin lexical rule stays: another lexicon needs it); the programmatic one is Rust's alone (frozen Java golden `jvm_programmatic_parity.rs`); the wired associators commit them. */
     @Test
-    fun theNativeAssociatorsMakeTheEdgesTheKotlinRulesMake() = runBlocking {
+    fun theNativeAssociatorsMakeTheEdges() = runBlocking {
         NativeCore.require()
         val file = java.io.File.createTempFile("aive-native-assoc", ".db").apply { delete(); deleteOnExit() }
         val store = associationBank(file)
@@ -2243,19 +1978,15 @@ class NativeCoreParityTest {
         assertEquals(lexical.take(1).map { it.said() }, associateLexicallyNatively(path, now, 1).map { it.said() }, "the limit")
 
         for (overlapOnly in listOf(false, true)) {
-            val programmatic = snapshot.programmaticAssociationCandidates(now, Int.MAX_VALUE, overlapOnly = overlapOnly)
-            assertEquals(programmatic.map { it.said() }, associateProgrammaticallyNatively(path, now, Int.MAX_VALUE, overlapOnly).map { it.said() }, "programmatic, overlapOnly=$overlapOnly")
+            val programmatic = associateProgrammaticallyNatively(path, now, Int.MAX_VALUE, overlapOnly)
             if (!overlapOnly) assertTrue(programmatic.isNotEmpty(), "the shared episodes and categories should associate")
         }
-        assertEquals(snapshot.programmaticAssociationCandidates(now, 2).map { it.said() }, associateProgrammaticallyNatively(path, now, 2, false).map { it.said() }, "the limit")
+        assertEquals(2, associateProgrammaticallyNatively(path, now, 2, false).size, "the limit")
 
-        // The wired associators (a bank with a file runs the native rule) commit what the oracle would have: the same edge ids.
-        val oracleFile = java.io.File.createTempFile("aive-native-assoc-oracle", ".db").apply { delete(); deleteOnExit() }
-        val oracle = associationBank(oracleFile)
-        val oracleSnapshot = oracle.read()
-        val wantLexical = oracleSnapshot.lexicalAssociationCandidates(now, RuleBasedMemoryLexicon, Int.MAX_VALUE).map { it.id }.toSet()
+        // The wired associators (a bank with a file runs the native rule) commit what the native passes find: the same edge ids.
+        val wantLexical = lexical.map { it.id }.toSet()
         assertEquals(wantLexical.size, MemoryLexicalAssociator(store).refresh(now))
-        val wantProgrammatic = oracleSnapshot.programmaticAssociationCandidates(now, Int.MAX_VALUE).map { it.id }.toSet()
+        val wantProgrammatic = associateProgrammaticallyNatively(path, now, Int.MAX_VALUE, false).map { it.id }.toSet()
         MemoryProgrammaticAssociator(store).refresh(now)
         val committed = store.read().edges.map { it.id }.toSet() - snapshot.edges.map { it.id }.toSet()
         assertTrue(committed.containsAll(wantLexical), "the lexical edges were not committed")
@@ -2266,10 +1997,9 @@ class NativeCoreParityTest {
         assertFailsWith<NativeCoreUnavailable> { associateLexicallyNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, 1, 1) }
         assertFailsWith<NativeCoreUnavailable> { associateProgrammaticallyNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, 1, 1, false) }
         store.close()
-        oracle.close()
     }
 
-    /** The Memory Web built in Rust over the bank's file (whole, and top-K) is the Kotlin web; its layout is Kotlin's, position for position. */
+    /** The Memory Web built in Rust over the bank's file (whole, and top-K) is the Kotlin web; its layout is placed by Rust (frozen Java golden `jvm_web_parity.rs`). */
     @Test
     fun theNativeMemoryWebAndItsLayoutAreTheKotlinOnes() = runBlocking {
         NativeCore.require()
@@ -2292,14 +2022,13 @@ class NativeCoreParityTest {
         assertEquals(keep.map { it.id to it.size }, limited.nodes.map { it.id to it.size })
         assertEquals(whole.edges.filter { it.from in keptIds && it.to in keptIds }, limited.edges)
 
-        // The layout is bit for bit Kotlin's, for the whole graph and for the limited one, at the app's iteration counts and a short one.
+        // The layout of the whole graph and the limited one, at the app's iteration counts and a short one: every node placed, and the same layout twice.
+        // (Bit equality with the Kotlin force layout is the frozen Java golden `jvm_web_parity.rs`; the Kotlin layout is gone.)
         for (graph in listOf(whole, native, limited)) {
             for (iterations in listOf(5, spatialLayoutIterations(graph.nodes.size))) {
-                val kotlin = com.hereliesaz.geministrator.memory.MemoryWebLayout.layout(graph, iterations)
                 val rust = webLayoutNatively(graph, iterations)
-                assertEquals(kotlin.positions, rust.positions, "positions after $iterations")
-                assertEquals(kotlin.radius, rust.radius)
-                assertEquals(kotlin.fitRadius, rust.fitRadius)
+                assertEquals(graph.nodes.map { it.id }.toSet(), rust.positions.keys, "positions after $iterations")
+                assertEquals(rust.positions, webLayoutNatively(graph, iterations).positions)
             }
         }
         val moved = webLayoutNatively(whole, 6)
