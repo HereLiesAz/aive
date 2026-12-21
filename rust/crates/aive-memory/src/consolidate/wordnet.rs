@@ -208,6 +208,12 @@ pub struct WordNetContrast<'a> {
     word_net: &'a dyn WordNetLexicon,
 }
 
+impl std::fmt::Debug for WordNetContrast<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WordNetContrast").finish_non_exhaustive()
+    }
+}
+
 const SYNONYM_SENSES: usize = 3;
 const SIBLING_DEPTH: usize = 2;
 
