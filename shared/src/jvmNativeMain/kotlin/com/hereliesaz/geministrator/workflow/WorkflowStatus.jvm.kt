@@ -21,12 +21,3 @@ internal actual fun deriveWorkflowStatus(run: WorkflowRun): WorkflowRunStatus {
         WorkflowRunStatusKind.CANCELLED -> WorkflowRunStatus.Cancelled
     }
 }
-
-internal fun nativeRunStatus(status: WorkflowRunStatus): WorkflowRunStatusKind = when (status) {
-    WorkflowRunStatus.Created -> WorkflowRunStatusKind.CREATED
-    WorkflowRunStatus.Running -> WorkflowRunStatusKind.RUNNING
-    WorkflowRunStatus.AwaitingHuman -> WorkflowRunStatusKind.AWAITING_HUMAN
-    WorkflowRunStatus.Completed -> WorkflowRunStatusKind.COMPLETED
-    WorkflowRunStatus.Failed -> WorkflowRunStatusKind.FAILED
-    WorkflowRunStatus.Cancelled -> WorkflowRunStatusKind.CANCELLED
-}
