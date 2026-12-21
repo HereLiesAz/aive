@@ -90,6 +90,9 @@ internal sealed interface RunInput {
     /** A `StartSession` created the session. */
     data class Started(val taskId: TaskDefinitionId, val providerId: String, val providerRunId: String) : RunInput
 
+    /** A `Prepare` cannot be answered with a provider (its role is missing or disabled): the task fails before it starts, with no retry. */
+    data class PrepareFailed(val taskId: TaskDefinitionId) : RunInput
+
     /** A `StartSession` was refused by the provider (`ManagedSessionFailure`): that task's failure, not the batch's. */
     data class Refused(val taskId: TaskDefinitionId) : RunInput
 

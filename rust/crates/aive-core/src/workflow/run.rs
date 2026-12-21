@@ -294,6 +294,12 @@ pub enum Input {
         /// The provider's run id.
         provider_run: String,
     },
+    /// Kotlin cannot prepare the task for a start (its role is missing or disabled, or the task is gone from the
+    /// definition): the answer to a `Prepare` that fails the task before it starts, with no retry. The slot is given back.
+    PrepareFailed {
+        /// The task.
+        task: String,
+    },
     /// A `StartSession` was refused by the provider.
     Refused {
         /// The task.
@@ -888,6 +894,13 @@ impl RunMachine {
                 provider,
                 provider_run,
             } => self.started(task, provider, provider_run)?,
+            Input::PrepareFailed { task } => {
+                let at = self.index(task)?;
+                if !self.asking.remove(task) {
+                    return Err(RunError::NotPending(task.clone()));
+                }
+                self.fail_before_start(at)?;
+            }
             Input::Refused { task } => {
                 let at = self.index(task)?;
                 if self.starting.remove(task).is_none() {
@@ -2474,5 +2487,30 @@ mod tests {
             .unwrap();
         assert_eq!(out.effects[0].kind, "CancelSession");
         assert_eq!(out.effects[0].cause, "role_budget");
+    }
+
+    #[test]
+    fn a_prepare_that_cannot_be_answered_fails_the_task_before_it_starts_and_gives_the_slot_back() {
+        let mut m = RunMachine::open(
+            WorkflowStatus::Running,
+            vec![
+                agent("a", RunStatus::Ready, "r"),
+                agent("b", RunStatus::Ready, "r"),
+            ],
+        );
+        m.config.max_concurrent = 1;
+        let out = m.step(&[Input::Tick { now: 1 }]).unwrap();
+        assert_eq!(out.effects.len(), 1);
+        assert_eq!(out.effects[0].task, "a");
+        let out = m
+            .step(&[Input::PrepareFailed { task: "a".into() }])
+            .unwrap();
+        assert_eq!(out.deltas[0].status, Some(RunStatus::Failed));
+        // The failed task is undecided for what waits on it, and its slot is free for the next ready task.
+        assert_eq!(out.effects[0].kind, "Prepare");
+        assert_eq!(out.effects[0].task, "b");
+        assert!(m
+            .step(&[Input::PrepareFailed { task: "a".into() }])
+            .is_err());
     }
 }
