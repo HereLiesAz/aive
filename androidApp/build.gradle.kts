@@ -136,8 +136,8 @@ val fetchAndroidProotRuntime = tasks.register("fetchAndroidProotRuntime") {
                 mapOf("$termux/bin/proot" to "libproot.so", "$termux/libexec/proot/loader" to "libproot-loader.so"),
             ),
             Pin(
-                "$base/libt/libtalloc/libtalloc_2.5.0_aarch64.deb", "556591f43bb773ad8777e1a29522640866a55f95dab71914418b94a8c58ad5a7",
-                mapOf("$termux/lib/libtalloc.so.2.5.0" to "libtalloc.so"),
+                "$base/libt/libtalloc/libtalloc_2.6.0_aarch64.deb", "9e1a28ccd53d96cf3f45ee51275f006f642cada4ee551dc38a1a96d4978d753d",
+                mapOf("$termux/lib/libtalloc.so.2.6.0" to "libtalloc.so"),
             ),
             Pin(
                 "$base/liba/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb", "0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6",
@@ -246,6 +246,10 @@ android {
         jniLibs.srcDir(generatedAndroidAiveFfiJniDir.get().asFile)
         jniLibs.srcDir(generatedAndroidDjlTokenizerJniDir.get().asFile)
     }
+
+    // The JVM unit tests run the Rust native core on the host: :shared:buildAiveFfiHost stages libaive_ffi under JNA's platform
+    // folder and JNA extracts it from the test classpath (docs/NATIVE-LIBRARIES.md). The jniLibs above are for the device.
+    sourceSets.getByName("test").resources.srcDir(project(":shared").layout.buildDirectory.dir("generated/aive-ffi/host").get().asFile)
 
     // Release signing (GitHub APK in multiplatform.yml, Play bundle in the central android-play-release
     // run). multiplatform.yml's android-keystore action exports AIVE_KEYSTORE_PATH and
@@ -363,4 +367,11 @@ dependencies {
     implementation(libs.djl.huggingface.tokenizers) { exclude(group = "net.java.dev.jna", module = "jna") }
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.ktor.client.mock)
+    // The host JNA jar carries libjnidispatch for the JVM; the AAR above only has the Android ABIs.
+    testRuntimeOnly(libs.jna)
+}
+
+// The unit tests need the host native core staged before their resources are collected.
+tasks.matching { it.name.endsWith("UnitTest") || (it.name.endsWith("UnitTestJavaRes") && (it.name.startsWith("extract") || it.name.startsWith("compress") || it.name.startsWith("process"))) }.configureEach {
+    dependsOn(":shared:buildAiveFfiHost")
 }
