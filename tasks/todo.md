@@ -1,4 +1,4 @@
-# Todo (mirror of `docs/roadmap.md`, "The complete list", 2026-12-20)
+# Todo (mirror of `docs/roadmap.md`, "The complete list", 2026-12-21)
 
 The roadmap is the one list; this is its short checklist. DONE has evidence in the roadmap; OWNER-ONLY names a step only the owner can take.
 
@@ -8,30 +8,28 @@ The roadmap is the one list; this is its short checklist. DONE has evidence in t
 - [ ] Android on-device acceptance run (OWNER-ONLY: phone, accounts, GitHub test-repo token); then dispatch `android-live-acceptance` (OPEN)
 - [ ] Live GitHub dispatch through the app (OWNER-ONLY: same token)
 - [ ] Themed icon on launchers (OWNER-ONLY: device)
-- [ ] Relay and connector Workers deployed (OWNER-ONLY: Cloudflare account)
+- [ ] Connector Worker: secret `GOOGLE_CLIENT_SECRET`, OAuth client (OWNER-ONLY). Relay deployed.
 - [ ] Screenshots, listing, support email in `AiOutputReporting.SUPPORT_EMAIL` (OWNER-ONLY)
 - [ ] Internal test on a phone, Pre-launch report, promote to Production (OWNER-ONLY)
 - [ ] Bump MAJOR to 1 (OWNER-ONLY)
 - [x] Distributed compute hidden in Play; no downloaded runtime in Play; Report link on AI output; crash reporting opt-in
 
 ## `main` CI health
-- [ ] 20 failing `:shared:desktopTest` tests (IN FLIGHT: `claude/main-green2`)
-- [ ] 2 failing `:desktopApp:test` on Linux; Windows and macOS test legs; installer brand-asset step (OPEN)
-- [ ] Android CI: `emulator-smoke` duplicate classes, release lint AAR metadata (OPEN)
+- [ ] A completed Gradle run (the last, `afca7b79`, failed)
+- [ ] `AndroidWorkflowLifecycleSmokeTest` (2); prove #1901
+- [ ] Issues #1705, #1198; orchestration training (`six`); Live Runtime Verification
 - [x] Rust workspace CI green
 
 ## Rust migration, ranked
-- [ ] Creature builders: primitives done (#1720), memory clerk in flight (#1718), agent builder next
-- [ ] Instance the mycelium's tubes and tufts (OPEN)
-- [x] The world's render frame (`SpatialHiveScene.renderFrame`) built in Rust, one crossing per build (`aive_core::frame`)
-- [ ] Live-swarm `RenderSnapshot` per tick (the per-frame light crosses already: `aive_core::lights`), thin snapshot consumers, delete duplicated state in `shared` (OPEN)
-- [ ] Kotlin calls `aive-runtime` (nothing does yet) (OPEN)
-- [ ] Measure Kotlin against Rust (`:shared:benchAiveFfi`) (BLOCKED on a green Gradle run)
-- [ ] Memory layer to Rust: stays Kotlin for the app; plugin question is OWNER-ONLY
+- [ ] Run-record readers of `SpatialSignals.kt`; thin snapshot consumers; delete duplicated state in `shared`
+- [ ] Run-machine slice 8 (`cycleLocked`)
+- [ ] Kotlin calls `aive-runtime`; measure Kotlin against Rust
+- [ ] De-Java leftovers: look-arounds and UTF-16
+- [x] Creature builders, mycelium instancing, render frame, live snapshot
 
 ## Memory layer
 - [ ] RAM: bounded associator candidates, Memory Web top-K before layout, derived tables whole, subgraph recall on a device, record CI counts in `BOUNDED_MEMORY.md`
-- [ ] Macro maker: slotted multi-step macros; Codex JSONL actions; owner decisions on secret-looking arguments, operation naming, when a body is written
+- [ ] Macro maker: owner decisions on secret-looking arguments and operation naming
 - [ ] Responsibilities: Deep-REM long-term passes (`allowsLongTerm` unread); device runs of the idle responsibilities
 - [x] Macro capture, fold, replay, launch, cues, slots, CLI actions, sequences (#1677, #1678, #1692, #1707, #1710, #1714, #1716, #1719)
 - [x] Bounded memory slices (#1671, #1681, #1694, #1699, #1706, #1709, #1711, #1715, #1717)
@@ -51,13 +49,16 @@ The roadmap is the one list; this is its short checklist. DONE has evidence in t
 - [ ] `rustls-graviola` unaudited (watch)
 
 ## Verification debt
-- [ ] First completed Gradle run covering #1699 and #1701 to #1721 (BLOCKED on `main` CI)
+- [ ] A completed Gradle run covering everything since #1699
 - [ ] Android compile since #1611, a device for everything above
 - [ ] Never run: on-device acceptance, live GitHub dispatch, Local GGUF, web-session Sources, AI Mode, host plugins and the tie-in, `aive desk`, Lean creatures on a phone, HUD at 200% font
 - [ ] Live-provider checks behind ticked collective-cognition boxes
 
 ## Rulings the owner can overrule
 - [ ] Fold rulings and the slotted body's choices; vector index per lineage view; Hermes skills satisfied by the macro maker; keyless on Play; AI-report link; no downloaded runtime in Play; mycelium instancing; plan approval default; macro launch and chat rules
+
+## Documentation sweep
+- [ ] `docs/roadmap.md`, group 10: world controls, engine wiring, repository memory, artifact signatures, stale documents
 
 ## Closed this pass
 - [x] Real lens (`SpatialLens.kt`; GPU not run); its faked highlights stay for later
