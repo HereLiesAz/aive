@@ -1,23 +1,11 @@
 package com.hereliesaz.geministrator.memory
 
-import com.hereliesaz.geministrator.NativeCore
-import com.hereliesaz.geministrator.NativeCoreUnavailable
-import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.lexicalKeyphraseImportance
 import uniffi.aive_ffi.lexicalKeyphrases
 import uniffi.aive_ffi.lexicalNounTags
 import uniffi.aive_ffi.lexicalPairEvidence
 import uniffi.aive_ffi.lexicalTermsOf
 import uniffi.aive_ffi.lexicalVerbTags
-
-private fun <T> refusing(block: () -> T): T {
-    NativeCore.require()
-    return try {
-        block()
-    } catch (refused: FfiException) {
-        throw NativeCoreUnavailable("the native core refused the call: ${refused.message}", refused)
-    }
-}
 
 private fun Int.count(): UInt = coerceAtLeast(0).toUInt()
 

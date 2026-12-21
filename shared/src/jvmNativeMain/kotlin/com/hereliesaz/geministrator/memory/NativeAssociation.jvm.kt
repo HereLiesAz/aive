@@ -1,11 +1,8 @@
 package com.hereliesaz.geministrator.memory
 
-import com.hereliesaz.geministrator.NativeCore
-import com.hereliesaz.geministrator.NativeCoreUnavailable
 import com.hereliesaz.geministrator.memory.procedural.FormedHabit
 import com.hereliesaz.geministrator.memory.procedural.FormedSequence
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
-import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.LayoutEdge
 import uniffi.aive_ffi.LayoutNode
 import uniffi.aive_ffi.WebGraphRecord
@@ -22,15 +19,6 @@ import uniffi.aive_ffi.webLayout
 
 /** The bank's own JSON codec: the one the SQLite rows are written in, which Rust's record bodies are proved equal to (`bank_parity.rs`). */
 private val bodies get() = SettingsMemoryStore.defaultJson
-
-private fun <T> refusing(block: () -> T): T {
-    NativeCore.require()
-    return try {
-        block()
-    } catch (refused: FfiException) {
-        throw NativeCoreUnavailable("the native core refused the call: ${refused.message}", refused)
-    }
-}
 
 private fun List<String>.edges(): List<MemoryEdge> = map { bodies.decodeFromString(MemoryEdge.serializer(), it) }
 

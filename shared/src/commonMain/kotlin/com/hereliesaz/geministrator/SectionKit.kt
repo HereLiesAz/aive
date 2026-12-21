@@ -118,7 +118,7 @@ internal fun Modifier.tappable(
 }
 
 /** The edge of a control that can be pressed: strong enough to see against the glass. */
-internal fun Modifier.controlEdge(strong: Boolean = false): Modifier = border((if (strong) 2 else 1.5f).dp, HudInk.copy(alpha = 0.9f), RectangleShape)
+internal fun Modifier.controlEdge(strong: Boolean = false): Modifier = border((if (strong) 2f else 1.5f).dp, HudInk.copy(alpha = 0.9f), RectangleShape)
 
 /** A row that opens something: title, an optional line under it, and a chevron that is always drawn. */
 @Composable

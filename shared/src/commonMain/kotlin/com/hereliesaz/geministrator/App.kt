@@ -1494,9 +1494,9 @@ private fun GeministratorTheme(content: @Composable () -> Unit) {
             colorScheme = GeministratorColors,
             typography = GeministratorTypography,
             shapes = androidx.compose.material3.Shapes(
-                extraSmall = androidx.compose.ui.graphics.RectangleShape, small = androidx.compose.ui.graphics.RectangleShape,
-                medium = androidx.compose.ui.graphics.RectangleShape, large = androidx.compose.ui.graphics.RectangleShape,
-                extraLarge = androidx.compose.ui.graphics.RectangleShape,
+                extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(0.dp), small = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
+                medium = androidx.compose.foundation.shape.RoundedCornerShape(0.dp), large = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
+                extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
             ),
         ) {
             // HG2Gui has no press, hover or focus state: the capsule's own motion is the feedback, so no ripple under any control.

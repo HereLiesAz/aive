@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.hereliesaz.geministrator.AzphaltMotion
+import com.hereliesaz.geministrator.DialogWidths
 import com.hereliesaz.geministrator.HudAction
 import com.hereliesaz.geministrator.HudCard
 import com.hereliesaz.geministrator.HudGlyph
