@@ -160,7 +160,8 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] Refinement training: no notebook family and no capture control.
 
 **Security and dependencies**
-- [ ] No signature check on downloaded artifacts or the `entire` binary; one shared relay token; Azphalt trust keys come from the repository's own index.
+- [ ] One shared relay token; Azphalt trust keys come from the repository's own index.
+- [ ] Downloads the app cannot check against a pin (audited 2026-12-21). `npm install -g` of a CLI agent takes the latest version, checked only by the npm registry's own integrity field; Termux `apt-get install` rests on apt's repository signing (not verified here); the `entire` binary is installed by the user and only located by the app, so there is nothing to compare it with. No digest source we control exists for these. Checked: the model catalogs, the Termux bootstrap and the proot packages are pinned by SHA-256 in this repository; Azphalt package members carry checksums from the signed manifest; the update check only notifies. The desktop planner (disabled) now pins its archive digest. The Azphalt verifier's own code was not reviewed in this pass, nor was what `.github/workflows/rust.yml` downloads.
 - [ ] The `tokenizers` 1.0 and Rust 2024 ports (`native/djl-tokenizer`).
 
 **Owner**
@@ -374,8 +375,15 @@ Accessibility and UX
 - Possible: main-thread store reads.
 - Pin workflows and vendored checkouts to SHAs (the owner accepted `HereLiesAz/workflows` at `@main`; see THREAT_MODEL.md, Accepted risks).
 
+### Audited 2026-12-21 (by reading the code; the Kotlin fixes were not compiled or run)
+- Shell and process execution: CLI agents are started by argument list, the phone script quotes every value, the npm Install button runs a fixed command with a constant package name, prompts always start with fixed text (never a flag), and local git refuses refs that begin with `-` or `+`. No defect found.
+- mcpBridge auth: loopback only, `Host` and `Origin` checked, constant-time compare. Fixed: the token file was briefly readable by others before it was restricted, an existing loose file was never tightened, and a token with control characters was quoted in the JDK's exception.
+- Secrets in logs: fixed two misses in `ControlRedaction`, a Telegram bot token inside an API address and a password written into an address.
+- Constant-time token compare: both relays, the connector Worker, the A2A server, the control API and both pairing codes use it. `npm test` passed in `relay/` and `connector/`.
+- Desktop crash path: fixed: installing the crash log stopped the stack reaching the console, and the log file took the default permissions.
+
 ### Not audited (do next)
-Shell and process execution (CLI agent specs, the npm Install button, local git argv); mcpBridge auth; secrets in logs; constant-time token compare in the relay; Play build steps in `HereLiesAz/workflows`; the `github` flavor's accessibility service; the desktop crash path. (Whether PRIVACY.md matches what is sent was checked against the code on 2026-12-02 and corrected.)
+Play build steps in `HereLiesAz/workflows`; the `github` flavor's accessibility service; the Azphalt package verifier. (Whether PRIVACY.md matches what is sent was checked against the code on 2026-12-02 and corrected.)
 
 ### Order
 1. The keeper's decisions and secrets above.
