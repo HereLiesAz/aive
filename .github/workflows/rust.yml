@@ -5,6 +5,7 @@ name: Rust workspace
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'rust/**'
       - '.github/workflows/rust.yml'
@@ -30,7 +31,9 @@ concurrency:
 
 jobs:
   rust:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
       id-token: write
@@ -88,9 +91,11 @@ jobs:
         uses: HereLiesAz/workflows/.github/actions/ci-report@main
 
   android-check:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     # Pure-Rust crates need no NDK for `check` (no linking). Linking a binary or
     # cdylib for Android would need the NDK linker; that is not exercised here.
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
       id-token: write
@@ -111,8 +116,10 @@ jobs:
         uses: HereLiesAz/workflows/.github/actions/ci-report@main
 
   android-ffi:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     # The real thing: link aive-ffi for both shipped ABIs with the NDK, as androidApp does (buildAndroidAiveFfiNative).
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
       id-token: write
@@ -147,9 +154,11 @@ jobs:
         uses: HereLiesAz/workflows/.github/actions/ci-report@main
 
   windows-check:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     # `check` only: the supervisor tests use sh and run on Unix. A real Windows
     # test run (job-object kill) is not covered yet.
     runs-on: windows-latest
+    timeout-minutes: 45
     permissions:
       contents: read
       id-token: write
