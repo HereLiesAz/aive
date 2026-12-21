@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.graphics.RectangleShape
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.settings_back
 import org.jetbrains.compose.resources.stringResource
@@ -17,8 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -58,7 +57,7 @@ internal val LocalSourcesOpener = compositionLocalOf<(() -> Unit)?> { null }
 /** A frosted panel with a hairline edge, over the world. */
 @Composable
 internal fun HudCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RectangleShape
     Column(
         modifier.fillMaxWidth().keepWheelFromWorld().frosted(shape).border(1.dp, HudLine, shape).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -70,8 +69,9 @@ internal fun HudCard(modifier: Modifier = Modifier, content: @Composable () -> U
 internal fun HudIconButton(glyph: HudGlyph, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tag: String? = null) {
     Box(
         modifier.size(48.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .clickable(onClickLabel = description, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
+            .tappable(onClick, label = description)
+            .semantics { contentDescription = description }
+            .padding(4.dp).border(1.dp, HudInk.copy(alpha = .55f), RectangleShape),
         contentAlignment = Alignment.Center,
     ) { Glyph(glyph, 20.dp, HudInk) }
 }
@@ -82,24 +82,25 @@ internal fun HudBackButton(onBack: () -> Unit, modifier: Modifier = Modifier, ta
     HudIconButton(HudGlyph.Back, stringResource(Res.string.settings_back), onBack, modifier, tag)
 }
 
-/** What can be done, said in a word, as the concept art's menus say it ("Train…"): a line glyph if there is one, then serif text. */
+/** What can be done, said in a word: a bordered button (so it reads as one), a line glyph if there is one, then serif text. */
 @Composable
 internal fun HudAction(
     label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     glyph: HudGlyph? = null, enabled: Boolean = true, tag: String? = null,
 ) {
-    Row(
-        modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else .42f)
+    Box(
+        modifier.padding(end = 8.dp).alpha(if (enabled) 1f else .42f)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier.semantics { role = Role.Button; disabled() })
-            .padding(end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .tappable(onClick, label = label, enabled = enabled),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        if (glyph != null) {
-            Glyph(glyph, 16.dp, HudInk)
-            Spacer(Modifier.width(10.dp))
+        Row(Modifier.controlEdge().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (glyph != null) {
+                Glyph(glyph, 16.dp, HudInk)
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(label, style = TextStyle(fontFamily = hudSerif(FontWeight.Bold), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = HudInk))
         }
-        Text(label, style = TextStyle(fontFamily = hudSerif(FontWeight.Bold), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = HudInk))
     }
 }
 
@@ -109,20 +110,26 @@ internal fun HudCaption(text: String, modifier: Modifier = Modifier) {
     Text(text.uppercase(), style = hudCaps(10), modifier = modifier)
 }
 
-/** On or off, shown by the control itself: a hairline track, and a dot that is filled when on. */
+/** On or off, shown by the control itself: a bordered track, a dot that is filled when on, a tinted track when on, and the word On or Off. */
 @Composable
 internal fun HudSwitch(on: Boolean, onChange: (Boolean) -> Unit, description: String, modifier: Modifier = Modifier, tag: String? = null) {
-    Box(
-        modifier.size(width = 48.dp, height = 48.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier)
+    Row(
+        modifier.heightIn(min = 48.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
             .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(width = 34.dp, height = 18.dp).border(1.dp, HudInk.copy(alpha = if (on) .8f else .45f), RoundedCornerShape(9.dp)))
-        Box(
-            Modifier.offset(x = if (on) 8.dp else (-8).dp).size(10.dp)
-                .then(if (on) Modifier.background(HudInk, CircleShape) else Modifier.border(1.dp, HudInk.copy(alpha = .6f), CircleShape)),
-        )
+        Box(Modifier.size(width = 48.dp, height = 48.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(width = 34.dp, height = 20.dp).background(if (on) HudInk.copy(alpha = .28f) else androidx.compose.ui.graphics.Color.Transparent, RectangleShape)
+                    .border(2.dp, HudInk.copy(alpha = if (on) .95f else .6f), RectangleShape),
+            )
+            Box(
+                Modifier.offset(x = if (on) 8.dp else (-8).dp).size(10.dp)
+                    .then(if (on) Modifier.background(HudInk, RectangleShape) else Modifier.border(1.5.dp, HudInk.copy(alpha = .8f), RectangleShape)),
+            )
+        }
+        SwitchWord(on)
     }
 }
 

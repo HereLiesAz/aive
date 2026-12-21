@@ -42,7 +42,7 @@ class SettingsMoreTest {
     fun eachSectionIsOfferedOnlyWhereThereIsSomethingToSet() {
         assertEquals(emptyList(), SettingsActions().sections)
         assertEquals(
-            listOf(SettingsSection.Schedules, SettingsSection.Agents, SettingsSection.Chat, SettingsSection.Memory, SettingsSection.Telemetry),
+            listOf(SettingsSection.Schedules, SettingsSection.Agents, SettingsSection.Chat, SettingsSection.MemoryPolicy, SettingsSection.Telemetry),
             SettingsActions(memory = memory, telemetry = telemetry, agents = agents, chat = true, schedules = schedules(null)).sections,
         )
     }
@@ -56,7 +56,7 @@ class SettingsMoreTest {
     @Test
     fun theSectionsAreDrawnInTheHudLanguage() {
         val settings = SettingsActions(memory = memory, telemetry = telemetry, agents = agents)
-        for ((section, name) in listOf(SettingsSection.Memory to "memory", SettingsSection.Telemetry to "traces", SettingsSection.Agents to "agents")) {
+        for ((section, name) in listOf(SettingsSection.MemoryPolicy to "memory", SettingsSection.Telemetry to "traces", SettingsSection.Agents to "agents")) {
             val bytes = ImageComposeScene(width = 440, height = 340, density = Density(1f)) {
                 LoadAzphaltFonts()
                 Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {

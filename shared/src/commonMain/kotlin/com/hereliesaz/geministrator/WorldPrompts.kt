@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.domain.WorkflowRunId
@@ -115,7 +116,7 @@ internal fun WorldPrompts(
     /** A desktop window has room: the dialogs (Settings, asks, the plan, the queen's cards) are drawn by [WorldPromptDialogs] in a dock of their own, not in this column. */
     dialogsApart: Boolean = false,
     /** The widest the chat stands: a phone and the default keep 640dp; a desktop window narrows it so the side columns keep theirs (see [desktopColumnWidths]). */
-    chatMaxWidth: Dp = 640.dp,
+    chatMaxWidth: Dp = DialogWidths.Chat,
     modifier: Modifier = Modifier,
 ) {
     // What the app reports is logged, then cleared from where it was raised, so the same failure reported again is heard again.
@@ -205,6 +206,10 @@ internal fun WorldPrompts(
     val chatMin = if (sized && !folded) ChatDetents.minHeight(detent, room, windowsWant, windowsFloor) else 0.dp
     // Read here: inside the Column below, BoxWithConstraints' own receiver is shut out (a DSL marker), so maxHeight cannot be named there.
     val density = androidx.compose.ui.platform.LocalDensity.current
+    // While the handle is dragged the chat takes the finger's height outright; on release it settles at a detent and this clears.
+    var dragHeight by remember { mutableStateOf<Dp?>(null) }
+    var measuredChat by remember { mutableStateOf(0.dp) }
+    val dragCeiling = (room - ChatDetents.RESERVE).coerceAtLeast(0.dp)
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // A failure of the Sources is the keeper's to mend, and this is where: never a failure with no way out.
         if (settings != null && settings.problem && !settingsOpen) {
@@ -214,15 +219,27 @@ internal fun WorldPrompts(
             // It takes what height is left after the asks and the feed, and scrolls inside that, so nothing below it is squeezed to a sliver.
             HudCard(Modifier.weight(1f, fill = false)) { SettingsPanel(settings, onClose = { onSettingsOpen(false) }) }
         }
-        if (!settingsInline && log.lines.isNotEmpty()) ChatDetentHandle(detent, { detent = it; sized = true })
+        if (!settingsInline && log.lines.isNotEmpty()) ChatDetentHandle(
+            detent = detent,
+            onDetent = { detent = it; sized = true },
+            onDragStart = { if (folded) detent = 0; sized = true; dragHeight = measuredChat },
+            onDrag = { dy -> dragHeight = ((dragHeight ?: measuredChat) - with(density) { dy.toDp() }).coerceIn(0.dp, dragCeiling) },
+            onDragStop = { velocity ->
+                val at = dragHeight ?: measuredChat
+                val heights = ChatDetents.fractions.indices.map { ChatDetents.height(it, room, windowsWant, windowsFloor) }
+                detent = ChatDetents.settle(at, with(density) { velocity.toDp().value }, heights)
+                dragHeight = null
+            },
+        )
         val chat = rememberScrollState()
         // It rests on the newest and follows it while the keeper is at the bottom; scrolled back to read, it stays where they left it.
         var follow by remember { mutableStateOf(true) }
         LaunchedEffect(chat) { snapshotFlow { chat.isScrollInProgress }.collect { moving -> if (!moving) follow = chat.value >= chat.maxValue - 24 } }
         LaunchedEffect(chat.maxValue) { if (follow) chat.scrollTo(chat.maxValue) }
         Column(
-            Modifier.fillMaxWidth().heightIn(min = chatMin, max = chatMax)
-                .onSizeChanged { size -> windows?.chatHeight = with(density) { size.height.toDp() } }
+            Modifier.fillMaxWidth()
+                .then(dragHeight?.let { Modifier.height(it).clipToBounds() } ?: Modifier.heightIn(min = chatMin, max = chatMax))
+                .onSizeChanged { size -> val h = with(density) { size.height.toDp() }; if (dragHeight == null) measuredChat = h; windows?.chatHeight = h }
                 // Dark enough all the way up that text stays at least AA against the brightest scene (HudLayoutRules.kt, tested).
                 .drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(CHAT_SCRIM_TOP_ALPHA shl 24 or 0x041416), androidx.compose.ui.graphics.Color(CHAT_SCRIM_BOTTOM_ALPHA shl 24 or 0x041416)))) }
                 .scrollWithArrows(chat),

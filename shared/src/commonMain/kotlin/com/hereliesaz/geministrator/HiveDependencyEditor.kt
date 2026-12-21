@@ -205,7 +205,7 @@ internal fun HiveDependencyEditor(
         val seeList = listOpen || renderFailed || !spatialHiveSupported
         val wide = maxWidth >= 840.dp
         HudCard(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).safeDrawingPadding().imePadding()
-            .padding(horizontal = 12.dp, vertical = 10.dp).widthIn(max = if (wide) 380.dp else 460.dp)) {
+            .padding(horizontal = 12.dp, vertical = 10.dp).widthIn(max = if (wide) DialogWidths.DependencyWide else DialogWidths.DependencyNarrow)) {
             Column(Modifier.heightIn(max = maxHeight * 0.53f).scrollWithArrows()) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     HudBackButton(onCancel, tag = "hive-edit-back")

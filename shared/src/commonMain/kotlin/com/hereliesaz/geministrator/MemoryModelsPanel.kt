@@ -1,8 +1,10 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -12,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,7 +72,7 @@ import com.hereliesaz.geministrator.resources.memmodel_stage_running
 import com.hereliesaz.geministrator.resources.memmodel_state_installed
 import com.hereliesaz.geministrator.resources.memmodel_state_installing
 import com.hereliesaz.geministrator.resources.memmodel_state_not_installed
-import com.hereliesaz.geministrator.resources.memmodel_state_not_released
+import com.hereliesaz.geministrator.resources.memmodel_specialists_none
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
@@ -81,37 +84,34 @@ import org.jetbrains.compose.resources.stringResource
  * Only what this platform can do is offered: with no model manager (the web) there is no model list and no on-device engine.
  */
 
-private val modelsTitle: TextStyle
-    @Composable get() = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk)
-
 /** One line of feedback, kept as a resource and its arguments so it is worded when drawn. */
 private class Told(val res: StringResource, val args: List<Any> = emptyList())
 
+/** Settings > Memory > Models: the on-device models and whether each is installed. The page's own header names it. */
 @Composable
-internal fun MemoryModelsPanel(controller: MemoryLayerController, settings: MemoryLayerSettings) {
+internal fun MemoryModelsList(controller: MemoryLayerController) {
     val scope = rememberLoggedScope()
     val manager = controller.localModels
     val statuses by (manager?.models ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
-    val assembly by controller.engines.collectAsState()
     val rows = memoryModelRows(statuses)
     var told by remember { mutableStateOf<Told?>(null) }
-    var attention by remember { mutableStateOf(MemoryAttentionChoice.nearest(MemoryAttentionState().baselineLevel)) }
-    val embedderInstalled = rows.any { it.isEmbedder && it.state == MemoryModelState.Installed }
-
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // Models.
-        Text(stringResource(Res.string.memmodel_models_title), style = modelsTitle)
+    // The page text sits over the bright scene: the same dark scrim the chat text uses.
+    Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = CHAT_SCRIM_TOP_ALPHA / 255f)).padding(8.dp)) {
         Text(stringResource(Res.string.memmodel_models_lead), style = deviceDim)
         if (manager == null) {
             Text(stringResource(Res.string.memmodel_models_none), style = deviceDim)
         } else {
-            rows.forEach { row ->
+            // Specialists with no release are one line, not a row each.
+            if (rows.any { it.state == MemoryModelState.NotReleased }) {
+                Text(stringResource(Res.string.memmodel_specialists_none), style = deviceDim)
+            }
+            rows.filter { it.state != MemoryModelState.NotReleased }.forEach { row ->
                 val state = when (row.state) {
                     MemoryModelState.Installed -> stringResource(Res.string.memmodel_state_installed)
                     MemoryModelState.Installing -> stringResource(Res.string.memmodel_state_installing)
-                    MemoryModelState.NotInstalled -> stringResource(Res.string.memmodel_state_not_installed)
-                    MemoryModelState.NotReleased -> stringResource(Res.string.memmodel_state_not_released)
+                    MemoryModelState.NotInstalled, MemoryModelState.NotReleased -> stringResource(Res.string.memmodel_state_not_installed)
                 }
+                SectionItem {
                 Text(stringResource(Res.string.memmodel_row, row.eyebrow, row.name), style = deviceDim)
                 Text(state, style = deviceDim)
                 row.error?.let { Text(stringResource(Res.string.memmodel_failed, plainFailureLine(it)), style = deviceDim) }
@@ -125,15 +125,26 @@ internal fun MemoryModelsPanel(controller: MemoryLayerController, settings: Memo
                         scope.launch { told = changeModel(controller, row, install = false) }
                     }, tag = "memory-model-remove-${row.id}")
                 }
+                }
             }
             told?.let { Text(stringResource(it.res, *it.args.toTypedArray()), style = deviceDim) }
         }
+    }
+}
 
-        // Engines.
-        Text(stringResource(Res.string.memmodel_engines_title), style = modelsTitle)
+/** Settings > Memory > Engines: which engine does each stage (plain code, an installed model, or a hosted model). */
+@Composable
+internal fun MemoryEnginesList(controller: MemoryLayerController, settings: MemoryLayerSettings) {
+    val scope = rememberLoggedScope()
+    val manager = controller.localModels
+    val statuses by (manager?.models ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
+    val assembly by controller.engines.collectAsState()
+    val embedderInstalled = memoryModelRows(statuses).any { it.isEmbedder && it.state == MemoryModelState.Installed }
+    Column(Modifier.fillMaxWidth()) {
         Text(stringResource(Res.string.memmodel_engines_lead), style = deviceDim)
         configurableStages().forEach { role ->
             val chosen = settings.engineFor(role)
+            SectionItem {
             val choices = offeredEngines(role, hasLocalModels = manager != null, clerkReleased = MemoryClerkCatalog.released(role) != null)
             Text(stringResource(Res.string.memmodel_stage_now, role.stageWords(), engineLabel(chosen.kind)), style = deviceDim)
             assembly.resolved[role]?.let { running ->
@@ -149,13 +160,23 @@ internal fun MemoryModelsPanel(controller: MemoryLayerController, settings: Memo
                     scope.launch { controller.updateSettings { it.withEngine(role, MemoryStageEngine(kind)) } }
                 }, tag = "memory-engine-${role.name}-${kind.name}")
             }
+            }
         }
+    }
+}
 
+/** The consolidation settings and the default attention level, below the recall switches on the policy page. */
+@Composable
+internal fun MemoryPolicyControls(controller: MemoryLayerController, settings: MemoryLayerSettings) {
+    val scope = rememberLoggedScope()
+    var attention by remember { mutableStateOf(MemoryAttentionChoice.nearest(MemoryAttentionState().baselineLevel)) }
+    Column(Modifier.fillMaxWidth()) {
         // Consolidation policy.
-        Text(stringResource(Res.string.memmodel_policy_title), style = modelsTitle)
+        SectionHeader(stringResource(Res.string.memmodel_policy_title))
         Text(stringResource(Res.string.memmodel_policy_lead), style = deviceDim)
         MemoryPolicyField.entries.forEach { field ->
             val value = field.read(settings.policy)
+            SectionItem {
             Text(
                 when (field) {
                     MemoryPolicyField.Attempts -> stringResource(Res.string.memmodel_policy_attempts, value.toInt())
@@ -172,10 +193,11 @@ internal fun MemoryModelsPanel(controller: MemoryLayerController, settings: Memo
             HudAction(stringResource(Res.string.memmodel_more), {
                 scope.launch { controller.updateSettings { it.copy(policy = field.nudge(it.policy, +1)) } }
             }, enabled = field.canNudge(settings.policy, +1), tag = "memory-policy-${field.name}-more")
+            }
         }
 
         // Default attention level.
-        Text(stringResource(Res.string.memmodel_attention_title), style = modelsTitle)
+        SectionHeader(stringResource(Res.string.memmodel_attention_title))
         Text(stringResource(Res.string.memmodel_attention_lead), style = deviceDim)
         Text(stringResource(Res.string.memmodel_attention_now, attentionLabel(attention)), style = deviceDim)
         MemoryAttentionChoice.entries.filter { it != attention }.forEach { choice ->

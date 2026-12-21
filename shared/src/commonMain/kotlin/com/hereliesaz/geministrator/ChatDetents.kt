@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.graphics.RectangleShape
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.chat_resize
@@ -10,13 +11,15 @@ import com.hereliesaz.geministrator.resources.chat_show
 import com.hereliesaz.geministrator.resources.chat_taller
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,7 +97,26 @@ internal object ChatDetents {
         else -> index - 1
     }
 
-    /** Where a sideways sweep leaves the chat: left is taller, right is shorter, anything else changes nothing. Vertical drags are never read: they scroll the log. */
+    /** How far ahead a fling carries the chat's edge, in seconds: the release height is projected this far along the release velocity before it settles. */
+    const val FLING_PROJECTION_SECONDS = 0.15f
+
+    /**
+     * Where a vertical drag released at [height] with [velocityDpPerSecond] (screen y, so a negative velocity is a flick upward and grows the chat) settles:
+     * the detent whose height is nearest the release height projected along the fling. [heights] holds each detent's height by index; the folded chat is
+     * [COLLAPSED] at zero height and is a candidate too.
+     */
+    fun settle(height: Dp, velocityDpPerSecond: Float, heights: List<Dp>): Int {
+        val projected = height.value - velocityDpPerSecond * FLING_PROJECTION_SECONDS
+        var best = COLLAPSED
+        var bestGap = abs(projected)
+        for (i in heights.indices) {
+            val gap = abs(projected - heights[i].value)
+            if (gap < bestGap) { best = i; bestGap = gap }
+        }
+        return best
+    }
+
+    /** Where a sideways sweep leaves the chat: left is taller, right is shorter, anything else changes nothing. Vertical drags on the handle are read by [settle]; on the log they scroll it. */
     fun swiped(index: Int, side: SwipeSide): Int = when (side) {
         SwipeSide.Left -> taller(index)
         SwipeSide.Right -> shorter(index)
@@ -105,9 +127,16 @@ internal object ChatDetents {
 /** The handle's touch target: tall enough for a thumb, with the drawn bar centred in it. */
 internal val HANDLE_HEIGHT = 48.dp
 
-/** The handle on the chat's top edge: sweep it sideways (left for a taller chat, right for a shorter) or tap it to step through the detents. A vertical drag is never taken, so it scrolls. */
+/** The handle on the chat's top edge: sweep it sideways (left for a taller chat, right for a shorter) or tap it to step through the detents. A vertical drag moves the chat's top edge with the finger and settles at the nearest detent on release (a fling is respected). */
 @Composable
-internal fun ChatDetentHandle(detent: Int, onDetent: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun ChatDetentHandle(
+    detent: Int,
+    onDetent: (Int) -> Unit,
+    onDragStart: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragStop: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val resizeLabel = stringResource(Res.string.chat_resize)
     val tallerLabel = stringResource(Res.string.chat_taller)
     val shorterLabel = stringResource(Res.string.chat_shorter)
@@ -120,10 +149,16 @@ internal fun ChatDetentHandle(detent: Int, onDetent: (Int) -> Unit, modifier: Mo
                     CustomAccessibilityAction(shorterLabel) { onDetent(ChatDetents.shorter(detent)); true },
                 )
             }
+            .draggable(
+                state = rememberDraggableState { dy -> onDrag(dy) },
+                orientation = Orientation.Vertical,
+                onDragStarted = { onDragStart() },
+                onDragStopped = { velocity -> onDragStop(velocity) },
+            )
             .sideSwipe(follow = false) { side -> onDetent(ChatDetents.swiped(detent, side)) }
             .clickable(onClickLabel = stringResource(if (detent == ChatDetents.COLLAPSED) Res.string.chat_show else Res.string.chat_taller), role = Role.Button) { onDetent(ChatDetents.next(detent)) },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.width(40.dp).height(4.dp).background(HudDim, RoundedCornerShape(2.dp)))
+        Box(Modifier.width(40.dp).height(4.dp).background(HudDim, RectangleShape))
     }
 }

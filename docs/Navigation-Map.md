@@ -21,6 +21,19 @@ The mailbox is not a node of its own: its badge counts what waits on the keeper 
 
 A feature that joins the world gets a node, and a capability naming the symbol that declares it, in the same change.
 
+## Sections and pages
+
+A dialog never stacks many controls in one scrolling list: it is a short index, one row per section (its title and a one-line status), and a row opens its own page holding only that section's controls, with a way back (`SectionMenu` in `SettingsPanel.kt`; the page's back button and a sweep to the right both return to the index). This is an overrulable default; the map below is where each existing control sits.
+
+| Dialog | Sections (pages) |
+|---|---|
+| Colony | Repositories, Schedules, Artifacts |
+| Evolve | Sources, Local agents, Tools, Remote agents, Store |
+| Settings | This device, Other devices, Chat bots, Traces, Entire, Setup file, Log |
+| Memory | Models (on-device models, Install and Remove); Engine for each stage; Recall and consolidation (bisociation roles, the three recall switches, consolidation steps, default attention); Habits; Write and import (write a memory, import chat history, bisociation, mechanism proposals, import one swarm memory); Banks and history (which swarm to show, look at one memory); Export and backup; Queue and work (consolidation queue, responsibilities); Agents' notes (what agents said, claims, specialists, objections, retention) |
+
+A page is offered only where the platform has what it holds (the Memory pages other than Recall and consolidation and Agents' notes need the memory layer at hand). The index status is decided by pure functions in `SettingsSectionIndex.kt` (`modelsLine`, `enginesLine`, `heldLine`) and worded in `SettingsMemoryPages.kt`. There is no separate "Hosted model" page: choosing a hosted model is one of the engine choices on the Engine page.
+
 ## References
 
 Any text that names something else in the app is a link to it: bold, a button, and it goes there. `Ref` (`References.kt`) says what is named (a creature, a memory note, a place), `RefNavigator` is the one router that decides where each kind goes, and `RefText` draws the words. A screen never routes a name itself. Wired so far: the mailbox's waiting creatures, the log's speaker, memory links and backlinks, the card's notes. Not yet linked, and some without a destination to go to: run ids, hive names, roles, store packages and publishers, tools, breadcrumb levels (audit in the project files, `aive-links/audit.md`).
