@@ -22,9 +22,9 @@ internal class SpatialCameraDriver {
     fun send(command: SpatialCameraCommand) { commands.tryEmit(command) }
 }
 
-/** Centre: back to the colony's composition around the nucleus, releasing any selection's focus. */
+/** Centre: back to the swarm's composition around the nucleus, releasing any selection's focus. */
 internal fun SpatialCameraState.centred(): SpatialCameraState =
-    colony().copy(target = SpatialCameraPose(), manual = false, selected = false)
+    swarm().copy(target = SpatialCameraPose(), manual = false, selected = false)
 
 /** The camera after [command]; [onWidest] runs instead of a zoom when it is already as wide as it goes (to the district). */
 internal fun SpatialCameraState.applying(command: SpatialCameraCommand, onWidest: () -> Unit): SpatialCameraState = when (command) {

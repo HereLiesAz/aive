@@ -22,7 +22,7 @@ class SettingsGroupsTest {
     }
 
     @Test
-    fun memoryHasItsOwnAndTheColonyHasWhatTheHivesNeed() {
+    fun memoryHasItsOwnAndTheSwarmHasWhatTheHivesNeed() {
         assertEquals(
             listOf(
                 SettingsSection.MemoryModels, SettingsSection.MemoryEngines, SettingsSection.MemoryPolicy, SettingsSection.MemoryHabits, SettingsSection.MemoryWrite,
@@ -30,7 +30,7 @@ class SettingsGroupsTest {
             ),
             inGroup(SettingsGroup.Memory),
         )
-        assertEquals(setOf(SettingsSection.Repositories, SettingsSection.Schedules, SettingsSection.Artifacts), inGroup(SettingsGroup.Colony).toSet())
+        assertEquals(setOf(SettingsSection.Repositories, SettingsSection.Schedules, SettingsSection.Artifacts), inGroup(SettingsGroup.Swarm).toSet())
     }
 
     @Test

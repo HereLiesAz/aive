@@ -220,7 +220,7 @@ Each creature is projected from real run state (`projectWorkflowTerrarium`, `pro
 ### The HUD
 
 - **Header:** the wordmark, a view button (the camera's hand controls, shown only when asked for), and the mailbox (an envelope: its badge counts what waits on the keeper, and its dialog lists the creatures and asks waiting and every message said). Settings is not in the header.
-- **Rail of places** along the bottom edge on every layout: Colony, Train, Memory, Evolve (`HudPlace { Colony, Train, Memory, Evolve }`), then Settings as the last item. A place is drawn only when there is something to do in it. Colony is always there; Memory appears with a run or where the platform has memory settings; Train with a selected creature whose role can be trained; Evolve wherever there is a place or settings to offer (it holds every way into a model, and Breed). There is no Work place: the kept runs live in the Colony dialog.
+- **Rail of places** along the bottom edge on every layout: Swarm, Train, Memory, Evolve (`HudPlace { Swarm, Train, Memory, Evolve }`), then Settings as the last item. A place is drawn only when there is something to do in it. Swarm is always there; Memory appears with a run or where the platform has memory settings; Train with a selected creature whose role can be trained; Evolve wherever there is a place or settings to offer (it holds every way into a model, and Breed). There is no Work place: the kept runs live in the Swarm dialog.
 - **Panels** float over the world in frosted "HUD glass" (`HudCard`, `HudAction`, `HudField`, `HudSwitch`, `hudSerif`, `hudCaps`). One place panel is open at a time.
 
 ### Three forms of interaction
@@ -235,14 +235,14 @@ Selecting a creature opens its card: a header and the tabs **Overview**, **Steps
 
 ### Places
 
-- **Colony:** the kept runs (open one), a search line once there are more than four, and **Merge** (pick two or more runs, say what the merged hive should do; the new run continues from all of them). A finished swarm's next feed continues it.
+- **Swarm:** the kept runs (open one), a search line once there are more than four, and **Merge** (pick two or more runs, say what the merged hive should do; the new run continues from all of them). A finished swarm's next feed continues it.
 - **Train:** a line naming what the selected creature's role should get good at; it starts a training swarm.
 - **Memory:** the note panel floats over the world, with a note's links and backlinks as rows.
 - **Evolve (Breed inside it):** the ways into a model (Sources, Local agents, Tools, Remote agents, Store), then the children a finished run hatched and the keeper has not adopted (`evolveChildrenOf`, `WorldPlaces.kt`), each with **Adopt**, which enables the role. It also lists the ledger's improvement proposals (not the queen's, which are Ask cards) with Adopt / Dismiss / Undo, through `ImprovementAdoption` and a `WorkflowLibraryHost` that `App.kt` builds. It opens with what the stable hatched until the keeper marks it Seen.
 
 ### Settings
 
-Settings (the last item of the rail) holds **This device** (local planner, local orchestration specialists, on-device small tasks, the agent server / A2A with its token and LAN allowlist, remote access, crash reports, and a line for each platform limit) **Other devices** (the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool), **Chat bots**, **Traces**, **Entire** and **Setup file**. The other sections live in the dialog of the place they belong to, each present only where the platform offers it: **Evolve** holds **Sources** (providers, and the global spend caps per run and per hour), **Local agents**, **Tools** (MCP servers, the script sandbox, research switches), **Remote agents** and **Store** (the Azphalt workflow, role and model packages: search, read who signed one and what it asks, install); **Colony** holds **Repositories** (the token for repository services), **Schedules** and **Artifacts**; **Memory** holds Memory. See [Keepers-Room.md](../Keepers-Room.md).
+Settings (the last item of the rail) holds **This device** (local planner, local orchestration specialists, on-device small tasks, the agent server / A2A with its token and LAN allowlist, remote access, crash reports, and a line for each platform limit) **Other devices** (the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool), **Chat bots**, **Traces**, **Entire** and **Setup file**. The other sections live in the dialog of the place they belong to, each present only where the platform offers it: **Evolve** holds **Sources** (providers, and the global spend caps per run and per hour), **Local agents**, **Tools** (MCP servers, the script sandbox, research switches), **Remote agents** and **Store** (the Azphalt workflow, role and model packages: search, read who signed one and what it asks, install); **Swarm** holds **Repositories** (the token for repository services), **Schedules** and **Artifacts**; **Memory** holds Memory. See [Keepers-Room.md](../Keepers-Room.md).
 
 ### Camera
 

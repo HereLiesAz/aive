@@ -18,7 +18,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 
 ## The world and what the keeper does in it
 
-- [`Keepers-Room.md`](Keepers-Room.md) (**current**): the keeper's decisions. The HUD (wordmark, view button, mailbox), the bottom rail of places (Colony, Train, Memory, Evolve, then Settings), the log, Asks, place panels, the creature card, Settings, the camera, and what is not built yet. Includes the HUD concept plates.
+- [`Keepers-Room.md`](Keepers-Room.md) (**current**): the keeper's decisions. The HUD (wordmark, view button, mailbox), the bottom rail of places (Swarm, Train, Memory, Evolve, then Settings), the log, Asks, place panels, the creature card, Settings, the camera, and what is not built yet. Includes the HUD concept plates.
 - [`Navigation-Map.md`](Navigation-Map.md) and [`nav-graph.json`](nav-graph.json) (**current**): the map of the world's surfaces, checked by `tools/navigation/check_navigation.py`.
 - [`UI-Conventions.md`](UI-Conventions.md) (**current**): text size, item separation and the look of tappable controls.
 - [`Vocabulary.md`](Vocabulary.md) (**current**): the words the world shows, and the terms the code and technical docs use for them.
@@ -33,7 +33,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`Node-Creatures.md`](Node-Creatures.md) (**current**): what a creature is, its states and its verbs.
 - [`Node-Creature-Genome.md`](Node-Creature-Genome.md) (**current**): genomes, breeds, the Antagonist, what the keeper has to act with.
 - [`Creature-Art-Spec.md`](Creature-Art-Spec.md) (**current**): the art specification, as built in `SpatialHiveMesh.kt`.
-- [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md) (**current**): the colony as an ecology: trophic state, Echo, reserve, pruning.
+- [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md) (**current**): the swarm as an ecology: trophic state, Echo, reserve, pruning.
 - [`Swarm-OS.md`](Swarm-OS.md) (**design**): what was built of the swarm-as-operating-system design, and what was overtaken.
 - [`Short-Film.md`](Short-Film.md) (**current**): the short-film swarm.
 - [`When-a-Second-Agent-Helps.md`](When-a-Second-Agent-Helps.md) (**design**): when an extra agent, reviewer or gate earns its cost; written from outside research, not measurements of The Aive.

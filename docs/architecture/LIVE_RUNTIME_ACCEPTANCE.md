@@ -136,7 +136,7 @@ The browser build and its memory-bank check (`tools/web_memory_banks/verify.mjs`
 Two roadmap items need a person, a device or a real repository, and cannot be proved by the central
 workflow. Record each run below with its date, build and evidence. The app is the 3D world with its HUD:
 there are no screens, so each step names the in-world control (the feed line, the rail's Evolve and
-Colony places, the mailbox, the creature's card). No run has been recorded since the screens were replaced (0.91).
+Swarm places, the mailbox, the creature's card). No run has been recorded since the screens were replaced (0.91).
 
 ### Android, in the app
 
@@ -161,11 +161,11 @@ runs as an instrumented test (`connectedAndroidDeviceTest`, above).
 
 ### GitHub dispatch, through the app
 
-**From the app.** Colony → Repositories keeps the token for a repository service; the **Repository** line under the goal field attaches the test repository to the first goal (search, then pick it), so a run can be started on it through the app. These steps are the flow to verify.
+**From the app.** Swarm → Repositories keeps the token for a repository service; the **Repository** line under the goal field attaches the test repository to the first goal (search, then pick it), so a run can be started on it through the app. These steps are the flow to verify.
 
 With a GitHub token that can push to and run workflows on a test repository (`HereLiesAz/test`):
 
-1. **Colony → Repositories:** add the token; link the test repository to the goal (planned).
+1. **Swarm → Repositories:** add the token; link the test repository to the goal (planned).
 2. **Feed the hive** on that repository, with an objective that needs a code change, for example
    fixing a planted bug, and the OpenCode agent on GitHub Actions as the executor.
 3. **Workflow install:** the plan the agent drafts discloses installing its workflow file in the

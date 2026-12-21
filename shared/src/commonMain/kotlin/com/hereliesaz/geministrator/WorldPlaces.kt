@@ -6,7 +6,7 @@ import com.hereliesaz.geministrator.resources.hatch_line
 import com.hereliesaz.geministrator.resources.hatch_new_kind
 import com.hereliesaz.geministrator.resources.hatch_nothing
 import com.hereliesaz.geministrator.resources.hatch_stranger
-import com.hereliesaz.geministrator.resources.hatch_the_colony
+import com.hereliesaz.geministrator.resources.hatch_the_swarm
 import com.hereliesaz.geministrator.resources.adopt_already_decided
 import com.hereliesaz.geministrator.resources.adopt_breaks_loop
 import com.hereliesaz.geministrator.resources.adopt_cannot
@@ -22,7 +22,7 @@ import com.hereliesaz.geministrator.resources.places_child_authority
 import com.hereliesaz.geministrator.resources.places_child_tools
 import com.hereliesaz.geministrator.resources.places_hive_not_opened
 import com.hereliesaz.geministrator.resources.places_hive_unavailable
-import com.hereliesaz.geministrator.resources.places_more_colony
+import com.hereliesaz.geministrator.resources.places_more_swarm
 import com.hereliesaz.geministrator.resources.places_more_memory
 import com.hereliesaz.geministrator.resources.places_not_decided
 import com.hereliesaz.geministrator.resources.places_replan_failed
@@ -78,7 +78,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.bisociate_from_here
 import com.hereliesaz.geministrator.resources.hud_place_evolve
-import com.hereliesaz.geministrator.resources.hud_place_colony
+import com.hereliesaz.geministrator.resources.hud_place_swarm
 import com.hereliesaz.geministrator.resources.world_evolve_adopt
 import com.hereliesaz.geministrator.resources.world_evolve_use
 import com.hereliesaz.geministrator.resources.world_evolve_dismiss
@@ -108,7 +108,7 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The HUD's places beyond the colony and the memory. Each is drawn only while there is something to do in it, and each does what it
+ * The HUD's places beyond the swarm and the memory. Each is drawn only while there is something to do in it, and each does what it
  * says: Work lists the hives this keeper has run and opens one; Train starts a training swarm for the selected creature's role.
  */
 internal class WorldPlaceActions(
@@ -172,7 +172,7 @@ internal fun hatchingParts(hatching: Hatching, catalog: BreedCatalog, unknownNam
 /** The parts in the person's language: "Generation 3: Sentinel and Weaver hatched a Weaver." */
 @Composable
 internal fun HatchingParts.words(): String {
-    val who = parents.reduceOrNull { a, b -> stringResource(Res.string.hatch_join, a, b) } ?: stringResource(Res.string.hatch_the_colony)
+    val who = parents.reduceOrNull { a, b -> stringResource(Res.string.hatch_join, a, b) } ?: stringResource(Res.string.hatch_the_swarm)
     val what = when (child) {
         is HatchedChild.Breed -> stringResource(Res.string.hatch_a_breed, child.name)
         HatchedChild.NewKind -> stringResource(Res.string.hatch_new_kind)
@@ -225,7 +225,7 @@ private fun PlaceCard(modifier: Modifier, content: @Composable () -> Unit) {
 /** Which place's panel is open over the world, and which places there is something to do in right now. */
 internal class WorldPlaceState {
     var open by mutableStateOf<HudPlace?>(null)
-    var available by mutableStateOf(setOf(HudPlace.Colony))
+    var available by mutableStateOf(setOf(HudPlace.Swarm))
 
     /** Bumped when something the places show changed under them (a child adopted), so what decides which places are offered looks again. */
     var revision by mutableIntStateOf(0)
@@ -236,8 +236,8 @@ internal class WorldPlaceState {
 internal val LocalWorldPlace = staticCompositionLocalOf<WorldPlaceState?> { null }
 
 /**
- * The panel of the open place, over the world. Each place's dialog holds what belongs to it: the colony its hives and what they need
- * (repositories, schedules, artifacts), the memory its settings, evolve what the colony learns and every way into a model (Sources, local
+ * The panel of the open place, over the world. Each place's dialog holds what belongs to it: the swarm its hives and what they need
+ * (repositories, schedules, artifacts), the memory its settings, evolve what the swarm learns and every way into a model (Sources, local
  * agents, tools, remote agents, the Store); Train is its field. Each section is its own screen (SectionMenu).
  */
 @Composable
@@ -246,10 +246,10 @@ internal fun WorldPlacePanel(
     onClose: () -> Unit, modifier: Modifier = Modifier, onEditHive: (HiveEditorSeed) -> Unit = {}, startInOrchestrate: Boolean = false,
 ) {
     when (place) {
-        HudPlace.Colony -> {
-            val more: @Composable () -> Unit = { settings?.let { SectionMenu(stringResource(Res.string.places_more_colony), it, SettingsGroup.Colony, null) } }
+        HudPlace.Swarm -> {
+            val more: @Composable () -> Unit = { settings?.let { SectionMenu(stringResource(Res.string.places_more_swarm), it, SettingsGroup.Swarm, null) } }
             if (actions != null) WorkPanel(actions, liveRunId, onClose, modifier, onEditHive, startInOrchestrate, more)
-            else if (settings != null && settings.sectionsIn(SettingsGroup.Colony).isNotEmpty()) PlaceCard(modifier) { HudCaption(stringResource(Res.string.hud_place_colony)); more() }
+            else if (settings != null && settings.sectionsIn(SettingsGroup.Swarm).isNotEmpty()) PlaceCard(modifier) { HudCaption(stringResource(Res.string.hud_place_swarm)); more() }
         }
         HudPlace.Train -> if (actions != null && trainTarget != null) TrainPanel(actions, trainTarget, modifier)
         HudPlace.Memory -> if (settings != null && settings.sectionsIn(SettingsGroup.Memory).isNotEmpty()) PlaceCard(modifier) {
@@ -325,7 +325,7 @@ private fun WorkPanel(
     val shown = filterRuns(kept, query)
     PlaceCard(modifier) {
         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-            HudCaption(stringResource(Res.string.hud_place_colony), Modifier.weight(1f))
+            HudCaption(stringResource(Res.string.hud_place_swarm), Modifier.weight(1f))
             if (hives.isNotEmpty()) HudAction(if (orchestrating) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_orchestrate), { orchestrating = !orchestrating; chosen = null; hiveObjective = "" }, tag = "work-orchestrate")
             if (kept.size >= 2) HudAction(if (merging) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_merge), { merging = !merging; picked = emptyList(); objective = "" }, tag = "work-merge")
         }
@@ -583,7 +583,7 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
     val choosingStarter = stableActions?.let { needsStarter(it.stable(), it.catalog()) } == true
     PlaceCard(modifier) {
         HudCaption(stringResource(Res.string.hud_place_evolve))
-        // The ways into a model come first, always in view; what the colony hatched and learned follows.
+        // The ways into a model come first, always in view; what the swarm hatched and learned follows.
         extra()
         // The first creature: one breed the keeper keeps, free and without limit; every agent wears it until given another.
         if (stableActions != null && choosingStarter) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {

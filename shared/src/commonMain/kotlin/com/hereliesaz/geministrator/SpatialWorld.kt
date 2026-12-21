@@ -309,11 +309,11 @@ internal fun SpatialWorld(
     // A package file handed to the app opens Settings on the Store, where it is read and the keeper decides.
     LaunchedEffect(settings?.store?.pendingImport?.requestId) { if (settings?.store?.pendingImport != null) settingsOpen = true }
     val releaseCreature: (String) -> Unit = { id -> selectedTaskId = if (selectedTaskId == id) null else id }
-    // The places beyond the colony: which have something to do now, and the panel of the one that is open.
+    // The places beyond the swarm: which have something to do now, and the panel of the one that is open.
     val placeState = remember { WorldPlaceState() }
     var editorSeed by remember(places?.editor) { mutableStateOf<HiveEditorSeed?>(null) }
     var returnToOrchestrate by remember { mutableStateOf(false) }
-    LaunchedEffect(placeState.open) { if (placeState.open != HudPlace.Colony) returnToOrchestrate = false }
+    LaunchedEffect(placeState.open) { if (placeState.open != HudPlace.Swarm) returnToOrchestrate = false }
     // One dialog at a time: a place's opens over Settings' and shuts it.
     LaunchedEffect(placeState.open) { if (placeState.open != null) settingsOpen = false }
     // Children hatched and not yet adopted: what Evolve offers.
@@ -331,8 +331,8 @@ internal fun SpatialWorld(
     val hatchingNow = places?.hatching?.invoke()
     val stableNow = LocalStable.current
     val availablePlaces = buildSet {
-        // The colony's dialog always has something to do: the hives that come with the app can be started by name, and what was run can be opened.
-        add(HudPlace.Colony)
+        // The swarm's dialog always has something to do: the hives that come with the app can be started by name, and what was run can be opened.
+        add(HudPlace.Swarm)
         // Memory: the view of the memory network with a live hive, and its settings whenever there are any.
         if (liveWorkflow != null || settings?.memory != null) add(HudPlace.Memory)
         if (places != null && trainTarget != null) add(HudPlace.Train)
@@ -348,8 +348,8 @@ internal fun SpatialWorld(
     if (copy != null && editor != null) {
         CompositionLocalProvider(LocalWorldBackdrop provides backdrop) {
             HiveDependencyEditor(copy, editor,
-                onCancel = { returnToOrchestrate = true; placeState.open = HudPlace.Colony; editorSeed = null },
-                onSaved = { returnToOrchestrate = true; placeState.open = HudPlace.Colony; editorSeed = null },
+                onCancel = { returnToOrchestrate = true; placeState.open = HudPlace.Swarm; editorSeed = null },
+                onSaved = { returnToOrchestrate = true; placeState.open = HudPlace.Swarm; editorSeed = null },
                 modifier = modifier.worldGround(),
             )
         }
@@ -523,7 +523,7 @@ internal fun SpatialWorld(
                 }
                 // Before the first feeding the HUD is its chrome: the name, where the keeper is, and the view's own globe.
                 if (liveWorkflow == null) IdleHud(
-                    HudPlace.entries.filter { it in availablePlaces }, placeState.open ?: HudPlace.Colony,
+                    HudPlace.entries.filter { it in availablePlaces }, placeState.open ?: HudPlace.Swarm,
                     { place -> placeState.toggle(place) }, Modifier.fillMaxSize(),
                 )
                 // The open place's panel floats above the places and the prompts.
