@@ -32,18 +32,4 @@ class HabitReplayLedgerNativeTest {
         assertTrue(kept.all { it == "not json" } && kept.isNotEmpty())
         assertTrue(ledger.hasSeen("t1"))
     }
-
-    @Test
-    fun theKotlinOracleLeavesTheSameStateAsTheNativeEdits() {
-        var native: String? = null
-        var kotlin: String? = null
-        val a = HabitReplayLedger({ native }, { native = it })
-        val b = HabitReplayLedgerInKotlin({ kotlin }, { kotlin = it })
-        for (ledger in listOf(a, b)) {
-            ledger.markSeen("k")
-            ledger.approveContinuedUse("op")
-            ledger.recordMiss("proc:x@1")
-        }
-        assertEquals(b.state.value, a.state.value)
-    }
 }

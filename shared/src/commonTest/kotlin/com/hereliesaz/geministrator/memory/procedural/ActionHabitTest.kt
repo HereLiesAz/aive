@@ -32,15 +32,15 @@ class ActionHabitTest {
 
     @Test
     fun theSameCallIsTheSameAddressWhateverTheOrderOfItsArguments() = runBlocking {
-        val a = ActionBody.of(action(buildJsonObject { put("query", "x"); put("limit", 5) }))!!
-        val b = ActionBody.of(action(buildJsonObject { put("limit", 5); put("query", "x") }))!!
+        val a = actionBodyOf(action(buildJsonObject { put("query", "x"); put("limit", 5) }))!!
+        val b = actionBodyOf(action(buildJsonObject { put("limit", 5); put("query", "x") }))!!
         assertEquals(a.address(), b.address())
-        assertNotEquals(a.address(), ActionBody.of(action(buildJsonObject { put("query", "y"); put("limit", 5) }))!!.address())
+        assertNotEquals(a.address(), actionBodyOf(action(buildJsonObject { put("query", "y"); put("limit", 5) }))!!.address())
     }
 
     @Test
     fun theArtifactIsContentAddressedAndReadsBackExactly() = runBlocking {
-        val body = ActionBody.of(action(gate = ActionGate.McpConsentRun))!!
+        val body = actionBodyOf(action(gate = ActionGate.McpConsentRun))!!
         val artifact = body.artifact("run-1")!!
         artifact.verify()
         assertEquals(body.address(), artifact.digest)
@@ -50,28 +50,28 @@ class ActionHabitTest {
 
     @Test
     fun aCallWithASecretShapedArgumentMakesNoBody() {
-        assertNull(ActionBody.of(action(buildJsonObject { put("api_key", "abc") })))
-        assertNull(ActionBody.of(action(buildJsonObject { put("note", "use ghp_" + "a".repeat(30)) })))
-        assertNull(ActionBody.of(action(buildJsonObject { put("nested", buildJsonObject { put("password", "x") }) })))
-        assertNotNull(ActionBody.of(action(buildJsonObject { put("query", "flaky") })))
+        assertNull(actionBodyOf(action(buildJsonObject { put("api_key", "abc") })))
+        assertNull(actionBodyOf(action(buildJsonObject { put("note", "use ghp_" + "a".repeat(30)) })))
+        assertNull(actionBodyOf(action(buildJsonObject { put("nested", buildJsonObject { put("password", "x") }) })))
+        assertNotNull(actionBodyOf(action(buildJsonObject { put("query", "flaky") })))
     }
 
     @Test
     fun aCallTooLargeForOneArtifactMakesNoBody() {
         val big = buildJsonObject { put("text", "x".repeat(ActionRecord.MAX_REPLAY_ARGS_CHARS + 1)) }
-        assertNull(ActionBody.of(action(big)))
+        assertNull(actionBodyOf(action(big)))
     }
 
     @Test
     fun aBodyNeedsApprovalWhenTheOriginalAskedForConsentOrDeclaredAnEffect() {
-        assertFalse(ActionBody.of(action())!!.needsApproval)
-        assertTrue(ActionBody.of(action(gate = ActionGate.McpConsentEach))!!.needsApproval)
-        assertTrue(ActionBody.of(action(effect = true))!!.needsApproval)
+        assertFalse(actionBodyOf(action())!!.needsApproval)
+        assertTrue(actionBodyOf(action(gate = ActionGate.McpConsentEach))!!.needsApproval)
+        assertTrue(actionBodyOf(action(effect = true))!!.needsApproval)
     }
 
     @Test
     fun theHabitOperationNamesTheBodyAndRebuildsTheReplayStep() = runBlocking {
-        val address = ActionBody.of(action())!!.address()
+        val address = actionBodyOf(action())!!.address()
         val operation = ActionHabits.operationOf(address)
         assertTrue(operation.matches(ProcedureTrace.OPERATION))
         assertEquals(address, ActionHabits.addressOf(operation))
@@ -96,11 +96,11 @@ class ActionHabitTest {
 
     @Test
     fun threeOfTheAgentsOwnCallsFormAHabitThatIsEligibleWithoutAReviewer() = runBlocking {
-        val address = ActionBody.of(action())!!.address()
+        val address = actionBodyOf(action())!!.address()
         val state = ReplayLedgerState()
-        val two = HabitFormation.form(receipts(address, 2)).single()
+        val two = formHabitsNatively(receipts(address, 2)).single()
         assertFalse(HabitStepReplay.eligible(two, state))
-        val three = HabitFormation.form(receipts(address, 3)).single()
+        val three = formHabitsNatively(receipts(address, 3)).single()
         assertEquals(0, three.verifiedUses)
         assertEquals(3, three.usesSinceDecline)
         assertTrue(HabitStepReplay.eligible(three, state))
@@ -108,14 +108,14 @@ class ActionHabitTest {
 
     @Test
     fun aFailedCallBlocksTheHabitUntilItIsOutOfTheRecentUses() = runBlocking {
-        val address = ActionBody.of(action())!!.address()
-        val habit = HabitFormation.form(receipts(address, 4, failedAt = 3)).single()
+        val address = actionBodyOf(action())!!.address()
+        val habit = formHabitsNatively(receipts(address, 4, failedAt = 3)).single()
         assertFalse(HabitStepReplay.eligible(habit, ReplayLedgerState()))
     }
 
     @Test
     fun aDeclineRestartsTheCountAndNothingIsDeleted() = runBlocking {
-        val address = ActionBody.of(action())!!.address()
+        val address = actionBodyOf(action())!!.address()
         val decline = ProcedureTrace(
             workflowId = "run-1", projectId = "p", taskRunId = "decline", taskDefinitionId = "habit-1-approval", attempt = 1,
             phase = ProcedureTracePhase.Verification, executorKind = HabitFormation.KEEPER_DECLINE_KIND,
@@ -124,10 +124,10 @@ class ActionHabitTest {
         )
         val before = receipts(address, 3)
         val afterTwo = receipts(address, 2, from = 200L)
-        val declined = HabitFormation.form(before + decline + afterTwo).single()
+        val declined = formHabitsNatively(before + decline + afterTwo).single()
         assertEquals(2, declined.usesSinceDecline)
         assertFalse(HabitStepReplay.eligible(declined, ReplayLedgerState()))
-        val restarted = HabitFormation.form(before + decline + receipts(address, 3, from = 200L)).single()
+        val restarted = formHabitsNatively(before + decline + receipts(address, 3, from = 200L)).single()
         assertEquals(3, restarted.usesSinceDecline)
         assertEquals(6, restarted.uses)
         assertTrue(HabitStepReplay.eligible(restarted, ReplayLedgerState()))
@@ -135,10 +135,10 @@ class ActionHabitTest {
 
     @Test
     fun aHabitAskedForApprovalBeforeKeepsAskingAndAnUngatedOneNeverDid() = runBlocking {
-        val address = ActionBody.of(action())!!.address()
-        val ungated = HabitFormation.form(receipts(address, 3)).single()
+        val address = actionBodyOf(action())!!.address()
+        val ungated = formHabitsNatively(receipts(address, 3)).single()
         assertFalse(ActionHabits.needsApproval(ungated))
-        val gated = HabitFormation.form(receipts(address, 2) + receipts(address, 1, from = 50L, needsApproval = true)).single()
+        val gated = formHabitsNatively(receipts(address, 2) + receipts(address, 1, from = 50L, needsApproval = true)).single()
         assertTrue(ActionHabits.needsApproval(gated))
         assertTrue(ActionHabits.needsApproval(habitOf(ActionHabits.operationOf(address))))
     }
@@ -147,7 +147,7 @@ class ActionHabitTest {
     fun aCliAgentsOwnToolCallIsBankedAsAnActionButMakesNoBodyBecauseTheExecutorCanOnlyReplayAnMcpCall() {
         val cli = action().copy(operation = ActionRecord.cliOperationOf("claude-code", "Grep"))
         assertEquals("cli:claude-code/Grep", cli.operation)
-        assertNull(ActionBody.of(cli))
-        assertNotNull(ActionBody.of(action()))
+        assertNull(actionBodyOf(cli))
+        assertNotNull(actionBodyOf(action()))
     }
 }

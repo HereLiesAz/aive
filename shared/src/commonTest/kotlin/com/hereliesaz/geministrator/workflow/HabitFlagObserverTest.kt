@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.memory.procedural.formHabitsNatively
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ArtifactRef
@@ -20,7 +21,6 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.memory.procedural.CautionClerk
 import com.hereliesaz.geministrator.memory.procedural.CautionRecognizer
-import com.hereliesaz.geministrator.memory.procedural.HabitFormation
 import com.hereliesaz.geministrator.memory.procedural.ProcedureFlagSource
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTrace
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTracePhase
@@ -142,7 +142,7 @@ class HabitFlagObserverTest {
             )
         }
         val flag = observe(def, run(def, "The build failed in step two.")).single()
-        val habit = HabitFormation.form(receipts + flag).single()
+        val habit = formHabitsNatively(receipts + flag).single()
         assertEquals(3, habit.uses)
         assertEquals(1, habit.flags.handled)
         assertEquals(0, habit.flags.used + habit.flags.keeper)
@@ -195,7 +195,7 @@ class HabitFlagObserverTest {
         val running = finished.copy(taskRuns = finished.taskRuns + (build to finished.taskRuns.getValue(build).copy(status = TaskRunStatus.Running)))
         assertTrue(observe(def, running).isEmpty())
         // The two windows are counted apart on the habit.
-        val habit = HabitFormation.form(
+        val habit = formHabitsNatively(
             (1..3).map { n ->
                 ProcedureTrace(
                     workflowId = "x$n", projectId = "p", taskRunId = "t$n", taskDefinitionId = "build", attempt = 1,

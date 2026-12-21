@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.memory.procedural.formHabitsNatively
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ArtifactRef
@@ -18,8 +19,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
-import com.hereliesaz.geministrator.memory.procedural.HabitDecisions
-import com.hereliesaz.geministrator.memory.procedural.HabitFormation
+import com.hereliesaz.geministrator.memory.procedural.parseHabitDecisionsNatively
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDeliberationOutcome
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTrace
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceOutcome
@@ -92,7 +92,7 @@ class HabitDecisionObserverTest {
 
     @Test
     fun theThreeKindsOfDecisionParseAndAnythingElseIsIgnored() {
-        val parsed = HabitDecisions.parse(
+        val parsed = parseHabitDecisionsNatively(
             """
             Notes first.
             HABIT-DECISION: $ci | stands | The runner image changed.
@@ -116,7 +116,7 @@ class HabitDecisionObserverTest {
             "HABIT-DECISION: $ci | overrides | x",
             "HABIT-DECISION: $ci | overrides | x | y | Not A Name",
             "HABIT-DECISION: $ci | stands",
-        ).forEach { assertTrue(HabitDecisions.parse(it).isEmpty(), it) }
+        ).forEach { assertTrue(parseHabitDecisionsNatively(it).isEmpty(), it) }
     }
 
     @Test
@@ -175,7 +175,7 @@ class HabitDecisionObserverTest {
             )
         }
         val decision = observe(run("HABIT-DECISION: $ci | supersedes | It needs the integration job first.")).single()
-        val habit = HabitFormation.form(uses + decision).single()
+        val habit = formHabitsNatively(uses + decision).single()
         assertEquals(2, habit.version)
         assertEquals(3, habit.earlierUses)
         assertEquals(0, habit.uses)

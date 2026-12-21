@@ -239,10 +239,6 @@ class ProcedureBankCatalog(
         return kept
     }
 
-    /** One compact record per finished execution, for readers that look across a run. */
-    internal suspend fun habitExecutions(workflowId: String): List<HabitFormation.Execution> =
-        habitOperations(workflowId).keys.flatMap { HabitFormation.executions(habitTracesFor(workflowId, it)) }
-
     suspend fun lookup(workflowId: String, ref: ProcedureReference): ProcedureCandidate? =
         visible(workflowId).firstOrNull { it.definition.ref == ref }
 }

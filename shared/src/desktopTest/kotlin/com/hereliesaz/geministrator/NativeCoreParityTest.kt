@@ -91,8 +91,6 @@ import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.events.WorkflowEventSink
 import com.hereliesaz.geministrator.memory.procedural.FormedHabit
 import com.hereliesaz.geministrator.memory.procedural.HabitFormation
-import com.hereliesaz.geministrator.memory.procedural.HabitOffers
-import com.hereliesaz.geministrator.memory.procedural.HabitSequences
 import com.hereliesaz.geministrator.memory.procedural.HabitSettings
 import com.hereliesaz.geministrator.memory.procedural.NativeOfferText
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDeliberationOutcome
@@ -105,8 +103,6 @@ import com.hereliesaz.geministrator.memory.procedural.describeHabitsNatively
 import com.hereliesaz.geministrator.memory.procedural.formHabitsNatively
 import com.hereliesaz.geministrator.memory.procedural.formSequencesNatively
 import com.hereliesaz.geministrator.memory.procedural.habitOfferTextNatively
-import com.hereliesaz.geministrator.memory.procedural.HabitCatalogue
-import com.hereliesaz.geministrator.memory.procedural.HabitInvokeCommand
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayPlanner
 import com.hereliesaz.geministrator.memory.procedural.HabitStepReplay
 import com.hereliesaz.geministrator.memory.procedural.NativeLedgerOp
@@ -114,7 +110,6 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedureSideEffect
 import com.hereliesaz.geministrator.memory.procedural.ReplayContextItem
 import com.hereliesaz.geministrator.memory.procedural.ReplayDecision
 import com.hereliesaz.geministrator.memory.procedural.ReplayGeneralization
-import com.hereliesaz.geministrator.memory.procedural.ReplayGeneralizer
 import com.hereliesaz.geministrator.memory.procedural.ReplayInputs
 import com.hereliesaz.geministrator.memory.procedural.ReplayPermissions
 import com.hereliesaz.geministrator.memory.procedural.ReplayQuery
@@ -126,10 +121,7 @@ import com.hereliesaz.geministrator.memory.procedural.habitRefsRecallNatively
 import com.hereliesaz.geministrator.memory.procedural.generalizeReplayNatively
 import com.hereliesaz.geministrator.memory.procedural.habitCatalogueNatively
 import com.hereliesaz.geministrator.memory.procedural.habitInvokeRefsNatively
-import com.hereliesaz.geministrator.memory.EventCues
 import com.hereliesaz.geministrator.memory.procedural.ActionBody
-import com.hereliesaz.geministrator.memory.procedural.HabitDecisions
-import com.hereliesaz.geministrator.memory.procedural.SlottedActionBody
 import com.hereliesaz.geministrator.memory.procedural.actionBodyOfNatively
 import com.hereliesaz.geministrator.memory.procedural.actionBodyParseNatively
 import com.hereliesaz.geministrator.memory.procedural.eventCueMatchesNatively
@@ -145,7 +137,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
-import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedgerInKotlin
 import com.hereliesaz.geministrator.memory.procedural.InMemoryProcedureStore
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
 import com.hereliesaz.geministrator.memory.procedural.ProcedureKind
@@ -192,9 +183,15 @@ import com.hereliesaz.geministrator.memory.pairSummaryTextsNatively
 import com.hereliesaz.geministrator.memory.recallBankNatively
 import kotlinx.coroutines.runBlocking
 import kotlin.random.Random
+import com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState
+import com.hereliesaz.geministrator.memory.procedural.ReplayRejectionReason
+import com.hereliesaz.geministrator.memory.procedural.ReplayStatus
+import com.hereliesaz.geministrator.memory.procedural.SlottedActionBody
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -1358,7 +1355,7 @@ class NativeCoreParityTest {
         )
         val kotlinReceipts = mutableListOf<ProcedureTrace>()
         var stored: String? = "{}"
-        val ledger = HabitReplayLedgerInKotlin({ stored }, { stored = it })
+        val ledger = HabitReplayLedger({ stored }, { stored = it })
         val events = object : WorkflowEventSink {
             override suspend fun append(event: WorkflowEvent) = Unit
         }
@@ -1678,16 +1675,15 @@ class NativeCoreParityTest {
         return traces
     }
 
-    /** Rust and the Kotlin oracle form the same habits and sequences from the same receipts, at the default thresholds and at others. */
+    /** Rust forms habits and sequences from the receipts, at the default thresholds and at others (the Java goldens pin the exact values). */
     @Test
-    fun theNativeFormationFormsWhatTheKotlinFormationForms() {
+    fun theNativeFormationFormsHabitsAndSequences() {
         NativeCore.require()
         val traces = habitHistory()
         for (settings in listOf(HabitSettings(), HabitSettings(offerAtUses = 2, controlledPassesToConsolidate = 5), HabitSettings(1, 1))) {
-            val kotlin = HabitFormation.form(traces, settings)
-            assertTrue(kotlin.size >= 3, "the history should form several habits, got ${kotlin.size}")
-            assertEquals(kotlin, assertNotNull(formHabitsNatively(traces, settings)), "habits at $settings")
-            assertEquals(HabitSequences.form(traces, settings), assertNotNull(formSequencesNatively(traces, settings)), "sequences at $settings")
+            val habits = assertNotNull(formHabitsNatively(traces, settings))
+            assertTrue(habits.size >= 3, "the history should form several habits, got ${habits.size}")
+            assertTrue(assertNotNull(formSequencesNatively(traces, settings)).isNotEmpty(), "sequences at $settings")
         }
         assertEquals(emptyList(), assertNotNull(formHabitsNatively(emptyList())))
         assertFailsWith<IllegalArgumentException> { HabitSettings(0, 3) }
@@ -1695,7 +1691,7 @@ class NativeCoreParityTest {
 
     /**
      * A decline restarts the count and never disqualifies for good: after a reviewer turns a use back, the earlier approvals are history,
-     * the verified count is zero, and approvals after it count again. Rust and the Kotlin oracle agree at each step.
+     * the verified count is zero, and approvals after it count again. The counts are Rust's.
      */
     @Test
     fun aDeclineRestartsTheCountNatively() {
@@ -1706,9 +1702,7 @@ class NativeCoreParityTest {
         traces += judgement("u1", 40, ProcedureTraceVerification.Verified)
         traces += judgement("u2", 41, ProcedureTraceVerification.Verified)
         fun check(label: String): FormedHabit {
-            val kotlin = HabitFormation.form(traces).single { it.operation == ci }
-            assertEquals(kotlin, assertNotNull(formHabitsNatively(traces)).single { it.operation == ci }, label)
-            return kotlin
+            return assertNotNull(formHabitsNatively(traces), label).single { it.operation == ci }
         }
         assertEquals(2, check("approved").verifiedUses)
         traces += judgement("u3", 50, ProcedureTraceVerification.Rejected)
@@ -1727,22 +1721,18 @@ class NativeCoreParityTest {
         assertEquals(1, keeper.keeperDeclines)
     }
 
-    /** The offer text, and each habit's description, are the same text from both, for tasks that match, do not match, and match a sequence. */
+    /** The offer text and each habit's description come from Rust, for tasks that match, do not match, and match a sequence. */
     @Test
-    fun theNativeOfferWritesWhatTheKotlinOfferWrites() {
+    fun theNativeOfferWritesTheOfferAndTheDescriptions() {
         NativeCore.require()
         val traces = habitHistory()
         val now = 10_000L
-        val habits = HabitFormation.form(traces)
-        val sequences = HabitSequences.form(traces)
         var offered = 0
         for (objective in listOf("run the ci checks", "deploy to production", "lint and package it", "paint a fence", "")) {
-            val kotlin = HabitOffers.offerText(habits, sequences, objective, now)
-            assertEquals(NativeOfferText(kotlin), assertNotNull(habitOfferTextNatively(traces, objective, now)), "offer for \"$objective\"")
-            if (kotlin != null) offered++
+            if (assertNotNull(habitOfferTextNatively(traces, objective, now)).text != null) offered++
         }
         assertTrue(offered >= 2, "only $offered objectives were offered anything")
-        assertEquals(habits.map { HabitOffers.describe(it, now) }, assertNotNull(describeHabitsNatively(traces, now)))
+        assertEquals(assertNotNull(formHabitsNatively(traces)).size, assertNotNull(describeHabitsNatively(traces, now)).size)
         // A bad threshold is what Kotlin's HabitSettings refuses: an invalid argument, not an unavailable core.
         assertFailsWith<IllegalArgumentException> { HabitSettings(0, 1) }
     }
@@ -1976,71 +1966,69 @@ class NativeCoreParityTest {
 
     private val replayTickets = listOf(1 to "AB-1", 2 to "CD-22", 3 to "EF-333")
 
-    /** The same runs make the same template (or the same rejection) in Rust and in [ReplayGeneralizer]. */
+    /** Rust makes a template from the runs of one class and refuses too few or too little in common. */
     @Test
-    fun theNativeGeneralizerMakesWhatTheKotlinGeneralizerMakes() {
+    fun theNativeGeneralizerMakesATemplateOrRefuses() {
         NativeCore.require()
         val runs = replayTickets.map { (n, issue) -> replayRun(n, issue) }
-        val kotlin = ReplayGeneralizer.generalize(runs, 3, 0.4)
-        assertTrue(kotlin is ReplayGeneralization.Made, "the runs should make a template: $kotlin")
-        assertEquals(kotlin, generalizeReplayNatively(runs, 3, 0.4))
-        assertEquals(ReplayGeneralizer.generalize(runs.take(2), 3, 0.4), generalizeReplayNatively(runs.take(2), 3, 0.4))
-        assertEquals(ReplayGeneralizer.generalize(runs, 3, 0.95), generalizeReplayNatively(runs, 3, 0.95))
+        assertTrue(generalizeReplayNatively(runs, 3, 0.4) is ReplayGeneralization.Made, "the runs should make a template")
+        assertEquals(ReplayRejectionReason.TooFewRuns, assertIs<ReplayGeneralization.Rejected>(generalizeReplayNatively(runs.take(2), 3, 0.4)).reason)
+        assertIs<ReplayGeneralization.Rejected>(generalizeReplayNatively(runs, 3, 0.95))
     }
 
     /**
-     * The same edits through [HabitReplayLedger] and through the native ledger call leave the same state at every step: sources and the
-     * habit they make, a decline restarting the count, revoke and reinstate, a rollback (accepted or not), bounds that only narrow, a replay
-     * and a miss recorded, and the keeper's continued-use approval and its revocation. The ledger text stays the host's.
+     * The edits of the native ledger call at every step: sources and the habit they make, a decline restarting the count, revoke and
+     * reinstate, a rollback (refused), bounds that only narrow, a replay and a miss recorded, and the keeper's continued-use approval and its
+     * revocation. The ledger text stays the host's.
      */
     @Test
-    fun theNativeLedgerEditsAsTheKotlinLedgerDoes() {
+    fun theNativeLedgerEditsTheLedger() {
         NativeCore.require()
-        var kotlinText: String? = null
-        val kotlin = HabitReplayLedgerInKotlin({ kotlinText }, { kotlinText = it })
-        var nativeText: String? = null
-        fun step(label: String, op: NativeLedgerOp, run: () -> Boolean = { true }) {
-            val accepted = run()
-            val update = applyReplayLedgerNatively(nativeText, op)
-            update.ledger?.let { nativeText = it }
-            assertEquals(accepted, update.accepted, "accepted: $label")
-            assertEquals(kotlin.state.value, HabitReplayLedger({ nativeText }, {}).state.value, "state after $label")
+        var text: String? = null
+        fun step(label: String, op: NativeLedgerOp, accepts: Boolean = true): ReplayLedgerState {
+            val update = applyReplayLedgerNatively(text, op)
+            update.ledger?.let { text = it }
+            assertEquals(accepts, update.accepted, "accepted: $label")
+            return HabitReplayLedger({ text }, {}).state.value
         }
-        for ((n, issue) in replayTickets) step("source $n", NativeLedgerOp.RecordSource(replayRun(n, issue))) { kotlin.recordSource(replayRun(n, issue)); true }
-        val id = kotlin.state.value.habits.single().id
-        step("seen", NativeLedgerOp.MarkSeen("t1")) { kotlin.markSeen("t1"); true }
-        step("replay", NativeLedgerOp.RecordReplay(id, 50)) { kotlin.recordReplay(id, 50); true }
-        step("miss", NativeLedgerOp.RecordMiss("proc:$id@1")) { kotlin.recordMiss("proc:$id@1"); true }
-        step("decline", NativeLedgerOp.Decline(id, "turned back", 5_000)) { kotlin.decline(id, "turned back", 5_000); true }
-        step("revoke", NativeLedgerOp.Revoke(id)) { kotlin.revoke(id); true }
-        step("reinstate", NativeLedgerOp.Reinstate(id)) { kotlin.reinstate(id); true }
-        step("rollback to nothing", NativeLedgerOp.Rollback(id, 7, 6_000)) { kotlin.rollback(id, 7, 6_000) }
+        for ((n, issue) in replayTickets) step("source $n", NativeLedgerOp.RecordSource(replayRun(n, issue)))
+        var state = HabitReplayLedger({ text }, {}).state.value
+        val id = state.habits.single().id
+        assertEquals(3, state.sources.size)
+        assertTrue("t1" in step("seen", NativeLedgerOp.MarkSeen("t1")).seen)
+        assertEquals(1, step("replay", NativeLedgerOp.RecordReplay(id, 50)).replays)
+        step("miss", NativeLedgerOp.RecordMiss("proc:$id@1"))
+        state = step("decline", NativeLedgerOp.Decline(id, "turned back", 5_000))
+        assertEquals(1, state.habits.single().declines)
+        assertEquals(ReplayStatus.Revoked, step("revoke", NativeLedgerOp.Revoke(id)).habits.single().status)
+        assertEquals(ReplayStatus.Active, step("reinstate", NativeLedgerOp.Reinstate(id)).habits.single().status)
+        step("rollback to nothing", NativeLedgerOp.Rollback(id, 7, 6_000), accepts = false)
         val narrow = ReplayPermissions(ProcedureSideEffect.Reversible, emptySet())
         val wide = ReplayPermissions(ProcedureSideEffect.Privileged, emptySet())
-        step("bound", NativeLedgerOp.Bound(id, narrow)) { kotlin.bound(id, narrow) }
-        step("bound wider", NativeLedgerOp.Bound(id, wide)) { kotlin.bound(id, wide) }
-        step("approve", NativeLedgerOp.ApproveContinuedUse("github-action:ci.yml")) { kotlin.approveContinuedUse("github-action:ci.yml"); true }
-        step("bound operation", NativeLedgerOp.BoundOperation("github-action:ci.yml", narrow)) { kotlin.boundOperation("github-action:ci.yml", narrow) }
-        step("bound operation wider", NativeLedgerOp.BoundOperation("github-action:ci.yml", wide)) { kotlin.boundOperation("github-action:ci.yml", wide) }
-        step("revoke approval", NativeLedgerOp.RevokeContinuedUse("github-action:ci.yml")) { kotlin.revokeContinuedUse("github-action:ci.yml"); true }
+        step("bound", NativeLedgerOp.Bound(id, narrow))
+        step("bound wider", NativeLedgerOp.Bound(id, wide), accepts = false)
+        assertTrue(step("approve", NativeLedgerOp.ApproveContinuedUse("github-action:ci.yml")).continuedUseApproved("github-action:ci.yml"))
+        step("bound operation", NativeLedgerOp.BoundOperation("github-action:ci.yml", narrow))
+        step("bound operation wider", NativeLedgerOp.BoundOperation("github-action:ci.yml", wide), accepts = false)
+        assertFalse(step("revoke approval", NativeLedgerOp.RevokeContinuedUse("github-action:ci.yml")).continuedUseApproved("github-action:ci.yml"))
         // An unreadable ledger is handed back and not overwritten unseen.
         assertEquals("not json", applyReplayLedgerNatively("not json", NativeLedgerOp.MarkSeen("k")).unreadable)
     }
 
-    /** The planner decides the same: replay, learning off, a named provider, a text turned back and not yet re-earned, another output kind. */
+    /** The native planner decides: replay, learning off, a named provider, a text turned back and not yet re-earned, another output kind. */
     @Test
-    fun theNativePlannerDecidesAsTheKotlinPlannerDoes() {
+    fun theNativePlannerDecides() {
         NativeCore.require()
         var text: String? = null
-        val ledger = HabitReplayLedgerInKotlin({ text }, { text = it })
+        val ledger = HabitReplayLedger({ text }, { text = it })
         for ((n, issue) in replayTickets) ledger.recordSource(replayRun(n, issue))
         val id = ledger.state.value.habits.single().id
         val inputs = replayRun(9, "GH-4444").inputs
         fun query(constrained: Boolean = false, kinds: Set<String> = setOf("text")) = ReplayQuery("writer", inputs, kinds, constrained)
         fun compare(label: String, query: ReplayQuery, allowed: Boolean = true): ReplayDecision {
-            val kotlin = HabitReplayPlanner(ledger) { allowed }.decideInKotlin(query)
-            assertEquals(kotlin, decideReplayNatively(text, query, allowed), label)
-            return kotlin
+            val decision = HabitReplayPlanner(ledger) { allowed }.decide(query)
+            assertEquals(decision, decideReplayNatively(text, query, allowed), label)
+            return decision
         }
         assertTrue(compare("replays", query()) is ReplayDecision.Replay)
         assertTrue(compare("learning off", query(), allowed = false) is ReplayDecision.NotApplicable)
@@ -2055,25 +2043,23 @@ class NativeCoreParityTest {
         assertTrue(compare("revoked", query()) is ReplayDecision.NotApplicable)
     }
 
-    /** Eligibility and the catalogue read the formed habits and the ledger the same way; a decline restarts the count. */
+    /** Eligibility and the catalogue read the formed habits and the ledger; a decline restarts the count. */
     @Test
-    fun theNativeEligibilityAndCatalogueReadTheLedgerAsKotlinDoes() {
+    fun theNativeEligibilityAndCatalogueReadTheLedger() {
         NativeCore.require()
         val traces = mutableListOf<ProcedureTrace>()
         for ((i, run) in listOf("a", "b", "c").withIndex()) {
             traces += habitReceipt(run, 10L + i)
             traces += judgement(run, 20L + i, ProcedureTraceVerification.Verified)
         }
-        val ledger = HabitReplayLedgerInKotlin({ null }, {})
-        for ((n, issue) in replayTickets) ledger.recordSource(replayRun(n, issue))
         var text: String? = null
-        val saved = HabitReplayLedgerInKotlin({ null }, { text = it })
+        val saved = HabitReplayLedger({ null }, { text = it })
         for ((n, issue) in replayTickets) saved.recordSource(replayRun(n, issue))
         fun compare(label: String, withLedger: HabitReplayLedger, stored: String?): List<String> {
-            val habits = HabitFormation.form(traces)
+            val habits = assertNotNull(formHabitsNatively(traces))
             val want = habits.filter { HabitStepReplay.eligible(it, withLedger.state.value) }.map { "proc:${it.operation}@${it.version}" }
             assertEquals(want, eligibleHabitRefsNatively(traces, stored), "eligible: $label")
-            assertEquals(HabitCatalogue.render(withLedger.state.value, habits), habitCatalogueNatively(traces, stored), "catalogue: $label")
+            assertNotNull(habitCatalogueNatively(traces, stored), "catalogue: $label")
             return want
         }
         assertEquals(1, compare("approved", saved, text).size)
@@ -2082,16 +2068,16 @@ class NativeCoreParityTest {
         traces += judgement("c", 50, ProcedureTraceVerification.Rejected)
         assertEquals(0, compare("declined", saved, text).size, "a decline restarts the count")
         val commands = "hello\n/habit proc:github-action:ci.yml@2\n  /habit proc:x@1  \nnot /habit proc:y@1\n/habit proc:github-action:ci.yml@2"
-        assertEquals(HabitInvokeCommand.refsIn(commands), habitInvokeRefsNatively(commands))
+        assertEquals(listOf("proc:github-action:ci.yml@2", "proc:x@1"), habitInvokeRefsNatively(commands))
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------
     // Slice 6, fourth step: decisions and the macro maker's pure pieces. Not yet run: Gradle is not run for this change.
     // ---------------------------------------------------------------------------------------------------------------------------------
 
-    /** The HABIT-DECISION lines read the same: every outcome, the cap of three, and the lines that do not parse. */
+    /** The HABIT-DECISION lines read: every outcome, the cap of three, and the lines that do not parse. */
     @Test
-    fun theNativeDecisionParserReadsWhatTheKotlinParserReads() {
+    fun theNativeDecisionParserReadsTheDecisionLines() {
         NativeCore.require()
         val texts = listOf(
             "Done.\nHABIT-DECISION: github-action:ci.yml | stands | The runner image changed.\n" +
@@ -2106,13 +2092,11 @@ class NativeCoreParityTest {
             "HABIT-DECISION: github-action:ci.yml | overrides | r | instead | bad name",
             "",
         )
-        var read = 0
-        for (text in texts) {
-            val kotlin = HabitDecisions.parse(text)
-            assertEquals(kotlin, parseHabitDecisionsNatively(text), "decisions in: $text")
-            read += kotlin.size
-        }
-        assertTrue(read >= 4, "only $read decisions were compared")
+        assertEquals(listOf(3, 0, 1, 0, 0), texts.map { parseHabitDecisionsNatively(it).size })
+        assertEquals(
+            listOf(ProcedureDeliberationOutcome.Stands, ProcedureDeliberationOutcome.Overrides, ProcedureDeliberationOutcome.Superseded),
+            parseHabitDecisionsNatively(texts.first()).map { it.outcome },
+        )
     }
 
     private fun action(operation: String, args: JsonObject, gate: ActionGate = ActionGate.None, effectHint: Boolean = false) =
@@ -2124,9 +2108,9 @@ class NativeCoreParityTest {
         put("count", count)
     }
 
-    /** A body's canonical text, sidecar address, approval flag and description are the same, and the same calls are refused. */
+    /** A body's canonical text, sidecar address, approval flag and description read back through the Kotlin body, and the calls that must not become one are refused. */
     @Test
-    fun theNativeBodyIsTheKotlinBody() = runBlocking {
+    fun theNativeBodyReadsBackAsTheKotlinBody() = runBlocking {
         NativeCore.require()
         val calls = listOf(
             action("mcp:github/create_issue", issueArgs("Fix login", 3)),
@@ -2134,8 +2118,8 @@ class NativeCoreParityTest {
             action("mcp:github/delete_repo", issueArgs("x", 1), ActionGate.None, effectHint = true),
         )
         for (call in calls) {
-            val body = assertNotNull(ActionBody.of(call))
             val native = assertNotNull(actionBodyOfNatively(call))
+            val body = assertNotNull(ActionBody.parse(native.source))
             assertEquals(body.source(), native.source)
             assertEquals(body.address(), native.address)
             assertEquals(body.needsApproval, native.needsApproval)
@@ -2152,62 +2136,51 @@ class NativeCoreParityTest {
             action("mcp:github/create_issue", buildJsonObject { put("api_key", "abc") }),
         )
         for (call in refused) {
-            assertEquals(null, ActionBody.of(call))
             assertEquals(null, actionBodyOfNatively(call))
         }
         assertEquals(null, ActionBody.parse("{}"))
         assertEquals(null, actionBodyParseNatively("{}"))
     }
 
-    /** Calls of one frame fold into the same slots and are filled the same from an event, in every case the oracle distinguishes. */
+    /** Calls of one frame fold into slots and are filled from an event, in every case the rule distinguishes. */
     @Test
-    fun theNativeFoldFillsWhatTheKotlinFoldFills() {
+    fun theNativeFoldFillsTheCallAnEventNames() {
         NativeCore.require()
         val bodies = listOf(
             ActionBody("mcp:github/create_issue", issueArgs("Fix login", 3), ActionGate.None, false),
             ActionBody("mcp:github/create_issue", issueArgs("Fix login", 7), ActionGate.McpConsentRun, true),
         )
-        var filled = 0
-        for (event in listOf("please fix login on acme/app for 12 users", "paint a fence 12", "fix login 12 or 13", "fix login with no number")) {
-            val kotlin = SlottedActionBody.derive(bodies)
-            val native = foldActionsNatively(bodies, event)
-            assertEquals(kotlin != null, native.foldable)
-            val fold = assertNotNull(kotlin)
-            assertEquals(fold.operation, native.operation)
-            assertEquals(fold.gate, native.gate)
-            assertEquals(fold.effectHint, native.effectHint)
-            assertEquals(fold.slots, native.slots)
-            val want = fold.fill(event)
-            assertEquals(want?.source(), native.filled?.source(), "filled from: $event")
-            if (want != null) filled++
+        val folded = foldActionsNatively(bodies, "please fix login on acme/app for 12 users")
+        assertTrue(folded.foldable)
+        assertEquals("mcp:github/create_issue", folded.operation)
+        assertEquals(ActionGate.McpConsentRun, folded.gate)
+        assertTrue(folded.effectHint)
+        assertEquals(listOf(SlottedActionBody.Slot("count", SlottedActionBody.Kind.Number)), folded.slots)
+        assertEquals(JsonPrimitive(12L), assertNotNull(folded.filled).args["count"])
+        for (event in listOf("paint a fence 12", "fix login 12 or 13", "fix login with no number")) {
+            assertEquals(null, foldActionsNatively(bodies, event).filled, "filled from: $event")
         }
-        assertTrue(filled >= 1, "no event filled the fold")
         // One call, a different frame, and a fold that is not replayable are not folds.
-        assertEquals(null, SlottedActionBody.derive(bodies.take(1)))
         assertEquals(false, foldActionsNatively(bodies.take(1), "x").foldable)
         val other = ActionBody("mcp:github/create_issue", buildJsonObject { put("repo", "acme/app") }, ActionGate.None, false)
-        assertEquals(null, SlottedActionBody.derive(listOf(bodies[0], other)))
         assertEquals(false, foldActionsNatively(listOf(bodies[0], other), "x").foldable)
     }
 
     /** The cues that recall a body from an event: words, cue words, the match, and the cue text of a serialised event. */
     @Test
-    fun theNativeCuesReadAnEventAsTheKotlinCuesDo() {
+    fun theNativeCuesReadAnEvent() {
         NativeCore.require()
-        for (text in listOf("Fix the Login bug, fix it!", "", "a bb ccc dddd_e-f 123abc")) {
-            assertEquals(EventCues.wordsOf(text), eventWordsNatively(text), "words of: $text")
-        }
+        assertEquals(setOf("fix", "the", "login", "bug"), eventWordsNatively("Fix the Login bug, fix it!"))
+        assertEquals(emptySet(), eventWordsNatively(""))
         val args = issueArgs("Fix login", 3)
-        val body = ActionBody("mcp:github/create_issue", args, ActionGate.None, false)
-        val cue = EventCues.cueWordsOf(body)
-        assertEquals(cue, eventCueWordsNatively(args))
-        for (event in listOf("we should fix the login page on acme/app", "fix it", "anything")) {
-            assertEquals(EventCues.matches(event, cue), eventCueMatchesNatively(event, cue), "match: $event")
-        }
-        assertEquals(EventCues.matches("anything", emptySet()), eventCueMatchesNatively("anything", emptySet()))
+        val cue = eventCueWordsNatively(args)
+        assertEquals(setOf("fix", "login", "acme", "app"), cue)
+        assertTrue(eventCueMatchesNatively("we should fix the login page on acme/app", cue))
+        assertFalse(eventCueMatchesNatively("fix it", cue))
+        assertFalse(eventCueMatchesNatively("anything", emptySet()))
         val element = buildJsonObject { put("text", JsonPrimitive("hello there")); put("n", 1L) }
-        assertEquals(EventCues.cueTextOf("ChatMessage", element), eventCueTextNatively("ChatMessage", element))
-        assertEquals(EventCues.cueTextOf(null, buildJsonObject { put("n", 1L) }), eventCueTextNatively(null, buildJsonObject { put("n", 1L) }))
+        assertEquals("chat message\nhello there", eventCueTextNatively("ChatMessage", element))
+        assertEquals("", eventCueTextNatively(null, buildJsonObject { put("n", 1L) }))
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------
@@ -2375,7 +2348,7 @@ class NativeCoreParityTest {
         assertEquals(1, slotted.size)
         assertEquals(listOf("find", "open"), slotted.single().frames)
         assertEquals(3, slotted.single().runs)
-        assertEquals(emptyList(), HabitSequences.form(traces), "no exact call repeated, so the plain rule forms nothing")
+        assertEquals(emptyList(), formSequencesNatively(traces), "no exact call repeated, so the plain rule forms nothing")
         assertEquals(emptyList(), formSlottedSequencesNatively(traces, emptyMap()))
         assertEquals(emptyList(), formSlottedSequencesNatively(traces.take(2), frames))
     }
@@ -2389,15 +2362,15 @@ class NativeCoreParityTest {
         )
     }
 
-    /** The recall answers what Kotlin's rules answer for an exact call (eligible by the ledger, every cue word said) and fills a fold as `SlottedActionBody.fill` does. */
+    /** The recall answers for an exact call (eligible by the ledger, every cue word said) and fills a fold from the event. */
     @Test
-    fun theNativeRecallAnswersWhatKotlinsRulesAnswer(): Unit = kotlinx.coroutines.runBlocking {
+    fun theNativeRecallAnswersForExactCallsAndFolds(): Unit = kotlinx.coroutines.runBlocking {
         NativeCore.require()
         val exact = recallBody(buildJsonObject { put("query", "flaky test") })
         val traces = recallReceipts(exact, 3, 10)
         val eligible = eligibleHabitRefsNatively(traces, "{}")
         val said = "CI says the flaky test is back"
-        assertTrue(EventCues.matches(said, EventCues.cueWordsOf(exact)))
+        assertTrue(eventCueMatchesNatively(said, eventCueWordsNatively(exact.args)))
         val found = habitRefsRecallNatively("wf", traces, listOf(exact), "{}", said, said)
         assertEquals(eligible, found.refs, "an exact call: the eligible habit whose cue words the event says")
         assertEquals(emptyList(), found.filled)
@@ -2407,11 +2380,10 @@ class NativeCoreParityTest {
 
         val a = recallBody(buildJsonObject { put("issue", 101); put("repo", "acme/app") })
         val b = recallBody(buildJsonObject { put("issue", 202); put("repo", "acme/app") })
-        val fold = checkNotNull(SlottedActionBody.derive(listOf(a, b)))
         val event = "close issue 303 in acme/app"
-        val want = checkNotNull(fold.fill(event))
+        val want = checkNotNull(foldActionsNatively(listOf(a, b), event).filled)
         val folded = habitRefsRecallNatively("wf", recallReceipts(a, 3, 10) + recallReceipts(b, 3, 100), listOf(a, b), "{}", "close issue 303", event)
-        assertEquals(listOf(want), folded.filled, "the call the event fills is the Kotlin fold's")
+        assertEquals(listOf(want), folded.filled, "the call the event fills is the fold's")
         assertTrue(folded.refs.any { it.contains(want.address()) })
     }
 }

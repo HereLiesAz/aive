@@ -11,7 +11,6 @@ import com.hereliesaz.geministrator.domain.isUntrustedContext
 import com.hereliesaz.geministrator.domain.releasedDependencies
 import com.hereliesaz.geministrator.events.PolicyDecisionRecorded
 import com.hereliesaz.geministrator.events.WorkflowEventSink
-import com.hereliesaz.geministrator.memory.procedural.HabitInvokeCommand
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayPlanner
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceVerification

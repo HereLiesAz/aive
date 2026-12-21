@@ -42,24 +42,24 @@ class HabitEnvironmentTest {
 
     @Test
     fun aHabitCountsWhereItsUsesWereDoneMostUsedFirst() {
-        val habit = HabitFormation.form(
+        val habit = formHabitsNatively(
             listOf(use("r1", 1, "acme/web"), use("r2", 2, "acme/api"), use("r3", 3, "acme/web"), use("r4", 4, null)),
         ).single()
         assertEquals(listOf(HabitEnvironment("acme/web", 2), HabitEnvironment("acme/api", 1)), habit.environments)
         // A receipt with no environment reads as it always did.
-        assertTrue(HabitFormation.form(listOf(use("r1", 1, null))).single().environments.isEmpty())
+        assertTrue(formHabitsNatively(listOf(use("r1", 1, null))).single().environments.isEmpty())
     }
 
     @Test
     fun theOfferStatesWhereItWasDoneAndSaysNothingWhenNoReceiptNamedOne() {
-        val habit = HabitFormation.form(
+        val text = describeHabitsNatively(
             listOf(use("r1", 1, "acme/web"), use("r2", 2, "acme/api"), use("r3", 3, "acme/web")),
+            10L,
         ).single()
-        val text = assertNotNull(HabitOffers.render(listOf(HabitOffer(habit, listOf("ci"))), 10L))
         assertTrue("Done in acme/web (2), acme/api (1)." in text)
 
-        val bare = HabitFormation.form(listOf(use("r1", 1, null), use("r2", 2, null), use("r3", 3, null))).single()
-        assertFalse("Done in" in assertNotNull(HabitOffers.render(listOf(HabitOffer(bare, listOf("ci"))), 10L)))
+        val bare = describeHabitsNatively(listOf(use("r1", 1, null), use("r2", 2, null), use("r3", 3, null)), 10L).single()
+        assertFalse("Done in" in bare)
     }
 
     @Test
@@ -79,7 +79,7 @@ class HabitEnvironmentTest {
         )
         val a = "github-action:ci.yml"
         val b = "deployment:production"
-        val habits = HabitFormation.form(
+        val habits = formHabitsNatively(
             // The same configured values (none) completed and failed: an open contrast, no decision.
             listOf(ev("1", 1, a), ev("2", 2, a), ev("3", 3, a, ProcedureTraceOutcome.Failed), ev("1", 4, b)),
         )

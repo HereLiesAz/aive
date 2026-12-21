@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.memory.procedural.formHabitsNatively
+import com.hereliesaz.geministrator.memory.procedural.formSequencesNatively
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.BuiltInRoles
@@ -16,9 +18,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
-import com.hereliesaz.geministrator.memory.procedural.HabitFormation
 import com.hereliesaz.geministrator.memory.procedural.HabitInvocation
-import com.hereliesaz.geministrator.memory.procedural.HabitSequences
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTrace
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceOutcome
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTracePhase
@@ -50,7 +50,7 @@ class HabitProposalRuntimeTest {
     fun proposedStepsRunInOrderAndOnlyAfterTheirApprovalsAreCompleted(): Unit = runBlocking {
         val receipts = listOf("r1", "r2", "r3").flatMap { listOf(step(it, 10, ci), step(it, 11, deploy)) }
         val proposed = assertIs<HabitInvocation.SequenceResult.Proposed>(
-            HabitInvocation.proposeSequence(HabitSequences.form(receipts).single(), HabitFormation.form(receipts), "habit"),
+            HabitInvocation.proposeSequence(formSequencesNatively(receipts).single(), formHabitsNatively(receipts), "habit"),
         ).tasks
         val lint = TaskDefinitionId("lint")
         val base = WorkflowDefinition(
@@ -119,7 +119,7 @@ class HabitProposalRuntimeTest {
     fun theControlWithoutApprovalTasksRunsAStepUnattendedSoThePolicyAloneDoesNotHoldIt(): Unit = runBlocking {
         val receipts = listOf("r1", "r2", "r3").flatMap { listOf(step(it, 10, ci), step(it, 11, deploy)) }
         val proposed = assertIs<HabitInvocation.SequenceResult.Proposed>(
-            HabitInvocation.proposeSequence(HabitSequences.form(receipts).single(), HabitFormation.form(receipts), "habit"),
+            HabitInvocation.proposeSequence(formSequencesNatively(receipts).single(), formHabitsNatively(receipts), "habit"),
         ).tasks
         // The proposal as it was before addProposedTasks: approvalPolicy set, no approval task.
         val definition = WorkflowDefinition(
@@ -158,7 +158,7 @@ class HabitProposalRuntimeTest {
     fun aHalfFinishedSequenceResumesAfterARestartWithoutRepeatingAStep(): Unit = runBlocking {
         val receipts = listOf("r1", "r2", "r3").flatMap { listOf(step(it, 10, ci), step(it, 11, deploy)) }
         val proposed = assertIs<HabitInvocation.SequenceResult.Proposed>(
-            HabitInvocation.proposeSequence(HabitSequences.form(receipts).single(), HabitFormation.form(receipts), "habit"),
+            HabitInvocation.proposeSequence(formSequencesNatively(receipts).single(), formHabitsNatively(receipts), "habit"),
         ).tasks
         val lint = TaskDefinitionId("lint")
         val base = WorkflowDefinition(

@@ -47,12 +47,12 @@ class HabitFormationTest {
 
     @Test
     fun aHabitIsOfferedAtThreeUsesAtLowStrengthAndNotBefore() {
-        val two = HabitFormation.form(listOf(receipt("a", 1), receipt("b", 2)))
+        val two = formHabitsNatively(listOf(receipt("a", 1), receipt("b", 2)))
         assertEquals(1, two.size)
         assertEquals(HabitStrength.Forming, two.single().strength)
         assertFalse(two.single().offered)
 
-        val three = HabitFormation.form(listOf(receipt("a", 1), receipt("b", 2), receipt("c", 3))).single()
+        val three = formHabitsNatively(listOf(receipt("a", 1), receipt("b", 2), receipt("c", 3))).single()
         assertEquals(3, three.uses)
         assertEquals(HabitStrength.Low, three.strength)
         assertTrue(three.offered)
@@ -63,7 +63,7 @@ class HabitFormationTest {
 
     @Test
     fun oneExecutionIsOneUseHoweverManyReceiptsItLeft() {
-        val habit = HabitFormation.form(
+        val habit = formHabitsNatively(
             listOf(
                 receipt("a", 1, phase = ProcedureTracePhase.Dispatch, outcome = ProcedureTraceOutcome.Running),
                 receipt("a", 2, phase = ProcedureTracePhase.Reconcile),
@@ -77,7 +77,7 @@ class HabitFormationTest {
 
     @Test
     fun failuresAreUsesAndCountedApart() {
-        val habit = HabitFormation.form(
+        val habit = formHabitsNatively(
             listOf(
                 receipt("a", 1),
                 receipt("b", 2, outcome = ProcedureTraceOutcome.Failed),
@@ -92,7 +92,7 @@ class HabitFormationTest {
 
     @Test
     fun recentOutcomesLookAtTheNewestThreeUsesOnly() {
-        val habit = HabitFormation.form(
+        val habit = formHabitsNatively(
             listOf(
                 receipt("a", 1, outcome = ProcedureTraceOutcome.Failed),
                 receipt("b", 2),
@@ -110,7 +110,7 @@ class HabitFormationTest {
 
     @Test
     fun verificationReceiptsCountApartAndARejectionOutweighsAnApproval() {
-        val habit = HabitFormation.form(
+        val habit = formHabitsNatively(
             listOf(
                 receipt("a", 1),
                 receipt("a", 2, phase = ProcedureTracePhase.Verification, verification = ProcedureTraceVerification.Verified),
@@ -131,7 +131,7 @@ class HabitFormationTest {
 
     @Test
     fun slotsKeepARegisterOfEveryValueTheyTookWithoutRankingAnyAsCorrect() {
-        val habit = HabitFormation.form(
+        val habit = formHabitsNatively(
             listOf(
                 receipt("a", 1, slots = listOf(slot("ref", "main"))),
                 receipt("b", 2, slots = listOf(slot("ref", "main"))),
@@ -147,8 +147,8 @@ class HabitFormationTest {
 
     @Test
     fun receiptsWithNoNamedOperationFormNothingAndFramesStayApart() {
-        assertTrue(HabitFormation.form(listOf(receipt("a", 1, operation = null))).isEmpty())
-        val habits = HabitFormation.form(
+        assertTrue(formHabitsNatively(listOf(receipt("a", 1, operation = null))).isEmpty())
+        val habits = formHabitsNatively(
             listOf(receipt("a", 1), receipt("b", 2), receipt("c", 3), receipt("d", 4, operation = "deployment:production")),
         )
         assertEquals(listOf(ci, "deployment:production"), habits.map { it.operation })

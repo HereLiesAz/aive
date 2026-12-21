@@ -35,41 +35,41 @@ class HabitSequencesTest {
 
     @Test
     fun anOrderDoneInThreeRunsIsASequenceAndTwoRunsAreNot() {
-        val three = HabitSequences.form(run("r1", a, b) + run("r2", a, b) + run("r3", a, b))
+        val three = formSequencesNatively(run("r1", a, b) + run("r2", a, b) + run("r3", a, b))
         assertEquals(listOf(a, b), three.single().operations)
         assertEquals(3, three.single().runs)
         assertTrue(three.single().offered)
-        assertTrue(HabitSequences.form(run("r1", a, b) + run("r2", a, b)).isEmpty())
+        assertTrue(formSequencesNatively(run("r1", a, b) + run("r2", a, b)).isEmpty())
         // The same two steps in the other order are another order, seen only once.
-        assertTrue(HabitSequences.form(run("r1", a, b) + run("r2", a, b) + run("r3", b, a)).isEmpty())
+        assertTrue(formSequencesNatively(run("r1", a, b) + run("r2", a, b) + run("r3", b, a)).isEmpty())
     }
 
     @Test
     fun aShorterSequenceInsideALongerOneSeenInTheSameRunsIsLeftOut() {
-        val sequences = HabitSequences.form(run("r1", a, b, c) + run("r2", a, b, c) + run("r3", a, b, c))
+        val sequences = formSequencesNatively(run("r1", a, b, c) + run("r2", a, b, c) + run("r3", a, b, c))
         assertEquals(listOf(listOf(a, b, c)), sequences.map { it.operations })
 
         // Seen in more runs than the longer one, the shorter one says something the longer does not.
-        val more = HabitSequences.form(run("r1", a, b, c) + run("r2", a, b, c) + run("r3", a, b, c) + run("r4", a, b))
+        val more = formSequencesNatively(run("r1", a, b, c) + run("r2", a, b, c) + run("r3", a, b, c) + run("r4", a, b))
         assertEquals(listOf(listOf(a, b), listOf(a, b, c)), more.map { it.operations })
         assertEquals(listOf(4, 3), more.map { it.runs })
     }
 
     @Test
     fun stepsMustFollowEachOtherAndAStretchWithTiedClocksIsSkipped() {
-        val separated = HabitSequences.form(
+        val separated = formSequencesNatively(
             run("r1", a, "service:slack", b) + run("r2", a, "service:slack", b) + run("r3", a, "service:slack", b),
         )
         assertTrue(separated.none { it.operations == listOf(a, b) })
         assertTrue(separated.any { it.operations == listOf(a, "service:slack", b) })
 
         fun tied(name: String) = listOf(step(name, 10, a), step(name, 10, b))
-        assertTrue(HabitSequences.form(tied("r1") + tied("r2") + tied("r3")).isEmpty())
+        assertTrue(formSequencesNatively(tied("r1") + tied("r2") + tied("r3")).isEmpty())
     }
 
     @Test
     fun cleanRunsCountOnlyRunsWhereNoStepFailedOrWasTurnedBack() {
-        val sequence = HabitSequences.form(
+        val sequence = formSequencesNatively(
             run("r1", a, b) + run("r2", a, b, failed = setOf(b)) + run("r3", a, b),
         ).single()
         assertEquals(3, sequence.runs)
@@ -103,8 +103,8 @@ class HabitSequencesTest {
 
     @Test
     fun aSequenceBecomesChainedTasksThatEachAskForApproval() {
-        val habits = HabitFormation.form(run("r1", a, b) + run("r2", a, b) + run("r3", a, b))
-        val sequence = HabitSequences.form(run("r1", a, b) + run("r2", a, b) + run("r3", a, b)).single()
+        val habits = formHabitsNatively(run("r1", a, b) + run("r2", a, b) + run("r3", a, b))
+        val sequence = formSequencesNatively(run("r1", a, b) + run("r2", a, b) + run("r3", a, b)).single()
         val result = assertIs<HabitInvocation.SequenceResult.Proposed>(HabitInvocation.proposeSequence(sequence, habits, "seq"))
         assertEquals(listOf("seq-1", "seq-2"), result.tasks.map { it.id.value })
         assertEquals(emptySet(), result.tasks[0].dependsOn)
