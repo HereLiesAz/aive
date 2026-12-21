@@ -752,7 +752,7 @@ impl GraphRecall {
         let terms: Vec<String> = weights.iter().map(|w| w.0.clone()).collect();
         let candidates = index.bm25_candidates(&terms);
         let scoring = index.bm25_scoring();
-        let long_enough = query_lower.encode_utf16().count() > 2;
+        let long_enough = query_lower.chars().nth(2).is_some();
         let mut scored: Vec<Seed> = Vec::new();
         for node in &active.nodes {
             if !(candidates.contains(&node.id)

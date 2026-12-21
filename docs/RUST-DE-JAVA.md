@@ -106,3 +106,38 @@ Consolidate: `WB` (Java `\b` as lookarounds) is replaced by `AWB = (?-u:\b)` in 
 | `code_semantics::extract_code_semantic_hints` | 3.6 KB | 6,395,027 | 147,707 |
 | `salience::terms` | 3.6 KB | 59,467 | 57,895 |
 | `sentences::memory_sentences` (not done) | 3.6 KB | 1,140,637 | 924,016 (noise) |
+## UTF-16 hashing and surrogates (`aive-memory`: the hashing embedder, MinHash, the recall length rule; Kotlin agrees)
+
+The hashing embedder and MinHash read strings as UTF-16 code units: the feature hash was FNV-1a over `u16` units, the character trigram and the five-character shingle were windows of units (so they could split a surrogate pair into two halves), and the one-letter-word and stem lengths counted units. Rust strings are UTF-8 and `char` is a scalar value, so:
+
+| Place | Was | Now |
+| --- | --- | --- |
+| `recall::embedder` feature hash | FNV-1a/64 over UTF-16 units of `prefix + body` (`fnv1a64(&[u16])`, a `Vec<u16>` built per feature) | FNV-1a/64 over the UTF-8 bytes of `prefix` then `body` (`fnv1a64(&str, &str)`, no feature string built for words, stems or concepts) |
+| `recall::embedder` trigrams | windows of three UTF-16 units of `^word$` | windows of three `char`s |
+| `recall::embedder` `tokens`, `stem` | one-letter rule and stem lengths in UTF-16 units | in `char`s (`stem` takes `&[char]`) |
+| `consolidate::minhash` shingles | five UTF-16 units, FNV over units | five `char`s, FNV over the UTF-8 bytes of the window (a byte slice of the text, no copy) |
+| `recall::engine` keyword guard | `encode_utf16().count() > 2` | `chars().nth(2).is_some()` |
+
+The embedder version is **3** (was 2): vectors with non-ASCII words move, so a bank's old vectors are a different space (`builtin-hash@3/384`) and are re-embedded; there is no migration (pre-1.0).
+
+Kotlin agrees, so a bank and a query still meet in one space: `BuiltInTextEmbedder` hashes `encodeToByteArray()` bytes, cuts trigrams and stems over `BuiltInTextEmbedder.characters(word)` (a surrogate pair is one character; no code-point API, so common Kotlin compiles), its version is 3; `MemoryMinHash` shingles the same `characters` and hashes the UTF-8 bytes. A lone surrogate in a Kotlin string becomes `?` in `encodeToByteArray`, and a Rust `&str` cannot hold one: text that reaches Rust is already UTF-8, so the old lone-surrogate rule has no case left. Kotlin was edited, not compiled (no Gradle; CI is the compile).
+
+Left as is, because they are the bank format Kotlin still reads and writes and changing them needs the bank rewrite (item (d)): `java_string_hash` (the stored text hash), `stable_hash` (FNV over UTF-16 units, in node ids such as `frame:`, `variant:`, `w-`), `cmp_utf16`, `java_hash_code`, and the `len16`/`units` lengths in the consolidation passes.
+
+### Golden rule applied
+
+- ASCII text is bit-identical: for ASCII, UTF-8 bytes equal UTF-16 units and chars equal units. All 228 ASCII embedder cases and every ASCII MinHash case are unchanged.
+- `jvm_memory_embedder_fixture.txt`: 429 of 472 non-ASCII vectors changed (the new hash puts features in other buckets). Each carries `# de-Java'd (UTF-8): was <old line>`; a case that was already `# de-Java'd: was <Kotlin>` for first-seen order keeps that note as `# de-Java'd (first-seen order): was ...`. Every line's version column reads 3 (was 2). The test asserts each marked case has the old width and a different value, and that 20 cases still carry the first-seen-order closeness check and 429 the UTF-8 mark.
+- `jvm_memory_model_embedder_fixture.txt`: the built-in fallback's space reads `builtin-hash/3/64` (was `/2/`) and 181 of 300 scenarios carry a new vector for non-ASCII text, each marked `# de-Java'd (UTF-8): was <first 160 characters of the old line> (cut)`.
+- `jvm_memory_section_fixture.txt`: one MinHash block (23) changed: `t1` gains `t4` and `t4` gains `t1` (a candidate filter; a different hash picks slightly different pairs for non-ASCII text), each marked `# de-Java'd: candidates of <id> were <old>`.
+- The readers of those fixtures skip `#` lines; nothing was deleted, weakened or skipped.
+
+### Numbers (`cargo bench -p aive-memory --bench utf8_hash`, release; median ns per pass over 120 mixed ASCII, German, Japanese texts, two runs each, same session; the machine is noisy)
+
+| Bench | before | after |
+| --- | --- | --- |
+| `embed_one` x 120 texts, 384 dimensions | 3,282,614 / 2,892,315 | 1,352,546 / 1,477,122 |
+| the same with a concept function | 3,864,010 / 3,551,932 | 1,427,994 / 1,500,546 |
+| `minhash::candidates`, 120 texts | 7,874,678 / 6,861,003 | 4,900,217 / 4,776,528 |
+
+The embedder is about 2.2 times faster (no `Vec<u16>` per word, stem, trigram and bigram feature, no per-feature `Vec<u16>` prefix copy; the hash walks bytes) and MinHash about 1.5 times (shingles hash a byte slice instead of a `Vec<u16>` of the whole text). Before is `origin/main` at the rebase (first-seen order already in); the first measurement before the rebase read 3.86 ms and 6.8 ms for the same two.

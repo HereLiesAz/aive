@@ -65,7 +65,7 @@ impl WordNet for StandIn {
     }
 }
 
-fn read_items(lines: &mut std::str::Lines, n: usize) -> Vec<WorkItem> {
+fn read_items<'a>(lines: &mut impl Iterator<Item = &'a str>, n: usize) -> Vec<WorkItem> {
     (0..n)
         .map(|_| {
             let p: Vec<&str> = lines.next().unwrap().split(' ').collect();
@@ -95,7 +95,8 @@ fn packet(stage: Stage, items: Vec<WorkItem>) -> WorkPacket {
 #[test]
 fn the_text_analysis_matches_the_kotlin_transcription() {
     let fixture = include_str!("data/jvm_memory_section_fixture.txt");
-    let mut lines = fixture.lines();
+    // A line starting with `#` is a note (`de-Java'd: was ...`), not data.
+    let mut lines = fixture.lines().filter(|l| !l.starts_with('#'));
     let (mut nouns, mut verbs) = (BTreeSet::new(), BTreeSet::new());
     let (mut blocks_n, mut sections_n, mut nodes_n, mut mh_n, mut sim_n) = (0, 0, 0, 0, 0);
     while let Some(line) = lines.next() {

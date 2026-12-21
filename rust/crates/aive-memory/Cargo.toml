@@ -40,3 +40,8 @@ workspace = true
 [[bench]]
 name = "hash_order"
 harness = false
+
+# The UTF-8 hashing timing (`cargo bench -p aive-memory --bench utf8_hash`): the same std-only harness.
+[[bench]]
+name = "utf8_hash"
+harness = false
