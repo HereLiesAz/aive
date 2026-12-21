@@ -2,6 +2,7 @@
 //! `WorkflowGraphValidator.validate`) and the dependency settling of `WorkflowRunFactory.refreshReadiness`
 //! (`aive_core::workflow::readiness`) the run status derivation (`aive_core::workflow::status`) the tasks downstream of a failure (`aive_core::workflow::downstream`) what a cancelled run is (`aive_core::workflow::cancel`) how long a retry waits (`aive_core::workflow::backoff`) and the hash fold of an event journal (`aive_core::workflow::chain`). One call carries a whole definition or run in and every answer out.
 
+use crate::FfiError;
 use aive_core::workflow::backoff;
 use aive_core::workflow::cancel;
 use aive_core::workflow::chain;
@@ -13,6 +14,7 @@ use aive_core::workflow::readiness::{
 };
 use aive_core::workflow::status::{self, TaskFact, WorkflowStatus};
 use aive_core::workflow::transitions;
+use aive_core::workflow::ui_journal;
 
 /// What a task's condition waits on besides its dependencies (Kotlin `TaskCondition`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -817,6 +819,58 @@ pub fn fold_event_chain(payloads: Vec<String>) -> EventChainTip {
     }
 }
 
+/// One UI event of a run, as the journal keeps it (`aive_core::workflow::ui_journal::UiRecord`).
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct UiRecordView {
+    /// Its number among the run's UI records, from 0.
+    pub seq: u64,
+    /// The run journal position it was written at.
+    pub tick: u64,
+    /// What happened, in the emitter's words.
+    pub kind: String,
+    /// The emitter's payload, a JSON object as text.
+    pub payload: String,
+    /// Where in the world, x.
+    pub x: f64,
+    /// Where in the world, y.
+    pub y: f64,
+}
+
+fn ui_error(e: ui_journal::UiJournalError) -> FfiError {
+    FfiError::Run {
+        reason: e.to_string(),
+    }
+}
+
+/// The canonical text of a UI record, checked: the text the event store keeps and the chain hashes. Refused (nothing is
+/// written) for a bad kind, a payload that is not a JSON object, or a position that is not finite. Pure.
+#[uniffi::export]
+pub fn encode_ui_record(record: UiRecordView) -> Result<String, FfiError> {
+    ui_journal::encode(&ui_journal::UiRecord {
+        seq: record.seq,
+        tick: record.tick,
+        kind: record.kind,
+        payload: record.payload,
+        x: record.x,
+        y: record.y,
+    })
+    .map_err(ui_error)
+}
+
+/// The record a canonical text stands for. Pure.
+#[uniffi::export]
+pub fn decode_ui_record(text: String) -> Result<UiRecordView, FfiError> {
+    let r = ui_journal::decode(&text).map_err(ui_error)?;
+    Ok(UiRecordView {
+        seq: r.seq,
+        tick: r.tick,
+        kind: r.kind,
+        payload: r.payload,
+        x: r.x,
+        y: r.y,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1050,5 +1104,24 @@ mod tests {
             TaskRunStatusKind::Completed,
             TaskRunStatusKind::Running
         ));
+    }
+
+    #[test]
+    fn a_ui_record_crosses_and_comes_back_and_a_bad_one_is_refused() {
+        let view = UiRecordView {
+            seq: 0,
+            tick: 4,
+            kind: "card.shown".into(),
+            payload: r#"{"id":"c1"}"#.into(),
+            x: 1.0,
+            y: 2.0,
+        };
+        let text = encode_ui_record(view.clone()).unwrap();
+        assert_eq!(decode_ui_record(text).unwrap(), view);
+        let bad = UiRecordView {
+            kind: "Bad Kind".into(),
+            ..view
+        };
+        assert!(matches!(encode_ui_record(bad), Err(FfiError::Run { .. })));
     }
 }

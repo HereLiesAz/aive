@@ -927,7 +927,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_cancelled_task_flags(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_decode_ui_record(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_derive_workflow_status(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_encode_ui_record(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_fold_event_chain(
     ): Int
@@ -1379,7 +1383,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_cancelled_task_flags(`run`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_decode_ui_record(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_derive_workflow_status(`current`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_encode_ui_record(`record`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_fold_event_chain(`payloads`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1772,7 +1780,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_cancelled_task_flags() and 0xFFFF) != 15759) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_decode_ui_record() and 0xFFFF) != 33930) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_derive_workflow_status() and 0xFFFF) != 40630) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_encode_ui_record() and 0xFFFF) != 27597) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_fold_event_chain() and 0xFFFF) != 26472) {
@@ -13927,6 +13941,85 @@ public object FfiConverterTypeTransitionRefusal: FfiConverterRustBuffer<Transiti
 
 
 /**
+ * One UI event of a run, as the journal keeps it (`aive_core::workflow::ui_journal::UiRecord`).
+ */
+data class UiRecordView (
+    /**
+     * Its number among the run's UI records, from 0.
+     */
+    var `seq`: kotlin.ULong
+    , 
+    /**
+     * The run journal position it was written at.
+     */
+    var `tick`: kotlin.ULong
+    , 
+    /**
+     * What happened, in the emitter's words.
+     */
+    var `kind`: kotlin.String
+    , 
+    /**
+     * The emitter's payload, a JSON object as text.
+     */
+    var `payload`: kotlin.String
+    , 
+    /**
+     * Where in the world, x.
+     */
+    var `x`: kotlin.Double
+    , 
+    /**
+     * Where in the world, y.
+     */
+    var `y`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUiRecordView: FfiConverterRustBuffer<UiRecordView> {
+    override fun read(buf: ByteBuffer): UiRecordView {
+        return UiRecordView(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: UiRecordView) = (
+            FfiConverterULong.allocationSize(value.`seq`) +
+            FfiConverterULong.allocationSize(value.`tick`) +
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`payload`) +
+            FfiConverterDouble.allocationSize(value.`x`) +
+            FfiConverterDouble.allocationSize(value.`y`)
+    )
+
+    override fun write(value: UiRecordView, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`seq`, buf)
+            FfiConverterULong.write(value.`tick`, buf)
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterString.write(value.`payload`, buf)
+            FfiConverterDouble.write(value.`x`, buf)
+            FfiConverterDouble.write(value.`y`, buf)
+    }
+}
+
+
+
+/**
  * One link of the Memory Web (Kotlin `WebEdge`).
  */
 data class WebEdgeRecord (
@@ -22724,6 +22817,21 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
+         * The record a canonical text stands for. Pure.
+         */
+    @Throws(FfiException::class) fun `decodeUiRecord`(`text`: kotlin.String): UiRecordView {
+            return FfiConverterTypeUiRecordView.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_decode_ui_record(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
          * What a run is, given what its tasks are (Kotlin `WorkflowEngine.deriveWorkflowStatus`): a run that ended stays as it
          * is; an optional creature set aside for good counts as cancelled; otherwise all-cancelled, all-settled, anyone waiting
          * on a person, any failure, else running. Pure.
@@ -22735,6 +22843,22 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterTypeWorkflowRunStatusKind.lower(`current`),
         FfiConverterSequenceTypeTaskStatusFact.lower(`tasks`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The canonical text of a UI record, checked: the text the event store keeps and the chain hashes. Refused (nothing is
+         * written) for a bad kind, a payload that is not a JSON object, or a position that is not finite. Pure.
+         */
+    @Throws(FfiException::class) fun `encodeUiRecord`(`record`: UiRecordView): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_encode_ui_record(
+    
+        
+        FfiConverterTypeUiRecordView.lower(`record`),_status)
 }
     )
     }

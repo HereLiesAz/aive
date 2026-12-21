@@ -252,3 +252,21 @@ data class PolicyDecisionRecorded(
     val reason: String,
     override val occurredAtEpochMillis: Long,
 ) : WorkflowEvent
+
+/**
+ * What the spatial world showed during the run: a card or control that appeared or went, a keeper widget that changed. The
+ * record is generic on purpose (docs/RUST-ENGINE-RUNLOOP.md, default 55): the emitter owns [kind] and [payloadJson]; the
+ * journal numbers it ([seq], from 0 without gaps), places it in the run's journal ([tick], the run events written before it)
+ * and keeps where it stood ([x], [y]). Replay reads these to show the world as it was at a tick.
+ */
+@Serializable
+data class UiEventRecorded(
+    override val workflowRunId: WorkflowRunId,
+    val seq: Long,
+    val tick: Long,
+    val kind: String,
+    val payloadJson: String,
+    val x: Double,
+    val y: Double,
+    override val occurredAtEpochMillis: Long,
+) : WorkflowEvent

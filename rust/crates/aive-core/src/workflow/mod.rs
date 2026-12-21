@@ -16,3 +16,4 @@ pub mod readiness;
 pub mod run;
 pub mod status;
 pub mod transitions;
+pub mod ui_journal;

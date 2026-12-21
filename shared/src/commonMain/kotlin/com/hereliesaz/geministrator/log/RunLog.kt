@@ -19,6 +19,7 @@ import com.hereliesaz.geministrator.events.TaskCompleted
 import com.hereliesaz.geministrator.events.TaskEscalated
 import com.hereliesaz.geministrator.events.TaskFailed
 import com.hereliesaz.geministrator.events.TaskRerunRequested
+import com.hereliesaz.geministrator.events.UiEventRecorded
 import com.hereliesaz.geministrator.events.TaskStarted
 import com.hereliesaz.geministrator.events.VerificationFailed
 import com.hereliesaz.geministrator.events.WorkflowCancelled
@@ -74,7 +75,7 @@ private fun WorkflowEvent.taskOrNull(): TaskDefinitionId? = when (this) {
     is TaskRerunRequested -> taskDefinitionId
     is ProviderUsageRecorded -> taskDefinitionId
     is PolicyDecisionRecorded -> taskDefinitionId
-    is WorkflowCreated, is WorkflowCompleted, is WorkflowFailed, is WorkflowCancelled -> null
+    is WorkflowCreated, is WorkflowCompleted, is WorkflowFailed, is WorkflowCancelled, is UiEventRecorded -> null
 }
 
 internal fun WorkflowEvent.logText(): String = when (this) {
@@ -118,6 +119,7 @@ internal fun WorkflowEvent.logText(): String = when (this) {
     }
     is PolicyDecisionRecorded -> "Policy ${effect.name} ($code): $action on $resourceType" +
         (resourceId?.let { " $it" } ?: "") + " by $subjectType" + (subjectId?.let { " $it" } ?: "") + ": $reason"
+    is UiEventRecorded -> "World: $kind"
 }
 
 /**
@@ -188,7 +190,7 @@ internal object RunEventWords {
     /** The line for [event], or null when it is not one a person needs said. */
     fun wordsOf(event: WorkflowEvent): String? = when (event) {
         is WorkflowCreated, is TaskBecameReady, is ExecutorAssigned, is AgentAssigned, is TaskStarted,
-        is ArtifactCreated, is ProviderUsageRecorded, is TaskCompleted -> null
+        is ArtifactCreated, is ProviderUsageRecorded, is TaskCompleted, is UiEventRecorded -> null
         is ApprovalRequired, is ApprovalDecisionReceived, is VerificationFailed, is RetryScheduled, is TaskEscalated,
         is TaskFailed, is HumanDecisionRequired, is TaskCancelled, is ExternalRunCancelFailed, is TaskRerunRequested,
         is WorkflowCompleted, is WorkflowFailed, is WorkflowCancelled -> event.logText()
