@@ -67,3 +67,48 @@ Rules applied:
 
 `memory_draw.rs` is a selection and sort, not a mesh loop; it has no f32 chain to relax and was left alone. Rayon was not used: a creature is built
 once and drawn instanced, and the cost left is memory bandwidth (fresh multi-megabyte vertex chunks), not arithmetic.
+
+
+## Rust-native bank layout (`aive-memory`: `bank::store`)
+
+The bank was Kotlin's SQLDelight schema (`Memory.sq`, `user_version` 1) with every record as a JSON `body` text, written that way so the Kotlin store could read the same file. The Kotlin store is deleted and Kotlin never opens the file (Rust owns the one connection), so the layout is Rust's now (pre-1.0, no users: no migration).
+
+| Part | Was | Now |
+| --- | --- | --- |
+| Bodies | JSON text, ids as `{"value":...}`, defaults always written | `postcard` binary blobs (compact, no field names) |
+| Typed columns | `kind`, `relation`, `stage`, `status` as names; `weight` only inside the JSON; `text` duplicated beside the body | `kind`, `relation`, `stage`, `status` as small integers (`code()` of the enum: the variant's position, add new variants at the end), `weight` a real (so `edges_of_relation` filters in SQL), `clerk` a flag; the duplicate `text` column is gone |
+| Hot-query indexes | `+kind IN (...)` plus a `created_at` index added on open; `kind`, `relation` one-column indexes | a partial index `memory_node(created_at DESC, id) WHERE clerk = 1` serves `recent_clerk_nodes` and `memory_count`; `memory_edge(relation, to_id)` serves `superseded_among` and the relation reads; `memory_queue(status, sequence)` serves `queue_entries`; episode lookups keep `memory_episode(source_session_id)`, `memory_section(episode_id)`, the `memory_node_episode` junction |
+| Junction and vector tables | rowid tables with an extra index | `WITHOUT ROWID`, keyed the way they are read: `memory_term(term, node_id)`, `memory_node_episode(episode_id, node_id)`, `memory_vector(space, node_id)` (the vector pages and `NOT EXISTS` lookups are prefix scans of the key) |
+| Pragmas | defaults (rollback journal, a sync per commit) | WAL, `synchronous=NORMAL`, `temp_store=MEMORY`, a 16 MiB page cache; the WAL is folded into the file when a writable store is dropped, so the file alone is the bank |
+| Statements | `prepare` on every call in the write path and several reads | `prepare_cached` everywhere (capacity 128); a commit writes each table through one prepared statement in one transaction |
+| Version | `user_version` 1 | `user_version` 2 (`SCHEMA_VERSION`) |
+
+**Old banks are rejected, not rebuilt.** A file with `user_version` 1 (the Kotlin layout) is refused by `open` and `open_read_only` with `MemoryError::Corrupt` ("this bank is in the retired Kotlin layout (schema 1) ... delete the bank file and re-import the memory"), which crosses the FFI as `MemoryCorrupt` like any unreadable bank. Nothing is written to it. A file with tables but no version, or any other version, is refused too.
+
+**Kotlin readers.** None needed a change. Kotlin does not open the SQLite file (`DesktopSqlMemoryStore.kt` and the Android store only call `openNativeMemoryBank`); `NativeBankRead`, the Memory Web mirror and the exports get rows through `read_raw` / `NativeBank.read`, which now decode each binary body and re-encode it as the same JSON (field names and values unchanged, so the Kotlin serializers read it as before). JSON is therefore only the export format. Deleted as superseded: `shared/.../sqldelight/.../memory/db/Memory.sq` and the `MemoryDatabase` block in `shared/build.gradle.kts` (nothing referenced the generated class; Gradle was not run, CI is the compile).
+
+**Records.** `MemoryNode` serialises `valid_from_epoch_millis` as `Some(v)` so the binary form round-trips through the raw form that holds it optional (JSON output is unchanged).
+
+**Goldens.** The `jvm_*_parity` tests do not touch the store and are unchanged. Cases that asserted the old layout changed, each with a `de-Java'd: was` comment: `schema_is_memory_sq_verbatim` became `a_fresh_bank_holds_exactly_the_rust_native_schema` (a fresh bank's `sqlite_master` equals `SCHEMA`, WAL on), `created_at_index_is_added_to_a_kotlin_made_bank_without_a_version_change` became `the_recent_index_is_in_the_schema_and_the_page_query_walks_it` (plan uses `memory_node_recent`, no temp sort), `user_version` 1 became 2 (`bank_parity`, two `aive-ffi` tests), the corrupt-body case writes `x'ff'` instead of the text `{not json`. New: `a_bank_in_the_retired_kotlin_layout_is_refused_with_a_re_import_message`. The Kotlin-written JSON fixtures (`kotlin-bank`, `recall-oracle`) are still read as plain JSON rows and re-encode byte for byte; `rust-bank/memory.db` was regenerated (`AIVE_WRITE_FIXTURE=1`).
+
+**Bench** (`cargo bench -p aive-memory --bench bank`, std-only; synthetic bank of 10,000 clerk memories on a real file, 10,000 links, 1,000 episodes, 128-dimension vectors). Median of three runs of the whole bench, ns per call unless noted, same machine, release build, shared with other agents (so single runs vary up to 2x; the medians are the comparison):
+
+| Operation | Before (Kotlin layout) | After | Speed-up |
+| --- | --- | --- | --- |
+| bulk insert 10k nodes + links + episodes (20 commits of 500) | 433,593,817 | 194,368,795 | 2.23x |
+| save 10k vectors (one transaction, incl. open) | 48,422,383 | 48,005,211 | 1.01x |
+| bank file size (bytes) | 20,226,048 | 11,829,248 | 1.71x smaller |
+| open (existing 10k bank) | 96,875 | 110,638 | 0.88x (WAL pragma and the checkpoint on drop) |
+| `recent_clerk_nodes(50)` | 83,905 | 30,965 | 2.71x |
+| `recent_clerk_nodes(50, offset 5000)` | 2,218,174 | 132,539 | 16.74x |
+| recall: `candidates_by_terms` (3 terms, 50) | 1,065,025 | 828,264 | 1.29x |
+| recall: `related_candidates` (3 terms) | 8,597,090 | 3,263,258 | 2.63x |
+| read by id: `nodes_by_ids` (100) | 235,920 | 96,647 | 2.44x |
+| episode lookup: `nodes_in_episode` | 28,911 | 10,658 | 2.71x |
+| episode lookup: `episodes_by_source` | 49,538 | 17,872 | 2.77x |
+| vector rows: `fetch_vectors` (100) | 161,423 | 89,370 | 1.81x |
+| vector rows: `load_vectors` (all 10k) | 6,104,066 | 4,075,830 | 1.50x |
+| `read()` whole bank | 25,253,390 | 9,007,425 | 2.80x |
+| `read_since` (+500 nodes on a ~10k snapshot) | 1,721,133 | 839,516 | 2.05x |
+
+Open is the one thing that got slower (about 14 microseconds): the WAL pragma on every writable open and the checkpoint when the store drops. The vector save is flat: it is bound by encoding the float bytes, not the table.

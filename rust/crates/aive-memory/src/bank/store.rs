@@ -1,10 +1,15 @@
-//! [`SqlMemoryStore`]: a bank in SQLite, the same file the Kotlin `SqlMemoryStore` reads and writes.
+//! [`SqlMemoryStore`]: a bank in SQLite in the Rust-native layout (schema 2).
 //!
-//! The schema is `Memory.sq` verbatim (nine tables; `PRAGMA user_version` 1, as SQLDelight sets it).
-//! Rows are append-only except queue entries and the revision, so the rowid of the Nth row written is
-//! N and "what was added since" is a rowid range. A commit is one transaction that inserts only the
-//! mutation's rows and bumps the revision; it reads the revision and the rows the mutation names, by
-//! key, never the bank. The store holds no decoded copy of the bank (see [`super::budget`]).
+//! A record's body is its `postcard` encoding (compact binary, not JSON), and everything a query needs is a typed column: the kind, the
+//! relation, the stage and the status are small integers (`code()` of the enum), the weight is a real, `clerk` marks the six clerk-made
+//! kinds. Rows are append-only except queue entries and the revision, so the rowid of the Nth row written is N and "what was added since"
+//! is a rowid range. A commit is one transaction that inserts only the mutation's rows and bumps the revision; it reads the revision and
+//! the rows the mutation names, by key, never the bank. The store holds no decoded copy of the bank (see [`super::budget`]).
+//!
+//! The file is in WAL mode with `synchronous=NORMAL` (a commit is one append, not two syncs), every statement is prepared once per
+//! connection, and the junction tables (`memory_term`, `memory_node_episode`, `memory_vector`) are `WITHOUT ROWID`, keyed the way they are read.
+//! A bank in the retired Kotlin layout (`user_version` 1) is refused with an error asking for a re-import: there is no migration (pre-1.0).
+//! JSON survives only as the export format: `read_raw` re-encodes the rows as the JSON bodies Kotlin decodes.
 
 use super::codec::{cmp_utf16, decode_vector, encode_vector, java_string_hash};
 use super::model::*;
@@ -21,37 +26,36 @@ const ID_CHUNK: usize = 500;
 /// Vectors read back at a time.
 const VECTOR_PAGE: usize = 1_000;
 
-/// The DDL of `Memory.sq`, in file order.
+/// The DDL of the Rust-native layout, in creation order. Ids are text; bodies are `postcard` blobs; `kind`, `relation`, `stage` and `status`
+/// are the `code()` of the enum; `clerk` is 1 for the six clerk-made kinds. The partial index on `created_at` serves `recent_clerk_nodes`
+/// (newest first, stops at the page); `memory_edge_relation_to` serves `superseded_among` and the relation reads.
 pub const SCHEMA: &[&str] = &[
-    "CREATE TABLE memory_meta (\n    key TEXT NOT NULL PRIMARY KEY,\n    value TEXT NOT NULL\n)",
-    "CREATE TABLE memory_episode (\n    id TEXT NOT NULL PRIMARY KEY,\n    project_id TEXT,\n    created_at INTEGER NOT NULL,\n    body TEXT NOT NULL,\n    source_session_id TEXT\n)",
+    "CREATE TABLE memory_meta (\n    key TEXT NOT NULL PRIMARY KEY,\n    value TEXT NOT NULL\n) WITHOUT ROWID",
+    "CREATE TABLE memory_episode (\n    id TEXT NOT NULL PRIMARY KEY,\n    project_id TEXT,\n    created_at INTEGER NOT NULL,\n    source_session_id TEXT NOT NULL,\n    body BLOB NOT NULL\n)",
     "CREATE INDEX memory_episode_source ON memory_episode(source_session_id)",
-    "CREATE TABLE memory_section (\n    id TEXT NOT NULL PRIMARY KEY,\n    episode_id TEXT NOT NULL,\n    body TEXT NOT NULL\n)",
+    "CREATE TABLE memory_section (\n    id TEXT NOT NULL PRIMARY KEY,\n    episode_id TEXT NOT NULL,\n    body BLOB NOT NULL\n)",
     "CREATE INDEX memory_section_episode ON memory_section(episode_id)",
-    "CREATE TABLE memory_node (\n    id TEXT NOT NULL PRIMARY KEY,\n    kind TEXT NOT NULL,\n    text TEXT NOT NULL,\n    created_at INTEGER NOT NULL,\n    body TEXT NOT NULL\n)",
-    "CREATE INDEX memory_node_kind ON memory_node(kind)",
-    "CREATE TABLE memory_edge (\n    id TEXT NOT NULL PRIMARY KEY,\n    from_id TEXT NOT NULL,\n    to_id TEXT NOT NULL,\n    relation TEXT NOT NULL,\n    body TEXT NOT NULL\n)",
+    "CREATE TABLE memory_node (\n    id TEXT NOT NULL PRIMARY KEY,\n    kind INTEGER NOT NULL,\n    clerk INTEGER NOT NULL,\n    created_at INTEGER NOT NULL,\n    body BLOB NOT NULL\n)",
+    "CREATE INDEX memory_node_recent ON memory_node(created_at DESC, id) WHERE clerk = 1",
+    "CREATE TABLE memory_edge (\n    id TEXT NOT NULL PRIMARY KEY,\n    from_id TEXT NOT NULL,\n    to_id TEXT NOT NULL,\n    relation INTEGER NOT NULL,\n    weight REAL NOT NULL,\n    body BLOB NOT NULL\n)",
     "CREATE INDEX memory_edge_from ON memory_edge(from_id)",
     "CREATE INDEX memory_edge_to ON memory_edge(to_id)",
-    "CREATE INDEX memory_edge_relation ON memory_edge(relation)",
-    "CREATE TABLE memory_queue (\n    id TEXT NOT NULL PRIMARY KEY,\n    sequence INTEGER NOT NULL UNIQUE,\n    episode_id TEXT NOT NULL,\n    stage TEXT NOT NULL,\n    status TEXT NOT NULL,\n    body TEXT NOT NULL\n)",
-    "CREATE TABLE memory_vector (\n    node_id TEXT NOT NULL,\n    space TEXT NOT NULL,\n    text_hash INTEGER NOT NULL,\n    bytes BLOB NOT NULL,\n    PRIMARY KEY (node_id, space)\n)",
-    "CREATE TABLE memory_term (\n    term TEXT NOT NULL,\n    node_id TEXT NOT NULL,\n    PRIMARY KEY (term, node_id)\n)",
-    "CREATE INDEX memory_term_node ON memory_term(node_id)",
-    "CREATE TABLE memory_node_episode (\n    episode_id TEXT NOT NULL,\n    node_id TEXT NOT NULL,\n    PRIMARY KEY (episode_id, node_id)\n)",
-    "CREATE INDEX memory_node_episode_node ON memory_node_episode(node_id)",
+    "CREATE INDEX memory_edge_relation_to ON memory_edge(relation, to_id)",
+    "CREATE TABLE memory_queue (\n    id TEXT NOT NULL PRIMARY KEY,\n    sequence INTEGER NOT NULL UNIQUE,\n    episode_id TEXT NOT NULL,\n    stage INTEGER NOT NULL,\n    status INTEGER NOT NULL,\n    body BLOB NOT NULL\n)",
+    "CREATE INDEX memory_queue_status ON memory_queue(status, sequence)",
+    "CREATE TABLE memory_vector (\n    space TEXT NOT NULL,\n    node_id TEXT NOT NULL,\n    text_hash INTEGER NOT NULL,\n    bytes BLOB NOT NULL,\n    PRIMARY KEY (space, node_id)\n) WITHOUT ROWID",
+    "CREATE TABLE memory_term (\n    term TEXT NOT NULL,\n    node_id TEXT NOT NULL,\n    PRIMARY KEY (term, node_id)\n) WITHOUT ROWID",
+    "CREATE TABLE memory_node_episode (\n    episode_id TEXT NOT NULL,\n    node_id TEXT NOT NULL,\n    PRIMARY KEY (episode_id, node_id)\n) WITHOUT ROWID",
     "CREATE TABLE memory_declined_condensation (\n    cluster_key TEXT NOT NULL PRIMARY KEY\n)",
 ];
 
-/// The schema version SQLDelight records in `PRAGMA user_version` (no migrations exist yet).
-pub const SCHEMA_VERSION: i64 = 1;
+/// The schema version in `PRAGMA user_version`: 2 is the Rust-native layout. Version 1 is the retired Kotlin (SQLDelight) layout, refused.
+pub const SCHEMA_VERSION: i64 = 2;
 
-/// Indexes Rust adds on top of `Memory.sq`, created with `IF NOT EXISTS` so a bank Kotlin made (`user_version` 1) gains them
-/// on its first writable open and nothing about the schema version changes. `created_at` serves `recent_clerk_nodes`.
-const EXTRA_INDEXES: &[&str] =
-    &["CREATE INDEX IF NOT EXISTS memory_node_created ON memory_node(created_at DESC, id)"];
-
-const CLERK_KINDS: &str = "('Context', 'NounTag', 'VerbTag', 'Phrase', 'Summary', 'Category')";
+/// Pragmas of a writable connection: WAL, one sync per checkpoint rather than per commit, temp tables in memory, a 16 MiB page cache.
+const PRAGMAS: &str = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -16384";
+/// Prepared statements kept per connection.
+const STATEMENT_CACHE: usize = 128;
 
 /// An extra rule a commit must satisfy, given the slice of the bank the mutation touches
 /// (the existing queue entries it collides with and the memories and links it supersedes) and the
@@ -97,6 +101,8 @@ pub struct RawRows {
 /// and the rows read after it consistent.
 pub struct SqlMemoryStore {
     conn: Mutex<Connection>,
+    /// A writable file bank: its WAL is folded into the file when the store is dropped, so the file alone is the bank.
+    writable: bool,
     allow_external_references: bool,
     guard: Option<MutationGuard>,
 }
@@ -109,12 +115,22 @@ impl std::fmt::Debug for SqlMemoryStore {
     }
 }
 
+impl Drop for SqlMemoryStore {
+    fn drop(&mut self) {
+        if self.writable {
+            let conn = self.conn.get_mut().unwrap_or_else(|p| p.into_inner());
+            // Best effort: a reader holding the file just leaves the WAL for the next writer to fold in.
+            let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
+        }
+    }
+}
+
 fn corrupt(what: &str, e: impl std::fmt::Display) -> MemoryError {
     MemoryError::Corrupt(format!("{what}: {e}"))
 }
 
-fn decode<T: DeserializeOwned>(text: &str) -> Result<T> {
-    serde_json::from_str(text).map_err(|e| {
+fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T> {
+    postcard::from_bytes(body).map_err(|e| {
         corrupt(
             "Memory database holds an unreadable record and must be repaired",
             e,
@@ -122,8 +138,13 @@ fn decode<T: DeserializeOwned>(text: &str) -> Result<T> {
     })
 }
 
-fn encode<T: Serialize>(value: &T) -> Result<String> {
-    serde_json::to_string(value).map_err(|e| MemoryError::Invalid(e.to_string()))
+fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>> {
+    postcard::to_stdvec(value).map_err(|e| MemoryError::Invalid(e.to_string()))
+}
+
+/// A stored body as the JSON the export format carries (what Kotlin decodes).
+fn to_json<T: DeserializeOwned + Serialize>(body: &[u8]) -> Result<String> {
+    serde_json::to_string(&decode::<T>(body)?).map_err(|e| MemoryError::Invalid(e.to_string()))
 }
 
 fn placeholders(n: usize) -> String {
@@ -139,6 +160,7 @@ impl SqlMemoryStore {
             }
         }
         let conn = Connection::open(path)?;
+        conn.execute_batch(PRAGMAS)?;
         // Readers of the same file (recall, whole-bank reads) hold a read lock for a moment: wait for it rather than fail the commit.
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         Self::from_connection(conn, allow_external_references)
@@ -158,10 +180,13 @@ impl SqlMemoryStore {
 
     /// A bank in memory (tests, previews).
     pub fn in_memory(allow_external_references: bool) -> Result<Self> {
-        Self::from_connection(Connection::open_in_memory()?, allow_external_references)
+        let conn = Connection::open_in_memory()?;
+        conn.execute_batch("PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY")?;
+        Self::from_connection(conn, allow_external_references)
     }
 
     fn from_connection(conn: Connection, allow_external_references: bool) -> Result<Self> {
+        conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE);
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version == 0 {
             let existing: i64 = conn.query_row(
@@ -169,7 +194,12 @@ impl SqlMemoryStore {
                 [],
                 |r| r.get(0),
             )?;
-            if existing == 0 {
+            if existing != 0 {
+                return Err(MemoryError::Corrupt(
+                    "this bank file has tables but no schema version: it is not a bank of this app; delete it and re-import".into(),
+                ));
+            }
+            {
                 let tx = conn.unchecked_transaction()?;
                 for ddl in SCHEMA {
                     tx.execute_batch(ddl)?;
@@ -177,19 +207,19 @@ impl SqlMemoryStore {
                 tx.commit()?;
                 conn.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))?;
             }
+        } else if version == 1 {
+            return Err(MemoryError::Corrupt(format!(
+                "this bank is in the retired Kotlin layout (schema 1); the Rust-native layout is schema {SCHEMA_VERSION} and nothing is migrated: delete the bank file and re-import the memory"
+            )));
         } else if version != SCHEMA_VERSION {
             return Err(MemoryError::Corrupt(format!(
                 "bank schema version {version} is not {SCHEMA_VERSION}"
             )));
         }
-        // A read-only connection cannot create them; the reads still work, only slower.
-        if !conn.is_readonly("main")? {
-            for ddl in EXTRA_INDEXES {
-                conn.execute_batch(ddl)?;
-            }
-        }
+        let writable = !conn.is_readonly("main")?;
         Ok(Self {
             conn: Mutex::new(conn),
+            writable,
             allow_external_references,
             guard: None,
         })
@@ -232,10 +262,25 @@ impl SqlMemoryStore {
         args: &[&dyn rusqlite::ToSql],
     ) -> Result<Vec<T>> {
         let mut stmt = conn.prepare_cached(sql)?;
-        let rows = stmt.query_map(args, |r| r.get::<_, String>(0))?;
+        let mut rows = stmt.query(args)?;
         let mut out = Vec::new();
-        for row in rows {
-            out.push(decode::<T>(&row?)?);
+        while let Some(row) = rows.next()? {
+            out.push(decode::<T>(row.get_ref(0)?.as_blob()?)?);
+        }
+        Ok(out)
+    }
+
+    /// The bodies of `sql` as the export JSON, undecoded by the caller.
+    fn json_bodies<T: DeserializeOwned + Serialize>(
+        conn: &Connection,
+        sql: &str,
+        args: &[&dyn rusqlite::ToSql],
+    ) -> Result<Vec<String>> {
+        let mut stmt = conn.prepare_cached(sql)?;
+        let mut rows = stmt.query(args)?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next()? {
+            out.push(to_json::<T>(row.get_ref(0)?.as_blob()?)?);
         }
         Ok(out)
     }
@@ -249,10 +294,10 @@ impl SqlMemoryStore {
         let mut out = Vec::new();
         for chunk in distinct(ids).chunks(ID_CHUNK) {
             let sql = format!("{sql_prefix} ({}) {tail}", placeholders(chunk.len()));
-            let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map(params_from_iter(chunk.iter()), |r| r.get::<_, String>(0))?;
-            for row in rows {
-                out.push(decode::<T>(&row?)?);
+            let mut stmt = conn.prepare_cached(&sql)?;
+            let mut rows = stmt.query(params_from_iter(chunk.iter()))?;
+            while let Some(row) = rows.next()? {
+                out.push(decode::<T>(row.get_ref(0)?.as_blob()?)?);
             }
         }
         Ok(out)
@@ -468,12 +513,14 @@ impl SqlMemoryStore {
             }
             _ => None,
         };
-        let rows = |table: &str, after: usize| {
-            Self::strings(
-                &tx,
-                &format!("SELECT body FROM {table} WHERE rowid > {after} ORDER BY rowid"),
-                &[],
-            )
+        let rows = |table: &str, after: usize| -> Result<Vec<String>> {
+            let sql = format!("SELECT body FROM {table} WHERE rowid > {after} ORDER BY rowid");
+            match table {
+                "memory_episode" => Self::json_bodies::<MemoryEpisode>(&tx, &sql, &[]),
+                "memory_section" => Self::json_bodies::<MemorySection>(&tx, &sql, &[]),
+                "memory_node" => Self::json_bodies::<MemoryNode>(&tx, &sql, &[]),
+                _ => Self::json_bodies::<MemoryEdge>(&tx, &sql, &[]),
+            }
         };
         let (e, s, n, d) = tail_of.map_or((0, 0, 0, 0), |p| {
             (
@@ -491,7 +538,11 @@ impl SqlMemoryStore {
             sections: rows("memory_section", s)?,
             nodes: rows("memory_node", n)?,
             edges: rows("memory_edge", d)?,
-            queue: Self::strings(&tx, "SELECT body FROM memory_queue ORDER BY sequence", &[])?,
+            queue: Self::json_bodies::<MemoryQueueEntry>(
+                &tx,
+                "SELECT body FROM memory_queue ORDER BY sequence",
+                &[],
+            )?,
             declined_condensations: Self::strings(
                 &tx,
                 "SELECT cluster_key FROM memory_declined_condensation ORDER BY rowid",
@@ -569,25 +620,25 @@ impl SqlMemoryStore {
                 "SELECT memory_node.rowid, memory_node.body FROM memory_node WHERE memory_node.id IN (SELECT node_id FROM memory_term WHERE term IN ({}))",
                 placeholders(chunk.len())
             );
-            let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map(params_from_iter(chunk.iter()), |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-            })?;
-            for row in rows {
-                let (place, body) = row?;
-                by_place.insert(place, decode::<MemoryNode>(&body)?);
+            let mut stmt = conn.prepare_cached(&sql)?;
+            let mut rows = stmt.query(params_from_iter(chunk.iter()))?;
+            while let Some(row) = rows.next()? {
+                by_place.insert(
+                    row.get::<_, i64>(0)?,
+                    decode::<MemoryNode>(row.get_ref(1)?.as_blob()?)?,
+                );
             }
         }
         let keys: Vec<String> = ids.iter().map(|i| i.value.clone()).collect();
         for chunk in distinct(&keys).chunks(ID_CHUNK) {
             let sql = format!("SELECT memory_node.rowid, memory_node.body FROM memory_node WHERE memory_node.id IN ({})", placeholders(chunk.len()));
-            let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map(params_from_iter(chunk.iter()), |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-            })?;
-            for row in rows {
-                let (place, body) = row?;
-                by_place.insert(place, decode::<MemoryNode>(&body)?);
+            let mut stmt = conn.prepare_cached(&sql)?;
+            let mut rows = stmt.query(params_from_iter(chunk.iter()))?;
+            while let Some(row) = rows.next()? {
+                by_place.insert(
+                    row.get::<_, i64>(0)?,
+                    decode::<MemoryNode>(row.get_ref(1)?.as_blob()?)?,
+                );
             }
         }
         Ok(by_place
@@ -609,13 +660,9 @@ impl SqlMemoryStore {
         let sql = format!(
             "SELECT memory_node.body FROM memory_node JOIN memory_node_episode ON memory_node_episode.node_id = memory_node.id \
              WHERE memory_node_episode.episode_id = ? AND memory_node.kind IN ({}) ORDER BY memory_node.rowid",
-            placeholders(kinds.len())
+            kinds.iter().map(|k| k.code().to_string()).collect::<Vec<_>>().join(",")
         );
-        let mut stmt = conn.prepare(&sql)?;
-        let mut args: Vec<String> = vec![episode.value.clone()];
-        args.extend(kinds.iter().map(|k| k.name().to_string()));
-        let rows = stmt.query_map(params_from_iter(args.iter()), |r| r.get::<_, String>(0))?;
-        rows.map(|r| decode::<MemoryNode>(&r?)).collect()
+        Self::bodies(&conn, &sql, &[&episode.value])
     }
 
     /// Every link of this relation with a weight of at least `min_weight`, oldest first.
@@ -624,12 +671,11 @@ impl SqlMemoryStore {
         relation: MemoryRelationKind,
         min_weight: f32,
     ) -> Result<Vec<MemoryEdge>> {
-        let all: Vec<MemoryEdge> = Self::bodies(
+        Self::bodies(
             &self.lock(),
-            "SELECT body FROM memory_edge WHERE relation = ? ORDER BY rowid",
-            &[&relation.name()],
-        )?;
-        Ok(all.into_iter().filter(|e| e.weight >= min_weight).collect())
+            "SELECT body FROM memory_edge WHERE relation = ?1 AND weight >= ?2 ORDER BY rowid",
+            &[&relation.code(), &f64::from(min_weight)],
+        )
     }
 
     /// The links of this relation that start or end at any of `ids`, each once, in no particular order.
@@ -645,13 +691,21 @@ impl SqlMemoryStore {
         for chunk in distinct(&keys).chunks(ID_CHUNK) {
             let marks = placeholders(chunk.len());
             let sql = format!("SELECT body FROM memory_edge WHERE relation = ? AND (from_id IN ({marks}) OR to_id IN ({marks}))");
-            let mut stmt = conn.prepare(&sql)?;
-            let mut args: Vec<&str> = vec![relation.name()];
-            args.extend(chunk.iter().map(String::as_str));
-            args.extend(chunk.iter().map(String::as_str));
-            let rows = stmt.query_map(params_from_iter(args.iter()), |r| r.get::<_, String>(0))?;
-            for row in rows {
-                let edge: MemoryEdge = decode(&row?)?;
+            let mut stmt = conn.prepare_cached(&sql)?;
+            let mut args: Vec<rusqlite::types::Value> = vec![relation.code().into()];
+            args.extend(
+                chunk
+                    .iter()
+                    .map(|k| rusqlite::types::Value::Text(k.clone())),
+            );
+            args.extend(
+                chunk
+                    .iter()
+                    .map(|k| rusqlite::types::Value::Text(k.clone())),
+            );
+            let mut rows = stmt.query(params_from_iter(args))?;
+            while let Some(row) = rows.next()? {
+                let edge: MemoryEdge = decode(row.get_ref(0)?.as_blob()?)?;
                 if seen.insert(edge.id.clone()) {
                     out.push(edge);
                 }
@@ -666,8 +720,12 @@ impl SqlMemoryStore {
         let keys: Vec<String> = ids.iter().map(|i| i.value.clone()).collect();
         let mut out = HashSet::new();
         for chunk in distinct(&keys).chunks(ID_CHUNK) {
-            let sql = format!("SELECT DISTINCT to_id FROM memory_edge WHERE relation = 'Supersedes' AND to_id IN ({})", placeholders(chunk.len()));
-            let mut stmt = conn.prepare(&sql)?;
+            let sql = format!(
+                "SELECT DISTINCT to_id FROM memory_edge WHERE relation = {} AND to_id IN ({})",
+                MemoryRelationKind::Supersedes.code(),
+                placeholders(chunk.len())
+            );
+            let mut stmt = conn.prepare_cached(&sql)?;
             let rows = stmt.query_map(params_from_iter(chunk.iter()), |r| r.get::<_, String>(0))?;
             for row in rows {
                 out.insert(MemoryNodeId::new(row?));
@@ -679,7 +737,7 @@ impl SqlMemoryStore {
     /// How many clerk-made memories the bank holds.
     pub fn memory_count(&self) -> Result<usize> {
         let n: i64 = self.lock().query_row(
-            &format!("SELECT COUNT(*) FROM memory_node WHERE kind IN {CLERK_KINDS}"),
+            "SELECT COUNT(*) FROM memory_node WHERE clerk = 1",
             [],
             |r| r.get(0),
         )?;
@@ -704,7 +762,7 @@ impl SqlMemoryStore {
         }
         Self::bodies(
             &self.lock(),
-            &format!("SELECT body FROM memory_node WHERE +kind IN {CLERK_KINDS} ORDER BY created_at DESC, id LIMIT ?1 OFFSET ?2"),
+            "SELECT body FROM memory_node WHERE clerk = 1 ORDER BY created_at DESC, id LIMIT ?1 OFFSET ?2",
             &[&(limit as i64), &(offset as i64)],
         )
     }
@@ -720,10 +778,8 @@ impl SqlMemoryStore {
         }
         Self::bodies(
             &self.lock(),
-            &format!(
-                "SELECT body FROM memory_node WHERE kind IN {CLERK_KINDS} AND NOT EXISTS \
-                 (SELECT 1 FROM memory_vector WHERE memory_vector.node_id = memory_node.id AND memory_vector.space = ?1) LIMIT ?2"
-            ),
+            "SELECT body FROM memory_node WHERE clerk = 1 AND NOT EXISTS \
+             (SELECT 1 FROM memory_vector WHERE memory_vector.space = ?1 AND memory_vector.node_id = memory_node.id) LIMIT ?2",
             &[&space, &(limit as i64)],
         )
     }
@@ -764,7 +820,7 @@ impl SqlMemoryStore {
         Self::bodies(
             &self.lock(),
             "SELECT body FROM memory_queue WHERE status = ? ORDER BY sequence",
-            &[&status.name()],
+            &[&status.code()],
         )
     }
 
@@ -890,7 +946,7 @@ impl SqlMemoryStore {
         let mut found = HashMap::new();
         for chunk in distinct(node_ids).chunks(ID_CHUNK) {
             let sql = format!("SELECT node_id, text_hash, bytes FROM memory_vector WHERE space = ? AND node_id IN ({})", placeholders(chunk.len()));
-            let mut stmt = conn.prepare(&sql)?;
+            let mut stmt = conn.prepare_cached(&sql)?;
             let mut args: Vec<&str> = vec![space];
             args.extend(chunk.iter().map(String::as_str));
             let rows = stmt.query_map(params_from_iter(args.iter()), |r| {
@@ -924,11 +980,18 @@ impl SqlMemoryStore {
         }
         let conn = self.lock();
         let tx = conn.unchecked_transaction()?;
-        for v in vectors {
-            tx.execute(
-                "INSERT OR REPLACE INTO memory_vector(node_id, space, text_hash, bytes) VALUES (?, ?, ?, ?)",
-                params![v.node_id, space, v.text_hash as i64, encode_vector(&v.vector)],
+        {
+            let mut insert = tx.prepare_cached(
+                "INSERT OR REPLACE INTO memory_vector(space, node_id, text_hash, bytes) VALUES (?, ?, ?, ?)",
             )?;
+            for v in vectors {
+                insert.execute(params![
+                    space,
+                    v.node_id,
+                    v.text_hash as i64,
+                    encode_vector(&v.vector)
+                ])?;
+            }
         }
         tx.commit()?;
         Ok(())
@@ -951,10 +1014,8 @@ impl SqlMemoryStore {
         }
         let tx = conn.unchecked_transaction()?;
         write_mutation(&tx, mutation)?;
-        tx.execute(
-            "INSERT OR REPLACE INTO memory_meta(key, value) VALUES ('revision', ?)",
-            [(revision + 1).to_string()],
-        )?;
+        tx.prepare_cached("INSERT OR REPLACE INTO memory_meta(key, value) VALUES ('revision', ?)")?
+            .execute([(revision + 1).to_string()])?;
         tx.commit()?;
         Ok(true)
     }
@@ -966,7 +1027,7 @@ impl SqlMemoryStore {
                 "SELECT id FROM {table} WHERE id IN ({})",
                 placeholders(chunk.len())
             );
-            let mut stmt = conn.prepare(&sql)?;
+            let mut stmt = conn.prepare_cached(&sql)?;
             let rows = stmt.query_map(params_from_iter(chunk.iter()), |r| r.get::<_, String>(0))?;
             for row in rows {
                 out.insert(row?);
@@ -1094,10 +1155,10 @@ impl SqlMemoryStore {
                 "SELECT body FROM memory_queue WHERE sequence IN ({})",
                 placeholders(chunk.len())
             );
-            let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map(params_from_iter(chunk.iter()), |r| r.get::<_, String>(0))?;
-            for row in rows {
-                let entry: MemoryQueueEntry = decode(&row?)?;
+            let mut stmt = conn.prepare_cached(&sql)?;
+            let mut rows = stmt.query(params_from_iter(chunk.iter()))?;
+            while let Some(row) = rows.next()? {
+                let entry: MemoryQueueEntry = decode(row.get_ref(0)?.as_blob()?)?;
                 if !slice_queue.iter().any(|q| q.id == entry.id) {
                     slice_queue.push(entry);
                 }
@@ -1176,69 +1237,93 @@ fn distinct(keys: &[String]) -> Vec<String> {
 }
 
 fn write_mutation(tx: &rusqlite::Transaction<'_>, m: &MemoryStoreMutation) -> Result<()> {
-    for e in &m.episodes_to_add {
-        tx.execute(
-            "INSERT INTO memory_episode(id, project_id, created_at, body, source_session_id) VALUES (?, ?, ?, ?, ?)",
-            params![e.id.value, e.project_id, e.created_at_epoch_millis, encode(e)?, e.source_session_id],
+    if !m.episodes_to_add.is_empty() {
+        let mut insert = tx.prepare_cached(
+            "INSERT INTO memory_episode(id, project_id, created_at, source_session_id, body) VALUES (?, ?, ?, ?, ?)",
         )?;
-    }
-    for s in &m.sections_to_add {
-        tx.execute(
-            "INSERT INTO memory_section(id, episode_id, body) VALUES (?, ?, ?)",
-            params![s.id.value, s.episode_id.value, encode(s)?],
-        )?;
-    }
-    for n in m.nodes_to_add.iter().filter(|n| n.kind.is_clerk_memory()) {
-        for term in memory_index_terms(n) {
-            tx.execute(
-                "INSERT OR IGNORE INTO memory_term(term, node_id) VALUES (?, ?)",
-                params![term, n.id.value],
-            )?;
+        for e in &m.episodes_to_add {
+            insert.execute(params![
+                e.id.value,
+                e.project_id,
+                e.created_at_epoch_millis,
+                e.source_session_id,
+                encode(e)?
+            ])?;
         }
     }
-    for n in &m.nodes_to_add {
-        for ep in &n.source_episode_ids {
-            tx.execute(
-                "INSERT OR IGNORE INTO memory_node_episode(episode_id, node_id) VALUES (?, ?)",
-                params![ep.value, n.id.value],
-            )?;
+    if !m.sections_to_add.is_empty() {
+        let mut insert =
+            tx.prepare_cached("INSERT INTO memory_section(id, episode_id, body) VALUES (?, ?, ?)")?;
+        for s in &m.sections_to_add {
+            insert.execute(params![s.id.value, s.episode_id.value, encode(s)?])?;
         }
     }
-    for n in &m.nodes_to_add {
-        tx.execute(
-            "INSERT INTO memory_node(id, kind, text, created_at, body) VALUES (?, ?, ?, ?, ?)",
-            params![
+    if !m.nodes_to_add.is_empty() {
+        let mut term =
+            tx.prepare_cached("INSERT OR IGNORE INTO memory_term(term, node_id) VALUES (?, ?)")?;
+        for n in m.nodes_to_add.iter().filter(|n| n.kind.is_clerk_memory()) {
+            for t in memory_index_terms(n) {
+                term.execute(params![t, n.id.value])?;
+            }
+        }
+        let mut source = tx.prepare_cached(
+            "INSERT OR IGNORE INTO memory_node_episode(episode_id, node_id) VALUES (?, ?)",
+        )?;
+        for n in &m.nodes_to_add {
+            for ep in &n.source_episode_ids {
+                source.execute(params![ep.value, n.id.value])?;
+            }
+        }
+        let mut insert = tx.prepare_cached(
+            "INSERT INTO memory_node(id, kind, clerk, created_at, body) VALUES (?, ?, ?, ?, ?)",
+        )?;
+        for n in &m.nodes_to_add {
+            insert.execute(params![
                 n.id.value,
-                n.kind.name(),
-                n.text,
+                n.kind.code(),
+                i64::from(n.kind.is_clerk_memory()),
                 n.created_at_epoch_millis,
                 encode(n)?
-            ],
-        )?;
+            ])?;
+        }
     }
-    for e in &m.edges_to_add {
-        tx.execute(
-            "INSERT INTO memory_edge(id, from_id, to_id, relation, body) VALUES (?, ?, ?, ?, ?)",
-            params![
+    if !m.edges_to_add.is_empty() {
+        let mut insert = tx.prepare_cached(
+            "INSERT INTO memory_edge(id, from_id, to_id, relation, weight, body) VALUES (?, ?, ?, ?, ?, ?)",
+        )?;
+        for e in &m.edges_to_add {
+            insert.execute(params![
                 e.id.value,
                 e.from.value,
                 e.to.value,
-                e.relation.name(),
+                e.relation.code(),
+                f64::from(e.weight),
                 encode(e)?
-            ],
-        )?;
+            ])?;
+        }
     }
-    for q in &m.queue_upserts {
-        tx.execute(
+    if !m.queue_upserts.is_empty() {
+        let mut upsert = tx.prepare_cached(
             "INSERT OR REPLACE INTO memory_queue(id, sequence, episode_id, stage, status, body) VALUES (?, ?, ?, ?, ?, ?)",
-            params![q.id.value, q.sequence, q.episode_id.value, q.stage.name(), q.status.name(), encode(q)?],
         )?;
+        for q in &m.queue_upserts {
+            upsert.execute(params![
+                q.id.value,
+                q.sequence,
+                q.episode_id.value,
+                q.stage.code(),
+                q.status.code(),
+                encode(q)?
+            ])?;
+        }
     }
-    for key in &m.condensation_declines_to_add {
-        tx.execute(
+    if !m.condensation_declines_to_add.is_empty() {
+        let mut decline = tx.prepare_cached(
             "INSERT OR IGNORE INTO memory_declined_condensation(cluster_key) VALUES (?)",
-            [key],
         )?;
+        for key in &m.condensation_declines_to_add {
+            decline.execute([key])?;
+        }
     }
     Ok(())
 }

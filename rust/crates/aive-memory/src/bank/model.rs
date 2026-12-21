@@ -43,6 +43,12 @@ impl From<rusqlite::Error> for MemoryError {
     }
 }
 
+impl From<rusqlite::types::FromSqlError> for MemoryError {
+    fn from(e: rusqlite::types::FromSqlError) -> Self {
+        MemoryError::Corrupt(format!("a stored column has the wrong type: {e}"))
+    }
+}
+
 impl From<std::io::Error> for MemoryError {
     fn from(e: std::io::Error) -> Self {
         MemoryError::Io(e)
@@ -180,6 +186,11 @@ pub enum MemoryNodeKind {
 }
 
 impl MemoryNodeKind {
+    /// The code the `kind` column holds: the variant's position, so new variants are only ever added at the end.
+    pub fn code(self) -> i64 {
+        self as i64
+    }
+
     /// The kind's name, as the `kind` column holds it.
     pub fn name(self) -> &'static str {
         match self {
@@ -254,7 +265,16 @@ pub struct MemoryNode {
     pub created_at_epoch_millis: i64,
     pub metadata: Metadata,
     /// Valid time; a stored row without it reads as the creation time.
+    #[serde(serialize_with = "serialize_some")]
     pub valid_from_epoch_millis: i64,
+}
+
+/// Writes a present value as `Some`, so the record reads back through the raw form that holds it optional (JSON is unchanged: `Some(v)` is `v`).
+fn serialize_some<S: serde::Serializer>(
+    value: &i64,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    serializer.serialize_some(value)
 }
 
 impl TryFrom<MemoryNodeRaw> for MemoryNode {
@@ -339,6 +359,11 @@ pub enum MemoryRelationKind {
 }
 
 impl MemoryRelationKind {
+    /// The code the `relation` column holds: the variant's position, so new variants are only ever added at the end.
+    pub fn code(self) -> i64 {
+        self as i64
+    }
+
     /// The kind's name, as the `relation` column holds it.
     pub fn name(self) -> &'static str {
         match self {
@@ -484,6 +509,11 @@ pub enum MemoryConsolidationStage {
 }
 
 impl MemoryConsolidationStage {
+    /// The code the `stage` column holds: the variant's position, so new variants are only ever added at the end.
+    pub fn code(self) -> i64 {
+        self as i64
+    }
+
     /// The stage's name, as the `stage` column holds it.
     pub fn name(self) -> &'static str {
         match self {
@@ -510,6 +540,11 @@ pub enum MemoryQueueStatus {
 }
 
 impl MemoryQueueStatus {
+    /// The code the `status` column holds: the variant's position, so new variants are only ever added at the end.
+    pub fn code(self) -> i64 {
+        self as i64
+    }
+
     /// The status name, as the `status` column holds it.
     pub fn name(self) -> &'static str {
         match self {
