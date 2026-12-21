@@ -296,7 +296,7 @@ internal const val MAX_ASSIGN_CHARS = 4_000
  */
 @Composable
 internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier = Modifier, body: @Composable () -> Unit) {
-    Column(modifier.fillMaxWidth().frosted(RectangleShape).scrollWithArrows().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) { body() }
+    Column(modifier.fillMaxWidth().sheetHeight().frosted(RectangleShape).scrollWithArrows().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) { body() }
 }
 
 @Composable

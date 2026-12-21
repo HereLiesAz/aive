@@ -508,7 +508,7 @@ internal fun SpatialWorld(
                 StartupNoticeCard(runtimeState, onRetryStore, onStartFresh, Modifier.align(Alignment.Center))
                 // The run's timeline: a rail down the right edge, under the breadcrumbs. On a phone or tablet it stops at the top of the chat and fades behind it
                 // (promptsHeight is everything the prompts take from the bottom); on a desktop window the chat is a column of its own, so it runs the full edge.
-                if (liveWorkflow != null) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+                if (liveWorkflow != null) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom + WindowInsetsSides.Top))) {
                     val layout = if (isDesktopApp()) TimelineLayout.Desktop else TimelineLayout.Immersive
                     val bounds = timelineBounds(layout, railShown, promptsHeight)
                     if (bounds.shown(maxHeight)) RunTimeline(
@@ -577,7 +577,7 @@ internal fun SpatialWorld(
                     }
                     DesktopSideColumns(
                         slots, sideWidth,
-                        Modifier.fillMaxSize().windowInsetsPadding(systemBottom).padding(start = DESKTOP_EDGE, end = DESKTOP_EDGE, top = DESKTOP_COLUMN_TOP, bottom = columnBottom),
+                        Modifier.fillMaxSize().windowInsetsPadding(systemBottom).padding(start = DESKTOP_EDGE, end = DESKTOP_EDGE, top = hudBandBottom(true), bottom = columnBottom),
                     )
                 }
                 // What is asked of the keeper stands on the rail of places, which is part of the height the HUD keeps clear of.
@@ -604,7 +604,7 @@ internal fun SpatialWorld(
                 // The dock stands below the HUD's top bar (crumbs, mailbox): its reserve begins under the status bar and camera cutout, as the bar does.
                 if (!isDesktopApp()) DialogDock(
                     dialogs,
-                    Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).windowInsetsPadding(promptsInsets).padding(start = 16.dp, end = 16.dp, top = HUD_TOP_RESERVE, bottom = promptsContent + 16.dp).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
+                    Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).windowInsetsPadding(promptsInsets).padding(start = 16.dp, end = 16.dp, top = hudBandBottom(false), bottom = promptsContent + 16.dp).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
                 )
                 // The mailbox is a dialog over everything: what stood under it is put away rather than drawn through it.
                 androidx.compose.runtime.LaunchedEffect(mailbox.open) { if (mailbox.open) dialogs.closeAll() }

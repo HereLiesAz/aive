@@ -6,6 +6,9 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### Fixed (cards and columns drawing over the breadcrumbs and mailbox row; Kotlin not compiled)
+- The HUD's top band is one shared bottom edge, `hudBandBottom(wide)`. The creature card on a phone (`CreatureCardSheet`) had no height cap, so a long card grew to the top of the screen and over the wordmark, breadcrumbs and mailbox (first screenshot); it now takes `sheetHeight()`. The dock, desktop columns, wide-window cards, Memory search, timeline rail, mailbox card, tour card and the chat's room all take their top from the same function; the timeline rail and the chat also take the status bar/cutout inset off (they started from the screen's top, so a cutout put them in the band), and `TIMELINE_TOP_IMMERSIVE` is the band plus 8dp. Test: `HudLayoutRulesTest.everyPlacementStandsBelowTheHudBand`. Compiled/run: nothing (Gradle not run; CI is the first compile).
+
 ### Changed
 - **The place called Colony is now Swarm.** The rail, the breadcrumb (`Hive › Swarm › X`), the place's dialog, the settings group, the tour and the docs say Swarm (the strings `hud_place_swarm`, `places_more_swarm`, `hatch_the_swarm`; only `values/` exists, so there is no other locale to update). `HudPlace.Colony`, `SettingsGroup.Colony`, `SpatialCameraMode.Colony`, `SpatialCameraState.colony()`/`colonyReturn` and the nav-graph id `world.colony` became `Swarm`/`swarm`, with no alias. Left as written: the biology prose in lore, the creature-anatomy `colonyEyes` in the mesh and its fixture generator, history lines here, and the host capability id `aive-colony-status` (an agent-plugin id, generated). Nothing was compiled or run here (no Gradle by rule); CI is the first compile.
 

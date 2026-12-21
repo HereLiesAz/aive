@@ -394,7 +394,7 @@ private fun Workspace(model: HudModel, c: HudCommands) {
         // Where the world holds the windows in its left column (a desktop window), the camera's controls and the card stand there, with the other
         // windows, and this column is empty; with no such column they stand here, as they always did.
         val docked = LocalDialogs.current != null
-        Column(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 96.dp).width(DialogWidths.SideColumn).then(if (docked) Modifier else Modifier.scrollWithArrows()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.align(Alignment.TopEnd).padding(top = hudBandBottom(true), end = 24.dp, bottom = 96.dp).width(DialogWidths.SideColumn).then(if (docked) Modifier else Modifier.scrollWithArrows()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (viewOpen) PresentDialog(DialogId.View, { viewOpen = false }) { ViewPanel(model, c) }
         model.card?.let { card ->
           PresentDialog(DialogId.Creature, { c.closeCard?.invoke() }) {
@@ -522,7 +522,7 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                 }
             }
             if (wide) Column(
-                Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = 96.dp).width(DialogWidths.SideCard)
+                Modifier.align(Alignment.TopEnd).padding(top = clampBelowHudBand(92.dp, true), end = 24.dp, bottom = 96.dp).width(DialogWidths.SideCard)
                     .frosted(RectangleShape).scrollWithArrows().padding(22.dp),
             ) { body() } else CreatureCardSheet(card, c, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp), body)
         }

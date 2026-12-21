@@ -8,8 +8,18 @@ import kotlin.math.pow
  * Pure rules for four on-screen overlaps and legibility problems. Kept as functions so a test can state them.
  */
 
+/**
+ * Where the HUD's top band (the wordmark, the breadcrumbs and the mailbox) ends, measured down from under the status bar and the camera cutout: on a phone the
+ * wordmark row and the trail row under it ([HUD_TOP_RESERVE]), on a wide window the one row ([DESKTOP_COLUMN_TOP]). The band is a reserved zone: no dock, card,
+ * column, timeline or chat draws above this line, and every one of them takes its top from here.
+ */
+internal fun hudBandBottom(wide: Boolean): Dp = if (wide) DESKTOP_COLUMN_TOP else HUD_TOP_RESERVE
+
+/** [top] lifted to the band's bottom when it would stand in the band. */
+internal fun clampBelowHudBand(top: Dp, wide: Boolean): Dp = maxOf(top, hudBandBottom(wide))
+
 /** Where the Memory search starts below the top: on a desktop it stands at the side, on a phone it clears the whole header (title and trail). */
-internal fun memorySearchTop(desktop: Boolean): Dp = if (desktop) 92.dp else HUD_TOP_RESERVE
+internal fun memorySearchTop(desktop: Boolean): Dp = if (desktop) hudBandBottom(true) + 12.dp else hudBandBottom(false)
 
 /** The scrim behind chat text: how opaque the dark panel is at the top and at the bottom (0..255). */
 internal const val CHAT_SCRIM_TOP_ALPHA = 0xD9

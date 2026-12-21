@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
 import com.hereliesaz.geministrator.resources.log_not_in_shape
 import com.hereliesaz.geministrator.resources.log_try_later
 import com.hereliesaz.geministrator.resources.prompts_agent_asks
@@ -198,7 +200,9 @@ internal fun WorldPrompts(
     val windows = LocalDialogs.current.takeUnless { dialogsApart }
     val windowsWant = windows?.wantedHeight ?: 0.dp
     val windowsFloor = windows?.floorHeight ?: 0.dp
-    val room = (maxHeight - HUD_TOP_RESERVE - ChatDetents.CHROME).coerceAtLeast(0.dp)
+    // The box is padded by the bottom inset only, so the status bar and cutout above are taken off here: the chat never reaches the HUD's top band (hudBandBottom).
+    val safeTop = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.safeDrawing.getTop(this).toDp() }
+    val room = (maxHeight - safeTop - hudBandBottom(false) - ChatDetents.CHROME).coerceAtLeast(0.dp)
     val chatMax = ChatDetents.height(if (folded) ChatDetents.DEFAULT else detent, room, windowsWant, windowsFloor)
     val chatMin = if (sized && !folded) ChatDetents.minHeight(detent, room, windowsWant, windowsFloor) else 0.dp
     // Read here: inside the Column below, BoxWithConstraints' own receiver is shut out (a DSL marker), so maxHeight cannot be named there.
