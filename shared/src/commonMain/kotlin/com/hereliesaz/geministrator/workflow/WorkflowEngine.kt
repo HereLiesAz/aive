@@ -1116,6 +1116,116 @@ class WorkflowEngine(
         return result.copy(updatedAtEpochMillis = nowEpochMillis)
     }
 
+    /**
+     * What one live session reports this cycle, read from the gateway and judged exactly as [reconcile]'s per-handle body does,
+     * without touching the run: the facts the run machine's `Reconcile` input carries (docs/RUST-ENGINE-RUNLOOP.md, default 24),
+     * and the bodies Kotlin keeps ([SessionObservation.artifacts], [SessionObservation.usage], the progress and the question) to
+     * merge into the [TaskRun] by id. Null when the task is not in the run or has finished (Completed, Cancelled), as [reconcile] skips it.
+     */
+    internal suspend fun observeSession(
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+        taskId: TaskDefinitionId,
+        handle: ManagedSessionHandle,
+        nowEpochMillis: Long,
+        artifactIdFactory: (TaskRun, ProviderArtifact, Int) -> ArtifactId,
+    ): SessionObservation? {
+        val taskRun = run.taskRuns[taskId] ?: return null
+        if (taskRun.status == TaskRunStatus.Completed || taskRun.status == TaskRunStatus.Cancelled) return null
+        val status = sessionGateway.status(handle)
+        val progress = sessionGateway.progress(handle)
+        val usage = try {
+            sessionGateway.usageReport(handle)?.sanitized()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            null
+        }
+        val received = sessionGateway.artifacts(handle).mapIndexed { index, artifact ->
+            ArtifactRef(
+                id = artifactIdFactory(taskRun, artifact, index),
+                kind = artifact.kind,
+                taskRunId = taskRun.id,
+                label = artifact.label,
+                uri = artifact.uri,
+                textContent = artifact.textContent,
+                mediaType = artifact.mediaType,
+                metadata = artifact.metadata,
+                createdAtEpochMillis = nowEpochMillis,
+            )
+        }
+        val producingTask = definition.tasks.firstOrNull { it.id == taskId }
+        val durable = if (producingTask == null) {
+            received
+        } else {
+            definition.labelTaskOutputs(
+                run = run,
+                task = producingTask,
+                assigned = outputProvenanceOnProvider(
+                    (taskRun.executor ?: producingTask.effectiveExecutor())
+                        .outputProvenance(roleDefinition(run, taskRun.assignedRoleId ?: producingTask.roleId)),
+                    handle.providerId,
+                ),
+                artifacts = received,
+            )
+        }
+        val gateVerdict = if (
+            status == ManagedSessionStatus.Completed &&
+            producingTask != null &&
+            ArtifactKind.Verification in producingTask.requiredArtifacts
+        ) {
+            ArtifactVerdicts.provenBlocking(durable)
+        } else {
+            null
+        }
+        val contractViolations = producingTask?.contract
+            ?.takeIf { status == ManagedSessionStatus.Completed && gateVerdict == null }
+            ?.let { checkStepOutputs(it, mergeArtifacts(taskRun.artifacts, durable)) }
+            .orEmpty()
+        val outputProblems = (producingTask?.verificationPolicy as? VerificationPolicy.Deterministic)
+            ?.takeIf { status == ManagedSessionStatus.Completed && gateVerdict == null && contractViolations.isEmpty() }
+            ?.let { outputValidators.problems(it.validatorId, mergeArtifacts(taskRun.artifacts, durable)) }
+            .orEmpty()
+        val question = try {
+            sessionGateway.keeperQuestion(handle)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            null
+        }
+        val verdict: RunVerdict
+        val message: String
+        when {
+            gateVerdict != null -> {
+                verdict = RunVerdict.GateTurnedBack
+                message = "The gate turned this work back (${gateVerdict.name.lowercase()})."
+            }
+            contractViolations.isNotEmpty() -> {
+                verdict = RunVerdict.ContractViolated
+                message = contractViolationMessage(contractViolations)
+            }
+            outputProblems.isNotEmpty() -> {
+                verdict = RunVerdict.Rejected
+                message = taskOutputRejectedMessage(outputProblems)
+            }
+            else -> {
+                verdict = RunVerdict.Pass
+                message = ""
+            }
+        }
+        return SessionObservation(
+            taskId = taskId,
+            handle = handle,
+            status = status,
+            verdict = verdict,
+            message = message,
+            usage = usage,
+            artifacts = durable,
+            progress = progress,
+            question = question,
+        )
+    }
+
     /** True when the keeper left the provider to the app: no role preference and no provider required by id. */
     fun isProviderAuto(role: RoleDefinition, task: TaskDefinition): Boolean =
         com.hereliesaz.geministrator.isProviderAuto(role, task)
