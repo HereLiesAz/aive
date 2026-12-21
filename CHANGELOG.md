@@ -6,6 +6,11 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### Changed (the world uploads straight from the leased native buffers; no Rust change, ABI stays 49)
+- `SpatialWorldMesh` is a list of `WorldSegment`s (`HeapSegment`, `LeasedSegment`); `FloatChunks.lease`, `SpatialMeshBuilder.finishWorld`; `drain` leases native chunks instead of copying them; `SpatialMeshSnapshot.world` is the mesh; Android and desktop upload with `uploadWorld` from direct buffers (native memory as is, heap pieces through a 2 MB scratch). `finish()` (movers, tests) copies and releases the leases; `vertices` is the on-demand one-array view.
+- Tests ported: `SpatialMeshUploadTest` (world as `SpatialWorldMesh.of`), new `FloatChunksTest` cases for a leased segment's place and release and for a world made of segments.
+- Ran: nothing (Kotlin only, no Gradle, none of it compiled; CI is the first compile).
+
 ### Changed (the meshes cross as a leased native address, not 4 MB chunked copies; ABI 49)
 - `MeshChunks`: `chunk_bytes` deleted; `chunk_address` and `chunk_float_count` added. Kotlin `drain` reads each chunk with JNA `Pointer.read` into the builder's `FloatChunks`; the `build*Native` sinks are `FloatChunks`; `appendOpaque`/`appendGlass` deleted (superseded). The world is still one `FloatArray` and uploaded from a direct buffer (docs/NATIVE-LIBRARIES.md, "Mesh lease").
 - Measured (`rust/crates/aive-ffi/tests/mesh_lease.rs`, counting allocator, one cinematic agent of 5,910,528 bytes): Rust-side bytes allocated to hand it over 5,910,528 before, 0 after; copies between the Rust buffer and the builder 5 before, 1 after.

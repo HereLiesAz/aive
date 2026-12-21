@@ -178,6 +178,7 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
     /** The last frame drawn, as RGBA rows from the top; set by [display] when something was drawn. */
     @Volatile var captured: ByteArray? = null
     private var readback: ByteBuffer? = null
+    private val uploadScratch: java.nio.FloatBuffer by lazy { ByteBuffer.allocateDirect(UPLOAD_CHUNK_FLOATS * 4).order(ByteOrder.nativeOrder()).asFloatBuffer() }
     private var offsetUniform = -1
     private var worldVertices = 0
     private var glassVertices = 0
@@ -283,11 +284,12 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
                 gl.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
                 if (moversOnlyChanged(uploaded, current)) {
                     // Only a clerk moved: rewrite the buffer's tail, not the world.
-                    gl.glBufferSubData(GL.GL_ARRAY_BUFFER, current.world.size * 4L, current.movers.size * 4L, floats(current.movers))
+                    gl.glBufferSubData(GL.GL_ARRAY_BUFFER, current.world.floats * 4L, current.movers.size * 4L, floats(current.movers))
                 } else {
-                    gl.glBufferData(GL.GL_ARRAY_BUFFER, (current.world.size + MOVER_RESERVE_FLOATS) * 4L, null, GL.GL_DYNAMIC_DRAW)
-                    gl.glBufferSubData(GL.GL_ARRAY_BUFFER, 0L, current.world.size * 4L, floats(current.world))
-                    gl.glBufferSubData(GL.GL_ARRAY_BUFFER, current.world.size * 4L, current.movers.size * 4L, floats(current.movers))
+                    gl.glBufferData(GL.GL_ARRAY_BUFFER, (current.world.floats + MOVER_RESERVE_FLOATS) * 4L, null, GL.GL_DYNAMIC_DRAW)
+                    // The world goes to the GPU from where it is: native segments from their own memory, heap ones through one 2 MB buffer.
+                    uploadWorld(current.world, uploadScratch) { at, bytes, data -> gl.glBufferSubData(GL.GL_ARRAY_BUFFER, at, bytes.toLong(), data) }
+                    gl.glBufferSubData(GL.GL_ARRAY_BUFFER, current.world.floats * 4L, current.movers.size * 4L, floats(current.movers))
                 }
                 if (!moversOnlyChanged(uploaded, current)) {
                     // The far water's cells: a few shapes, drawn once for each place (see SpatialInstances).
@@ -301,8 +303,8 @@ private class SpatialDesktopRenderer(private val failed: () -> Unit) : GLEventLi
                 shapeTable = current.instances.table
                 glassFrom = current.instances.glassFrom
                 segmentFrom = current.instances.segmentFrom
-                count = (current.world.size + current.movers.size) / SPATIAL_VERTEX_FLOATS
-                worldVertices = current.world.size / SPATIAL_VERTEX_FLOATS
+                count = (current.world.floats + current.movers.size) / SPATIAL_VERTEX_FLOATS
+                worldVertices = current.world.floats / SPATIAL_VERTEX_FLOATS
                 glassVertices = current.glassFloats / SPATIAL_VERTEX_FLOATS
                 moverCounts = current.moverCounts
             } else { count = 0; worldVertices = 0; glassVertices = 0; templateVertices = 0; shapeTable = IntArray(0); moverCounts = IntArray(0) }
@@ -503,3 +505,6 @@ private class SpatialDesktopOptics(initialGl: GL3, private val program: Int) {
         gl.glDeleteProgram(program)
     }
 }
+
+/** How many floats one piece of the world is uploaded in when it is not already in native memory: a 2 MB direct buffer, reused. */
+private const val UPLOAD_CHUNK_FLOATS = 512 * 1024

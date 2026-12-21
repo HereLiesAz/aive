@@ -225,28 +225,56 @@ internal actual fun substrateBokehNative(quality: SpatialQuality, launchSeed: In
 }
 
 /**
- * Copies [mesh] into [into] and frees it. The native buffers are leased, not copied across: [MeshChunks.chunkAddress] is where a chunk's floats
- * are in native memory and JNA's [Pointer.read] copies them straight into the builder's own chunk, in pieces no larger than a first chunk so
- * [FloatChunks.reserve] always has room. That is the one copy of the vertices on this side (they were five: a byte vector in Rust, the
- * `RustBuffer`, a `ByteArray`, a scratch `FloatArray` and the builder's chunk). The lease ends at [MeshChunks.destroy], which the `finally`
- * reaches only after every read, and no address is kept past it.
+ * Leases every chunk of [mesh] into [into], copying nothing. A chunk's floats stay where the native core built them ([MeshChunks.chunkAddress]);
+ * the builder keeps a [LeasedSegment] of each, which holds [mesh] and so keeps the buffer alive until the segments are released
+ * ([FloatChunks.release], when a mesh is read into one array) or the world is no longer held and the library's cleaner frees it. No `destroy` here:
+ * the vertices are read later, by the renderer, straight from this memory.
  */
 private fun drain(mesh: MeshChunks, into: FloatChunks) {
-    try {
-        for (index in 0 until mesh.chunkCount().toInt()) {
-            val count = mesh.chunkFloatCount(index.toUInt()).toInt()
-            if (count == 0) continue
-            check(count % SPATIAL_VERTEX_FLOATS == 0) { "a native mesh chunk is a whole number of vertices" }
-            val lease = Pointer(mesh.chunkAddress(index.toUInt()).toLong())
+    for (index in 0 until mesh.chunkCount().toInt()) {
+        val count = mesh.chunkFloatCount(index.toUInt()).toInt()
+        if (count == 0) continue
+        check(count % SPATIAL_VERTEX_FLOATS == 0) { "a native mesh chunk is a whole number of vertices" }
+        into.lease(LeasedSegment(mesh, mesh.chunkAddress(index.toUInt()).toLong(), count))
+    }
+}
+
+/**
+ * A run of vertices that lives in native memory at [address], owned by [mesh] (whose buffer is freed when the object is destroyed or collected;
+ * this holds it, so it is not freed while the segment is reachable). The renderer wraps it as a direct buffer ([buffer]) and hands that to the GPU
+ * API; [release] ends the lease, after which nothing may read it.
+ */
+internal class LeasedSegment(private val mesh: MeshChunks, private val address: Long, override val floats: Int) : WorldSegment() {
+    /** A direct buffer over the native floats (no copy); valid until [release] and while this segment is reachable. */
+    fun buffer(): ByteBuffer = Pointer(address).getByteBuffer(0L, floats * 4L).order(ByteOrder.nativeOrder())
+
+    override fun copyTo(out: FloatArray, at: Int) { Pointer(address).read(0L, out, at, floats) }
+
+    override fun release() { mesh.destroy() }
+}
+
+/**
+ * Hands [world] to a GPU buffer as `write(byteOffset, byteCount, data)` calls, in order from offset 0: a native segment straight from its own
+ * memory (a direct buffer, nothing copied), a heap segment through [scratch], a direct buffer of the caller's, a piece at a time.
+ * Both GL bindings take the direct buffer and an offset, so Android's `GLES30` and the desktop's `GL` share this.
+ */
+internal fun uploadWorld(world: SpatialWorldMesh, scratch: java.nio.FloatBuffer, write: (Long, Int, java.nio.Buffer) -> Unit) {
+    var at = 0L
+    for (segment in world.segments) {
+        if (segment is LeasedSegment) {
+            val data = segment.buffer()
+            write(at, data.remaining(), data)
+            at += data.remaining()
+        } else {
+            val heap = segment as HeapSegment
             var from = 0
-            while (from < count) {
-                val piece = minOf(FloatChunks.FIRST_CHUNK_FLOATS, count - from)
-                val at = into.reserve(piece)
-                lease.read(from * 4L, into.array, at, piece)
-                from += piece
+            while (from < heap.floats) {
+                val n = minOf(scratch.capacity(), heap.floats - from)
+                scratch.clear(); scratch.put(heap.array, from, n); scratch.flip()
+                write(at, n * 4, scratch)
+                at += n * 4L
+                from += n
             }
         }
-    } finally {
-        mesh.destroy()
     }
 }
