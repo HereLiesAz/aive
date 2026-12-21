@@ -5,6 +5,7 @@
 //! only maps its [`ErrorKind`] onto a UniFFI enum in Kotlin's order. Kotlin's own `NativeCore` kind (the app's sentence about a
 //! missing library) is not here: it is decided in Kotlin before this is called, because that sentence is what a failed load says.
 
+use aive_rules::generation::{self, Spent};
 use aive_rules::{
     backoff_millis, classify_error, cooldown_millis, is_conclusive, parse_retry_after_millis,
     should_fail_over, ErrorKind,
@@ -123,6 +124,89 @@ pub fn backoff_delay_millis(
 #[uniffi::export]
 pub fn retry_after_header_millis(header: Option<String>) -> Option<u64> {
     parse_retry_after_millis(header.as_deref())
+}
+
+/// Tokens a generation was billed, in Kotlin's `Long?` pair; `None` is "not reported", which is not zero.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, uniffi::Record)]
+pub struct BilledTokens {
+    /// Billed prompt tokens, when any attempt reported them.
+    pub input: Option<u64>,
+    /// Billed reply tokens, when any attempt reported them.
+    pub output: Option<u64>,
+}
+
+impl From<Spent> for BilledTokens {
+    fn from(spent: Spent) -> Self {
+        Self {
+            input: spent.input,
+            output: spent.output,
+        }
+    }
+}
+
+impl From<BilledTokens> for Spent {
+    fn from(billed: BilledTokens) -> Self {
+        Self {
+            input: billed.input,
+            output: billed.output,
+        }
+    }
+}
+
+/// `total` plus one more attempt's counts; a missing count adds nothing (Kotlin `ToolCalling` `spend`). Pure.
+#[uniffi::export]
+pub fn generation_spend(
+    total: BilledTokens,
+    input: Option<u64>,
+    output: Option<u64>,
+) -> BilledTokens {
+    Spent::from(total).plus(input, output).into()
+}
+
+/// Whether a failure with this total owes tokens: either count was seen (Kotlin `ToolCalling`'s rethrow test). Pure.
+#[uniffi::export]
+pub fn generation_spend_is_owed(total: BilledTokens) -> bool {
+    Spent::from(total).is_owed()
+}
+
+/// A finished attempt's reported usage plus the estimate for the attempts memory abandoned (Kotlin `InterruptibleGeneration.run`). Pure.
+#[uniffi::export]
+pub fn generation_with_abandoned(
+    reported: BilledTokens,
+    abandoned_input: u64,
+    abandoned_output: u64,
+) -> BilledTokens {
+    Spent::from(reported)
+        .with_abandoned(abandoned_input, abandoned_output)
+        .into()
+}
+
+/// Tokens estimated for `chars` characters of a stream that was cut off and reported none (three characters a token, rounded up). Pure.
+#[uniffi::export]
+pub fn generation_estimate_tokens(chars: u64) -> u64 {
+    generation::estimate_tokens(chars)
+}
+
+/// Whether a generation takes a message from memory (Kotlin `InterruptibleGeneration.offer`). Pure.
+#[uniffi::export]
+pub fn generation_accepts_recall(
+    active: bool,
+    message: String,
+    interrupts: u32,
+    max_interrupts: u32,
+) -> bool {
+    generation::accepts_recall(active, &message, interrupts, max_interrupts)
+}
+
+/// The dynamic prompt a generation restarts with after memory interrupted it (Kotlin `InterruptibleGeneration.continuationText`). Pure.
+#[uniffi::export]
+pub fn generation_continuation_text(
+    prompt: String,
+    reasoning: String,
+    answer: String,
+    recalls: Vec<String>,
+) -> String {
+    generation::continuation_text(&prompt, &reasoning, &answer, &recalls)
 }
 
 #[cfg(test)]
@@ -273,6 +357,48 @@ mod tests {
         assert_eq!(
             backoff_delay_millis(1, Some(9_999_999), 1_000, 60_000),
             300_000
+        );
+    }
+
+    #[test]
+    fn the_generation_rules_cross_with_unreported_counts_kept_unreported() {
+        let none = BilledTokens::default();
+        assert!(!generation_spend_is_owed(none));
+        let total = generation_spend(generation_spend(none, Some(10), None), None, Some(4));
+        assert_eq!(
+            total,
+            BilledTokens {
+                input: Some(10),
+                output: Some(4)
+            }
+        );
+        assert!(generation_spend_is_owed(total));
+        assert_eq!(generation_with_abandoned(none, 0, 0), none);
+        assert_eq!(
+            generation_with_abandoned(
+                BilledTokens {
+                    input: Some(100),
+                    output: Some(10)
+                },
+                2,
+                23
+            ),
+            BilledTokens {
+                input: Some(102),
+                output: Some(33)
+            }
+        );
+        assert_eq!(generation_estimate_tokens(4), 2);
+        assert!(generation_accepts_recall(
+            true,
+            "⟦memory⟧ x".to_string(),
+            2,
+            3
+        ));
+        assert!(!generation_accepts_recall(true, "x".to_string(), 0, 3));
+        assert!(
+            generation_continuation_text("P".into(), "".into(), "".into(), vec!["m".into()])
+                .starts_with("P\n\nMEMORY\nm")
         );
     }
 }

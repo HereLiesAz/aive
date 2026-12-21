@@ -185,10 +185,6 @@ class MemoryBanks(
 
     companion object {
         const val DEFAULT_MAX_OPEN_BANKS: Int = 8
-
-        /** Banks held in memory only (tests, previews). [initial] seeds given banks. */
-        fun inMemory(initial: Map<String, MemoryStore> = emptyMap()): MemoryBanks =
-            MemoryBanks({ key -> initial[key] ?: InMemoryMemoryStore(allowExternalReferences = true) }, InMemoryMemoryBankRegistry(initial.keys))
     }
 }
 
@@ -315,7 +311,7 @@ class InMemoryMemoryBankRegistry(initial: Set<String> = emptySet()) : MemoryBank
 
 class SettingsMemoryBankRegistry(
     settings: Settings,
-    private val key: String = "${SettingsMemoryStore.DEFAULT_STORAGE_KEY}.banks",
+    private val key: String = "${MemoryPersistence.DEFAULT_STORAGE_KEY}.banks",
 ) : MemoryBankRegistry {
     private val settings: Settings = ChunkedStringSettings.unbounded(settings)
     private val mutex = Mutex()
@@ -328,13 +324,13 @@ class SettingsMemoryBankRegistry(
             val current = load()
             val key = memoryBankKey(workflowId) ?: return@withLock
             if (key in current) return@withLock
-            settings.refuseIfUnreadable(this.key) { SettingsMemoryStore.defaultJson.decodeFromString(serializer, it) }
-            settings.putString(this.key, SettingsMemoryStore.defaultJson.encodeToString(serializer, (current + key).toList()))
+            settings.refuseIfUnreadable(this.key) { MemoryPersistence.defaultJson.decodeFromString(serializer, it) }
+            settings.putString(this.key, MemoryPersistence.defaultJson.encodeToString(serializer, (current + key).toList()))
         }
     }
 
     private fun load(): Set<String> =
-        settings.readQuarantining(key) { SettingsMemoryStore.defaultJson.decodeFromString(serializer, it) }
+        settings.readQuarantining(key) { MemoryPersistence.defaultJson.decodeFromString(serializer, it) }
             .orEmpty()
             .mapNotNullTo(linkedSetOf(), ::memoryBankKey)
 }

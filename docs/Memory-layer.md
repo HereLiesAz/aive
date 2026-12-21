@@ -739,7 +739,7 @@ validates every reference. The lineage DAG, project membership and the bank list
 (`MemoryLineage`, `SettingsMemoryBankRegistry`). One row per episode, section, node, edge, queue
 entry and declined cluster; each row holds the full record as JSON plus indexed columns (node kind,
 edge endpoints and relation, episode) for querying. A commit is one transaction containing only its
-own rows. Queries are generated as suspend functions. `SettingsMemoryStore` remains as a store with no file.
+own rows. Queries are generated as suspend functions.
 
 ### Failure and output contract
 

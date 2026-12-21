@@ -30,8 +30,9 @@ data class ActionBody(
     /** True when the original call was not free to run: a consent was asked, or the tool declares an effect. */
     val needsApproval: Boolean get() = gate != ActionGate.None || effectHint
 
-    /** What the call is, in the words an approval shows: the tool and the exact arguments (bounded). */
-    fun describe(): String = "Call $operation with ${args.toString().take(MAX_DESCRIBED_CHARS)}"
+    /** What the call is, in the words an approval shows: the tool and the exact arguments (bounded), as the native core words it. */
+    fun describe(): String =
+        checkNotNull(actionBodyParseNatively(source())) { "a body reads back as a body" }.description
 
     /** The body's one canonical text: keys sorted at every level, so the same call is always the same address. */
     fun source(): String = read().source
@@ -54,7 +55,6 @@ data class ActionBody(
 
     companion object {
         private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
-        private const val MAX_DESCRIBED_CHARS = 600
 
         /** The body stored as [source], or null when it is not exactly one (the native core reads it). */
         fun parse(source: String): ActionBody? = actionBodyReadNatively(source)?.body
