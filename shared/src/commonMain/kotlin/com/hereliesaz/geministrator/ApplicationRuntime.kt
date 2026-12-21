@@ -3391,13 +3391,6 @@ class ApplicationRuntime private constructor(
                     orchestrationUtilities = orchestrationUtilities,
                     surfaceRuntime = roleSurfaceRuntime,
                     spendCaps = spendCaps,
-                    habitReplayObserver = if (nativeHabitObservers) null else habitReplay?.let {
-                        com.hereliesaz.geministrator.workflow.HabitReplayObserver(
-                            ledger = { it.ledger },
-                            allowed = habitLearningOn,
-                            events = RepositoryWorkflowEventSink(persistence.events),
-                        )
-                    },
                     nativeHabitObservers = if (nativeHabitObservers) {
                         com.hereliesaz.geministrator.workflow.NativeWorkflowHabitObservers(
                             ledger = { habitReplay?.ledger },

@@ -7,36 +7,18 @@ import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ArtifactRef
 import com.hereliesaz.geministrator.domain.CONTEXT_PROVENANCE_METADATA_KEY
 import com.hereliesaz.geministrator.domain.ContextProvenance
-import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
-import com.hereliesaz.geministrator.domain.TaskDefinition
-import com.hereliesaz.geministrator.domain.TaskDefinitionId
-import com.hereliesaz.geministrator.domain.TaskExecutor
-import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunId
-import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.TaskUsage
-import com.hereliesaz.geministrator.domain.WorkflowDefinition
-import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
-import com.hereliesaz.geministrator.domain.WorkflowRun
-import com.hereliesaz.geministrator.domain.WorkflowRunId
-import com.hereliesaz.geministrator.domain.WorkflowRunStatus
-import com.hereliesaz.geministrator.events.PolicyDecisionRecorded
-import com.hereliesaz.geministrator.events.WorkflowEvent
-import com.hereliesaz.geministrator.events.WorkflowEventSink
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayPlanner
-import com.hereliesaz.geministrator.memory.procedural.ReplayDecision
 import com.hereliesaz.geministrator.memory.procedural.ReplayInputs
-import com.hereliesaz.geministrator.memory.procedural.ReplayQuery
 import com.hereliesaz.geministrator.memory.procedural.ReplaySourceRun
-import com.hereliesaz.geministrator.memory.procedural.ReplayStatus
 import com.hereliesaz.geministrator.persistence.InMemorySettings
-import com.hereliesaz.geministrator.policy.PolicyEffect
 import com.hereliesaz.geministrator.providers.AgentCapabilities
 import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.providers.AgentOrchestrationContext
@@ -197,187 +179,5 @@ class HabitReplayRoutingTest {
         assertEquals(0L, task.totalTokens)
         // A model run reports none.
         assertEquals(0L, ManagedSessionUsage(inputTokens = 5).sanitized().tokensAvoided)
-    }
-
-    // ---- learning, quarantine, invocation ----------------------------------------------------------------
-
-    private class Events : WorkflowEventSink {
-        val seen = mutableListOf<WorkflowEvent>()
-        override suspend fun append(event: WorkflowEvent) { seen += event }
-    }
-
-    private val writerTask = TaskDefinitionId("write")
-    private val reviewTask = TaskDefinitionId("review")
-
-    private fun definition(objective: String) = WorkflowDefinition(
-        id = WorkflowDefinitionId("w"),
-        name = "w",
-        tasks = listOf(
-            TaskDefinition(
-                id = writerTask, name = "Write", objective = objective, roleId = writer.id,
-                executor = TaskExecutor.RoleAgent(writer.id),
-                acceptanceCriteria = criteria.map(::AcceptanceCriterion),
-            ),
-            TaskDefinition(
-                id = reviewTask, name = "Review", objective = "Verify", roleId = BuiltInRoles.QaEngineer.id,
-                executor = TaskExecutor.RoleAgent(BuiltInRoles.QaEngineer.id),
-                dependsOn = setOf(writerTask), requiredArtifacts = setOf(ArtifactKind.Verification),
-            ),
-        ),
-    )
-
-    private fun run(
-        i: Int,
-        text: String,
-        verdict: String = "VERDICT: approve",
-        provider: AgentProviderId? = null,
-        metadata: Map<String, String> = emptyMap(),
-        reviewStatus: TaskRunStatus = TaskRunStatus.Completed,
-    ): WorkflowRun {
-        // The runtime labels what a task produced; an unlabelled artifact counts as unknown, which is untrusted.
-        val out = ArtifactRef(
-            ArtifactId("o$i"), ArtifactKind.Research, TaskRunId("tw$i"), "out", textContent = text,
-            metadata = metadata + (CONTEXT_PROVENANCE_METADATA_KEY to ContextProvenance.AgentArtifact.name), createdAtEpochMillis = 1L,
-        )
-        val review = ArtifactRef(ArtifactId("v$i"), ArtifactKind.Verification, TaskRunId("tv$i"), "rev", textContent = verdict, createdAtEpochMillis = 1L)
-        return WorkflowRun(
-            id = WorkflowRunId("run$i"), projectId = project.id, workflowDefinitionId = WorkflowDefinitionId("w"),
-            objective = "o", status = WorkflowRunStatus.Running,
-            taskRuns = mapOf(
-                writerTask to TaskRun(
-                    TaskRunId("tw$i"), writerTask, TaskRunStatus.Completed, assignedRoleId = writer.id,
-                    assignedProviderId = provider, artifacts = listOf(out), usage = TaskUsage(100, 40),
-                ),
-                reviewTask to TaskRun(TaskRunId("tv$i"), reviewTask, reviewStatus, assignedRoleId = BuiltInRoles.QaEngineer.id, artifacts = listOf(review)),
-            ),
-            createdAtEpochMillis = 1L, updatedAtEpochMillis = 50L, roleSnapshot = listOf(writer),
-        )
-    }
-
-    private val names = listOf("Falcon v1.4.2", "Osprey v2.0.1", "Heron v0.9.7")
-
-    private fun observed(ledger: HabitReplayLedger, events: Events = Events()): HabitReplayObserver =
-        HabitReplayObserver({ ledger }, { true }, events)
-
-    @Test
-    fun acceptedTextRunsTeachAHabit(): Unit = runBlocking {
-        var stored: String? = null
-        val ledger = HabitReplayLedger({ stored }, { stored = it })
-        val observer = observed(ledger)
-        names.forEachIndexed { i, n ->
-            observer.observe(project, definition("Write the status update for $n"), run(i, "Status update for $n $tail"))
-        }
-        val habit = ledger.state.value.habits.single()
-        assertEquals(3, habit.template.sourceRuns)
-        assertEquals(140L, habit.template.tokensAvoided)
-    }
-
-    @Test
-    fun aRunNobodyApprovedTeachesNothing(): Unit = runBlocking {
-        val ledger = HabitReplayLedger({ null }, {})
-        val observer = observed(ledger)
-        names.forEachIndexed { i, n ->
-            observer.observe(project, definition("Write the status update for $n"), run(i, "Status update for $n $tail", verdict = "Looks fine."))
-        }
-        assertTrue(ledger.state.value.sources.isEmpty())
-    }
-
-    @Test
-    fun aRejectedReplayRestartsTheHabitsCountAndTheNextTaskRunsNormally(): Unit = runBlocking {
-        val ledger = learnedLedger()
-        val habit = ledger.state.value.habits.single()
-        val planner = HabitReplayPlanner(ledger)
-        val query = ReplayQuery("writer", ReplayInputs("Write the status update for Plover v6.1.0", criteria), emptySet(), false)
-        assertIs<ReplayDecision.Replay>(planner.decide(query))
-
-        val replayed = run(
-            9, "Status update for Plover v6.1.0 $tail", verdict = "VERDICT: reject\nwrong",
-            provider = HabitReplayAgentProvider.ID,
-            metadata = mapOf(HabitReplayAgentProvider.META_HABIT_ID to habit.id),
-            reviewStatus = TaskRunStatus.Failed,
-        )
-        observed(ledger).observe(project, definition("Write the status update for Plover v6.1.0"), replayed)
-
-        assertEquals(ReplayStatus.Active, ledger.state.value.habits.single().status)
-        assertEquals(1, ledger.state.value.habits.single().declines)
-        assertIs<ReplayDecision.NotApplicable>(planner.decide(query))
-        // Nothing asks for the replay provider now, so the ordinary provider runs the next task.
-        val registry = AgentProviderRegistry(listOf(Other(), HabitReplayAgentProvider(planner)), inferenceSettings = InMemorySettings())
-        assertEquals("other", registry.select(ProviderSelectionRequest()).id.value)
-    }
-
-    @Test
-    fun anAgentThatChoosesAnApprovedHabitIsCountedAsAMatcherMissAndAnythingElseIsIgnoredInTheStory(): Unit = runBlocking {
-        val ledger = learnedLedger()
-        val habit = ledger.state.value.habits.single()
-        val events = Events()
-        val observer = observed(ledger, events)
-        observer.observe(project, definition("Say hello"), run(1, "Hello there.\n/habit ${habit.ref}\n"))
-        observer.observe(project, definition("Say hello"), run(2, "Hello there.\n/habit proc:unknown@1\n"))
-        assertEquals(1, ledger.state.value.habits.single().matcherMisses)
-        val decisions = events.seen.filterIsInstance<PolicyDecisionRecorded>()
-        // An approved text habit is recorded, then said not to apply (its task had already finished); a stranger is ignored.
-        assertEquals(listOf("habit-invoked", "habit-not-eligible", "habit-ref-ignored"), decisions.map { it.code })
-        assertEquals(listOf(PolicyEffect.Allow, PolicyEffect.Deny, PolicyEffect.Deny), decisions.map { it.effect })
-        // A habit the keeper switched off is ignored too.
-        ledger.revoke(habit.id)
-        observer.observe(project, definition("Say hello"), run(3, "Hello.\n/habit ${habit.ref}\n"))
-        assertEquals("habit-ref-ignored", events.seen.filterIsInstance<PolicyDecisionRecorded>().last().code)
-        assertEquals(1, ledger.state.value.habits.single().matcherMisses)
-    }
-
-    @Test
-    fun aRolesReviewerApprovedTextOutputTeachesAHabitWhateverItsCapabilities(): Unit = runBlocking {
-        val wide = writer.copy(capabilitiesRequired = setOf(
-            com.hereliesaz.geministrator.domain.AgentCapability.RepositoryWrite,
-            com.hereliesaz.geministrator.domain.AgentCapability.ShellExecution,
-        ))
-        val ledger = HabitReplayLedger({ null }, {})
-        val observer = observed(ledger)
-        names.forEachIndexed { i, n ->
-            observer.observe(project, definition("Write the status update for $n"), run(i, "Status update for $n $tail").copy(roleSnapshot = listOf(wide)))
-        }
-        assertEquals(1, ledger.state.value.habits.size)
-        assertEquals(3, ledger.state.value.sources.size)
-    }
-
-    @Test
-    fun theKeepersFormationSettingsDecideHowManyRunsTeachAHabit(): Unit = runBlocking {
-        val ledger = HabitReplayLedger({ null }, {}, formation = { com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings(minRuns = 4) })
-        val observer = observed(ledger)
-        names.forEachIndexed { i, n ->
-            observer.observe(project, definition("Write the status update for $n"), run(i, "Status update for $n $tail"))
-        }
-        assertTrue(ledger.state.value.habits.isEmpty())
-        assertEquals(3, ledger.state.value.sources.size)
-    }
-
-    @Test
-    fun theKeeperDecliningAHabitsApprovalTaskWritesADeclineReceiptAndQuarantinesNothing(): Unit = runBlocking {
-        val gate = TaskDefinitionId("gate")
-        val definition = WorkflowDefinition(
-            id = WorkflowDefinitionId("w"), name = "w",
-            tasks = listOf(
-                TaskDefinition(
-                    id = gate, name = "Approve: Habit: github-action:ci.yml", objective = "Approve", roleId = writer.id,
-                    executor = TaskExecutor.HumanApproval("Approve"),
-                ),
-            ),
-        )
-        val declined = run(1, "x").copy(
-            taskRuns = mapOf(gate to TaskRun(TaskRunId("tg"), gate, TaskRunStatus.Cancelled, assignedRoleId = writer.id)),
-        )
-        val seen = mutableListOf<com.hereliesaz.geministrator.memory.procedural.ProcedureTrace>()
-        val ledger = HabitReplayLedger({ null }, {})
-        val observer = HabitReplayObserver(
-            { ledger }, { true }, Events(),
-            sink = { com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink { seen += it } },
-        )
-        observer.observe(project, definition, declined)
-        observer.observe(project, definition, declined)
-        val receipt = seen.single()
-        assertEquals("github-action:ci.yml", receipt.operation)
-        assertEquals(com.hereliesaz.geministrator.memory.procedural.ProcedureTraceVerification.Rejected, receipt.verification)
-        assertEquals(com.hereliesaz.geministrator.memory.procedural.HabitFormation.KEEPER_DECLINE_KIND, receipt.executorKind)
     }
 }

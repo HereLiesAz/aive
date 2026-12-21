@@ -7,13 +7,13 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 /*
  * Slice 6 of docs/RUST-MEMORY-SWITCHOVER.md: the native procedure store and one call per workflow observer event
  * (rust/crates/aive-ffi/src/habits.rs). On Android and the desktop a library that is missing or from another API version throws
- * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback. A store with no file returns `null`
- * and the caller uses [SqlProcedureStore] and the Kotlin observers, which are also the oracle (`NativeCoreParityTest`).
+ * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback. The Kotlin SQL store and the Kotlin verification, decision and
+ * replay observers are gone; [InMemoryProcedureStore] is the store of tests with no file.
  */
 
 /**
  * The procedure bank of [workflowId] in the SQLite file at [path], owned by Rust: the same schema, the same invariants on every write, the same
- * JSON bodies as [SqlProcedureStore]. A file opened here must not be opened by [SqlProcedureStore] at the same time. The app's procedure catalogs
+ * JSON bodies the Kotlin store wrote. The app's procedure catalogs
  * (`androidSqlProcedureCatalog`, `desktopSqlProcedureCatalog`) open every workflow's bank through it.
  */
 internal expect fun openNativeProcedureStore(workflowId: String, path: String): ProcedureStore?
