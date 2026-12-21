@@ -119,7 +119,7 @@ internal fun MailboxDialog(log: WorldLog) {
     Box(Modifier.fillMaxSize().background(Color(0x99041416)).clickable(onClick = shut), contentAlignment = Alignment.Center) {
         // The card swallows taps so only the dimmed edge closes it.
         Column(
-            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = hudBandBottom(false)).padding(16.dp).widthIn(max = DialogWidths.Mailbox).heightIn(max = 640.dp).clickable(enabled = false) {},
+            Modifier.belowHudBand().padding(16.dp).widthIn(max = DialogWidths.Mailbox).heightIn(max = 640.dp).clickable(enabled = false) {},
         ) {
             androidx.compose.runtime.CompositionLocalProvider(LocalSheetReserve provides 0.dp) { DialogFrame(stringResource(Res.string.mailbox_messages), onBack = shut, onClose = shut) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

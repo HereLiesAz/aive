@@ -690,7 +690,7 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
   note panel with its links and backlinks. See [Memory-Web.md](Memory-Web.md).
 - **Settings › Memory** (`SettingsMemory.kt`) has no on/off switch: the layer and habit learning are always on (the old `enabled` and `proceduralTraceCaptureEnabled` settings were removed). It has the keeper's controls over what
   is held: **Export as notes** (`MemoryWebExport`) and **Export as one
-  file** (JSON), and a passphrase-sealed **Back up now** and **Restore from a
+  file** (JSON), and a passphrase-sealed **Back up** and **Restore from a
   file** (`MemoryBackup`; a restore adds the file's memory to what is held). There is no forget, no wipe of the whole memory
   and no raw-history retention, by the keeper's decision. See [Keepers-Room.md](Keepers-Room.md). `MemoryLayerSettings` is kept on the
   device and travels in the setup file (`SetupFileTransfer`), which can replace it. Defaults: on,

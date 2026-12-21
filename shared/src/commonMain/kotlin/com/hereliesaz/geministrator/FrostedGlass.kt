@@ -56,7 +56,7 @@ internal val HUD_SHEET_FLOOR = 160.dp
  * The tallest a sheet may stand, given the room [available] to it (what is left above the prompts, the rail and the keyboard).
  * It is that room less the HUD's own top, never below the floor and never more than the room there is.
  */
-internal fun sheetMaxHeight(available: Dp, topReserve: Dp = HUD_TOP_RESERVE, floor: Dp = HUD_SHEET_FLOOR): Dp =
+internal fun sheetMaxHeight(available: Dp, topReserve: Dp = hudBandBottom(false), floor: Dp = HUD_SHEET_FLOOR): Dp =
     (available - topReserve).coerceAtLeast(floor).coerceAtMost(available)
 
 /**
@@ -75,7 +75,7 @@ internal fun Modifier.sheetHeight(): Modifier {
 }
 
 /** The top a sheet keeps clear of: the HUD's, unless the [DialogDock] already budgeted its room, then none. */
-internal val LocalSheetReserve = compositionLocalOf { HUD_TOP_RESERVE }
+internal val LocalSheetReserve = compositionLocalOf { hudBandBottom(false) }
 
 /** True inside a sheet that scrolls as a whole: what it holds must not scroll again inside it, or the lists in it are cut short at a height of their own. */
 internal val LocalSheetScrolls = compositionLocalOf { false }

@@ -446,7 +446,7 @@ internal fun SpatialWorld(
         refs.place = { placeState.open = it }
         refs.memory = { placeState.openMemory(it) }
         // The Hive crumb is the way back to the live run: it shuts the place panel, leaves any earlier tick the timeline is showing, and brings the camera to rest.
-        refs.home = { placeState.open = null; log.goNow(); scrub.live(); driver.send(SpatialCameraCommand.Centre) }
+        refs.home = { placeState.open = null; log.goLatest(); scrub.live(); driver.send(SpatialCameraCommand.Centre) }
         val queenSelection = remember { QueenSelection() }
         val prompts: @Composable (Modifier, Dp) -> Unit = { placed, chatWidth ->
             WorldPrompts(
@@ -578,11 +578,9 @@ internal fun SpatialWorld(
                     )
                 }
                 // What is asked of the keeper stands on the rail of places, which is part of the height the HUD keeps clear of.
-                // The keyboard is counted once: the prompts lift by it (their safeDrawing padding), the rail is covered by it, and the HUD keeps clear of it
-        // by its own safeDrawing, so the height the HUD is told about leaves the keyboard out.
-        // The prompts' bottom edge is one thing, read at layout time (never from a composition-time copy that lags the keyboard): the keyboard's top when it is
-        // open, else the rail of places over the system bars (promptsInsetPx). The box stands a fixed 16dp above it, whatever the chat or the dialogs measure; the
-        // chat and the dialogs flow above the box. The size reported is the content alone, with no inset in it, so the dock below uses the same inset and the same gap.
+                // The prompts' bottom edge is one thing, read at layout time (never from a composition-time copy that lags the keyboard): the keyboard's top when it is
+                // open, else the rail of places over the system bars (promptsBottomInsets). The box stands a fixed 16dp above it, whatever the chat or the dialogs measure;
+                // the chat and the dialogs flow above the box. The size reported is the content alone, with no inset in it, so the dock below uses the same inset and the same gap.
         val railPad = if (railShown) HUD_RAIL_HEIGHT else 0.dp
         val promptsInsets = promptsBottomInsets(railPad)
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(promptsInsets).onSizeChanged { promptsContent = with(density) { it.height.toDp() }; promptsHeight = promptsContent + railPad }) {
@@ -598,10 +596,10 @@ internal fun SpatialWorld(
                     // On a desktop window it stands in the right column with the other dialogs (above), not over the chat.
                     if (!isDesktopApp()) PresentDialog(DialogId.Queen, { queenSelection.open = false }) { QueenCard(queenOptions, onClose = { queenSelection.open = false }) }
                 }
-                // The dock stands below the HUD's top bar (crumbs, mailbox): its reserve begins under the status bar and camera cutout, as the bar does.
+                // The dock stands below the HUD's top band (belowHudBand) and above the prompts.
                 if (!isDesktopApp()) DialogDock(
                     dialogs,
-                    Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).windowInsetsPadding(promptsInsets).padding(start = 16.dp, end = 16.dp, top = hudBandBottom(false), bottom = promptsContent + 16.dp).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
+                    Modifier.align(Alignment.BottomCenter).belowHudBand().windowInsetsPadding(promptsInsets).padding(start = 16.dp, end = 16.dp, bottom = promptsContent + 16.dp).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
                 )
                 // The mailbox is a dialog over everything: what stood under it is put away rather than drawn through it.
                 androidx.compose.runtime.LaunchedEffect(mailbox.open) { if (mailbox.open) dialogs.closeAll() }
@@ -700,16 +698,3 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize(), lights = lights, moverOffsets = emptyList(),
     )
 }
-
-/** The height the HUD keeps clear of for the prompts: what they measure less the keyboard, which the HUD's own safeDrawing already keeps clear of. */
-internal fun promptsHeightPx(measuredPx: Int, imePx: Int): Int = (measuredPx - imePx).coerceAtLeast(0)
-
-/**
- * Where the prompts' bottom neighbour's top edge stands, measured up from the screen's bottom: the keyboard when it is open (it covers the bars and the rail),
- * else the rail of places over the system bars. The prompt box and the dialog dock are both inset by this much, so the box's gap above its neighbour is the
- * same 16dp with the keyboard closed or open and never depends on the chat, the detent or the dialogs.
- */
-internal fun promptsInsetPx(imePx: Int, barsPx: Int, railPx: Int): Int = maxOf(imePx.coerceAtLeast(0), barsPx.coerceAtLeast(0) + railPx.coerceAtLeast(0))
-
-/** The room the dialogs and the chat share above the box: the screen less the top reserve, the inset ([promptsInsetPx]), the box's own content and its gap. */
-internal fun roomAboveBoxPx(screenPx: Int, topPx: Int, insetPx: Int, boxContentPx: Int, gapPx: Int): Int = (screenPx - topPx - insetPx - boxContentPx - gapPx).coerceAtLeast(0)

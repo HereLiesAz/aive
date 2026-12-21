@@ -23,6 +23,16 @@ import androidx.compose.ui.unit.Dp
 internal fun promptsBottomInsets(railPad: Dp): WindowInsets =
     WindowInsets.systemBars.union(WindowInsets.displayCutout).add(WindowInsets(bottom = railPad)).union(WindowInsets.ime).only(WindowInsetsSides.Bottom)
 
+/**
+ * Where the prompts' bottom neighbour's top edge stands, measured up from the screen's bottom: the keyboard when it is open (it covers the bars and the rail),
+ * else the rail of places over the system bars. [promptsBottomInsets] is this in Compose; the box and the dialog dock are both inset by it, so the box's gap
+ * above its neighbour is the same 16dp with the keyboard closed or open and never depends on the chat, the detent or the dialogs.
+ */
+internal fun promptsInsetPx(imePx: Int, barsPx: Int, railPx: Int): Int = maxOf(imePx.coerceAtLeast(0), barsPx.coerceAtLeast(0) + railPx.coerceAtLeast(0))
+
+/** The room the dialogs and the chat share above the box: the screen less the top reserve, the inset ([promptsInsetPx]), the box's own content and its gap. */
+internal fun roomAboveBoxPx(screenPx: Int, topPx: Int, insetPx: Int, boxContentPx: Int, gapPx: Int): Int = (screenPx - topPx - insetPx - boxContentPx - gapPx).coerceAtLeast(0)
+
 /** What one pass of the prompts' layout comes to; every number is read from the inputs and the previous pass's content height, never from its own result. */
 internal data class PromptsPass(
     /** How far up from the screen's bottom the box's bottom edge stands: [promptsInsetPx]. */

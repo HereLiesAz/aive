@@ -202,11 +202,11 @@ internal class WorldLog {
     /** The step the keeper has selected in the world (a creature's id), or null: the chat tree opens its node and marks it. */
     var selectedId by mutableStateOf<String?>(null)
 
-    /** Raised each time the keeper taps the Hive crumb ("go to now"): the chat tree lets go of what was opened by hand and shows the live node. */
-    var nowTick by mutableStateOf(0)
+    /** Raised each time the keeper taps the Hive crumb ("go to the latest"): the chat tree lets go of what was opened by hand and shows the live node. */
+    var latestTick by mutableStateOf(0)
 
     /** The Hive crumb: back to the live state. */
-    fun goNow() { nowTick++ }
+    fun goLatest() { latestTick++ }
 
     /** Selects a step in the world (what tapping its row in the chat does); the world sets it, and the selection comes back through [selectedId]. */
     var select: (String) -> Unit = {}

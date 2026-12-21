@@ -47,7 +47,7 @@ private val TREE_INDENT = 16.dp
  * The chat as a tree (see [buildChatTree]): each node is one row (a status glyph, its name, what it last said, and its time, the time of everything under
  * it while it is folded), and opens in place to its lines and the nodes below it. It starts folded except the nodes that wait on you and the latest
  * active one, which follows the live run. Tapping a row also selects that creature in the world, and selecting one in the world opens and scrolls to
- * its node (the world's own selection, [WorldLog.selectedId]). The Hive crumb means "go to now" ([WorldLog.goNow]): the tree folds back to the live
+ * its node (the world's own selection, [WorldLog.selectedId]). The Hive crumb means "go to the latest" ([WorldLog.goLatest]): the tree folds back to the live
  * node. Lines of the same quiet voice, three or more in a row, fold under one row with a count. The 16dp margin and the gaps between messages are [ChatSpacing]'s.
  */
 @Composable
@@ -82,8 +82,8 @@ internal fun ChatTreeView(log: WorldLog, lines: List<LogLine>, presentation: Liv
         spots[id]?.bringIntoView()
     }
     // "Go to now" (the Hive crumb): what was opened or shut by hand is let go, so the tree stands as it does for the live run, and the live node is in view.
-    LaunchedEffect(log.nowTick) {
-        if (log.nowTick == 0) return@LaunchedEffect
+    LaunchedEffect(log.latestTick) {
+        if (log.latestTick == 0) return@LaunchedEffect
         chosen.clear()
         withFrameNanos { }
         withFrameNanos { }

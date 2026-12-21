@@ -157,7 +157,7 @@ internal val TIMELINE_RAIL_WIDTH = 20.dp
 internal val TIMELINE_LANE_STEP = 8.dp
 
 /** Under the breadcrumbs on a phone or tablet. */
-internal val TIMELINE_TOP_IMMERSIVE = HUD_TOP_RESERVE + 8.dp
+internal val TIMELINE_TOP_IMMERSIVE = hudBandBottom(false) + 8.dp
 
 /** How far the rail fades out above the chat on a phone or tablet. */
 internal val TIMELINE_FADE = 28.dp

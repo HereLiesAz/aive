@@ -555,7 +555,7 @@ internal fun SpatialHiveField(
                     memory?.notes?.values.orEmpty(),
                     onPick = pickNote,
                     // Below the whole header (the title and the trail), not over it.
-                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Top)).padding(start = 12.dp, end = 12.dp, top = memorySearchTop(false)),
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).belowHudBand().padding(start = 12.dp, end = 12.dp),
                 )
             }
             memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
