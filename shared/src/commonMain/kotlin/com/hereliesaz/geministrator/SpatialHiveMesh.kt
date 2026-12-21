@@ -2313,7 +2313,7 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
 
     /**
      * What the old hive drew on a creature, as rings in the world: a held output is ringed in white; a fevered Echo wears a dashed warm
-     * ring (it has stopped listening). A sick Echo and a creature waiting on the keeper are light, not geometry ([spatialLights]).
+     * ring (it has stopped listening). A sick Echo and a creature waiting on the keeper are light, not geometry (`aive_core::lights::build_lights`, once a frame through `NativeLiveSwarm`; tested in Rust).
      */
     private fun marks(b: SpatialRenderBody) {
         val saved = surfaceMaterial

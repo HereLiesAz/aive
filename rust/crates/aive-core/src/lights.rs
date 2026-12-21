@@ -233,20 +233,13 @@ pub fn point_along(points: &[P3], fraction: f32) -> P3 {
     points[points.len() - 1]
 }
 
-/// `blueSpores`: the blue mix of each spore the frame holds that a use has lit at `now_millis`, the strongest of its uses, in the order each
-/// was first used. A spore the frame does not hold, and a mix of 0, are left out.
-pub fn blue_mixes<'a>(
-    now_millis: i64,
-    uses: &'a [UseIn],
-    spores: &HashMap<&str, &SporeIn>,
-) -> Vec<(&'a str, f32)> {
+/// `blueSpores` before the world's own set is applied: the blue mix of every spore a use has lit at `now_millis`, the strongest of its uses,
+/// in the order each was first used. A mix of 0 (not yet, or over) is left out.
+pub fn lit_mixes(now_millis: i64, uses: &[UseIn]) -> Vec<(&str, f32)> {
     let mut order: Vec<&str> = Vec::new();
     let mut strongest: HashMap<&str, f32> = HashMap::new();
     for used in uses {
         let id = used.spore.as_str();
-        if !spores.contains_key(id) {
-            continue;
-        }
         let glow = blue_glow(now_millis, used.at_millis);
         if glow.is_nan() || glow <= 0.0 {
             continue;
@@ -260,6 +253,17 @@ pub fn blue_mixes<'a>(
         }
     }
     order.into_iter().map(|id| (id, strongest[id])).collect()
+}
+
+/// `blueSpores`: [`lit_mixes`] for the spores the frame holds only (a used memory the world does not hold draws nothing).
+pub fn blue_mixes<'a>(
+    now_millis: i64,
+    uses: &'a [UseIn],
+    spores: &HashMap<&str, &SporeIn>,
+) -> Vec<(&'a str, f32)> {
+    let mut lit = lit_mixes(now_millis, uses);
+    lit.retain(|(id, _)| spores.contains_key(id));
+    lit
 }
 
 /// Works out the frame's lights: spores in use flip blue, beating creatures glow, pulses travel, bursts flash, marks glow; strongest first,
@@ -554,6 +558,36 @@ mod tests {
         let capped = build_lights(&many);
         assert_eq!(capped.len(), MAX_LIGHTS);
         assert!(capped.windows(2).all(|w| w[0].strength >= w[1].strength));
+    }
+
+    #[test]
+    fn a_sick_echo_and_a_waiting_creature_glow_and_nothing_else_does() {
+        let mut frame = input(0);
+        frame.bodies = vec![
+            BodyIn {
+                insane: true,
+                ..body("sick", 3.0, 0.5)
+            },
+            BodyIn {
+                surface: true,
+                ..body("waits", -3.0, 0.5)
+            },
+            body("fine", 0.0, 0.5),
+        ];
+        let lights = build_lights(&frame);
+        assert_eq!(lights.len(), 2);
+        let green: Vec<_> = lights
+            .iter()
+            .filter(|l| l.color[1] > l.color[0] && l.color[1] > l.color[2])
+            .collect();
+        let warm: Vec<_> = lights
+            .iter()
+            .filter(|l| l.color[0] >= 0.99 && l.color[1] > 0.7)
+            .collect();
+        assert_eq!(green.len(), 1);
+        assert_eq!(green[0].at, [3.0, 0.0, 0.0]);
+        assert_eq!(warm.len(), 1);
+        assert_eq!(warm[0].at, [-3.0, 0.0, 0.0]);
     }
 
     #[test]

@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -162,9 +163,13 @@ internal fun SpatialHiveField(
         val bursts = remember(run, runEvents, memory) {
             memory?.let { completionBursts(run, runEvents, it.episodes, it.nodes, it.queued) }.orEmpty()
         }
-        val reducedMotion = AzphaltMotion.reduceMotion
         val motionScale = AzphaltMotion.motionScale
         var clock by remember { mutableStateOf(currentEpochMillis()) }
+        // The swarm's per-frame render state (SpatialLiveSwarm.kt): the clocks live in Rust and advance in one call a frame; this is the last answer.
+        val swarm = remember { openLiveSwarm() }
+        DisposableEffect(swarm) { onDispose { swarm.close() } }
+        var snapshot by remember { mutableStateOf(SwarmSnapshot.Rest) }
+        var swarmFailure by remember { mutableStateOf<String?>(null) }
         // The memory clerks (tardigrades) have two animations: collecting a finished creature's spores, and walking up and down the network
         // otherwise. The renderer places each every frame from the clock; the world is rebuilt only when the set of clerks changes.
         // Reduced motion shows none.
@@ -192,7 +197,7 @@ internal fun SpatialHiveField(
         val movers = (if (motionScale < AzphaltMotion.CLERKS_WALK_FROM) emptyList() else moverPlan(
             clock, bursts, scene.creatures.associate { it.id to it.position },
             memory?.geometry?.spores.orEmpty().associate { it.id to it.position }, memory?.geometry?.associations.orEmpty(),
-            blueSpores(clock, sporeUses, memory?.geometry?.spores.orEmpty().map { it.id }.toSet()),
+            snapshot.blue,
         )) + listOfNotNull(marker ?: sporeMarker)
         // Where the keeper is looking: the selected creature, or the selected note. Discrete (it changes with a selection, not with the camera),
         // so the world's mesh is not rebuilt as the view moves.
@@ -212,20 +217,15 @@ internal fun SpatialHiveField(
             memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
         }
         val pulses = remember(run, reports) { transferPulses(run, reports) }
-        val beatRates = remember(run, frame, reducedMotion, motionScale, parsing, settingUp) {
-            if (reducedMotion || editingCopy) emptyMap() else frame.bodies.mapNotNull { body ->
-                pulseRateHz(run.taskRuns[TaskDefinitionId(body.id)], parsing[TaskDefinitionId(body.id)])?.let { body.id to it * motionScale }
-            }.toMap() + listOfNotNull(queenPulseRateHz(run, settingUp)?.let { scene.nucleus.id to it * motionScale })
+        val tasks = remember(run, parsing) {
+            run.taskRuns.mapNotNull { (id, task) -> swarmTaskFacts(task, parsing[id])?.let { id.value to it } }.toMap()
         }
-        // A sender that has finished still sends at the top rate it reached when its pulses were delivered.
-        val pulseRates = remember(run, frame, reducedMotion, motionScale, parsing) {
-            if (reducedMotion || editingCopy) emptyMap() else frame.bodies.mapNotNull { body ->
-                val task = run.taskRuns[TaskDefinitionId(body.id)]
-                (pulseRateHz(task, task?.let { parsing[it.taskDefinitionId] }) ?: PULSE_MAX_HZ.takeIf { task?.status == TaskRunStatus.Completed })?.let { body.id to it * motionScale }
-            }.toMap()
-        }
-        val beatPhases = remember { mutableMapOf<String, Float>() }
-        val currentBeatRates by rememberUpdatedState(beatRates)
+        val swarmWorld by rememberUpdatedState(
+            SwarmWorld(
+                swarmRunFacts(run), tasks, scene.nucleus.id, frame, scene.connections, sporeUses, pulses, bursts,
+                settingUp, editingCopy, motionScale,
+            ),
+        )
         var camera by remember { mutableStateOf(SpatialCameraState()) }
         var focusPosition by remember { mutableStateOf(SpatialPoint.Origin) }
         val focusGoal by rememberUpdatedState(
@@ -257,7 +257,6 @@ internal fun SpatialHiveField(
         // The keeper pinches or wheels to zoom at any time; [avoiding] still keeps the eye clear of anything it would pass through.
         val zoomAllowed = true
         val obstacles by rememberUpdatedState(remember(frame) { frame.obstacles() })
-        var motionPhase by remember { mutableStateOf(0f) }
         val widest by rememberUpdatedState(onWidest)
         LaunchedEffect(driver) {
             driver?.commands?.collect { command ->
@@ -283,9 +282,13 @@ internal fun SpatialHiveField(
                     previous = now
                     val next = camera.withFit(currentFit).avoiding(obstacles).advance(elapsed, AzphaltMotion.motionScale)
                     if (next != camera) camera = next
-                    motionPhase = advanceSpatialMotion(motionPhase, elapsed, reduced)
-                    for ((id, rate) in currentBeatRates) beatPhases[id] = advanceBeat(beatPhases[id] ?: 0f, rate, elapsed, reduced).phase
                     clock = currentEpochMillis()
+                    // One call into Rust advances the motion phase and every beat clock, and returns the frame's lights; a native core that stops
+                    // answering is reported like a world that could not be built.
+                    swarm.stepOrNativeFailure(clock, elapsed, reduced, swarmWorld).fold(
+                        { snapshot = it },
+                        { swarmFailure = it.message ?: "Aive native core unavailable" },
+                    )
                     if (elapsed > 0f) MotionFit.observe(elapsed * 1000f, AzphaltMotion.motionScale, powerSaver = DeviceResources.levers.why?.contains("saver") == true)
                     if (elapsed > 0f) adaptiveQuality.observe(elapsed * 1000f, ::freeHeapBytes)?.let { level ->
                         // The keeper's own Cinematic is left alone; the level it returns to is the one the device can bear.
@@ -296,18 +299,16 @@ internal fun SpatialHiveField(
                 }
             }
         }
-        // The frame's light, worked out natively every frame; a native core that stops answering is reported like a world that could not be built.
-        val lightsOrFailure = spatialLightsOrNativeFailure(clock, scene, frame, sporeUses, pulses, beatRates, beatPhases.toMap(), bursts = bursts, pulseRates = pulseRates)
-        val lights = lightsOrFailure.getOrNull()
-        if (lights == null) {
-            val lightReason = lightsOrFailure.exceptionOrNull()?.message ?: "Aive native core unavailable"
+        val lightFailure = swarmFailure
+        if (lightFailure != null) {
             val reportLight by rememberUpdatedState(onNativeCoreUnavailable)
-            LaunchedEffect(lightReason) { reportLight(lightReason) }
+            LaunchedEffect(lightFailure) { reportLight(lightFailure) }
             return
         }
+        val lights = snapshot.lights
         Column(modifier.fillMaxSize()) {
             var surfaceOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-            val renderCamera = camera.renderCamera(if (reduced) 0f else motionPhase, if (reduced) focusGoal else focusPosition).copy(highlight = marked?.position, focalMm = focalMm, tanHalf = tanHalf, density = density)
+            val renderCamera = camera.renderCamera(if (reduced) 0f else snapshot.motionPhase, if (reduced) focusGoal else focusPosition).copy(highlight = marked?.position, focalMm = focalMm, tanHalf = tanHalf, density = density)
             Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { surfaceSize = it }
                 .onGloballyPositioned { surfaceOrigin = it.positionInWindow() }) {
             val queenSelection = LocalQueenSelection.current

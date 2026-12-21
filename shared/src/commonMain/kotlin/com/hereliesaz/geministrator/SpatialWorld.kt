@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
@@ -615,7 +616,6 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
     val queen = remember { SpatialRenderBody("queen", SpatialPoint.Origin, spatialSeed("queen"), "Nucleus", "Idle", 0f, .42f) }
     val frame = remember(queen) { SpatialRenderFrame(listOf(queen), emptyList(), emptyList(), substrateSeed = 7, quality = defaultSpatialQuality()) }
     var turn by remember { mutableStateOf(0f) }
-    var beat by remember { mutableStateOf(0f) }
     // The keeper's own drag adds to the slow turn: left and right swing the view round the queen, up and down tilt it; a pinch or the wheel closes in.
     var swing by remember { mutableStateOf(0f) }
     var tilt by remember { mutableStateOf(IDLE_TILT) }
@@ -631,21 +631,24 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
             last = now
         }
     }
-    // While the hive is being made the queen beats, so the keeper sees that something is happening (reduced motion keeps her still).
-    val rate = queenPulseRateHz(null, settingUp)
-    LaunchedEffect(rate, still) {
-        beat = 0f
-        if (rate == null || still) return@LaunchedEffect
+    // While the hive is being made the queen beats, so the keeper sees that something is happening (reduced motion keeps her still). Her beat is
+    // the swarm's own step (SpatialLiveSwarm.kt), the same call the live hive makes: a fresh swarm each time it starts, so the beat begins at 0.
+    val beating = settingUp && !still
+    val swarm = remember(beating) { openLiveSwarm() }
+    DisposableEffect(swarm) { onDispose { swarm.close() } }
+    var lights by remember { mutableStateOf(emptyList<SpatialLight>()) }
+    LaunchedEffect(swarm) {
+        lights = emptyList()
+        if (!beating) return@LaunchedEffect
+        val world = SwarmWorld(null, emptyMap(), queen.id, frame, emptyList(), emptyList(), emptyList(), emptyList(), settingUp = true, editingCopy = false, motionScale = 1f)
         var previous = 0L
         while (true) withFrameNanos { now ->
             val elapsed = if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceIn(0f, .1f)
             previous = now
-            beat = advanceBeat(beat, rate, elapsed, reduced = false).phase
+            // A native core that is missing is named by the hive's own path; the empty hive's queen is simply dark until then.
+            lights = swarm.stepOrNativeFailure(currentEpochMillis(), elapsed, false, world).getOrNull()?.lights.orEmpty()
         }
     }
-    val lights = if (rate == null || still) emptyList() else listOf(
-        SpatialLight(SpatialPoint.Origin, queen.radius * 3.2f, 1f, .72f, .35f, 1.4f * beatLight(beat)),
-    )
     val azimuth = turn + swing
     val reach = IDLE_DISTANCE * near
     val camera = SpatialRenderCamera(

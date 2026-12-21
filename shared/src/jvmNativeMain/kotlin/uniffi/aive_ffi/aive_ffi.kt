@@ -889,8 +889,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_lexical_verb_tags(
     ): Int
-    external fun uniffi_aive_ffi_checksum_func_build_spatial_lights(
-    ): Int
     external fun uniffi_aive_ffi_checksum_func_expand_lineage_node(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_lineage_term_frequency(
@@ -1341,8 +1339,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_lexical_verb_tags(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_build_spatial_lights(`nowMillis`: Long,`bodies`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`uses`: RustBuffer.ByValue,`pulses`: RustBuffer.ByValue,`rates`: RustBuffer.ByValue,`phases`: RustBuffer.ByValue,`pulseRates`: RustBuffer.ByValue,`bursts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_expand_lineage_node(`paths`: RustBuffer.ByValue,`nodeId`: RustBuffer.ByValue,`resolution`: RustBuffer.ByValue,`maxResults`: Int,`includeConflicts`: Byte,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_lineage_term_frequency(`paths`: RustBuffer.ByValue,`term`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1713,9 +1709,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_lexical_verb_tags() and 0xFFFF) != 40115) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_aive_ffi_checksum_func_build_spatial_lights() and 0xFFFF) != 22022) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_expand_lineage_node() and 0xFFFF) != 4652) {
@@ -10023,7 +10016,7 @@ data class LiveSnapshotRecord (
     var `pulseRates`: List<LightValueRecord>
     , 
     /**
-     * The blue mix of every spore a use has lit.
+     * The blue mix of every spore a use has lit, held by the frame or not.
      */
     var `blue`: List<LightValueRecord>
     , 
@@ -19740,34 +19733,6 @@ public object FfiConverterSequenceTypeLayoutNode: FfiConverterRustBuffer<List<La
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeLightBodyRecord: FfiConverterRustBuffer<List<LightBodyRecord>> {
-    override fun read(buf: ByteBuffer): List<LightBodyRecord> {
-        val len = buf.getInt()
-        return List<LightBodyRecord>(len) {
-            FfiConverterTypeLightBodyRecord.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<LightBodyRecord>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeLightBodyRecord.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<LightBodyRecord>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeLightBodyRecord.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeLightBurstRecord: FfiConverterRustBuffer<List<LightBurstRecord>> {
     override fun read(buf: ByteBuffer): List<LightBurstRecord> {
         val len = buf.getInt()
@@ -22341,31 +22306,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterString.lower(`text`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Works out one frame's lights (`aive_core::lights::build_lights`, Kotlin `spatialLights`): strongest first, at most 48. `rates`,
-         * `phases` and `pulse_rates` are the maps the renderer holds, in their iteration order (the order the lights are added in, which decides
-         * ties). One crossing per frame.
-         */ fun `buildSpatialLights`(`nowMillis`: kotlin.Long, `bodies`: List<LightBodyRecord>, `spores`: List<LightSporeRecord>, `connections`: List<LightLinkRecord>, `uses`: List<LightUseRecord>, `pulses`: List<LightPulseRecord>, `rates`: List<LightValueRecord>, `phases`: List<LightValueRecord>, `pulseRates`: List<LightValueRecord>, `bursts`: List<LightBurstRecord>): List<LightRecord> {
-            return FfiConverterSequenceTypeLightRecord.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_build_spatial_lights(
-    
-        
-        FfiConverterLong.lower(`nowMillis`),
-        FfiConverterSequenceTypeLightBodyRecord.lower(`bodies`),
-        FfiConverterSequenceTypeLightSporeRecord.lower(`spores`),
-        FfiConverterSequenceTypeLightLinkRecord.lower(`connections`),
-        FfiConverterSequenceTypeLightUseRecord.lower(`uses`),
-        FfiConverterSequenceTypeLightPulseRecord.lower(`pulses`),
-        FfiConverterSequenceTypeLightValueRecord.lower(`rates`),
-        FfiConverterSequenceTypeLightValueRecord.lower(`phases`),
-        FfiConverterSequenceTypeLightValueRecord.lower(`pulseRates`),
-        FfiConverterSequenceTypeLightBurstRecord.lower(`bursts`),_status)
 }
     )
     }

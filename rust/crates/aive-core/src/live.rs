@@ -11,7 +11,7 @@
 //! Same rules and float operations as the Kotlin it replaces (`SpatialSignals.kt`, `SpatialHiveMotion.kt`).
 
 use crate::lights::{
-    blue_mixes, build_lights, BodyIn, BurstIn, Light, LightsIn, PulseIn, SporeIn, UseIn,
+    build_lights, lit_mixes, BodyIn, BurstIn, Light, LightsIn, PulseIn, SporeIn, UseIn,
 };
 use std::collections::HashMap;
 
@@ -119,7 +119,7 @@ pub struct LiveSnapshot {
     pub phases: Vec<(String, f32)>,
     /// The rate each sender's pulses leave at.
     pub pulse_rates: Vec<(String, f32)>,
-    /// The blue mix of every spore a use has lit, strongest use of each, in the order each was first used.
+    /// The blue mix of every spore a use has lit, held by the frame or not, strongest use of each, in the order each was first used.
     pub blue: Vec<(String, f32)>,
     /// The frame's lights, strongest first.
     pub lights: Vec<Light>,
@@ -243,9 +243,9 @@ impl LiveState {
             pulse_rates: pulse_rates.clone(),
             bursts: input.bursts.clone(),
         };
-        let spore_map: HashMap<&str, &SporeIn> =
-            input.spores.iter().map(|s| (s.id.as_str(), s)).collect();
-        let blue = blue_mixes(input.now_millis, &input.uses, &spore_map)
+        // Every use that is lit, held by the frame or not: the caller keeps what it holds (the clerks' blue beads are placed by the network's
+        // own spores, which the frame may not draw).
+        let blue = lit_mixes(input.now_millis, &input.uses)
             .into_iter()
             .map(|(id, mix)| (id.to_owned(), mix))
             .collect();
@@ -453,7 +453,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_spore_the_frame_holds_flips_blue_and_the_strongest_use_wins() {
+    fn every_lit_spore_is_blue_the_strongest_use_wins_and_only_the_frames_own_are_lights() {
         let mut state = LiveState::new();
         let mut frame = input();
         frame.now_millis = 1_300;
@@ -472,10 +472,13 @@ mod tests {
             use_at("node:9", 1_000),
         ];
         let got = state.step(&frame);
-        assert_eq!(got.blue.len(), 1);
-        assert_eq!(got.blue[0].0, "node:1");
-        // 300 ms after the first use is in the hold (1.0), 100 ms after the second is still rising.
-        assert_eq!(got.blue[0].1, 1.0);
+        // 300 ms after the first use is in the hold (1.0), 100 ms after the second is still rising: the strongest. The spore the frame does
+        // not draw is lit too (the clerks place their beads by the network), but only the drawn one is a light.
+        assert_eq!(
+            got.blue,
+            vec![("node:1".to_owned(), 1.0), ("node:9".to_owned(), 1.0)]
+        );
+        assert_eq!(got.lights.iter().filter(|l| l.color[2] == 1.0).count(), 1);
         frame.now_millis = 1_000 + 2_500;
         frame.uses = vec![use_at("node:1", 1_000)];
         assert!(state.step(&frame).blue.is_empty());

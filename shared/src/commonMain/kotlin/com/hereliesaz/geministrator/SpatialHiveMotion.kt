@@ -1,18 +1,7 @@
 package com.hereliesaz.geministrator
 
-import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.math.cos
-
-/** One local oscillator clock; its wrapping boundary has no discontinuity in the pose. */
-internal const val SPATIAL_MOTION_PERIOD = 64f
-
-/** Presentation time is not workflow time. Reduced motion keeps the resting geometry. */
-internal fun advanceSpatialMotion(phase: Float, seconds: Float, reduced: Boolean): Float {
-    if (reduced) return 0f
-    if (!seconds.isFinite() || seconds <= 0f) return phase
-    return (phase + seconds * (2f * PI.toFloat() / SPATIAL_MOTION_PERIOD)) % (2f * PI.toFloat())
-}
 
 /**
  * Continuous displacement field. Each location has different local amplitudes and phases, with
