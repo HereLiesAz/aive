@@ -6,6 +6,9 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Recall delivery is measured.** Each memory delivered to a model is recorded with where it came from (lineage, project,
+  repository, or outside heredity), its size (tag, key phrase, gist, summary, detail), whether it was seen to be taken up and how the
+  session ended. Settings › Memory shows the counts, and the opt-in shared report now carries them. Recall itself is unchanged.
 - **`aive memory` closes its banks, so a finished bank file holds what was banked.** Since banks moved to write-ahead logging, the
   headless engine ended without closing them, leaving committed memory in the `-wal` file, and `cues` (which reads a copy of the bank
   file) saw none of it. The engine now closes its banks, and a read-only copy takes the log with it.

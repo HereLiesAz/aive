@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,7 +20,9 @@ import com.hereliesaz.geministrator.memory.LocalFileMemoryBackupDestination
 import com.hereliesaz.geministrator.memory.MemoryBackup
 import com.hereliesaz.geministrator.memory.MemoryBackupFailure
 import com.hereliesaz.geministrator.memory.MemoryBackupOutcome
+import com.hereliesaz.geministrator.memory.MemoryDeliveryLevel
 import com.hereliesaz.geministrator.memory.MemoryLayerController
+import com.hereliesaz.geministrator.memory.MemoryOrigin
 import com.hereliesaz.geministrator.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -85,6 +88,8 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
                 style = deviceDim,
             )
         }
+
+        SectionItem { DeliveredMemoryCounts(keeper) }
 
         // The one question that waits for a yes: restoring (which only adds).
         when (val ask = pending) {
@@ -180,6 +185,47 @@ private suspend fun exportFolder(keeper: MemoryKeeperActions): ArtifactFolderRef
     val picked = service.chooseFolder() ?: return null
     ArtifactFolderSettings.setFolder(MemoryWebExport.FOLDER_KEY, picked)
     return picked
+}
+
+/** How many memories recall has delivered, from inside and outside heredity, level by level. Counts only; nothing here steers recall. */
+@Composable
+private fun DeliveredMemoryCounts(keeper: MemoryKeeperActions) {
+    LaunchedEffect(keeper) { keeper.controller.loadDeliveryCounts() }
+    val delivered by keeper.controller.deliveryCounts.collectAsState()
+    Column(Modifier.fillMaxWidth()) {
+        if (delivered.total == 0L) {
+            Text(stringResource(Res.string.memctl_delivered_none), style = deviceDim)
+        } else {
+            Text(
+                stringResource(
+                    Res.string.memctl_delivered, delivered.total.toString(), delivered.insideHeredity.toString(),
+                    delivered.outsideHeredity.toString(), delivered.of(MemoryOrigin.Unscoped).toString(),
+                ),
+                style = deviceDim,
+            )
+            MemoryDeliveryLevel.entries.filter { level -> delivered.at(level, *MemoryOrigin.entries.toTypedArray()) > 0L }.forEach { level ->
+                Text(
+                    stringResource(
+                        Res.string.memctl_delivered_level,
+                        stringResource(
+                            when (level) {
+                                MemoryDeliveryLevel.Tag -> Res.string.memctl_level_tag
+                                MemoryDeliveryLevel.Phrase -> Res.string.memctl_level_phrase
+                                MemoryDeliveryLevel.Gist -> Res.string.memctl_level_gist
+                                MemoryDeliveryLevel.Summary -> Res.string.memctl_level_summary
+                                MemoryDeliveryLevel.Detail -> Res.string.memctl_level_detail
+                            },
+                        ),
+                        delivered.at(level, MemoryOrigin.Lineage, MemoryOrigin.Project, MemoryOrigin.Repository).toString(),
+                        delivered.at(level, MemoryOrigin.Outside).toString(),
+                        delivered.at(level, MemoryOrigin.Unscoped).toString(),
+                    ),
+                    style = deviceDim,
+                )
+            }
+        }
+        if (delivered.unreadableSegments > 0) Text(stringResource(Res.string.memctl_delivered_unreadable), style = deviceDim)
+    }
 }
 
 private fun MemoryBackupOutcome.said(): Said = when (this) {

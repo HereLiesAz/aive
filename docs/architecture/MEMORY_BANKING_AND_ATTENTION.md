@@ -365,6 +365,18 @@ The durable rule is:
 
 > **Bank experience. Organize it clerically. Surface associations as semantic cues first. Let the active agent decide whether it needs to remember more.**
 
+## Delivery measurement
+
+Every memory put in front of a model is recorded once per delivery (`MemoryDeliveryLedger`), to answer how often a memory from outside heredity is delivered, and at what size. It is measurement only: nothing reads it back into recall, so no memory is ranked down, gated or hidden by it.
+
+- **Origin:** the run's lineage, its project's banks, its repository's banks, or outside heredity. A direct conversation attached to no run is `unscoped`, since it has no heredity to be inside.
+- **Size:** tag, key phrase, gist, summary or detail. A memory pulled deeper after it was first supplied small gets its own record.
+- **Delivered:** what the entry recall built is recorded when the session starts with those blocks (a block context packing dropped is not counted); mid-session messages when the provider accepts them, and otherwise when they arrive with a later prompt; plan drafts and direct-chat tags when supplied.
+- **Uptake:** `confirmed` (the provider accepted the message, or reported that it rendered the whole prompt), `followed` (the agent's later words took up the delivered tag), or `unknown`. Nothing shows that a memory was not used.
+- **Outcome:** how the session ended (completed or failed), else unknown. It is the session's status, not a score of the work.
+
+Settings › Memory shows the counts by size and origin; an opt-in shared report carries the aggregate rows. Limits: what a host tool reads for itself (`recallForHost`) and habit offers are not counted, and a message that waits through a restart is lost with its records.
+
 ## Which bank a session banks into
 
 A session banks into its workflow run's memory bank, and only there. A session outside any workflow run is its own root workflow. When a session starts, memory records its workflow, project and parent runs (`AgentOrchestrationContext.parentWorkflowRunIds`) in the add-only lineage; consolidation, attention and recall for that session then run over the workflow's lineage bank. See [`docs/Memory-layer.md`](../Memory-layer.md#workflow-banks-and-lineage).

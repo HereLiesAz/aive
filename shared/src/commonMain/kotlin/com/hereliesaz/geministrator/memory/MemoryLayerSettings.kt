@@ -81,6 +81,9 @@ class MemoryLayerSettingsStore(
     /** What idle creatures reported finding relevant, per role (relevance, never truth); see MemorySortPlanner. */
     val roleRelevance by lazy { RoleRelevanceStore(settings) }
 
+    /** What recall delivered, one record each; measurement only (MemoryDeliveryLedger). */
+    val deliveries by lazy { MemoryDeliveryLedger(settings) }
+
     /** Durable advisory attention, stored separately from conversation text and memory graphs. */
     internal val directAttention by lazy { DirectAttentionStore(settings) }
     /** Separate bounded ledger for exact managed provider-session checkpoints. */

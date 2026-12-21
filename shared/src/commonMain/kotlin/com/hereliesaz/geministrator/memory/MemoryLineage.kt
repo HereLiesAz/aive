@@ -200,15 +200,20 @@ class MemoryLineage(
      * those of the other projects of its repository. Neither list holds [workflowId], an ancestor, or the other's
      * entries; both are in the order registered. Both empty without a project.
      */
-    private suspend fun collectiveOf(workflowId: String): Pair<List<String>, List<String>> = mutex.withLock {
+    private suspend fun collectiveOf(workflowId: String, unregisteredProject: String? = null): Pair<List<String>, List<String>> = mutex.withLock {
         val state = load()
-        val project = state.projectOf(workflowId) ?: return@withLock emptyList<String>() to emptyList<String>()
+        val project = state.projectOf(workflowId) ?: memoryBankKey(unregisteredProject)
+            ?: return@withLock emptyList<String>() to emptyList<String>()
         val seen = (state.ancestorsOf(workflowId) + workflowId).toHashSet()
         val inProject = state.workflowsIn(state.expanded(listOf(project))).filter(seen::add)
         val siblings = state.repositoriesOf(project).flatMap(state::projectsIn)
         val inRepository = state.workflowsIn(state.expanded(siblings)).filter(seen::add)
         inProject to inRepository
     }
+
+    /** [heredityOf] kept apart: the project's banks, then the repository's. */
+    internal suspend fun heredityLevelsOf(workflowId: String, projectId: String? = null): Pair<List<String>, List<String>> =
+        collectiveOf(workflowId, projectId)
 
     /** The banks above [workflowId]'s lineage, all of them, in the order recall walks them: its project's, then its repository's. */
     suspend fun heredityOf(workflowId: String): List<String> = collectiveOf(workflowId).let { (project, repository) -> project + repository }
