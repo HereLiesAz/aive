@@ -77,6 +77,7 @@
     <string name="queen_card_role">PLANNER</string>
     <string name="queen_card_close">Close the queen's card</string>
     <string name="queen_card_about">She drafts the swarm for your approval, has it reviewed, and tells you what needs you while it works.</string>
+    <string name="queen_card_more">More</string>
     <string name="queen_card_how_much">How much she says</string>
     <string name="repo_picker_label">Repository</string>
     <string name="repo_picker_clear">No repository</string>
