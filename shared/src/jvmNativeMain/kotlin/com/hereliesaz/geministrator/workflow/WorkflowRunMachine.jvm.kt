@@ -50,6 +50,7 @@ internal actual fun openRunMachine(
     paused: Boolean,
     spendStopped: Boolean,
     unavailableExecutors: Set<TaskDefinitionId>,
+    estimates: Map<TaskDefinitionId, Long>,
 ): RunMachineHandle {
     NativeCore.require()
     val definitions = definition.tasks.associateBy { it.id }
@@ -89,7 +90,7 @@ internal actual fun openRunMachine(
             provider = taskRun.assignedProviderId?.value.orEmpty(),
             providerRun = taskRun.providerRunId?.value.orEmpty(),
             retryNotBefore = taskRun.retryNotBefore,
-            estimate = 0uL,
+            estimate = (estimates[id] ?: 0L).toULong(),
             effectful = task?.isEffectfulStep() == true,
             timeLimit = when (val limit = task?.timeLimit) {
                 is TimeLimit.Minutes -> TimeLimitKind.Minutes(limit.value.toUInt())
