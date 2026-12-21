@@ -168,7 +168,6 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] Terms of Service review; swarm card import; seven Azphalt role ids with two instruction sets; whether exit codes raise `StalledExecution`; the new hygiene rules; the weights choice in `model-research.md`; chat bots and CLI agents run live.
 
 **Learning** ([`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md))
-- [ ] Give the improvement loop its evidence (`SwarmEvidence.of` has no caller).
 - [ ] Score ledger: early and end-of-run scores, broken down for the Queen; the app's choice ledger.
 - [ ] Recall reach: decide from the delivery records whether to stop at heredity.
 
