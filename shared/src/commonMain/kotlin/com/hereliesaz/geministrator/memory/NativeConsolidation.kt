@@ -35,8 +35,21 @@ internal expect fun consolidateClerkNatively(role: MemoryMicroAgentRole, packet:
 /** The contrast step for [episodeId]: divergence markers and the variant register (`MemoryVariantRegister.mutationFor`). */
 internal expect fun consolidateContrastNatively(bankPath: String, episodeId: MemoryEpisodeId, nowEpochMillis: Long): MemoryMutationBatch?
 
-/** The summaries of the oldest [limit] links that lack one (`MemoryPairSummaries.step`), not yet written. */
-internal expect fun consolidatePairSummariesNatively(bankPath: String, nowEpochMillis: Long, limit: Int): MemoryMutationBatch?
+/**
+ * The summaries of the oldest [limit] links that lack one (`MemoryPairSummaries.step`), not yet written. [texts] and [vectors] are the
+ * embeddings of the paragraphs the chain's centroid engine ranks ([pairSummaryTextsNatively] names them), index for index; both empty for a
+ * chain with no embedder, which then answers with LexRank and Luhn.
+ */
+internal expect fun consolidatePairSummariesNatively(
+    bankPath: String,
+    nowEpochMillis: Long,
+    limit: Int,
+    texts: List<String>,
+    vectors: List<List<Float>>,
+): MemoryMutationBatch?
+
+/** The paragraphs the centroid engine would embed for the oldest [limit] links that lack a summary, each once, in the order it asks. */
+internal expect fun pairSummaryTextsNatively(bankPath: String, nowEpochMillis: Long, limit: Int): List<String>?
 
 /** The condensations available for [episodeId]: bridge folds, action folds, then the ordinary clusters. */
 internal expect fun consolidateCondensationPlansNatively(

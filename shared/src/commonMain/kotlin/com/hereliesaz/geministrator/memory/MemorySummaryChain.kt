@@ -135,8 +135,17 @@ class MemorySummarizerChain(
     private val embedder: MemoryTextEmbedder? = null,
     val metrics: MemorySummaryMetrics = MemorySummaryMetrics(),
 ) {
+    /** A model clerk is the first engine. */
+    internal val hasModel: Boolean get() = model != null
+
+    /** An embedder backs the centroid engine (and has not failed yet). */
+    internal val hasEmbedder: Boolean get() = embedder != null && !embedderDown
+
     /** Sees every summary an engine other than the model produced (the corpus generator records them). */
     internal var observer: ((MemorySummaryRequest, MemorySummary) -> Unit)? = null
+
+    /** An observer is set: it sees each request the Kotlin chain answers, which a native pass does not replay. */
+    internal val isObserved: Boolean get() = observer != null
 
     private val embeddingCache = linkedMapOf<String, List<Float>>()
     private var embedderDown = false
@@ -145,6 +154,9 @@ class MemorySummarizerChain(
     internal suspend fun embeddings(texts: List<String>): List<List<Float>>? {
         val embedder = embedder ?: return null
         if (embedderDown) return null
+        // The batch's own vectors, kept apart from the cache: inserting a large batch evicts, and this call must still answer every text.
+        val batch = HashMap<String, List<Float>>()
+        texts.forEach { text -> embeddingCache[text]?.let { batch[text] = it } }
         val missing = texts.filter { it !in embeddingCache }.distinct()
         if (missing.isNotEmpty()) {
             metrics.embeddingCalls += 1
@@ -160,10 +172,13 @@ class MemorySummarizerChain(
                 embedderDown = true
                 return null
             }
-            missing.zip(vectors).forEach { (text, vector) -> embeddingCache[text] = vector }
+            missing.zip(vectors).forEach { (text, vector) ->
+                batch[text] = vector
+                embeddingCache[text] = vector
+            }
             while (embeddingCache.size > MAX_CACHED_EMBEDDINGS) embeddingCache.remove(embeddingCache.keys.first())
         }
-        return texts.map { embeddingCache.getValue(it) }
+        return texts.map { batch.getValue(it) }
     }
 
     internal suspend fun summarize(request: MemorySummaryRequest): MemorySummary {

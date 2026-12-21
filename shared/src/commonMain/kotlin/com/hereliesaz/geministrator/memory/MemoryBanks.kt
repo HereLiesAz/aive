@@ -110,6 +110,17 @@ class MemoryBanks(
     }
 
     private inner class LeasedBankStore(private val key: String) : MemoryStore {
+        /** The bank's file, learned when the bank is first asked for its physical banks (the lease opens it for that). */
+        @kotlin.concurrent.Volatile
+        private var filePath: String? = null
+
+        override val bankFilePath: String? get() = filePath
+
+        override suspend fun physicalBanks(): List<PhysicalBank> {
+            filePath = withBank(key) { it.bankFilePath }
+            return super.physicalBanks()
+        }
+
         override suspend fun read(): MemorySnapshot = withBank(key) { it.read() }
 
         override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = withBank(key) { it.readSince(previous) }
@@ -239,6 +250,14 @@ class WorkflowBankStore(
     override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = delegate.readSince(previous)
 
     override val vectors: MemoryVectorStore? get() = delegate.vectors
+
+    /** The delegate's file: the native core reads the bank by it. This store stays its own physical bank (recall's index is keyed by it). */
+    override val bankFilePath: String? get() = delegate.bankFilePath
+
+    override suspend fun physicalBanks(): List<PhysicalBank> {
+        delegate.physicalBanks() // a leased delegate learns its file here
+        return super.physicalBanks()
+    }
 
     override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = delegate.nodesByIds(ids)
 

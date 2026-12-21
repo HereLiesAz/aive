@@ -80,6 +80,7 @@ import com.hereliesaz.geministrator.memory.MemoryRelationKind
 import com.hereliesaz.geministrator.memory.MemoryResolution
 import com.hereliesaz.geministrator.memory.MemorySnapshot
 import com.hereliesaz.geministrator.memory.MemoryStoreMutation
+import com.hereliesaz.geministrator.memory.MemoryTextEmbedder
 import com.hereliesaz.geministrator.memory.SettingsMemoryStore
 import com.hereliesaz.geministrator.memory.desktopMemoryBank
 import com.hereliesaz.geministrator.memory.StoredVector
@@ -188,6 +189,7 @@ import com.hereliesaz.geministrator.memory.consolidateFitCondensationNatively
 import com.hereliesaz.geministrator.memory.consolidatePairSummariesNatively
 import com.hereliesaz.geministrator.memory.WebGroup
 import com.hereliesaz.geministrator.memory.desktopSqlMemoryStore
+import com.hereliesaz.geministrator.memory.pairSummaryTextsNatively
 import com.hereliesaz.geministrator.memory.recallBankNatively
 import kotlinx.coroutines.runBlocking
 import kotlin.random.Random
@@ -1622,6 +1624,55 @@ class NativeCoreParityTest {
         assertTrue(written >= 6, "the clerks wrote only $written records between them")
     }
 
+    /**
+     * The chain's centroid engine: Kotlin embeds the paragraphs Rust names (a fixed stand-in embedder here, so both sides see the same floats) and
+     * Rust ranks them as `MemorySummarizerChain` does with an embedder. The pair summary and the engine that wrote it are the Kotlin pass's.
+     */
+    @Test
+    fun theNativePairSummariesRankWithTheVectorsKotlinEmbeds() = runBlocking {
+        NativeCore.require()
+        val file = java.io.File.createTempFile("aive-native-pairs", ".db").apply { delete(); deleteOnExit() }
+        val store = desktopSqlMemoryStore(file)
+        fun body(topic: String) = (0 until 6).joinToString("\n\n") { i ->
+            "The $topic stage $i reported that the runner finished step number $i after ${10 + i * 7} seconds and nothing else changed."
+        }
+        fun context(id: String, text: String, at: Long, salience: Float) = MemoryNode(
+            id = MemoryNodeId(id), kind = MemoryNodeKind.Context, text = text, sourceEpisodeIds = setOf(MemoryEpisodeId("e1")),
+            salience = salience, createdAtEpochMillis = at,
+        )
+        val episode = MemoryEpisode(MemoryEpisodeId("e1"), "s", projectId = "p", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1)
+        val link = MemoryEdge(MemoryEdgeId("l"), MemoryNodeId("a"), MemoryNodeId("b"), MemoryRelationKind.SimilarTo, 0.9f, 20)
+        assertTrue(
+            store.commit(
+                0,
+                MemoryStoreMutation(
+                    episodesToAdd = listOf(episode),
+                    nodesToAdd = listOf(context("a", body("build"), 10, 0.8f), context("b", body("deploy"), 11, 0.5f)),
+                    edgesToAdd = listOf(link),
+                ),
+            ),
+        )
+        val embed = MemoryTextEmbedder { texts -> texts.map { t -> List(4) { d -> (t.sumOf { it.code * (d + 3) } % 2001) / 1000f - 1f } } }
+        val path = file.absolutePath
+        val snapshot = store.read()
+        val chain = MemorySummarizerChain(embedder = embed)
+        val kotlin = MemoryPairSummaries.summaryFor(snapshot, MemoryPairSummaries.pending(snapshot).first(), 600, chain)
+        val texts = assertNotNull(pairSummaryTextsNatively(path, 600, 8))
+        assertTrue(texts.isNotEmpty(), "two long memories need an engine")
+        assertEquals(texts.distinct(), texts, "each paragraph once")
+        val rust = assertNotNull(consolidatePairSummariesNatively(path, 600, 8, texts, embed.embed(texts)))
+        assertTrue("centroid" in chain.metrics.byEngine, "the Kotlin pass used the centroid engine: ${chain.metrics.byEngine}")
+        fun MemoryNode.untimed() = copy(metadata = metadata - SUMMARY_MILLIS)
+        assertBatchesAgree(
+            "pair summary with the centroid engine",
+            MemoryMutationBatch(nodesToAdd = listOf(kotlin.untimed())),
+            MemoryMutationBatch(nodesToAdd = rust.nodesToAdd.map { it.untimed() }),
+        )
+        // Written through the layer's own entry point, the pass commits what Rust returned.
+        assertEquals(1, MemoryPairSummaries.stepOnBank(store, 600, MemorySummarizerChain(embedder = embed)))
+        assertEquals(0, MemoryPairSummaries.stepOnBank(store, 700, MemorySummarizerChain(embedder = embed)), "nothing is pending now")
+    }
+
     private fun contrastBank(file: java.io.File) = runBlocking {
         val store = desktopSqlMemoryStore(file)
         val episodes = listOf(
@@ -1666,7 +1717,7 @@ class NativeCoreParityTest {
         // Pair summaries: the oldest two links. Only the time the summarizer took is left out; it is a stopwatch.
         val chain = MemorySummarizerChain()
         val kotlinPairs = MemoryPairSummaries.pending(snapshot).take(2).map { MemoryPairSummaries.summaryFor(snapshot, it, 600, chain) }
-        val rustPairs = assertNotNull(consolidatePairSummariesNatively(path, 600, 2))
+        val rustPairs = assertNotNull(consolidatePairSummariesNatively(path, 600, 2, emptyList(), emptyList()))
         assertEquals(2, kotlinPairs.size)
         fun MemoryNode.untimed() = copy(metadata = metadata - SUMMARY_MILLIS)
         assertBatchesAgree(
