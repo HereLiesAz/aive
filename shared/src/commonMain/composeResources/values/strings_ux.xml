@@ -173,7 +173,7 @@
     <string name="hive_dep_undo">Undo</string>
     <string name="schedules_the_saved_schedules_could_no">The saved schedules could not be read, so none will start.</string>
     <string name="schedules_discard_them">Discard them</string>
-    <string name="schedules_run_now">Run it</string>
+    <string name="schedules_run_now">Run</string>
     <string name="schedules_remove">Remove</string>
     <string name="schedules_nothing_is_scheduled">Nothing is scheduled.</string>
     <string name="schedules_schedule_a_hive">Schedule a hive</string>
