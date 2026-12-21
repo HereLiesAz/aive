@@ -116,7 +116,8 @@ kotlin {
             // The bisociation engine (com.hereliesaz.otherwise), published on JitPack. The root module carries common metadata and redirects to
             // -jvm for the Android and desktop targets (no android variant). The engine needs nothing from -data (SWOW, CC BY-NC-ND 3.0,
             // non-commercial) and no class references it, so it is excluded: no word-association data ships in the app.
-            implementation(libs.otherwise) {
+            // KotlinDependencyHandler has no (Provider, Action) overload, so the catalog entry is expanded to its coordinate string.
+            implementation(libs.otherwise.get().let { "${it.module}:${it.versionConstraint.requiredVersion}" }) {
                 exclude(group = "com.github.HereLiesAz.otherwise", module = "otherwise-data")
             }
             implementation(libs.kotlinx.coroutines.core)
