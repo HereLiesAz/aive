@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 
 /** What `drain` found and did, per bank that held work. */
 data class DrainReport(val queuedBefore: Int, val queuedAfter: Int, val banks: Map<String, BankCounts>)
@@ -58,7 +59,12 @@ class HeadlessMemoryEngine(
     /** A private copy of [file] (an empty bank's path when it has none) that a read-only engine's bank may open and write without touching [bankDir]. */
     private fun scratchCopyOf(file: File): File {
         val copy = File(checkNotNull(scratchDir), file.name)
-        if (file.isFile && !copy.exists()) file.copyTo(copy)
+        if (file.isFile && !copy.exists()) {
+            file.copyTo(copy)
+            // A writer that has not closed (the app running, or one that died) has committed rows still only in the write-ahead log.
+            val log = File(file.path + "-wal")
+            if (log.isFile) log.copyTo(File(copy.path + "-wal"))
+        }
         return copy
     }
 
@@ -154,6 +160,8 @@ class HeadlessMemoryEngine(
 
     override fun close() {
         scope.cancel()
+        // Closing folds each bank's write-ahead log into its file, before the directory's lock is released.
+        runBlocking { banks.closeIdle() }
         if (readOnly) scratchDir?.deleteRecursively()
         lock?.let { (channel, held) -> held.release(); channel.close() }
     }

@@ -109,6 +109,23 @@ class MemoryBanks(
         }
     }
 
+    /**
+     * Closes every open bank that holds a connection and is not in use; a closed bank reopens on its next call. A process that is
+     * about to exit, or to hand its files to another reader, calls this: a writable bank folds its write-ahead log into its file when
+     * it closes, and until then the file alone is not the bank.
+     */
+    suspend fun closeIdle() = mutex.withLock {
+        val iterator = open.entries.iterator()
+        while (iterator.hasNext()) {
+            val slot = iterator.next().value
+            val store = slot.store
+            if (slot.inUse == 0 && store is ClosableMemoryStore) {
+                store.close()
+                iterator.remove()
+            }
+        }
+    }
+
     private inner class LeasedBankStore(private val key: String) : MemoryStore {
         /** The bank's file, learned when the bank is first asked for its physical banks (the lease opens it for that). */
         @kotlin.concurrent.Volatile

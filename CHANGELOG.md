@@ -6,6 +6,9 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **`aive memory` closes its banks, so a finished bank file holds what was banked.** Since banks moved to write-ahead logging, the
+  headless engine ended without closing them, leaving committed memory in the `-wal` file, and `cues` (which reads a copy of the bank
+  file) saw none of it. The engine now closes its banks, and a read-only copy takes the log with it.
 - **Condensation uses the configured similarity policy again (ABI 57).** `consolidate_condensation_clusters` ran `Policy::default()` whatever `MemoryConsolidationPolicy` the consolidator held, so a caller's `maxSimilarPerKind`, `minimumSimilarityWeight` and `condensationBatchSize` were ignored by the cluster search since it moved to Rust; the policy now crosses the FFI. This was the cause of the eleven memory desktop tests failing on `b1975c29` (no cluster was offered under their low threshold). Run: `cargo test -p aive-ffi --lib consolidate::`, clippy; Kotlin not compiled here (CI).
 - **Failing desktop tests fixed (UI lints, layout, camera, timeline, Windows).** The story rail and fork form now say Story and swarm, and "project" reads neighborhood in the export button and its message; Material shapes are squared without naming a rounded shape; the water, text halo and badge ink colours are named tokens (same values); `AddonScreenItem.Button` is `AddonScreenItem.Action` (nothing draws it). Test fixtures and expectations that could not hold were corrected (an artifact with no content, a chat taller than the room, a camera height measured from the old orbit centre, forward-slash paths on Windows), and `.gitattributes` keeps the package files' bytes so their digests match on Windows. NOT run: nothing was compiled or tested.
 
