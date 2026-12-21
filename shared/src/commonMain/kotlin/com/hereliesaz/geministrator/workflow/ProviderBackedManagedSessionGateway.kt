@@ -544,6 +544,19 @@ class ProviderBackedManagedSessionGateway(
         }
     }
 
+    override suspend fun reconnectWithMemoryContext(
+        handle: ManagedSessionHandle,
+        initialStatus: ManagedSessionStatus,
+        memoryContext: AgentTaskRequest,
+    ) {
+        providerFor(handle)
+        providerOperation("Unable to reconnect provider session ${handle.providerRunId.value}") {
+            val identified = handle.copy(specialistId = specialistIdentity(handle))
+            recordMemory { memoryObserver.onSessionReconnected(identified, memoryContext) }
+            registerAndObserve(identified, initialStatus)
+        }
+    }
+
     override suspend fun status(handle: ManagedSessionHandle): ManagedSessionStatus =
         mutex.withLock { snapshots[handle]?.status ?: ManagedSessionStatus.Unknown }
 

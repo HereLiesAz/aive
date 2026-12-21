@@ -5,6 +5,7 @@ import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.ProviderRunId
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRunId
@@ -15,6 +16,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.events.TaskStarted
 import com.hereliesaz.geministrator.persistence.InMemoryWorkflowPersistence
 import com.hereliesaz.geministrator.persistence.RepositoryWorkflowEventSink
+import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.ProviderActionResult
 import com.hereliesaz.geministrator.providers.ProviderArtifact
 import kotlinx.coroutines.runBlocking
@@ -85,6 +87,55 @@ class WorkflowPersistenceTest {
         assertTrue(taskId in resumed.handles)
     }
 
+    /** A role removed since the run started: the memory layer still learns whose session it is, so later messages carry cues. */
+    @Test
+    fun resumeWhoseRoleIsGoneStillBindsTheSessionForMemory() = runBlocking {
+        val taskId = TaskDefinitionId("task")
+        val definition = WorkflowDefinition(
+            id = WorkflowDefinitionId("definition"),
+            name = "Definition",
+            tasks = listOf(
+                TaskDefinition(id = taskId, name = "Task", objective = "Do the work", roleId = BuiltInRoles.ImplementationEngineer.id),
+            ),
+        )
+        val project = Project(id = ProjectId("project"), name = "Project", createdAtEpochMillis = 0L, updatedAtEpochMillis = 0L)
+        val created = WorkflowRunFactory.create(
+            definition = definition,
+            workflowRunId = WorkflowRunId("run"),
+            projectId = project.id,
+            objective = "Objective",
+            nowEpochMillis = 0L,
+            taskRunIdFactory = { TaskRunId("task-run") },
+        )
+        val run = created.copy(
+            taskRuns = mapOf(
+                taskId to created.taskRuns.getValue(taskId).copy(
+                    status = TaskRunStatus.Running,
+                    assignedRoleId = RoleDefinitionId("removed-role"),
+                    assignedProviderId = AgentProviderId("remote-agent"),
+                    providerRunId = ProviderRunId("sessions/123"),
+                ),
+            ),
+        )
+        val persistence = InMemoryWorkflowPersistence()
+        val gateway = ResumeRecordingGateway()
+        val runtime = WorkflowRuntimeCoordinator(
+            persistence = persistence,
+            engine = WorkflowEngine(gateway, BuiltInRoles.all),
+            sessionGateway = gateway,
+        )
+
+        runtime.persist(project, definition, WorkflowRuntimeState(run))
+        val resumed = runtime.resume(run.id)
+
+        assertTrue(taskId in resumed.handles)
+        val context = gateway.memoryContexts.single()
+        assertEquals("", context.objective)
+        assertEquals(project.id, context.orchestrationContext.projectId)
+        assertEquals(run.id, context.orchestrationContext.workflowRunId)
+        assertEquals(RoleDefinitionId("removed-role"), context.orchestrationContext.roleId)
+    }
+
     @Test
     fun repositoryEventSinkKeepsAppendOnlyRunHistory() = runBlocking {
         val persistence = InMemoryWorkflowPersistence()
@@ -113,6 +164,16 @@ private class ResumeRecordingGateway : ManagedSessionGateway {
 
     override suspend fun reconnect(handle: ManagedSessionHandle, initialStatus: ManagedSessionStatus) {
         reconnected += handle to initialStatus
+    }
+
+    val memoryContexts = mutableListOf<AgentTaskRequest>()
+
+    override suspend fun reconnectWithMemoryContext(
+        handle: ManagedSessionHandle,
+        initialStatus: ManagedSessionStatus,
+        memoryContext: AgentTaskRequest,
+    ) {
+        memoryContexts += memoryContext
     }
 
     override suspend fun status(handle: ManagedSessionHandle): ManagedSessionStatus = ManagedSessionStatus.Running

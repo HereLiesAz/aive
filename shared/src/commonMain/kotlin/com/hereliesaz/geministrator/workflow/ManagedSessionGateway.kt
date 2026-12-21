@@ -125,6 +125,20 @@ interface ManagedSessionGateway {
         reconnect(handle, initialStatus)
     }
 
+    /**
+     * Reconnect a session whose task or role is no longer defined, so no request can be rebuilt for the provider.
+     * [memoryContext] carries only what the run still knows (project, run, task run, role id) and no prompt text: the
+     * provider is not given it; the memory layer binds the session with it, so later messages still carry cues and what
+     * the session says is still banked.
+     */
+    suspend fun reconnectWithMemoryContext(
+        handle: ManagedSessionHandle,
+        initialStatus: ManagedSessionStatus,
+        memoryContext: AgentTaskRequest,
+    ) {
+        reconnect(handle, initialStatus)
+    }
+
     suspend fun status(handle: ManagedSessionHandle): ManagedSessionStatus
 
     suspend fun progress(handle: ManagedSessionHandle): ManagedSessionProgress? = null

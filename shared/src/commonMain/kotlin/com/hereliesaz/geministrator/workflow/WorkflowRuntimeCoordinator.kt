@@ -39,6 +39,7 @@ import com.hereliesaz.geministrator.policy.PolicyDecision
 import com.hereliesaz.geministrator.policy.PolicyRequest
 import com.hereliesaz.geministrator.policy.PolicyResource
 import com.hereliesaz.geministrator.policy.PolicySubject
+import com.hereliesaz.geministrator.providers.AgentOrchestrationContext
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.ProviderArtifact
 import com.hereliesaz.geministrator.memory.MemoryRuntimeBridge
@@ -204,38 +205,13 @@ class WorkflowRuntimeCoordinator(
         val definition = requireNotNull(persistence.definitionFor(run)) {
             "Workflow definition ${run.workflowDefinitionId.value} was not found"
         }
-        val tasksById = definition.tasks.associateBy { it.id }
         val handles = buildMap {
             run.taskRuns.forEach { (taskDefinitionId, taskRun) ->
                 val providerId = taskRun.assignedProviderId ?: return@forEach
                 val providerRunId = taskRun.providerRunId ?: return@forEach
                 if (!taskRun.status.canReconnect()) return@forEach
                 val handle = ManagedSessionHandle(taskRun.id, providerId, providerRunId)
-                val task = requireNotNull(tasksById[taskDefinitionId]) {
-                    "Task ${taskDefinitionId.value} was not found"
-                }
-                val role = engine.roleDefinition(run, taskRun.assignedRoleId)
-                val resolvedRole = requireNotNull(role) {
-                    "Provider-backed task ${taskDefinitionId.value} has no role definition"
-                }
-                val resolvedSurfaces = surfaceRuntime.resolve(resolvedRole.surfaces)
-                val request = buildProviderTaskRequest(
-                    project = project,
-                    definition = definition,
-                    run = run,
-                    task = task,
-                    taskRun = taskRun,
-                    role = resolvedRole,
-                    orchestrationUtilities = orchestrationUtilities,
-                    resolvedSurfaces = resolvedSurfaces,
-                    correctiveContext = engine.correctiveContextFor(definition, run, task, taskRun, resolvedRole),
-                )
-                sessionGateway.reconnect(
-                    handle,
-                    taskRun.status.toManagedStatus(),
-                    request,
-                    taskRun.providerPlan,
-                )
+                reconnectSession(handle, project, definition, run, taskDefinitionId, taskRun)
                 put(taskDefinitionId, handle)
             }
         }
@@ -1124,9 +1100,9 @@ class WorkflowRuntimeCoordinator(
     }
 
     /**
-     * The request a session discovered mid-cycle is reconnected with, so its entry context (role, project, workflow) is
-     * known to the memory layer and later messages to it carry passive cues. Null when the task or its role is no longer
-     * defined; the session is then reconnected without context, as before.
+     * The request a resumed or newly discovered session is reconnected with, so its entry context (role, project, workflow)
+     * is known to the memory layer and later messages to it carry passive cues. Null when the task or its role is no longer
+     * defined; [reconnectSession] then gives the memory layer what the run still knows instead.
      */
     private suspend fun reconnectRequestOrNull(
         project: Project,
@@ -1156,6 +1132,40 @@ class WorkflowRuntimeCoordinator(
         }
     }
 
+    private suspend fun reconnectSession(
+        handle: ManagedSessionHandle,
+        project: Project,
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+        taskDefinitionId: TaskDefinitionId,
+        taskRun: TaskRun,
+    ) {
+        val request = reconnectRequestOrNull(project, definition, run, taskDefinitionId, taskRun)
+        if (request != null) {
+            sessionGateway.reconnect(handle, taskRun.status.toManagedStatus(), request, taskRun.providerPlan)
+            return
+        }
+        sessionGateway.reconnectWithMemoryContext(
+            handle,
+            taskRun.status.toManagedStatus(),
+            AgentTaskRequest(
+                taskRunId = taskRun.id,
+                objective = "",
+                roleInstructions = "",
+                acceptanceCriteria = emptyList(),
+                repository = project.repository,
+                orchestrationContext = AgentOrchestrationContext(
+                    projectId = project.id,
+                    workflowRunId = run.id,
+                    workflowDefinitionId = run.workflowDefinitionId,
+                    taskDefinitionId = taskDefinitionId,
+                    roleId = taskRun.assignedRoleId,
+                    parentWorkflowRunIds = run.parentWorkflowRunIds,
+                ),
+            ),
+        )
+    }
+
     private suspend fun mergeHandles(
         existing: Map<TaskDefinitionId, ManagedSessionHandle>,
         run: WorkflowRun,
@@ -1168,12 +1178,7 @@ class WorkflowRuntimeCoordinator(
             val providerId = taskRun.assignedProviderId ?: return@forEach
             val providerRunId = taskRun.providerRunId ?: return@forEach
             val handle = ManagedSessionHandle(taskRun.id, providerId, providerRunId)
-            val request = reconnectRequestOrNull(project, definition, run, taskDefinitionId, taskRun)
-            if (request != null) {
-                sessionGateway.reconnect(handle, taskRun.status.toManagedStatus(), request, taskRun.providerPlan)
-            } else {
-                sessionGateway.reconnect(handle, taskRun.status.toManagedStatus())
-            }
+            reconnectSession(handle, project, definition, run, taskDefinitionId, taskRun)
             put(taskDefinitionId, handle)
         }
     }
