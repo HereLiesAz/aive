@@ -100,25 +100,6 @@ enum class ReplaySlotType {
     Date,
     Identifier,
     Phrase,
-    ;
-
-    fun accepts(value: String): Boolean = when (this) {
-        Number -> NUMBER.matches(value)
-        Date -> DATE.matches(value)
-        Identifier -> IDENTIFIER.matches(value)
-        Phrase -> value.isNotBlank() && !value.contains('\n') && value.trim().split(Regex("\\s+")).size <= MAX_PHRASE_WORDS
-    }
-
-    companion object {
-        const val MAX_PHRASE_WORDS = 12
-        private val NUMBER = Regex("-?\\d+(?:[.,]\\d+)*%?")
-        private val DATE = Regex("\\d{4}-\\d{2}-\\d{2}|\\d{1,2}/\\d{1,2}/\\d{2,4}")
-        private val IDENTIFIER = Regex("[A-Za-z0-9_.:#@/-]+")
-
-        /** The most specific type every value fits. */
-        fun inferred(values: List<String>): ReplaySlotType =
-            entries.first { type -> values.all { type.accepts(it) } }
-    }
 }
 
 /** Where a slot's value comes from in a new task. A binder is kept only if it reproduces every source run. */
@@ -139,22 +120,6 @@ sealed interface ReplayBinder {
     @Serializable
     @SerialName("literal")
     data class Literal(val value: String) : ReplayBinder
-}
-
-internal fun criterionTokens(text: String): List<String> =
-    text.split(Regex("\\s+")).map { it.trim('"', '\'', '(', ')').trimEnd('.', ',', ';', ':', '!', '?') }.filter { it.isNotEmpty() }
-
-internal fun contextFieldKeys(text: String): List<String> =
-    Regex("(?m)^\\s*([A-Za-z][A-Za-z0-9 _-]{0,30}?)\\s*:\\s*\\S").findAll(text).map { it.groupValues[1].trim() }.distinct().toList()
-
-/** The value [this] binder names in [inputs], or null when the new task has none. */
-fun ReplayBinder.resolve(inputs: ReplayInputs): String? = when (this) {
-    is ReplayBinder.ObjectiveSpan -> ReplayShape.parse(inputs.objective).spans.getOrNull(index)
-    is ReplayBinder.CriterionToken -> inputs.criteria.getOrNull(criterion)?.let(::criterionTokens)?.getOrNull(token)
-    is ReplayBinder.ContextField -> inputs.context.firstOrNull { it.label == label }?.text?.let { text ->
-        Regex("(?im)^\\s*" + Regex.escape(key) + "\\s*:\\s*(.+)$").find(text)?.groupValues?.get(1)?.trim()
-    }
-    is ReplayBinder.Literal -> value
 }
 
 @Serializable
@@ -180,34 +145,6 @@ data class ReplayTemplate(
 ) {
     /** The estimate of what one replay saves: an average run's prompt plus its output. */
     val tokensAvoided: Long get() = avgPromptTokens + avgOutputTokens
-
-    fun digestNow(): String = digestOf(id, roleId, shape, criteriaShape, artifactKind, parts, slots)
-
-    /** The text for [inputs], or null when a slot has no value or one of the wrong type. */
-    fun render(inputs: ReplayInputs): String? {
-        val out = StringBuilder(parts.first())
-        for (slot in slots) {
-            val value = slot.binder.resolve(inputs)?.trim() ?: return null
-            if (!slot.type.accepts(value)) return null
-            out.append(value).append(parts[slot.index + 1])
-        }
-        return out.toString()
-    }
-
-    companion object {
-        fun digestOf(
-            id: String,
-            roleId: String,
-            shape: String,
-            criteriaShape: String,
-            artifactKind: String,
-            parts: List<String>,
-            slots: List<ReplaySlot>,
-        ): String = Sha256.hex(
-            listOf(id, roleId, shape, criteriaShape, artifactKind, parts.joinToString("\u0002"), slots.joinToString("\u0002") { "${it.index}:${it.type}:${it.binder}" })
-                .joinToString("\u0001").encodeToByteArray(),
-        )
-    }
 }
 
 enum class ReplayRejectionReason {
