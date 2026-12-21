@@ -28,7 +28,7 @@ internal actual fun openNativeMemoryBank(path: String, allowExternalReferences: 
     RustMemoryBank(path, bankCall { NativeBank.open(path, allowExternalReferences) })
 
 /** The bodies Rust returns are the codec the file stores: the one the bank file was always written with. */
-private val bodies = SettingsMemoryStore.defaultJson
+private val bodies = MemoryPersistence.defaultJson
 
 /** Vectors a page at a time, as the old store streamed them. */
 private const val VECTOR_PAGE = 1_000
