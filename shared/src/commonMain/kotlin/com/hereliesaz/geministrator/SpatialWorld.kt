@@ -133,6 +133,8 @@ internal fun SpatialWorld(
     onPauseRun: (Boolean) -> Unit,
     onStopRun: (WorkflowRunId) -> Unit,
     onLoadRunTimeline: suspend () -> List<WorkflowEvent>,
+    /** Writes a UI event (a card the world showed, a widget the keeper changed) to the shown run's journal; null where none is kept. */
+    onRecordUiEvent: UiEventRecorder? = null,
     onLoadEchoHistory: suspend (WorkflowRun) -> Map<RoleDefinitionId, Int>,
     onLoadMemoryAuthors: suspend (WorkflowRun) -> Map<String, Set<RoleDefinitionId>>,
     onLoadTrophicHistory: suspend (WorkflowRun) -> Map<RoleDefinitionId, Int>,
@@ -366,6 +368,7 @@ internal fun SpatialWorld(
         LocalSpatialHiveMemory provides memoryLayer,
         LocalModelUsageReports provides modelReports,
         LocalSpatialRunEvents provides journalEvents,
+        LocalUiEventRecorder provides onRecordUiEvent,
         LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation, onRerunFromTask, onMessageTask, liveWorkflow?.run?.id) {
             val liveRunId = liveWorkflow?.run?.id
             SpatialCreatureActions(

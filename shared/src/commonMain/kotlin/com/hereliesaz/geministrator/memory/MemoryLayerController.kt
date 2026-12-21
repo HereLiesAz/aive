@@ -684,6 +684,39 @@ class MemoryLayerController(
     }
 
     /**
+     * Bridges a gap the Memory Web shows between two clusters (`BridgeCards.kt`): one new link between the two ends ([from], [to]: the clusters'
+     * heaviest notes), weighed [weight] and marked with the specialist who [owner]s the handoff, added to [workflow]'s own bank. It is the same
+     * link an associator adds, so the pair-summary path writes what the two say together on its next pass. Nothing is deleted, merged or
+     * deduplicated: both clusters stay as they are, and a link already there is left as it is. False when either end is not a memory of the
+     * lineage (a habit or a procedure has no place for a link) or the bank was changed under it; the card stays and the keeper may try again.
+     */
+    suspend fun synthesizeBridge(workflow: String, from: String, to: String, weight: Float, owner: String?): Boolean {
+        if (from == to || workflow !in banks.known()) return false
+        val ends = lineageStore(workflow).nodesByIds(listOf(MemoryNodeId(from), MemoryNodeId(to)))
+        if (ends.size < 2) return false
+        val store = layerFor(workflow).store
+        val snapshot = store.read()
+        val id = MemoryEdgeId("bridge:$from|$to")
+        if (snapshot.edges.any { it.id == id }) return true
+        val edge = MemoryEdge(
+            id = id,
+            from = MemoryNodeId(from),
+            to = MemoryNodeId(to),
+            relation = MemoryRelationKind.AssociatedWith,
+            weight = weight.coerceIn(0f, 1f),
+            createdAtEpochMillis = nowEpochMillis(),
+            metadata = buildMap {
+                put("origin", "bridge-card")
+                if (!owner.isNullOrBlank()) put("owner", owner)
+            },
+        )
+        if (!store.commit(snapshot.revision, MemoryStoreMutation(edgesToAdd = listOf(edge)))) return false
+        publish()
+        drainSoon()
+        return true
+    }
+
+    /**
      * What a provider host may read through the control API's tie-in (docs/MCP.md): the best matches in the selected swarm's memory,
      * bounded. Empty when no bank is selected. Read-only; it records no recall, banks nothing and changes no attention.
      */

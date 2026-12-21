@@ -771,6 +771,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_associate_programmatic(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_web_bridges(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_web_graph(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_web_hive(
@@ -1231,6 +1233,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_associate_programmatic(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,`overlapOnly`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_web_bridges(`graph`: RustBuffer.ByValue,`handoffs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_web_graph(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_web_hive(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
@@ -1552,6 +1556,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_associate_programmatic() and 0xFFFF) != 25183) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_web_bridges() and 0xFFFF) != 48937) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_web_graph() and 0xFFFF) != 2501) {
@@ -6593,6 +6600,128 @@ public object FfiConverterTypeBilledTokens: FfiConverterRustBuffer<BilledTokens>
 
 
 /**
+ * A gap to draw a bridge card across (`aive_memory::bridge::BridgeGap`); `kind` is `ClusterGap` or `StalledHandoff`.
+ */
+data class BridgeGapRecord (
+    var `id`: kotlin.String
+    , 
+    var `kind`: kotlin.String
+    , 
+    var `a`: BridgeSideRecord
+    , 
+    var `b`: BridgeSideRecord
+    , 
+    var `onlyA`: List<kotlin.String>
+    , 
+    var `onlyB`: List<kotlin.String>
+    , 
+    var `shared`: List<kotlin.String>
+    , 
+    var `owners`: List<kotlin.String>
+    , 
+    var `linkWeight`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBridgeGapRecord: FfiConverterRustBuffer<BridgeGapRecord> {
+    override fun read(buf: ByteBuffer): BridgeGapRecord {
+        return BridgeGapRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeBridgeSideRecord.read(buf),
+            FfiConverterTypeBridgeSideRecord.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BridgeGapRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterTypeBridgeSideRecord.allocationSize(value.`a`) +
+            FfiConverterTypeBridgeSideRecord.allocationSize(value.`b`) +
+            FfiConverterSequenceString.allocationSize(value.`onlyA`) +
+            FfiConverterSequenceString.allocationSize(value.`onlyB`) +
+            FfiConverterSequenceString.allocationSize(value.`shared`) +
+            FfiConverterSequenceString.allocationSize(value.`owners`) +
+            FfiConverterFloat.allocationSize(value.`linkWeight`)
+    )
+
+    override fun write(value: BridgeGapRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterTypeBridgeSideRecord.write(value.`a`, buf)
+            FfiConverterTypeBridgeSideRecord.write(value.`b`, buf)
+            FfiConverterSequenceString.write(value.`onlyA`, buf)
+            FfiConverterSequenceString.write(value.`onlyB`, buf)
+            FfiConverterSequenceString.write(value.`shared`, buf)
+            FfiConverterSequenceString.write(value.`owners`, buf)
+            FfiConverterFloat.write(value.`linkWeight`, buf)
+    }
+}
+
+
+
+/**
+ * One side of a bridge gap.
+ */
+data class BridgeSideRecord (
+    var `nodeIds`: List<kotlin.String>
+    , 
+    var `hub`: kotlin.String
+    , 
+    var `terms`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBridgeSideRecord: FfiConverterRustBuffer<BridgeSideRecord> {
+    override fun read(buf: ByteBuffer): BridgeSideRecord {
+        return BridgeSideRecord(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BridgeSideRecord) = (
+            FfiConverterSequenceString.allocationSize(value.`nodeIds`) +
+            FfiConverterString.allocationSize(value.`hub`) +
+            FfiConverterSequenceString.allocationSize(value.`terms`)
+    )
+
+    override fun write(value: BridgeSideRecord, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`nodeIds`, buf)
+            FfiConverterString.write(value.`hub`, buf)
+            FfiConverterSequenceString.write(value.`terms`, buf)
+    }
+}
+
+
+
+/**
  * One section or memory a packet shows a clerk (Kotlin `MemoryWorkItem`).
  */
 data class ClerkItem (
@@ -9325,6 +9454,67 @@ public object FfiConverterTypeHabitStatsRecord: FfiConverterRustBuffer<HabitStat
             FfiConverterInt.write(value.`activeOverrides`, buf)
             FfiConverterInt.write(value.`superseded`, buf)
             FfiConverterInt.write(value.`sequences`, buf)
+    }
+}
+
+
+
+/**
+ * Two specialists' handoff as the run has it, and the notes each side touched.
+ */
+data class HandoffSignalRecord (
+    var `first`: kotlin.String
+    , 
+    var `second`: kotlin.String
+    , 
+    var `roundTrips`: kotlin.UInt
+    , 
+    var `progressed`: kotlin.Boolean
+    , 
+    var `firstNotes`: List<kotlin.String>
+    , 
+    var `secondNotes`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHandoffSignalRecord: FfiConverterRustBuffer<HandoffSignalRecord> {
+    override fun read(buf: ByteBuffer): HandoffSignalRecord {
+        return HandoffSignalRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HandoffSignalRecord) = (
+            FfiConverterString.allocationSize(value.`first`) +
+            FfiConverterString.allocationSize(value.`second`) +
+            FfiConverterUInt.allocationSize(value.`roundTrips`) +
+            FfiConverterBoolean.allocationSize(value.`progressed`) +
+            FfiConverterSequenceString.allocationSize(value.`firstNotes`) +
+            FfiConverterSequenceString.allocationSize(value.`secondNotes`)
+    )
+
+    override fun write(value: HandoffSignalRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`first`, buf)
+            FfiConverterString.write(value.`second`, buf)
+            FfiConverterUInt.write(value.`roundTrips`, buf)
+            FfiConverterBoolean.write(value.`progressed`, buf)
+            FfiConverterSequenceString.write(value.`firstNotes`, buf)
+            FfiConverterSequenceString.write(value.`secondNotes`, buf)
     }
 }
 
@@ -19664,6 +19854,34 @@ public object FfiConverterSequenceTypeBankVector: FfiConverterRustBuffer<List<Ba
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeBridgeGapRecord: FfiConverterRustBuffer<List<BridgeGapRecord>> {
+    override fun read(buf: ByteBuffer): List<BridgeGapRecord> {
+        val len = buf.getInt()
+        return List<BridgeGapRecord>(len) {
+            FfiConverterTypeBridgeGapRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<BridgeGapRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeBridgeGapRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<BridgeGapRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeBridgeGapRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeClerkItem: FfiConverterRustBuffer<List<ClerkItem>> {
     override fun read(buf: ByteBuffer): List<ClerkItem> {
         val len = buf.getInt()
@@ -20270,6 +20488,34 @@ public object FfiConverterSequenceTypeHabitSlotValueRecord: FfiConverterRustBuff
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeHabitSlotValueRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHandoffSignalRecord: FfiConverterRustBuffer<List<HandoffSignalRecord>> {
+    override fun read(buf: ByteBuffer): List<HandoffSignalRecord> {
+        val len = buf.getInt()
+        return List<HandoffSignalRecord>(len) {
+            FfiConverterTypeHandoffSignalRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HandoffSignalRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHandoffSignalRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HandoffSignalRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHandoffSignalRecord.write(it, buf)
         }
     }
 }
@@ -21948,6 +22194,22 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterLong.lower(`now`),
         FfiConverterUInt.lower(`limit`),
         FfiConverterBoolean.lower(`overlapOnly`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The gaps between dense clusters of `graph` (the graph the world draws) and the stalled handoffs, at most a few, in the order to draw their
+         * cards: one call per change of the web, never per node. Pure; reads and changes nothing.
+         */ fun `webBridges`(`graph`: WebGraphRecord, `handoffs`: List<HandoffSignalRecord>): List<BridgeGapRecord> {
+            return FfiConverterSequenceTypeBridgeGapRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_web_bridges(
+    
+        
+        FfiConverterTypeWebGraphRecord.lower(`graph`),
+        FfiConverterSequenceTypeHandoffSignalRecord.lower(`handoffs`),_status)
 }
     )
     }

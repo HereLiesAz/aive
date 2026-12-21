@@ -18,6 +18,7 @@
 use crate::FfiError;
 use aive_memory::bank::model::{MemoryEdge, MemoryEpisode, MemorySnapshot};
 use aive_memory::bank::store::SqlMemoryStore;
+use aive_memory::bridge;
 use aive_memory::consolidate::adapter::{bank_edge, edge_of, node_of};
 use aive_memory::consolidate::lexical_assoc::lexical_association_candidates;
 use aive_memory::consolidate::model::Edge;
@@ -355,6 +356,114 @@ pub fn web_hive(
     })
 }
 
+/// One side of a bridge gap.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct BridgeSideRecord {
+    pub node_ids: Vec<String>,
+    pub hub: String,
+    pub terms: Vec<String>,
+}
+
+/// A gap to draw a bridge card across (`aive_memory::bridge::BridgeGap`); `kind` is `ClusterGap` or `StalledHandoff`.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct BridgeGapRecord {
+    pub id: String,
+    pub kind: String,
+    pub a: BridgeSideRecord,
+    pub b: BridgeSideRecord,
+    pub only_a: Vec<String>,
+    pub only_b: Vec<String>,
+    pub shared: Vec<String>,
+    pub owners: Vec<String>,
+    pub link_weight: f32,
+}
+
+/// Two specialists' handoff as the run has it, and the notes each side touched.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct HandoffSignalRecord {
+    pub first: String,
+    pub second: String,
+    pub round_trips: u32,
+    pub progressed: bool,
+    pub first_notes: Vec<String>,
+    pub second_notes: Vec<String>,
+}
+
+fn side_record(s: bridge::BridgeSide) -> BridgeSideRecord {
+    BridgeSideRecord {
+        node_ids: s.node_ids,
+        hub: s.hub,
+        terms: s.terms,
+    }
+}
+
+/// The gaps between dense clusters of `graph` (the graph the world draws) and the stalled handoffs, at most a few, in the order to draw their
+/// cards: one call per change of the web, never per node. Pure; reads and changes nothing.
+#[uniffi::export]
+pub fn web_bridges(
+    graph: WebGraphRecord,
+    handoffs: Vec<HandoffSignalRecord>,
+) -> Vec<BridgeGapRecord> {
+    let nodes = graph
+        .nodes
+        .into_iter()
+        .map(|n| web::WebNode {
+            id: n.id,
+            group: web::WebGroup::Source,
+            kind: n.kind,
+            title: n.title,
+            text: n.text,
+            size: n.size,
+            created_at: n.created_at,
+            sources: n.sources,
+        })
+        .collect();
+    let edges = graph
+        .edges
+        .into_iter()
+        .map(|e| web::WebEdge {
+            from: e.from,
+            to: e.to,
+            relation: e.relation,
+            weight: e.weight,
+            summary: e.summary,
+        })
+        .collect();
+    let signals: Vec<bridge::HandoffSignal> = handoffs
+        .into_iter()
+        .map(|h| bridge::HandoffSignal {
+            first: h.first,
+            second: h.second,
+            round_trips: h.round_trips,
+            progressed: h.progressed,
+            first_notes: h.first_notes,
+            second_notes: h.second_notes,
+        })
+        .collect();
+    bridge::bridge_gaps(
+        &web::WebGraph { nodes, edges },
+        &signals,
+        &bridge::BridgeParams::default(),
+    )
+    .into_iter()
+    .map(|g| BridgeGapRecord {
+        id: g.id,
+        kind: match g.kind {
+            bridge::BridgeKind::ClusterGap => "ClusterGap",
+            bridge::BridgeKind::StalledHandoff => "StalledHandoff",
+        }
+        .to_string(),
+        a: side_record(g.a),
+        b: side_record(g.b),
+        only_a: g.only_a,
+        only_b: g.only_b,
+        shared: g.shared,
+        owners: g.owners,
+        link_weight: g.link_weight,
+    })
+    .collect()
+}
+
 /// Every note of the Memory Web as the markdown file Obsidian opens (`MemoryWeb.markdown`), in the graph's order, with its title (the file's name).
 #[uniffi::export]
 pub fn web_note_files(
@@ -568,6 +677,46 @@ mod tests {
 
     /// The bank `NativeCoreParityTest.associationBank` writes: three episodes (two projects), memories sharing code identifiers, categories and
     /// actions. Both associators find edges in it, so the parity test compares something; the web holds it all and is cut to the largest.
+    #[test]
+    fn bridges_cross_as_records_and_an_empty_web_has_none() {
+        assert!(web_bridges(
+            WebGraphRecord {
+                nodes: vec![],
+                edges: vec![]
+            },
+            vec![]
+        )
+        .is_empty());
+        let node = |id: &str, text: &str| WebNodeRecord {
+            id: id.into(),
+            group: "Context".into(),
+            kind: "Context".into(),
+            title: id.into(),
+            text: text.into(),
+            size: 0.5,
+            created_at: 0,
+            sources: vec![],
+        };
+        let mut nodes = Vec::new();
+        let mut edges = Vec::new();
+        for (prefix, words) in [("a", "retries backoff"), ("b", "retries pricing")] {
+            for i in 0..5 {
+                nodes.push(node(&format!("{prefix}{i}"), words));
+                edges.push(WebEdgeRecord {
+                    from: format!("{prefix}{i}"),
+                    to: format!("{prefix}{}", (i + 1) % 5),
+                    relation: "SimilarTo".into(),
+                    weight: 0.8,
+                    summary: None,
+                });
+            }
+        }
+        let gaps = web_bridges(WebGraphRecord { nodes, edges }, vec![]);
+        assert_eq!(gaps.len(), 1);
+        assert_eq!(gaps[0].kind, "ClusterGap");
+        assert_eq!(gaps[0].a.node_ids.len(), 5);
+    }
+
     #[test]
     fn the_associators_and_the_web_read_a_bank_file() {
         let dir = tempfile::tempdir().unwrap();

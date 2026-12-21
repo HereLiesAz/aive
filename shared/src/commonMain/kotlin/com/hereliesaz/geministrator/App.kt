@@ -1351,6 +1351,7 @@ fun App(
                     }
                 },
                 onLoadRunTimeline = { runtime?.loadRunTimeline(shown = true) ?: emptyList() },
+                onRecordUiEvent = { runId, kind, payload, x, y -> runtime?.recordUiEvent(runId, kind, payload, x, y) },
                 onLoadEchoHistory = { run -> runtime?.loadEchoHistory(run) ?: emptyMap() },
                 onLoadMemoryAuthors = { run -> runtime?.memoryAuthorsOfRun(run) ?: emptyMap() },
                 onLoadTrophicHistory = { run -> runtime?.loadTrophicHistory(run) ?: emptyMap() },
