@@ -303,8 +303,8 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 for (pkg in results.orEmpty()) {
                     val isInstalled = if (pkg.isTextAssetPackage()) pkg.id in installedTexts else storeListingInstalled(pkg.kind, pkg.id, installed.map { it.first }.toSet(), installedModels.map { it.first }.toSet(), installedLlms.map { it.packageId }.toSet())
                     val installedLabel = stringResource(Res.string.settings_store_installed)
-                    Column(
-                        Modifier.fillMaxWidth().clickable(enabled = !busy, role = Role.Button) {
+                    TapItem(
+                        {
                             scope.launch {
                                 busy = true; said = null
                                 try {
@@ -324,7 +324,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                                 }
                                 busy = false
                             }
-                        }.padding(vertical = 7.dp),
+                        }, pkg.name, enabled = !busy, tag = "store-listing-${pkg.id}",
                     ) {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Text(pkg.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -336,7 +336,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                             pkg.author?.let { who ->
                                 Text("  ·  ", style = hudCaps(9))
                                 Text(who.uppercase(), style = hudCaps(9, HudInk).copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.heightIn(min = 48.dp).clickable(onClickLabel = stringResource(Res.string.settings_store_search_for, who), role = Role.Button) { query = who })
+                                    modifier = Modifier.tappable({ query = who }, label = stringResource(Res.string.settings_store_search_for, who)).padding(vertical = 10.dp))
                             }
                             pkg.priceStatus.takeIf { it != "free" }?.let { Text("  ·  " + it.uppercase(), style = hudCaps(9), maxLines = 1) }
                         }
@@ -352,7 +352,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
             if (installed.isNotEmpty() || installedModels.isNotEmpty() || installedLlms.isNotEmpty()) {
                 HudCaption(stringResource(Res.string.settings_store_installed))
                 installed.forEach { (id, version) ->
-                    Column(Modifier.fillMaxWidth()) {
+                    SectionItem {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
                             if (confirmRemove != id) HudAction(stringResource(Res.string.common_remove), { confirmRemove = id }, tag = "store-remove-package-$id")
@@ -376,13 +376,13 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                     }
                 }
                 installedLlms.forEach { llm ->
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    SectionItem { Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text("${llm.name} ${llm.version}", style = storeDim, modifier = Modifier.weight(1f))
                         HudAction(stringResource(Res.string.common_remove), { store.service.removeLlm(llm.packageId); reload++ }, tag = "store-remove-llm-${llm.packageId}")
-                    }
+                    } }
                 }
                 installedModels.forEach { (id, version) ->
-                    Column(Modifier.fillMaxWidth()) {
+                    SectionItem {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
                         HudAction(stringResource(Res.string.common_remove), {

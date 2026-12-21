@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.agentui.AgentUi
@@ -156,8 +157,9 @@ private fun AgentUiNode(
             Column(Modifier.fillMaxWidth()) {
                 component.options.forEach { option ->
                     val on = option.value in chosen
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = enabled, role = if (component.maxSelections == 1) Role.RadioButton else Role.Checkbox) {
+                    ChoiceItem(
+                        on,
+                        {
                             values[component.id] = AgentUiValue.Choices(
                                 when {
                                     component.maxSelections == 1 -> listOf(option.value)
@@ -166,10 +168,9 @@ private fun AgentUiNode(
                                 },
                             )
                         },
-                        verticalAlignment = Alignment.CenterVertically,
+                        option.label, enabled = enabled, role = if (component.maxSelections == 1) Role.RadioButton else Role.Checkbox,
                     ) {
-                        Text(option.label, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (on) HudInk else HudDim), modifier = Modifier.weight(1f))
-                        if (on) Glyph(HudGlyph.Check, 16.dp)
+                        Text(option.label, style = TextStyle(fontFamily = hudSerif(if (on) FontWeight.Bold else FontWeight.Medium), fontSize = 17.sp, color = HudInk))
                     }
                 }
             }

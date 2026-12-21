@@ -93,10 +93,7 @@ internal fun RepositoryChooser(picker: RepositoryPicker, chosen: RepositoryRef?,
         if (open) {
             HudBackButton({ open = false }, tag = "world-repository-back")
             if (picker.sources.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                for (s in picker.sources) Text(
-                    s.name.uppercase(), style = hudCaps(10, if (s == source) HudInk else HudDim),
-                    modifier = Modifier.clickable(role = Role.Button) { source = s; results = emptyList() }.padding(vertical = 6.dp),
-                )
+                for (s in picker.sources) ChoiceRow(s.name.uppercase(), s == source, { source = s; results = emptyList() }, tag = "world-repository-source-${s.name}")
             }
             when (source) {
                 RepositorySource.Local -> HudAction(stringResource(Res.string.repo_picker_folder), {
@@ -110,7 +107,7 @@ internal fun RepositoryChooser(picker: RepositoryPicker, chosen: RepositoryRef?,
                     HudField(query, { query = it }, stringResource(Res.string.repo_picker_search_source, source?.name ?: ""), stringResource(Res.string.repo_picker_search_hint))
                     if (failed) Text(stringResource(Res.string.repo_picker_failed), style = hudCaps(9))
                     Column(Modifier.heightIn(max = 200.dp).scrollWithArrows()) {
-                        for (hit in results) Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { onChosen(hit.asRepositoryRef()); open = false }.padding(vertical = 6.dp)) {
+                        for (hit in results) TapItem({ onChosen(hit.asRepositoryRef()); open = false }, "${hit.owner}/${hit.name}", tag = "world-repository-hit-${hit.owner}-${hit.name}") {
                             Text("${hit.owner}/${hit.name}", style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             hit.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         }

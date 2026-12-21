@@ -78,10 +78,10 @@ internal fun PeerThreadsPanel(peers: PeerThreadActions) {
         if (events != null && threads.isEmpty()) Text(stringResource(Res.string.peerthreads_none), style = deviceDim)
         events?.takeIf { threads.isNotEmpty() }?.let { cognitiveQueueSummary(it) }?.let { q ->
             Text(stringResource(Res.string.peerthreads_summary, q.answered, q.refused, q.uncertain), style = deviceDim)
-            q.waiting.forEach { (role, n) -> Text(stringResource(Res.string.peerthreads_waiting, role, n), style = deviceDim) }
+            q.waiting.forEach { (role, n) -> SectionItem { Text(stringResource(Res.string.peerthreads_waiting, role, n), style = deviceDim) } }
         }
         threads.forEach { thread ->
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            SectionItem {
                 thread.forEach { row ->
                     val intent = stringResource(intentLabel(row.intent))
                     val outcome = when (row.outcome) {

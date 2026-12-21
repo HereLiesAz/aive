@@ -50,9 +50,12 @@ internal fun PeerRetentionPanel(retention: PeerRetentionActions) {
         Text(stringResource(Res.string.peerretention_lead), style = deviceDim)
         chosen?.let { Text(stringResource(Res.string.peerretention_current, stringResource(retentionLabel(it))), style = deviceDim) }
         PeerRetentionChoice.entries.forEach { choice ->
-            HudAction(stringResource(retentionLabel(choice)), {
+            val words = stringResource(retentionLabel(choice))
+            ChoiceItem(chosen == choice, {
                 scope.launch { runCatchingCancellable { retention.choose(choice) }; chosen = choice }
-            }, enabled = chosen != choice, tag = "peer-retention-${choice.name}")
+            }, words, tag = "peer-retention-${choice.name}", enabled = chosen != choice) {
+                Text(words, style = TextStyle(fontFamily = hudSerif(if (chosen == choice) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium), fontSize = 17.sp, color = HudInk))
+            }
         }
     }
 }

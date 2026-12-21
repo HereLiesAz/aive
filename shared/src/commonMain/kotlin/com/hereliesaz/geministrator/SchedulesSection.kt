@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -119,7 +120,7 @@ internal fun SchedulesSection(actions: SchedulesActions) {
             HudAction(stringResource(Res.string.schedules_discard_them), { scope.launch { actions.store.discardUnreadable(); reload++ } }, tag = "schedules-discard")
         }
         schedules.forEach { schedule ->
-            Column(Modifier.fillMaxWidth()) {
+            SectionItem {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(schedule.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
                     HudSwitch(
@@ -179,16 +180,14 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HudCaption(stringResource(Res.string.schedules_new_schedule))
         hives.forEach { choice ->
-            Text(
-                choice.name,
-                style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (hive?.id == choice.id) HudInk else HudDim),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { hive = choice }.testTag("schedule-hive-${choice.id}"),
-            )
+            ChoiceItem(hive?.id == choice.id, { hive = choice }, choice.name, tag = "schedule-hive-${choice.id}") {
+                Text(choice.name, style = TextStyle(fontFamily = hudSerif(if (hive?.id == choice.id) FontWeight.Bold else FontWeight.Medium), fontSize = 17.sp, color = HudInk))
+            }
         }
         HudField(objective, { objective = it }, stringResource(Res.string.schedules_objective_hint), stringResource(Res.string.schedules_objective_field))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             for ((k, label) in listOf(ScheduleCadence.Kind.EveryHours to stringResource(Res.string.schedules_hourly), ScheduleCadence.Kind.Daily to stringResource(Res.string.schedules_daily), ScheduleCadence.Kind.Weekly to stringResource(Res.string.schedules_weekly))) {
-                Text(label, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = if (kind == k) HudInk else HudDim), modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { kind = k })
+                ChoiceRow(label, kind == k, { kind = k }, tag = "schedule-kind-${k.name}")
             }
         }
         when (kind) {

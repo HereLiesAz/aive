@@ -332,8 +332,8 @@ private fun WorkPanel(
         // Orchestrate: pick a hive, say what it should do, and it starts (planned and reviewed first where it holds an Orchestrator).
         if (orchestrating) {
             Column(Modifier.listScroll(240.dp)) {
-                for (hive in hives) Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { chosen = hive; editorError = null }.padding(vertical = 6.dp)) {
-                    Text(hive.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = if (chosen?.id == hive.id) HudInk else HudInk.copy(alpha = .8f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                for (hive in hives) ChoiceItem(chosen?.id == hive.id, { chosen = hive; editorError = null }, hive.name, tag = "work-hive-${hive.id}") {
+                    Text(hive.name, style = TextStyle(fontFamily = hudSerif(if (chosen?.id == hive.id) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium), fontSize = 18.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (hive.description.isNotBlank()) Text(hive.description, style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -374,22 +374,18 @@ private fun WorkPanel(
         Column(Modifier.listScroll(320.dp)) {
             for ((project, run) in shown) {
                 val isPicked = run.id in picked
-                Column(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .clickable(role = Role.Button) { if (merging) picked = if (isPicked) picked - run.id else picked + run.id else { actions.openRun(run.id); onClose() } }
-                        .padding(vertical = 8.dp),
-                ) {
-                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            project.name,
-                            style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = if (run.id == liveRunId || isPicked) HudInk else HudInk.copy(alpha = .8f)),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                        )
-                        if (isPicked) Glyph(HudGlyph.Check, 16.dp)
-                    }
+                val openOrPick = { if (merging) picked = if (isPicked) picked - run.id else picked + run.id else { actions.openRun(run.id); onClose() } }
+                val lines: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+                    Text(
+                        project.name,
+                        style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = if (run.id == liveRunId || isPicked) HudInk else HudInk.copy(alpha = .8f)),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                     Text(runStatusWord(run.status).uppercase() + "  ·  " + run.objective.lineSequence().firstOrNull().orEmpty(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (!merging && run.objective.isNotBlank()) HudAction(stringResource(Res.string.bisociate_from_here), { BisociateSeed.offer(run.objective); placeState?.open = HudPlace.Memory }, tag = "work-bisociate-${run.id.value}")
                 }
+                if (merging) ChoiceItem(isPicked, openOrPick, project.name, tag = "work-run-${run.id.value}", content = lines)
+                else TapItem(openOrPick, project.name, tag = "work-run-${run.id.value}", content = lines)
             }
         }
         // Two or more runs picked: what the merged hive should do, sent with the send glyph.
@@ -607,7 +603,7 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
             }
         }
         Column(Modifier.listScroll(360.dp)) {
-            for (child in children) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            for (child in children) SectionItem {
                 Text(child.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (child.parents.isNotEmpty()) Text(stringResource(Res.string.world_evolve_of, child.parents.joinToString(" · ")).uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (child.description.isNotBlank()) Text(child.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)

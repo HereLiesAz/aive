@@ -78,11 +78,13 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            if (usage.episodes == 0) stringResource(Res.string.memctl_held_none)
-            else stringResource(Res.string.memctl_held, usage.episodes),
-            style = deviceDim,
-        )
+        SectionItem {
+            Text(
+                if (usage.episodes == 0) stringResource(Res.string.memctl_held_none)
+                else stringResource(Res.string.memctl_held, usage.episodes),
+                style = deviceDim,
+            )
+        }
 
         // The one question that waits for a yes: restoring (which only adds).
         when (val ask = pending) {
@@ -102,6 +104,7 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
         }
 
         // Export: plain copies, into the folder the keeper picks.
+        SectionItem {
         Text(stringResource(Res.string.memctl_export_title), style = sectionTitle)
         Text(stringResource(Res.string.memctl_export_lead), style = deviceDim)
         HudAction(stringResource(Res.string.memctl_export_notes), {
@@ -130,8 +133,10 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
                 if (name == null) Said(Res.string.memctl_failed) else Said(Res.string.memctl_export_json_done, listOf(folder.displayName))
             }
         }, enabled = !busy, tag = "memory-export-json")
+        }
 
         // Sealed backup and restore, to a file the keeper saves anywhere.
+        SectionItem {
         Text(stringResource(Res.string.memctl_backup_title), style = sectionTitle)
         if (keeper.files == null) {
             Text(stringResource(Res.string.memctl_backup_unavailable), style = deviceDim)
@@ -152,6 +157,7 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
             }
             Text(stringResource(Res.string.memctl_backup_clouds), style = deviceDim)
         }
+        }
 
         said?.let { Text(stringResource(it.res, *it.args.toTypedArray()), style = deviceDim) }
     }
@@ -160,7 +166,7 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
 /** A question with the words for yes and a way out. */
 @Composable
 private fun Confirm(question: String, yes: String, yesTag: String, onNo: () -> Unit, onYes: () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    SectionItem {
         Text(question, style = deviceDim)
         HudAction(yes, onYes, tag = yesTag)
         HudAction(stringResource(Res.string.memctl_cancel), onNo, tag = "$yesTag-cancel")

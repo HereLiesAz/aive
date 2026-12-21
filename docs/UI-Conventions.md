@@ -18,4 +18,13 @@ Items in a section page are drawn with `SectionItem` (12dp above and below, a fu
 - `HudSwitch`: tinted track when on, and the word On or Off beside it.
 - `NavRow`: a bold chevron at the right. `ChoiceRow` and the text-size cells: a filled, checked mark when chosen.
 
-Converted: the Settings, Colony, Evolve and Memory indexes; This device (switches, models, motion, text size); Memory models, engines, policy and recall switches; every `HudAction`, `HudSwitch` and `HudIconButton` caller. Not converted (still plain `clickable`/own layout): WorldLog, WorldMailbox, SourcesPanel, ComputeSection, CreatureCard, ToolsSection, SchedulesSection, StoreSection, RepositoryPickerPanel, ChatDetents, the Memory habits/import/bank/queue panels' own rows (they gain only the shared button and switch styles).
+Converted (all in the shared UI): the Settings, Colony, Evolve and Memory indexes; This device; every Memory page (models, engines, policy, recall, habits, import, banks, queue, write, export/backup, inspect, responsibilities); agents' notes (claims, specialists, peer threads, retention, dissent, mechanism proposals, bisociate); WorldLog, WorldMailbox, SourcesPanel, ComputeSection, CreatureCard, ToolsSection, SchedulesSection, StoreSection, RepositoryPickerPanel, ChatDetents, QueenSection, the stable's creature rows, WorldPlaces, the HUD's icon buttons, view panel and rail, `RefText` links, agent question choices, the memory web link and search rows; every `HudAction`, `HudSwitch` and `HudIconButton` caller. Two more kit pieces: `TapItem` (a tappable item with a chevron) and `ChoiceItem` (a selectable item with a check mark).
+
+Remaining, and why:
+- `WorldMailbox.kt` scrim: a full-screen `clickable` that shuts the dialog, and the card's `clickable(enabled = false)` that swallows taps. A dimmed backdrop is not a control; a pressed tint and 48dp would be wrong there. `AffordanceLintTest` allows exactly these two.
+- HUD rail place tabs (`WorldHud.kt`): `selectable` tabs with an underline for the lit one, already 48dp with the Tab role.
+- `androidApp/.../WebSignInActivity.kt`: two native Android `Button` views in the sign-in window (not Compose); the platform draws them.
+- `androidApp/src/github/.../InstalledGeminiBridgeDisclosure.kt`: Material 3 buttons, kept (the file says why) but square with a visible edge.
+- Nothing uses a circle: the state dot and the mailbox count badge are squares.
+
+`AffordanceLintTest` holds this: no `RoundedCornerShape`/`CircleShape`, no Material button, switch, checkbox or radio button, and `clickable` only on the scrim.

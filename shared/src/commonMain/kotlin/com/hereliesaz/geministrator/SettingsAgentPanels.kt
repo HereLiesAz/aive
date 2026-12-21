@@ -94,6 +94,7 @@ internal fun AgentClaimsPanel(claims: AgentClaimActions) {
         Text(stringResource(Res.string.agentclaims_lead), style = deviceDim)
         if (book != null && rows.isEmpty()) Text(stringResource(Res.string.agentclaims_none), style = deviceDim)
         rows.forEach { row ->
+            SectionItem {
             Text(stringResource(Res.string.agentclaims_row, row.sender, stringResource(basisLabel(row.basis))), style = deviceDim)
             Text(row.text, style = deviceDim, maxLines = 4)
             if (row.refs.isNotEmpty()) Text(stringResource(Res.string.agentclaims_refs, row.refs.joinToString(", ")), style = deviceDim)
@@ -102,6 +103,7 @@ internal fun AgentClaimsPanel(claims: AgentClaimActions) {
             HudAction(stringResource(Res.string.agentclaims_forget), {
                 scope.launch { runCatchingCancellable { claims.forget(row.id) }; reload++ }
             }, tag = "agent-claim-forget-${row.id}")
+            }
         }
     }
 }
@@ -131,6 +133,7 @@ internal fun SpecialistsPanel(specialists: SpecialistActions) {
         Text(stringResource(Res.string.specialists_lead), style = deviceDim)
         if (rows != null && rows.orEmpty().isEmpty()) Text(stringResource(Res.string.specialists_none), style = deviceDim)
         rows.orEmpty().forEach { row ->
+            SectionItem {
             Text(stringResource(Res.string.specialists_row, specialistLabel(row), row.roleId, row.answered, row.failed,
                 row.notesSent, row.notesReceived), style = deviceDim)
             row.skills.forEach { Text(stringResource(Res.string.specialists_skill, it.kind, it.completed, it.verified), style = deviceDim) }
@@ -147,11 +150,15 @@ internal fun SpecialistsPanel(specialists: SpecialistActions) {
             if (pick != null && offered.isNotEmpty()) {
                 val choices = toolChoices(offered, restrictions.firstOrNull { it.id == row.id })
                 choices.forEach { choice ->
-                    HudAction(stringResource(if (choice.allowed) Res.string.specialists_tool_allowed else Res.string.specialists_tool_removed, choice.tool), {
+                    val toolWords = stringResource(if (choice.allowed) Res.string.specialists_tool_allowed else Res.string.specialists_tool_removed, choice.tool)
+                    ChoiceItem(choice.allowed, {
                         val checked = choices.filter { it.allowed != (it.tool == choice.tool) }.map { it.tool }.toSet()
                         scope.launch { runCatchingCancellable { pick(row.id, row.roleId, checked) }; reload++ }
-                    }, tag = "specialist-tool-${row.id.take(8)}-${choice.tool}")
+                    }, toolWords, tag = "specialist-tool-${row.id.take(8)}-${choice.tool}", role = androidx.compose.ui.semantics.Role.Checkbox) {
+                        Text(toolWords, style = deviceDim)
+                    }
                 }
+            }
             }
         }
         HudField(name, { name = it }, stringResource(Res.string.specialists_name_hint), stringResource(Res.string.specialists_name_hint))

@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -169,4 +171,52 @@ internal fun SwitchWord(on: Boolean) {
         style = TextStyle(fontFamily = hudSerif(FontWeight.Bold), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = HudInk.copy(alpha = if (on) 1f else 0.75f)),
         modifier = Modifier.padding(start = 6.dp),
     )
+}
+
+/** The bold chevron that ends a row that opens something. */
+@Composable
+internal fun Chevron(modifier: Modifier = Modifier) {
+    Text("›", style = TextStyle(fontFamily = hudSerif(FontWeight.Bold), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = HudInk), modifier = modifier.padding(start = 8.dp))
+}
+
+/**
+ * One tappable item of a section: its content, a chevron (or [trailing]) at the right, 12dp above and below, then a divider.
+ * Use it where a tap opens, follows or acts on the thing the row names.
+ */
+@Composable
+internal fun TapItem(
+    onClick: () -> Unit, label: String?, modifier: Modifier = Modifier, tag: String? = null, enabled: Boolean = true,
+    trailing: @Composable () -> Unit = { Chevron() }, content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier)
+                .tappable(onClick, label = label, enabled = enabled).padding(vertical = SectionRules.ITEM_PADDING_DP.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
+            trailing()
+        }
+        SectionDivider()
+    }
+}
+
+/** One selectable item of a section: the boxed mark at the left (filled and checked when chosen), its content, then a divider. */
+@Composable
+internal fun ChoiceItem(
+    selected: Boolean, onSelect: () -> Unit, label: String?, modifier: Modifier = Modifier, tag: String? = null, enabled: Boolean = true,
+    role: Role = Role.RadioButton, content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier)
+                .tappable(onSelect, label = label, role = role, enabled = enabled)
+                .semantics { this.selected = selected }.padding(vertical = SectionRules.ITEM_PADDING_DP.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ChoiceMark(selected)
+            Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
+        }
+        SectionDivider()
+    }
 }
