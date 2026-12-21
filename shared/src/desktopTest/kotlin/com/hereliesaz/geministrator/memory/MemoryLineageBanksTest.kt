@@ -355,17 +355,18 @@ class MemoryLineageBanksTest {
     }
 
     @Test
-    fun theValidatorRejectsARewriteThatDoesNotShrink() {
+    fun theStoreRejectsARewriteThatDoesNotShrink() = runBlocking<Unit> {
         val long = "x".repeat(900)
         val base = MemorySnapshot(episodes = listOf(episode("a", "w")), nodes = listOf(node("a", long)))
+        val store = rustMemoryStore(base)
         val grown = node("v", long + " more").copy(sourceEpisodeIds = setOf(MemoryEpisodeId("e-a")))
         assertFailsWith<IllegalArgumentException> {
-            base.applyMutation(
+            store.commit(
+                store.revision(),
                 MemoryStoreMutation(
                     nodesToAdd = listOf(grown),
                     edgesToAdd = listOf(MemoryEdge(MemoryEdgeId("v-s-a"), grown.id, MemoryNodeId("a"), MemoryRelationKind.Supersedes, createdAtEpochMillis = 1L)),
                 ),
-                MemoryIdIndex(base),
             )
         }
     }

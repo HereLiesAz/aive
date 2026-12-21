@@ -1302,7 +1302,7 @@ class MemoryLayerController(
 
     /** The selected workflow's own records (not its ancestors', which stay in their own banks). */
     suspend fun exportJson(): String =
-        SettingsMemoryStore.defaultJson.encodeToString(MemorySnapshot.serializer(), requireSelectedOwnStore().read())
+        MemoryPersistence.defaultJson.encodeToString(MemorySnapshot.serializer(), requireSelectedOwnStore().read())
 
     // ---- the keeper's controls over everything held (Settings > Memory) ---------------------------------
 
@@ -1372,7 +1372,7 @@ class MemoryLayerController(
      * the same export brought in twice is held twice). Refused ([MemoryCrossBankException]) when the export holds another workflow's episode.
      */
     suspend fun importJson(json: String) {
-        val snapshot = SettingsMemoryStore.defaultJson.decodeFromString(MemorySnapshot.serializer(), json)
+        val snapshot = MemoryPersistence.defaultJson.decodeFromString(MemorySnapshot.serializer(), json)
         drainMutex.withLock {
             val workflowId = selectedWorkflow() ?: throw IllegalStateException("No workflow's memory bank is selected")
             // An export is untrusted input: it must form a whole graph (citing at most this

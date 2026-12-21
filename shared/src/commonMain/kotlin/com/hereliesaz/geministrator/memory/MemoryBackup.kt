@@ -105,8 +105,8 @@ object MemoryBackup {
 
 internal object MemoryBackupPayloadJson {
     fun encodePayload(payload: MemoryBackupPayload): String =
-        SettingsMemoryStore.defaultJson.encodeToString(MemoryBackupPayload.serializer(), payload)
+        MemoryPersistence.defaultJson.encodeToString(MemoryBackupPayload.serializer(), payload)
 
     fun decodePayload(text: String): MemoryBackupPayload =
-        SettingsMemoryStore.defaultJson.decodeFromString(MemoryBackupPayload.serializer(), text)
+        MemoryPersistence.defaultJson.decodeFromString(MemoryBackupPayload.serializer(), text)
 }

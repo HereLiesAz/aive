@@ -18,7 +18,7 @@ import uniffi.aive_ffi.webNoteFiles
 import uniffi.aive_ffi.webLayout
 
 /** The bank's own JSON codec: the one the SQLite rows are written in, which Rust's record bodies are proved equal to (`bank_parity.rs`). */
-private val bodies get() = SettingsMemoryStore.defaultJson
+private val bodies get() = MemoryPersistence.defaultJson
 
 private fun List<String>.edges(): List<MemoryEdge> = map { bodies.decodeFromString(MemoryEdge.serializer(), it) }
 
