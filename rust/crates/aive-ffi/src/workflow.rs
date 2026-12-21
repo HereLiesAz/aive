@@ -13,6 +13,7 @@ use aive_core::workflow::readiness::{
     self, Definition, RunState, RunStatus, RunTask, Settlement, Why,
 };
 use aive_core::workflow::status::{self, TaskFact, WorkflowStatus};
+use aive_core::workflow::timeline;
 use aive_core::workflow::transitions;
 use aive_core::workflow::ui_journal;
 
@@ -871,6 +872,191 @@ pub fn decode_ui_record(text: String) -> Result<UiRecordView, FfiError> {
     })
 }
 
+/// The facts of one run event a replay reads (`aive_core::workflow::timeline::ReplayEvent`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
+pub struct ReplayEventView {
+    /// The kind, as Kotlin names its `WorkflowEvent`.
+    pub kind: String,
+    /// The task, empty for the run.
+    pub task: String,
+    /// `AgentAssigned`: the role.
+    pub role: String,
+    /// `TaskStarted`: the attempt; `RetryScheduled`: the next attempt.
+    pub attempt: u32,
+    /// `ArtifactCreated`: the artifact id.
+    pub artifact: String,
+    /// The reason a failure, escalation, failed check or retry carries.
+    pub reason: String,
+    /// `ProviderUsageRecorded`: input plus output tokens.
+    pub tokens: u64,
+    /// `ProviderUsageRecorded`: the memory addresses the request carried.
+    pub memory: Vec<String>,
+}
+
+/// Where a task stands in a replay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ReplayTaskStatus {
+    /// Named but not ready.
+    Pending,
+    /// Ready to start.
+    Ready,
+    /// A session works on it.
+    Running,
+    /// Waiting for a retry.
+    Retrying,
+    /// Waiting for a person.
+    AwaitingHuman,
+    /// Done.
+    Completed,
+    /// Failed for good.
+    Failed,
+    /// Cancelled.
+    Cancelled,
+}
+
+/// Where the run stands in a replay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ReplayRunStatus {
+    /// No end event yet.
+    Running,
+    /// Completed.
+    Completed,
+    /// Failed.
+    Failed,
+    /// Cancelled.
+    Cancelled,
+}
+
+/// One task of a replayed run.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ReplayTaskView {
+    /// The task id.
+    pub task: String,
+    /// Its status at the tick.
+    pub status: ReplayTaskStatus,
+    /// The attempt last started or scheduled.
+    pub attempt: u32,
+    /// The role last assigned, empty for none.
+    pub role: String,
+    /// Artifact ids made, in order.
+    pub artifacts: Vec<String>,
+    /// The last reason written for it.
+    pub reason: String,
+    /// Tokens its usage reports summed.
+    pub tokens: u64,
+}
+
+/// A run at a tick (`aive_core::workflow::timeline::ReplayState`).
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct ReplayStateView {
+    /// How many events were applied.
+    pub tick: u64,
+    /// The run's status.
+    pub run: ReplayRunStatus,
+    /// The run's failure reason, empty for none.
+    pub run_reason: String,
+    /// The tasks, by id.
+    pub tasks: Vec<ReplayTaskView>,
+    /// Tokens spent so far.
+    pub tokens: u64,
+    /// The memory addresses delivered so far, sorted and unique.
+    pub memory: Vec<String>,
+    /// The UI records written at or before the tick, in order.
+    pub ui: Vec<UiRecordView>,
+}
+
+/// The run's state at `tick`, rebuilt from its journal alone: the first `tick` events folded and the UI records written at
+/// or before it. A tick past the end is the end. Refused when the UI records are not numbered from 0 without gaps in journal
+/// order. Pure.
+#[uniffi::export]
+pub fn replay_run_at(
+    events: Vec<ReplayEventView>,
+    ui: Vec<UiRecordView>,
+    tick: u64,
+) -> Result<ReplayStateView, FfiError> {
+    let events: Vec<timeline::ReplayEvent> = events.into_iter().map(replay_event).collect();
+    let journal = ui_journal::UiJournal::from_records(
+        ui.into_iter()
+            .map(|r| ui_journal::UiRecord {
+                seq: r.seq,
+                tick: r.tick,
+                kind: r.kind,
+                payload: r.payload,
+                x: r.x,
+                y: r.y,
+            })
+            .collect(),
+    )
+    .map_err(ui_error)?;
+    let s = timeline::replay_at(&events, journal.records(), tick);
+    Ok(ReplayStateView {
+        tick: s.tick,
+        run: match s.run {
+            timeline::RunStatus::Running => ReplayRunStatus::Running,
+            timeline::RunStatus::Completed => ReplayRunStatus::Completed,
+            timeline::RunStatus::Failed => ReplayRunStatus::Failed,
+            timeline::RunStatus::Cancelled => ReplayRunStatus::Cancelled,
+        },
+        run_reason: s.run_reason,
+        tasks: s
+            .tasks
+            .into_iter()
+            .map(|(task, t)| ReplayTaskView {
+                task,
+                status: match t.status {
+                    timeline::TaskStatus::Pending => ReplayTaskStatus::Pending,
+                    timeline::TaskStatus::Ready => ReplayTaskStatus::Ready,
+                    timeline::TaskStatus::Running => ReplayTaskStatus::Running,
+                    timeline::TaskStatus::Retrying => ReplayTaskStatus::Retrying,
+                    timeline::TaskStatus::AwaitingHuman => ReplayTaskStatus::AwaitingHuman,
+                    timeline::TaskStatus::Completed => ReplayTaskStatus::Completed,
+                    timeline::TaskStatus::Failed => ReplayTaskStatus::Failed,
+                    timeline::TaskStatus::Cancelled => ReplayTaskStatus::Cancelled,
+                },
+                attempt: t.attempt,
+                role: t.role,
+                artifacts: t.artifacts,
+                reason: t.reason,
+                tokens: t.tokens,
+            })
+            .collect(),
+        tokens: s.tokens,
+        memory: s.memory.into_iter().collect(),
+        ui: s
+            .ui
+            .into_iter()
+            .map(|r| UiRecordView {
+                seq: r.seq,
+                tick: r.tick,
+                kind: r.kind,
+                payload: r.payload,
+                x: r.x,
+                y: r.y,
+            })
+            .collect(),
+    })
+}
+
+fn replay_event(e: ReplayEventView) -> timeline::ReplayEvent {
+    timeline::ReplayEvent {
+        kind: e.kind,
+        task: e.task,
+        role: e.role,
+        attempt: e.attempt,
+        artifact: e.artifact,
+        reason: e.reason,
+        tokens: e.tokens,
+        memory: e.memory,
+    }
+}
+
+/// The activity of a run's journal in `buckets` equal slices (events plus thousands of tokens), for the scrubber's histogram.
+#[uniffi::export]
+pub fn run_activity(events: Vec<ReplayEventView>, buckets: u32) -> Vec<u64> {
+    let events: Vec<timeline::ReplayEvent> = events.into_iter().map(replay_event).collect();
+    timeline::activity(&events, buckets as usize)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1123,5 +1309,38 @@ mod tests {
             ..view
         };
         assert!(matches!(encode_ui_record(bad), Err(FfiError::Run { .. })));
+    }
+
+    #[test]
+    fn a_run_replays_across_the_boundary() {
+        let ev = |kind: &str, task: &str| ReplayEventView {
+            kind: kind.into(),
+            task: task.into(),
+            ..ReplayEventView::default()
+        };
+        let events = vec![ev("TaskBecameReady", "a"), ev("TaskCompleted", "a")];
+        let ui = vec![UiRecordView {
+            seq: 0,
+            tick: 1,
+            kind: "card.shown".into(),
+            payload: "{}".into(),
+            x: 0.0,
+            y: 0.0,
+        }];
+        let mid = replay_run_at(events.clone(), ui.clone(), 1).unwrap();
+        assert_eq!(mid.tasks[0].status, ReplayTaskStatus::Ready);
+        assert_eq!(mid.ui.len(), 1);
+        let end = replay_run_at(events.clone(), ui, 9).unwrap();
+        assert_eq!(end.tasks[0].status, ReplayTaskStatus::Completed);
+        let gap = UiRecordView {
+            seq: 3,
+            tick: 0,
+            kind: "k".into(),
+            payload: "{}".into(),
+            x: 0.0,
+            y: 0.0,
+        };
+        assert!(replay_run_at(events.clone(), vec![gap], 0).is_err());
+        assert_eq!(run_activity(events, 2), vec![1, 1]);
     }
 }
