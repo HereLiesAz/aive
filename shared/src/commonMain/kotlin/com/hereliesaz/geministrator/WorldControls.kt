@@ -2,7 +2,6 @@ package com.hereliesaz.geministrator
 
 import androidx.compose.ui.graphics.RectangleShape
 import com.hereliesaz.geministrator.resources.Res
-import com.hereliesaz.geministrator.resources.settings_back
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,12 +72,6 @@ internal fun HudIconButton(glyph: HudGlyph, description: String, onClick: () -> 
             .padding(4.dp).border(1.dp, HudInk.copy(alpha = .55f), RectangleShape),
         contentAlignment = Alignment.Center,
     ) { Glyph(glyph, 20.dp, HudInk) }
-}
-
-/** The back button of a window opened from another: at the window's top-left, returning to the one it came from. Top-level windows have none. */
-@Composable
-internal fun HudBackButton(onBack: () -> Unit, modifier: Modifier = Modifier, tag: String? = null) {
-    HudIconButton(HudGlyph.Back, stringResource(Res.string.settings_back), onBack, modifier, tag)
 }
 
 /** What can be done, said in a word: a bordered button (so it reads as one), a line glyph if there is one, then serif text. */
