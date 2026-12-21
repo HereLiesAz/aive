@@ -372,6 +372,10 @@ Memory is organised like version-control history.
   its repository (`MemoryLineage.heredityOf`), then every other bank. Relevance still ranks; the walk
   orders equal hits. Nothing is deduplicated between banks. Habits read, read-only, the newest 12
   banks of the project and the newest 12 of the repository (`readOnlyNeighboursOf`).
+- **Delivery is measured.** Each memory put in front of a model is recorded (`MemoryDeliveryLedger`) with where it came from
+  (lineage, project, repository, outside heredity, or a conversation attached to no run), its size (tag, key phrase, gist, summary,
+  detail), whether it was seen to be taken up and how the session ended. No memory text is held, and nothing reads it back into
+  recall. Settings > Memory shows the counts; the opt-in report to the maintainer carries them ([`PRIVACY.md`](PRIVACY.md#sharing-with-the-maintainer)).
 - **Access.** The Aive has one associative memory. Every retained physical bank participates in
   recall, regardless of project, workflow, role or conversation. Provenance remains visible and
   physical source banks remain read-only to other writers. Lineage still controls consolidation and
@@ -554,10 +558,8 @@ history is held (`rawUsage`: characters and episodes), nothing more.
   same procedures file imported twice is held twice. The one exception is a source (`ProcedureArtifact`), which is addressed by the
   SHA-256 of its own bytes: identical bytes are one source, not stored again. `ChatArchiveParser` likewise keeps every message of an
   archive in order, repeats included (the same file chosen twice gets distinct message ids).
-- **Execution receipts are kept forever.** The procedural store no longer caps a bank's receipts (it used to keep the newest 5,000
-  and drop the oldest) and `SqlProcedureStore` no longer deletes any. The read side `ProcedureBankCatalog.habitTraces` still reads only
-  the newest 1,000 per bank, a RAM bound and not a deletion, so older receipts stop counting toward a habit's uses; a keyed or aggregated
-  read (per operation, with a stored count) would let every receipt count without loading them all.
+- **Execution receipts are kept forever.** The procedural store caps no bank's receipts and deletes none. Habits are formed one
+  operation's receipts at a time through an indexed column (`traceOperations`, `tracesFor`), so every receipt counts.
 - **Banked text is banked as supplied; recalled text is supplied without a note.** The memory layer makes no judgment about what goes in: session envelopes, direct replies and collective deposits are not scrubbed or cut (`ControlRedaction` still scrubs the failure
   reasons and keeper messages that role-instruction proposals quote, and procedure traces). Recall blocks ("Relevant memory",
   "Memory timeline", "Recalled on request") and the memory protocol carry no note on how to treat the text, not even a uniform one:
@@ -667,12 +669,14 @@ edges get none.
 
 ### Summarizer chain (on-device, paragraph level)
 
-`MemorySummarizerChain` (`MemorySummaryChain.kt`) serves both. The first available engine wins:
+`MemorySummarizerChain` (`MemorySummaryChain.kt`) serves both; for pair summaries over a bank file the pass runs
+in Rust (`aive_memory::consolidate::summary_chain`, `consolidate_pair_summaries`), with the embeddings supplied by
+Kotlin. The first available engine wins:
 
 1. **model** — the local SummarySynthesizer clerk (abstractive), when installed, on-device and it loads;
 2. **centroid** — paragraphs ranked by cosine to the segment centroid of their MiniLM embeddings;
 3. **lexrank** — TF-IDF cosine graph and power iteration, with cue, location and heading signals
-   taken from the salience features (pure Kotlin, deterministic);
+   taken from the salience features (deterministic);
 4. **luhn** — significant-word clusters, for very short or noisy segments.
 
 Extractive output is a selection of whole paragraphs in their original order; only when not one
@@ -709,8 +713,8 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
 **Choosing engines, tuning and models now have a surface** (`MemoryModelsPanel.kt`, Settings > Memory): each stage's
 engine with the reason it fell back, the consolidation fields (attempts, packet size, similarity to condense, batch
 size) as bounded steps, installing or removing the embedder (a successful install sets the linking stage to the
-local model so the neural embedding space is used; a removal returns it to the built-in space), the generative clerks
-shown as not released yet, raw history per neighborhood, and the default attention level (kept until the app closes).
+local model so the neural embedding space is used; a removal returns it to the built-in space), the released
+generative clerk (the Summary Synthesizer) and the others shown as not released, raw history per neighborhood, and the default attention level (kept until the app closes).
 
 **Operations and their surfaces.** Each of these is a section of Settings > Memory (written without being compiled or run):
 
@@ -722,7 +726,7 @@ shown as not released yet, raw history per neighborhood, and the default attenti
 - Habits and procedures (`MemoryHabitsPanel.kt`).
 - Engines, tuning and models (`MemoryModelsPanel.kt`, above).
 
-The world chat log (`SpatialWorld`) also banks what is committed to it through `bankKeeperMemory`. Consolidation itself runs by itself after a session is banked. Not built: a history and links view inside the Memory place's note panel (the Settings sections cover it), and a clerk install, since no clerk is released.
+The world chat log (`SpatialWorld`) also banks what is committed to it through `bankKeeperMemory`. Consolidation itself runs by itself after a session is banked. Not built: a history and links view inside the Memory place's note panel (the Settings sections cover it).
 
 ### Engines
 
@@ -732,7 +736,7 @@ Every stage runs on one of three engines, chosen per stage in `MemoryLayerSettin
 | Engine | What runs | Notes |
 |---|---|---|
 | Programmatic (default) | `ProgrammaticMemoryClerks` | Deterministic, nothing downloaded |
-| Local model | The platform's installed on-device clerk | Android and desktop; only clerks released in `MemoryClerkCatalog` (`tools/memory_training`; none is released today, its `RELEASED` list is empty) and the epoch-8 Association Linker; a world panel to install either is planned, none exists |
+| Local model | The platform's installed on-device clerk | Android and desktop; only clerks released in `MemoryClerkCatalog` and the epoch-8 Association Linker. One generative clerk is released, the epoch-8 Summary Synthesizer (merged fp16), which Rust runs as the summary chain's model engine while the stage keeps its programmatic clerk. Installed from Settings > Memory |
 | Hosted model | A configured provider's text API, through `StructuredMemoryMicroAgent` | Not for AssociationLinker (embeddings) |
 
 `assembleAgents` builds the clerks; a stage whose engine is unavailable on the platform runs
@@ -740,22 +744,27 @@ programmatically and the reason is reported. Settings carry the consolidation `p
 
 ### Storage
 
-Each workflow's bank is its own SQLite database through SQLDelight (`SqlMemoryStore`; schema in
-`shared/src/commonMain/sqldelight/.../Memory.sq`): `~/.aive/memory/banks/w-<hash>-<id>.db` on desktop,
-`aive-memory-w-<hash>-<id>.db` on Android. A bank's records may
+Each workflow's bank is its own SQLite database, owned by Rust (`aive_memory::bank::store::SqlMemoryStore`,
+behind Kotlin's `RustMemoryBank`; [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md)): `~/.aive/memory/banks/w-<hash>-<id>.db`
+on desktop, `aive-memory-w-<hash>-<id>.db` on Android. A bank's records may
 cite its ancestors' records (it is opened with external references allowed); the lineage view
 validates every reference. The lineage DAG, project membership and the bank list live in Settings
 (`MemoryLineage`, `SettingsMemoryBankRegistry`). One row per episode, section, node, edge, queue
-entry and declined cluster; each row holds the full record as JSON plus indexed columns (node kind,
-edge endpoints and relation, episode) for querying. A commit is one transaction containing only its
-own rows. Queries are generated as suspend functions.
+entry and declined cluster; each row holds the record as a binary `postcard` body plus typed columns for
+querying (schema 2, WAL; a bank in the old Kotlin layout is refused with a re-import message; JSON is the
+export format only, see [`aive-memory`](../rust/crates/aive-memory/README.md)). A commit is one transaction
+containing only its own rows. Recall, the memory network, the associators, pair summaries, condensation
+cluster search and the contrast step run in Rust on these files; `MemoryConsolidator` and the queue are
+Kotlin.
 
 ### Failure and output contract
 
 - Every generative clerk answers one JSON object with `sections`, `nodes` and/or `links`. Any other
   shape is rejected as a failure, never read as "nothing to add". The epoch-8 generative releases were
-  trained on a different schema (`{"mutations":[{op,target_ref,payload}]}`) and are no longer offered;
-  local clerks are retrained on this contract (`tools/memory_training`). Local models receive
+  trained on a different schema (`{"mutations":[{op,target_ref,payload}]}`); only the Summary Synthesizer
+  is used, and Rust speaks its format itself (`aive_memory::consolidate::epoch8`, see
+  [`RUST-MEMORY-SWITCHOVER.md`](RUST-MEMORY-SWITCHOVER.md)). Other local clerks are to be retrained on this
+  contract (`tools/memory_training`). Local models receive
   `MemoryMicroAgentPrompts.chatPrompt`, the same chat template they are trained on; hosted engines get
   the rendered packet alone.
 - A queue entry that fails `MemoryConsolidationPolicy.maxAttempts` times (default 3) is parked: it

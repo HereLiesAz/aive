@@ -29,7 +29,7 @@ Groups, supergroups, channels and servers are ignored. Slash commands (Discord i
 ## Setting up
 
 1. Make a bot with the platform (Telegram: BotFather; Discord: the Developer Portal, then turn on direct messages for the app's installation). Keep its token.
-2. Desktop (needs the planned Settings section; not reachable today): paste the token under the platform, **Save token**, then turn it **On**. The token goes to the place the app keeps its other keys (macOS Keychain, the Secret Service on Linux, DPAPI on Windows). If none is available it is refused; it is never written to a settings file. It is never shown again, never logged and never printed; the one redactor (`ControlRedaction`) knows the shapes of both tokens.
+2. Desktop, under **Settings › Chat bots**: paste the token under the platform, save it, then turn **Listen** on. The token goes to the place the app keeps its other keys (macOS Keychain, the Secret Service on Linux, DPAPI on Windows). If none is available it is refused; it is never written to a settings file. It is never shown again, never logged and never printed; the one redactor (`ControlRedaction`) knows the shapes of both tokens.
 3. Pair: send `/pair` to the bot in a direct message. The app shows a **one-time six-digit code** under that platform (the daemon prints it). Type the code into the same chat within 5 minutes. Only then is that account the keeper.
 
 Everything is **off by default**; each platform has its own switch.

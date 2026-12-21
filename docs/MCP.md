@@ -5,7 +5,7 @@ External agents can read and steer a running The Aive desktop app through the Mo
 - **The control API** (in the desktop app or a separate headless engine): a small JSON API on `127.0.0.1`, off by default, protected by a per-install bearer token. Code: `shared/.../control/` (`ControlApi`, `RuntimeControlHost`) and `desktopApp/.../DesktopControlApi.kt`.
 - **The bridge** (`mcpBridge`, a separate Gradle module and process): an MCP server over stdio that turns tool calls and resource reads into control API calls. It shares no code with the app and adds no dependency beyond kotlinx.serialization.
 
-This is separate from [A2A](A2A.md), which lets agents hand The Aive a workflow to run. MCP is for reading and authoring: it can look at everything, edit hives and start or stop a run, and it can never approve anything.
+This is separate from [A2A](A2A.md), which lets agents hand The Aive a workflow to run. MCP is for reading and authoring: it can look at everything, edit hives and start or stop a run, and the MCP side can never approve anything (the control API's one approve route is described under Approvals).
 
 ## Turn it on
 
@@ -100,7 +100,7 @@ The words are the app's: a **hive** is a workflow, a **creature** is one of its 
 | `aive_delete_hive` | **Destructive.** Deletes a hive; its past runs stay. |
 | `aive_remove_creature` | **Destructive.** Removes an agent creature and the strands touching it. |
 
-The world has no hive library (planned: an Orchestrate line in the Work panel), so a hive saved here is started with `aive_start_run`; its runs then show in Work like any other.
+A hive saved here can be started with `aive_start_run` or from the Swarm dialog's **Orchestrate**; its runs then show under Swarm like any other.
 
 Rules, each answered with a typed error:
 
@@ -123,16 +123,16 @@ Pause and resume are not offered: the app has no pause for a run other than the 
 
 ## Approvals
 
-**Approvals are never resolved over MCP.** `aive_list_approvals` and `aive://approvals` show what waits (gates, and creatures waiting at an approval); approving or rejecting happens in the app, by the person. There is no tool, no resource and no control API route that decides a gate, lifts a spend stop, or reads a credential. Four tests hold that line:
+**Approvals are never resolved over MCP.** `aive_list_approvals` and `aive://approvals` show what waits (gates, and creatures waiting at an approval); approving or rejecting happens in the app, by the person. There is no tool and no resource that decides a gate, lifts a spend stop, or reads a credential. The control API has one owner-gated exception: `POST /approvals/{run}/{creature}/approve` approves a creature that waits for a person only where the host has remote approval switched on (`AIVE_ALLOW_REMOTE_APPROVAL=1` on a headless engine; otherwise 403 `policy_denied`); it never rejects, and no bridge tool maps to it. (`aive desk` approves through its own routes and second credential, below.) Four tests hold that line:
 
-- `ControlApiTest`: the route table has one approval-named route, a read; approve, reject and decision paths answer 404 or 405.
+- `ControlApiTest`: the route table has two approval-named routes, the read and the owner-gated approve; reject, decision and other approve-shaped paths answer 404 or 405, and the approve is refused until the owner turns it on.
 - `RuntimeControlHostTest`: every route and method is called with a real pending gate in place, and the gate stays pending; mutating repository operations keep their human-approval ancestor.
-- `ControlApprovalBoundaryTest`: the control sources contain no call that decides a gate, and the host interface has no such member.
+- `ControlApprovalBoundaryTest`: the only call in the control sources that decides a gate is the owner-gated `approveCreature`.
 - `BridgeAgainstControlApiTest`: the bridge's tools map one-to-one onto the routes, and none decides an approval.
 
 ## Two-way tie-in (provider hosts and The Aive)
 
-Hosts such as Claude Code, Codex, Gemini CLI and Antigravity can do more than read and steer: they can **ask The Aive for things it holds**, and a running host session can **work as one of its roles**. Everything here goes through the same control API door (loopback, `Host`, no `Origin`, bearer token; no second path), and everything a host sends is untrusted text. The one rule: a host **reads** or **files a request**, and only the person answers a request, on the app's own screen (Settings › Local agents › *Other programs working with The Aive*). The control API has no route, and the bridge no tool, that answers one (`ControlApprovalBoundaryTest`, `HostBridgeRoutesTest`, `BridgeAgainstControlApiTest`).
+Hosts such as Claude Code, Codex, Gemini CLI and Antigravity can do more than read and steer: they can **ask The Aive for things it holds**, and a running host session can **work as one of its roles**. Everything here goes through the same control API door (loopback, `Host`, no `Origin`, bearer token; no second path), and everything a host sends is untrusted text. The one rule: a host **reads** or **files a request**, and only the person answers a request, on the app's own screen (Settings › Local agents › *Other programs working with The Aive*). The control API gives a host no route, and the bridge no tool, that answers one (`ControlApprovalBoundaryTest`, `HostBridgeRoutesTest`, `BridgeAgainstControlApiTest`).
 
 Code: `control/HostBridge.kt` (the host-facing interface behind `ControlHost.hostBridge`), `hostbridge/` (`HostBridgeEngine`, `HostRequestInbox`, `ExternalSessionBoard`, `ExternalSessionAgentProvider`, `ChangeSubmission`, `KeeperDeskGate`, `RuntimeHostServices`, `HostBridgeLinks`), `DesktopHostServices`, `SessionRepoWorkspaces`, `HostKitAttachments`, `HostDeskSection`, `remotejoin/`. The desktop app answers on its Host desk; `aive serve` answers on a terminal desk (`aive desk`, below), and says so plainly while none is open.
 
