@@ -12,7 +12,7 @@ Items in a section page are drawn with `SectionItem` (12dp above and below, a fu
 
 ## Chat log and the keyboard
 
-The chat log (`WorldLogView`, `ChatSpacing`) keeps 16dp between the panel edge and the text on each side, 16dp above and below each message, and a 12dp gap between the paragraphs of one message (split at line breaks; blank pieces are not drawn). A line with no text is not drawn. Dialogs carry no handle (only the chat sheet keeps its own). The prompt box is anchored to the bottom: it and the dialog dock are inset by `promptsInsetPx` (keyboard when open, else the rail over the system bars) and the box keeps a fixed 16dp above it; chat and dialogs share only the room above the box.
+The chat log (`WorldLogView`, `ChatSpacing`) keeps 16dp between the panel edge and the text on each side, 16dp above and below each message, and a 12dp gap between the paragraphs of one message (split at line breaks; blank pieces are not drawn). A line with no text is not drawn. Dialogs carry no handle (only the chat sheet keeps its own). The prompt box is anchored to the bottom: it and the dialog dock are inset by `promptsInsetPx` (keyboard when open, else the rail over the system bars) and the box keeps a fixed 16dp above it; chat and dialogs share only the room above the box. The keyboard is counted once, by that inset alone (`promptsBottomInsets`): MainActivity declares `android:windowSoftInputMode="adjustResize"` so the system does not also pan the window (the default let it, and pan plus inset stood the box and chat a keyboard's height too high with a gap above the keys). `PromptsLayoutTest` runs the measurement pass 50 times and asserts it stops changing after two.
 
 ## Chat tree
 

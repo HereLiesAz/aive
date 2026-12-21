@@ -18,6 +18,18 @@ import kotlin.math.sqrt
  */
 internal const val SPATIAL_GLOBE_FRACTION = .5f
 
+/**
+ * How far past the window's half-height the globe's silhouette reaches (1 is exactly the screen's top and bottom at the centre's depth). The lens is
+ * narrow, so a globe of half the distance is several screens tall and the surface under the finger turns only a fraction of what the content
+ * beside it needs: the world trailed the finger. The globe is as big as the window sees (and no bigger than [SPATIAL_GLOBE_FRACTION] of the distance),
+ * so what the finger takes hold of travels with it.
+ */
+internal const val SPATIAL_GLOBE_COVER = 1.2f
+
+/** The globe's radius for a camera [distance] out through a lens of [tanHalf]. */
+internal fun spatialGlobeRadius(distance: Float, tanHalf: Float): Float =
+    minOf(distance * SPATIAL_GLOBE_FRACTION, distance * tanHalf * SPATIAL_GLOBE_COVER)
+
 /** What the camera turns by (degrees), as [SpatialCameraState.orbit] takes it. */
 internal data class SpatialGrabTurn(val azimuth: Float, val elevation: Float)
 
@@ -61,7 +73,7 @@ private fun nearestAngle(c: Float, offset: Float, near: Float): Float {
 /** The point of the globe's camera-facing half under a touch at ([x], [y]), as a world vector from the centre; a touch outside the silhouette takes the nearest rim point. */
 internal fun spatialGrabAt(pose: SpatialCameraPose, tanHalf: Float, x: Float, y: Float): SpatialPoint? {
     if (!(x.isFinite() && y.isFinite() && tanHalf.isFinite() && tanHalf > 0f && pose.distance > 0f)) return null
-    return GrabFrame(pose.azimuth, pose.elevation).globePoint(x, y, tanHalf, pose.distance, pose.distance * SPATIAL_GLOBE_FRACTION)
+    return GrabFrame(pose.azimuth, pose.elevation).globePoint(x, y, tanHalf, pose.distance, spatialGlobeRadius(pose.distance, tanHalf))
 }
 
 /**
@@ -71,7 +83,9 @@ internal fun spatialGrabAt(pose: SpatialCameraPose, tanHalf: Float, x: Float, y:
  */
 internal fun spatialGrabTurn(pose: SpatialCameraPose, tanHalf: Float, held: SpatialPoint, toX: Float, toY: Float): SpatialGrabTurn? {
     if (!(held.finite() && toX.isFinite() && toY.isFinite() && tanHalf.isFinite() && tanHalf > 0f && pose.distance > 0f)) return null
-    val radius = pose.distance * SPATIAL_GLOBE_FRACTION
+    // The globe the point was taken from, whatever the distance has done since (a pinch mid-drag).
+    val radius = held.length()
+    if (!(radius > 1e-4f)) return null
     val now = GrabFrame(pose.azimuth, pose.elevation)
     val want = now.coords(now.globePoint(toX, toY, tanHalf, pose.distance, radius))
     val flat = hypot(held.x, held.z)
