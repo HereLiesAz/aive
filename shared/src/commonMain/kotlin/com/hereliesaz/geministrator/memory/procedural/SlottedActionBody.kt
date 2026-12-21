@@ -31,5 +31,5 @@ object SlottedActionBody {
     data class Slot(val name: String, val kind: Kind)
 
     /** What a body is a call of: the tool and the argument names. Bodies of one frame can be folded. */
-    fun frameOf(body: ActionBody): String = body.operation + "\u001f" + body.args.keys.sorted().joinToString("\u001e")
+    fun frameOf(body: ActionBody): String = body.frame()
 }

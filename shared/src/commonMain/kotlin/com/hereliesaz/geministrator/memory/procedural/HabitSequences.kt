@@ -16,15 +16,11 @@ data class FormedSequence(
 )
 
 object HabitSequences {
-    const val MIN_STEPS = 2
-
     /** The reference of a sequence of action habits an event recalled (`seq:<op>><op>...`), as `proc:<op>@<version>` is a single habit's. */
     const val REF_PREFIX = "seq:"
 
-    fun refOf(operations: List<String>): String = REF_PREFIX + operations.joinToString(">")
+    fun refOf(operations: List<String>): String = sequenceRefNatively(operations)
 
     /** The operations a sequence reference names, in order, or null when [ref] is not one. */
-    fun operationsOf(ref: String): List<String>? =
-        if (!ref.startsWith(REF_PREFIX)) null
-        else ref.removePrefix(REF_PREFIX).split('>').takeIf { it.size >= MIN_STEPS && it.all(String::isNotBlank) }
+    fun operationsOf(ref: String): List<String>? = sequenceOperationsNatively(ref)
 }

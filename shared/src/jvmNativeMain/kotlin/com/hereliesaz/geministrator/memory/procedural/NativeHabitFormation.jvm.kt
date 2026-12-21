@@ -19,7 +19,7 @@ private fun bodiesOf(traces: List<ProcedureTrace>): List<String> =
 
 private fun HabitContrastRecord.contrast() = HabitContrast(signature = signature, completed = completed, turnedBack = turnedBack)
 
-private fun FormedHabitRecord.habit() = FormedHabit(
+internal fun FormedHabitRecord.habit() = FormedHabit(
     executorKind = executorKind,
     operation = operation,
     uses = uses,
