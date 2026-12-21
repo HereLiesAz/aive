@@ -190,11 +190,6 @@ kotlin {
 
 sqldelight {
     databases {
-        create("MemoryDatabase") {
-            packageName.set("com.hereliesaz.geministrator.memory.db")
-            // Generated queries are suspend functions, one store for all targets.
-            generateAsync.set(true)
-        }
         // Workflow state (projects, runs, events, artifacts, gates) on Android and desktop; see
         // docs/architecture/STORAGE_SCALE.md. Its own source directory keeps the two schemas apart.
         create("WorkflowDatabase") {

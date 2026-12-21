@@ -8,8 +8,9 @@
 //! the rows returned. Nothing is written and nothing is created: a missing file is an error.
 //!
 //! Slice 4 adds [`NativeBank`]: the Rust-owned store. Rust holds the one connection to the bank file; Kotlin holds only the object, and does not
-//! open the file itself. The file format is unchanged (the schema, the JSON record bodies, the vector codec), so there is nothing to migrate:
-//! the bank a Kotlin store wrote is the bank this opens, and the other way round.
+//! open the file itself. The file is in the Rust-native layout (schema 2: typed columns, binary `postcard` bodies, WAL; docs/RUST-DE-JAVA.md,
+//! "Rust-native bank layout"); a bank in the retired Kotlin layout is refused with a re-import message, nothing is migrated. The records still
+//! cross this boundary as JSON, which Rust re-encodes from the binary bodies on a whole-bank read.
 
 use crate::FfiError;
 use aive_memory::bank::store::{RowPosition, SqlMemoryStore, TablePosition};
@@ -743,7 +744,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("owned.db");
         let path = file.to_string_lossy().into_owned();
-        // A directory that does not exist yet is made; the bank is created with the schema of Memory.sq (user_version 1).
+        // A directory that does not exist yet is made; the bank is created in the Rust-native layout (user_version 2).
         let nested = dir.path().join("banks/deeper/new.db");
         let created = NativeBank::open(nested.to_string_lossy().into_owned(), false).unwrap();
         assert_eq!(created.revision().unwrap(), 0);
@@ -752,7 +753,7 @@ mod tests {
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 1);
+        assert_eq!(version, 2); // de-Java'd: was 1 (Kotlin's schema version)
 
         let bank = NativeBank::open(path.clone(), false).unwrap();
         let a = text_node(

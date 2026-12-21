@@ -14,6 +14,7 @@ regex = "1.13"
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+postcard = { version = "1", default-features = false, features = ["use-std"] }
 indexmap = { version = "2", features = ["serde"] }
 flate2 = "1.1.11"
 sha2 = "0.10"
@@ -39,6 +40,10 @@ workspace = true
 
 [[bench]]
 name = "hash_order"
+harness = false
+
+[[bench]]
+name = "bank"
 harness = false
 
 # The UTF-8 hashing timing (`cargo bench -p aive-memory --bench utf8_hash`): the same std-only harness.

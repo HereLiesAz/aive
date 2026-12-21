@@ -657,12 +657,12 @@ mod tests {
             ..Default::default()
         };
         assert!(store.commit(0, &m).unwrap());
-        // The version Kotlin's SQLDelight writes: no `.sqm` migrations exist, so the schema version is 1.
+        // The Rust-native layout's schema version.
         let c = rusqlite::Connection::open(&path).unwrap();
         let v: i64 = c
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(v, 1);
+        assert_eq!(v, 2); // de-Java'd: was 1 (Kotlin's schema version)
         path.to_string_lossy().into_owned()
     }
 

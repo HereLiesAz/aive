@@ -1,5 +1,5 @@
-//! Bank-format parity with Kotlin: the schema is `Memory.sq`'s, and row bodies are byte-identical to
-//! what the Kotlin serializer wrote (tests/fixtures/kotlin-bank, written by the real Kotlin
+//! Bank-format parity with Kotlin: the schema is the Rust-native layout (schema 2; was `Memory.sq`'s), and the JSON row bodies the Kotlin serializer wrote
+//! (tests/fixtures/kotlin-bank, written by the real Kotlin
 //! `SqlMemoryStore`; see tests/fixtures/README.md for its provenance and its one known difference).
 
 use aive_memory::bank::codec::*;
@@ -10,10 +10,6 @@ use aive_memory::bank::*;
 use rusqlite::Connection;
 use std::collections::HashSet;
 use std::sync::Arc;
-
-const MEMORY_SQ: &str = include_str!(
-    "../../../../shared/src/commonMain/sqldelight/com/hereliesaz/geministrator/memory/db/Memory.sq"
-);
 
 fn fixture() -> Connection {
     Connection::open_with_flags(
@@ -36,44 +32,61 @@ fn bodies(c: &Connection, table: &str) -> Vec<String> {
         .collect()
 }
 
-fn normalize(sql: &str) -> String {
-    sql.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .replace("( ", "(")
-        .replace(" )", ")")
+/// de-Java'd: was `schema_is_memory_sq_verbatim` (the schema equalled Kotlin's `Memory.sq`). The schema is now the Rust-native layout:
+/// a fresh bank holds exactly `SCHEMA`, at schema version 2, in WAL mode.
+#[test]
+fn a_fresh_bank_holds_exactly_the_rust_native_schema() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.db");
+    drop(SqlMemoryStore::open(&path, false).unwrap());
+    let c = Connection::open(&path).unwrap();
+    let mut stmt = c
+        .prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid")
+        .unwrap();
+    let held: Vec<String> = stmt
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect();
+    let schema: Vec<String> = SCHEMA.iter().map(|s| s.to_string()).collect();
+    assert_eq!(held, schema);
+    assert_eq!(
+        c.query_row::<String, _, _>("PRAGMA journal_mode", [], |r| r.get(0))
+            .unwrap(),
+        "wal"
+    );
 }
 
-/// The CREATE statements of Memory.sq (the statements before the first named query), whitespace-normalized.
-fn memory_sq_ddl() -> Vec<String> {
-    let mut out = Vec::new();
-    let mut current = String::new();
-    for line in MEMORY_SQ.lines() {
-        let t = line.trim();
-        if t.starts_with("--") {
-            continue;
-        }
-        if t.ends_with(':') && !t.contains(' ') {
-            break; // the first named query
-        }
-        current.push_str(line);
-        current.push(' ');
-        if t.ends_with(';') {
-            let stmt = current.trim().trim_end_matches(';').to_string();
-            if stmt.starts_with("CREATE") {
-                out.push(normalize(&stmt));
+/// A bank in the retired Kotlin layout (schema 1) is refused with an error that says what to do; nothing is migrated, nothing is written.
+#[test]
+fn a_bank_in_the_retired_kotlin_layout_is_refused_with_a_re_import_message() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.db");
+    {
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch(
+            "CREATE TABLE memory_meta (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL); PRAGMA user_version = 1",
+        )
+        .unwrap();
+    }
+    for open in [
+        SqlMemoryStore::open(&path, false),
+        SqlMemoryStore::open_read_only(&path, false),
+    ] {
+        match open {
+            Err(MemoryError::Corrupt(m)) => {
+                assert!(m.contains("retired Kotlin layout"), "{m}");
+                assert!(m.contains("re-import"), "{m}");
             }
-            current.clear();
+            other => panic!("expected the retired-layout error, got {other:?}"),
         }
     }
-    out
-}
-
-#[test]
-fn schema_is_memory_sq_verbatim() {
-    let kotlin = memory_sq_ddl();
-    let rust: Vec<String> = SCHEMA.iter().map(|s| normalize(s)).collect();
-    assert_eq!(rust, kotlin);
+    let c = Connection::open(&path).unwrap();
+    assert_eq!(
+        c.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap(),
+        1
+    );
 }
 
 #[test]
@@ -533,10 +546,10 @@ fn a_bank_file_reopens_and_a_corrupt_row_is_reported() {
     assert_eq!(
         conn.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0))
             .unwrap(),
-        1
+        2 // de-Java'd: was 1 (Kotlin's schema version)
     );
     conn.execute(
-        "UPDATE memory_node SET body = '{not json' WHERE id = 'verb-build'",
+        "UPDATE memory_node SET body = x'ff' WHERE id = 'verb-build'", // de-Java'd: was the text '{not json'; a body is a binary blob now
         [],
     )
     .unwrap();
@@ -649,42 +662,25 @@ fn bank_file_stem() {
     );
 }
 
+/// de-Java'd: was `created_at_index_is_added_to_a_kotlin_made_bank_without_a_version_change` (an extra index added to a version-1 bank on open).
+/// The index is part of the schema now (a partial index on the clerk-made memories) and the page query walks it.
 #[test]
-fn created_at_index_is_added_to_a_kotlin_made_bank_without_a_version_change() {
+fn the_recent_index_is_in_the_schema_and_the_page_query_walks_it() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("memory.db");
-    // A bank as Kotlin leaves it: the schema without the Rust-only index.
-    drop(SqlMemoryStore::open(&path, false).unwrap());
-    Connection::open(&path)
-        .unwrap()
-        .execute_batch("DROP INDEX memory_node_created")
-        .unwrap();
-    let has = |c: &Connection| -> bool {
-        c.query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='memory_node_created'",
-            [],
-            |r| r.get::<_, i64>(0),
-        )
-        .unwrap()
-            == 1
-    };
-    assert!(!has(&Connection::open(&path).unwrap()));
-    // Read-only opens leave the file alone.
-    drop(SqlMemoryStore::open_read_only(&path, false).unwrap());
-    assert!(!has(&Connection::open(&path).unwrap()));
     drop(SqlMemoryStore::open(&path, false).unwrap());
     let c = Connection::open(&path).unwrap();
-    assert!(has(&c));
     let v: i64 = c
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 1);
+    assert_eq!(v, 2);
     let plan: String = c
         .query_row(
-            "EXPLAIN QUERY PLAN SELECT body FROM memory_node WHERE +kind IN ('Context') ORDER BY created_at DESC, id LIMIT 2",
+            "EXPLAIN QUERY PLAN SELECT body FROM memory_node WHERE clerk = 1 ORDER BY created_at DESC, id LIMIT 2",
             [],
             |r| r.get(3),
         )
         .unwrap();
-    assert!(plan.contains("memory_node_created"), "{plan}");
+    assert!(plan.contains("memory_node_recent"), "{plan}");
+    assert!(!plan.contains("TEMP B-TREE"), "{plan}");
 }
