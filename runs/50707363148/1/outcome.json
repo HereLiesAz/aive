@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/orchestration-specialist-training.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "50707363148",
+  "attempt": "1",
+  "created_at": "2026-12-21T01:25:19Z",
+  "conclusion": "failure",
+  "target_sha": "961471b94c0d9fa57aced0299124107087c80561",
+  "target_ref": "main",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 39415,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 39415,
+        "sha": "509bc3e7890a78410acd078cd99025dcad4a180b"
+      }
+    ]
+  }
+}
