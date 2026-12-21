@@ -158,7 +158,7 @@ Open in some document or in the code, and missing above. Found by search and tar
 
 **Security and dependencies**
 - [ ] No signature check on downloaded artifacts or the `entire` binary; one shared relay token; Azphalt trust keys come from the repository's own index.
-- [ ] The `tokenizers` 1.0 and Rust 2024 ports; the vendored DJL README is behind.
+- [ ] The `tokenizers` 1.0 and Rust 2024 ports (`native/djl-tokenizer`).
 
 **Owner**
 - [ ] Terms of Service review; swarm card import; seven Azphalt role ids with two instruction sets; whether exit codes raise `StalledExecution`; the new hygiene rules; the weights choice in `model-research.md`; chat bots and CLI agents run live.
