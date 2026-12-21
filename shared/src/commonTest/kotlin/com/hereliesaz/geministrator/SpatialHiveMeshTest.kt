@@ -236,4 +236,9 @@ class SpatialHiveMeshTest {
         val normals = (0 until data.size step 16).all { val n = data[it + 3] * data[it + 3] + data[it + 4] * data[it + 4] + data[it + 5] * data[it + 5]; abs(n - 1f) < .01f }
         assertTrue(normals, "unit normals")
     }
+
+    @Test
+    fun aBodyBuiltAtTheOriginIsStillPickedWhereItStands() {
+        assertTrue("length(anchorRest+offset-highlight.xyz)" in SPATIAL_FRAGMENT_SHADER)
+    }
 }

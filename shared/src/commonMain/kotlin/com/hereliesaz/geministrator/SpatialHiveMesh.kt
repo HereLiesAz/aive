@@ -2493,6 +2493,8 @@ internal const val SPATIAL_FRAGMENT_SHADER = """#version 300 es
 precision highp float;
 in vec3 normal,color,world,rest,materialResponse,anchorRest;
 uniform vec4 highlight;
+// The vertex shader's own: where a mover (built at the origin) stands; zero for the world.
+uniform vec3 offset;
 uniform vec3 eye;
 uniform float glassGain;
 uniform float motionPhase;
@@ -2685,7 +2687,7 @@ void main(){
         lit+=lightColor[i].rgb*exp(-reach*reach*2.4);
     }
     // The selected creature is highlighted, not the rest dimmed: brighter, with a warm rim.
-    float picked=highlight.w*step(length(anchorRest-highlight.xyz),.02);
+    float picked=highlight.w*step(length(anchorRest+offset-highlight.xyz),.02);
     lit+=picked*(lit*.45+vec3(1.,.86,.4)*rim*.55+pigment*.12);
     lit=lit/(vec3(1.)+lit*.45);
     // Exponential-squared fog toward the prototype's teal haze (#103b45), so the far side of the colony sinks into the water.
