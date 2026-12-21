@@ -43,11 +43,12 @@ check_alive() {
 # (it fails after ~14 s with no dump), so the primary check is the window manager and the framebuffer: the app's window holds focus
 # and the screenshot is not a blank frame. A UI dump is still tried first and, when it works, must carry the app's package.
 check_window() {
-  if adb shell uiautomator dump /sdcard/aive-ui.xml >/dev/null 2>&1 && adb pull /sdcard/aive-ui.xml emulator-smoke-ui.xml >/dev/null 2>&1; then
-    grep -q "package=\"$APP_ID\"" emulator-smoke-ui.xml || fail "the window shows no content of $APP_ID ($1)"
+  if adb shell uiautomator dump /sdcard/aive-ui.xml >/dev/null 2>&1 && adb pull /sdcard/aive-ui.xml emulator-smoke-ui.xml >/dev/null 2>&1 &&
+    grep -q "package=\"$APP_ID\"" emulator-smoke-ui.xml; then
     echo "ok: window has content, UI dump ($1)"
     return
   fi
+  # No dump, or a dump without the app's package (a system overlay can own the accessibility tree): the focus and framebuffer checks decide.
   adb shell dumpsys window | tr -d '\r' | grep -E "mCurrentFocus|mFocusedApp" | grep -q "$APP_ID" || fail "$APP_ID has no focused window ($1)"
   adb exec-out screencap -p > emulator-smoke-screen.png 2>/dev/null || fail "no screenshot ($1)"
   local bytes
@@ -56,6 +57,9 @@ check_window() {
   [ "$bytes" -gt 20000 ] || fail "the window is blank ($1, screenshot $bytes bytes)"
   echo "ok: window focused and drawn, no UI dump (idle never reached) ($1, screenshot $bytes bytes)"
 }
+
+# The app is edge-to-edge immersive; the first-run "Viewing full screen" cling is a system overlay that hides the app from the UI dump.
+adb shell settings put secure immersive_mode_confirmations confirmed >/dev/null 2>&1 || true
 
 adb install -r -t -g "$APK" || fail "install failed"
 
