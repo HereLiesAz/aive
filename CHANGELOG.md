@@ -6,6 +6,7 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **`worktreeBranchLeavesTheCheckoutAlone` no longer fails on Windows.** The CI log's `ComparisonFailure` was at the README content assertion, not the path one: the runner's `core.autocrlf=true` checked the linked worktree out with CRLF. The test repository now sets `core.autocrlf=false`. Nothing was compiled or run locally (no Gradle by rule); verified by reading the CI log.
 ### CI: the emulator smoke job is removed (2026-12-21)
 
 ~~~
