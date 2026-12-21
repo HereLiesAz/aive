@@ -13,7 +13,7 @@ class ChatSpacingTest {
     @Test fun oneLineStaysOne() = assertEquals(listOf("Just this"), ChatSpacing.paragraphsOf("Just this"))
 
     @Test fun spacingIsGenerous() {
-        assertTrue(ChatSpacing.MARGIN.value >= 16f)
+        assertTrue(ChatMargins.INNER.value >= 16f)
         assertTrue(ChatSpacing.PARAGRAPH_GAP.value >= 12f)
         assertTrue(ChatSpacing.ENTRY_PADDING.value >= 16f)
     }

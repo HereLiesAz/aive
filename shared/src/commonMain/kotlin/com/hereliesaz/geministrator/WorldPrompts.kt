@@ -209,7 +209,7 @@ internal fun WorldPrompts(
     // While the handle is dragged the chat takes the finger's height outright; on release it settles at a detent and this clears.
     var dragHeight by remember { mutableStateOf<Dp?>(null) }
     var measuredChat by remember { mutableStateOf(0.dp) }
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(ChatMargins.OUTER), verticalArrangement = Arrangement.spacedBy(ChatMargins.PANEL_GAP)) {
         // A failure of the Sources is the keeper's to mend, and this is where: never a failure with no way out.
         if (settings != null && settings.problem && !settingsOpen) {
             HudAction(stringResource(Res.string.hive_notice_sources), onFixSources, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
@@ -240,10 +240,11 @@ internal fun WorldPrompts(
             Modifier.fillMaxWidth()
                 .then(dragHeight?.let { Modifier.height(it).clipToBounds() } ?: Modifier.heightIn(min = chatMin, max = chatMax))
                 .onSizeChanged { size -> val h = with(density) { size.height.toDp() }; if (dragHeight == null) measuredChat = h; windows?.chatHeight = h }
-                // Dark enough all the way up that text stays at least AA against the brightest scene (HudLayoutRules.kt, tested).
-                .drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(CHAT_SCRIM_TOP_ALPHA shl 24 or 0x041416), androidx.compose.ui.graphics.Color(CHAT_SCRIM_BOTTOM_ALPHA shl 24 or 0x041416)))) }
-                .scrollWithArrows(chat),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                // The log is a dialog's surface (glass, the tested scrim, the hairline, square) and nothing of its own; its text keeps INNER from the edge.
+                .dialogSurface()
+                .scrollWithArrows(chat)
+                .padding(horizontal = ChatMargins.INNER),
+            verticalArrangement = Arrangement.spacedBy(ChatMargins.PANEL_GAP),
         ) {
         // With Settings open the keeper is not reading the log, and the panel needs the room.
         if (!settingsInline && !folded) WorldLogView(log, Modifier.fillMaxWidth(), presentation = liveWorkflow)
@@ -267,7 +268,7 @@ internal fun WorldPrompts(
             }
             askedBefore = asking.size
         }
-        if (!dialogsApart) Column(Modifier.bringIntoViewRequester(cardsSpot), verticalArrangement = Arrangement.spacedBy(8.dp)) { PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover) }
+        if (!dialogsApart) Column(Modifier.bringIntoViewRequester(cardsSpot), verticalArrangement = Arrangement.spacedBy(ChatMargins.PANEL_GAP)) { PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover) }
         if (showWorking) {
             // The goal was sent and the queen is at work on it: say what she is doing instead of offering a field that would be ignored.
             HudCard(Modifier.tourTarget(TourTargetId.PROMPTS)) {
@@ -279,7 +280,8 @@ internal fun WorldPrompts(
         if (!settingsInline && !folded && log.lines.isNotEmpty()) Spacer(Modifier.height(ChatDetents.BOTTOM_SPACE))
         }
         if (running) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // The footer is a card like the box above it, so both stand on the same edges.
+            HudCard { Row(horizontalArrangement = Arrangement.spacedBy(ChatMargins.CONTROL_GAP)) {
                 val rested = run.keeperPause != null
                 HudAction(
                     stringResource(if (rested) Res.string.hive_resume_run else Res.string.hive_pause_run), { onPauseRun(!rested) },
@@ -288,9 +290,9 @@ internal fun WorldPrompts(
                 // Stop ends the steps in progress, so it asks once: a stray tap is not enough. Rest is gentle and needs no asking.
                 var confirmStop by remember(run.id) { mutableStateOf(false) }
                 if (confirmStop) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(ChatMargins.CONTROL_GAP)) {
                         Text(stringResource(Res.string.hive_stop_confirm), style = noticeStyle)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(ChatMargins.CONTROL_GAP)) {
                             HudAction(stringResource(Res.string.hive_stop_run), { confirmStop = false; onStopRun(run.id) }, modifier = Modifier.tourTarget(TourTargetId.HIVE_STOP), tag = "world-stop-confirm")
                             HudAction(stringResource(Res.string.hive_stop_keep), { confirmStop = false }, tag = "world-stop-keep")
                         }
@@ -299,7 +301,7 @@ internal fun WorldPrompts(
                     HudAction(stringResource(Res.string.hive_stop_run), { confirmStop = true }, modifier = Modifier.tourTarget(TourTargetId.HIVE_STOP), tag = "world-stop")
                 }
                 if (run.spendPause != null) HudAction(stringResource(Res.string.hive_lift_spend_stop), onLiftSpendStop, tag = "world-lift-spend-stop")
-            }
+            } }
         } else if (showField) {
             // Nothing is running: feed the hive. A finished swarm's feed continues it.
             var objective by remember(run?.id) { mutableStateOf("") }
@@ -388,7 +390,7 @@ private fun PromptAskCards(
         HudCard {
             HudCaption(queenTitle(note))
             Text(queenSentence(note), style = noticeStyle)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(ChatMargins.CONTROL_GAP)) {
                 note.takeover?.let { takeover ->
                     HudAction(stringResource(Res.string.queen_takeover_approve), { onQueenTakeover(takeover.runId, true) }, tag = "queen-takeover-approve-${note.id}")
                     HudAction(stringResource(Res.string.queen_takeover_decline), { onQueenTakeover(takeover.runId, false) }, tag = "queen-takeover-decline-${note.id}")
@@ -418,7 +420,7 @@ internal fun WorldPromptDialogs(
     onQueenTakeover: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(ChatMargins.PANEL_GAP)) {
         if (settings != null && settingsOpen) SettingsPanel(settings, onClose = { onSettingsOpen(false) })
         PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover)
     }

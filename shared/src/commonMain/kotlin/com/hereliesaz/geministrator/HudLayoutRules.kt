@@ -45,9 +45,8 @@ internal fun Modifier.abovePrompts(): Modifier =
 @Composable
 internal fun hudBandTop(): Dp = with(LocalDensity.current) { WindowInsets.safeDrawing.getTop(this).toDp() } + hudBandBottom(false)
 
-/** The scrim behind chat text: how opaque the dark panel is at the top and at the bottom (0..255). */
+/** The scrim behind chat and dialog text: how opaque the dark panel is (0..255); one value, [DialogScrim]'s. */
 internal const val CHAT_SCRIM_TOP_ALPHA = 0xD9
-internal const val CHAT_SCRIM_BOTTOM_ALPHA = 0xE6
 
 private fun channel(v: Double): Double = if (v <= 0.03928) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
 
