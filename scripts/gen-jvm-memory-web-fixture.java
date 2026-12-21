@@ -1,3 +1,4 @@
+// FROZEN: the Kotlin force layout (MemoryWebLayout.layout) this drove was removed after 4d97a66e0 (Rust owns it); the "W" cases (MemoryWeb.graph) are still live; regenerate the "L" cases only from a jar built at that commit or earlier.
 // Regenerates rust/crates/aive-memory/tests/data/jvm_memory_web_fixture.txt: the Kotlin Memory Web (MemoryWeb.graph, MemoryWeb.kt) and its force
 // layout (MemoryWebLayout.layout, MemoryWebLayout.kt), DRIVEN FROM THE REAL KOTLIN JAR (the shared-desktop.jar of the memoryServer install), not
 // transcribed. "W" cases: a generated bank (keeper and ordinary episodes, blank and multi-line and illegal-character prompts, sections, memories of every

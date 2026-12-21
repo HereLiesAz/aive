@@ -1,3 +1,4 @@
+// FROZEN: the Kotlin programmatic associator this drove was removed after 4d97a66e0 (Rust owns it); regenerate only from a jar built at that commit or earlier.
 // Regenerates rust/crates/aive-memory/tests/data/jvm_memory_programmatic_fixture.txt: the Kotlin programmatic associator's candidate pass
 // (MemorySnapshot.programmaticAssociationCandidates, MemoryProgrammaticAssociations.kt) over generated banks, DRIVEN FROM THE REAL KOTLIN JAR (the
 // shared-desktop.jar of the memoryServer install), not transcribed: episodes sharing sessions, runs, definitions, roles and projects, with ingest and

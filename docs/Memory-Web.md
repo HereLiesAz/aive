@@ -37,4 +37,4 @@ A note's size is its weight: salience, plus a little for each time it was recall
 
 ## Code
 
-`memory/MemoryWeb.kt` (the model: graph, notes, markdown, files), `memory/MemoryWebLayout.kt` (a deterministic force layout with grid-based repulsion), `SpatialHiveScene.kt` (`projectSpatialMemory`) and `SpatialHiveField.kt` (reads `MemoryLayerController.webSourceForRun`, draws the Memory place and the note panel), `MemoryWebViewLogic.kt` (`NotePanel`, the family colours), `MemoryWebExport.kt`.
+`memory/MemoryWeb.kt` (the model: graph, notes, markdown, files), `memory/MemoryWebLayout.kt` (the layout's result types; the deterministic force layout with grid-based repulsion is Rust's, `web_layout`), `SpatialHiveScene.kt` (`projectSpatialMemory`) and `SpatialHiveField.kt` (reads `MemoryLayerController.webSourceForRun`, draws the Memory place and the note panel), `MemoryWebViewLogic.kt` (`NotePanel`, the family colours), `MemoryWebExport.kt`.
