@@ -57,8 +57,26 @@ internal object RunMachineDriver {
         }
         return DeadlineOutcome(run.copy(taskRuns = next), hardStopped)
     }
-import com.hereliesaz.geministrator.domain.TaskRunStatus
-import com.hereliesaz.geministrator.domain.WorkflowDefinition
-import com.hereliesaz.geministrator.domain.WorkflowRun
-import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+
+    /**
+     * `releaseRoleBudgetHolds` as a machine step: a task parked for a spent role budget is Ready again once its role has budget (the
+     * keeper raised or cleared it). The run goes back to Running unless it waits on the keeper or ended.
+     */
+    fun releaseBudgetHolds(engine: WorkflowEngine, definition: WorkflowDefinition, run: WorkflowRun, nowEpochMillis: Long): WorkflowRun {
+        if (run.taskRuns.values.none { it.isHeldForRoleBudget() }) return run
+        val budgets = runBudgetInputs(engine, definition, run)
+        val inputs = listOf<RunInput>(RunInput.Tick(nowEpochMillis)) + budgets
+        val result = openRunMachine(definition, run, roleBudgets = runBudgetsOf(budgets)).use { machine ->
+            machine.step(inputs, RunPasses.BUDGET_HOLDS)
+        }
+        val released = result.changes.filter { it.status == TaskRunStatus.Ready }
+        if (released.isEmpty()) return run
+        val next = run.taskRuns.toMutableMap()
+        for (change in released) {
+            val taskRun = next[change.taskId] ?: continue
+            next[change.taskId] = taskRun.copy(status = TaskRunStatus.Ready, blockingReason = null, progressMessage = null)
+        }
+        val status = if (run.status == WorkflowRunStatus.AwaitingHuman || run.status.isTerminal()) run.status else WorkflowRunStatus.Running
+        return run.copy(status = status, taskRuns = next, updatedAtEpochMillis = nowEpochMillis)
+    }
 }
