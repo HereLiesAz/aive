@@ -65,7 +65,7 @@ data class MemoryLineageChange(val newWorkflow: Boolean, val newParents: List<St
  */
 class MemoryLineage(
     settings: Settings? = null,
-    private val key: String = "${SettingsMemoryStore.DEFAULT_STORAGE_KEY}.lineage",
+    private val key: String = "${MemoryPersistence.DEFAULT_STORAGE_KEY}.lineage",
 ) {
     private val settings: Settings? = settings?.let { ChunkedStringSettings.unbounded(it) }
 
@@ -276,7 +276,7 @@ class MemoryLineage(
         val settings = settings ?: return memoryOnly
         val raw = settings.getStringOrNull(key) ?: return State(MemoryLineageLog())
         decoded?.let { if (raw == decodedFrom) return it }
-        return State(SettingsMemoryStore.defaultJson.decodeFromString(MemoryLineageLog.serializer(), raw)).also {
+        return State(MemoryPersistence.defaultJson.decodeFromString(MemoryLineageLog.serializer(), raw)).also {
             decodedFrom = raw
             decoded = it
         }
@@ -284,7 +284,7 @@ class MemoryLineage(
 
     private fun save(state: State) {
         val settings = settings ?: run { memoryOnly = state; return }
-        val raw = SettingsMemoryStore.defaultJson.encodeToString(MemoryLineageLog.serializer(), state.toLog())
+        val raw = MemoryPersistence.defaultJson.encodeToString(MemoryLineageLog.serializer(), state.toLog())
         settings.putString(key, raw)
         decodedFrom = raw
         decoded = state

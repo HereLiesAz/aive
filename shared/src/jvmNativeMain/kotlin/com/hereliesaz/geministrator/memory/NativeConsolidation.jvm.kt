@@ -17,7 +17,7 @@ import uniffi.aive_ffi.consolidatePairSummaries
 import uniffi.aive_ffi.pairSummaryTexts
 
 /** The bank's own JSON codec: the one the SQLite rows are written in, which Rust's record bodies are proved equal to (`bank_parity.rs`). */
-private val bodies get() = SettingsMemoryStore.defaultJson
+private val bodies get() = MemoryPersistence.defaultJson
 
 internal fun <T> refusing(block: () -> T): T {
     NativeCore.require()
