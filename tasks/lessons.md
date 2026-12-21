@@ -364,3 +364,9 @@ On 2026-12-21 I edited a registered release workflow from aive (dropped its `ci-
 Old: "The release job never ran, so I will change the workflow until it does."
 New: read the central policy, leave the workflows as the controller wrote them, and take workflow changes to the workflows repo.
 ~~~
+
+## Read the workflows README and the run logs before reporting CI
+
+On 2026-12-21 I reported CI and deploy state from the native Actions list alone; the owner pointed at `.github/workflows/README.md` and `logs.zip`. Central outcomes and logs are on the `workflow-outcomes` branch (`runs/.../logs.zip`); they showed the relay already deployed and the connector failing on a secret, both reported wrong.
+
+- Read `.github/workflows/README.md` first, then the latest `logs.zip` of each central workflow; local ones log in native Actions.
