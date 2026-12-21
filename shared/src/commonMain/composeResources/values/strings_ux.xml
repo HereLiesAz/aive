@@ -240,6 +240,7 @@
     <string name="more_testing">Testing…</string>
     <string name="more_your_sources_hives_roles_and">Your sources, hives, roles and settings, in one file. The keys inside are sealed under the passphrase; keep both.</string>
     <string name="more_export">Export</string>
+    <string name="more_export_project">Export this project</string>
     <string name="more_import">Import</string>
     <string name="more_allow_the_move">Allow the move</string>
     <string name="more_pairing_moved">The pairing moved.</string>
@@ -793,6 +794,7 @@
     <string name="app_reading_objective">Reading your objective…</string>
     <string name="app_setup_saved_to">Saved to %1$s.</string>
     <string name="app_setup_nothing_saved">Nothing was saved.</string>
+    <string name="app_project_none_open">No project is open.</string>
     <string name="app_setup_not_exported">It could not be exported.</string>
     <string name="app_setup_nothing_chosen">Nothing was chosen.</string>
     <string name="app_setup_not_imported">It could not be imported.</string>

@@ -1414,6 +1414,16 @@ fun App(
                         setup = projectFileService?.let { files ->
                             runtime?.let { activeRuntime ->
                                 SetupActions(
+                                    exportProject = {
+                                        try {
+                                            saveProjectExport(files, activeRuntime.exportCurrentProjectFile())
+                                        } catch (failure: CancellationException) {
+                                            throw failure
+                                        } catch (failure: Exception) {
+                                            appLog("Setup", "Project export failed: ${failure::class.simpleName}".take(300))
+                                            getString(Res.string.app_setup_not_exported)
+                                        }
+                                    },
                                     export = { passphrase ->
                                         try {
                                             val sealed = exportSetupFile(activeRuntime.persistence, setupSecretStore, crashReportingSetting?.enabled, passphrase)

@@ -14,6 +14,7 @@ The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries be
 
 - **A resumed session whose task or role is gone still gets memory cues.** `WorkflowRuntimeCoordinator.resume` no longer fails on it, and both reconnect paths hand the memory layer what the run still knows (project, run, task run, role id) through the new `ManagedSessionGateway.reconnectWithMemoryContext`; the provider is given nothing, later messages carry cues and what the session says is banked. NOT run: Gradle.
 
+- **The open project can be exported.** Settings, Setup file, **Export this project** saves it as a `.ive` file (`exportCurrentProjectFile`). Compiled/run: nothing (CI compiles).
 - **Shared creatures walk again.** A roaming creature's body is drawn moving from the task it left to the one it is at (`rememberRides`), placed per frame like the memory clerks so the walk does not rebuild the world; still with reduced motion. Compiled/run: nothing (CI compiles).
 - **Held output stays held in the check-work wrap.** A step with `holdOutput` is no longer read to choose a later check's criteria; the docs now say what the engine does withhold and what quarantine still lacks. Compiled/run: nothing (CI compiles).
 - **The coding suite can be added from the Schedules section.** **Add the coding suite's schedules** calls `installCodingSuite`; the keeper's own copy of a suite hive now stands in for the built-in one in Orchestrate and schedules. Compiled/run: nothing (CI compiles).
