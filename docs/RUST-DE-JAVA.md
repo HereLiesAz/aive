@@ -112,3 +112,41 @@ The bank was Kotlin's SQLDelight schema (`Memory.sq`, `user_version` 1) with eve
 | `read_since` (+500 nodes on a ~10k snapshot) | 1,721,133 | 839,516 | 2.05x |
 
 Open is the one thing that got slower (about 14 microseconds): the WAL pragma on every writable open and the checkpoint when the store drops. The vector save is flat: it is bound by encoding the float bytes, not the table.
+
+## Java regex emulation (`aive-memory`: habits and consolidate)
+
+`habits::java_pattern` rewrote every Kotlin pattern for `fancy-regex` so it read as `java.util.regex` does: `\s \d \w \b` as ASCII classes, `.` and `^`/`$` as Java's line-terminator rules (lookarounds), `(?i)` as ASCII-only (each letter expanded to `[aA]`), `[\s\S]` as `(?s:.)`. The expansions pushed every pattern off the fast `regex` engine onto `fancy-regex`'s backtracking VM. It is deleted. The habit patterns are now the `regex` crate's own, and the 15 redaction patterns, the caution sentence splitter and the slash-command guard are written for it (no look-around):
+
+| Was | Now |
+| --- | --- |
+| `\s`, `\S`, `\b`, `\w` ASCII | Unicode (`\s` includes U+00A0, U+2003, U+0085, U+2028 ...) |
+| `.`, `^`, `$` stopped at `\n \r U+0085 U+2028 U+2029` | the crate's (`\n`); `(?R)` where CRLF lines are read (`/habit` command, context fields) |
+| `(?i)` ASCII-only | Unicode case folding |
+| fail-closed on a backtrack limit in `scrub` | gone: the engine is linear time and has no limit |
+| redaction look-behind `(?<![A-Za-z0-9_\-])` and look-ahead `(?!(?:bearer\|basic)\s)` | checked in code on the match (`redact::scrub_keyed`) |
+| caution `(?<=[.!?])\s+\|\n+` | hand-written splitter (`caution::split_sentences`) |
+| slash command `(?=[\s.,;:!?]\|$)` | the next character is checked in code |
+| cue words `[a-z][a-z0-9_-]{2,}` | byte scanner (`cues::words_of`) |
+
+Kept on purpose, in plain regex syntax, not emulation: `(?-u:\b)` (the ASCII word boundary) in the redaction patterns and the replay guards (command heads, URLs), so a key or URL glued to a letter of another script is still found; `[0-9]` where the digits are parsed as numbers (`(\d+)\s+words`); `[A-Za-z0-9_]` classes in the validators, which name the allowed characters.
+
+Consolidate: `WB` (Java `\b` as lookarounds) is replaced by `AWB = (?-u:\b)` in `code_semantics`, `salience`, `programmatic_assoc`, `rewrite` and `synthesis`, which moved to the `regex` crate. The output is identical (the same ASCII boundary), so no golden changed there. **Not done**: `sentences` (protected spans), `analyzer`, `section` and `text_clerks` still carry look-arounds and Java's end-of-line rule (`EOL`, `WB`) on `fancy-regex`; moving them needs hand-written scanners and changes the goldens on U+0085/U+2028/U+2029 text. `aive-core` (`hygiene`, `rules`) has no regex and no Java emulation; the `aive-ascii` and UTF-16 ordering items are other items.
+
+### Golden rule applied
+
+`tests/jvm_habits_parity.rs` reads `tests/data/jvm_habits_dejava.txt` over the fixture: 72 of 17,156 cases changed (27 replay guards x 2 inputs, 8 caution recognitions, 3 action frames, 1 redaction), each with `# de-Java'd: was <JVM output>`; the test asserts each override differs from the fixture line and is in it, so none is stale. All 72 are non-ASCII white space: a command after U+00A0/U+2003/U+0085 is now a slash command (the guard is stricter), a URL ends at U+00A0/U+2028 (it used to carry them), `token<U+1680>:value` is now redacted, an action name with U+2003 is no longer a canonical frame, and `Üfailedßbuild` is no longer the word `failed` (Unicode `\b`). The other 17,084 cases and every other golden (`jvm_habit_observers`, `jvm_action`, `jvm_guard`, all consolidate goldens) are untouched and pass.
+
+### Numbers (release, median ns per call, `tests/regex_bench.rs`: `cargo test --release -p aive-memory --test regex_bench -- --ignored --nocapture`)
+
+| Bench | input | before | after |
+| --- | --- | --- | --- |
+| `redact::scrub`, with secrets | 4.6 KB | 7,003,200 | 29,370 |
+| `redact::scrub`, clean text | 3.1 KB | 3,023,757 | 7,623 |
+| `caution::recognize` | 4.6 KB | 3,768,899 | 51,725 |
+| `cues::matches` | 4.6 KB | 47,498 | 22,962 |
+| `guards::violation`, prose | 3.1 KB | 5,179,252 | 24,191 |
+| `guards::violation`, command | 448 B | 1,722 | 319 |
+| `criteria::check` | 3.1 KB | 14,246 | 6,226 |
+| `code_semantics::extract_code_semantic_hints` | 3.6 KB | 6,395,027 | 147,707 |
+| `salience::terms` | 3.6 KB | 59,467 | 57,895 |
+| `sentences::memory_sentences` (not done) | 3.6 KB | 1,140,637 | 924,016 (noise) |

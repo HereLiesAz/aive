@@ -11,12 +11,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
 
-use fancy_regex::Regex;
+use regex::Regex;
 
 use super::kt::{cmp_f64, cmp_utf16, len16, lowercase, memory_join, take, trim};
 use super::model::{Bank, Edge, Node, Relation};
 use super::salience;
-use super::sentences::{memory_sentences, WB, WS};
+use super::sentences::{memory_sentences, AWB, WS};
 use super::strength::{accumulate_association_evidence, is_associative_evidence};
 use super::time::{
     occurrences, time_range_metadata, version_valid_from, MEMORY_OCCURRENCES, MEMORY_VALID_UNTIL,
@@ -172,7 +172,7 @@ pub struct Compression {
 
 static DETAIL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r#"(?i)[0-9]|"[^"]+"|`[^`]+`|{WB}[A-Za-z]+[_.][A-Za-z0-9_.]+{WB}|{WB}(?:not|never|no){WB}"#
+        r#"(?i)[0-9]|"[^"]+"|`[^`]+`|{AWB}[A-Za-z]+[_.][A-Za-z0-9_.]+{AWB}|{AWB}(?:not|never|no){AWB}"#
     ))
     .expect("the detail pattern compiles")
 });
@@ -180,7 +180,7 @@ static CLAUSE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"[,;:][{WS}]+")).expect("the clause pattern compiles"));
 static FUNCTION_WORDS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"(?i){WB}(?:the|a|an|of|that|which|very|just|really)[{WS}]+"
+        r"(?i){AWB}(?:the|a|an|of|that|which|very|just|really)[{WS}]+"
     ))
     .expect("the function-word pattern compiles")
 });
@@ -251,7 +251,7 @@ pub fn weigher<'a>(bank: &'a Bank, predecessors: &'a [String]) -> impl Fn(&str) 
 
 /// `MemoryRewrite.hasDetail`: a number, a quotation, a code name or a negation: the part that cannot be recovered by reading the rest.
 pub fn has_detail(text: &str) -> bool {
-    DETAIL.is_match(text).unwrap_or(false)
+    DETAIL.is_match(text)
 }
 
 /// `MemoryRewrite.normalize`.
@@ -350,7 +350,7 @@ pub fn compress(text: &str, limit: i32, weight: &dyn Fn(&str) -> f64) -> Compres
     let best = &sentences[best_index];
     let mut clauses: Vec<String> = Vec::new();
     let mut from = 0usize;
-    for found in CLAUSE.find_iter(best).flatten() {
+    for found in CLAUSE.find_iter(best) {
         clauses.push(best[from..found.start()].to_string());
         from = found.end();
     }

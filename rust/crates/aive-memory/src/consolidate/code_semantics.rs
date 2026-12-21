@@ -7,11 +7,11 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-use fancy_regex::Regex;
 use indexmap::IndexSet;
+use regex::Regex;
 
 use super::kt::{is_blank, is_upper, len16, lowercase, trim, units};
-use super::sentences::{WB, WS};
+use super::sentences::{AWB, WS};
 
 /// `MemoryCodeSemanticHints`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -31,11 +31,11 @@ const ACTION_WORDS: &str = "create|creates|created|creating|read|reads|reading|w
 static BACKTICK: LazyLock<Regex> = LazyLock::new(|| re(r"`([^`\n]{1,160})`".into()));
 static DECLARATION: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){WB}(class|interface|object|enum|data[{WS}]+class|fun|val|var|def|function|struct|type|const|let)[{WS}]+([A-Za-z_$][A-Za-z0-9_$]*)"
+        r"(?i){AWB}(class|interface|object|enum|data[{WS}]+class|fun|val|var|def|function|struct|type|const|let)[{WS}]+([A-Za-z_$][A-Za-z0-9_$]*)"
     ))
 });
 static CALL: LazyLock<Regex> =
-    LazyLock::new(|| re(format!(r"{WB}([A-Za-z_$][A-Za-z0-9_$.]*)[{WS}]*\(")));
+    LazyLock::new(|| re(format!(r"{AWB}([A-Za-z_$][A-Za-z0-9_$.]*)[{WS}]*\(")));
 static PATH: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
         r"(?:^|[{WS}])([A-Za-z0-9_.-]+/)+(?:[A-Za-z0-9_.-]+)"
@@ -44,21 +44,21 @@ static PATH: LazyLock<Regex> = LazyLock::new(|| {
 static URL: LazyLock<Regex> = LazyLock::new(|| re(format!(r#"https?://[^{WS})'"]+"#)));
 static HTTP: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){WB}(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)[{WS}]+([^{WS}]+)?"
+        r"(?i){AWB}(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)[{WS}]+([^{WS}]+)?"
     ))
 });
 static SHELL_ACTION: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){WB}(git[{WS}]+(?:add|commit|merge|rebase|checkout|switch|push|pull|fetch)|gradle|gradlew|mvn|npm|pnpm|yarn|cargo|pytest|test|build|deploy|release|compile|assemble){WB}"
+        r"(?i){AWB}(git[{WS}]+(?:add|commit|merge|rebase|checkout|switch|push|pull|fetch)|gradle|gradlew|mvn|npm|pnpm|yarn|cargo|pytest|test|build|deploy|release|compile|assemble){AWB}"
     ))
 });
 static IDENTIFIER: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"{WB}[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*{WB}"
+        r"{AWB}[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*{AWB}"
     ))
 });
 static ACTION_WORD: LazyLock<Regex> =
-    LazyLock::new(|| re(format!(r"(?i){WB}({ACTION_WORDS}){WB}")));
+    LazyLock::new(|| re(format!(r"(?i){AWB}({ACTION_WORDS}){AWB}")));
 static CAMEL_BOUNDARY: LazyLock<Regex> = LazyLock::new(|| re("([a-z0-9])([A-Z])".into()));
 static CODE_WHITESPACE: LazyLock<Regex> = LazyLock::new(|| re(format!("[{WS}]+")));
 static ACTION_TERMS: LazyLock<HashSet<String>> =
@@ -115,7 +115,7 @@ fn identifier_terms(identifier: &str) -> Vec<String> {
             out.push(t);
         }
     };
-    for m in CODE_WHITESPACE.find_iter(&expanded).flatten() {
+    for m in CODE_WHITESPACE.find_iter(&expanded) {
         push(&expanded[from..m.start()]);
         from = m.end();
     }
@@ -152,13 +152,13 @@ pub fn extract_code_semantic_hints(text: &str) -> Hints {
             set.insert(t);
         }
     };
-    for m in BACKTICK.captures_iter(text).flatten() {
+    for m in BACKTICK.captures_iter(text) {
         add(&mut nouns, &m[1]);
     }
-    for m in DECLARATION.captures_iter(text).flatten() {
+    for m in DECLARATION.captures_iter(text) {
         add(&mut nouns, &m[2]);
     }
-    for m in CALL.captures_iter(text).flatten() {
+    for m in CALL.captures_iter(text) {
         let callable = trim(&m[1]);
         if callable.is_empty() || CONTROL_WORDS.contains(&callable.as_str()) {
             continue;
@@ -166,25 +166,25 @@ pub fn extract_code_semantic_hints(text: &str) -> Hints {
         nouns.insert(callable.clone());
         add_terms(&callable, &mut verbs);
     }
-    for m in PATH.find_iter(text).flatten() {
+    for m in PATH.find_iter(text) {
         add(&mut nouns, m.as_str());
     }
-    for m in URL.find_iter(text).flatten() {
+    for m in URL.find_iter(text) {
         nouns.insert(m.as_str().to_string());
     }
-    for m in HTTP.captures_iter(text).flatten() {
+    for m in HTTP.captures_iter(text) {
         verbs.insert(lowercase(&m[1]));
         if let Some(target) = m.get(2) {
             add(&mut nouns, target.as_str());
         }
     }
-    for m in SHELL_ACTION.captures_iter(text).flatten() {
+    for m in SHELL_ACTION.captures_iter(text) {
         let action = normalize_action(&m[1]);
         if !action.is_empty() {
             verbs.insert(action);
         }
     }
-    for m in IDENTIFIER.find_iter(text).flatten() {
+    for m in IDENTIFIER.find_iter(text) {
         let identifier = m.as_str();
         if !looks_code_like(identifier) {
             continue;
@@ -192,7 +192,7 @@ pub fn extract_code_semantic_hints(text: &str) -> Hints {
         nouns.insert(identifier.to_string());
         add_terms(identifier, &mut verbs);
     }
-    for m in ACTION_WORD.find_iter(&lowercase(text)).flatten() {
+    for m in ACTION_WORD.find_iter(&lowercase(text)) {
         let action = normalize_action(m.as_str());
         if !action.is_empty() {
             verbs.insert(action);

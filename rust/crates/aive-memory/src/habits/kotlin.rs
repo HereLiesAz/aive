@@ -143,26 +143,11 @@ pub fn lines(text: &str) -> Vec<&str> {
     out
 }
 
-/// `text.split(regex)`: the pieces between matches, empty ones kept.
-pub fn split_regex<'a>(re: &fancy_regex::Regex, text: &'a str) -> Vec<&'a str> {
-    let mut out = Vec::new();
-    let mut last = 0;
-    for m in re.find_iter(text).flatten() {
-        if m.end() == m.start() {
-            continue;
-        }
-        out.push(&text[last..m.start()]);
-        last = m.end();
-    }
-    out.push(&text[last..]);
-    out
-}
-
 /// `regex.replace(text, with)` for a literal replacement.
-pub fn replace_all(re: &fancy_regex::Regex, text: &str, with: &str) -> String {
+pub fn replace_all(re: &regex::Regex, text: &str, with: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut last = 0;
-    for m in re.find_iter(text).flatten() {
+    for m in re.find_iter(text) {
         out.push_str(&text[last..m.start()]);
         out.push_str(with);
         last = m.end();
