@@ -38,8 +38,19 @@ fn the_hashing_embedder_matches_the_kotlin_jar() {
     let mut lines = fixture.lines();
     let (mut count, mut nonzero, mut failures, mut rewritten) =
         (0usize, 0usize, Vec::new(), 0usize);
+    let mut utf8_changed = 0usize;
+    // A `# de-Java'd (UTF-8): was <old>` line marks a vector whose features are now hashed over UTF-8 bytes and cut into whole
+    // characters (non-ASCII text only; ASCII is bit-identical): it has the old width and a different value. Other `#` lines are notes.
     let mut was: Option<&str> = None;
+    let mut was_utf16: Option<&str> = None;
     while let Some(input) = lines.next() {
+        if let Some(old) = input.strip_prefix("# de-Java'd (UTF-8): was ") {
+            was_utf16 = Some(old);
+            continue;
+        }
+        if input.starts_with("# de-Java'd (") {
+            continue;
+        }
         if let Some(old) = input.strip_prefix("# de-Java'd: was ") {
             was = Some(old);
             continue;
@@ -64,7 +75,15 @@ fn the_hashing_embedder_matches_the_kotlin_jar() {
                 .collect::<Vec<_>>()
                 .join(",")
         );
-        if let Some(old) = was.take() {
+        if let Some(old) = was_utf16.take() {
+            utf8_changed += 1;
+            assert_ne!(old, got, "case {count}: marked changed but identical");
+            assert_eq!(
+                old.split(',').count(),
+                got.split(',').count(),
+                "case {count}: width"
+            );
+        } else if let Some(old) = was.take() {
             rewritten += 1;
             let old: Vec<f32> = old
                 .split(' ')
@@ -120,7 +139,7 @@ fn the_hashing_embedder_matches_the_kotlin_jar() {
             .join("\n")
     );
     assert_eq!(count, 700);
-    assert_eq!(rewritten, 150);
+    assert_eq!((rewritten, utf8_changed), (20, 429));
     assert!(nonzero > 500);
     println!("{count} texts, {nonzero} non-empty, all bit-identical");
 }

@@ -33,8 +33,8 @@ class BuiltInTextEmbedder(
     private val conceptsOf: ((String) -> IntArray)? = null,
 ) : TextEmbedder {
     override val id: String = if (conceptsOf == null) "builtin-hash" else "builtin-hash-wordnet"
-    /** 2: stem features added. Bump whenever a change moves existing vectors. */
-    override val version: Int = 2
+    /** 3: features hashed over UTF-8, trigrams and stems over whole characters (2: stem features added). Bump whenever a change moves existing vectors. */
+    override val version: Int = 3
 
     init {
         require(dimension >= 32) { "dimension must be at least 32" }
@@ -55,8 +55,8 @@ class BuiltInTextEmbedder(
             add(vector, "w:$word", weight)
             // The stem, so "retrying"/"retry" and "builds"/"build" share a feature.
             add(vector, "t:${stem(word)}", STEM_WEIGHT * weight)
-            val padded = "^$word$"
-            val trigrams = (0..padded.length - 3).map { padded.substring(it, it + 3) }
+            val padded = listOf("^") + characters(word) + "$"
+            val trigrams = (0..padded.size - 3).map { padded[it] + padded[it + 1] + padded[it + 2] }
             val trigramWeight = TRIGRAM_WEIGHT * weight / trigrams.size.coerceAtLeast(1)
             for (trigram in trigrams) add(vector, "c:$trigram", trigramWeight)
             conceptsOf?.invoke(word)?.let { concepts ->
@@ -96,7 +96,7 @@ class BuiltInTextEmbedder(
                 .replace(Regex("([A-Z]+)([A-Z][a-z])"), "$1 $2")
             return Regex("[\\p{L}\\p{N}]+").findAll(spaced)
                 .map { it.value.lowercase() }
-                .filter { it.length > 1 && it !in STOP_WORDS }
+                .filter { characters(it).size > 1 && it !in STOP_WORDS }
                 .toList()
         }
 
@@ -105,21 +105,40 @@ class BuiltInTextEmbedder(
          * Every stem, inflected or not, then drops a final silent "e" and un-doubles a final
          * doubled consonant, so run/running, make/making and case/cases meet at one stem.
          */
-        fun stem(word: String): String {
-            fun cut(suffix: String, replacement: String = ""): String? =
-                if (word.endsWith(suffix) && word.length - suffix.length >= 3) word.dropLast(suffix.length) + replacement else null
-            val stripped = cut("ies", "y") ?: cut("ing") ?: cut("ed") ?: cut("es")?.takeIf { word.endsWith("ses") || word.endsWith("xes") || word.endsWith("ches") || word.endsWith("shes") }
-                ?: (if (word.endsWith("ss")) null else cut("s")) ?: word
+        fun stem(word: String): String = stem(characters(word)).joinToString("")
+
+        /** [word] as whole characters: a surrogate pair is one, as in Rust's `char`. */
+        fun characters(word: String): List<String> {
+            val out = ArrayList<String>(word.length)
+            var i = 0
+            while (i < word.length) {
+                val pair = word[i].isHighSurrogate() && i + 1 < word.length && word[i + 1].isLowSurrogate()
+                out += word.substring(i, if (pair) i + 2 else i + 1)
+                i += if (pair) 2 else 1
+            }
+            return out
+        }
+
+        private fun stem(word: List<String>): List<String> {
+            fun ends(suffix: String): Boolean {
+                val s = characters(suffix)
+                return word.size >= s.size && word.subList(word.size - s.size, word.size) == s
+            }
+            fun cut(suffix: String, replacement: String = ""): List<String>? =
+                if (ends(suffix) && word.size - characters(suffix).size >= 3) word.dropLast(characters(suffix).size) + characters(replacement) else null
+            val stripped = cut("ies", "y") ?: cut("ing") ?: cut("ed") ?: cut("es")?.takeIf { ends("ses") || ends("xes") || ends("ches") || ends("shes") }
+                ?: (if (ends("ss")) null else cut("s")) ?: word
             var stem = stripped
-            if (stem.length > 3 && stem.endsWith('e')) stem = stem.dropLast(1)
-            if (stem.length > 3 && stem[stem.length - 1] == stem[stem.length - 2] && stem.last() !in "aeiouls") stem = stem.dropLast(1)
+            if (stem.size > 3 && stem.last() == "e") stem = stem.dropLast(1)
+            if (stem.size > 3 && stem[stem.size - 1] == stem[stem.size - 2] && stem.last() !in listOf("a", "e", "i", "o", "u", "l", "s")) stem = stem.dropLast(1)
             return stem
         }
 
+        /** 64-bit FNV-1a over the UTF-8 bytes of [text]. */
         fun fnv1a64(text: String): Long {
             var hash = -3750763034362895579L
-            for (char in text) {
-                hash = hash xor char.code.toLong()
+            for (byte in text.encodeToByteArray()) {
+                hash = hash xor (byte.toLong() and 0xffL)
                 hash *= 1099511628211L
             }
             return hash
