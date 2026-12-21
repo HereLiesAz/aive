@@ -473,14 +473,23 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
  */
 internal class SpatialMoverMesh(val vertices: FloatArray, val counts: IntArray)
 
-/** The movers alone, each built at the origin: a few thousand triangles each, built when the set of movers changes and never as they move. */
+/** The movers, then the riders ([SpatialRenderFrame.riders]), each built at the origin: a few thousand triangles each, built when the set of movers changes and never as they move. */
 internal fun SpatialRenderFrame.moverTriangles(): SpatialMoverMesh {
     val builder = SpatialMeshBuilder()
     val opaque = ArrayList<Int>(); val translucent = ArrayList<Int>()
-    for (body in movers) {
+    fun build(body: SpatialRenderBody) {
         val before = builder.vertexCount(); val glassBefore = builder.glassVertexCount()
         builder.organism(body)
         opaque += builder.vertexCount() - before; translucent += builder.glassVertexCount() - glassBefore
+    }
+    movers.forEach(::build)
+    // A rider is a creature of the world: it is built with the detail it would have had standing in it.
+    if (riders.isNotEmpty()) {
+        val details = spatialDetails(bodies, quality, false, focus)
+        for (body in riderBodies()) {
+            builder.detail = details[body.id] ?: spatialBaselineDetail(quality, false)
+            build(body.copy(position = SpatialPoint.Origin))
+        }
     }
     return SpatialMoverMesh(builder.finish(), (opaque + translucent).toIntArray())
 }

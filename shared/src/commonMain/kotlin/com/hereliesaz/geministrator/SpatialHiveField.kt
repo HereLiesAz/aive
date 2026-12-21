@@ -222,7 +222,14 @@ internal fun SpatialHiveField(
             LaunchedEffect(reason) { report(reason) }
             return
         }
-        val moverOffsets = movers.map { it.positionAt(clock) }
+        // Shared creatures walk from one of their tasks to the next (CreatureRoam.kt). With reduced motion they are part of the world, where the run has them.
+        val still = AzphaltMotion.reduceMotion
+        val rides = rememberRides(remember(scene) { scene.riders.mapNotNull { (id, from) -> from?.let { id to it } }.toMap() }, still)
+        // What the surface builds: the same frame, with the riders' bodies placed every frame as the movers are.
+        val drawn = remember(frame, scene.riders, still) {
+            if (still) frame else frame.copy(riders = frame.bodies.map { it.id }.filter { it in scene.riders })
+        }
+        val moverOffsets = movers.map { it.positionAt(clock) } + rideOffsets(drawn, scene.riders, rides)
         val parsing = remember(run, memory) {
             memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
         }
@@ -330,7 +337,7 @@ internal fun SpatialHiveField(
                 frame.bodies.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
                 onAgent(id)
             }
-            SpatialHiveSurface(frame, renderCamera, lights = lights, moverOffsets = moverOffsets, onInput = { input ->
+            SpatialHiveSurface(drawn, renderCamera, lights = lights, moverOffsets = moverOffsets, onInput = { input ->
                 if (frame.accepts(input)) when (input.type) {
                     "agent" -> selectAgent(input.id)
                     // Tab and Shift+Tab walk the creatures in the hive's order, as the prototype's keyboard does.

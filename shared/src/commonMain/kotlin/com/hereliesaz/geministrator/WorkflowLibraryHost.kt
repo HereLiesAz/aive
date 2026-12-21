@@ -35,6 +35,20 @@ data class WorkflowLibraryEntry(
     val role: RoleDefinition? = null,
 )
 
+/**
+ * [builtIn] with each hive replaced by the keeper's own copy of it where there is one: a stored definition
+ * of the same id that the keeper authored (the coding suite, once added, is theirs to edit). A stored
+ * definition that is only the record of a launch is not authored and never replaces the app's own.
+ */
+internal fun preferAuthored(
+    builtIn: List<WorkflowDefinition>,
+    stored: List<WorkflowDefinition>,
+    authored: Set<WorkflowDefinitionId>,
+): List<WorkflowDefinition> {
+    val own = stored.filter { it.id in authored }.associateBy { it.id }
+    return builtIn.map { own[it.id] ?: it }
+}
+
 class WorkflowLibraryHost(
     private val persistence: WorkflowPersistence,
     private val storeService: AzphaltStoreService?,

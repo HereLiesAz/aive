@@ -71,6 +71,8 @@ internal data class SpatialHiveScene(
     val memory: SpatialMemoryProjection,
     /** The connecting tissue the Antagonist is attacking or burrowed into, from the run's record of its case; null when none. */
     val attacked: SpatialAttackedTissue? = null,
+    /** The bodies of shared creatures (`CreatureRoam.kt`), each with the task it came from; null when it has not moved. */
+    val riders: Map<String, String?> = emptyMap(),
 )
 
 /**
@@ -158,7 +160,10 @@ internal fun projectSpatialHive(
         antagonistSite(run, positions.getValue(SPATIAL_ANTAGONIST_ID), everywhere, attacked),
         spatialSeed(SPATIAL_ANTAGONIST_ID), H2g2WorkflowState.Pending, SpatialForm.Antagonist)
     val atWork = attacked != null || run.takeover != null
-    return SpatialHiveScene(run.id.value, run.workflowDefinitionId.value, nucleus, if (atWork) creatures + antagonist else creatures, connections, memory, attacked)
+    val riders = creatures.mapNotNull { creature ->
+        (tissue.roaming.roam[creature.id] as? CreatureRoam.Rider)?.let { creature.id to it.from?.takeIf(visible::contains) }
+    }.toMap()
+    return SpatialHiveScene(run.id.value, run.workflowDefinitionId.value, nucleus, if (atWork) creatures + antagonist else creatures, connections, memory, attacked, riders)
 }
 
 /** How far from a host creature's centre the Antagonist's body lies once it has taken the creature's role. */

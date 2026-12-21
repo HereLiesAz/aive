@@ -107,6 +107,10 @@ import com.hereliesaz.geministrator.resources.more_test
 import com.hereliesaz.geministrator.resources.more_testing
 import com.hereliesaz.geministrator.resources.more_your_sources_hives_roles_and
 import com.hereliesaz.geministrator.resources.more_export
+import com.hereliesaz.geministrator.resources.more_export_project
+import com.hereliesaz.geministrator.resources.app_project_none_open
+import com.hereliesaz.geministrator.resources.app_setup_nothing_saved
+import com.hereliesaz.geministrator.resources.app_setup_saved_to
 import com.hereliesaz.geministrator.resources.more_import
 import com.hereliesaz.geministrator.resources.more_allow_the_move
 import com.hereliesaz.geministrator.resources.more_pairing_moved
@@ -501,7 +505,16 @@ internal class SetupActions(
     val export: suspend (passphrase: String) -> String,
     /** Offers a setup file to read, opens it under the passphrase and merges it in. */
     val import: suspend (passphrase: String) -> SetupImportResult,
+    /** Offers a place to save the open project as a `.ive` file (no keys in it); the words for what happened. Null where it cannot be. */
+    val exportProject: (suspend () -> String)? = null,
 )
+
+/** Saves [export], the open project's `.ive` file, where the keeper chooses, and says what happened; null means no project is open. */
+internal suspend fun saveProjectExport(files: ProjectFileService, export: IveProjectExport?): String {
+    if (export == null) return getString(Res.string.app_project_none_open)
+    val saved = files.saveAs(export.fileName, export.content) ?: return getString(Res.string.app_setup_nothing_saved)
+    return getString(Res.string.app_setup_saved_to, saved.displayName)
+}
 
 internal suspend fun setupFailureWords(failure: SetupFileFailure): String = when (failure) {
     SetupFileFailure.NotASetupFile -> getString(Res.string.more_setup_fail_not_file)
@@ -540,6 +553,10 @@ internal fun SetupSection(setup: SetupActions) {
         Row {
             if (passphrase.isNotEmpty() && !busy) HudAction(stringResource(Res.string.more_export), { busy = true; scope.launch { said = setup.export(passphrase); busy = false } }, tag = "setup-export")
             if (passphrase.isNotEmpty() && !busy && hostedAsk == null) HudAction(stringResource(Res.string.more_import), { busy = true; scope.launch { val result = setup.import(passphrase); said = result.message; held = result.held; hostedAsk = result.hostedMemory; busy = false } }, tag = "setup-import")
+        }
+        // The open project alone, as a .ive file: no passphrase, since it carries no keys.
+        setup.exportProject?.let { exportProject ->
+            if (!busy) HudAction(stringResource(Res.string.more_export_project), { busy = true; scope.launch { said = exportProject(); busy = false } }, tag = "setup-export-project")
         }
         said?.let { Text(it, style = deviceDim) }
         // The file is open and checked but nothing is written: it would hand memory work to a hosted source, and that is the keeper's call.

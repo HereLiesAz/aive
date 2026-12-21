@@ -188,7 +188,7 @@ The lesson the bowl teaches without a word: the cheapest diversity is to listen 
 ## What this changes in the build
 
 - **Provenance** is recorded for every input and every review: provider, model, role, instruction lineage. Echo, kinship and trophic support are computed from it.
-- **Septic quarantine** is the design: a septic agent's artifacts held from consumers until a different agent has checked them. Not built: no control exists (a task's `holdOutput` flag is drawn, and checked by two workflows, but the engine does not enforce it).
+- **Septic quarantine** is the design: a septic agent's artifacts held from consumers until a different agent has checked them. Not built. What exists is the hold itself: a task with `holdOutput` hands its output to no consumer (`releasedDependencies`, which the provider request, the executor envelope, the context-taint rule and the check-work wrap all read), and its creature is drawn held. The consumer still runs, without that output. No control sets the flag (`setTerrariumHold` has no caller), nothing marks an agent septic, and nothing releases a hold after another agent has checked it: what counts as that check, and whether the checker alone may read held work, are the keeper's to decide.
 - **The roster** is a collection of agent configurations, each with its genome; new ones come from breeding, and the starting roster is common, varied stock.
 - **Reviewer assignment** should prefer difference: when a task needs checking, the swarm picks a reviewer of low kinship to the producer. Planned; nothing picks by kinship today.
 - The genome **does** shape real work, since it's the agent's configuration. The life rules still never override the person's explicit choices; they show the consequences.
