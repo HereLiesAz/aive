@@ -19,6 +19,7 @@ import com.hereliesaz.geministrator.mcp.McpToolSource
 import com.hereliesaz.geministrator.mcp.McpToolbox
 import com.hereliesaz.geministrator.memory.procedural.ActionBody
 import com.hereliesaz.geministrator.memory.procedural.ActionHabits
+import com.hereliesaz.geministrator.memory.procedural.actionBodyOf
 import com.hereliesaz.geministrator.providers.ActionGate
 import com.hereliesaz.geministrator.providers.ActionRecord
 import kotlinx.coroutines.runBlocking
@@ -36,7 +37,7 @@ class McpActionExecutorIntegrationTest {
         operation = ActionRecord.operationOf("srv", "search_issues"), args = args, resultText = "old", isError = false,
         gate = ActionGate.None, effectHint = false, startedAt = 1L, finishedAt = 2L,
     )
-    private val body = ActionBody.of(recorded)!!
+    private val body = actionBodyOf(recorded)!!
 
     private class Toolbox(
         override val offers: List<McpToolOffer>,
@@ -155,6 +156,6 @@ class McpActionExecutorIntegrationTest {
             operation = ActionRecord.operationOf("aive-script-sandbox", "run_script"), args = args, resultText = "r", isError = false,
             gate = ActionGate.None, effectHint = false, startedAt = 1L, finishedAt = 2L,
         )
-        assertEquals(null, ActionBody.of(sandbox))
+        assertEquals(null, actionBodyOf(sandbox))
     }
 }

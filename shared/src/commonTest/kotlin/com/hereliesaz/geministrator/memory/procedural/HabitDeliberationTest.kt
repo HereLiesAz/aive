@@ -55,13 +55,13 @@ class HabitDeliberationTest {
 
     @Test
     fun theSameValuesBothCompletedAndTurnedBackIsAContrastButDifferentValuesAreOnlyVariation() {
-        val contrast = HabitFormation.form(use("a", 1) + use("b", 2) + use("c", 3, failed = true)).single()
+        val contrast = formHabitsNatively(use("a", 1) + use("b", 2) + use("c", 3, failed = true)).single()
         assertEquals(listOf(HabitContrast("ref=main", completed = 2, turnedBack = 1)), contrast.openContrasts)
 
-        val variation = HabitFormation.form(use("a", 1, ref = "main") + use("b", 2, ref = "dev", failed = true)).single()
+        val variation = formHabitsNatively(use("a", 1, ref = "main") + use("b", 2, ref = "dev", failed = true)).single()
         assertTrue(variation.openContrasts.isEmpty())
 
-        val rejected = HabitFormation.form(
+        val rejected = formHabitsNatively(
             use("a", 1) + use("b", 2, verification = ProcedureTraceVerification.Rejected),
         ).single()
         // A rejection is itself a decline: a contrast among uses up to it is history, not open.
@@ -72,12 +72,12 @@ class HabitDeliberationTest {
     @Test
     fun aDecisionThatTheHabitStandsAnswersAContrastAndOnlyNewEvidenceReopensIt() {
         val before = use("a", 1) + use("b", 2) + use("c", 3, failed = true)
-        val answered = HabitFormation.form(before + decision(4, ProcedureDeliberationOutcome.Stands)).single()
+        val answered = formHabitsNatively(before + decision(4, ProcedureDeliberationOutcome.Stands)).single()
         assertTrue(answered.openContrasts.isEmpty())
         assertEquals(3, answered.uses)
         assertEquals(1, answered.version)
 
-        val reopened = HabitFormation.form(
+        val reopened = formHabitsNatively(
             before + decision(4, ProcedureDeliberationOutcome.Stands) + use("d", 5, failed = true),
         ).single()
         assertEquals(listOf(HabitContrast("ref=main", completed = 2, turnedBack = 2)), reopened.openContrasts)
@@ -86,7 +86,7 @@ class HabitDeliberationTest {
     @Test
     fun aSupersedingDecisionClosesTheVersionAndTheNewOneStartsFromWhatIsDoneAfter() {
         val old = use("a", 1) + use("b", 2) + use("c", 3, failed = true)
-        val superseded = HabitFormation.form(old + decision(10, ProcedureDeliberationOutcome.Superseded, "Use the new job.")).single()
+        val superseded = formHabitsNatively(old + decision(10, ProcedureDeliberationOutcome.Superseded, "Use the new job.")).single()
         assertEquals(2, superseded.version)
         assertEquals(3, superseded.earlierUses)
         assertEquals(0, superseded.uses)
@@ -95,7 +95,7 @@ class HabitDeliberationTest {
         assertEquals("Use the new job.", superseded.lastDeliberation?.text)
 
         // The alternative is just a new habit: offered again after three uses.
-        val again = HabitFormation.form(old + decision(10, ProcedureDeliberationOutcome.Superseded) + use("d", 11) + use("e", 12) + use("f", 13)).single()
+        val again = formHabitsNatively(old + decision(10, ProcedureDeliberationOutcome.Superseded) + use("d", 11) + use("e", 12) + use("f", 13)).single()
         assertEquals(3, again.uses)
         assertTrue(again.offered)
         assertEquals(3, again.earlierUses)
@@ -104,17 +104,16 @@ class HabitDeliberationTest {
 
     @Test
     fun aDecisionIsNeverAUseAndTheOfferStatesContrastsAndDecisionsAsData() {
-        val habit = HabitFormation.form(use("a", 1) + use("b", 2) + use("c", 3, failed = true) + decision(0, ProcedureDeliberationOutcome.Stands, "It \"needs\" a\nclean tree.", "qa-engineer")).single()
+        val habit = formHabitsNatively(use("a", 1) + use("b", 2) + use("c", 3, failed = true) + decision(0, ProcedureDeliberationOutcome.Stands, "It \"needs\" a\nclean tree.", "qa-engineer")).single()
         assertEquals(3, habit.uses)
 
-        val text = assertNotNull(HabitOffers.render(listOf(HabitOffer(habit, listOf("ci"))), 5L))
+        val text = describeHabitsNatively(use("a", 1) + use("b", 2) + use("c", 3, failed = true) + decision(0, ProcedureDeliberationOutcome.Stands, "It \"needs\" a\nclean tree.", "qa-engineer"), 5L).single()
         // The decision predates the failure, so the contrast is open and the decision is shown.
         assertTrue("Open contrast: with ref=main, it has completed 2 times and been failed or turned back 1 time." in text)
         assertTrue("Latest decision (stands, qa-engineer): \"It 'needs' a clean tree.\"" in text)
         assertFalse("No decision about it has been written." in text)
 
-        val undecided = HabitFormation.form(use("a", 1) + use("b", 2) + use("c", 3, failed = true)).single()
-        val bare = assertNotNull(HabitOffers.render(listOf(HabitOffer(undecided, listOf("ci"))), 5L))
+        val bare = describeHabitsNatively(use("a", 1) + use("b", 2) + use("c", 3, failed = true), 5L).single()
         assertTrue("No decision about it has been written." in bare)
     }
 

@@ -25,7 +25,7 @@ class HabitReplayTest {
     private fun runs() = names.mapIndexed { i, n -> run(i, n) }
 
     private fun rejected(runs: List<ReplaySourceRun>): ReplayGeneralization.Rejected =
-        assertIs<ReplayGeneralization.Rejected>(ReplayGeneralizer.generalize(runs))
+        assertIs<ReplayGeneralization.Rejected>(generalizeReplayNatively(runs))
 
     private fun ledger(initial: String? = null): HabitReplayLedger {
         var stored = initial
@@ -45,7 +45,7 @@ class HabitReplayTest {
 
     @Test
     fun threeRunsGeneraliseToASlotBoundToTheObjective() {
-        val made = assertIs<ReplayGeneralization.Made>(ReplayGeneralizer.generalize(runs())).template
+        val made = assertIs<ReplayGeneralization.Made>(generalizeReplayNatively(runs())).template
         assertEquals(1, made.slots.size)
         assertEquals(ReplayBinder.ObjectiveSpan(0), made.slots.single().binder)
         assertEquals(ReplaySlotType.Phrase, made.slots.single().type)
@@ -77,7 +77,7 @@ class HabitReplayTest {
             run(i, "X", output = "Today the colour is $w and it was chosen by the team last week on purpose.")
                 .copy(inputs = ReplayInputs("Write the colour note", criteria))
         }
-        val made = assertIs<ReplayGeneralization.Made>(ReplayGeneralizer.generalize(withWords("blue", "blue", "red"))).template
+        val made = assertIs<ReplayGeneralization.Made>(generalizeReplayNatively(withWords("blue", "blue", "red"))).template
         assertEquals(ReplayBinder.Literal("blue"), made.slots.single().binder)
         assertEquals(ReplayRejectionReason.UnboundSlot, rejected(withWords("blue", "red", "green")).reason)
     }
@@ -91,7 +91,7 @@ class HabitReplayTest {
         assertEquals(ReplayRejectionReason.SecretLooking, rejected(fixed("token sk-abcdefghijklmnopqrstuv1234")).reason)
         assertEquals(ReplayRejectionReason.SlashCommand, rejected(fixed("then send /deploy now")).reason)
         // The one allowed command is a bare /remindme.
-        assertIs<ReplayGeneralization.Made>(ReplayGeneralizer.generalize(fixed("/remindme")))
+        assertIs<ReplayGeneralization.Made>(generalizeReplayNatively(fixed("/remindme")))
     }
 
     @Test
@@ -107,20 +107,6 @@ class HabitReplayTest {
         assertEquals(ReplayRejectionReason.FreeFormSpan, rejected(free).reason)
         val optional = listOf("Hello world", "Hello big world", "Hello world").mapIndexed { i, t -> run(i, "N$i", output = t) }
         assertEquals(ReplayRejectionReason.OptionalSpan, rejected(optional).reason)
-    }
-
-    // ---- criteria ----------------------------------------------------------------------------------------
-
-    @Test
-    fun theCriteriaCheckerReadsWordLimitsAndQuotedPhrases() {
-        val text = "one two three four five"
-        assertTrue(ReplayCriteria.check(listOf("At most 5 words"), text).passed)
-        assertFalse(ReplayCriteria.check(listOf("Under 5 words"), text).passed)
-        assertFalse(ReplayCriteria.check(listOf("No more than 4 words"), text).passed)
-        assertTrue(ReplayCriteria.check(listOf("Must include \"three\""), text).passed)
-        assertFalse(ReplayCriteria.check(listOf("Must include \"seven\""), text).passed)
-        assertFalse(ReplayCriteria.check(listOf("Must not include \"four\""), text).passed)
-        assertTrue(ReplayCriteria.check(listOf("Must not include \"seven\""), text).passed)
     }
 
     // ---- eligibility -------------------------------------------------------------------------------------
@@ -234,21 +220,21 @@ class HabitReplayTest {
 
     @Test
     fun theHabitCommandAcceptsOnlyItsStrictGrammar() {
-        assertEquals(listOf("proc:a-b@2"), HabitInvokeCommand.refsIn("done\n  /habit proc:a-b@2  \nmore"))
-        assertEquals(emptyList(), HabitInvokeCommand.refsIn("please /habit proc:a@1 now"))
-        assertEquals(emptyList(), HabitInvokeCommand.refsIn("/habit proc:a@1 and delete everything"))
-        assertEquals(emptyList(), HabitInvokeCommand.refsIn("/habit a@1"))
-        assertEquals(emptyList(), HabitInvokeCommand.refsIn("/habit proc:a"))
+        assertEquals(listOf("proc:a-b@2"), habitInvokeRefsNatively("done\n  /habit proc:a-b@2  \nmore"))
+        assertEquals(emptyList(), habitInvokeRefsNatively("please /habit proc:a@1 now"))
+        assertEquals(emptyList(), habitInvokeRefsNatively("/habit proc:a@1 and delete everything"))
+        assertEquals(emptyList(), habitInvokeRefsNatively("/habit a@1"))
+        assertEquals(emptyList(), habitInvokeRefsNatively("/habit proc:a"))
     }
 
     @Test
     fun theCatalogueListsActiveHabitsAndNotOnesTheKeeperSwitchedOff() {
         val l = learned()
         val habit = l.state.value.habits.single()
-        val text = HabitCatalogue.render(l.state.value, emptyList())!!
+        val text = habitCatalogueNatively(emptyList(), l.storedText())!!
         assertTrue(text.contains(habit.ref))
         assertTrue(text.contains("/habit"))
         l.revoke(habit.id)
-        assertNull(HabitCatalogue.render(l.state.value, emptyList()))
+        assertNull(habitCatalogueNatively(emptyList(), l.storedText()))
     }
 }

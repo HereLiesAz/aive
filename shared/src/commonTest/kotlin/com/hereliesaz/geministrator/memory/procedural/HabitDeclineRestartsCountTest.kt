@@ -51,7 +51,7 @@ class HabitDeclineRestartsCountTest {
         deliberation = ProcedureTraceDeliberation(ProcedureDeliberationOutcome.Stands, "keeper", "It stands."),
     )
 
-    private fun habit(traces: List<ProcedureTrace>) = HabitFormation.form(traces).single()
+    private fun habit(traces: List<ProcedureTrace>) = formHabitsNatively(traces).single()
     private fun eligible(habit: FormedHabit) = HabitStepReplay.eligible(habit, ReplayLedgerState())
 
     @Test
@@ -127,8 +127,8 @@ class HabitDeclineRestartsCountTest {
 
     @Test
     fun earlierUsesAndDeclinesStayVisibleAsFactsWithoutJudgingWords() {
-        val h = habit((1..3).flatMap { approvedUse("r$it", it * 10L) } + turnedBackUse("r4", 40) + keeperDecline("gate", 50) + approvedUse("r5", 60))
-        val text = HabitOffers.describe(h, nowEpochMillis = 100)
+        val traces = (1..3).flatMap { approvedUse("r$it", it * 10L) } + turnedBackUse("r4", 40) + keeperDecline("gate", 50) + approvedUse("r5", 60)
+        val text = describeHabitsNatively(traces, nowEpochMillis = 100).single()
         assertTrue("3 approved before the last decline and 1 since" in text, text)
         assertTrue("1 turned back" in text, text)
         assertTrue("1 declined at its approval task" in text, text)
@@ -181,8 +181,8 @@ class HabitDeclineRestartsCountTest {
 
     @Test
     fun theContrastBeforeTheDeclineIsShownAsHistoryInTheOffer() {
-        val h = habit((1..3).flatMap { approvedUse("r$it", it * 10L) } + turnedBackUse("r4", 40) + (5..7).flatMap { approvedUse("r$it", it * 10L) })
-        val text = HabitOffers.describe(h, 1_000L)
+        val traces = (1..3).flatMap { approvedUse("r$it", it * 10L) } + turnedBackUse("r4", 40) + (5..7).flatMap { approvedUse("r$it", it * 10L) }
+        val text = describeHabitsNatively(traces, 1_000L).single()
         assertTrue(text.contains("Contrast before the last decline (history, not open)"), text)
         assertFalse(text.contains("Open contrast"), text)
     }

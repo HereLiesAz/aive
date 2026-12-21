@@ -25,11 +25,19 @@ class SlottedActionBodyTest {
         buildJsonObject { put("query", "flaky test"); put("spec", spec); put("limit", limit) }, gate, effect,
     )
 
+    /** The fold the native core makes of [bodies], and the call [text] fills it into. */
+    private fun foldOf(bodies: List<ActionBody>, text: String = "") = foldActionsNatively(bodies, text)
+
+    private fun foldable(bodies: List<ActionBody>) = foldOf(bodies).foldable
+
+    private fun filledFrom(bodies: List<ActionBody>, text: String): ActionBody? = foldOf(bodies, text).filled
+
     private val calls = listOf(call("LoginSpec", 5), call("CartSpec", 10), call("PR-123", 5))
 
     @Test
     fun differingNumbersAndIdentifiersAreSlotsAndTheRestAreConstants() {
-        val fold = assertNotNull(SlottedActionBody.derive(calls))
+        val fold = foldOf(calls)
+        assertTrue(fold.foldable)
         assertEquals(
             listOf(
                 SlottedActionBody.Slot("limit", SlottedActionBody.Kind.Number),
@@ -41,8 +49,7 @@ class SlottedActionBodyTest {
 
     @Test
     fun anEventThatSaysTheConstantsAndOneCandidateEachFillsTheCall() {
-        val fold = SlottedActionBody.derive(calls)!!
-        val filled = assertNotNull(fold.fill("CI report: flaky test in PaymentSpec, 25 failures"))
+        val filled = assertNotNull(filledFrom(calls, "CI report: flaky test in PaymentSpec, 25 failures"))
         assertEquals(JsonPrimitive("flaky test"), filled.args["query"])
         assertEquals(JsonPrimitive("PaymentSpec"), filled.args["spec"])
         assertEquals(JsonPrimitive(25L), filled.args["limit"])
@@ -51,25 +58,22 @@ class SlottedActionBodyTest {
 
     @Test
     fun anEventThatDoesNotSayTheConstantsRecallsNothing() {
-        val fold = SlottedActionBody.derive(calls)!!
-        assertNull(fold.fill("deploy finished for PaymentSpec after 25 minutes"))
+        assertNull(filledFrom(calls, "deploy finished for PaymentSpec after 25 minutes"))
     }
 
     @Test
     fun twoCandidatesAreAmbiguousAndNoCandidateFillsNothing() {
-        val fold = SlottedActionBody.derive(calls)!!
-        assertNull(fold.fill("flaky test in PaymentSpec and OrderSpec, 25 failures"))
-        assertNull(fold.fill("flaky test in PaymentSpec, 25 failures of 30"))
-        assertNull(fold.fill("flaky test in PaymentSpec"))
-        assertNull(fold.fill("flaky test, 25 failures"))
+        assertNull(filledFrom(calls, "flaky test in PaymentSpec and OrderSpec, 25 failures"))
+        assertNull(filledFrom(calls, "flaky test in PaymentSpec, 25 failures of 30"))
+        assertNull(filledFrom(calls, "flaky test in PaymentSpec"))
+        assertNull(filledFrom(calls, "flaky test, 25 failures"))
     }
 
     @Test
     fun aPlainWordOrAnAcronymIsNotAnIdentifier() {
-        val fold = SlottedActionBody.derive(calls)!!
         // CI and the plain words are not candidates; only PaymentSpec is.
-        assertNotNull(fold.fill("CI says flaky test in PaymentSpec again, 25 failures"))
-        assertNull(fold.fill("CI says flaky test again, 25 failures"))
+        assertNotNull(filledFrom(calls, "CI says flaky test in PaymentSpec again, 25 failures"))
+        assertNull(filledFrom(calls, "CI says flaky test again, 25 failures"))
     }
 
     @Test
@@ -78,30 +82,30 @@ class SlottedActionBodyTest {
             body(buildJsonObject { put("query", "flaky test") }),
             body(buildJsonObject { put("query", "slow build") }),
         )
-        assertNull(SlottedActionBody.derive(text))
+        assertFalse(foldable(text))
         val flag = listOf(body(buildJsonObject { put("all", true) }), body(buildJsonObject { put("all", false) }))
-        assertNull(SlottedActionBody.derive(flag))
+        assertFalse(foldable(flag))
         val two = listOf(
             body(buildJsonObject { put("a", 1); put("b", 2); put("query", "x y") }),
             body(buildJsonObject { put("a", 3); put("b", 4); put("query", "x y") }),
         )
-        assertNull(SlottedActionBody.derive(two), "two slots of one kind compete for one token")
+        assertFalse(foldable(two), "two slots of one kind compete for one token")
     }
 
     @Test
     fun callsOfOneFrameOnlyAndDifferentCallsOnly() {
         val other = ActionBody("mcp:srv/other_tool", calls.first().args, ActionGate.None, false)
-        assertNull(SlottedActionBody.derive(calls + other))
-        assertNull(SlottedActionBody.derive(listOf(calls.first(), calls.first())))
-        assertNull(SlottedActionBody.derive(listOf(calls.first())))
+        assertFalse(foldable(calls + other))
+        assertFalse(foldable(listOf(calls.first(), calls.first())))
+        assertFalse(foldable(listOf(calls.first())))
         val renamed = body(buildJsonObject { put("q", "flaky test"); put("spec", "LoginSpec"); put("limit", 5) })
-        assertNull(SlottedActionBody.derive(calls + renamed))
+        assertFalse(foldable(calls + renamed))
     }
 
     @Test
     fun aFoldNeverAsksForLessConsentThanAnyOfItsCalls() {
-        val fold = SlottedActionBody.derive(listOf(call("LoginSpec", 5), call("CartSpec", 10, ActionGate.McpConsentEach, effect = true)))!!
-        val filled = fold.fill("flaky test in PaymentSpec, 25 failures")!!
+        val folded = listOf(call("LoginSpec", 5), call("CartSpec", 10, ActionGate.McpConsentEach, effect = true))
+        val filled = filledFrom(folded, "flaky test in PaymentSpec, 25 failures")!!
         assertEquals(ActionGate.McpConsentEach, filled.gate)
         assertTrue(filled.effectHint)
         assertTrue(filled.needsApproval)
@@ -109,8 +113,7 @@ class SlottedActionBodyTest {
 
     @Test
     fun aFillThatLooksLikeASecretIsRefused() {
-        val fold = SlottedActionBody.derive(calls)!!
-        assertNull(fold.fill("flaky test in ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8" + ", 25 failures"))
+        assertNull(filledFrom(calls, "flaky test in ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8" + ", 25 failures"))
     }
 
     @Test
@@ -118,8 +121,8 @@ class SlottedActionBodyTest {
         val event = TaskFailed(WorkflowRunId("run-1"), TaskDefinitionId("build-2"), "flaky test in PaymentSpec, 25 failures", 5L)
         val said = EventCues.fillTextOf(event)
         assertTrue("PaymentSpec" in said && "run-1" !in said && "build-2" !in said, said)
-        assertNotNull(SlottedActionBody.derive(calls)!!.fill(said))
-        assertTrue("build-2" in EventCues.cueTextOf(event))
+        assertNotNull(filledFrom(calls, said))
+        assertTrue("build-2" in EventCues.nativeCueTextOf(event))
     }
 
     @Test
