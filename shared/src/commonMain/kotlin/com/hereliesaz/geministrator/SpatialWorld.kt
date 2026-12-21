@@ -599,7 +599,7 @@ internal fun SpatialWorld(
                 // The dock stands below the HUD's top band (belowHudBand) and above the prompts.
                 if (!isDesktopApp()) DialogDock(
                     dialogs,
-                    Modifier.align(Alignment.BottomCenter).belowHudBand().padding(start = 16.dp, end = 16.dp, bottom = promptsTop + 16.dp).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
+                    Modifier.align(Alignment.BottomCenter).belowHudBand().padding(start = ChatMargins.OUTER, end = ChatMargins.OUTER, bottom = promptsTop + ChatMargins.OUTER).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
                 )
                 // The mailbox is a dialog over everything: what stood under it is put away rather than drawn through it.
                 androidx.compose.runtime.LaunchedEffect(mailbox.open) { if (mailbox.open) dialogs.closeAll() }

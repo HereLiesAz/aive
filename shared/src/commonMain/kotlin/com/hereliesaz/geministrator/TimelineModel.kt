@@ -182,7 +182,7 @@ internal data class TimelineBounds(val top: Dp, val bottom: Dp, val fade: Dp) {
 
 internal fun timelineBounds(layout: TimelineLayout, railShown: Boolean, promptsInset: Dp): TimelineBounds = when (layout) {
     TimelineLayout.Desktop -> TimelineBounds(hudBandBottom(true), desktopColumnBottom(railShown), 0.dp)
-    TimelineLayout.Immersive -> TimelineBounds(TIMELINE_TOP_IMMERSIVE, promptsInset + 8.dp, TIMELINE_FADE)
+    TimelineLayout.Immersive -> TimelineBounds(TIMELINE_TOP_IMMERSIVE, promptsInset + ChatMargins.PANEL_GAP, TIMELINE_FADE)
 }
 
 // ---- State -----------------------------------------------------------------------------------------------------------------

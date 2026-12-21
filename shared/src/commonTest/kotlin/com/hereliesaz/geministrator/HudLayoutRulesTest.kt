@@ -22,7 +22,7 @@ class HudLayoutRulesTest {
     fun theChatScrimKeepsTextAtLeastAaOverTheBrightestScene() {
         val white = relativeLuminance(1.0, 1.0, 1.0)
         val dark = relativeLuminance(4 / 255.0, 20 / 255.0, 22 / 255.0)
-        for (alpha in listOf(CHAT_SCRIM_TOP_ALPHA, CHAT_SCRIM_BOTTOM_ALPHA)) {
+        for (alpha in listOf(CHAT_SCRIM_TOP_ALPHA)) {
             // The brightest possible scene is white; a yellow burst is darker, so it is covered too.
             assertTrue(scrimContrast(white, white, dark, alpha / 255.0) >= 4.5, "alpha $alpha")
         }

@@ -405,7 +405,7 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
     if (onJump == null) { ChatTreeView(log, visible, presentation, follow, modifier); return }
     // A line that was cut opens to the whole message when tapped, and shuts when tapped again.
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LogLine?>(null) }
-    Column(modifier.padding(horizontal = ChatSpacing.MARGIN)) {
+    Column(modifier.padding(horizontal = ChatMargins.INNER)) {
         visible.forEach { line ->
             Row(
                 Modifier.fillMaxWidth().tappable({ onJump(line) }, label = stringResource(Res.string.log_jump)).padding(vertical = ChatSpacing.ENTRY_PADDING),
@@ -461,11 +461,39 @@ internal fun LogLineContent(line: LogLine, whole: Boolean, onToggleWhole: () -> 
     }
 }
 
-/** The spacing of the chat log: one margin on each side inside the panel, room between messages, and a visible gap between paragraphs. */
-internal object ChatSpacing {
-    /** Between the panel's edge and the text, each side. */
-    val MARGIN = 16.dp
+/**
+ * Every margin of the chat, once. The log panel, the prompt box and the Rest/Stop footer stand in one column: [OUTER] from the screen's edge on
+ * left, right, top (under the HUD's band) and bottom, [PANEL_GAP] between them, [INNER] between each one's own edge and what is in it, and
+ * [CONTROL_GAP] between the controls of a row. The bottom is the one-bottom-edge number's own 16dp: only the mechanism there ([promptsBottomInsets]) sets it.
+ */
+internal object ChatMargins {
+    /** From the screen's left, right, top (below `hudBandTop`) and bottom edge to the log panel, the prompt box and the footer. */
+    val OUTER = 16.dp
 
+    /** Between a panel's edge and its text, each side: a dialog's own padding. */
+    val INNER = DIALOG_PAD
+
+    /** Between the log panel, the box and the footer, and between the cards inside the panel. */
+    val PANEL_GAP = 8.dp
+
+    /** Between the controls of a row (Rest, Stop, the send glyph). */
+    val CONTROL_GAP = 8.dp
+
+    /** What one level of depth adds to the left of a tree node's lines and children; the guide line stands half of it in. */
+    val INDENT = 16.dp
+
+    /** Where the panels' left and right edges stand in a column [width] wide, as (left, right): the same for all of them. */
+    fun edges(width: Float): Pair<Float, Float> = OUTER.value to (width - OUTER.value).coerceAtLeast(OUTER.value)
+
+    /** The least y the log panel's top may stand at under a HUD band that ends at [bandBottom]. */
+    fun topFloor(bandBottom: Float): Float = bandBottom + OUTER.value
+
+    /** How far the box's bottom edge stands above the bottom edge of what is under it: [OUTER], whatever the chat or the keyboard is doing. */
+    fun bottomGap(): Float = OUTER.value
+}
+
+/** The spacing of the chat log: room between messages and a visible gap between paragraphs; the side margins are [ChatMargins]'. */
+internal object ChatSpacing {
     /** Above and below each message (the divider sits between two of them). */
     val ENTRY_PADDING = 16.dp
 

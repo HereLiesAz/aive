@@ -40,15 +40,13 @@ import com.hereliesaz.geministrator.resources.log_tree_open
 import com.hereliesaz.geministrator.resources.queen_card_name
 import org.jetbrains.compose.resources.stringResource
 
-/** What one level of depth adds to the left of a node's lines and children. */
-private val TREE_INDENT = 16.dp
 
 /**
  * The chat as a tree (see [buildChatTree]): each node is one row (a status glyph, its name, what it last said, and its time, the time of everything under
  * it while it is folded), and opens in place to its lines and the nodes below it. It starts folded except the nodes that wait on you and the latest
  * active one, which follows the live run. Tapping a row also selects that creature in the world, and selecting one in the world opens and scrolls to
  * its node (the world's own selection, [WorldLog.selectedId]). The Hive crumb means "go to the latest" ([WorldLog.goLatest]): the tree folds back to the live
- * node. Lines of the same quiet voice, three or more in a row, fold under one row with a count. The 16dp margin and the gaps between messages are [ChatSpacing]'s.
+ * node. Lines of the same quiet voice, three or more in a row, fold under one row with a count. The side margin is [ChatMargins]' (the panel pads it once, the rows do not), the depth indent too, and the gaps between messages are [ChatSpacing]'s.
  */
 @Composable
 internal fun ChatTreeView(log: WorldLog, lines: List<LogLine>, presentation: LiveWorkflowPresentation?, follow: (LogTarget) -> Unit, modifier: Modifier = Modifier) {
@@ -131,7 +129,7 @@ internal fun ChatTreeView(log: WorldLog, lines: List<LogLine>, presentation: Liv
             // Opening a row also selects the creature in the world; shutting one leaves the selection where it is.
             if (opening) { if (node.isQueen) queenSelection?.open = true else log.select(node.id) }
         }
-        if (open) Column(Modifier.guide().padding(start = TREE_INDENT)) {
+        if (open) Column(Modifier.guide().padding(start = ChatMargins.INDENT)) {
             node.entries.forEachIndexed { n, entry ->
                 when (entry) {
                     is ChatEntry.One -> EntryLine(entry.line, node.title)
@@ -143,7 +141,7 @@ internal fun ChatTreeView(log: WorldLog, lines: List<LogLine>, presentation: Liv
                             glyph = "", title = word, summary = null, millis = null, badge = entry.count, bold = false, lit = false, open = gOpen,
                             label = stringResource(if (gOpen) Res.string.log_tree_close else Res.string.log_tree_open, word),
                         ) { chosen[gKey] = !gOpen }
-                        if (gOpen) Column(Modifier.guide().padding(start = TREE_INDENT)) { entry.lines.forEach { EntryLine(it, node.title) } }
+                        if (gOpen) Column(Modifier.guide().padding(start = ChatMargins.INDENT)) { entry.lines.forEach { EntryLine(it, node.title) } }
                     }
                 }
             }
@@ -151,12 +149,12 @@ internal fun ChatTreeView(log: WorldLog, lines: List<LogLine>, presentation: Liv
         }
     }
 
-    Column(modifier.padding(horizontal = ChatSpacing.MARGIN)) { Level(tree) }
+    Column(modifier) { Level(tree) }
 }
 
 /** The thin line down the left of a node's contents that joins what is under it to its row. */
 private fun Modifier.guide(): Modifier = drawBehind {
-    val x = 8.dp.toPx()
+    val x = (ChatMargins.INDENT / 2).toPx()
     drawLine(HudInk.copy(alpha = 0.28f), Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
 }
 

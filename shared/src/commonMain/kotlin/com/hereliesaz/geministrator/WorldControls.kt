@@ -88,7 +88,7 @@ internal fun HudAction(
     glyph: HudGlyph? = null, enabled: Boolean = true, tag: String? = null,
 ) {
     Box(
-        modifier.padding(end = 8.dp).alpha(if (enabled) 1f else .42f)
+        modifier.padding(end = ChatMargins.CONTROL_GAP).alpha(if (enabled) 1f else .42f)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .tappable(onClick, label = label, enabled = enabled),
         contentAlignment = Alignment.CenterStart,
