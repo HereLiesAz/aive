@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import com.sun.jna.Pointer
 import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.MeshChunks
 import uniffi.aive_ffi.buildAgentMesh
@@ -17,9 +18,6 @@ import uniffi.aive_ffi.buildSubstrateDeepLayout
 import uniffi.aive_ffi.buildSubstrateLayout
 import uniffi.aive_ffi.buildTissueCordsMesh
 import uniffi.aive_ffi.buildTardigradeMesh
-
-/** The most floats one chunk of the native mesh holds (`CHUNK_FLOATS` in `aive_core::mesh`). */
-private const val NATIVE_MESH_CHUNK_FLOATS = 1_048_576
 
 internal actual fun buildMyceliumNative(
     cords: List<SpatialRenderCord>,
@@ -86,7 +84,7 @@ private fun madeBetween(cords: List<SpatialRenderCord>, keepEvery: Int, cinemati
     return buildMyceliumBetween(ends, seeds, widths, cinematic, keepEvery.toUInt())
 }
 
-internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean {
+internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: FloatChunks): Boolean {
     NativeCore.require()
     val mesh = try {
         buildAntagonistMesh(body.position.x, body.position.y, body.position.z, body.radius, body.seed, body.blurScale, keepEvery.toUInt())
@@ -97,7 +95,7 @@ internal actual fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: In
     return true
 }
 
-internal actual fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean {
+internal actual fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: FloatChunks): Boolean {
     NativeCore.require()
     val mesh = try {
         buildTardigradeMesh(body.position.x, body.position.y, body.position.z, body.radius, body.seed, body.blurScale, collecting, keepEvery.toUInt())
@@ -108,7 +106,7 @@ internal actual fun buildTardigradeNative(body: SpatialRenderBody, collecting: B
     return true
 }
 
-internal actual fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean {
+internal actual fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, opaque: FloatChunks, glass: FloatChunks): Boolean {
     NativeCore.require()
     val layers = try {
         buildQueenMesh(body.position.x, body.position.y, body.position.z, body.radius, body.seed, body.blurScale, keepEvery.toUInt())
@@ -120,7 +118,7 @@ internal actual fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, op
     return true
 }
 
-internal actual fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean, keepEvery: Int, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean {
+internal actual fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean, keepEvery: Int, opaque: FloatChunks, glass: FloatChunks): Boolean {
     NativeCore.require()
     val genome = body.genome
     val layers = try {
@@ -137,7 +135,7 @@ internal actual fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean
     return true
 }
 
-internal actual fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean {
+internal actual fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: FloatChunks): Boolean {
     NativeCore.require()
     val mesh = try {
         buildMarkerMesh(body.position.x, body.position.y, body.position.z, body.radius, body.blurScale, keepEvery.toUInt())
@@ -148,7 +146,7 @@ internal actual fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, s
     return true
 }
 
-internal actual fun buildSporeBeadNative(body: SpatialRenderBody, color: SpatialPoint, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean {
+internal actual fun buildSporeBeadNative(body: SpatialRenderBody, color: SpatialPoint, opaque: FloatChunks, glass: FloatChunks): Boolean {
     NativeCore.require()
     val layers = buildSporeBeadMesh(body.position.x, body.position.y, body.position.z, body.radius, body.blurScale, color.x, color.y, color.z)
     drain(layers.opaque, opaque)
@@ -156,7 +154,7 @@ internal actual fun buildSporeBeadNative(body: SpatialRenderBody, color: Spatial
     return true
 }
 
-internal actual fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean {
+internal actual fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepEvery: Int, sink: FloatChunks): Boolean {
     NativeCore.require()
     val points = ArrayList<Float>(cords.sumOf { it.points.size } * 3)
     val counts = ArrayList<UInt>(cords.size)
@@ -226,16 +224,27 @@ internal actual fun substrateBokehNative(quality: SpatialQuality, launchSeed: In
     return true
 }
 
-/** Reads [mesh] a 4 MB chunk at a time into [sink] and frees it: the vertices are never one buffer on the Java heap. */
-private fun drain(mesh: MeshChunks, sink: (FloatArray, Int) -> Unit) {
+/**
+ * Copies [mesh] into [into] and frees it. The native buffers are leased, not copied across: [MeshChunks.chunkAddress] is where a chunk's floats
+ * are in native memory and JNA's [Pointer.read] copies them straight into the builder's own chunk, in pieces no larger than a first chunk so
+ * [FloatChunks.reserve] always has room. That is the one copy of the vertices on this side (they were five: a byte vector in Rust, the
+ * `RustBuffer`, a `ByteArray`, a scratch `FloatArray` and the builder's chunk). The lease ends at [MeshChunks.destroy], which the `finally`
+ * reaches only after every read, and no address is kept past it.
+ */
+private fun drain(mesh: MeshChunks, into: FloatChunks) {
     try {
-        // One array for every chunk: the world is held once in the builder, not again here.
-        val floats = FloatArray(NATIVE_MESH_CHUNK_FLOATS)
         for (index in 0 until mesh.chunkCount().toInt()) {
-            val bytes = mesh.chunkBytes(index.toUInt())
-            val count = bytes.size / 4
-            ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(floats, 0, count)
-            sink(floats, count)
+            val count = mesh.chunkFloatCount(index.toUInt()).toInt()
+            if (count == 0) continue
+            check(count % SPATIAL_VERTEX_FLOATS == 0) { "a native mesh chunk is a whole number of vertices" }
+            val lease = Pointer(mesh.chunkAddress(index.toUInt()).toLong())
+            var from = 0
+            while (from < count) {
+                val piece = minOf(FloatChunks.FIRST_CHUNK_FLOATS, count - from)
+                val at = into.reserve(piece)
+                lease.read(from * 4L, into.array, at, piece)
+                from += piece
+            }
         }
     } finally {
         mesh.destroy()

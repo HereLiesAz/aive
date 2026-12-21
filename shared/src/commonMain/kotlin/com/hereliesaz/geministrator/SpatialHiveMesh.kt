@@ -194,7 +194,7 @@ internal expect fun buildMyceliumNative(cords: List<SpatialRenderCord>, keepEver
  * a time as opaque vertices. Returns true. If the native library cannot be loaded it throws [NativeCoreUnavailable]; there is no Kotlin
  * fallback on Android or the desktop. [keepEvery] is the builder's detail (1, 2 or 3).
  */
-internal expect fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
+internal expect fun buildTissueCordsNative(cords: List<SpatialRenderCord>, keepEvery: Int, sink: FloatChunks): Boolean
 
 /**
  * What the memory network's strands are, as instances of three small templates the renderer holds once ([SpatialInstances]): [tubes] and
@@ -242,20 +242,20 @@ internal fun spatialTubeSegments(points: List<SpatialPoint>, width: Float, keepE
 
 /**
  * The Antagonist [body] built by the native core (`aive_core::mesh::antagonist`), opaque, in the order [SpatialMeshBuilder.antagonist] would
- * have built it, handed to [sink] a chunk at a time like [buildMyceliumNative]. Throws [NativeCoreUnavailable] where the library cannot be
+ * have built it, written into [sink] (the builder's own chunks, so the native memory is copied once and no further) like [buildMyceliumNative]. Throws [NativeCoreUnavailable] where the library cannot be
  * loaded (no Kotlin fallback on Android or the desktop). [keepEvery] is the builder's detail.
  */
-internal expect fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
+internal expect fun buildAntagonistNative(body: SpatialRenderBody, keepEvery: Int, sink: FloatChunks): Boolean
 
 /**
  * The memory clerk [body] built by the native core (`aive_core::mesh::tardigrade`), opaque, in the order [SpatialMeshBuilder.tardigrade] would
- * have built it, handed to [sink] a chunk at a time. [collecting] is whether it carries spores. Throws [NativeCoreUnavailable] where the library
+ * have built it, written into [sink]. [collecting] is whether it carries spores. Throws [NativeCoreUnavailable] where the library
  * cannot be loaded.
  */
-internal expect fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
+internal expect fun buildTardigradeNative(body: SpatialRenderBody, collecting: Boolean, keepEvery: Int, sink: FloatChunks): Boolean
 
 /** The selection marker [body] (three crossed rings) built by the native core. */
-internal expect fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: (FloatArray, Int) -> Unit): Boolean
+internal expect fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, sink: FloatChunks): Boolean
 
 /**
  * The agent [body] (every model, plumed or not) built by the native core (`aive_core::mesh::agent`), in the order [SpatialMeshBuilder.agent]
@@ -263,20 +263,20 @@ internal expect fun buildMarkerNative(body: SpatialRenderBody, keepEvery: Int, s
  * [glass], each a chunk at a time. [cinematic] is whether the world is built at Cinematic quality (more hitchhikers) and [keepEvery] the body's
  * detail. Throws [NativeCoreUnavailable] where the library cannot be loaded (no Kotlin fallback on Android or the desktop).
  */
-internal expect fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean, keepEvery: Int, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean
+internal expect fun buildAgentNative(body: SpatialRenderBody, cinematic: Boolean, keepEvery: Int, opaque: FloatChunks, glass: FloatChunks): Boolean
 
 /**
  * The spore bead [body] of [color] built by the native core (`aive_core::mesh::beads`), in the order [SpatialMeshBuilder.sporeBead] would have
  * built it: the bead to [opaque], its halo to [glass]. Throws [NativeCoreUnavailable] where the library cannot be loaded.
  */
-internal expect fun buildSporeBeadNative(body: SpatialRenderBody, color: SpatialPoint, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean
+internal expect fun buildSporeBeadNative(body: SpatialRenderBody, color: SpatialPoint, opaque: FloatChunks, glass: FloatChunks): Boolean
 
 /**
  * The queen [body] built by the native core (`aive_core::mesh::queen`), in the order [SpatialMeshBuilder.queen] would have built it: the opaque
  * vertices to [opaque], the translucent ones to [glass], each a chunk at a time. Throws [NativeCoreUnavailable] where the library cannot be
  * loaded.
  */
-internal expect fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, opaque: (FloatArray, Int) -> Unit, glass: (FloatArray, Int) -> Unit): Boolean
+internal expect fun buildQueenNative(body: SpatialRenderBody, keepEvery: Int, opaque: FloatChunks, glass: FloatChunks): Boolean
 
 /**
  * The far water's cells are many but of few shapes, so each shape is built once and drawn at every place it is wanted, instead of once
@@ -667,33 +667,6 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         return out
     }
 
-    /** Adds [count] floats of [floats], whole vertices built elsewhere (the native core), to the opaque range, in pieces no larger than a first chunk. */
-    fun appendOpaque(floats: FloatArray, count: Int) {
-        require(count >= 0 && count <= floats.size && count % SPATIAL_VERTEX_FLOATS == 0) { "a whole number of vertices, from the array" }
-        var from = 0
-        while (from < count) {
-            val piece = minOf(FloatChunks.FIRST_CHUNK_FLOATS, count - from)
-            val at = chunks.reserve(piece)
-            floats.copyInto(chunks.array, at, from, from + piece)
-            from += piece
-        }
-    }
-
-    /**
-     * Adds [count] floats of [floats], whole vertices already built elsewhere (the native core), to the translucent range, in pieces no
-     * larger than a first chunk so [FloatChunks.reserve] always has room.
-     */
-    fun appendGlass(floats: FloatArray, count: Int) {
-        require(count >= 0 && count <= floats.size && count % SPATIAL_VERTEX_FLOATS == 0) { "a whole number of vertices, from the array" }
-        var from = 0
-        while (from < count) {
-            val piece = minOf(FloatChunks.FIRST_CHUNK_FLOATS, count - from)
-            val at = glassChunks.reserve(piece)
-            floats.copyInto(glassChunks.array, at, from, from + piece)
-            from += piece
-        }
-    }
-
     /**
      * The memory network's strands ([cords] must all be [SpatialRenderCord.kind] `Memory`), built all at once: by the native core where
      * there is one ([buildMyceliumNative], which throws [NativeCoreUnavailable] rather than fall back); [cord] is the Kotlin builder the native one is held to.
@@ -715,7 +688,7 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
     fun tissueCords(cords: List<SpatialRenderCord>) {
         if (cords.isEmpty()) return
         require(cords.none { it.kind == "Memory" })
-        if (!buildTissueCordsNative(cords, keepEvery) { floats, count -> appendOpaque(floats, count) }) cords.forEach { cord(it) }
+        if (!buildTissueCordsNative(cords, keepEvery, chunks)) cords.forEach { cord(it) }
     }
 
     /** Builds [block] into the translucent range: added to what is behind, never written to depth. */
@@ -2354,7 +2327,7 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
 
     /** [sporeBead] by the native core where there is one, else here. */
     private fun sporeBeadOf(b: SpatialRenderBody, color: SpatialPoint) {
-        if (!buildSporeBeadNative(b, color, { floats, count -> appendOpaque(floats, count) }, { floats, count -> appendGlass(floats, count) })) sporeBead(b, color)
+        if (!buildSporeBeadNative(b, color, chunks, glassChunks)) sporeBead(b, color)
     }
 
     fun organism(b: SpatialRenderBody) {
@@ -2362,23 +2335,23 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         opticalMultiplier = spatialBlurScale(b.blurScale)
         if (b.form == "Antagonist") {
             surfaceMaterial = SpatialMaterials.Membrane
-            if (!buildAntagonistNative(b, keepEvery) { floats, count -> appendOpaque(floats, count) }) antagonist(b)
+            if (!buildAntagonistNative(b, keepEvery, chunks)) antagonist(b)
             return
         }
         if (b.form == TARDIGRADE_FORM) {
             surfaceMaterial = SpatialMaterials.Membrane
-            if (!buildTardigradeNative(b, b.state == ClerkState.Collecting.name, keepEvery) { floats, count -> appendOpaque(floats, count) }) tardigrade(b)
+            if (!buildTardigradeNative(b, b.state == ClerkState.Collecting.name, keepEvery, chunks)) tardigrade(b)
             return
         }
         if (b.form == SELECTION_MARKER_FORM) {
-            if (!buildMarkerNative(b, keepEvery) { floats, count -> appendOpaque(floats, count) }) marker(b)
+            if (!buildMarkerNative(b, keepEvery, chunks)) marker(b)
             return
         }
         if (b.form == RELEASED_SPORE_FORM) { sporeBeadOf(b, rgb(1.1f,.8f,.3f)); return }
         if (b.form == BLUE_BEAD_FORM) { sporeBeadOf(b, rgb(.3f,.55f,1.3f)); return }
         if (b.marks.isNotEmpty()) marks(b)
         if (b.form == "Nucleus") {
-            if (!buildQueenNative(b, keepEvery, { floats, count -> appendOpaque(floats, count) }, { floats, count -> appendGlass(floats, count) })) queen(b)
+            if (!buildQueenNative(b, keepEvery, chunks, glassChunks)) queen(b)
             return
         }
         val c = b.position; val color = bodyTint(b); val r = b.radius
@@ -2390,7 +2363,7 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
             else -> SpatialMaterials.Solid
         }
         if (organic && b.form != "Nucleus") {
-            if (!buildAgentNative(b, quality == SpatialQuality.Cinematic, keepEvery, { floats, count -> appendOpaque(floats, count) }, { floats, count -> appendGlass(floats, count) })) agent(b)
+            if (!buildAgentNative(b, quality == SpatialQuality.Cinematic, keepEvery, chunks, glassChunks)) agent(b)
             return
         }
         if(!organic) {
