@@ -209,8 +209,7 @@ internal fun WorldPrompts(
     // While the handle is dragged the chat takes the finger's height outright; on release it settles at a detent and this clears.
     var dragHeight by remember { mutableStateOf<Dp?>(null) }
     var measuredChat by remember { mutableStateOf(0.dp) }
-    val dragCeiling = (room - ChatDetents.RESERVE).coerceAtLeast(0.dp)
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // A failure of the Sources is the keeper's to mend, and this is where: never a failure with no way out.
         if (settings != null && settings.problem && !settingsOpen) {
             HudAction(stringResource(Res.string.hive_notice_sources), onFixSources, glyph = HudGlyph.Gear, tag = "world-notice-fix-sources")
@@ -224,7 +223,7 @@ internal fun WorldPrompts(
             detent = detent,
             onDetent = { detent = it; sized = true },
             onDragStart = { if (folded) detent = 0; sized = true; dragHeight = measuredChat },
-            onDrag = { dy -> dragHeight = ((dragHeight ?: measuredChat) - with(density) { dy.toDp() }).coerceIn(0.dp, dragCeiling) },
+            onDrag = { dy -> dragHeight = ((dragHeight ?: measuredChat) - with(density) { dy.toDp() }).coerceIn(0.dp, ChatDetents.ceiling(room)) },
             onDragStop = { velocity ->
                 val at = dragHeight ?: measuredChat
                 val heights = ChatDetents.fractions.indices.map { ChatDetents.height(it, room, windowsWant, windowsFloor) }

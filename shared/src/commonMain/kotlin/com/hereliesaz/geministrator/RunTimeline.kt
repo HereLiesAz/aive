@@ -61,7 +61,7 @@ internal fun RunTimeline(
     modifier: Modifier = Modifier,
 ) {
     val log = LocalWorldLog.current
-    val shared = LocalChatTreeState.current
+    val shared = LocalChatTreeState.current ?: remember { ChatTreeState() }
     val refs = LocalRefNavigator.current
     val density = LocalDensity.current
     val queen = stringResource(Res.string.queen_card_name)
@@ -71,7 +71,7 @@ internal fun RunTimeline(
     )
     val timeline = buildTimeline(tree, events)
     val defaults = chatDefaultOpen(tree)
-    val lanes = timelineLanes(timeline) { id -> shared?.isOpen(id, defaults) ?: (id in defaults) }
+    val lanes = timelineLanes(timeline) { id -> shared.isOpen(id, defaults) }
     if (timeline.last <= 0L) return
     val depth = lanes.maxOf { it.depth }
     val width = (TIMELINE_RAIL_WIDTH + TIMELINE_LANE_STEP * depth).coerceAtLeast(48.dp)
@@ -110,7 +110,7 @@ internal fun RunTimeline(
                         val (lane, mark) = hit(at)
                         when {
                             mark != null -> { focus = mark; refs?.go(Ref.Creature(mark.taskId)) }
-                            lane != null && lane.node.children.isNotEmpty() -> shared?.chosen?.put(lane.node.id, !lane.open)
+                            lane != null && lane.node.children.isNotEmpty() -> shared.chosen[lane.node.id] = !lane.open
                             else -> { focus = null; scrub.scrubTo(tickAtY(at.y, size.height.toFloat(), timeline.last), timeline.last) }
                         }
                     }
