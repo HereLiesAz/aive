@@ -261,7 +261,7 @@ internal fun WorldPrompts(
             Modifier.fillMaxWidth()
                 .then(dragHeight?.let { Modifier.height(it).clipToBounds() } ?: Modifier.heightIn(min = chatMin, max = chatMax))
                 .onSizeChanged { size -> val h = with(density) { size.height.toDp() }; if (dragHeight == null) measuredChat = h; windows?.chatHeight = h }
-                // The log is a dialog's surface (glass, the tested scrim, the hairline, square) and nothing of its own; its text keeps INNER from the edge.
+                // The log is a dialog's surface (light glass, the hairline, square) and nothing of its own; its text keeps INNER from the edge.
                 .dialogSurface()
                 .scrollWithArrows(chat)
                 .padding(horizontal = ChatMargins.INNER),
