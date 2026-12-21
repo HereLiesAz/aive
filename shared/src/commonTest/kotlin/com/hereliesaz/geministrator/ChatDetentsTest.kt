@@ -53,6 +53,26 @@ class ChatDetentsTest {
     }
 
     @Test
+    fun `a drag released at rest settles at the nearest detent, folded included`() {
+        val heights = listOf(300.dp, 600.dp, 900.dp)
+        assertEquals(0, ChatDetents.settle(320.dp, 0f, heights))
+        assertEquals(1, ChatDetents.settle(560.dp, 0f, heights))
+        assertEquals(2, ChatDetents.settle(850.dp, 0f, heights))
+        assertEquals(ChatDetents.COLLAPSED, ChatDetents.settle(40.dp, 0f, heights))
+    }
+
+    @Test
+    fun `a fling carries the settle past the nearest detent in its direction`() {
+        val heights = listOf(300.dp, 600.dp, 900.dp)
+        // 440 is nearer 300 at rest; flung upward (negative y velocity) it reaches 600.
+        assertEquals(0, ChatDetents.settle(440.dp, 0f, heights))
+        assertEquals(1, ChatDetents.settle(440.dp, -1500f, heights))
+        // Flung downward from 600 it folds toward the lowest, and hard enough it folds away.
+        assertEquals(0, ChatDetents.settle(600.dp, 1500f, heights))
+        assertEquals(ChatDetents.COLLAPSED, ChatDetents.settle(300.dp, 3000f, heights))
+    }
+
+    @Test
     fun `the handle is a thumb-sized target`() {
         assertTrue(HANDLE_HEIGHT >= 48.dp)
     }
