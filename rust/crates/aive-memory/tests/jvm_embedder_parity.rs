@@ -32,9 +32,18 @@ fn concepts(word: &str) -> Vec<i32> {
 #[test]
 fn the_hashing_embedder_matches_the_kotlin_jar() {
     let fixture = include_str!("data/jvm_memory_embedder_fixture.txt");
+    // A `# de-Java'd: was <kotlin>` line before a case marks a vector that is no longer bit-identical to the Kotlin jar's
+    // (the words are added first-seen, not in `java.util.HashMap` order; `docs/RUST-DE-JAVA.md`). The expected line after it is
+    // the new one, and every component must still sit within single-precision rounding of the Kotlin one.
     let mut lines = fixture.lines();
-    let (mut count, mut nonzero, mut failures) = (0usize, 0usize, Vec::new());
+    let (mut count, mut nonzero, mut failures, mut rewritten) =
+        (0usize, 0usize, Vec::new(), 0usize);
+    let mut was: Option<&str> = None;
     while let Some(input) = lines.next() {
+        if let Some(old) = input.strip_prefix("# de-Java'd: was ") {
+            was = Some(old);
+            continue;
+        }
         let w: Vec<&str> = input.strip_prefix("I EMB ").unwrap().split(' ').collect();
         let expected = lines.next().and_then(|l| l.strip_prefix("O ")).unwrap();
         count += 1;
@@ -55,6 +64,26 @@ fn the_hashing_embedder_matches_the_kotlin_jar() {
                 .collect::<Vec<_>>()
                 .join(",")
         );
+        if let Some(old) = was.take() {
+            rewritten += 1;
+            let old: Vec<f32> = old
+                .split(' ')
+                .nth(2)
+                .unwrap()
+                .split(',')
+                .map(|b| f32::from_bits(b.parse::<i32>().unwrap() as u32))
+                .collect();
+            assert_eq!(old.len(), v.len(), "case {count}");
+            let worst = old
+                .iter()
+                .zip(&v)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0f32, f32::max);
+            assert!(
+                worst < 1e-5,
+                "case {count}: de-Java'd vector is {worst} from Kotlin's"
+            );
+        }
         if v.iter().any(|f| *f != 0.0) {
             nonzero += 1;
         }
@@ -91,6 +120,7 @@ fn the_hashing_embedder_matches_the_kotlin_jar() {
             .join("\n")
     );
     assert_eq!(count, 700);
+    assert_eq!(rewritten, 150);
     assert!(nonzero > 500);
     println!("{count} texts, {nonzero} non-empty, all bit-identical");
 }

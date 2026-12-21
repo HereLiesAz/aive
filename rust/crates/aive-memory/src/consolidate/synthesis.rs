@@ -5,11 +5,12 @@
 //! WordNet is pinned to "not loaded", the state the Kotlin clerks run in until the language resources have loaded
 //! (`MemoryCategoryLexicon(null)`): lemmas come from the suffix rules and no synonyms join the lexicon.
 //!
-//! Three Kotlin behaviours are reproduced on purpose. Sets are insertion-ordered (`toSet()` is a `LinkedHashSet`), so a sum over
-//! one adds in first-seen order. `HashMap` iteration follows Java's bucket order ([`java_hash_order`]), which decides the order of a
-//! category's evidence and which of two equal-scoring categories survive the cut. Lengths are UTF-16 units.
+//! Two Kotlin behaviours are reproduced on purpose. Sets are insertion-ordered (`toSet()` is a `LinkedHashSet`), so a sum over
+//! one adds in first-seen order. Lengths are UTF-16 units. The category clerk no longer follows `HashMap` bucket order: grams are
+//! visited sorted (so a category's evidence and its float sum run in that order) and a tie between categories goes to the
+//! alphabetically first (`docs/RUST-DE-JAVA.md`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
 use fancy_regex::Regex;
@@ -335,23 +336,6 @@ fn category_index(category: &str) -> usize {
         .unwrap_or(usize::MAX)
 }
 
-/// The order Java's `HashMap` iterates `keys` (given in insertion order): ascending bucket of the spread hash, insertion order within a
-/// bucket (a resize splits buckets without reordering them). The table starts at 16 and doubles when over three quarters full.
-/// A bucket of eight or more entries is a tree in Java; no key set here gets near that.
-pub fn java_hash_order(keys: &[String]) -> Vec<usize> {
-    let mut capacity = 16usize;
-    while keys.len() > capacity * 3 / 4 {
-        capacity *= 2;
-    }
-    let bucket = |key: &String| {
-        let h = kt::java_hash_code(key) as u32;
-        ((h ^ (h >> 16)) as usize) & (capacity - 1)
-    };
-    let mut order: Vec<usize> = (0..keys.len()).collect();
-    order.sort_by_key(|&i| bucket(&keys[i]));
-    order
-}
-
 /// `MemoryCategoryLexicon` without WordNet.
 #[derive(Debug)]
 pub struct CategoryLexicon {
@@ -394,94 +378,65 @@ impl CategoryLexicon {
     /// `classify`: the categories a text belongs to, in taxonomy order, each with the terms that earned it.
     pub fn classify(&self, text: &str) -> Vec<CategoryHit> {
         let tokens = tokens(text);
-        // Insertion-ordered; the key index serves lookups and the Java order serves iteration.
-        let mut gram_keys: Vec<String> = Vec::new();
-        let mut gram_counts: Vec<i64> = Vec::new();
-        let mut gram_at: HashMap<String, usize> = HashMap::new();
+        // Sorted by gram: the order the sums and the evidence run in is the gram's text, not a hash table's.
+        let mut grams: BTreeMap<String, i64> = BTreeMap::new();
         for n in 1..=3 {
             if tokens.len() < n {
                 continue;
             }
             for i in 0..=tokens.len() - n {
-                let gram = tokens[i..i + n].join(" ");
-                match gram_at.get(&gram) {
-                    Some(&at) => gram_counts[at] += 1,
-                    None => {
-                        gram_at.insert(gram.clone(), gram_keys.len());
-                        gram_keys.push(gram);
-                        gram_counts.push(1);
-                    }
-                }
+                *grams.entry(tokens[i..i + n].join(" ")).or_insert(0) += 1;
             }
         }
         // A redirected phrase does not count for the category its words would otherwise hit.
         for (phrase, _) in REDIRECTS {
-            if let Some(&at) = gram_at.get(*phrase) {
-                let count = gram_counts[at];
+            if let Some(&count) = grams.get(*phrase) {
                 for w in phrase.split(' ') {
-                    match gram_at.get(w) {
-                        Some(&word_at) => gram_counts[word_at] -= count,
-                        None => {
-                            gram_at.insert(w.to_string(), gram_keys.len());
-                            gram_keys.push(w.to_string());
-                            gram_counts.push(-count);
-                        }
-                    }
+                    *grams.entry(w.to_string()).or_insert(0) -= count;
                 }
             }
         }
-        let mut score_keys: Vec<String> = Vec::new();
-        let mut scores: Vec<f64> = Vec::new();
-        let mut evidence: HashMap<&'static str, Vec<String>> = HashMap::new();
-        for at in java_hash_order(&gram_keys) {
-            let count = gram_counts[at];
+        let mut scores: Vec<Option<f64>> = vec![None; LEXICON.len()];
+        let mut evidence: Vec<Vec<String>> = vec![Vec::new(); LEXICON.len()];
+        for (gram, &count) in &grams {
             if count <= 0 {
                 continue;
             }
-            let gram = &gram_keys[at];
             let Some(hits) = self.terms.get(gram) else {
                 continue;
             };
             for (category, weight) in hits {
+                let at = category_index(category);
                 let add = weight * (1.0 + (count as f64).ln());
-                match score_keys.iter().position(|k| k == category) {
-                    Some(i) => scores[i] += add,
-                    None => {
-                        score_keys.push((*category).to_string());
-                        scores.push(0.0 + add);
-                    }
-                }
+                *scores[at].get_or_insert(0.0) += add;
                 let mut note = format!("{gram}:{}", format_weight(*weight));
                 if count > 1 {
                     note.push_str(&format!("x{count}"));
                 }
-                evidence.entry(category).or_default().push(note);
+                evidence[at].push(note);
             }
         }
-        let Some(top) = scores.iter().copied().reduce(f64::max) else {
+        let Some(top) = scores.iter().flatten().copied().reduce(f64::max) else {
             return Vec::new();
         };
-        // `scores.filter { }` keeps the HashMap's order; the stable sort keeps it among equal scores.
-        let mut kept: Vec<(usize, f64)> = java_hash_order(&score_keys)
+        // Categories by name, then the stable sort by descending score: a tie keeps the alphabetical one.
+        let mut by_name: Vec<usize> = (0..LEXICON.len())
+            .filter(|&i| scores[i].is_some())
+            .collect();
+        by_name.sort_by_key(|&i| LEXICON[i].0);
+        let mut kept: Vec<(usize, f64)> = by_name
             .into_iter()
-            .map(|i| (i, scores[i]))
+            .map(|i| (i, scores[i].unwrap_or(0.0)))
             .filter(|&(_, s)| s >= CATEGORY_MIN_SCORE && s >= top / 2.0)
             .collect();
         kept.sort_by(|a, b| kt::cmp_f64(b.1, a.1));
         kept.truncate(MAX_LABELS);
         let mut hits: Vec<CategoryHit> = kept
             .into_iter()
-            .map(|(i, score)| {
-                let category = LEXICON
-                    .iter()
-                    .map(|(c, _)| *c)
-                    .find(|c| *c == score_keys[i])
-                    .expect("a score key is a category");
-                CategoryHit {
-                    category,
-                    score,
-                    evidence: evidence.remove(category).unwrap_or_default(),
-                }
+            .map(|(i, score)| CategoryHit {
+                category: LEXICON[i].0,
+                score,
+                evidence: std::mem::take(&mut evidence[i]),
             })
             .collect();
         hits.sort_by_key(|h| category_index(h.category));

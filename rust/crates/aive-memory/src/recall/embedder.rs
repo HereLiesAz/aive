@@ -6,10 +6,8 @@
 //!
 //! * words, stems, trigrams and the hash are over UTF-16 code units (a trigram may split a surrogate pair, and the
 //!   hash reads the halves), so features are built as `u16` strings;
-//! * the order the distinct words are added in is `java.util.HashMap`'s iteration order, because single-precision
-//!   addition is not associative: buckets by `(h ^ h >>> 16) & (capacity - 1)` with the capacity doubling from 16
-//!   whenever the map grows past three quarters of it, and first-insertion order inside a bucket (a bucket past eight
-//!   colliding words is a tree in Java; that is not emulated);
+//! * the order the distinct words are added in is first-seen order (single-precision addition is not associative, so the
+//!   order is part of the value); it was `java.util.HashMap`'s bucket order, which no longer decides anything;
 //! * every `Float` operation is single precision, in Kotlin's order.
 
 use super::vectors::TextEmbedder;
@@ -98,7 +96,7 @@ impl BuiltInTextEmbedder {
                 }
             }
         }
-        for (word, count) in java_hash_map_order(counts) {
+        for (word, count) in counts {
             let weight = 1f32 + ((count as f32) as f64).ln() as f32;
             let units: Vec<u16> = word.encode_utf16().collect();
             self.add(&mut vector, &feature("w:", &units), weight);
@@ -169,34 +167,6 @@ pub fn fnv1a64(units: &[u16]) -> u64 {
         hash = hash.wrapping_mul(1099511628211);
     }
     hash
-}
-
-/// The entries (given in first-insertion order) in the order a `java.util.HashMap` of `String` keys iterates them.
-fn java_hash_map_order(entries: Vec<(&String, i32)>) -> Vec<(&String, i32)> {
-    let mut capacity = 16usize;
-    while entries.len() > capacity * 3 / 4 {
-        capacity *= 2;
-    }
-    let mut keyed: Vec<(usize, usize, (&String, i32))> = entries
-        .into_iter()
-        .enumerate()
-        .map(|(order, e)| {
-            let h = java_hash(e.0);
-            let spread = h ^ (h >> 16);
-            ((spread as usize) & (capacity - 1), order, e)
-        })
-        .collect();
-    keyed.sort_by_key(|k| (k.0, k.1));
-    keyed.into_iter().map(|k| k.2).collect()
-}
-
-/// `String.hashCode()` as an unsigned 32-bit.
-fn java_hash(s: &str) -> u32 {
-    let mut h: u32 = 0;
-    for unit in s.encode_utf16() {
-        h = h.wrapping_mul(31).wrapping_add(unit as u32);
-    }
-    h
 }
 
 fn camel_one() -> &'static Regex {
