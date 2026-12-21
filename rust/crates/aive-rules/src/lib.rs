@@ -2,6 +2,7 @@
 //! `net/RetryAfter.kt` and `workflow/ProviderFailover.kt`. Pure functions. Per-source pacing is in [`pacing`].
 
 pub mod pacing;
+pub mod reasoning;
 
 /// Coarse cause of a failure. `UserFacingError.kt:31`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

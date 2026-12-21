@@ -6,6 +6,10 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### Added (Rust: the rejected-reasoning-option rule in `aive-rules`)
+- `rust/crates/aive-rules/src/reasoning.rs`: `rejects_reasoning` (400 or 422 whose body names thinking, reasoning, thought, budget_tokens, adaptive, stream_options or include_usage, ASCII case folded) and `reasoning_retry`, ported from `StreamRejected.rejectsReasoning` and `withReasoningFallback`. Not exported over FFI and not called from Kotlin: `providers:llm` sits below `shared` and cannot reach the generated `uniffi` bindings (they live in `shared/jvmNativeMain`), so the Kotlin caller cannot switch without moving that module boundary. Kotlin stays the behaviour of record.
+- Ran: `cargo fmt`, `cargo clippy -p aive-rules --all-targets -- -D warnings`, `cargo test -p aive-rules` (18 passed, 3 new). No Gradle.
+
 ### Added (Rust: per-source pacing in `aive-rules`)
 - `rust/crates/aive-rules/src/pacing.rs`: `keyless_rate_limit` (Kilo 200 an hour, OVHcloud 2 a minute, LLM7 1 a second), `KeylessPacer` (`has_room`, `record`, `wait_millis`, clock passed in) and `pace_turn`, ported from `KeylessPacer`, `paceTurn` and `ProviderCatalog.keylessRateLimit`. Kotlin stays the behaviour of record; nothing in Kotlin or the FFI calls it yet (no ABI change).
 - Ran: `cargo fmt`, `cargo clippy -p aive-rules --all-targets -- -D warnings`, `cargo test -p aive-rules` (15 passed, 5 new). No Gradle.
