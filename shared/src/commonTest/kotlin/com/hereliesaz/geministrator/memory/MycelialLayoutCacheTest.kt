@@ -17,7 +17,7 @@ class MycelialLayoutCacheTest {
     fun anOlderLayoutIsUsedAndNewMemoriesAreSetBesideTheirNeighbours() = runTest {
         val vectors = InMemoryVectorStore()
         val g = graph(10)
-        val layout = MemoryWebLayout.layout(g, iterations = 5)
+        val layout = webLayoutNatively(g, iterations = 5)
         MycelialLayoutCache.save(vectors, layout)
         val grown = WebGraph(
             g.nodes + WebNode("new", WebGroup.Phrase, "Phrase", "new", "body", 0.5f, 0L, emptyList()),
@@ -33,7 +33,7 @@ class MycelialLayoutCacheTest {
     @Test
     fun aWebThatHasGrownPastTheLayoutNeedsANewOne() = runTest {
         val vectors = InMemoryVectorStore()
-        MycelialLayoutCache.save(vectors, MemoryWebLayout.layout(graph(10), iterations = 5))
+        MycelialLayoutCache.save(vectors, webLayoutNatively(graph(10), iterations = 5))
         assertNull(MycelialLayoutCache.approximate(vectors, graph(20)))
         assertNull(MycelialLayoutCache.approximate(InMemoryVectorStore(), graph(3)))
     }
