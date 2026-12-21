@@ -161,11 +161,16 @@ class QueuedMemorySessionObserver(
             ?.content
             ?.trim()
             ?.takeIf(String::isNotEmpty)
-            ?: request.objective.trim()
+            ?: request.objective.trim().ifEmpty { CONTEXTLESS_SESSION_PROMPT }
 
         val initialParts = mutableListOf<MemorySessionPart>()
-        initialParts += MemorySessionPart(MemorySourceKind.Objective, "Task objective", request.objective)
-        initialParts += MemorySessionPart(MemorySourceKind.Role, "Role instructions", request.roleInstructions)
+        // A session reconnected after its task or role was removed supplies no prompt text, so there is none to bank.
+        if (request.objective.isNotBlank()) {
+            initialParts += MemorySessionPart(MemorySourceKind.Objective, "Task objective", request.objective)
+        }
+        if (request.roleInstructions.isNotBlank()) {
+            initialParts += MemorySessionPart(MemorySourceKind.Role, "Role instructions", request.roleInstructions)
+        }
         request.acceptanceCriteria.forEachIndexed { index, criterion ->
             initialParts += MemorySessionPart(
                 MemorySourceKind.PromptContext,
@@ -511,6 +516,9 @@ fun memoryWorkflowOf(request: AgentTaskRequest, sessionId: String? = null): Stri
 )
 
 private const val MAX_ISSUED_MESSAGES = 128
+
+/** The session prompt of an envelope (which may not be blank) for a session reconnected without its task or role. */
+private const val CONTEXTLESS_SESSION_PROMPT = "Reconnected session whose task or role is no longer defined."
 
 private const val DEFAULT_JOURNAL_INTERVAL_MILLIS = 2_000L
 

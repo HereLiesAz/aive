@@ -151,7 +151,7 @@ Open in some document or in the code, and missing above. Found by search and tar
 
 **Memory**
 - [ ] No repository-level collective memory, which the owner design requires.
-- [ ] GitLab retrieval; the association index is not saved; strength is not part of importance; the richer lexicon; script and test habit operations; role-instruction follow-ons; the `Diverges` edge; scheduling covers memory only; a resumed session with no task gets no cues; `bridgeFolds` and `actionFolds` stay Kotlin; headless git transport and encryption.
+- [ ] The association index is not saved; the richer lexicon; role-instruction follow-ons; the `Diverges` edge; scheduling covers memory only; `bridgeFolds` and `actionFolds` stay Kotlin; headless git transport and encryption.
 - [ ] [`model-research.md`](model-research.md): int8 base fix, grammar decoding, model A/B, phone benchmark.
 - [ ] Refinement training: no notebook family and no capture control.
 

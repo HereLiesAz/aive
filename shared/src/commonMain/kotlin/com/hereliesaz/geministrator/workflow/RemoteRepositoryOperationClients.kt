@@ -805,7 +805,7 @@ private fun requireRepository(project: Project, source: RepositorySource): Repos
 private suspend fun RepositoryServiceTokenProvider.requireToken(service: String): String =
     getToken().trim().also { require(it.isNotEmpty()) { "$service repository credential is not configured" } }
 
-private fun RepositoryRef.gitLabApiBase(): String {
+internal fun RepositoryRef.gitLabApiBase(): String {
     requirePublicRemoteHost("gitlab.com", "GitLab")
     return "https://gitlab.com/api/v4"
 }

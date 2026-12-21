@@ -47,8 +47,14 @@ sealed interface TaskExecutor {
         val language: ScriptLanguage,
         val source: String,
         val runner: ScriptRunner,
+        /**
+         * The host's name for what this script does, e.g. `lint-docs`. A receipt names the operation by it and never by the
+         * source; without one the script has no operation and forms no habit.
+         */
+        val operationName: String? = null,
     ) : TaskExecutor
-    @Serializable data class TestRunner(val command: String? = null) : TaskExecutor
+    /** [operationName] is the host's name for this test run, as for [Script]; the command is never read to name it. */
+    @Serializable data class TestRunner(val command: String? = null, val operationName: String? = null) : TaskExecutor
     @Serializable data class Deployment(val environment: String) : TaskExecutor
     @Serializable data class RepositoryOperation(val operation: String) : TaskExecutor
     @Serializable data class HumanApproval(val label: String = "Human approval") : TaskExecutor
@@ -87,6 +93,7 @@ fun RoleExecutionSource.toTaskExecutor(roleId: RoleDefinitionId): TaskExecutor =
         language = language,
         source = source,
         runner = runner,
+        operationName = operationName,
     )
 }
 

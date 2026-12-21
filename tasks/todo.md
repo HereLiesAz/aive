@@ -62,3 +62,12 @@ The roadmap is the one list; this is its short checklist. DONE has evidence in t
 
 ## Closed this pass
 - [x] Real lens (`SpatialLens.kt`; GPU not run); its faked highlights stay for later
+
+## Plan: roadmap group 10 (started 2026-12-21)
+No Gradle; cargo is fine. One commit per item. No workflow edits.
+- [ ] World and UI wiring: coding suite install, septic `holdOutput`, ride memory, stalled handoffs, Hall Monitor pause, project export
+- [ ] Engine: `PortTypes.accepts`, role revisions on the Role tab, chunker, `aive serve` Source switches, `embedBatch`, Windows device conditions
+- [ ] Memory: repository-level collective memory
+- [x] Memory: resumed-session cues, strength in importance, script and test habit operations, GitLab retrieval (`Diverges` edge open)
+- [ ] Fixes: `AndroidWorkflowLifecycleSmokeTest`, orchestration training `six`, `@azphalt/azp` manifests, DJL README
+- [ ] Stale documents

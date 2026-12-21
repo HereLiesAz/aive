@@ -2852,10 +2852,15 @@ class MemoryLayerController(
                 val hits = recallSummaries(workflow, trigger, session.request, depth)
                 val shown = if (trigger.deliberate) gate.fresh(hits, depth.ordinal) else gate.select(hits, depth = depth.ordinal)
                 if (shown.isNotEmpty()) {
+                    // Only the deepest level cuts by importance, so only it reads each memory's links.
+                    val strengths = if (depth != MemoryDepth.Detail) emptyMap() else shown.associate { it.node.id to deliveredStrength(workflow, it) }
                     deliver(
                         buildString {
                             append(MEMORY_MESSAGE_MARKER).append(' ').append(MemoryCueWatcher.hashtag(trigger.subject)).append('\n')
-                            shown.forEach { append("- ").append(it.sourceLabel()).append(gistOf(it.node.text, recallChars(it.node, depth))).append(it.gistNotes()).append('\n') }
+                            shown.forEach {
+                                val chars = recallChars(it.node, depth, strengths[it.node.id] ?: 0.0)
+                                append("- ").append(it.sourceLabel()).append(gistOf(it.node.text, chars)).append(it.gistNotes()).append('\n')
+                            }
                         }.trimEnd(),
                         shown.map { it.node.id.value },
                     )
@@ -3036,6 +3041,16 @@ class MemoryLayerController(
         return (own + shared).groupBy { it.node.id }.values.map { group -> group.maxBy { it.score } }
             .sortedByDescending { it.score }.take(limit)
     }
+
+    /**
+     * [hit]'s associative strength, from its links by key in the bank view it was recalled through (a shared bank is read, never
+     * written). A read that fails counts as no links, so recall is still delivered.
+     */
+    private suspend fun deliveredStrength(workflow: String, hit: MemoryRecallHit): Double = runCatchingCancellable {
+        val shared = hit.provenance?.readOnlyFromWorkflow
+        val store: MemoryStore = if (shared != null) banks.store(shared) else lineageStore(workflow)
+        associativeStrength(hit.node.id, store.edgesTouching(hit.node.id, Int.MAX_VALUE))
+    }.getOrDefault(0.0)
 
     /** One step down condensation, restricted to the same authorized bank view as the parent hits. */
     private suspend fun condensedFrom(workflow: String, hits: List<MemoryRecallHit>,

@@ -33,6 +33,23 @@ class MemoryRecallCharsTest {
     }
 
     @Test
+    fun associationsRaiseImportanceAtDelivery() {
+        val id = MemoryNodeId("n")
+        fun edge(name: String, relation: MemoryRelationKind, to: MemoryNodeId = MemoryNodeId(name)) =
+            MemoryEdge(MemoryEdgeId(name), id, to, relation, weight = .5f, createdAtEpochMillis = 1L)
+        val edges = listOf(
+            edge("a", MemoryRelationKind.SimilarTo),
+            edge("b", MemoryRelationKind.AssociatedWith),
+            edge("c", MemoryRelationKind.CondensedFrom),
+            MemoryEdge(MemoryEdgeId("d"), MemoryNodeId("x"), MemoryNodeId("y"), MemoryRelationKind.SimilarTo, .5f, 1L),
+        )
+        val strength = associativeStrength(id, edges)
+        assertEquals(.75, strength, 1e-6, "two associative links of 0.5; the condensation and a link elsewhere are not counted")
+        assertEquals(DETAIL_GIST_CHARS, recallChars(node(1_500, .2f), MemoryDepth.Detail), "unlinked: 1500 x 0.2 is below the gist line")
+        assertEquals(1_200, recallChars(node(1_500, .2f), MemoryDepth.Detail, strength), "1500 x (1 - 0.8 x 0.25)")
+    }
+
+    @Test
     fun confidenceLowersImportance() {
         assertEquals(DETAIL_GIST_CHARS, recallChars(node(2_000, .5f, confidence = .1f), MemoryDepth.Detail), "2000 x (0.1 x 0.5) is below the gist line")
     }

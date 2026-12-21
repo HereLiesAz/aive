@@ -87,11 +87,15 @@ object ProcedureTraceRedactor {
         if (executor is TaskExecutor.Distributed) executor.delegate else executor
 
     /**
-     * The configured target by name, only when it is a plain name. A script or a test command has
-     * no name: its text is never read, so it has no operation until a host names it.
+     * The configured target by name, only when it is a plain name. A script or a test command is
+     * named only by its host-supplied [TaskExecutor.Script.operationName]: its text is never read,
+     * so without that name it has no operation. Such a habit cannot be rebuilt into a task, as the
+     * source and command are not recorded ([HabitInvocation]).
      */
     fun operationOf(executor: TaskExecutor): String? {
         val candidate = when (val inner = semantic(executor)) {
+            is TaskExecutor.Script -> "script:${inner.operationName ?: return null}"
+            is TaskExecutor.TestRunner -> "test:${inner.operationName ?: return null}"
             is TaskExecutor.GitHubAction -> "github-action:${inner.workflow}"
             is TaskExecutor.Deployment -> "deployment:${inner.environment}"
             is TaskExecutor.RepositoryOperation -> "repository:${inner.operation}"
