@@ -9,7 +9,6 @@ import com.hereliesaz.geministrator.queen.canPassToTakeover
 import com.hereliesaz.geministrator.memory.WebGraph
 import com.hereliesaz.geministrator.memory.WebLayout
 import com.hereliesaz.geministrator.memory.WebGroup
-import com.hereliesaz.geministrator.memory.WebNode
 import com.hereliesaz.geministrator.memory.webLayoutNatively
 
 /** Render forms are not agent identities, roles, or new runtime states. */
@@ -74,37 +73,23 @@ internal data class SpatialHiveScene(
     val attacked: SpatialAttackedTissue? = null,
 )
 
-/** Most memories the world lays out and draws at once; a larger bank shows its largest, the rest stay in the bank (docs/architecture/BOUNDED_MEMORY.md). */
+/**
+ * Most memories the world lays out and draws at once; a larger bank shows its largest, the rest stay in the bank (docs/architecture/BOUNDED_MEMORY.md).
+ * Rust keeps them (`spatial` in aive-memory `web`: valid nodes only, the largest of them, the links among those with finite weights).
+ */
 internal const val SPATIAL_MEMORY_NODE_LIMIT: Int = 6_000
-
-/** The [limit] largest nodes (ties by id), in their original order, so layout and drawing stay bounded however large the bank grows. */
-internal fun largestSpatialNodes(nodes: List<WebNode>, limit: Int = SPATIAL_MEMORY_NODE_LIMIT): List<WebNode> {
-    if (nodes.size <= limit) return nodes
-    val keep = nodes.sortedWith(compareByDescending<WebNode> { it.size }.thenBy { it.id }).take(limit).mapTo(HashSet()) { it.id }
-    return nodes.filter { it.id in keep }
-}
-
-/** The graph the spatial world draws: valid nodes only, the largest [SPATIAL_MEMORY_NODE_LIMIT], with edges between those and finite weights. */
-internal fun spatialMemoryGraph(graph: WebGraph): WebGraph {
-    val nodes = graph.nodes.distinctBy { it.id }.map { node ->
-        node.copy(size = node.size.takeIf { it.isFinite() && it >= 0f } ?: 0f)
-    }.let(::largestSpatialNodes)
-    val ids = nodes.mapTo(mutableSetOf()) { it.id }
-    val edges = graph.edges.filter { it.from in ids && it.to in ids && it.from != it.to }.map { edge ->
-        edge.copy(weight = edge.weight.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f)
-    }
-    return WebGraph(nodes, edges)
-}
 
 /** How many force iterations a graph of this size gets. */
 internal fun spatialLayoutIterations(nodeCount: Int): Int = if (nodeCount > 2_000) 90 else 240
 
-/** Project only actual recorded memory nodes and associations, with no proximity-created links. [cached] is a finished layout (made in sleep) for this graph. */
+/**
+ * Project only actual recorded memory nodes and associations, with no proximity-created links. [graph] is the one the world draws (Rust's
+ * `spatial`: every link joins two of its nodes); [cached] is a finished layout (made in sleep) for it.
+ */
 internal fun projectSpatialMemory(graph: WebGraph, cached: WebLayout? = null): SpatialMemoryProjection {
-    val prepared = spatialMemoryGraph(graph)
-    val nodes = prepared.nodes
-    val edges = prepared.edges
-    val layout = cached ?: webLayoutNatively(prepared, iterations = spatialLayoutIterations(nodes.size))
+    val nodes = graph.nodes
+    val edges = graph.edges
+    val layout = cached ?: webLayoutNatively(graph, iterations = spatialLayoutIterations(nodes.size))
     val points = nodes.associate { node ->
         val p = layout.positions.getValue(node.id)
         node.id to spatialSporePosition(node.id, p.x, p.y, layout.radius)

@@ -41,13 +41,10 @@ class SpatialHiveGeometryTest {
         assertEquals(listOf(a, a), spatialHyphaPoints("zero", a, a))
     }
 
+    /** The graph handed over is the one Rust prepared (`spatial`: no dangling or self links; its rules are the frozen Java golden `jvm_web_parity.rs`'s). */
     @Test fun memoryProjectionPreservesOnlyRecordedLinks() {
         fun node(id: String) = WebNode(id, WebGroup.Phrase, "Phrase", id, "private body", .5f, 0L, emptyList())
-        val graph = WebGraph(listOf(node("a"), node("b"), node("c")), listOf(
-            WebEdge("a", "b", "AssociatedWith", .8f),
-            WebEdge("a", "missing", "AssociatedWith", .9f),
-            WebEdge("b", "b", "Self", 1f),
-        ))
+        val graph = WebGraph(listOf(node("a"), node("b"), node("c")), listOf(WebEdge("a", "b", "AssociatedWith", .8f)))
         val scene = projectSpatialMemory(graph)
         assertEquals(setOf("a", "b", "c"), scene.spores.map { it.id }.toSet())
         val link = scene.associations.single()

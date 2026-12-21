@@ -684,7 +684,7 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
 
 - **The Memory place** on the rail (offered while a hive is on screen) flies the camera to the
   memory network of the shown run. The network is the run's bank read through its lineage
-  (`webSourceForRun`, `MemoryWeb.graph`): faint yellow strands between the strongest 1,200 notes
+  (`hiveWebForRun`: Rust's `web_hive`): faint yellow strands between the strongest 1,200 notes
   (`SPATIAL_MAX_SPORES`) and 3,000 associations (`SPATIAL_MAX_ASSOCIATIONS`), with small clerks
   collecting a finished creature's spores or patrolling the strands. A tapped note opens in a floating
   note panel with its links and backlinks. See [Memory-Web.md](Memory-Web.md).

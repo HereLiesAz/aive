@@ -9,9 +9,11 @@
 //! The Memory Web is [`web_graph`] (the lineage's banks merged as Kotlin's `LineageMemoryStore.read` merges them, the habits, sequences
 //! and procedures Kotlin hands over, and an optional top-K that builds only the largest nodes and the edges among them) and
 //! [`web_layout`] (the force layout over a graph's ids, sizes and links). A limited web's titles are unique among the kept nodes only.
+//! The hive reads the whole graph, the graph the world draws and the notes in one call ([`web_hive`]), and the Obsidian export every note's
+//! markdown in one ([`web_note_files`]): one crossing per rebuild, not one per node.
 //!
-//! Oracles: `MemoryLexicalAssociator`, `MemoryProgrammaticAssociator`, `MemoryWeb.graph` with `spatialMemoryGraph`, `MemoryWebLayout.layout`;
-//! `NativeCoreParityTest` keeps them equal.
+//! Oracles: `MemoryLexicalAssociator` (Kotlin, kept); the Java goldens `jvm_programmatic_parity.rs` and `jvm_web_parity.rs` (`MemoryWeb.graph`, `.notes`,
+//! `.markdown`, `spatialMemoryGraph`, `MemoryWebLayout.layout`: the Kotlin is removed, the goldens are frozen).
 
 use crate::FfiError;
 use aive_memory::bank::model::{MemoryEdge, MemoryEpisode, MemorySnapshot};
@@ -161,99 +163,111 @@ pub struct WebProcedureRecord {
     pub source_episode_ids: Vec<String>,
 }
 
-/// The Memory Web (Kotlin `MemoryWeb.graph`) of the lineage whose banks' files are `paths` (own bank first), the banks merged as
-/// `LineageMemoryStore.read` merges them (distinct by id, own bank first). With `limit` it is `spatialMemoryGraph(MemoryWeb.graph(source))`
-/// built without the rest: only the `limit` largest nodes and the edges among them.
-#[uniffi::export]
-pub fn web_graph(
-    paths: Vec<String>,
-    habits: Vec<WebHabitRecord>,
-    sequences: Vec<WebSequenceRecord>,
-    procedures: Vec<WebProcedureRecord>,
-    limit: Option<u32>,
-) -> Result<WebGraphRecord, FfiError> {
-    let mut merged = MemorySnapshot::default();
-    let (mut e, mut s, mut n, mut l) = (
-        HashSet::new(),
-        HashSet::new(),
-        HashSet::new(),
-        HashSet::new(),
-    );
-    for (i, path) in paths.iter().enumerate() {
-        let part = snapshot_of(path)?;
-        if i == 0 {
-            merged.revision = part.revision;
+/// What the web reads, made from the lineage's files and the records Kotlin hands over: the banks merged as `LineageMemoryStore.read` merges
+/// them (distinct by id, own bank first).
+struct WebInputs {
+    snapshot: MemorySnapshot,
+    habits: Vec<WebHabit>,
+    sequences: Vec<WebSequence>,
+    procedures: Vec<WebProcedure>,
+}
+
+impl WebInputs {
+    fn read(
+        paths: &[String],
+        habits: Vec<WebHabitRecord>,
+        sequences: Vec<WebSequenceRecord>,
+        procedures: Vec<WebProcedureRecord>,
+    ) -> Result<Self, FfiError> {
+        let mut merged = MemorySnapshot::default();
+        let (mut e, mut s, mut n, mut l) = (
+            HashSet::new(),
+            HashSet::new(),
+            HashSet::new(),
+            HashSet::new(),
+        );
+        for (i, path) in paths.iter().enumerate() {
+            let part = snapshot_of(path)?;
+            if i == 0 {
+                merged.revision = part.revision;
+            }
+            merged.episodes.extend(
+                part.episodes
+                    .iter()
+                    .filter(|x| e.insert(x.id.clone()))
+                    .cloned(),
+            );
+            merged.sections.extend(
+                part.sections
+                    .iter()
+                    .filter(|x| s.insert(x.id.clone()))
+                    .cloned(),
+            );
+            merged.nodes.extend(
+                part.nodes
+                    .iter()
+                    .filter(|x| n.insert(x.id.clone()))
+                    .cloned(),
+            );
+            merged.edges.extend(
+                part.edges
+                    .iter()
+                    .filter(|x| l.insert(x.id.clone()))
+                    .cloned(),
+            );
         }
-        merged.episodes.extend(
-            part.episodes
-                .iter()
-                .filter(|x| e.insert(x.id.clone()))
-                .cloned(),
-        );
-        merged.sections.extend(
-            part.sections
-                .iter()
-                .filter(|x| s.insert(x.id.clone()))
-                .cloned(),
-        );
-        merged.nodes.extend(
-            part.nodes
-                .iter()
-                .filter(|x| n.insert(x.id.clone()))
-                .cloned(),
-        );
-        merged.edges.extend(
-            part.edges
-                .iter()
-                .filter(|x| l.insert(x.id.clone()))
-                .cloned(),
-        );
+        Ok(Self {
+            snapshot: merged,
+            habits: habits
+                .into_iter()
+                .map(|h| WebHabit {
+                    executor_kind: h.executor_kind,
+                    operation: h.operation,
+                    uses: h.uses,
+                    completed_uses: h.completed_uses,
+                    failed_uses: h.failed_uses,
+                    verified_uses: h.verified_uses,
+                    verified_uses_before_decline: h.verified_uses_before_decline,
+                    rejected_uses: h.rejected_uses,
+                    first_used_at: h.first_used_at,
+                    strength: h.strength,
+                })
+                .collect(),
+            sequences: sequences
+                .into_iter()
+                .map(|q| WebSequence {
+                    operations: q.operations,
+                    runs: q.runs,
+                    clean_runs: q.clean_runs,
+                    last_seen_at: q.last_seen_at,
+                })
+                .collect(),
+            procedures: procedures
+                .into_iter()
+                .map(|p| WebProcedure {
+                    workflow_id: p.workflow_id,
+                    name: p.name,
+                    version: p.version,
+                    summary: p.summary,
+                    created_at: p.created_at,
+                    source_episode_ids: p.source_episode_ids,
+                })
+                .collect(),
+        })
     }
-    let habits: Vec<WebHabit> = habits
-        .into_iter()
-        .map(|h| WebHabit {
-            executor_kind: h.executor_kind,
-            operation: h.operation,
-            uses: h.uses,
-            completed_uses: h.completed_uses,
-            failed_uses: h.failed_uses,
-            verified_uses: h.verified_uses,
-            verified_uses_before_decline: h.verified_uses_before_decline,
-            rejected_uses: h.rejected_uses,
-            first_used_at: h.first_used_at,
-            strength: h.strength,
-        })
-        .collect();
-    let sequences: Vec<WebSequence> = sequences
-        .into_iter()
-        .map(|q| WebSequence {
-            operations: q.operations,
-            runs: q.runs,
-            clean_runs: q.clean_runs,
-            last_seen_at: q.last_seen_at,
-        })
-        .collect();
-    let procedures: Vec<WebProcedure> = procedures
-        .into_iter()
-        .map(|p| WebProcedure {
-            workflow_id: p.workflow_id,
-            name: p.name,
-            version: p.version,
-            summary: p.summary,
-            created_at: p.created_at,
-            source_episode_ids: p.source_episode_ids,
-        })
-        .collect();
-    let graph = web::graph(
-        &WebSource {
-            snapshot: &merged,
-            habits: &habits,
-            sequences: &sequences,
-            procedures: &procedures,
-        },
-        limit.map(|k| k as usize),
-    );
-    Ok(WebGraphRecord {
+
+    fn source(&self) -> WebSource<'_> {
+        WebSource {
+            snapshot: &self.snapshot,
+            habits: &self.habits,
+            sequences: &self.sequences,
+            procedures: &self.procedures,
+        }
+    }
+}
+
+fn graph_record(graph: web::WebGraph) -> WebGraphRecord {
+    WebGraphRecord {
         nodes: graph
             .nodes
             .into_iter()
@@ -279,7 +293,118 @@ pub fn web_graph(
                 summary: e.summary,
             })
             .collect(),
+    }
+}
+
+fn link_records(links: Vec<web::WebLink>) -> Vec<WebLinkRecord> {
+    links
+        .into_iter()
+        .map(|l| WebLinkRecord {
+            target: l.target,
+            title: l.title,
+            relation: l.relation,
+            weight: l.weight,
+            summary: l.summary,
+        })
+        .collect()
+}
+
+/// The Memory Web (Kotlin `MemoryWeb.graph`) of the lineage whose banks' files are `paths` (own bank first), the banks merged as
+/// `LineageMemoryStore.read` merges them (distinct by id, own bank first). With `limit` it is `spatialMemoryGraph(MemoryWeb.graph(source))`
+/// built without the rest: only the `limit` largest nodes and the edges among them.
+#[uniffi::export]
+pub fn web_graph(
+    paths: Vec<String>,
+    habits: Vec<WebHabitRecord>,
+    sequences: Vec<WebSequenceRecord>,
+    procedures: Vec<WebProcedureRecord>,
+    limit: Option<u32>,
+) -> Result<WebGraphRecord, FfiError> {
+    let inputs = WebInputs::read(&paths, habits, sequences, procedures)?;
+    Ok(graph_record(web::graph(
+        &inputs.source(),
+        limit.map(|k| k as usize),
+    )))
+}
+
+/// What the hive reads of the Memory Web, made in one call: the whole graph (every node, for its notes and the bursts), the graph the world
+/// draws (`spatialMemoryGraph`: the `limit` largest nodes and the edges among them) and the notes (`MemoryWeb.notes`), one per node of `graph`,
+/// in its order.
+#[uniffi::export]
+pub fn web_hive(
+    paths: Vec<String>,
+    habits: Vec<WebHabitRecord>,
+    sequences: Vec<WebSequenceRecord>,
+    procedures: Vec<WebProcedureRecord>,
+    limit: u32,
+) -> Result<WebHiveRecord, FfiError> {
+    let inputs = WebInputs::read(&paths, habits, sequences, procedures)?;
+    let graph = web::graph(&inputs.source(), None);
+    let spatial = web::spatial(&graph, limit as usize);
+    let notes = web::notes(&graph)
+        .into_iter()
+        .map(|n| WebNoteRecord {
+            outgoing: link_records(n.outgoing),
+            backlinks: link_records(n.backlinks),
+        })
+        .collect();
+    Ok(WebHiveRecord {
+        graph: graph_record(graph),
+        spatial: graph_record(spatial),
+        notes,
     })
+}
+
+/// Every note of the Memory Web as the markdown file Obsidian opens (`MemoryWeb.markdown`), in the graph's order, with its title (the file's name).
+#[uniffi::export]
+pub fn web_note_files(
+    paths: Vec<String>,
+    habits: Vec<WebHabitRecord>,
+    sequences: Vec<WebSequenceRecord>,
+    procedures: Vec<WebProcedureRecord>,
+) -> Result<Vec<WebNoteFileRecord>, FfiError> {
+    let inputs = WebInputs::read(&paths, habits, sequences, procedures)?;
+    let graph = web::graph(&inputs.source(), None);
+    Ok(web::notes(&graph)
+        .iter()
+        .zip(&graph.nodes)
+        .map(|(note, node)| WebNoteFileRecord {
+            title: node.title.clone(),
+            markdown: web::markdown(node, note),
+        })
+        .collect())
+}
+
+/// One link of a note: the other note, how it relates, how strongly (`WebLink`).
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct WebLinkRecord {
+    pub target: String,
+    pub title: String,
+    pub relation: String,
+    pub weight: f32,
+    pub summary: Option<String>,
+}
+
+/// A node's links and backlinks, strongest first (`WebNote` without its node).
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct WebNoteRecord {
+    pub outgoing: Vec<WebLinkRecord>,
+    pub backlinks: Vec<WebLinkRecord>,
+}
+
+/// What the hive reads of the Memory Web.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct WebHiveRecord {
+    pub graph: WebGraphRecord,
+    pub spatial: WebGraphRecord,
+    pub notes: Vec<WebNoteRecord>,
+}
+
+/// A note as the file Obsidian opens.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct WebNoteFileRecord {
+    pub title: String,
+    pub markdown: String,
 }
 
 /// A Memory Web as flat records.
@@ -408,6 +533,14 @@ mod tests {
             ),
             Err(FfiError::Memory { .. })
         ));
+        assert!(matches!(
+            web_hive(vec!["/no/such/bank.db".into()], vec![], vec![], vec![], 5),
+            Err(FfiError::Memory { .. })
+        ));
+        assert!(matches!(
+            web_note_files(vec!["/no/such/bank.db".into()], vec![], vec![], vec![]),
+            Err(FfiError::Memory { .. })
+        ));
     }
 
     fn episode(id: &str, at: i64) -> MemoryEpisode {
@@ -508,7 +641,39 @@ mod tests {
         assert!(associate_lexical(p.clone(), 1, 0).unwrap().is_empty());
         let web = web_graph(vec![p.clone()], vec![], vec![], vec![], None).unwrap();
         assert!(web.nodes.iter().any(|n| n.id == "node:c1"));
-        let top = web_graph(vec![p], vec![], vec![], vec![], Some(2)).unwrap();
+        let top = web_graph(vec![p.clone()], vec![], vec![], vec![], Some(2)).unwrap();
         assert_eq!(top.nodes.len(), 2);
+
+        // The hive's one call: the whole graph, the graph the world draws and one note per node, in the graph's order.
+        let hive = web_hive(vec![p.clone()], vec![], vec![], vec![], 4).unwrap();
+        assert_eq!(hive.graph, web);
+        assert_eq!(hive.notes.len(), hive.graph.nodes.len());
+        assert_eq!(hive.spatial.nodes.len(), 4);
+        let kept: HashSet<&str> = hive.spatial.nodes.iter().map(|n| n.id.as_str()).collect();
+        assert!(hive
+            .spatial
+            .edges
+            .iter()
+            .all(|e| kept.contains(e.from.as_str()) && kept.contains(e.to.as_str())));
+        let at = |id: &str| hive.graph.nodes.iter().position(|n| n.id == id).unwrap();
+        let episode = &hive.notes[at("episode:e1")];
+        assert!(episode
+            .outgoing
+            .iter()
+            .any(|l| l.target == "node:c1" && l.relation == "SourceOf"));
+        assert!(hive.notes[at("node:c1")].backlinks.iter().any(
+            |l| l.target == "episode:e1" && l.title == hive.graph.nodes[at("episode:e1")].title
+        ));
+        let unlimited = web_hive(vec![p.clone()], vec![], vec![], vec![], 1_000).unwrap();
+        assert_eq!(unlimited.spatial.nodes.len(), web.nodes.len());
+
+        // The export's one call: a file per note, named by its title.
+        let files = web_note_files(vec![p], vec![], vec![], vec![]).unwrap();
+        assert_eq!(files.len(), web.nodes.len());
+        assert_eq!(files[at("node:c1")].title, web.nodes[at("node:c1")].title);
+        assert!(files[at("node:c1")]
+            .markdown
+            .starts_with("---\nid: node:c1\n"));
+        assert!(files[at("node:c1")].markdown.contains("## Backlinks\n- [["));
     }
 }

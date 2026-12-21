@@ -3,6 +3,9 @@
 //! sections, memories of every kind, recalls, condensations, pair summaries, habits, sequences, procedures): the whole graph equals `MemoryWeb.graph`
 //! (every node's id, group, kind, title, text, size, time and sources; every edge and its order), and the graph built with a limit equals
 //! `spatialMemoryGraph(graph)` without building the rest (titles are unique among the kept nodes, so one may be plainer than Kotlin's).
+//! The hive's reads of the whole graph are checked too: `notes` and `markdown` equal `MemoryWeb.notes` and `MemoryWeb.markdown` (every link, its title,
+//! relation, weight and summary, in order, and every note's markdown file), and `spatial` over the whole graph equals `spatialMemoryGraph` (the real
+//! function at its own limit, and the fixture's helper at three small limits, with the whole graph's titles).
 //! "L": 60 random graphs: every position, the radius and the fit radius of `MemoryWebLayout.layout` within 2e-5.
 
 use std::collections::HashSet;
@@ -13,7 +16,8 @@ use aive_memory::bank::model::{
     MemorySection, MemorySectionId, MemorySnapshot,
 };
 use aive_memory::web::{
-    graph, WebEdge, WebGraph, WebGroup, WebHabit, WebNode, WebProcedure, WebSequence, WebSource,
+    graph, markdown, notes, spatial, WebEdge, WebGraph, WebGroup, WebHabit, WebLink, WebNode,
+    WebNote, WebProcedure, WebSequence, WebSource,
 };
 use aive_memory::web_layout::layout;
 
@@ -111,6 +115,43 @@ fn parse_graph(nodes: &str, edges: &str) -> WebGraph {
     WebGraph { nodes, edges }
 }
 
+fn parse_links(h: &str) -> Vec<WebLink> {
+    if h == "-" {
+        return Vec::new();
+    }
+    h.split(',')
+        .map(|l| {
+            let f: Vec<&str> = l.split(':').collect();
+            WebLink {
+                target: dec(f[0]),
+                title: dec(f[1]),
+                relation: dec(f[2]),
+                weight: bits(f[3]),
+                summary: opt(f[4]),
+            }
+        })
+        .collect()
+}
+
+/// A note and its markdown as Kotlin made them.
+fn parse_notes(h: &str) -> Vec<(WebNote, String)> {
+    if h == "-" {
+        return Vec::new();
+    }
+    h.split('|')
+        .map(|n| {
+            let f: Vec<&str> = n.split(';').collect();
+            (
+                WebNote {
+                    outgoing: parse_links(f[0]),
+                    backlinks: parse_links(f[1]),
+                },
+                dec(f[2]),
+            )
+        })
+        .collect()
+}
+
 /// The first difference between two graphs (titles compared only when `titles`), or `None`.
 fn differs(got: &WebGraph, want: &WebGraph, titles: bool) -> Option<String> {
     if got.nodes.len() != want.nodes.len() {
@@ -188,6 +229,8 @@ struct Case {
     limits: Vec<usize>,
     whole: WebGraph,
     spatial: Vec<WebGraph>,
+    notes: Vec<(WebNote, String)>,
+    hive_spatial: WebGraph,
 }
 
 fn web_cases() -> Vec<Case> {
@@ -317,7 +360,11 @@ fn web_cases() -> Vec<Case> {
             let spatial = (0..3)
                 .map(|i| parse_graph(outs[2 + 2 * i], outs[3 + 2 * i]))
                 .collect();
+            let notes = parse_notes(outs[8]);
+            let hive_spatial = parse_graph(outs[9], outs[10]);
             Case {
+                notes,
+                hive_spatial,
                 snapshot,
                 habits,
                 sequences,
@@ -383,6 +430,187 @@ fn the_web_equals_kotlin_and_a_limit_equals_the_spatial_graph() {
         "{nodes} nodes, {edges} edges, {limited} limited nodes"
     );
     println!("{nodes} nodes and {edges} edges whole, {limited} nodes under a limit");
+}
+
+/// The hive's reads of the whole graph: its notes (links, backlinks and markdown) and its spatial graph are Kotlin's.
+#[test]
+fn the_hive_reads_of_the_whole_graph_equal_kotlin() {
+    let (mut linked, mut files, mut kept) = (0, 0, 0);
+    for (n, c) in web_cases().iter().enumerate() {
+        let source = WebSource {
+            snapshot: &c.snapshot,
+            habits: &c.habits,
+            sequences: &c.sequences,
+            procedures: &c.procedures,
+        };
+        let whole = graph(&source, None);
+        let made = notes(&whole);
+        assert_eq!(made.len(), c.notes.len(), "case {n}: notes");
+        for (i, (got, (want, want_markdown))) in made.iter().zip(&c.notes).enumerate() {
+            assert_eq!(got.outgoing.len(), want.outgoing.len(), "case {n} note {i}");
+            assert_eq!(
+                got.backlinks.len(),
+                want.backlinks.len(),
+                "case {n} note {i}"
+            );
+            for (g, w) in got
+                .outgoing
+                .iter()
+                .zip(&want.outgoing)
+                .chain(got.backlinks.iter().zip(&want.backlinks))
+            {
+                assert!(
+                    g.target == w.target
+                        && g.title == w.title
+                        && g.relation == w.relation
+                        && g.summary == w.summary
+                        && near(g.weight, w.weight),
+                    "case {n} note {i}: link {g:?} vs {w:?}"
+                );
+            }
+            linked += got.outgoing.len();
+            // The jar predates the decline clause of a habit's text (see `without_decline_clause`).
+            let text = markdown(&whole.nodes[i], got).replace(
+                " verified since the last decline (0 before it)",
+                " verified",
+            );
+            assert_eq!(&text, want_markdown, "case {n} note {i}: markdown");
+            files += 1;
+        }
+        // `spatialMemoryGraph` over the whole graph: the real function, and the helper at three limits (with the whole graph's titles).
+        let folded = without_decline_clause(&whole);
+        if let Some(d) = differs(
+            &without_decline_clause(&spatial(&whole, 6_000)),
+            &c.hive_spatial,
+            true,
+        ) {
+            panic!("case {n}: spatialMemoryGraph: {d}");
+        }
+        for (k, want) in c.limits.iter().zip(&c.spatial) {
+            if let Some(d) = differs(&without_decline_clause(&spatial(&folded, *k)), want, true) {
+                panic!("case {n}, limit {k}: spatial of the whole graph: {d}");
+            }
+            kept += want.nodes.len();
+        }
+    }
+    assert!(
+        linked > 500 && files > 1000 && kept > 500,
+        "{linked} links, {files} notes, {kept} kept"
+    );
+    println!("{files} notes ({linked} links), {kept} nodes kept under a limit");
+}
+
+/// The comparison catches a changed link and a changed markdown line, and a smaller limit keeps fewer.
+#[test]
+fn break_test_the_hive_comparison_catches_a_changed_note() {
+    let c = web_cases()
+        .into_iter()
+        .find(|c| c.notes.iter().any(|(n, _)| !n.outgoing.is_empty()))
+        .expect("a case with links");
+    let source = WebSource {
+        snapshot: &c.snapshot,
+        habits: &c.habits,
+        sequences: &c.sequences,
+        procedures: &c.procedures,
+    };
+    let whole = graph(&source, None);
+    let made = notes(&whole);
+    let at = made.iter().position(|n| !n.outgoing.is_empty()).unwrap();
+    let mut other = made[at].clone();
+    other.outgoing[0].relation.push('x');
+    assert_ne!(
+        markdown(&whole.nodes[at], &other),
+        markdown(&whole.nodes[at], &made[at])
+    );
+    let mut smaller = made[at].clone();
+    smaller.outgoing.reverse();
+    if smaller.outgoing.len() > 1
+        && smaller.outgoing[0].weight != smaller.outgoing.last().unwrap().weight
+    {
+        assert_ne!(smaller, made[at], "the order is the strongest first");
+    }
+    assert!(spatial(&whole, 1).nodes.len() <= 1);
+    assert!(spatial(&whole, 2).nodes.len() <= 2);
+}
+
+/// `spatialMemoryGraph`'s own rules on a graph the web would never build: a repeated id, a size that is not a size, a dangling link, a node's own link,
+/// a weight out of range. (The fixture's graphs are the web's own; these are the cases the function exists for.)
+#[test]
+fn spatial_cleans_what_the_web_would_not_hand_it() {
+    fn node(id: &str, size: f32) -> WebNode {
+        WebNode {
+            id: id.into(),
+            group: WebGroup::Phrase,
+            kind: "Phrase".into(),
+            title: id.into(),
+            text: id.into(),
+            size,
+            created_at: 0,
+            sources: Vec::new(),
+        }
+    }
+    fn edge(from: &str, to: &str, weight: f32) -> WebEdge {
+        WebEdge {
+            from: from.into(),
+            to: to.into(),
+            relation: "r".into(),
+            weight,
+            summary: None,
+        }
+    }
+    let g = WebGraph {
+        nodes: vec![
+            node("a", 0.5),
+            node("a", 0.9),
+            node("b", f32::NAN),
+            node("c", -1.0),
+            node("d", 2.0),
+        ],
+        edges: vec![
+            edge("a", "b", 0.8),
+            edge("a", "missing", 0.9),
+            edge("b", "b", 1.0),
+            edge("b", "d", 7.0),
+            edge("d", "a", f32::INFINITY),
+            edge("c", "a", -3.0),
+        ],
+    };
+    let all = spatial(&g, 100);
+    assert_eq!(
+        all.nodes.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(),
+        ["a", "b", "c", "d"]
+    );
+    assert_eq!(
+        all.nodes.iter().map(|n| n.size).collect::<Vec<_>>(),
+        [0.5, 0.0, 0.0, 2.0]
+    );
+    assert_eq!(
+        all.edges.iter().map(|e| e.weight).collect::<Vec<_>>(),
+        [0.8, 1.0, 0.0, 0.0]
+    );
+    // The two largest are d and a; the rest and the links to them go.
+    let top = spatial(&g, 2);
+    assert_eq!(
+        top.nodes.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(),
+        ["a", "d"]
+    );
+    assert_eq!(top.edges.len(), 1);
+    assert_eq!(
+        (top.edges[0].from.as_str(), top.edges[0].to.as_str()),
+        ("d", "a")
+    );
+    // Ties go to the smaller id.
+    let tie = spatial(
+        &WebGraph {
+            nodes: vec![node("z", 1.0), node("m", 1.0), node("a", 1.0)],
+            edges: Vec::new(),
+        },
+        2,
+    );
+    assert_eq!(
+        tie.nodes.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(),
+        ["m", "a"]
+    );
 }
 
 /// The comparison catches a divergence in a node, an edge, an order and a title; and a limit keeps the largest.

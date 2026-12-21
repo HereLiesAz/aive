@@ -5,6 +5,11 @@
 //! without ever building the rest: the sizes of every item are read first (ids and sizes, no text), the `limit` largest are kept (ties by id),
 //! and only those are built, with only the edges between them. The one difference is a title: it is unique among the kept nodes, not among
 //! the whole bank, so a kept node whose first choice collided with a dropped one takes its plain title here.
+//!
+//! The hive reads the whole graph, not the top-K: [`spatial`] is `spatialMemoryGraph` over a built graph (valid nodes only, the largest
+//! `limit`, the edges among them, finite weights, with the whole graph's titles), [`notes`] is `MemoryWeb.notes(graph)` (each node's links and
+//! backlinks, strongest first) and [`markdown`] is `MemoryWeb.markdown(note)` (the Obsidian file of one). Their oracle is Kotlin's
+//! `MemoryWeb.notes`, `MemoryWeb.markdown` and `spatialMemoryGraph`, driven from the jar (`tests/jvm_web_parity.rs`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -675,4 +680,176 @@ fn lines(s: &str) -> Vec<String> {
     }
     out.push(cur);
     out
+}
+
+/// `WebLink`: one link as a note shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WebLink {
+    pub target: String,
+    pub title: String,
+    pub relation: String,
+    pub weight: f32,
+    pub summary: Option<String>,
+}
+
+/// `WebNote` without its node: what the node at the same index of the graph links to and what links to it, strongest first.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct WebNote {
+    pub outgoing: Vec<WebLink>,
+    pub backlinks: Vec<WebLink>,
+}
+
+/// `MemoryWeb.notes(graph)`: one note per node, in the graph's order, with its links and backlinks (`sortedByDescending { weight }`, stable).
+pub fn notes(graph: &WebGraph) -> Vec<WebNote> {
+    // Kotlin keeps the titles in a map by id, so of two nodes with one id the later one's title is read.
+    let titles: HashMap<&str, &str> = graph
+        .nodes
+        .iter()
+        .map(|n| (n.id.as_str(), n.title.as_str()))
+        .collect();
+    let mut outgoing: HashMap<&str, Vec<&WebEdge>> = HashMap::new();
+    let mut incoming: HashMap<&str, Vec<&WebEdge>> = HashMap::new();
+    for e in &graph.edges {
+        outgoing.entry(e.from.as_str()).or_default().push(e);
+        incoming.entry(e.to.as_str()).or_default().push(e);
+    }
+    let links = |edges: Option<&Vec<&WebEdge>>, outgoing: bool| -> Vec<WebLink> {
+        let mut edges: Vec<&WebEdge> = edges.cloned().unwrap_or_default();
+        edges.sort_by(|a, b| cmp_f32(b.weight, a.weight));
+        edges
+            .into_iter()
+            .map(|e| {
+                let other = if outgoing { &e.to } else { &e.from };
+                WebLink {
+                    target: other.clone(),
+                    title: titles
+                        .get(other.as_str())
+                        .copied()
+                        .unwrap_or("")
+                        .to_string(),
+                    relation: e.relation.clone(),
+                    weight: e.weight,
+                    summary: e.summary.clone(),
+                }
+            })
+            .collect()
+    };
+    graph
+        .nodes
+        .iter()
+        .map(|n| WebNote {
+            outgoing: links(outgoing.get(n.id.as_str()), true),
+            backlinks: links(incoming.get(n.id.as_str()), false),
+        })
+        .collect()
+}
+
+/// `Double.toString` of `v` for the values `markdown` writes: plain with a fraction for 1e-3 <= |v| < 1e7, else the `1.0E7` form.
+fn java_double(v: f64) -> String {
+    if v == 0.0 {
+        return "0.0".to_string();
+    }
+    if (1e-3..1e7).contains(&v.abs()) {
+        return format!("{v:?}");
+    }
+    let sci = format!("{v:e}");
+    let (mantissa, exponent) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let mantissa = if mantissa.contains('.') {
+        mantissa.to_string()
+    } else {
+        format!("{mantissa}.0")
+    };
+    format!("{mantissa}E{exponent}")
+}
+
+/// `MemoryWeb.markdown(note)`: the note of `node` as a markdown file Obsidian opens as it is.
+pub fn markdown(node: &WebNode, note: &WebNote) -> String {
+    let mut out = String::new();
+    out.push_str("---\n");
+    out.push_str(&format!("id: {}\n", node.id));
+    out.push_str(&format!("group: {}\n", node.group.name()));
+    out.push_str(&format!("kind: {}\n", node.kind));
+    out.push_str(&format!(
+        "size: {}\n",
+        java_double(f64::from((node.size * 100.0) as i32) / 100.0)
+    ));
+    out.push_str(&format!("created: {}\n", node.created_at));
+    if !node.sources.is_empty() {
+        out.push_str("sources:\n");
+        for s in &node.sources {
+            out.push_str(&format!("  - \"{}\"\n", s.replace('"', "'")));
+        }
+    }
+    out.push_str("---\n\n");
+    out.push_str(&format!("# {}\n\n", node.title));
+    // A `[[` in the memory's own words must not become a link in Obsidian: only the links below are links.
+    out.push_str(
+        &trim(&node.text)
+            .replace("[[", "\\[\\[")
+            .replace("]]", "\\]\\]"),
+    );
+    out.push('\n');
+    for (heading, links) in [("Links", &note.outgoing), ("Backlinks", &note.backlinks)] {
+        if links.is_empty() {
+            continue;
+        }
+        out.push_str(&format!("\n## {heading}\n"));
+        for link in links {
+            out.push_str(&format!("- [[{}]] ({})", link.title, link.relation));
+            if let Some(summary) = link.summary.as_deref().filter(|s| !is_blank(s)) {
+                out.push_str(" \u{2014} ");
+                out.push_str(&trim(summary).replace('\n', " "));
+            }
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// `spatialMemoryGraph(graph)` with its node limit as a parameter: valid nodes only (the first of equal ids, a size that is not finite
+/// and non-negative read as 0), the `limit` largest (ties by id) in their original order, and the edges among them that are not a node's
+/// own with their weight finite and within 0..1. The titles are the whole graph's.
+pub fn spatial(graph: &WebGraph, limit: usize) -> WebGraph {
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut nodes: Vec<WebNode> = graph
+        .nodes
+        .iter()
+        .filter(|n| seen.insert(n.id.as_str()))
+        .map(|n| {
+            let mut n = n.clone();
+            if !(n.size.is_finite() && n.size >= 0.0) {
+                n.size = 0.0;
+            }
+            n
+        })
+        .collect();
+    if nodes.len() > limit {
+        let mut order: Vec<usize> = (0..nodes.len()).collect();
+        order.sort_by(|&a, &b| {
+            cmp_f32(nodes[b].size, nodes[a].size)
+                .then_with(|| cmp_utf16(&nodes[a].id, &nodes[b].id))
+        });
+        let keep: HashSet<usize> = order.into_iter().take(limit).collect();
+        let mut index = 0;
+        nodes.retain(|_| {
+            index += 1;
+            keep.contains(&(index - 1))
+        });
+    }
+    let ids: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+    let edges = graph
+        .edges
+        .iter()
+        .filter(|e| ids.contains(e.from.as_str()) && ids.contains(e.to.as_str()) && e.from != e.to)
+        .map(|e| {
+            let mut e = e.clone();
+            e.weight = if e.weight.is_finite() {
+                e.weight.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            e
+        })
+        .collect();
+    WebGraph { nodes, edges }
 }

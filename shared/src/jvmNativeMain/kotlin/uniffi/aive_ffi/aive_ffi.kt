@@ -773,7 +773,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_web_graph(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_web_hive(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_web_layout(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_web_note_files(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_bank_read(
     ): Int
@@ -1177,7 +1181,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_web_graph(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_web_hive(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_web_layout(`nodes`: RustBuffer.ByValue,`edges`: RustBuffer.ByValue,`iterations`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_web_note_files(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_bank_read(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1477,7 +1485,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_web_graph() and 0xFFFF) != 2501) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_web_hive() and 0xFFFF) != 7590) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_web_layout() and 0xFFFF) != 5850) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_web_note_files() and 0xFFFF) != 25096) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_bank_read() and 0xFFFF) != 39687) {
@@ -12889,6 +12903,52 @@ public object FfiConverterTypeWebHabitRecord: FfiConverterRustBuffer<WebHabitRec
 
 
 /**
+ * What the hive reads of the Memory Web.
+ */
+data class WebHiveRecord (
+    var `graph`: WebGraphRecord
+    , 
+    var `spatial`: WebGraphRecord
+    , 
+    var `notes`: List<WebNoteRecord>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebHiveRecord: FfiConverterRustBuffer<WebHiveRecord> {
+    override fun read(buf: ByteBuffer): WebHiveRecord {
+        return WebHiveRecord(
+            FfiConverterTypeWebGraphRecord.read(buf),
+            FfiConverterTypeWebGraphRecord.read(buf),
+            FfiConverterSequenceTypeWebNoteRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebHiveRecord) = (
+            FfiConverterTypeWebGraphRecord.allocationSize(value.`graph`) +
+            FfiConverterTypeWebGraphRecord.allocationSize(value.`spatial`) +
+            FfiConverterSequenceTypeWebNoteRecord.allocationSize(value.`notes`)
+    )
+
+    override fun write(value: WebHiveRecord, buf: ByteBuffer) {
+            FfiConverterTypeWebGraphRecord.write(value.`graph`, buf)
+            FfiConverterTypeWebGraphRecord.write(value.`spatial`, buf)
+            FfiConverterSequenceTypeWebNoteRecord.write(value.`notes`, buf)
+    }
+}
+
+
+
+/**
  * Where each node sits, in the graph's node order, and the radii.
  */
 data class WebLayoutRecord (
@@ -12929,6 +12989,62 @@ public object FfiConverterTypeWebLayoutRecord: FfiConverterRustBuffer<WebLayoutR
             FfiConverterSequenceTypeWebPointRecord.write(value.`positions`, buf)
             FfiConverterFloat.write(value.`radius`, buf)
             FfiConverterFloat.write(value.`fitRadius`, buf)
+    }
+}
+
+
+
+/**
+ * One link of a note: the other note, how it relates, how strongly (`WebLink`).
+ */
+data class WebLinkRecord (
+    var `target`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `relation`: kotlin.String
+    , 
+    var `weight`: kotlin.Float
+    , 
+    var `summary`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebLinkRecord: FfiConverterRustBuffer<WebLinkRecord> {
+    override fun read(buf: ByteBuffer): WebLinkRecord {
+        return WebLinkRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebLinkRecord) = (
+            FfiConverterString.allocationSize(value.`target`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`relation`) +
+            FfiConverterFloat.allocationSize(value.`weight`) +
+            FfiConverterOptionalString.allocationSize(value.`summary`)
+    )
+
+    override fun write(value: WebLinkRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`target`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`relation`, buf)
+            FfiConverterFloat.write(value.`weight`, buf)
+            FfiConverterOptionalString.write(value.`summary`, buf)
     }
 }
 
@@ -13000,6 +13116,88 @@ public object FfiConverterTypeWebNodeRecord: FfiConverterRustBuffer<WebNodeRecor
             FfiConverterFloat.write(value.`size`, buf)
             FfiConverterLong.write(value.`createdAt`, buf)
             FfiConverterSequenceString.write(value.`sources`, buf)
+    }
+}
+
+
+
+/**
+ * A note as the file Obsidian opens.
+ */
+data class WebNoteFileRecord (
+    var `title`: kotlin.String
+    , 
+    var `markdown`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebNoteFileRecord: FfiConverterRustBuffer<WebNoteFileRecord> {
+    override fun read(buf: ByteBuffer): WebNoteFileRecord {
+        return WebNoteFileRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebNoteFileRecord) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`markdown`)
+    )
+
+    override fun write(value: WebNoteFileRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`markdown`, buf)
+    }
+}
+
+
+
+/**
+ * A node's links and backlinks, strongest first (`WebNote` without its node).
+ */
+data class WebNoteRecord (
+    var `outgoing`: List<WebLinkRecord>
+    , 
+    var `backlinks`: List<WebLinkRecord>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebNoteRecord: FfiConverterRustBuffer<WebNoteRecord> {
+    override fun read(buf: ByteBuffer): WebNoteRecord {
+        return WebNoteRecord(
+            FfiConverterSequenceTypeWebLinkRecord.read(buf),
+            FfiConverterSequenceTypeWebLinkRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebNoteRecord) = (
+            FfiConverterSequenceTypeWebLinkRecord.allocationSize(value.`outgoing`) +
+            FfiConverterSequenceTypeWebLinkRecord.allocationSize(value.`backlinks`)
+    )
+
+    override fun write(value: WebNoteRecord, buf: ByteBuffer) {
+            FfiConverterSequenceTypeWebLinkRecord.write(value.`outgoing`, buf)
+            FfiConverterSequenceTypeWebLinkRecord.write(value.`backlinks`, buf)
     }
 }
 
@@ -19120,6 +19318,34 @@ public object FfiConverterSequenceTypeWebHabitRecord: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeWebLinkRecord: FfiConverterRustBuffer<List<WebLinkRecord>> {
+    override fun read(buf: ByteBuffer): List<WebLinkRecord> {
+        val len = buf.getInt()
+        return List<WebLinkRecord>(len) {
+            FfiConverterTypeWebLinkRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebLinkRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebLinkRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebLinkRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebLinkRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeWebNodeRecord: FfiConverterRustBuffer<List<WebNodeRecord>> {
     override fun read(buf: ByteBuffer): List<WebNodeRecord> {
         val len = buf.getInt()
@@ -19138,6 +19364,62 @@ public object FfiConverterSequenceTypeWebNodeRecord: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeWebNodeRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWebNoteFileRecord: FfiConverterRustBuffer<List<WebNoteFileRecord>> {
+    override fun read(buf: ByteBuffer): List<WebNoteFileRecord> {
+        val len = buf.getInt()
+        return List<WebNoteFileRecord>(len) {
+            FfiConverterTypeWebNoteFileRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebNoteFileRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebNoteFileRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebNoteFileRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebNoteFileRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWebNoteRecord: FfiConverterRustBuffer<List<WebNoteRecord>> {
+    override fun read(buf: ByteBuffer): List<WebNoteRecord> {
+        val len = buf.getInt()
+        return List<WebNoteRecord>(len) {
+            FfiConverterTypeWebNoteRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebNoteRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebNoteRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebNoteRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebNoteRecord.write(it, buf)
         }
     }
 }
@@ -19583,6 +19865,27 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
+         * What the hive reads of the Memory Web, made in one call: the whole graph (every node, for its notes and the bursts), the graph the world
+         * draws (`spatialMemoryGraph`: the `limit` largest nodes and the edges among them) and the notes (`MemoryWeb.notes`), one per node of `graph`,
+         * in its order.
+         */
+    @Throws(FfiException::class) fun `webHive`(`paths`: List<kotlin.String>, `habits`: List<WebHabitRecord>, `sequences`: List<WebSequenceRecord>, `procedures`: List<WebProcedureRecord>, `limit`: kotlin.UInt): WebHiveRecord {
+            return FfiConverterTypeWebHiveRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_web_hive(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterSequenceTypeWebHabitRecord.lower(`habits`),
+        FfiConverterSequenceTypeWebSequenceRecord.lower(`sequences`),
+        FfiConverterSequenceTypeWebProcedureRecord.lower(`procedures`),
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    )
+    }
+    
+
+        /**
          * `MemoryWebLayout.layout`: the deterministic force layout of a graph's nodes and links, `iterations` ticks, bit equal to Kotlin's.
          */ fun `webLayout`(`nodes`: List<LayoutNode>, `edges`: List<LayoutEdge>, `iterations`: kotlin.Int): WebLayoutRecord {
             return FfiConverterTypeWebLayoutRecord.lift(
@@ -19593,6 +19896,24 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterSequenceTypeLayoutNode.lower(`nodes`),
         FfiConverterSequenceTypeLayoutEdge.lower(`edges`),
         FfiConverterInt.lower(`iterations`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Every note of the Memory Web as the markdown file Obsidian opens (`MemoryWeb.markdown`), in the graph's order, with its title (the file's name).
+         */
+    @Throws(FfiException::class) fun `webNoteFiles`(`paths`: List<kotlin.String>, `habits`: List<WebHabitRecord>, `sequences`: List<WebSequenceRecord>, `procedures`: List<WebProcedureRecord>): List<WebNoteFileRecord> {
+            return FfiConverterSequenceTypeWebNoteFileRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_web_note_files(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterSequenceTypeWebHabitRecord.lower(`habits`),
+        FfiConverterSequenceTypeWebSequenceRecord.lower(`sequences`),
+        FfiConverterSequenceTypeWebProcedureRecord.lower(`procedures`),_status)
 }
     )
     }

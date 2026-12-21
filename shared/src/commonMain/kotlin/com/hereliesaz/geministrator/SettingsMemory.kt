@@ -113,7 +113,7 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
                 var failed = 0
                 banks.forEachIndexed { index, bank ->
                     val subfolder = MemoryWebExport.subfolderFor(if (banks.size > 1) "$stamp ${index + 1}" else stamp)
-                    val result = MemoryWebExport.export(keeper.controller.webSourceForRun(bank), subfolder)
+                    val result = MemoryWebExport.export(keeper.controller.webNoteFilesForRun(bank), subfolder)
                     written += result.written
                     failed += result.failed
                 }

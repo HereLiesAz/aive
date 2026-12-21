@@ -97,7 +97,7 @@ Expected counts (8-bank chain + 8 lone banks, 1,500 each, no budget): builds 23 
 **Built in the third slice (2026-12-20; not compiled or run locally, Gradle runs only in CI)**
 
 - `history` reads by key (`historyOfKeyed`: `edgesTouching`, `nodesByIds`) instead of merging the lineage; `MemoryHistoryKeyedEqualityTest` compares it with `historyOf` over the merged snapshot.
-- `webSourceForRun` reads the layer's cached lineage merge instead of building a new one per call.
+- `webSourceForRun` reads the layer's cached lineage merge instead of building a new one per call (the hive's episodes and queue); the web itself is Rust's, read from the lineage's files (`web_hive`).
 - The planner's bisociation candidates read one lineage at a time (`BisociateAction.plannerPairsOf`), never every bank's snapshot together.
 - The per-workflow maps (`layers`, `lineageViews`, `keywordTriggers`, `recollectionLinkers`, `bankSummaries`) keep the 64 most recently used workflows (`RecentlyUsedMap`). They are derived caches: a dropped entry is rebuilt on demand and no result changes; nothing in them is memory.
 - `summarize` reads only the episode ids after the ones already counted (`MemoryStore.episodeIdsAfter`, a position read in SQL), not the whole id column.

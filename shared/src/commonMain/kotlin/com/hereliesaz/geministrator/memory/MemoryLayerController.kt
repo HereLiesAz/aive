@@ -9,7 +9,6 @@ import com.hereliesaz.geministrator.net.backoffMillis
 import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.SPATIAL_MEMORY_NODE_LIMIT
 import com.hereliesaz.geministrator.spatialLayoutIterations
-import com.hereliesaz.geministrator.spatialMemoryGraph
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceReader
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink
 import com.hereliesaz.geministrator.memory.procedural.ProcedureBankCatalog
@@ -570,16 +569,39 @@ class MemoryLayerController(
         return Triple(habits, sequences, procedures)
     }
 
+    /** A mirror per bank of a lineage that has no file, by the bank's identity: the copy Rust reads (a store only tests build). */
+    private val webMirrors = HashMap<Any, NativeBankMirror>()
+
+    /** The files of [workflow]'s lineage's banks, own bank first: a bank's own file, or its mirror's, brought up to date. */
+    private suspend fun lineageBankPaths(workflow: String): List<String> =
+        lineageStore(workflow).physicalBanks().map { bank ->
+            bank.store.bankFilePath ?: synchronized(webMirrors) { webMirrors.getOrPut(bank.identity) { NativeBankMirror(bank.store) } }.path()
+        }.distinct()
+
     /**
-     * The graph the spatial world draws for [workflow] (`spatialMemoryGraph(MemoryWeb.graph(source))`): the largest [SPATIAL_MEMORY_NODE_LIMIT] nodes and the
-     * edges among them. Rust builds it from the lineage's files without building the rest (`web_graph`); a lineage with a bank that has no file, which only tests
-     * build, is built by Kotlin, the oracle.
+     * The graph the spatial world draws for [workflow]: the largest [SPATIAL_MEMORY_NODE_LIMIT] nodes and the edges among them. Rust builds it from the
+     * lineage's files without building the rest (`web_graph`).
      */
     private suspend fun spatialWebFor(workflow: String): WebGraph {
-        val paths = lineageStore(workflow).physicalBanks().map { it.store.bankFilePath }
-        if (paths.isEmpty() || paths.any { it == null }) return spatialMemoryGraph(MemoryWeb.graph(webSourceForRun(workflow)))
         val (habits, sequences, procedures) = webParts(workflow)
-        return webGraphNatively(paths.filterNotNull().distinct(), habits, sequences, procedures, SPATIAL_MEMORY_NODE_LIMIT)
+        return webGraphNatively(lineageBankPaths(workflow), habits, sequences, procedures, SPATIAL_MEMORY_NODE_LIMIT)
+    }
+
+    /**
+     * What the hive reads of [workflow]'s Memory Web, made in one crossing per rebuild (`web_hive`, not one per node): the whole graph, the graph the
+     * world draws and every note, with the [source] the bank's episodes and queue are read from. Empty when the workflow has no bank.
+     */
+    internal suspend fun hiveWebForRun(workflow: String): HiveWebRead {
+        val source = webSourceForRun(workflow)
+        if (workflow !in banks.known()) return HiveWebRead(source, WebHive(WebGraph(emptyList(), emptyList()), WebGraph(emptyList(), emptyList()), emptyMap()))
+        return HiveWebRead(source, webHiveNatively(lineageBankPaths(workflow), source.habits, source.sequences, source.procedures, SPATIAL_MEMORY_NODE_LIMIT))
+    }
+
+    /** Every note of [workflow]'s Memory Web as the markdown file Obsidian opens (the export), made in one crossing. Empty when the workflow has no bank. */
+    internal suspend fun webNoteFilesForRun(workflow: String): List<WebNoteFile> {
+        if (workflow !in banks.known()) return emptyList()
+        val (habits, sequences, procedures) = webParts(workflow)
+        return webNoteFilesNatively(lineageBankPaths(workflow), habits, sequences, procedures)
     }
 
     /**
