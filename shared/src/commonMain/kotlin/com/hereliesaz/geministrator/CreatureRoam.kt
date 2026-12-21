@@ -152,6 +152,18 @@ private fun riderOf(members: List<String>, runs: Map<com.hereliesaz.geministrato
 internal const val RIDE_MILLIS = 1_100
 
 /**
+ * Where each of [frame]'s riders is drawn this frame, in the order of [SpatialRenderFrame.riders]: its own place, or, while it walks,
+ * between the place it came from ([from], by rider) and its own, by [progress] (`1` at the start, `0` on arrival; see [rememberRides]).
+ */
+internal fun rideOffsets(frame: SpatialRenderFrame, from: Map<String, String?>, progress: Map<String, Float>): List<SpatialPoint> {
+    val positions = frame.bodies.associate { it.id to it.position }
+    return frame.riderBodies().map { rider ->
+        val origin = from[rider.id]?.let(positions::get) ?: return@map rider.position
+        rider.position + (origin - rider.position) * (progress[rider.id] ?: 0f)
+    }
+}
+
+/**
  * The walks in progress: a rider that is new since the field first drew (the run recorded that its
  * previous task finished and the next began) walks from where it was, `1` at the start of the walk and
  * `0` on arrival. A field opened mid-run, or run with reduced motion, shows riders where they are.

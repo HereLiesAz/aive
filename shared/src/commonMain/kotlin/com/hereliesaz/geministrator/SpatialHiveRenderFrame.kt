@@ -46,8 +46,17 @@ internal data class SpatialRenderFrame(
     val quality: SpatialQuality = SpatialQuality.Balanced,
     /** Where the keeper is looking (the selected creature or note): the bodies near it are built with the most detail ([spatialDetails]). Null: nothing selected. */
     val focus: SpatialPoint? = null,
+    /**
+     * The [bodies] that walk (shared creatures, `CreatureRoam.kt`). They stay in [bodies], to be picked and labelled where the run has
+     * them, but are built like [movers], after them, so that a walk places them every frame and never rebuilds the world.
+     */
+    val riders: List<String> = emptyList(),
 ) {
-    fun withoutMovers(): SpatialRenderFrame = if (movers.isEmpty()) this else copy(movers = emptyList())
+    /** The [riders]' bodies, in the order of [riders]. */
+    fun riderBodies(): List<SpatialRenderBody> = riders.mapNotNull { id -> bodies.firstOrNull { it.id == id } }
+
+    fun withoutMovers(): SpatialRenderFrame = if (movers.isEmpty() && riders.isEmpty()) this
+        else copy(bodies = bodies.filterNot { it.id in riders }, movers = emptyList(), riders = emptyList())
 }
 
 @Serializable

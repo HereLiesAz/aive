@@ -183,4 +183,17 @@ class CreatureRoamTest {
         assertIs<CreatureRoam.Site>(plan.roam["build1"])
         assertTrue(plan.groupOf("build1") === plan.groupOf("build2"))
     }
+
+    @Test
+    fun aWalkingRiderIsPlacedEveryFrameAndLeftOutOfTheWorld() {
+        fun body(id: String, x: Float) = SpatialRenderBody(id, SpatialPoint(x, 0f, 0f), 1, "Creature", "Pending", 0f, .5f)
+        val frame = SpatialRenderFrame(listOf(body("build1", 2f), body("build2", 6f)), emptyList(), emptyList(), riders = listOf("build2"))
+        val from = mapOf<String, String?>("build2" to "build1")
+
+        assertEquals(listOf("build1"), frame.withoutMovers().bodies.map { it.id })
+        assertEquals(listOf(SpatialPoint(2f, 0f, 0f)), rideOffsets(frame, from, mapOf("build2" to 1f)))
+        assertEquals(listOf(SpatialPoint(4f, 0f, 0f)), rideOffsets(frame, from, mapOf("build2" to .5f)))
+        assertEquals(listOf(SpatialPoint(6f, 0f, 0f)), rideOffsets(frame, from, emptyMap()))
+        assertEquals(listOf(SpatialPoint(6f, 0f, 0f)), rideOffsets(frame, mapOf("build2" to null), mapOf("build2" to 1f)))
+    }
 }
