@@ -29,11 +29,6 @@ internal object MemoryVariantRegister {
 
     private const val MAX_CANDIDATES_PER_NODE = 48
 
-    fun mutationFor(snapshot: MemorySnapshot, episodeId: MemoryEpisodeId, nowEpochMillis: Long): MemoryStoreMutation {
-        val claims = claimsOf(snapshot)
-        return contrastMutation(snapshot, claims, claims.filter { episodeId in it.sourceEpisodeIds }, nowEpochMillis) { _, _ -> true }
-    }
-
     /**
      * The contrast step for a merge: [sides] are the memory ids each married lineage holds (a memory
      * of a common ancestor is on every side). Every claim is compared with claims of the other sides
