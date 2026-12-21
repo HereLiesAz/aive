@@ -34,7 +34,7 @@ Inventory of everything that acts on or for the Queen, and where each now lives 
 | Go ahead / No thanks on a suggestion | the suggestion's card in the chat | **removed:** the duplicate "Go ahead" link under the same message in the log |
 | Let it take over / No | the takeover card | unchanged, only here |
 | Fix the Sources | the button above the chat while a Source has failed | **removed:** the duplicate "Open the Sources" link on the notice's log line (the spend-stop line keeps its link: no button covers it) |
-| How much she says (Quiet, Helpful) | Queen card > More > a section page | **moved:** was two choices open on the card; rare, so now one row of a "More" list that opens a section page, with the card's back arrow returning to the list |
+| How much she says (Quiet, Helpful) | Queen card > More > a section page | **moved:** was two choices open on the card; rare, so now one row of a "More" list that opens a section page, with the card's back chevron returning to the list |
 | An update's way in (open the release or the store) | its log line | unchanged; no card carries it |
 
 Nothing was removed without another home. The mailbox's list of what waits on you is an index to the cards, not a second set of controls.
@@ -62,6 +62,10 @@ The handle is read by one `pointerInput` in the screen's frame (`ChatDetentHandl
 ## One outline
 
 Every dialog and panel is edged by one thin line, `DialogOutline` at `DialogOutlineWidth` (DialogFrame.kt), drawn by `dialogSurface()` and by nothing else: the chat log panel, the prompt box and its footer card, the places, Settings and Memory dialogs (`DialogFrame`), the Queen's card, the mailbox card, creature cards (sheet and side column), the note and view panels, the tour strip and closing card, ask cards and every `HudCard`. `frosted()` is glass only and draws no edge. A card inside a surface that already has the outline (the dialog body, the chat panel: `LocalInsideSurface`) is parted by a separation line along its top, never edged a second time. The timeline rail (`RunTimeline.kt`) is bare line work with no outline and does not use `dialogSurface`. Controls keep their own `controlEdge` (a button, not a surface). `OneDialogStyleTest` scans for any other draw of the outline colour and for the timeline using it.
+
+## One back control
+
+Every back is `HudBackButton` (`DialogFrame.kt`): a borderless left-pointing chevron (`HudGlyph.ChevronLeft`, the expander chevron turned) in a 48dp square slot (`BACK_SLOT`) at the top-left of its frame, first in the header. The title is laid out after the slot (`dialogTitleStart`), so nothing is drawn under it, and the frame stands below the HUD's top band (`hudBandBottom`), so the breadcrumbs and mailbox row never overlap it. A pane inside a window puts it first in a Row with its title; no screen draws its own arrow, and no file but `DialogFrame.kt` uses the glyph (`OneBackControlTest`). The close X stays top-right. `BackControlLayoutTest` states the layout.
 
 ## Tappable controls
 
