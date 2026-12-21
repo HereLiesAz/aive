@@ -207,25 +207,5 @@ class AgentMemoryLayer private constructor(
                 MemoryTextEmbedder { texts -> linker.embedTexts(texts) }
             },
         )
-
-        fun createDefault(
-            manager: MemoryManagerAgent? = null,
-            policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
-        ): AgentMemoryLayer = create(
-            store = SettingsMemoryStore.createDefault(),
-            manager = manager,
-            policy = policy,
-        )
-
-        fun createDefaultWithMicroAgents(
-            agents: Collection<MemoryMicroAgent>,
-            policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
-            programmaticSemanticFastPaths: Boolean = true,
-        ): AgentMemoryLayer = createWithMicroAgents(
-            store = SettingsMemoryStore.createDefault(),
-            agents = agents,
-            policy = policy,
-            programmaticSemanticFastPaths = programmaticSemanticFastPaths,
-        )
     }
 }
