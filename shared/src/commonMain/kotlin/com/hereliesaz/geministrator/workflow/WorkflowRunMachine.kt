@@ -47,7 +47,7 @@ internal sealed interface RunInput {
     data class RoleBudget(val roleId: String, val budget: Long?) : RunInput
 
     /** What a session spent between the last poll and the stop the machine asked for with `CancelSession`. */
-    data class Stopped(val taskId: TaskDefinitionId, val usageTokens: Long?) : RunInput
+    data class Stopped(val taskId: TaskDefinitionId, val usageTokens: Long?, val refusal: String? = null) : RunInput
 
     /**
      * What Kotlin knows about a working creature's clock this cycle: the last sign of life its session showed, the queen's own
@@ -194,11 +194,39 @@ internal data class RunTaskChange(
     val artifactIds: List<String>? = null,
 )
 
-/** A journal entry to append, in decision order; [kind] is a `WorkflowEvent` class name. */
-internal data class RunJournalEntry(val kind: String, val taskId: String)
+/**
+ * A journal entry to append, in decision order; [kind] is a `WorkflowEvent` class name. The other fields are what Kotlin cannot
+ * recover from the task alone (`aive_core::workflow::run::Event`); one that does not apply to the kind is empty or 0.
+ */
+internal data class RunJournalEntry(
+    val kind: String,
+    val taskId: String,
+    /** Why the machine wrote it where the kind does not say: `human_approval`, `plan_gate`, `outcome_uncertain`, `escalation_rejected`, `observed`, `stopped`. */
+    val cause: String = "",
+    /** The reason Kotlin sent in with the input, or the verdict's message for `VerificationFailed`. */
+    val reason: String = "",
+    /** `AgentAssigned`: the acting role. */
+    val roleId: String = "",
+    /** `TaskStarted`: the attempt. */
+    val attempt: Int = 0,
+    /** `ArtifactCreated`: the new artifact's id. */
+    val artifactId: String = "",
+    /** `ExternalRunCancelFailed`: the provider's run id. */
+    val runId: String = "",
+)
 
 /** Something for Kotlin to do. */
-internal data class RunEffect(val kind: String, val taskId: String, val attempt: Int)
+internal data class RunEffect(
+    val kind: String,
+    val taskId: String,
+    val attempt: Int,
+    /** `StartSession` and `DraftPlan`: the provider chosen. */
+    val providerId: String = "",
+    /** `StartSession`: the session starts as a planning session. */
+    val planning: Boolean = false,
+    /** `CancelSession`: `deadline`, `role_budget` or `allowance`; `EnsureGate`: `outcome_uncertain`. */
+    val cause: String = "",
+)
 
 /** What one step answers. */
 internal data class RunStepResult(

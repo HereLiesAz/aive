@@ -305,6 +305,7 @@ fn input(text: &str) -> Input {
         'X' => Input::Stopped {
             task: f[1].into(),
             tokens: (f[2] != "-").then(|| f[2].parse().unwrap()),
+            refusal: None,
         },
         'O' => Input::Reconcile(Observation {
             task: f[1].into(),
