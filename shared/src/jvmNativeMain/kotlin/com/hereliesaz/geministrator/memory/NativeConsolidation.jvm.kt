@@ -12,6 +12,7 @@ import uniffi.aive_ffi.consolidateClerk
 import uniffi.aive_ffi.consolidateCondensationClusters
 import uniffi.aive_ffi.consolidateCondensationPlans
 import uniffi.aive_ffi.consolidateContrast
+import uniffi.aive_ffi.CondensationPolicy
 import uniffi.aive_ffi.consolidateFitCondensation
 import uniffi.aive_ffi.consolidatePairSummaries
 import uniffi.aive_ffi.pairSummaryTexts
@@ -121,8 +122,14 @@ internal actual fun consolidateCondensationClustersNatively(
     protectedEpisodeIds: Set<MemoryEpisodeId>,
     projectId: String?,
     newestSettles: Boolean,
+    policy: MemoryConsolidationPolicy,
 ): List<List<MemoryNodeId>>? = refusing {
-    consolidateCondensationClusters(bankPath, protectedEpisodeIds.map { it.value }, projectId, newestSettles).map { ids -> ids.map(::MemoryNodeId) }
+    val native = CondensationPolicy(
+        policy.minimumSimilarityWeight,
+        policy.condensationBatchSize.toUInt(),
+        policy.maxSimilarPerKind.map { (kind, most) -> kind.name to most.toUInt() }.toMap(),
+    )
+    consolidateCondensationClusters(bankPath, protectedEpisodeIds.map { it.value }, projectId, newestSettles, native).map { ids -> ids.map(::MemoryNodeId) }
 }
 
 internal actual fun consolidateFitCondensationNatively(bankPath: String, sourceIds: List<MemoryNodeId>, batch: MemoryMutationBatch): MemoryMutationBatch? = refusing {

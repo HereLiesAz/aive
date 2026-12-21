@@ -377,16 +377,99 @@ class MemoryLayerController(
     private class CueSession(
         val watcher: MemoryCueWatcher,
         val request: AgentTaskRequest?,
-        val pending: MutableList<String> = mutableListOf(),
-        /** Cue clouds that workflow events drew for this session (with the memories each recalled), delivered with its next event. */
-        val eventClouds: MutableList<Pair<String, List<String>>> = mutableListOf(),
+        val pending: MutableList<HeldRecall> = mutableListOf(),
+        /** Cue clouds that workflow events drew for this session, delivered with its next event. */
+        val eventClouds: MutableList<HeldCloud> = mutableListOf(),
         /** The protocol is starting context: given once, not with every prompt or cue. */
         var protocolGiven: Boolean = false,
         /** What the agent is dwelling on and how deep injections go; this session only, never stored. */
         val dwell: MemoryDwell = MemoryDwell(),
         /** Exact host-bound provider session; null before provider start. */
         var binding: ManagedAttentionBinding? = null,
+        /** The blocks the entry recall built and what each carries: recorded as delivered when the session starts with them. */
+        var supplied: List<Pair<String, List<SuppliedMemory>>> = emptyList(),
     )
+
+    /** A recall the provider could not take, waiting for the next prompt. */
+    private class HeldRecall(val text: String, val memories: List<SuppliedMemory>)
+
+    private class HeldCloud(val cloud: String, val recalled: List<String>, val memories: List<SuppliedMemory>)
+
+    /** The ledger ids of one running session, so what is observed later can be added to them. Guarded by [cueMutex]. */
+    private class SessionDeliveries {
+        val all = mutableListOf<Long>()
+        val atStart = mutableListOf<Long>()
+        /** Delivered tags, normalized, to the records that carried them. */
+        val tags = HashMap<String, MutableList<Long>>()
+    }
+
+    private val sessionDeliveries = HashMap<ManagedSessionHandle, SessionDeliveries>()
+
+    /** How many memories have been delivered, by level and origin ([MemoryDeliveryLedger]). */
+    val deliveryCounts: StateFlow<MemoryDeliveryCounts> get() = settingsStore.deliveries.counts
+
+    suspend fun loadDeliveryCounts() {
+        // Every record is read once: never on the caller's thread.
+        runCatchingCancellable { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { settingsStore.deliveries.load() } }
+    }
+
+    /** Every delivery record, oldest first. */
+    suspend fun deliveries(): List<MemoryDelivery> = settingsStore.deliveries.all()
+
+    /** Delivery counts for a window, as a shared report carries them. */
+    suspend fun recallCounts(sinceExclusive: Long, untilInclusive: Long): List<com.hereliesaz.geministrator.share.RecallCount> =
+        settingsStore.deliveries.recallCounts(sinceExclusive, untilInclusive)
+
+    /**
+     * Where [bank] (null: the reader's own lineage) stands to the runs [readers]. Read from the lineage only; it changes nothing
+     * about what is recalled. A lineage that cannot be read counts an unplaced bank as outside.
+     */
+    private suspend fun originOf(readers: List<String>, bank: String?, projectId: String?): MemoryOrigin {
+        if (readers.isEmpty()) return MemoryOrigin.Unscoped
+        if (bank == null || bank in readers) return MemoryOrigin.Lineage
+        return runCatchingCancellable {
+            val levels = readers.map { lineage.heredityLevelsOf(it, projectId) }
+            when {
+                readers.any { bank in lineage.ancestorsOf(it) } -> MemoryOrigin.Lineage
+                levels.any { bank in it.first } -> MemoryOrigin.Project
+                levels.any { bank in it.second } -> MemoryOrigin.Repository
+                else -> MemoryOrigin.Outside
+            }
+        }.getOrDefault(MemoryOrigin.Outside)
+    }
+
+    private fun supplied(hit: MemoryRecallHit, level: MemoryDeliveryLevel): SuppliedMemory =
+        SuppliedMemory(hit.node.id.value, hit.provenance?.readOnlyFromWorkflow, level,
+            tag = if (level == MemoryDeliveryLevel.Tag) MemoryCueWatcher.normalizeTag(hit.node.text) else null)
+
+    /** Records [memories] as delivered. A record that cannot be written never stops the delivery. */
+    private suspend fun recordDeliveries(
+        /** The runs whose heredity the origin is measured against; the first is recorded as the receiving run. */
+        readers: List<String>,
+        taskRunId: String?,
+        handle: ManagedSessionHandle?,
+        memories: List<SuppliedMemory>,
+        uptake: MemoryUptake = MemoryUptake.Unknown,
+        atStart: Boolean = false,
+        /** The receiving run's project, for one not registered in the lineage yet. */
+        projectId: String? = null,
+    ) {
+        if (memories.isEmpty()) return
+        runCatchingCancellable {
+            val at = nowEpochMillis()
+            val ids = settingsStore.deliveries.append(
+                memories.map { MemoryDelivery(at, readers.firstOrNull(), taskRunId, it.nodeId, originOf(readers, it.bank, projectId), it.level, uptake) },
+            )
+            if (handle != null) cueMutex.withLock {
+                // Only a session still being captured has anything left to observe.
+                if (handle !in captureBindings) return@withLock
+                val session = sessionDeliveries.getOrPut(handle) { SessionDeliveries() }
+                session.all += ids
+                if (atStart) session.atStart += ids
+                memories.forEachIndexed { index, memory -> memory.tag?.let { session.tags.getOrPut(it) { mutableListOf() } += ids[index] } }
+            }
+        }
+    }
 
     private data class ManagedAttentionBinding(
         val handle: ManagedSessionHandle, val parts: List<String>, val workflow: String,
@@ -1561,12 +1644,24 @@ class MemoryLayerController(
                 next
             }
             layerFor(workflow).sessionObserver.onSessionStarted(handle, request)
+            if (!reconnect) {
+                // What context packing kept is what was delivered.
+                val carried = (request.promptContext.stablePrefix + request.promptContext.dynamicContext).mapTo(HashSet()) { it.content }
+                val delivered = cueMutex.withLock { session.supplied.also { session.supplied = emptyList() } }
+                    .filter { it.first in carried }.flatMap { it.second }
+                recordDeliveries(listOf(workflow), id, handle, delivered, atStart = true)
+            }
             runCatchingCancellable { saveManagedAttention(id, session) }
         }
 
         override suspend fun onSessionEvent(handle: ManagedSessionHandle, event: AgentEvent) {
             val binding = cueMutex.withLock { captureBindings[handle] } ?: return
             layerFor(binding.workflow).sessionObserver.onSessionEvent(handle, event)
+            // The provider saying it rendered the whole prompt confirms what the request carried.
+            if (event is AgentEvent.UsageReported && event.deliveredArtifactIds != null && event.rendersPromptContextWhole) {
+                val ids = cueMutex.withLock { sessionDeliveries[handle]?.atStart?.toList().orEmpty() }
+                runCatchingCancellable { settingsStore.deliveries.update(ids, uptake = MemoryUptake.Confirmed) }
+            }
             // An action's exact call becomes a body in the procedure sidecar, and one use of its habit.
             if (event is AgentEvent.ActionPerformed) runCatchingCancellable { recordAction(binding.workflow, handle, event.action) }
             val session = managedCueSession(handle) ?: return
@@ -1623,7 +1718,10 @@ class MemoryLayerController(
             }
             cueMutex.withLock { session.dwell.consumeTokens(tokenCount) }
             val recalled = mutableListOf<String>()
-            val cloud = runCatchingCancellable { cueCloud(agentId, text, expected = session, boundGate = gate, recalledOut = recalled) }.getOrNull()
+            val memories = mutableListOf<SuppliedMemory>()
+            val cloud = runCatchingCancellable {
+                cueCloud(agentId, text, expected = session, boundGate = gate, recalledOut = recalled, suppliedOut = memories)
+            }.getOrNull()
             runCatchingCancellable { saveManagedAttention(agentId, session) }
             if (cloud == null || managedCueSession(handle) !== session) return text
             // The cue cloud is part of what the session was given: bank it once, naming what it recalled.
@@ -1634,6 +1732,7 @@ class MemoryLayerController(
                 if (cueMutex.withLock { captureBindings[handle] } != null) layer.sessionObserver.noteRecollection(handle, cloud, recalled)
                 else bankSuppliedRecall(workflow, "cue:$agentId", cloud, recalled)
             }
+            recordDeliveries(listOf(workflow), agentId, handle, memories)
             return "$text\n\n$cloud"
         }
 
@@ -1653,6 +1752,13 @@ class MemoryLayerController(
         override suspend fun onSessionFinished(handle: ManagedSessionHandle, status: ManagedSessionStatus) {
             val binding = cueMutex.withLock { captureBindings[handle] } ?: return
             layerFor(binding.workflow).sessionObserver.onSessionFinished(handle, status)
+            val outcome = when (status) {
+                ManagedSessionStatus.Completed -> MemoryDeliveryOutcome.Completed
+                ManagedSessionStatus.Failed -> MemoryDeliveryOutcome.Failed
+                else -> MemoryDeliveryOutcome.Unknown
+            }
+            val delivered = cueMutex.withLock { sessionDeliveries.remove(handle)?.all.orEmpty() }
+            runCatchingCancellable { settingsStore.deliveries.update(delivered, outcome = outcome) }
             cueMutex.withLock {
                 if (captureBindings[handle] != binding) return@withLock
                 captureBindings.remove(handle)
@@ -2002,10 +2108,13 @@ class MemoryLayerController(
             } ?: continue
             cueMutex.withLock { session.dwell.consumeTokens(tokenCount) }
             val recalled = mutableListOf<String>()
-            val cloud = runCatchingCancellable { cueCloud(agentId, text, expected = session, boundGate = gate, recalledOut = recalled) }.getOrNull() ?: continue
+            val memories = mutableListOf<SuppliedMemory>()
+            val cloud = runCatchingCancellable {
+                cueCloud(agentId, text, expected = session, boundGate = gate, recalledOut = recalled, suppliedOut = memories)
+            }.getOrNull() ?: continue
             cueMutex.withLock {
                 if (cueSessions[agentId] === session) {
-                    session.eventClouds += cloud to recalled.toList()
+                    session.eventClouds += HeldCloud(cloud, recalled.toList(), memories)
                     while (session.eventClouds.size > MAX_PENDING_RECALLS) session.eventClouds.removeAt(0)
                 }
             }
@@ -2021,13 +2130,17 @@ class MemoryLayerController(
         val due = cueMutex.withLock { session.eventClouds.toList().also { session.eventClouds.clear() } }
         if (due.isEmpty()) return
         val layer = layerFor(checkNotNull(session.binding).workflow)
-        for ((cloud, recalled) in due) {
+        for (held in due) {
+            val cloud = held.cloud
+            val recalled = held.recalled
             if (cueMutex.withLock { cueSessions[handle.taskRunId.value] !== session }) return
             runCatchingCancellable { layer.sessionObserver.noteIssued(cloud) }
             runCatchingCancellable { layer.sessionObserver.noteRecollection(handle, cloud, recalled) }
             val accepted = runCatchingCancellable { reply(cloud) }.getOrNull() is com.hereliesaz.geministrator.providers.ProviderActionResult.Accepted
-            if (!accepted) cueMutex.withLock {
-                session.pending += cloud
+            if (accepted) {
+                recordDeliveries(listOfNotNull(session.binding?.workflow), handle.taskRunId.value, handle, held.memories, MemoryUptake.Confirmed)
+            } else cueMutex.withLock {
+                session.pending += HeldRecall(cloud, held.memories)
                 while (session.pending.size > MAX_PENDING_RECALLS) session.pending.removeAt(0)
             }
         }
@@ -2280,7 +2393,10 @@ class MemoryLayerController(
                     advance { gate ->
                     gate.setBaseline(attention.defaultLevel)
                     gate.consumeTokens(AttentionGatedRecall.approximateTokens(bounded))
-                    val hits = sources.flatMap { tagCandidates(it, bounded, null, physicalOnly = true) }
+                    val bankOfNode = HashMap<MemoryNodeId, String>()
+                    val hits = sources.flatMap { bank ->
+                        tagCandidates(bank, bounded, null, physicalOnly = true).onEach { if (it.node.id !in bankOfNode) bankOfNode[it.node.id] = bank }
+                    }
                         .filter { hit ->
                             val tag = MemoryCueWatcher.hashtag(hit.node.text)
                             tag.length in 2..81 && tag.drop(1).all { it.isLetterOrDigit() || it in "-_." }
@@ -2288,7 +2404,12 @@ class MemoryLayerController(
                         .groupBy { it.node.id }.values.mapNotNull { group -> group.maxByOrNull { it.score } }
                         .sortedByDescending { it.score }.take(MAX_RECALL_RESULTS)
                     val selected = gate.selectAlongside(hits).take(MemoryAttentionGate(attentionPolicy).cuePolicy(gate.currentState()).maxTags)
-                    selected.map { MemoryCueWatcher.hashtag(it.node.text) }.distinct()
+                    val delivered = selected.distinctBy { MemoryCueWatcher.hashtag(it.node.text) }
+                    recordDeliveries(attentionScope, null, null, delivered.map {
+                        // A bank of the conversation's own runs is lineage, which originOf sees from the id.
+                        SuppliedMemory(it.node.id.value, bankOfNode[it.node.id], MemoryDeliveryLevel.Tag)
+                    })
+                    delivered.map { MemoryCueWatcher.hashtag(it.node.text) }
                     }
                 }
 
@@ -2780,6 +2901,11 @@ class MemoryLayerController(
         // name nodes; the cue cloud, habits and on-request recalls carry text no node address identifies.
         val blockAddresses = mutableListOf<Set<String>>()
         val cloudRecalled = mutableListOf<String>()
+        val cloudMemories = mutableListOf<SuppliedMemory>()
+        val workflow = memoryWorkflowOf(request)
+        // What each block carries, by the block's text, for the delivery records.
+        val carriedByBlock = mutableListOf<Pair<String, List<SuppliedMemory>>>()
+        val memoriesByHit = hits.associate { it.node.id to supplied(it, deliveryLevelOfLine(it.node.kind)) }
         val blocks = buildList {
             fun put(block: PromptContextBlock, nodes: Set<String> = emptySet()) {
                 add(block)
@@ -2787,17 +2913,32 @@ class MemoryLayerController(
             }
             fun hitBlock(label: String, hits: List<MemoryRecallHit>) {
                 val lines = hits.map { it.recallLine() }
+                val content = lines.joinWholeUnits(MAX_RECALL_CHARS)
+                val kept = lines.wholeUnitIndices(MAX_RECALL_CHARS)
+                carriedByBlock += content to kept.mapNotNull { memoriesByHit[hits[it].node.id] }
                 put(
-                    PromptContextBlock(label, lines.joinWholeUnits(MAX_RECALL_CHARS)),
-                    lines.wholeUnitIndices(MAX_RECALL_CHARS).mapTo(linkedSetOf()) { "memory-node:${hits[it].node.id.value}" },
+                    PromptContextBlock(label, content),
+                    kept.mapTo(linkedSetOf()) { "memory-node:${hits[it].node.id.value}" },
                 )
             }
             if (firstPrompt) put(PromptContextBlock(MEMORY_PROTOCOL_PROMPT_LABEL, MEMORY_PROTOCOL))
             // The user's prompt draws its own cue cloud, like any thought.
             runCatchingCancellable { cueCloud(agentId, request.objective, request, alongside = true,
-                expected = session, boundGate = agentAttention, recalledOut = cloudRecalled) }.getOrNull()?.let { put(PromptContextBlock("Memory", it)) }
+                expected = session, boundGate = agentAttention, recalledOut = cloudRecalled, suppliedOut = cloudMemories) }.getOrNull()?.let {
+                carriedByBlock += it to cloudMemories
+                put(PromptContextBlock("Memory", it))
+            }
             if (pending.isNotEmpty()) {
-                put(PromptContextBlock("Recalled on request", pending.joinToString("\n\n") { it.removePrefix(MEMORY_MESSAGE_MARKER).trim() }.take(MAX_RECALL_CHARS)))
+                val texts = pending.map { it.text.removePrefix(MEMORY_MESSAGE_MARKER).trim() }
+                val content = texts.joinToString("\n\n").take(MAX_RECALL_CHARS)
+                // A held recall that the length cut left out entirely was not delivered.
+                var start = 0
+                carriedByBlock += content to pending.zip(texts).flatMap { (held, text) ->
+                    val from = start
+                    start += text.length + 2
+                    if (from < MAX_RECALL_CHARS) held.memories else emptyList()
+                }
+                put(PromptContextBlock("Recalled on request", content))
             }
             // Habits already formed from earlier runs that this task names: counts and facts, offer only.
             runCatchingCancellable { habitOfferText(memoryWorkflowOf(request), request.objective) }.getOrNull()
@@ -2809,11 +2950,18 @@ class MemoryLayerController(
         }
         if (cueMutex.withLock { cueSessions[agentId] !== session }) return MemoryPromptRecall()
         runCatchingCancellable { saveManagedAttention(agentId, session) }
+        if (!bankSupplied) cueMutex.withLock { session.supplied = carriedByBlock }
         if (bankSupplied && blocks.isNotEmpty()) {
             val recalled = (cloudRecalled + hits.map { it.node.id.value }).distinct().take(MAX_RECALLED_PER_PART)
             runCatchingCancellable {
                 bankSuppliedRecall(memoryWorkflowOf(request), "plan-draft:$agentId", blocks.joinToString("\n\n") { it.label + "\n" + it.content }, recalled)
             }
+        }
+        // A plan draft has no session: supplying it is the delivery. After banking, which registers the run.
+        if (bankSupplied) {
+            val parents = request.orchestrationContext.parentWorkflowRunIds.map { it.value }
+            recordDeliveries(listOf(workflow) + parents, agentId, null, carriedByBlock.flatMap { it.second },
+                projectId = request.orchestrationContext.projectId?.value)
         }
         return MemoryPromptRecall(
             blocks = blocks,
@@ -2847,7 +2995,7 @@ class MemoryLayerController(
         val isCommon: suspend (String) -> Boolean = { word -> isCommonWord(tool, word) }
         val triggers = cueMutex.withLock { session.watcher }.read(text, isCommon)
 
-        suspend fun deliver(message: String, recalled: List<String> = emptyList()) {
+        suspend fun deliver(message: String, recalled: List<String> = emptyList(), memories: List<SuppliedMemory> = emptyList()) {
             if (cueMutex.withLock { cueSessions[agentId] !== session }) return
             runCatchingCancellable { layer.sessionObserver.noteIssued(message) }
             // Remembering is part of the memory: what is delivered is saved with the session, naming the memories it recalled.
@@ -2855,8 +3003,10 @@ class MemoryLayerController(
                 runCatchingCancellable { layer.sessionObserver.noteRecollection(handle, message, recalled) }
             }
             val accepted = runCatchingCancellable { reply(message) }.getOrNull() is com.hereliesaz.geministrator.providers.ProviderActionResult.Accepted
-            if (!accepted) cueMutex.withLock {
-                session.pending += message
+            if (accepted) {
+                recordDeliveries(listOf(workflow), agentId, session.binding?.handle, memories, MemoryUptake.Confirmed)
+            } else cueMutex.withLock {
+                session.pending += HeldRecall(message, memories)
                 while (session.pending.size > MAX_PENDING_RECALLS) session.pending.removeAt(0)
             }
         }
@@ -2865,6 +3015,11 @@ class MemoryLayerController(
             triggers.take(MAX_TRIGGERS_PER_THOUGHT).forEach { trigger ->
                 // Each follow raises the topic's dwell, and the injection goes one level deeper.
                 val depth = cueMutex.withLock { session.dwell.hit(trigger.subject) }
+                // The agent's own words took up a tag it was given.
+                val followed = cueMutex.withLock {
+                    session.binding?.handle?.let { sessionDeliveries[it] }?.tags?.get(MemoryCueWatcher.normalizeTag(trigger.subject))?.toList().orEmpty()
+                }
+                runCatchingCancellable { settingsStore.deliveries.update(followed, uptake = MemoryUptake.Followed) }
                 val hits = recallSummaries(workflow, trigger, session.request, depth)
                 val shown = if (trigger.deliberate) gate.fresh(hits, depth.ordinal) else gate.select(hits, depth = depth.ordinal)
                 if (shown.isNotEmpty()) {
@@ -2879,6 +3034,7 @@ class MemoryLayerController(
                             }
                         }.trimEnd(),
                         shown.map { it.node.id.value },
+                        shown.map { supplied(it, deliveryLevelOfDepth(depth)) },
                     )
                 }
             }
@@ -2887,7 +3043,9 @@ class MemoryLayerController(
 
         // Ambient cue cloud from the thought's uncommon words, paced by the dial.
         val cloudRecalled = mutableListOf<String>()
-        cueCloud(agentId, text, expected = session, boundGate = gate, recalledOut = cloudRecalled)?.let { deliver(it, cloudRecalled) }
+        val cloudMemories = mutableListOf<SuppliedMemory>()
+        cueCloud(agentId, text, expected = session, boundGate = gate, recalledOut = cloudRecalled, suppliedOut = cloudMemories)
+            ?.let { deliver(it, cloudRecalled, cloudMemories) }
     }
 
     /**
@@ -2898,22 +3056,29 @@ class MemoryLayerController(
     /** A cue is what an agent is waiting on right now: it is interactive work, ahead of the background memory work on any shared lane. */
     private suspend fun cueCloud(agentId: String, text: String, request: AgentTaskRequest? = null,
         alongside: Boolean = false, expected: CueSession? = null, boundGate: AttentionGatedRecall? = null,
-        recalledOut: MutableList<String>? = null): String? =
+        recalledOut: MutableList<String>? = null,
+        suppliedOut: MutableList<SuppliedMemory>? = null): String? =
         com.hereliesaz.geministrator.scheduling.withWorkClass(com.hereliesaz.geministrator.scheduling.WorkClass.Interactive) {
-            cueCloudClassified(agentId, text, request, alongside, expected, boundGate, recalledOut)
+            cueCloudClassified(agentId, text, request, alongside, expected, boundGate, recalledOut, suppliedOut)
         }
 
     private suspend fun cueCloudClassified(agentId: String, text: String, request: AgentTaskRequest? = null,
         alongside: Boolean = false, expected: CueSession? = null, boundGate: AttentionGatedRecall? = null,
         /** Receives the ids of the memories (tags) the cloud recalled, when given. */
-        recalledOut: MutableList<String>? = null): String? {
+        recalledOut: MutableList<String>? = null,
+        /** Receives what the cloud puts in front of the model, tags and key phrases, when given. */
+        suppliedOut: MutableList<SuppliedMemory>? = null): String? {
         val session = expected ?: cueSession(agentId, request)
         val gate = boundGate ?: attention.forAgent(agentId)
         val workflow = request?.let { memoryWorkflowOf(it) } ?: session.request?.let {
             memoryWorkflowOf(it, session.binding?.handle?.providerRunId?.value ?: agentId)
         } ?: workflowOfAgent(agentId)
-        val hits = (tagCandidates(workflow, text, agentId) +
-            sharedRecallBanks(listOf(workflow)).flatMap { tagCandidates(it, text, agentId, physicalOnly = true) })
+        val own = tagCandidates(workflow, text, agentId)
+        // Which bank each tag from outside the lineage came from, for the delivery records.
+        val bankOfNode = HashMap<MemoryNodeId, String>()
+        val hits = (own + sharedRecallBanks(listOf(workflow)).flatMap { bank ->
+            tagCandidates(bank, text, agentId, physicalOnly = true).onEach { if (it.node.id !in bankOfNode) bankOfNode[it.node.id] = bank }
+        })
             .groupBy { it.node.id }.values.map { group -> group.maxBy { it.score } }
             .sortedByDescending { it.score }.take(MAX_RECALL_RESULTS)
         val cues = (if (alongside) gate.selectAlongside(hits) else gate.select(hits)).take(MemoryAttentionGate(attentionPolicy).cuePolicy(gate.currentState()).maxTags)
@@ -2926,7 +3091,16 @@ class MemoryLayerController(
         // Key phrases ride after the tags, as "- " lines like any other injection.
         val phrases = runCatchingCancellable { cuePhrases(workflow, cues, gate, agentId) }.getOrDefault(emptyList())
         recalledOut?.addAll(cues.map { it.node.id.value })
-        return cueCloudText(cues.map { it.node.text }, phrases)
+        if (suppliedOut != null) {
+            val ownIds = own.mapTo(HashSet()) { it.node.id }
+            cues.forEach {
+                val bank = if (it.node.id in ownIds) null else bankOfNode[it.node.id]
+                suppliedOut += SuppliedMemory(it.node.id.value, bank, MemoryDeliveryLevel.Tag,
+                    tag = MemoryCueWatcher.normalizeTag(it.node.text))
+            }
+            phrases.forEach { suppliedOut += supplied(it, MemoryDeliveryLevel.Phrase) }
+        }
+        return cueCloudText(cues.map { it.node.text }, phrases.map { it.sourceLabel() + gistOf(it.node.text, CLOUD_PHRASE_CHARS) })
     }
 
     /** Shared tag lookup; external banks are read physically, not through their lineage. No passages returned. */
@@ -2976,7 +3150,7 @@ class MemoryLayerController(
         cues: List<MemoryRecallHit>,
         gate: AttentionGatedRecall,
         agentId: String,
-    ): List<String> {
+    ): List<MemoryRecallHit> {
         suspend fun search(tool: MemoryTool, taskRunId: String?): List<MemoryRecallHit> =
             cues.take(MAX_CLOUD_PHRASE_TAGS).flatMap { cue ->
                 tool.grip(
@@ -2995,7 +3169,7 @@ class MemoryLayerController(
             .distinctBy { it.node.id }
             .sortedByDescending { it.score }
             .take(MAX_CLOUD_PHRASES)
-        return gate.fresh(best, MemoryDepth.Phrases.ordinal).map { it.sourceLabel() + gistOf(it.node.text, CLOUD_PHRASE_CHARS) }
+        return gate.fresh(best, MemoryDepth.Phrases.ordinal)
     }
 
     /**
@@ -3101,6 +3275,8 @@ class MemoryLayerController(
         banks.known().flatMap { BisociateAction.pairLines(lineageStore(it).read(), text, reach) }.distinct().take(reach.pairs)
 
     fun attach() {
+        // What a shared report counts of recall, while this is the app's memory.
+        com.hereliesaz.geministrator.share.ShareSources.recall = recallCountSource
         MemoryRuntimeBridge.observer = observer
         MemoryRuntimeBridge.promptContextProvider = promptContextProvider
         MemoryRuntimeBridge.procedureTraceSink = procedureTraceSink
@@ -3150,7 +3326,10 @@ class MemoryLayerController(
         drainSoon()
     }
 
+    private val recallCountSource = com.hereliesaz.geministrator.share.RecallCountSource { since, until -> recallCounts(since, until) }
+
     fun detach() {
+        if (com.hereliesaz.geministrator.share.ShareSources.recall === recallCountSource) com.hereliesaz.geministrator.share.ShareSources.recall = null
         if (MemoryRuntimeBridge.observer === observer) MemoryRuntimeBridge.reset()
     }
 
@@ -3160,6 +3339,7 @@ class MemoryLayerController(
     private var published: PublishedLineage? = null
 
     private suspend fun publish() {
+        loadDeliveryCounts()
         mutableKnownBanks.value = banks.known()
         // Totals come from per-bank summaries: only a bank that changed since the last publish is read again.
         mutableRawUsage.value = banks.known().mapNotNull { summaryOf(it)?.usage }.fold(MemoryRawUsage()) { total, usage ->

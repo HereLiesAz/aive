@@ -34,7 +34,7 @@ use aive_memory::consolidate::condense::{
 };
 use aive_memory::consolidate::contrast::ContrastLexicon;
 use aive_memory::consolidate::language::WordNetLexicon;
-use aive_memory::consolidate::model::Policy;
+use aive_memory::consolidate::model::{NodeKind, Policy};
 use aive_memory::consolidate::pair_summary;
 use aive_memory::consolidate::rewrite::{condensation_engine_edges, fit_condensation, weigher};
 use aive_memory::consolidate::summary_chain::SummarizerChain;
@@ -411,7 +411,39 @@ pub struct FoldPlan {
     pub batch: ConsolidationBatch,
 }
 
-/// **Condensation cluster search**: the ordinary clusters (`condensationClusters`, the default policy) as lists of memory ids, in the order Kotlin
+/// The fields of `MemoryConsolidationPolicy` the cluster search reads, as the app holds them.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CondensationPolicy {
+    /// The weakest `SimilarTo` link that joins two memories.
+    pub minimum_similarity_weight: f32,
+    /// The batch size the newest-settles pass cuts to.
+    pub condensation_batch_size: u32,
+    /// By `MemoryNodeKind` name: a component of more than this many similar memories is offered. A kind not named never is.
+    pub max_similar_per_kind: HashMap<String, u32>,
+}
+
+impl CondensationPolicy {
+    fn to_policy(&self) -> Result<Policy, FfiError> {
+        let max_similar_per_kind = self
+            .max_similar_per_kind
+            .iter()
+            .map(|(name, &most)| {
+                NodeKind::ALL
+                    .into_iter()
+                    .find(|kind| kind.name() == name)
+                    .map(|kind| (kind, most as usize))
+                    .ok_or_else(|| refused(format!("unknown memory kind {name}")))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Policy {
+            minimum_similarity_weight: self.minimum_similarity_weight,
+            condensation_batch_size: self.condensation_batch_size as usize,
+            max_similar_per_kind,
+        })
+    }
+}
+
+/// **Condensation cluster search**: the ordinary clusters (`condensationClusters`, under the caller's `policy`) as lists of memory ids, in the order Kotlin
 /// offers them, largest first. With `newest_settles` only the clusters whose newest member settles its older members' differences are
 /// offered, newest first (the pass before the ordinary one). The contrast lexicon is WordNet's when Kotlin loaded it (`load_word_net`),
 /// as `MemoryContrast` reads it in Kotlin, and none otherwise. Kotlin keeps the packet: it fits the slice, drops the declined keys and builds
@@ -422,10 +454,11 @@ pub fn consolidate_condensation_clusters(
     protected_episode_ids: Vec<String>,
     project_id: Option<String>,
     newest_settles: bool,
+    policy: CondensationPolicy,
 ) -> Result<Vec<Vec<String>>, FfiError> {
     let snapshot = snapshot_of(&path)?;
     let bank = bank_of(&snapshot);
-    let policy = Policy::default();
+    let policy = policy.to_policy()?;
     let protected: HashSet<String> = protected_episode_ids.into_iter().collect();
     let inputs = CondensationInputs::from_bank(&bank, &policy);
     let word_net = loaded_word_net();
@@ -1090,24 +1123,62 @@ mod tests {
             )
             .map(|m| m.iter().map(|n| n.id.clone()).collect())
             .collect();
-            let got =
-                consolidate_condensation_clusters(path.clone(), vec![], Some("p".into()), settles)
-                    .unwrap();
+            let got = consolidate_condensation_clusters(
+                path.clone(),
+                vec![],
+                Some("p".into()),
+                settles,
+                default_policy(),
+            )
+            .unwrap();
             assert_eq!(got, direct, "newest_settles = {settles}");
         }
         assert_eq!(
-            consolidate_condensation_clusters(path.clone(), vec![], Some("p".into()), false)
-                .unwrap()
-                .len(),
+            consolidate_condensation_clusters(
+                path.clone(),
+                vec![],
+                Some("p".into()),
+                false,
+                default_policy()
+            )
+            .unwrap()
+            .len(),
             1
         );
         // Every episode protected: nothing to offer.
         let protected = bank.episodes.iter().map(|e| e.id.clone()).collect();
-        assert!(
-            consolidate_condensation_clusters(path, protected, Some("p".into()), false)
+        assert!(consolidate_condensation_clusters(
+            path.clone(),
+            protected,
+            Some("p".into()),
+            false,
+            default_policy()
+        )
+        .unwrap()
+        .is_empty());
+        // The threshold is the caller's: a kind allowed fewer similar memories is offered, one allowed more is not.
+        let offered = |most: u32| {
+            let mut policy = default_policy();
+            policy.max_similar_per_kind = HashMap::from([("Context".to_owned(), most)]);
+            consolidate_condensation_clusters(path.clone(), vec![], Some("p".into()), false, policy)
                 .unwrap()
-                .is_empty()
-        );
+                .len()
+        };
+        assert_eq!(offered(2), 1);
+        assert_eq!(offered(1_000), 0);
+    }
+
+    fn default_policy() -> CondensationPolicy {
+        let policy = Policy::default();
+        CondensationPolicy {
+            minimum_similarity_weight: policy.minimum_similarity_weight,
+            condensation_batch_size: policy.condensation_batch_size as u32,
+            max_similar_per_kind: policy
+                .max_similar_per_kind
+                .iter()
+                .map(|(kind, most)| (kind.name().to_owned(), *most as u32))
+                .collect(),
+        }
     }
 
     #[test]

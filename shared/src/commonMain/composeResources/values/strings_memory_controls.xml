@@ -3,6 +3,15 @@
     <!-- Settings > Memory: what is held, exporting, and sealed backups. Nothing here removes or overwrites memory. -->
     <string name="memctl_held">%1$d episodes held.</string>
     <string name="memctl_held_none">Nothing is held.</string>
+    <string name="memctl_delivered_none">No memory has been delivered to a model yet.</string>
+    <string name="memctl_delivered">Memories delivered: %1$s. Inside heredity %2$s, outside it %3$s, with no run to compare %4$s.</string>
+    <string name="memctl_delivered_level">%1$s: inside %2$s, outside %3$s, no run %4$s.</string>
+    <string name="memctl_level_tag">Tags</string>
+    <string name="memctl_level_phrase">Key phrases</string>
+    <string name="memctl_level_gist">Gists</string>
+    <string name="memctl_level_summary">Summaries</string>
+    <string name="memctl_level_detail">Details</string>
+    <string name="memctl_delivered_unreadable">Some delivery records could not be read, so these counts are short.</string>
 
 
     <string name="memctl_cancel">Cancel</string>
