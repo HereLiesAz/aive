@@ -55,6 +55,10 @@ The wordmark, the breadcrumbs and the mailbox icon form a band at the top (`hudB
 
 The prompts' top edge, measured up from the screen's bottom, is `LocalHudBottomInset` (`SpatialWorld.kt`): the bars and the rail of places, or the keyboard when it is open and covers them, plus the prompt box, measured at layout. The prompt box stands on `promptsBottomInsets` (`PromptsLayout.kt`); the dialog dock, the HUD, the timeline and the tour all stand on that one number (`Modifier.abovePrompts()` for the HUD and the tour), and none of them adds a safe-drawing bottom or a rail of its own, so the rail is never counted above a keyboard that covers it. `PromptsLayoutTest` states it (the fixed-point loop and `topEdgePx`).
 
+## The chat has one drag, one room and one open state
+
+The handle is read by one `pointerInput` in the screen's frame (`ChatDetentHandle`, `ChatDetents.fingerDy`): the chat follows the finger live and settles at the nearest detent along the fling (`ChatDetents.settle`). Its room is one sum in `WorldPrompts.kt`: the box parent's height less `hudBandTop()` and `ChatDetents.CHROME`; `ChatDetents.ceiling` is the one limit for the detents and the drag. What is open in the chat tree is one `ChatTreeState` (`TimelineModel.kt`), read by the chat and the timeline rail alike; neither keeps a map or a default rule of its own.
+
 ## Tappable controls
 
 - `tappable` modifier: 48dp minimum height, a tint while pressed, a heavy edge while focused, the click label for screen readers.

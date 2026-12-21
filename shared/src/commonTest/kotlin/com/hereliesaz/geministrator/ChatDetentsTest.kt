@@ -29,6 +29,9 @@ class ChatDetentsTest {
             assertTrue(ChatDetents.height(i, room) <= room - ChatDetents.RESERVE, "detent $i leaves no room beneath")
         }
         assertEquals(0.dp, ChatDetents.height(2, 50.dp))
+        // A dragging finger and the detents share one limit.
+        assertEquals(400.dp - ChatDetents.RESERVE, ChatDetents.ceiling(400.dp))
+        assertEquals(0.dp, ChatDetents.ceiling(50.dp))
     }
 
     @Test
