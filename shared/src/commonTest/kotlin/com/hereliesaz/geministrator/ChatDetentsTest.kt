@@ -7,6 +7,14 @@ import kotlin.test.assertTrue
 
 class ChatDetentsTest {
     @Test
+    fun `a drag is read in the screen frame so the handle riding the growing chat does not cancel it`() {
+        // The finger rises 10px while the handle (the chat's top edge) rises 10px with it: the local reading stays put, the screen's moves 10px up.
+        assertEquals(-10f, ChatDetents.fingerDy(previousLocalY = 20f, previousOriginY = 500f, localY = 20f, originY = 490f))
+        // A finger that rises 10px while the handle stays put reads the same.
+        assertEquals(-10f, ChatDetents.fingerDy(previousLocalY = 20f, previousOriginY = 500f, localY = 10f, originY = 500f))
+    }
+
+    @Test
     fun `the chat opens at the height it always had`() {
         assertEquals(0.6f, ChatDetents.fractions[ChatDetents.DEFAULT])
         assertEquals(600.dp, ChatDetents.height(ChatDetents.DEFAULT, 1000.dp))
