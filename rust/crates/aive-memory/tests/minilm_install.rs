@@ -201,3 +201,41 @@ fn two_models_in_one_process_share_the_runtime() {
         assert_eq!(model.embed(&["hi".to_string()]).unwrap()[0].len(), 384);
     }
 }
+
+#[test]
+fn the_real_model_drives_the_summary_chains_centroid_engine() {
+    use aive_memory::consolidate::summary_chain::{
+        SummarizerChain, SummaryRequest, ENGINE_CENTROID,
+    };
+    use aive_memory::recall::minilm_ort::MiniLm;
+    let Some(root) = default_install_root() else {
+        return;
+    };
+    if installed(&root).is_none() || std::env::var_os("ORT_DYLIB_PATH").is_none() {
+        eprintln!("SKIPPED: MiniLM is not installed or ORT_DYLIB_PATH is unset");
+        return;
+    }
+    let model = Arc::new(MiniLm::new(&root));
+    let chain = SummarizerChain::new().with_embedder(Box::new(move |texts| model.embed(texts)));
+    // Three paragraphs about one build failure and one about tea. Only two fit, so the engine must choose; the centroid sits among the
+    // build paragraphs, and with equal salience they outrank the stray one.
+    let paragraphs: Vec<String> = [
+        "The gradle build failed on the CI runner because the cache was stale.",
+        "Tea and weather are unrelated words that sit nowhere near the build.",
+        "A stale gradle cache broke the CI build, so the build was rerun.",
+        "After the stale cache was cleared the gradle build on CI passed.",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let limit = paragraphs[0].len() + paragraphs[2].len() + 1;
+    let request = SummaryRequest::new(paragraphs.clone(), limit, vec![0.5; 4], " ");
+    let summary = chain.summarize(&request);
+    assert_eq!(summary.engine, ENGINE_CENTROID, "{summary:?}");
+    assert!(!summary.text.contains("Tea"), "{}", summary.text);
+    let metrics = chain.metrics();
+    assert_eq!(
+        (metrics.embedding_calls, metrics.embedding_failures),
+        (1, 0)
+    );
+}

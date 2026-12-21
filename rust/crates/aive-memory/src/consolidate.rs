@@ -21,6 +21,7 @@ pub mod language;
 pub mod lexical;
 pub mod lexical_assoc;
 pub mod lexicon;
+pub mod microagent;
 pub mod minhash;
 pub mod model;
 pub mod pair_summary;

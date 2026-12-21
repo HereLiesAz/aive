@@ -3,7 +3,7 @@
 //! violation). Each side is summarized by the [`SummarizerChain`] in half the room; a divergence is the shared frame and each side's
 //! filler when that fits. The size budget is the one-memory rewrite rule applied to the pair's joint text.
 //!
-//! The chain is Kotlin's with no model clerk and no embedder (see [`super::summary_chain`]).
+//! The chain is whatever the host built (see [`super::summary_chain`]): with no model clerk and no embedder it is Kotlin's `MemorySummarizerChain()`.
 
 use std::collections::{HashMap, HashSet};
 
@@ -226,7 +226,9 @@ pub fn summary_for(
         for node in [a, b] {
             let ps = paragraphs(node);
             let salience = ps.iter().map(|_| node.salience as f64).collect();
-            let summary = chain.summarize(&SummaryRequest::new(ps, side as usize, salience, " "));
+            let summary = chain.summarize(
+                &SummaryRequest::new(ps, side as usize, salience, " ").for_pair_side(divergence),
+            );
             engines.push(summary.engine.clone());
             millis += summary.millis;
             sides.push(trim(&summary.text.replace('\n', " ")));

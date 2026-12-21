@@ -10,6 +10,7 @@ use super::minilm::{
 };
 use super::model_embedder::{EmbedModel, ModelTextEmbedder};
 use super::vectors::TextEmbedder;
+use crate::ort_env::shared_environment;
 use ort::session::Session;
 use ort::value::Tensor;
 use sha2::{Digest, Sha256};
@@ -21,21 +22,6 @@ use tokenizers::{EncodeOptions, Tokenizer};
 
 /// The model id the Association Linker's embeddings are filed under (`model:<id>`).
 pub const MODEL_ID: &str = "memory-layer-epoch8/association-embedding";
-
-/// ONNX Runtime allows one environment per process ("only one environment is allowed per process"), so every [`MiniLm`] shares this one.
-fn shared_environment() -> Result<ort::environment::Environment, String> {
-    static ENVIRONMENT: Mutex<Option<ort::environment::Environment>> = Mutex::new(None);
-    let mut slot = ENVIRONMENT.lock().unwrap_or_else(|p| p.into_inner());
-    if slot.is_none() {
-        *slot = Some(
-            ort::environment::init()
-                .with_name("aive-memory")
-                .build()
-                .map_err(|e| e.to_string())?,
-        );
-    }
-    Ok(slot.as_ref().expect("just made").clone())
-}
 
 struct Loaded {
     // Kept alive for as long as the session runs.
