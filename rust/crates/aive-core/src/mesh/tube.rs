@@ -268,23 +268,39 @@ impl Pen {
             return Vec::new();
         }
         let last = frames.len() - 1;
+        // The angles round a ring are the same for every ring: their sines and cosines are taken once, not once a ring.
+        let angles: Vec<(f32, f32, f32)> = (0..sides)
+            .map(|j| {
+                let angle = 2.0 * PI * j as f32 / sides as f32;
+                (angle, cosf(angle), sinf(angle))
+            })
+            .collect();
         let mut samples: Vec<Vec<Sample>> = Vec::with_capacity(frames.len());
         for (i, frame) in frames.iter().enumerate() {
             let (right, up) = (frame.right, frame.up);
             // Kotlin adds the lateral offset, or the origin: `p + Origin` turns a -0 into +0.
             let center = add(frame.center, t.lateral_offset.map_or(ORIGIN, |f| f(i)));
             let u = i as f32 / last as f32;
+            // The radius along the path does not change round the ring.
+            let along = t.width * (t.profile)(u);
             let mut ring = Vec::with_capacity(sides);
-            for j in 0..sides {
-                let angle = 2.0 * PI * j as f32 / sides as f32;
-                let n = add(scale(right, cosf(angle)), scale(up, sinf(angle)));
-                let radial = t.radial_shape.map_or(1.0, |f| f(i, angle));
+            for (j, &(angle, cos, sin)) in angles.iter().enumerate() {
+                let n = [
+                    right[0] * cos + up[0] * sin,
+                    right[1] * cos + up[1] * sin,
+                    right[2] * cos + up[2] * sin,
+                ];
+                let radius = t.radial_shape.map_or(along, |f| along * f(i, angle));
                 let tint = t
                     .radial_tint
                     .map(|f| f(i, j))
                     .or_else(|| t.tint_at.map(|f| f(u)));
                 ring.push(Sample {
-                    p: add(center, scale(n, width * (t.profile)(u) * radial)),
+                    p: [
+                        center[0] + n[0] * radius,
+                        center[1] + n[1] * radius,
+                        center[2] + n[2] * radius,
+                    ],
                     n,
                     tint,
                     material: t.material_at.map(|f| f(u)),
@@ -323,6 +339,7 @@ impl Pen {
         } else {
             samples
         };
+        sink.reserve(rings.len().saturating_sub(1) * sides * 6);
         for i in 1..rings.len() {
             for j in 0..sides {
                 let k = (j + 1) % sides;

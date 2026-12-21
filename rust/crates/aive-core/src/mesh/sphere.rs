@@ -28,21 +28,33 @@ impl Pen {
         let rows = detail + 1;
         let cols = detail * 2;
         let tint = tint(color);
-        let mut grid: Vec<(P3, P3)> = Vec::with_capacity(rows * cols);
-        for i in 0..rows {
-            for j in 0..cols {
+        // A band's sine and cosine are the same all the way round: taken once a band, not once a vertex.
+        let bands: Vec<(f32, f32)> = (0..rows)
+            .map(|i| {
                 let phi = PI * i as f32 / detail as f32;
+                (sinf(phi), cosf(phi))
+            })
+            .collect();
+        let turns: Vec<(f32, f32)> = (0..cols)
+            .map(|j| {
                 let theta = PI * j as f32 / detail as f32;
+                (cosf(theta), sinf(theta))
+            })
+            .collect();
+        let mut grid: Vec<(P3, P3)> = Vec::with_capacity(rows * cols);
+        for (i, &(sin_phi, cos_phi)) in bands.iter().enumerate() {
+            for &(cos_theta, sin_theta) in &turns {
                 let d = if i == 0 {
                     [0.0, 1.0, 0.0]
                 } else if i == detail {
                     [0.0, -1.0, 0.0]
                 } else {
-                    [sinf(phi) * cosf(theta), cosf(phi), sinf(phi) * sinf(theta)]
+                    [sin_phi * cos_theta, cos_phi, sin_phi * sin_theta]
                 };
                 grid.push((add(center, scale(d, radius)), d));
             }
         }
+        sink.reserve(detail * cols * 6);
         let at = |i: usize, j: usize| grid[i * cols + j];
         for i in 0..detail {
             for j in 0..cols {

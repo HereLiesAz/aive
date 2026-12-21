@@ -34,3 +34,36 @@ Everything else keyed by hash (the lexicon's term table, the recall indexes) is 
 | `classify`, 120 words | 48,666 | 37,239 |
 
 The embedder is unchanged within noise (its cost is the trigram work, not the ordering); `classify` is 2.6 times faster at 12 words and 1.3 times at 120, from dropping the Java-order sort, the per-key `Vec` scans and the `HashMap` of evidence.
+
+
+Each section is one item of `docs/roadmap.md` group 3 item 7. The `jvm_*_parity` tests are frozen regression tests: where an item makes output
+intentionally different the expected value changes with a `de-Java'd: was <old>` comment; where the output is equivalent the golden is untouched.
+
+## Mesh builders: f32 order and vectorisation
+
+Bench: `cargo test --release -p aive-core --test mesh_builders_bench -- --ignored --nocapture` (median of 11, ns per op, 4-core shared box so
+expect noise of about 15 percent).
+
+Rules applied:
+
+- Trigonometry is `f32` (`sinf`, `cosf`, `powf`, `expf`, `atan2f`, `sqrtf` in `mesh.rs`), not the double function rounded to `f32`. Worst difference
+  from the Kotlin goldens afterwards: agent 8.5e-6, antagonist 1.66e-5 (tightest; limit 2e-5), queen 2.9e-6, lights 3e-7, substrate 7e-7.
+  No tolerance was raised, no golden value changed.
+- A tube's per-side `cos`/`sin` are taken once per tube, not once per ring per side; the radius along the path is taken once per ring; a sphere's
+  band and turn trigonometry is taken once per band and turn (`rows + cols` evaluations, not `rows * cols`). The output is bit-identical to before for
+  these two.
+- The sink reserves a tube's or sphere's vertices in one step instead of growing the chunk by doubling.
+
+| Builder | Before (ns/op) | After (ns/op) |
+| --- | --- | --- |
+| tube, plain, 200 points x 12 sides | 406,533 | 411,000 to 423,000 (flat: bound by writing the vertices) |
+| tube, shaped and normals | 450,014 | 464,000 to 473,000 (flat) |
+| plain sphere, 24 bands | 84,632 | 67,600 to 93,000 (noise) |
+| speck | 375 | 400 to 431 (flat) |
+| agent builder, per creature (1.13 M floats) | 3,589,831 | 1,881,000 to 2,212,000 (about 40 percent less) |
+| antagonist, per body | 2,067,007 | 1,366,000 to 1,645,000 (about 25 percent less) |
+| queen, per body | 1,796,287 | 1,126,000 to 1,492,000 (about 25 percent less) |
+| marker + spore bead | 191,458 | 150,000 to 182,000 (about 15 percent less) |
+
+`memory_draw.rs` is a selection and sort, not a mesh loop; it has no f32 chain to relax and was left alone. Rayon was not used: a creature is built
+once and drawn instanced, and the cost left is memory bandwidth (fresh multi-megabyte vertex chunks), not arithmetic.
