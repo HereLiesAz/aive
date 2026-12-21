@@ -24,6 +24,20 @@ The chat (`ChatTreeView`, `ChatTree.kt`) is a tree over the same log lines, grou
 - Two-way focus: opening a row selects that creature in the world (`WorldLog.select`); selecting a creature in the world (`WorldLog.selectedId`) opens its node and scrolls to it. The Queen's row opens her card. The Hive crumb ("go to now") lets go of what was opened by hand (`WorldLog.goNow`) so the tree shows the live run again. A message tapped in the mailbox opens the nodes down to it.
 - Replaces narrowing the chat to a role (`LogFocus`): the tree shows the same lines in place instead of hiding the rest.
 - Spacing is `ChatSpacing`'s (16dp margin, entry and paragraph gaps); no handle, square corners, rows are `tappable`.
+## The Queen's options: one place each
+
+Inventory of everything that acts on or for the Queen, and where each now lives (`QueenCard.kt`, `WorldPrompts.kt`):
+
+| Action | Lives in | Notes |
+|---|---|---|
+| Rest / Wake, Stop (asks once), Lift the spend stop | the chat's footer while a swarm runs | primary, always visible; not repeated on her card |
+| Go ahead / No thanks on a suggestion | the suggestion's card in the chat | **removed:** the duplicate "Go ahead" link under the same message in the log |
+| Let it take over / No | the takeover card | unchanged, only here |
+| Fix the Sources | the button above the chat while a Source has failed | **removed:** the duplicate "Open the Sources" link on the notice's log line (the spend-stop line keeps its link: no button covers it) |
+| How much she says (Quiet, Helpful) | Queen card > More > a section page | **moved:** was two choices open on the card; rare, so now one row of a "More" list that opens a section page, with the card's back arrow returning to the list |
+| An update's way in (open the release or the store) | its log line | unchanged; no card carries it |
+
+Nothing was removed without another home. The mailbox's list of what waits on you is an index to the cards, not a second set of controls.
 
 ## Tappable controls
 

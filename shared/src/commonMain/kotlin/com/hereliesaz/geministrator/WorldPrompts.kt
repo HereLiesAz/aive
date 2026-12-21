@@ -123,17 +123,14 @@ internal fun WorldPrompts(
     val onNotice by rememberUpdatedState(onDismissNotice)
     LaunchedEffect(notice) {
         if (notice != null) {
-            log.add(LogVoice.App, notice, target = LogTarget.Sources.takeIf { settings?.problem == true }, once = true)
+            // The way to the Sources is the button above the chat while a Source has failed; the line does not offer it again.
+            log.add(LogVoice.App, notice, once = true)
             onNotice()
         }
     }
     // The queen's own words that ask nothing of the keeper; the ones that do stay as the prompts below.
-    // Each of her suggestions is also a message of its own, with its one way in (use it) on that message only; the card keeps Dismiss.
-    val useWord = stringResource(Res.string.queen_suggest_accept)
-    val said = liveWorkflow?.queen.orEmpty().filter { it.takeover == null }.map { n ->
-        val use = n.suggestion?.let { ref -> LogTarget.Action(n.id, useWord) { onQueenSuggestion(ref.proposalId, true) } }
-        QueenSaid(n.id, queenSentence(n), n.voice.isStatus(), use)
-    }
+    // Each of her suggestions is also a message of its own; its Go ahead and No thanks live on its card alone, never twice.
+    val said = liveWorkflow?.queen.orEmpty().filter { it.takeover == null }.map { n -> QueenSaid(n.id, queenSentence(n), n.voice.isStatus()) }
     // The two sentences the log says itself (a failure said plainly), in the person's language.
     val logNotInShape = stringResource(Res.string.log_not_in_shape)
     val logTryLater = stringResource(Res.string.log_try_later)
@@ -157,7 +154,7 @@ internal fun WorldPrompts(
         }
     }
     // Her "done so far" line is one living status: each new one takes the place of the last.
-    LaunchedEffect(said) { said.forEach { (id, sentence, status, use) -> if (log.queenHeard.add(id)) log.add(LogVoice.Queen, sentence, "Queen", living = if (status) "queen-status" else null, target = use) } }
+    LaunchedEffect(said) { said.forEach { (id, sentence, status) -> if (log.queenHeard.add(id)) log.add(LogVoice.Queen, sentence, "Queen", living = if (status) "queen-status" else null) } }
     LaunchedEffect(liveWorkflow?.run?.id) { liveWorkflow?.run?.objective?.let(log::keeperSaid) }
     // Why the swarm stopped on spend is said, so the button that lifts the stop is never offered without its reason.
     val spendReason = liveWorkflow?.run?.spendPause?.reason
@@ -433,5 +430,5 @@ private fun com.hereliesaz.geministrator.queen.QueenVoice.isStatus(): Boolean = 
     com.hereliesaz.geministrator.queen.QueenVoice.StatusIdle, com.hereliesaz.geministrator.queen.QueenVoice.StatusIdleClear,
 )
 
-/** One thing the queen said, for the log: its stable id, her sentence, whether it is her one living status, and the way in that belongs to this message alone. */
-private data class QueenSaid(val id: String, val sentence: String, val status: Boolean, val use: LogTarget?)
+/** One thing the queen said, for the log: its stable id, her sentence, and whether it is her one living status. */
+private data class QueenSaid(val id: String, val sentence: String, val status: Boolean)

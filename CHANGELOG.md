@@ -6,6 +6,10 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### Changed (the Queen's options consolidated, one place each; Kotlin not compiled)
+- The Queen's card now shows who she is and a short "More" list; "How much she says" is a row that opens a section page (the card's back arrow returns), instead of two open choices on the card. Rest, Stop and Lift stop stay the chat footer's only controls.
+- Removed two duplicates: the "Go ahead" link under a suggestion's log message (the suggestion's card has Go ahead and No thanks) and the "Open the Sources" link on the notice's log line (the button above the chat does the same while a Source has failed). Full inventory in docs/UI-Conventions.md.
+- New string `queen_card_more`. No Gradle by rule; nothing compiled or run here, CI is the first compile.
 ### Added (UI-event records in the run journal, ABI 52; Kotlin not compiled)
 - `aive_core::workflow::ui_journal` (`UiRecord`, `UiJournal`, `encode`, `decode`), FFI `encode_ui_record`/`decode_ui_record`, Kotlin `UiEventRecorded` (a `WorkflowEvent`), `UiEventJournal` (writer), `uiRecords()`/`upTo(tick)` (reader). Generic by design: kind, JSON-object payload, position, `seq`, `tick`. First step of the scrubbable execution timeline (replay, fork and the scrubber follow); `docs/RUST-ENGINE-RUNLOOP.md` default 55.
 - Compiled/run: `cargo fmt`, `cargo clippy --locked -p aive-core -p aive-ffi --all-targets -- -D warnings`, `cargo test -p aive-core --lib ui_journal` (5 passed), `cargo test -p aive-ffi ui_record` (1 passed); `scripts/generate-ffi-bindings.sh` regenerated the bindings. Kotlin (events, `RunLog`, `GenAiTrace`, `RemoteRunEvents`, `UiEventJournal`, `UiEventJournalTest`) was not compiled; Gradle not run.

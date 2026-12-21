@@ -4,6 +4,8 @@ import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.queen_card_role
 import com.hereliesaz.geministrator.resources.queen_card_name
 import com.hereliesaz.geministrator.resources.queen_card_how_much
+import com.hereliesaz.geministrator.resources.queen_card_more
+import androidx.compose.runtime.remember
 import com.hereliesaz.geministrator.resources.queen_card_close
 import com.hereliesaz.geministrator.resources.queen_card_about
 import com.hereliesaz.geministrator.resources.Res
@@ -35,23 +37,38 @@ internal class QueenSelection {
 
 internal val LocalQueenSelection = compositionLocalOf<QueenSelection?> { null }
 
-/** The queen's card: who she is, and the options that are hers (how much she says). Where the settings used to hold them. */
+/** The pages the queen's card opens from its list of rarer options (section pages, as Settings uses). */
+private enum class QueenPage { HowMuch }
+
+/**
+ * The queen's card: who she is, then one short list of her options as section pages (the rare ones; the swarm's Rest and Stop are the chat's own
+ * controls and are not repeated here). Today one page: how much she says.
+ */
 @Composable
 internal fun QueenCard(queen: QueenActions, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    var page by remember { mutableStateOf<QueenPage?>(null) }
     HudCard(modifier.sheetHeight().scrollWithArrows()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HudBackButton(onClose, tag = "queen-card-back")
+            HudBackButton({ if (page != null) page = null else onClose() }, tag = "queen-card-back")
             Column(Modifier.weight(1f)) {
                 Text(stringResource(Res.string.queen_card_name), style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk))
                 Text(stringResource(Res.string.queen_card_role), style = hudCaps(10))
             }
             HudIconButton(HudGlyph.Close, stringResource(Res.string.queen_card_close), onClose, tag = "queen-card-close")
         }
-        Text(
-            stringResource(Res.string.queen_card_about),
-            style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim),
-        )
-        HudCaption(stringResource(Res.string.queen_card_how_much))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { QueenSection(queen) }
+        when (page) {
+            null -> {
+                Text(
+                    stringResource(Res.string.queen_card_about),
+                    style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim),
+                )
+                HudCaption(stringResource(Res.string.queen_card_more))
+                NavRow(stringResource(Res.string.queen_card_how_much), stringResource(queenLevelWords(queen.level()).first), { page = QueenPage.HowMuch }, tag = "queen-page-how-much")
+            }
+            QueenPage.HowMuch -> {
+                HudCaption(stringResource(Res.string.queen_card_how_much))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { QueenSection(queen) }
+            }
+        }
     }
 }
