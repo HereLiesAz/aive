@@ -22,10 +22,10 @@ class SpatialHiveControlsTest {
         var district = 0
         assertEquals(widest, widest.applying(SpatialCameraCommand.ZoomOut) { district++ })
         assertEquals(1, district)
-        // Centre: back to the colony around the nucleus, from memory view or a selection's focus.
+        // Centre: back to the swarm around the nucleus, from memory view or a selection's focus.
         val wandered = start.memory(listOf(SpatialPoint(0f, 6f, 0f))).copy(selected = true)
         val centred = wandered.applying(SpatialCameraCommand.Centre) { error("never") }
-        assertEquals(SpatialCameraMode.Colony, centred.mode)
+        assertEquals(SpatialCameraMode.Swarm, centred.mode)
         assertEquals(SpatialCameraPose(), centred.target)
         assertTrue(!centred.selected && !centred.manual)
     }
@@ -126,7 +126,7 @@ class SpatialHiveFitTest {
     }
 
     @Test
-    fun theColonyIsFittedWithoutItsNotesAndMemoryWithThem() {
+    fun theSwarmIsFittedWithoutItsNotesAndMemoryWithThem() {
         val withNotes = SpatialRenderFrame(frame.bodies, listOf(SpatialRenderBody("n", SpatialPoint(0f, -20f, 0f), 3, "Spore", "Pending", 0f, .2f)), emptyList())
         assertEquals(fitDistance(frame, .47f), fitDistance(withNotes, .47f, includeSpores = false), .001f)
         assertTrue(fitDistance(withNotes, .47f) > fitDistance(withNotes, .47f, includeSpores = false))

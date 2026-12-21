@@ -26,7 +26,7 @@ The output directory also includes `validation-report.json`, which records the v
 Screenshot captures use the real app (the Android build), showing the 3D world with its HUD, not mock marketing UI.
 
 Suggested alt text:
-- World: "The Aive's 3D world: a colony of agent creatures around the queen's nucleus, with a rail of places along the bottom edge."
+- World: "The Aive's 3D world: a swarm of agent creatures around the queen's nucleus, with a rail of places along the bottom edge."
 - Creature card: "A selected creature in the Aive's world, with its card showing state, focus and measures."
 - World landscape: "The Aive's 3D world in a wide layout, with the creature card at the right and the places rail at the bottom."
 - Asks: "A plan decision card over the Aive's world, asking the keeper to approve or send back a plan."

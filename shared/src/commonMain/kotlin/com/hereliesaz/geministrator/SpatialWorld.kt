@@ -6,15 +6,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -309,11 +305,11 @@ internal fun SpatialWorld(
     // A package file handed to the app opens Settings on the Store, where it is read and the keeper decides.
     LaunchedEffect(settings?.store?.pendingImport?.requestId) { if (settings?.store?.pendingImport != null) settingsOpen = true }
     val releaseCreature: (String) -> Unit = { id -> selectedTaskId = if (selectedTaskId == id) null else id }
-    // The places beyond the colony: which have something to do now, and the panel of the one that is open.
+    // The places beyond the swarm: which have something to do now, and the panel of the one that is open.
     val placeState = remember { WorldPlaceState() }
     var editorSeed by remember(places?.editor) { mutableStateOf<HiveEditorSeed?>(null) }
     var returnToOrchestrate by remember { mutableStateOf(false) }
-    LaunchedEffect(placeState.open) { if (placeState.open != HudPlace.Colony) returnToOrchestrate = false }
+    LaunchedEffect(placeState.open) { if (placeState.open != HudPlace.Swarm) returnToOrchestrate = false }
     // One dialog at a time: a place's opens over Settings' and shuts it.
     LaunchedEffect(placeState.open) { if (placeState.open != null) settingsOpen = false }
     // Children hatched and not yet adopted: what Evolve offers.
@@ -331,8 +327,8 @@ internal fun SpatialWorld(
     val hatchingNow = places?.hatching?.invoke()
     val stableNow = LocalStable.current
     val availablePlaces = buildSet {
-        // The colony's dialog always has something to do: the hives that come with the app can be started by name, and what was run can be opened.
-        add(HudPlace.Colony)
+        // The swarm's dialog always has something to do: the hives that come with the app can be started by name, and what was run can be opened.
+        add(HudPlace.Swarm)
         // Memory: the view of the memory network with a live hive, and its settings whenever there are any.
         if (liveWorkflow != null || settings?.memory != null) add(HudPlace.Memory)
         if (places != null && trainTarget != null) add(HudPlace.Train)
@@ -348,8 +344,8 @@ internal fun SpatialWorld(
     if (copy != null && editor != null) {
         CompositionLocalProvider(LocalWorldBackdrop provides backdrop) {
             HiveDependencyEditor(copy, editor,
-                onCancel = { returnToOrchestrate = true; placeState.open = HudPlace.Colony; editorSeed = null },
-                onSaved = { returnToOrchestrate = true; placeState.open = HudPlace.Colony; editorSeed = null },
+                onCancel = { returnToOrchestrate = true; placeState.open = HudPlace.Swarm; editorSeed = null },
+                onSaved = { returnToOrchestrate = true; placeState.open = HudPlace.Swarm; editorSeed = null },
                 modifier = modifier.worldGround(),
             )
         }
@@ -509,7 +505,7 @@ internal fun SpatialWorld(
                 StartupNoticeCard(runtimeState, onRetryStore, onStartFresh, Modifier.align(Alignment.Center))
                 // The run's timeline: a rail down the right edge, under the breadcrumbs. On a phone or tablet it stops at the top of the chat and fades behind it
                 // (promptsHeight is everything the prompts take from the bottom); on a desktop window the chat is a column of its own, so it runs the full edge.
-                if (liveWorkflow != null) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+                if (liveWorkflow != null) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom + WindowInsetsSides.Top))) {
                     val layout = if (isDesktopApp()) TimelineLayout.Desktop else TimelineLayout.Immersive
                     val bounds = timelineBounds(layout, railShown, promptsHeight)
                     if (bounds.shown(maxHeight)) RunTimeline(
@@ -524,7 +520,7 @@ internal fun SpatialWorld(
                 }
                 // Before the first feeding the HUD is its chrome: the name, where the keeper is, and the view's own globe.
                 if (liveWorkflow == null) IdleHud(
-                    HudPlace.entries.filter { it in availablePlaces }, placeState.open ?: HudPlace.Colony,
+                    HudPlace.entries.filter { it in availablePlaces }, placeState.open ?: HudPlace.Swarm,
                     { place -> placeState.toggle(place) }, Modifier.fillMaxSize(),
                 )
                 // The open place's panel floats above the places and the prompts.
@@ -578,7 +574,7 @@ internal fun SpatialWorld(
                     }
                     DesktopSideColumns(
                         slots, sideWidth,
-                        Modifier.fillMaxSize().windowInsetsPadding(systemBottom).padding(start = DESKTOP_EDGE, end = DESKTOP_EDGE, top = DESKTOP_COLUMN_TOP, bottom = columnBottom),
+                        Modifier.fillMaxSize().windowInsetsPadding(systemBottom).padding(start = DESKTOP_EDGE, end = DESKTOP_EDGE, top = hudBandBottom(true), bottom = columnBottom),
                     )
                 }
                 // What is asked of the keeper stands on the rail of places, which is part of the height the HUD keeps clear of.
@@ -588,7 +584,7 @@ internal fun SpatialWorld(
         // open, else the rail of places over the system bars (promptsInsetPx). The box stands a fixed 16dp above it, whatever the chat or the dialogs measure; the
         // chat and the dialogs flow above the box. The size reported is the content alone, with no inset in it, so the dock below uses the same inset and the same gap.
         val railPad = if (railShown) HUD_RAIL_HEIGHT else 0.dp
-        val promptsInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).add(WindowInsets(bottom = railPad)).union(WindowInsets.ime).only(WindowInsetsSides.Bottom)
+        val promptsInsets = promptsBottomInsets(railPad)
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(promptsInsets).onSizeChanged { promptsContent = with(density) { it.height.toDp() }; promptsHeight = promptsContent + railPad }) {
                     // On a desktop window the chat is the middle column alone: its width leaves the two side columns theirs (desktopColumnWidths).
                     if (isDesktopApp()) BoxWithConstraints(Modifier.fillMaxWidth()) { prompts(Modifier.align(Alignment.BottomCenter), desktopColumnWidths(maxWidth).chat) }
@@ -605,7 +601,7 @@ internal fun SpatialWorld(
                 // The dock stands below the HUD's top bar (crumbs, mailbox): its reserve begins under the status bar and camera cutout, as the bar does.
                 if (!isDesktopApp()) DialogDock(
                     dialogs,
-                    Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).windowInsetsPadding(promptsInsets).padding(start = 16.dp, end = 16.dp, top = HUD_TOP_RESERVE, bottom = promptsContent + 16.dp).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
+                    Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).windowInsetsPadding(promptsInsets).padding(start = 16.dp, end = 16.dp, top = hudBandBottom(false), bottom = promptsContent + 16.dp).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
                 )
                 // The mailbox is a dialog over everything: what stood under it is put away rather than drawn through it.
                 androidx.compose.runtime.LaunchedEffect(mailbox.open) { if (mailbox.open) dialogs.closeAll() }

@@ -1,18 +1,18 @@
 # Navigation map
 
-The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pages to navigate between and no back stack. What can be reached is the world's HUD: a header (wordmark, a view button on the desktop window, the mailbox), a rail of places along the bottom edge on every layout (`HudPlace { Colony, Train, Memory, Evolve }`, then Settings as its last item), and, over the world, the creature's card, one place panel at a time, and a stack of Asks. The machine-readable map is [`nav-graph.json`](nav-graph.json); `tools/navigation/check_navigation.py` (CI step "Verify navigation map") fails when an edge names a node that does not exist, a node cannot be reached from the start, or a capability names a Kotlin symbol that is no longer declared. A node that is planned and not built is listed under `meta.exempt` with its reason.
+The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pages to navigate between and no back stack. What can be reached is the world's HUD: a header (wordmark, a view button on the desktop window, the mailbox), a rail of places along the bottom edge on every layout (`HudPlace { Swarm, Train, Memory, Evolve }`, then Settings as its last item), and, over the world, the creature's card, one place panel at a time, and a stack of Asks. The machine-readable map is [`nav-graph.json`](nav-graph.json); `tools/navigation/check_navigation.py` (CI step "Verify navigation map") fails when an edge names a node that does not exist, a node cannot be reached from the start, or a capability names a Kotlin symbol that is no longer declared. A node that is planned and not built is listed under `meta.exempt` with its reason.
 
 | Node | What it is | Reached by |
 | --- | --- | --- |
 | `app.start` | App launch: `App` draws the world and nothing around it | process start |
 | `world.hive` | The hive: creatures, tissue, the memory network, the tardigrade clerks, the marks; the HUD's header, mailbox and camera controls | launch |
-| `world.rail` | The rail of places: Colony, Train, Memory, Evolve and Settings, each opening its own dialog; only those with something to do | drawn whenever there is somewhere else to go |
+| `world.rail` | The rail of places: Swarm, Train, Memory, Evolve and Settings, each opening its own dialog; only those with something to do | drawn whenever there is somewhere else to go |
 | `world.creature` | A creature's card: Overview, Steps, Role and Memory tabs, Run again from here, Needs you | tapping a creature; bare ground lets it go |
-| `world.memory` | The memory network and a spore's note, with links and backlinks | the Memory place; the Colony place returns |
-| `world.colony` | The kept runs: open one, search (more than four runs), Merge | the Colony place |
+| `world.memory` | The memory network and a spore's note, with links and backlinks | the Memory place; the Swarm place returns |
+| `world.swarm` | The kept runs: open one, search (more than four runs), Merge | the Swarm place |
 | `world.train` | One line for what the selected creature's role should get good at | the Train place, while an agent creature is selected |
 | `world.evolve` | Evolve (Breed inside it): the ways into a model (Sources, Local agents, Tools, Remote agents, Store), then the children a finished run hatched, each with Adopt | the Evolve place, drawn wherever the platform has places or settings to offer |
-| `world.settings` | This device, Other devices, Chat bots, Traces, Entire, Setup file, Log (only what the platform offers; the other sections are in the Evolve, Memory and Colony dialogs) | Settings on the rail |
+| `world.settings` | This device, Other devices, Chat bots, Traces, Entire, Setup file, Log (only what the platform offers; the other sections are in the Evolve, Memory and Swarm dialogs) | Settings on the rail |
 | `world.prompts` | Feed the hive, the plan, the queen's suggestions, the Antagonist's takeover, rest, stop, lift the spend stop | drawn above the rail when there is something to decide |
 | `world.asks` | MCP consent, MCP elicitation, the Android update and crash notices | a tool needs consent, or the platform has a notice |
 | `world.log` | What the hive said: the keeper's prompts, the agents' words, what the app reports | the hive speaks |
@@ -27,7 +27,7 @@ A dialog never stacks many controls in one scrolling list: it is a short index, 
 
 | Dialog | Sections (pages) |
 |---|---|
-| Colony | Repositories, Schedules, Artifacts |
+| Swarm | Repositories, Schedules, Artifacts |
 | Evolve | Sources, Local agents, Tools, Remote agents, Store |
 | Settings | This device, Other devices, Chat bots, Traces, Entire, Setup file, Log |
 | Memory | Models (on-device models, Install and Remove); Engine for each stage; Recall and consolidation (bisociation roles, the three recall switches, consolidation steps, default attention); Habits (the habits and procedures your swarms formed, and the habits offered as a step in a hive, with Adopt, Dismiss and Undo); Write and import (write a memory, import chat history, bisociation, mechanism proposals, import one swarm memory); Banks and history (which swarm to show, look at one memory); Export and backup; Queue and work (consolidation queue, responsibilities); Agents' notes (what agents said, claims, specialists, objections, retention) |

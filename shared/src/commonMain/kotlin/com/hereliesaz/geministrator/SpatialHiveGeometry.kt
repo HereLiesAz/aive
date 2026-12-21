@@ -69,7 +69,7 @@ internal fun spatialCreaturePositions(
     return out
 }
 
-/** Lift the real Memory Web into the colony's depth-varying lower bed, visible from the north pole. */
+/** Lift the real Memory Web into the swarm's depth-varying lower bed, visible from the north pole. */
 internal fun spatialSporePosition(id: String, x: Float, y: Float, extent: Float): SpatialPoint {
     val scale = minOf(.05f, 4.2f / extent.coerceAtLeast(1f))
     val rng = Random(spatialSeed("spore\u0000$id"))

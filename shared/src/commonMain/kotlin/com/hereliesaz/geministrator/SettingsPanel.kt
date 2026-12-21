@@ -74,7 +74,7 @@ internal class SettingsActions(
     val problem: Boolean get() = sources?.problem == true
 
     /**
-     * The sections of one place's dialog: what belongs to the colony's hives (repositories, schedules, artifacts), to memory, to evolving (the
+     * The sections of one place's dialog: what belongs to the swarm's hives (repositories, schedules, artifacts), to memory, to evolving (the
      * Sources and the other ways in, the tools, the Store), and what is left for Settings itself (this device, other devices, chat bots, traces,
      * Entire, the setup file).
      */
@@ -111,14 +111,14 @@ internal class SettingsActions(
 }
 
 /** Which dialog a section lives in: Settings is not a catch-all, so most sections sit in the tab they belong to. */
-internal enum class SettingsGroup { Colony, Memory, Evolve, Settings }
+internal enum class SettingsGroup { Swarm, Memory, Evolve, Settings }
 
 /** The sections. */
 /** [lead] is the one line the index shows under the title; a section with none shows only its title. */
 internal enum class SettingsSection(val title: StringResource, val group: SettingsGroup, val lead: StringResource? = null) {
-    Repositories(Res.string.settings_section_repositories, SettingsGroup.Colony),
-    Schedules(Res.string.settings_section_schedules, SettingsGroup.Colony),
-    Artifacts(Res.string.settings_section_artifacts, SettingsGroup.Colony),
+    Repositories(Res.string.settings_section_repositories, SettingsGroup.Swarm),
+    Schedules(Res.string.settings_section_schedules, SettingsGroup.Swarm),
+    Artifacts(Res.string.settings_section_artifacts, SettingsGroup.Swarm),
     MemoryModels(Res.string.memmodel_models_title, SettingsGroup.Memory),
     MemoryEngines(Res.string.memmodel_engines_title, SettingsGroup.Memory),
     MemoryPolicy(Res.string.memsec_policy, SettingsGroup.Memory, Res.string.memsec_policy_lead),

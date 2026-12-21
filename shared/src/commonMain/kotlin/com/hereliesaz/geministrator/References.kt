@@ -25,7 +25,7 @@ internal sealed interface Ref {
     /** The hive itself, the top breadcrumb: shuts whatever place panel is open so the world shows. */
     data object Hive : Ref
 
-    /** A place on the rail (Colony, Train, Memory, Evolve). */
+    /** A place on the rail (Swarm, Train, Memory, Evolve). */
     data class Place(val place: HudPlace) : Ref
 
     /** One page of the Memory place (its models, engines, habits, write, banks, backup, queue or agents' notes): where every memory control lives, so a link to one goes here and never draws its own copy. */

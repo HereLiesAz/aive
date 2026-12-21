@@ -12,7 +12,7 @@ Items in a section page are drawn with `SectionItem` (12dp above and below, a fu
 
 ## Chat log and the keyboard
 
-The chat log (`WorldLogView`, `ChatSpacing`) keeps 16dp between the panel edge and the text on each side, 16dp above and below each message, and a 12dp gap between the paragraphs of one message (split at line breaks; blank pieces are not drawn). A line with no text is not drawn. Dialogs carry no handle (only the chat sheet keeps its own). The prompt box is anchored to the bottom: it and the dialog dock are inset by `promptsInsetPx` (keyboard when open, else the rail over the system bars) and the box keeps a fixed 16dp above it; chat and dialogs share only the room above the box.
+The chat log (`WorldLogView`, `ChatSpacing`) keeps 16dp between the panel edge and the text on each side, 16dp above and below each message, and a 12dp gap between the paragraphs of one message (split at line breaks; blank pieces are not drawn). A line with no text is not drawn. Dialogs carry no handle (only the chat sheet keeps its own). The prompt box is anchored to the bottom: it and the dialog dock are inset by `promptsInsetPx` (keyboard when open, else the rail over the system bars) and the box keeps a fixed 16dp above it; chat and dialogs share only the room above the box. The keyboard is counted once, by that inset alone (`promptsBottomInsets`): MainActivity declares `android:windowSoftInputMode="adjustResize"` so the system does not also pan the window (the default let it, and pan plus inset stood the box and chat a keyboard's height too high with a gap above the keys). `PromptsLayoutTest` runs the measurement pass 50 times and asserts it stops changing after two.
 
 ## Chat tree
 
@@ -43,6 +43,10 @@ Nothing was removed without another home. The mailbox's list of what waits on yo
 
 All memory controls, settings and statuses live in the Memory place's section list and nowhere else (see [Navigation-Map.md](Navigation-Map.md), "Sections and pages"); anything else that needs one links to its page with `Ref.MemorySection` or `WorldPlaceState.openMemory`, never a second copy. The word "now" does not appear in interface text (Run it, Later, Back up, Current: a name, not "Now: a name"). A string resource needs no backslash before an apostrophe: the resource reader prints it.
 
+## The top band is reserved
+
+The wordmark, the breadcrumbs and the mailbox icon form a band at the top (`hudBandBottom`, `HudLayoutRules.kt`: `HUD_TOP_RESERVE` on a phone, `DESKTOP_COLUMN_TOP` on a wide window, both measured below the status bar and cutout). Nothing draws above its bottom edge: the dock, the side columns, the timeline rail, the creature card (`CreatureCardSheet` is capped by `sheetHeight`, which it was not, so a long card grew up over the band), the mailbox card, the tour card and the chat (its room takes the safe top off, `WorldPrompts`) all take their top from that one function. `HudLayoutRulesTest` states it.
+
 ## Tappable controls
 
 - `tappable` modifier: 48dp minimum height, a tint while pressed, a heavy edge while focused, the click label for screen readers.
@@ -51,7 +55,7 @@ All memory controls, settings and statuses live in the Memory place's section li
 - `HudSwitch`: tinted track when on, and the word On or Off beside it.
 - `NavRow`: a bold chevron at the right. `ChoiceRow` and the text-size cells: a filled, checked mark when chosen.
 
-Converted (all in the shared UI): the Settings, Colony, Evolve and Memory indexes; This device; every Memory page (models, engines, policy, recall, habits, import, banks, queue, write, export/backup, inspect, responsibilities); agents' notes (claims, specialists, peer threads, retention, dissent, mechanism proposals, bisociate); WorldLog, WorldMailbox, SourcesPanel, ComputeSection, CreatureCard, ToolsSection, SchedulesSection, StoreSection, RepositoryPickerPanel, ChatDetents, QueenSection, the stable's creature rows, WorldPlaces, the HUD's icon buttons, view panel and rail, `RefText` links, agent question choices, the memory web link and search rows; every `HudAction`, `HudSwitch` and `HudIconButton` caller. Two more kit pieces: `TapItem` (a tappable item with a chevron) and `ChoiceItem` (a selectable item with a check mark).
+Converted (all in the shared UI): the Settings, Swarm, Evolve and Memory indexes; This device; every Memory page (models, engines, policy, recall, habits, import, banks, queue, write, export/backup, inspect, responsibilities); agents' notes (claims, specialists, peer threads, retention, dissent, mechanism proposals, bisociate); WorldLog, WorldMailbox, SourcesPanel, ComputeSection, CreatureCard, ToolsSection, SchedulesSection, StoreSection, RepositoryPickerPanel, ChatDetents, QueenSection, the stable's creature rows, WorldPlaces, the HUD's icon buttons, view panel and rail, `RefText` links, agent question choices, the memory web link and search rows; every `HudAction`, `HudSwitch` and `HudIconButton` caller. Two more kit pieces: `TapItem` (a tappable item with a chevron) and `ChoiceItem` (a selectable item with a check mark).
 
 Remaining, and why:
 - `WorldMailbox.kt` scrim: a full-screen `clickable` that shuts the dialog, and the card's `clickable(enabled = false)` that swallows taps. A dimmed backdrop is not a control; a pressed tint and 48dp would be wrong there. `AffordanceLintTest` allows exactly these two.

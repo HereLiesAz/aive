@@ -1,6 +1,6 @@
 ---
 name: aive-ask-collective
-description: "Ask the collective (one model). Put a question to the collective as a single OpenAI-style model named aive-collective. Advisory only: no tools and no repository access. Use when: The user wants the colony's combined advisory answer, or an OpenAI-compatible client needs to talk to The Aive."
+description: "Ask the collective (one model). Put a question to the collective as a single OpenAI-style model named aive-collective. Advisory only: no tools and no repository access. Use when: The user wants the swarm's combined advisory answer, or an OpenAI-compatible client needs to talk to The Aive."
 ---
 
 # Ask the collective (one model)
@@ -9,7 +9,7 @@ Put a question to the collective as a single OpenAI-style model named aive-colle
 
 ## When to use
 
-The user wants the colony's combined advisory answer, or an OpenAI-compatible client needs to talk to The Aive.
+The user wants the swarm's combined advisory answer, or an OpenAI-compatible client needs to talk to The Aive.
 
 ## HTTP endpoints (loopback only, bearer token from the local token file)
 

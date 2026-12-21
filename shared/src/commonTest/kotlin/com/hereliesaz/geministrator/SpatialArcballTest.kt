@@ -125,5 +125,62 @@ class SpatialArcballTest {
         assertEquals(SpatialPoint.Origin, freed.center); assertEquals(SpatialPoint.Origin, freed.gaze)
     }
 
+    /** A phone's lens: tan of half the field is about .18, so the globe is sized by the window, not by half the distance. */
+    private val phoneTan = .178f
+    private val phonePose = SpatialCameraPose(azimuth = -20f, elevation = 12f, distance = 9.2f)
+
+    private fun screenOfAt(p: SpatialCameraPose, t: Float, world: SpatialPoint): Pair<Float, Float> {
+        val a = p.azimuth * PI.toFloat() / 180f; val e = p.elevation * PI.toFloat() / 180f
+        val back = SpatialPoint(sin(a) * cos(e), sin(e), cos(a) * cos(e))
+        val right = SpatialPoint(cos(a), 0f, -sin(a)); val up = SpatialPoint(-sin(a) * sin(e), cos(e), -cos(a) * sin(e))
+        val rel = world - back * p.distance
+        val depth = -(rel.dotWith(back))
+        return Pair(rel.dotWith(right) / depth / t, rel.dotWith(up) / depth / t)
+    }
+
+    @Test
+    fun theGlobeIsAsBigAsTheWindowSeesNotHalfTheDistance() {
+        assertEquals(phonePose.distance * phoneTan * SPATIAL_GLOBE_COVER, spatialGlobeRadius(phonePose.distance, phoneTan), 1e-4f)
+        assertEquals(phonePose.distance * SPATIAL_GLOBE_FRACTION, spatialGlobeRadius(phonePose.distance, .9f), 1e-4f)
+        val held = assertNotNull(spatialGrabAt(phonePose, phoneTan, 0f, 0f))
+        assertEquals(spatialGlobeRadius(phonePose.distance, phoneTan), held.length(), 1e-3f)
+    }
+
+    /** Drag [pixels] px (of a 1000 px tall window) in [frames] equal steps, the pose turned once per frame, as the field does; the held point ends within 1 px of the finger. */
+    private fun dragFollows(fromX: Float, fromY: Float, dxPx: Float, dyPx: Float, frames: Int) {
+        val half = 500f
+        var p = phonePose
+        val held = assertNotNull(spatialGrabAt(p, phoneTan, fromX, fromY))
+        for (i in 1..frames) {
+            val fx = fromX + dxPx / half * i / frames; val fy = fromY + dyPx / half * i / frames
+            p = turned(p, assertNotNull(spatialGrabTurn(p, phoneTan, held, fx, fy)))
+            val (x, y) = screenOfAt(p, phoneTan, held)
+            assertEquals(fx, x, 1f / half); assertEquals(fy, y, 1f / half)
+        }
+    }
+
+    @Test
+    fun theSurfaceStaysUnderTheFingerWithinAPixelAtSixtyAndOneTwentyHertz() {
+        // A 400 px swipe in a third of a second at several places on the screen: 20 frames at 60 Hz, 40 at 120 Hz.
+        for ((x, y) in listOf(0f to 0f, -.25f to .4f, .3f to -.5f, .15f to .1f)) for (frames in listOf(20, 40)) {
+            dragFollows(x, y, 160f, -120f, frames)
+            dragFollows(x, y, -300f, 90f, frames)
+        }
+    }
+
+    @Test
+    fun theContentBesideTheGrabbedPointTravelsWithTheFinger() {
+        // A point three quarters of the globe's radius toward the camera moves with the finger (not a fraction of it, as it did on the half-distance globe).
+        val radius = spatialGlobeRadius(phonePose.distance, phoneTan)
+        val a = phonePose.azimuth * PI.toFloat() / 180f; val e = phonePose.elevation * PI.toFloat() / 180f
+        val back = SpatialPoint(sin(a) * cos(e), sin(e), cos(a) * cos(e))
+        val content = back * (radius * .75f)
+        val held = assertNotNull(spatialGrabAt(phonePose, phoneTan, 0f, 0f))
+        val dx = .2f
+        val turnedPose = turned(phonePose, assertNotNull(spatialGrabTurn(phonePose, phoneTan, held, dx, 0f)))
+        val moved = screenOfAt(turnedPose, phoneTan, content).first - screenOfAt(phonePose, phoneTan, content).first
+        assertTrue(moved > dx * .6f, "the content moved $moved for a finger that moved $dx")
+    }
+
     private fun SpatialPoint.dotWith(o: SpatialPoint) = x * o.x + y * o.y + z * o.z
 }

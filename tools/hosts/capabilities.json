@@ -25,7 +25,7 @@
   "capabilities": [
     {
       "id": "aive-colony-status",
-      "title": "Look at the colony",
+      "title": "Look at the swarm",
       "status": "available",
       "description": "Read what The Aive holds right now: version and readiness, hives, roles, runs, providers, Sources, vendor CLI agents and settings. Read-only.",
       "when": "The user asks what is running, what hives or roles exist, which providers are connected, or whether the app is ready.",
@@ -115,7 +115,7 @@
       "title": "Ask the collective (one model)",
       "status": "available",
       "description": "Put a question to the collective as a single OpenAI-style model named aive-collective. Advisory only: no tools and no repository access.",
-      "when": "The user wants the colony's combined advisory answer, or an OpenAI-compatible client needs to talk to The Aive.",
+      "when": "The user wants the swarm's combined advisory answer, or an OpenAI-compatible client needs to talk to The Aive.",
       "tools": [],
       "cli": [],
       "endpoints": ["GET /v1/models", "POST /v1/chat/completions"],

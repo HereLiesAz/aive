@@ -391,7 +391,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="spatial_quality_cinematic">Cinematic</string>
     <string name="hud_wordmark">The Aive</string>
     <string name="hud_crumb_hive">Hive</string>
-    <string name="hud_place_colony">Colony</string>
+    <string name="hud_place_swarm">Swarm</string>
     <string name="hud_place_memory">Memory</string>
     <string name="hud_place_work">Work</string>
     <string name="hud_settings">Settings</string>

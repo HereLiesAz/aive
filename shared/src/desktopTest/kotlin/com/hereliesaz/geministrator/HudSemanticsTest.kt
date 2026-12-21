@@ -23,8 +23,8 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class HudSemanticsTest {
     private fun model(zoom: Float = .25f) = HudModel(
-        place = HudPlace.Colony, crumb = "", labels = emptyList(), card = null, drag = HudDrag.Orbit, zoom = zoom, qualityLabel = "Balanced", anchor = null,
-        places = listOf(HudPlace.Colony, HudPlace.Train, HudPlace.Memory, HudPlace.Evolve),
+        place = HudPlace.Swarm, crumb = "", labels = emptyList(), card = null, drag = HudDrag.Orbit, zoom = zoom, qualityLabel = "Balanced", anchor = null,
+        places = listOf(HudPlace.Swarm, HudPlace.Train, HudPlace.Memory, HudPlace.Evolve),
     )
 
     private fun role(r: Role) = SemanticsMatcher("role is $r") { it.config.getOrNull(SemanticsProperties.Role) == r }
