@@ -4,8 +4,6 @@ import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.providers.ActionGate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -36,7 +34,14 @@ data class ActionBody(
     fun describe(): String = "Call $operation with ${args.toString().take(MAX_DESCRIBED_CHARS)}"
 
     /** The body's one canonical text: keys sorted at every level, so the same call is always the same address. */
-    fun source(): String = json.encodeToString(serializer(), copy(args = canonical(args) as JsonObject))
+    fun source(): String = read().source
+
+    /** What the body is a call of: the tool and the argument names (the native core's, [SlottedActionBody.frameOf]). */
+    internal fun frame(): String = read().frame
+
+    /** The native core reads the body's plain text and answers its canonical text and frame. */
+    private fun read(): NativeBodyRead =
+        checkNotNull(actionBodyReadNatively(json.encodeToString(serializer(), this))) { "a body reads back as a body" }
 
     /** The sidecar artifact for [workflowId], or null when the text is too large to keep as one. */
     suspend fun artifact(workflowId: String): ProcedureArtifact? {
@@ -51,18 +56,8 @@ data class ActionBody(
         private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
         private const val MAX_DESCRIBED_CHARS = 600
 
-        /** The body stored as [source], or null when it is not exactly one. */
-        fun parse(source: String): ActionBody? = try {
-            json.decodeFromString(serializer(), source)
-        } catch (_: Exception) {
-            null
-        }
-
-        private fun canonical(element: JsonElement): JsonElement = when (element) {
-            is JsonObject -> JsonObject(element.entries.sortedBy { it.key }.associate { it.key to canonical(it.value) })
-            is JsonArray -> JsonArray(element.map(::canonical))
-            else -> element
-        }
+        /** The body stored as [source], or null when it is not exactly one (the native core reads it). */
+        fun parse(source: String): ActionBody? = actionBodyReadNatively(source)?.body
     }
 }
 
@@ -130,35 +125,8 @@ object ActionHabits {
         return gated.values.isEmpty() || gated.values.any { it.value == "true" }
     }
 
-    /**
-     * The habit that stands for a slotted fold: the habits [members] (each an exact call of one frame) added up, under [operation].
-     * Uses, failures and contrasts are summed and an override on any member stands, so the fold is eligible only when the calls
-     * together would be (three completed uses since each decline, no recent failure, no open contrast, no override), and never
-     * on less than every member's record.
-     */
-    fun aggregate(members: List<FormedHabit>, operation: String): FormedHabit {
-        val usesSinceDecline = members.sumOf { it.usesSinceDecline }
-        return FormedHabit(
-            executorKind = EXECUTOR_KIND,
-            operation = operation,
-            uses = members.sumOf { it.uses },
-            completedUses = members.sumOf { it.completedUses },
-            failedUses = members.sumOf { it.failedUses },
-            verifiedUses = members.sumOf { it.verifiedUses },
-            rejectedUses = members.sumOf { it.rejectedUses },
-            slots = emptyList(),
-            firstUsedAtEpochMillis = members.minOf { it.firstUsedAtEpochMillis },
-            lastUsedAtEpochMillis = members.maxOf { it.lastUsedAtEpochMillis },
-            strength = if (usesSinceDecline >= MIN_USES) HabitStrength.Low else HabitStrength.Forming,
-            recentUses = members.sumOf { it.recentUses },
-            recentFailedUses = members.sumOf { it.recentFailedUses },
-            openContrasts = members.flatMap { it.openContrasts },
-            habitOverride = members.firstNotNullOfOrNull { it.activeOverride },
-            lastDeclineAtEpochMillis = members.mapNotNull { it.lastDeclineAtEpochMillis }.maxOrNull(),
-            keeperDeclines = members.sumOf { it.keeperDeclines },
-            usesSinceDecline = usesSinceDecline,
-        )
-    }
+    /** The habit that stands for a slotted fold: [members] (each an exact call of one frame) added up under [operation], by the native core. */
+    fun aggregate(members: List<FormedHabit>, operation: String): FormedHabit = habitValuesAggregateNatively(members, operation)
 
     /** The first replay is offered like any habit: at three completed uses since the last decline (see [HabitStepReplay.eligible]). */
     const val MIN_USES: Int = HabitStepReplay.MIN_VERIFIED_USES
