@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.tour
 
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -152,7 +152,7 @@ private val tourBody: TextStyle
 /** One line on the HUD's glass with an action at its end: the tour's quiet states (writing, paused). */
 @Composable
 private fun TourPill(line: String, action: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(999.dp)
+    val shape = RectangleShape
     Box(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalHudBottomInset.current), contentAlignment = Alignment.BottomEnd) {
         Row(
             Modifier.frosted(shape).border(1.dp, HudLine, shape).padding(start = 18.dp, end = 4.dp),
@@ -169,7 +169,7 @@ private fun TourPill(line: String, action: @Composable () -> Unit) {
 @Composable
 private fun ClosingCard(line: String) {
     Box(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalHudBottomInset.current), contentAlignment = Alignment.BottomCenter) {
-        HudCard(Modifier.widthIn(max = 520.dp)) {
+        HudCard(Modifier.widthIn(max = DialogWidths.TourClosing)) {
             Text(plain(line), style = tourBody)
             CheckInReplies()
             HudAction(stringResource(Res.string.tour_stop), { TourController.escape() }, tag = "tour-stop")
@@ -290,7 +290,7 @@ private fun pulseAlpha(): Float {
 private fun TourCard(state: TourState, step: LessonPayload) {
     val count = stringResource(Res.string.tour_step_count, state.stepNumber, state.stepTotal)
     val stateText = stringResource(Res.string.tour_state_description, state.stepNumber, state.stepTotal)
-    HudCard(Modifier.padding(16.dp).widthIn(max = 520.dp)) {
+    HudCard(Modifier.padding(16.dp).widthIn(max = DialogWidths.TourStep)) {
         // The step is announced on its own; the buttons below stay separate, reachable controls.
         Column(
             Modifier.azphaltLiveRegion().semantics { stateDescription = stateText },
