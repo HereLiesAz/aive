@@ -12,6 +12,7 @@ import com.hereliesaz.geministrator.events.HumanDecisionRequired
 import com.hereliesaz.geministrator.events.PolicyDecisionRecorded
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.events.RetryScheduled
+import com.hereliesaz.geministrator.events.RunForked
 import com.hereliesaz.geministrator.events.shortFingerprint
 import com.hereliesaz.geministrator.events.TaskBecameReady
 import com.hereliesaz.geministrator.events.TaskCancelled
@@ -75,7 +76,7 @@ private fun WorkflowEvent.taskOrNull(): TaskDefinitionId? = when (this) {
     is TaskRerunRequested -> taskDefinitionId
     is ProviderUsageRecorded -> taskDefinitionId
     is PolicyDecisionRecorded -> taskDefinitionId
-    is WorkflowCreated, is WorkflowCompleted, is WorkflowFailed, is WorkflowCancelled, is UiEventRecorded -> null
+    is WorkflowCreated, is WorkflowCompleted, is WorkflowFailed, is WorkflowCancelled, is UiEventRecorded, is RunForked -> null
 }
 
 internal fun WorkflowEvent.logText(): String = when (this) {
@@ -120,6 +121,7 @@ internal fun WorkflowEvent.logText(): String = when (this) {
     is PolicyDecisionRecorded -> "Policy ${effect.name} ($code): $action on $resourceType" +
         (resourceId?.let { " $it" } ?: "") + " by $subjectType" + (subjectId?.let { " $it" } ?: "") + ": $reason"
     is UiEventRecorded -> "World: $kind"
+    is RunForked -> "Forked from ${parentWorkflowRunId.value} at tick $parentTick"
 }
 
 /**
@@ -193,7 +195,7 @@ internal object RunEventWords {
         is ArtifactCreated, is ProviderUsageRecorded, is TaskCompleted, is UiEventRecorded -> null
         is ApprovalRequired, is ApprovalDecisionReceived, is VerificationFailed, is RetryScheduled, is TaskEscalated,
         is TaskFailed, is HumanDecisionRequired, is TaskCancelled, is ExternalRunCancelFailed, is TaskRerunRequested,
-        is WorkflowCompleted, is WorkflowFailed, is WorkflowCancelled -> event.logText()
+        is WorkflowCompleted, is WorkflowFailed, is WorkflowCancelled, is RunForked -> event.logText()
         // An allowance is routine; a refusal, or one that asks for approval, is said.
         is PolicyDecisionRecorded -> if (event.effect != com.hereliesaz.geministrator.policy.PolicyEffect.Allow) event.logText() else null
     }

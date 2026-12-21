@@ -174,7 +174,7 @@ object TaskRerunPlanner {
     }
 
     /** Tasks that keep their result: settled in [source], outside [rerun], and fed only by kept tasks. */
-    private fun keptTasks(
+    internal fun keptTasks(
         definition: WorkflowDefinition,
         source: WorkflowRun,
         rerun: Set<TaskDefinitionId>,
@@ -191,7 +191,7 @@ object TaskRerunPlanner {
         return kept
     }
 
-    private fun carry(prior: TaskRun, taskRunId: TaskRunId, replacement: String?, nowEpochMillis: Long): TaskRun {
+    internal fun carry(prior: TaskRun, taskRunId: TaskRunId, replacement: String?, nowEpochMillis: Long): TaskRun {
         // Fresh ids under the new task run, so the source run's artifacts stay its own.
         fun carried(artifact: ArtifactRef) = artifact.copy(
             id = ArtifactId("${taskRunId.value}:${artifact.id.value}"),

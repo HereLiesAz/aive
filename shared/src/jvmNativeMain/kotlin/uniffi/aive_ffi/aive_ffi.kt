@@ -929,6 +929,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_cancelled_task_flags(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_check_fork(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_decode_ui_record(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_derive_workflow_status(
@@ -1391,6 +1393,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_cancelled_task_flags(`run`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_check_fork(`journalLen`: Long,`tick`: Long,`roleBudgets`: RustBuffer.ByValue,`stepAllowance`: RustBuffer.ByValue,`objective`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_aive_ffi_fn_func_decode_ui_record(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_derive_workflow_status(`current`: RustBuffer.ByValue,`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1793,6 +1797,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_cancelled_task_flags() and 0xFFFF) != 15759) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_check_fork() and 0xFFFF) != 29192) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_decode_ui_record() and 0xFFFF) != 33930) {
@@ -7978,6 +7985,53 @@ public object FfiConverterTypeFoldSlotRecord: FfiConverterRustBuffer<FoldSlotRec
     override fun write(value: FoldSlotRecord, buf: ByteBuffer) {
             FfiConverterString.write(value.`name`, buf)
             FfiConverterString.write(value.`kind`, buf)
+    }
+}
+
+
+
+/**
+ * A new token budget for one role in a fork.
+ */
+data class ForkRoleBudget (
+    /**
+     * The role id.
+     */
+    var `role`: kotlin.String
+    , 
+    /**
+     * Its budget in tokens.
+     */
+    var `tokens`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeForkRoleBudget: FfiConverterRustBuffer<ForkRoleBudget> {
+    override fun read(buf: ByteBuffer): ForkRoleBudget {
+        return ForkRoleBudget(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ForkRoleBudget) = (
+            FfiConverterString.allocationSize(value.`role`) +
+            FfiConverterULong.allocationSize(value.`tokens`)
+    )
+
+    override fun write(value: ForkRoleBudget, buf: ByteBuffer) {
+            FfiConverterString.write(value.`role`, buf)
+            FfiConverterULong.write(value.`tokens`, buf)
     }
 }
 
@@ -20078,6 +20132,34 @@ public object FfiConverterSequenceTypeFoldSlotRecord: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeForkRoleBudget: FfiConverterRustBuffer<List<ForkRoleBudget>> {
+    override fun read(buf: ByteBuffer): List<ForkRoleBudget> {
+        val len = buf.getInt()
+        return List<ForkRoleBudget>(len) {
+            FfiConverterTypeForkRoleBudget.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ForkRoleBudget>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeForkRoleBudget.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ForkRoleBudget>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeForkRoleBudget.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFormedHabitRecord: FfiConverterRustBuffer<List<FormedHabitRecord>> {
     override fun read(buf: ByteBuffer): List<FormedHabitRecord> {
         val len = buf.getInt()
@@ -23589,6 +23671,25 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
 }
     )
     }
+    
+
+        /**
+         * Whether a fork of a run is well formed (`aive_core::workflow::fork::check`): `journal_len` is the parent's run events,
+         * `tick` where it branches, the rest what changes. Refused with the reason in the keeper's words. Pure.
+         */
+    @Throws(FfiException::class) fun `checkFork`(`journalLen`: kotlin.ULong, `tick`: kotlin.ULong, `roleBudgets`: List<ForkRoleBudget>, `stepAllowance`: kotlin.ULong?, `objective`: kotlin.String?)
+        = 
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_check_fork(
+    
+        
+        FfiConverterULong.lower(`journalLen`),
+        FfiConverterULong.lower(`tick`),
+        FfiConverterSequenceTypeForkRoleBudget.lower(`roleBudgets`),
+        FfiConverterOptionalULong.lower(`stepAllowance`),
+        FfiConverterOptionalString.lower(`objective`),_status)
+}
+    
     
 
         /**

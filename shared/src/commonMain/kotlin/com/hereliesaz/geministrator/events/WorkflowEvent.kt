@@ -270,3 +270,20 @@ data class UiEventRecorded(
     val y: Double,
     override val occurredAtEpochMillis: Long,
 ) : WorkflowEvent
+
+/**
+ * The keeper forked an earlier run at [parentTick] of its journal with changed constraints (`TimelineFork`). Recorded first on
+ * the child run, which continues [parentWorkflowRunId]: what had completed by that tick keeps its result, the rest runs again
+ * under the new [roleBudgets] (tokens by role id), [stepAllowance] (tokens per step) and [objective]; a null or empty one is
+ * unchanged. The parent run and its journal are untouched.
+ */
+@Serializable
+data class RunForked(
+    override val workflowRunId: WorkflowRunId,
+    val parentWorkflowRunId: WorkflowRunId,
+    val parentTick: Long,
+    val roleBudgets: Map<String, Long> = emptyMap(),
+    val stepAllowance: Long? = null,
+    val objective: String? = null,
+    override val occurredAtEpochMillis: Long,
+) : WorkflowEvent
