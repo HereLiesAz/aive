@@ -229,6 +229,8 @@ class LocalGitRepositoryOperationClientTest {
             git(root, "init")
             git(root, "config", "user.email", "aive-test@example.invalid")
             git(root, "config", "user.name", "Aive Test")
+            // Windows runners default to core.autocrlf=true, which checks a linked worktree out with CRLF and breaks byte-exact file assertions.
+            git(root, "config", "core.autocrlf", "false")
             root.resolve("README.md").writeText("initial\n")
             git(root, "add", "README.md")
             git(root, "commit", "-m", "Initial commit")
