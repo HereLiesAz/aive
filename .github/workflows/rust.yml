@@ -60,7 +60,7 @@ jobs:
         with:
           path: ~/.aive/models/memory
           key: minilm-memory-layer-epoch8-8b348793dcee8201c4519cd846944b460c47aa85cadb5d434bb84bb088e11273
-      - name: The MiniLM embedder against the real weights (optional: a failed download or runtime does not fail the build)
+      - name: "The MiniLM embedder against the real weights (optional: a failed download or runtime does not fail the build)"
         continue-on-error: true
         run: |
           set -e
