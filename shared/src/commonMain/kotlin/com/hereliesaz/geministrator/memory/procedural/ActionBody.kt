@@ -1,15 +1,12 @@
 package com.hereliesaz.geministrator.memory.procedural
 
-import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.providers.ActionGate
-import com.hereliesaz.geministrator.providers.ActionRecord
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The replayable body of an action (docs/architecture/HABITS_AS_MEMORY.md, sections 2 and 6): the exact call an agent made, kept in
@@ -18,13 +15,13 @@ import kotlinx.serialization.json.JsonPrimitive
  * The body is written when the action happens, from the event, because the event has the exact arguments (the chat bank may
  * be cut into chunks, so it is never the body). The same call is the same address, so repeats share one body.
  *
- * **Secret-shaped arguments (a default the keeper can overrule).** A call whose argument names suggest a credential, or whose string
+ * **Secret-shaped arguments (a default the keeper can overrule; the native core decides, [actionBodyOfNatively]).** A call whose argument names suggest a credential, or whose string
  * values look like a key, makes no body: it stays a banked memory, whole, but it can never be run again by the app. The owner's
  * rule that nothing is scrubbed on the way into memory is about the chat; a body is runnable text, so it is refused, never trimmed.
  */
 @Serializable
 data class ActionBody(
-    /** `mcp:<server id>/<tool>` ([ActionRecord.operation]). */
+    /** `mcp:<server id>/<tool>` (the action's operation). */
     val operation: String,
     val args: JsonObject,
     /** Whether the original call needed the keeper's consent, and which kind. A fact the rerun's approval reads. */
@@ -53,32 +50,12 @@ data class ActionBody(
     companion object {
         private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
         private const val MAX_DESCRIBED_CHARS = 600
-        private val sensitiveName = Regex("(?i)(token|secret|password|passwd|credential|auth|bearer|key|private|cert)")
-
-        /** The body of [action], or null when it must not become one (secret-shaped, or larger than one artifact). */
-        fun of(action: ActionRecord): ActionBody? {
-            // The script sandbox's own `run_script` is not a tool any server offers: replay could never find it, and the script it ran
-            // is arbitrary code, not a call to repeat. It stays banked whole as memory and forms no habit (default, derived from the design).
-            if (action.operation.startsWith("mcp:" + com.hereliesaz.geministrator.mcp.CodeExecutionToolSource.SERVER_ID + "/")) return null
-            // A CLI agent's own tool call (`cli:`) is banked as memory like any action, but the app's executor can only carry out an MCP call again.
-            if (!ActionRecord.isMcp(action.operation)) return null
-            if (!action.replayable || secretShaped(action.args)) return null
-            val body = ActionBody(action.operation, action.args, action.gate, action.effectHint)
-            return body.takeIf { it.source().encodeToByteArray().size <= ProcedureArtifact.MAX_SOURCE_BYTES }
-        }
 
         /** The body stored as [source], or null when it is not exactly one. */
         fun parse(source: String): ActionBody? = try {
             json.decodeFromString(serializer(), source)
         } catch (_: Exception) {
             null
-        }
-
-        /** True when an argument is named like a credential, or a string value (at any depth) has the shape of a key. */
-        fun secretShaped(element: JsonElement): Boolean = when (element) {
-            is JsonObject -> element.entries.any { (name, value) -> sensitiveName.containsMatchIn(name) || secretShaped(value) }
-            is JsonArray -> element.any(::secretShaped)
-            is JsonPrimitive -> element.isString && ControlRedaction.scrub(element.content) != element.content
         }
 
         private fun canonical(element: JsonElement): JsonElement = when (element) {

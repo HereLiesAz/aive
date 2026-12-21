@@ -3,17 +3,17 @@ package com.hereliesaz.geministrator.memory.procedural
 /*
  * Slice 6 of docs/RUST-MEMORY-SWITCHOVER.md, second step: habit formation and the offer (rust/crates/aive-ffi/src/habits_formation.rs).
  * Each call is pure: the receipts go in, the answer comes out, nothing is recorded. On Android and the desktop a library that is missing or
- * from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback. [HabitFormation], [HabitSequences] and [HabitOffers] stay as the oracle
- * (`NativeCoreParityTest`). The app calls these: `ProcedureBankCatalog.formedHabits`, `MemoryLayerController.formedSequences`, `habitOfferText` and `habitDescriptions` (the Habits panel).
+ * from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback. The Kotlin formation and sequence rules were deleted with their oracle (the Rust side keeps the
+ * frozen Java goldens, `scripts/gen-jvm-habits-fixture.java`); [HabitOffers]' text writer stays only for the training-data generator, which hands it values with no receipts. The app calls these: `ProcedureBankCatalog.formedHabits`, `MemoryLayerController.formedSequences`, `habitOfferText` and `habitDescriptions` (the Habits panel).
  *
  * A decline restarts the count (a reviewer turning a use back, or the keeper declining the habit's approval task): the native formation
- * keeps what was approved before it as history and never disqualifies a habit for good, exactly as [HabitFormation.form] does.
+ * keeps what was approved before it as history and never disqualifies a habit for good, as the Kotlin rule it replaced did.
  */
 
-/** The habits [traces] add up to ([HabitFormation.form]). */
+/** The habits [traces] add up to (most used first, then by name). */
 internal expect fun formHabitsNatively(traces: List<ProcedureTrace>, settings: HabitSettings = HabitSettings()): List<FormedHabit>
 
-/** The sequences [traces] repeat in ([HabitSequences.form]). */
+/** The sequences [traces] repeat in. */
 internal expect fun formSequencesNatively(traces: List<ProcedureTrace>, settings: HabitSettings = HabitSettings()): List<FormedSequence>
 
 /**
@@ -38,7 +38,7 @@ internal expect fun formSlottedSequencesNatively(
 internal data class NativeOfferText(val text: String?)
 
 /**
- * What [HabitOffers.offerText] writes for [objective] over the habits and sequences [traces] form (a [NativeOfferText]
+ * What the offer writes for [objective] over the habits and sequences [traces] form (a [NativeOfferText]
  * with a null text is the answer "nothing to offer").
  */
 internal expect fun habitOfferTextNatively(
@@ -48,7 +48,7 @@ internal expect fun habitOfferTextNatively(
     settings: HabitSettings = HabitSettings(),
 ): NativeOfferText
 
-/** Each formed habit as the facts its offer states, in [HabitFormation.form]'s order ([HabitOffers.describe]). */
+/** Each formed habit as the facts its offer states, in the order the habits form. */
 internal expect fun describeHabitsNatively(
     traces: List<ProcedureTrace>,
     nowEpochMillis: Long,

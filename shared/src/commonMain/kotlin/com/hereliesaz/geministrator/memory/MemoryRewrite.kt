@@ -175,34 +175,6 @@ data class MemoryCompression(val text: String, val dropped: List<String>)
 
 internal object MemoryRewrite {
     /**
-     * Retention weight of each sentence of a rewrite of [predecessors]: the existing SalienceFilter
-     * score ([MemorySalienceFeatures.score]; MEMORY_DETERMINISTIC_SEMANTICS.md, "Programmatic
-     * sectioning and salience") applied to the sentence, with the deliberations citing the
-     * predecessors as the prompt terms (only banks an older release wrote hold any), IDF over the predecessors' sentences, repeats counted across
-     * the predecessors, and the sentence's position in the predecessor that holds it. Nothing new is
-     * defined here.
-     */
-    fun weigher(snapshot: MemorySnapshot, predecessors: Collection<MemoryNodeId>): (String) -> Double {
-        val nodesById = snapshot.nodes.associateBy(MemoryNode::id)
-        val preds = predecessors.mapNotNull(nodesById::get)
-        val promptTerms = snapshot.edges
-            .filter { it.relation == MemoryRelationKind.Deliberates && it.to in predecessors }
-            .mapNotNull { nodesById[it.from] }
-            .flatMapTo(hashSetOf()) { MemorySalienceFeatures.terms(it.text) }
-        val predSentences = preds.map { node -> memorySentences(node.text).map(::normalize) }
-        val idf = MemorySalienceFeatures.idf(predSentences.flatten())
-        return { sentence ->
-            val norm = normalize(sentence)
-            val holders = predSentences.filter { norm in it }
-            val position = holders.firstOrNull()?.let { list -> if (list.size > 1) list.indexOf(norm).toFloat() / (list.size - 1) else 0f } ?: 1f
-            val salience = MemorySalienceFeatures.score(sentence, null, promptTerms, idf, duplicates = (holders.size - 1).coerceAtLeast(0), position = position).score.toDouble()
-            // A sentence that carries detail (a number, a quotation, a code name, a negation) is kept ahead of one of equal salience that does not,
-            // since it is the part that cannot be recovered by reading the rest.
-            if (hasDetail(sentence)) salience + DETAIL_WEIGHT else salience
-        }
-    }
-
-    /**
      * Fits [text] into [limit] characters: keeps the highest-weight sentences that fit (ties: earlier
      * first), in their original order; if not even one sentence fits, keeps the best sentence's
      * highest-weight clauses, and at last cuts at a word boundary.
@@ -245,51 +217,6 @@ internal object MemoryRewrite {
         return chosen.sorted().toCollection(linkedSetOf())
     }
 
-    /** A rewrite of [predecessors] fitted to its limit, with the detail it drops. */
-    fun fit(snapshot: MemorySnapshot, text: String, predecessors: Collection<MemoryNodeId>): MemoryCompression {
-        if (isExactRepeat(snapshot, text, predecessors)) return MemoryCompression(text, emptyList())
-        val limit = memoryRewriteLimit(snapshot.contributorStates(predecessors))
-        return compress(text, limit, weigher(snapshot, predecessors))
-    }
-
-    /** The version's curve state (original size, life position) and time range, from its predecessors. */
-    fun versionMetadata(snapshot: MemorySnapshot, predecessors: Collection<MemoryNodeId>): Map<String, String> {
-        val states = snapshot.contributorStates(predecessors)
-        if (states.isEmpty()) return emptyMap()
-        val (original, pass) = memoryRewriteState(states)
-        // A consolidated version carries the time range of everything it was made from.
-        return mapOf(MEMORY_ORIGINAL_SIZE to original.toString(), MEMORY_REWRITE_PASS to pass.toString()) +
-            MemoryTimeRange.metadataFor(snapshot, predecessors) +
-            (MEMORY_OCCURRENCES to MemoryTimeRange.occurrences(snapshot, predecessors).toString())
-    }
-
-    /**
-     * The dropped detail of a rewrite [version] as a separate new memory linked to it (not growth),
-     * or null when nothing was dropped.
-     */
-    fun spillFor(version: MemoryNode, dropped: List<String>): Pair<MemoryNode, MemoryEdge>? {
-        if (dropped.isEmpty()) return null
-        val spill = MemoryNode(
-            id = MemoryNodeId("detail:${version.id.value}"),
-            kind = version.kind,
-            text = dropped.joinToString(" "),
-            sourceEpisodeIds = version.sourceEpisodeIds,
-            createdAtEpochMillis = version.createdAtEpochMillis,
-            metadata = mapOf("detailOf" to version.id.value),
-            validFromEpochMillis = version.validFromEpochMillis,
-        )
-        return spill to MemoryEdge(
-            MemoryEdgeId("${spill.id.value}:associated:${version.id.value}"), spill.id, version.id, MemoryRelationKind.AssociatedWith,
-            createdAtEpochMillis = version.createdAtEpochMillis,
-            metadata = mapOf("basis" to "detail-spill"),
-        )
-    }
-
-    fun hasDetail(text: String): Boolean = DETAIL.containsMatchIn(text)
-
-    /** What detail adds to a sentence's weight when a rewrite chooses what to keep. */
-    const val DETAIL_WEIGHT: Double = 0.1
-
     /** True when every contributor states exactly [text]: folding repeats rewrites nothing. */
     fun isExactRepeat(snapshot: MemorySnapshot, text: String, contributors: Collection<MemoryNodeId>): Boolean {
         val ids = contributors.toSet()
@@ -302,7 +229,6 @@ internal object MemoryRewrite {
     private fun normalize(text: String) = text.lowercase().replace(Regex("\\s+"), " ").trim().trimEnd('.', '!', '?')
 
     private val WORD = Regex("[a-z0-9_]+")
-    private val DETAIL = Regex("\\d|\"[^\"]+\"|`[^`]+`|\\b[A-Za-z]+[_.][A-Za-z0-9_.]+\\b|\\b(not|never|no)\\b", RegexOption.IGNORE_CASE)
     private val CLAUSE = Regex("[,;:]\\s+")
     private val FUNCTION_WORDS = Regex("\\b(the|a|an|of|that|which|very|just|really)\\s+", RegexOption.IGNORE_CASE)
 }

@@ -11,7 +11,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * The engine as a second reader of the cue cloud (macro-capture design, section 5): a session event, not an agent, recalls an
- * action habit. [MemoryRuntimeBridge.eventCueSink] reads the event's cue text ([EventCues.cueTextOf]) against the habits that
+ * action habit. [MemoryRuntimeBridge.eventCueSink] reads the event's cue text ([EventCues.nativeCueTextOf]) against the habits that
  * have formed and answers the references of the ones it recalls. Each becomes a [HabitChoice] chosen by the event, which
  * [HabitLiveFiring] acts on exactly as it does for a choice an agent wrote: the step is added behind its own approval task (or
  * with none, for a habit whose every use ran ungated or whose continued use the keeper approved), after the task the event is
