@@ -15,6 +15,7 @@ Every dialog and floating panel takes its width from `DialogWidths` (`shared/...
 | Dock: Creature | Creature | 504 |
 | Dock: View | View | 512 |
 | Dock: Search | Search | 520 |
+| Dock: Fork (the timeline's fork form) | Fork | 472 |
 | Tour closing card | TourClosing | 528 |
 | Tour step card | TourStep | 536 |
 | Mailbox | Mailbox | 568 |

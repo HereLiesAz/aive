@@ -123,6 +123,8 @@ internal fun SpatialWorld(
     onRejectPlan: (String) -> Unit,
     onResolveEscalation: (String, Boolean) -> Unit,
     onRerunFromTask: ((runId: WorkflowRunId, taskId: String) -> Unit)? = null,
+    /** Forks the run from one tick of its journal with changed constraints ([ApplicationRuntime.forkFromTick]); null where the runtime cannot. */
+    onForkFromTick: ((runId: WorkflowRunId, request: com.hereliesaz.geministrator.workflow.ForkRequest) -> Unit)? = null,
     /** The keeper's words to a working creature's session; null where the runtime cannot take them. */
     onMessageTask: ((taskId: String, text: String) -> Unit)? = null,
     /** Choosing a repository for a first goal; null where there is nothing to choose from. */
@@ -389,6 +391,16 @@ internal fun SpatialWorld(
         var promptsHeight by remember { mutableStateOf(0.dp) }
         var promptsContent by remember { mutableStateOf(0.dp) }
         val dialogs = remember { DialogManager() }
+        // The timeline: where the keeper has scrubbed to (null is the live run), and what the world shows there, read-only (a copy of the run as the
+        // journal had it at that tick; nothing is stored). The chat tree's open nodes are one object shared with the rail.
+        val scrub = remember { TimelineScrub() }
+        val chatTreeState = remember { ChatTreeState() }
+        LaunchedEffect(liveWorkflow?.run?.id) { scrub.live() }
+        val scrubTick = scrub.tick
+        val replayed = remember(liveWorkflow, runEvents, scrubTick) {
+            if (scrubTick == null || liveWorkflow == null) null
+            else runCatching { liveWorkflow.copy(run = replayedRun(liveWorkflow.run, com.hereliesaz.geministrator.workflow.replayRunAt(runEvents, scrubTick))) }.getOrNull()
+        }
         val world: @Composable () -> Unit = {
             val planning = remember(planningStage) { planningStage?.let(::planningScene) }
             if (planning != null) {
@@ -399,8 +411,9 @@ internal fun SpatialWorld(
                     driver = driver, settingUp = settingUp, onNativeCoreUnavailable = { worldNativeFailure = it },
                 )
             } else if (liveWorkflow != null) {
+                val seen = replayed ?: liveWorkflow
                 SpatialHiveScreen(
-                    liveWorkflow.definition, liveWorkflow.run, liveWorkflow.roles, selectedTaskId,
+                    seen.definition, seen.run, seen.roles, selectedTaskId,
                     onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
                     driver = driver, settingUp = settingUp, onNativeCoreUnavailable = { worldNativeFailure = it },
                 )
@@ -435,7 +448,8 @@ internal fun SpatialWorld(
         val mailbox = remember { WorldMailbox() }
         val refs = remember { RefNavigator() }
         refs.place = { placeState.open = it }
-        refs.home = { placeState.open = null; log.goNow() }
+        // The Hive crumb is the way back to the live run: it shuts the place panel, leaves any earlier tick the timeline is showing, and brings the camera to rest.
+        refs.home = { placeState.open = null; log.goNow(); scrub.live(); driver.send(SpatialCameraCommand.Centre) }
         val queenSelection = remember { QueenSelection() }
         val prompts: @Composable (Modifier, Dp) -> Unit = { placed, chatWidth ->
             WorldPrompts(
@@ -457,7 +471,8 @@ internal fun SpatialWorld(
         // The rail of places is there whenever there is somewhere else to go: always once a run is on, else when something else is on offer.
         val railShown = liveWorkflow != null || availablePlaces.size > 1 || settings != null
         // Before the first feeding there is no run to draw: the world is still the water, never a hole in the screen.
-        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalDialogs provides dialogs, LocalWorldMailbox provides mailbox, LocalRefNavigator provides refs, LocalQueenSelection provides queenSelection, LocalWorldLog provides log) {
+        CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsHeight, LocalDialogs provides dialogs, LocalWorldMailbox provides mailbox, LocalRefNavigator provides refs, LocalQueenSelection provides queenSelection, LocalWorldLog provides log,
+            LocalChatTreeState provides chatTreeState, LocalTimelineScrub provides scrub, LocalTimelineLast provides com.hereliesaz.geministrator.workflow.lastTick(runEvents)) {
             // Back (Android) and Escape (desktop, web) close the topmost surface over the world, one at a time; with none open they are left alone.
             val placeShown = placeState.open != null && (places != null || settings != null)
             val backSurface = surfaceToClose(
@@ -491,6 +506,21 @@ internal fun SpatialWorld(
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
                 // The saved hives are being opened, or could not be: said in the glass, with a way on.
                 StartupNoticeCard(runtimeState, onRetryStore, onStartFresh, Modifier.align(Alignment.Center))
+                // The run's timeline: a rail down the right edge, under the breadcrumbs. On a phone or tablet it stops at the top of the chat and fades behind it
+                // (promptsHeight is everything the prompts take from the bottom); on a desktop window the chat is a column of its own, so it runs the full edge.
+                if (liveWorkflow != null) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+                    val layout = if (isDesktopApp()) TimelineLayout.Desktop else TimelineLayout.Immersive
+                    val bounds = timelineBounds(layout, railShown, promptsHeight)
+                    if (bounds.shown(maxHeight)) RunTimeline(
+                        liveWorkflow, runEvents, bounds, scrub,
+                        Modifier.align(Alignment.TopEnd).padding(top = bounds.top).height(bounds.height(maxHeight)),
+                    )
+                }
+                // Forking from the tick being looked at: the form for what changes.
+                val forkAt = scrub.tick
+                if (scrub.forking && forkAt != null && liveWorkflow != null && onForkFromTick != null) PresentDialog(DialogId.Fork, { scrub.forking = false }) {
+                    TimelineForkCard(liveWorkflow, forkAt, onFork = { request -> scrub.live(); onForkFromTick(liveWorkflow.run.id, request) }, onCancel = { scrub.forking = false })
+                }
                 // Before the first feeding the HUD is its chrome: the name, where the keeper is, and the view's own globe.
                 if (liveWorkflow == null) IdleHud(
                     HudPlace.entries.filter { it in availablePlaces }, placeState.open ?: HudPlace.Colony,

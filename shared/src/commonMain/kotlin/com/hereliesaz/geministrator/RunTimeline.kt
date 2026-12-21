@@ -1,0 +1,216 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.events.WorkflowEvent
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.queen_card_name
+import com.hereliesaz.geministrator.resources.timeline_file_mark
+import com.hereliesaz.geministrator.resources.timeline_focus_tick
+import com.hereliesaz.geministrator.resources.timeline_fork_here
+import com.hereliesaz.geministrator.resources.timeline_rail
+import com.hereliesaz.geministrator.workflow.runActivity
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * The run's timeline: a thin rail down a side edge, oldest at the top (docs/Keepers-Room.md, "The timeline"). Folded it is a line of ticks; its
+ * lanes nest as the chat tree does (the queen, the steps under the step they build on) because it reads the chat's own open state
+ * ([ChatTreeState]): opening a node in the chat opens it here, and a tap on a lane here opens or shuts the same node in the chat. Every file a
+ * creature made is a hollow square on its lane at the tick it was recorded; a tap on one selects its creature (the creature's card). The
+ * activity of the journal is the faint bars behind it. Dragging (or tapping) the rail puts the playhead on a tick and the world shows that
+ * tick, read-only; the Hive crumb goes back to the live run. No text but the focused mark's, no round shapes, no handle.
+ */
+@Composable
+internal fun RunTimeline(
+    presentation: LiveWorkflowPresentation,
+    events: List<WorkflowEvent>,
+    bounds: TimelineBounds,
+    scrub: TimelineScrub,
+    modifier: Modifier = Modifier,
+) {
+    val log = LocalWorldLog.current
+    val shared = LocalChatTreeState.current
+    val refs = LocalRefNavigator.current
+    val density = LocalDensity.current
+    val queen = stringResource(Res.string.queen_card_name)
+    val tree = buildChatTree(
+        log?.lines?.toList().orEmpty(), chatStepsOf(presentation, log?.clock?.invoke() ?: 0L), queen,
+        chatQueenStatusOf(presentation.run.status), queenAsking = presentation.run.status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.AwaitingHuman,
+    )
+    val timeline = buildTimeline(tree, events)
+    val defaults = chatDefaultOpen(tree)
+    val lanes = timelineLanes(timeline) { id -> shared?.isOpen(id, defaults) ?: (id in defaults) }
+    if (timeline.last <= 0L) return
+    val depth = lanes.maxOf { it.depth }
+    val width = (TIMELINE_RAIL_WIDTH + TIMELINE_LANE_STEP * depth).coerceAtLeast(48.dp)
+    val lanesNow by rememberUpdatedState(lanes)
+    var focus by remember { mutableStateOf<TimelineMark?>(null) }
+    val ink = HudInk
+    val playTick = scrub.tick
+
+    val barsOf: (Int) -> List<Long> = { buckets -> runCatching { runActivity(events, buckets) }.getOrDefault(emptyList()) }
+    val rail = stringResource(Res.string.timeline_rail)
+
+    BoxWithConstraints(modifier.width(width).fillMaxHeight()) {
+        val railHeight = maxHeight
+        fun railY(tick: Long): Dp = railHeight * (tick.coerceIn(0L, timeline.last).toFloat() / timeline.last)
+        Canvas(
+            Modifier.fillMaxHeight().width(width)
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .semantics { contentDescription = rail }
+                .pointerInput(timeline.last) {
+                    fun hit(at: Offset): Pair<TimelineLane?, TimelineMark?> {
+                        val h = size.height.toFloat()
+                        val near = with(density) { 14.dp.toPx() }
+                        val qx = size.width - with(density) { 14.dp.toPx() }
+                        val step = with(density) { TIMELINE_LANE_STEP.toPx() }
+                        var bestMark: TimelineMark? = null
+                        var bestLane: TimelineLane? = null
+                        for (lane in lanesNow) {
+                            val x = qx - lane.depth * step
+                            if (kotlin.math.abs(at.x - x) > near) continue
+                            for (m in lane.marks) if (m.kind == TimelineMarkKind.File && kotlin.math.abs(yAtTick(m.tick, h, timeline.last) - at.y) <= near) bestMark = m
+                            if (lane.start >= 0 && at.y in (yAtTick(lane.start, h, timeline.last) - near)..(yAtTick(lane.end, h, timeline.last) + near)) bestLane = lane
+                        }
+                        return bestLane to bestMark
+                    }
+                    detectTapGestures { at ->
+                        val (lane, mark) = hit(at)
+                        when {
+                            mark != null -> { focus = mark; refs?.go(Ref.Creature(mark.taskId)) }
+                            lane != null && lane.node.children.isNotEmpty() -> shared?.chosen?.put(lane.node.id, !lane.open)
+                            else -> { focus = null; scrub.scrubTo(tickAtY(at.y, size.height.toFloat(), timeline.last), timeline.last) }
+                        }
+                    }
+                }
+                .pointerInput(timeline.last) {
+                    detectDragGestures(
+                        onDragStart = { at -> focus = null; scrub.scrubTo(tickAtY(at.y, size.height.toFloat(), timeline.last), timeline.last) },
+                        onDrag = { change, _ -> change.consume(); scrub.scrubTo(tickAtY(change.position.y, size.height.toFloat(), timeline.last), timeline.last) },
+                    )
+                }
+                .drawFade(bounds.fade),
+        ) {
+            val h = size.height
+            val qx = size.width - 14.dp.toPx()
+            val step = TIMELINE_LANE_STEP.toPx()
+            val hairline = 1.dp.toPx()
+            // The activity of the journal, faint, from the right edge in.
+            val buckets = (h / 6.dp.toPx()).toInt().coerceAtLeast(1)
+            val bars = barsOf(buckets)
+            val top = bars.maxOrNull()?.takeIf { it > 0 }
+            if (top != null) bars.forEachIndexed { i, v ->
+                drawRect(ink.copy(alpha = 0.12f), Offset(size.width - 12.dp.toPx() * v / top, i * h / buckets), Size(12.dp.toPx() * v / top, (h / buckets - 1.dp.toPx()).coerceAtLeast(1f)))
+            }
+            for (lane in lanes) {
+                val x = qx - lane.depth * step
+                if (lane.start < 0) continue
+                val y0 = yAtTick(lane.start, h, timeline.last)
+                val y1 = yAtTick(lane.end, h, timeline.last).coerceAtLeast(y0 + hairline)
+                val live = lane.node.status == ChatStatus.Working || lane.node.status == ChatStatus.Waiting
+                drawLine(ink.copy(alpha = if (live) 0.6f else 0.32f), Offset(x, y0), Offset(x, y1), strokeWidth = hairline)
+                // A thin connector from the node it builds on, and a short square where it starts.
+                if (lane.parentId != null) drawLine(ink.copy(alpha = 0.22f), Offset(x, y0), Offset(x + step, y0), strokeWidth = hairline)
+                drawRect(ink.copy(alpha = 0.7f), Offset(x - 2.dp.toPx(), y0 - 2.dp.toPx()), Size(4.dp.toPx(), 4.dp.toPx()))
+                if (lane.node.children.isNotEmpty()) drawRect(ink.copy(alpha = 0.5f), Offset(x - 4.dp.toPx(), y0 - 4.dp.toPx()), Size(8.dp.toPx(), 8.dp.toPx()), style = Stroke(hairline))
+                for (m in lane.marks) {
+                    val y = yAtTick(m.tick, h, timeline.last)
+                    when (m.kind) {
+                        TimelineMarkKind.Start -> Unit
+                        TimelineMarkKind.Finish -> drawLine(ink.copy(alpha = 0.8f), Offset(x - 3.dp.toPx(), y), Offset(x + 3.dp.toPx(), y), strokeWidth = 1.5f.dp.toPx())
+                        TimelineMarkKind.Fail -> {
+                            val r = 3.dp.toPx()
+                            drawLine(ink, Offset(x - r, y - r), Offset(x + r, y + r), strokeWidth = 1.5f.dp.toPx())
+                            drawLine(ink, Offset(x - r, y + r), Offset(x + r, y - r), strokeWidth = 1.5f.dp.toPx())
+                        }
+                        TimelineMarkKind.Ask -> {
+                            val r = 3.dp.toPx()
+                            drawLine(ink, Offset(x - r, y), Offset(x + r, y), strokeWidth = 1.5f.dp.toPx())
+                            drawLine(ink, Offset(x, y - r), Offset(x, y + r), strokeWidth = 1.5f.dp.toPx())
+                        }
+                        // A file: a hollow square with a filled one inside, unlike every other mark.
+                        TimelineMarkKind.File -> {
+                            val lit = focus?.artifactId == m.artifactId
+                            drawRect(ink.copy(alpha = if (lit) 1f else 0.85f), Offset(x - 4.dp.toPx(), y - 4.dp.toPx()), Size(8.dp.toPx(), 8.dp.toPx()), style = Stroke(if (lit) 2.dp.toPx() else hairline))
+                            drawRect(ink.copy(alpha = 0.85f), Offset(x - 1.5f.dp.toPx(), y - 1.5f.dp.toPx()), Size(3.dp.toPx(), 3.dp.toPx()))
+                        }
+                    }
+                }
+            }
+            // Where the journal ends is the live run: a short bar across the rail's foot, there to go back to while looking at an earlier tick.
+            if (playTick != null) {
+                drawLine(ink.copy(alpha = 0.9f), Offset(0f, h - 1.dp.toPx()), Offset(size.width, h - 1.dp.toPx()), strokeWidth = 2.dp.toPx())
+                val y = yAtTick(playTick, h, timeline.last)
+                drawLine(ink, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx())
+            }
+        }
+        // The focused file's name, or the tick being viewed: the only words on the rail.
+        val labelTick = playTick
+        val label = focus?.let { stringResource(Res.string.timeline_file_mark, it.label) }
+        val focused = focus
+        val labelY = focused?.tick ?: labelTick
+        if (labelY != null) {
+            Text(
+                label ?: stringResource(Res.string.timeline_focus_tick, labelTick ?: 0L),
+                style = TextStyle(fontFamily = hudSerif(), fontSize = 12.sp, color = HudInk),
+                maxLines = 1, softWrap = false,
+                modifier = Modifier.align(Alignment.TopStart).wrapContentWidth(Alignment.End, unbounded = true)
+                    .offset(x = -(width + 6.dp), y = railY(labelY) - 8.dp),
+            )
+        }
+        if (playTick != null) {
+            HudAction(
+                stringResource(Res.string.timeline_fork_here), { scrub.forking = true },
+                modifier = Modifier.align(Alignment.TopStart).wrapContentWidth(Alignment.End, unbounded = true)
+                    .offset(x = -(width + 8.dp), y = (railY(playTick) + 16.dp).coerceAtMost(railHeight - 48.dp).coerceAtLeast(0.dp)),
+                tag = "timeline-fork-here",
+            )
+        }
+    }
+}
+
+/** Fades the last [fade] of the rail's height into nothing, so it goes quietly behind the chat. */
+private fun Modifier.drawFade(fade: Dp): Modifier = if (fade <= 0.dp) this else this.then(
+    Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithFade(fade),
+)
+
+private fun Modifier.drawWithFade(fade: Dp): Modifier = this.drawWithContent {
+    drawContent()
+    val fadePx = fade.toPx().coerceAtMost(size.height)
+    if (fadePx > 0f) drawRect(
+        Brush.verticalGradient(0f to Color.Black, (1f - fadePx / size.height) to Color.Black, 1f to Color.Transparent),
+        blendMode = BlendMode.DstIn,
+    )
+}

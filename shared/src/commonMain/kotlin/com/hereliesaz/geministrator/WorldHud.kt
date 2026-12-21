@@ -86,6 +86,7 @@ import com.hereliesaz.geministrator.resources.hud_cd_zoom_out
 import com.hereliesaz.geministrator.resources.hud_cd_zoom_percent
 import com.hereliesaz.geministrator.resources.hud_cd_zoom_slider
 import com.hereliesaz.geministrator.resources.hud_crumb_hive
+import com.hereliesaz.geministrator.resources.timeline_viewing
 import com.hereliesaz.geministrator.resources.hud_hint_orbit
 import com.hereliesaz.geministrator.resources.hud_hint_pan
 import com.hereliesaz.geministrator.resources.hud_hint_zoom
@@ -615,6 +616,9 @@ private fun Wordmark(style: TextStyle) {
 /** The trail of where the keeper is; the last part is the one underlined. */
 @Composable
 private fun CrumbTrail(parts: List<Pair<String, Ref?>>) {
+    // While the keeper looks at an earlier tick of the run (the timeline), the trail says so: the way back to the live run is its Hive crumb.
+    val scrub = LocalTimelineScrub.current
+    val viewing = scrub?.tick
     Row(verticalAlignment = Alignment.CenterVertically) {
         for ((i, pair) in parts.withIndex()) {
             val (part, ref) = pair
@@ -625,6 +629,13 @@ private fun CrumbTrail(parts: List<Pair<String, Ref?>>) {
                 if (ref != null && !last) RefText(part, ref, crumbStyle, maxLines = 1) else Text(part, style = crumbStyle, maxLines = 1)
                 if (last) Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
             }
+        }
+        if (viewing != null) {
+            Text("·", style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim), modifier = Modifier.padding(horizontal = 10.dp))
+            Text(
+                stringResource(Res.string.timeline_viewing, viewing, LocalTimelineLast.current),
+                style = TextStyle(fontFamily = serif(FontWeight.Bold), fontSize = 15.sp, color = Ink), maxLines = 1,
+            )
         }
     }
 }

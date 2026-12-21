@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.resources.app_creature_no_words
 import com.hereliesaz.geministrator.resources.app_not_ready
 import com.hereliesaz.geministrator.resources.app_reading_objective
 import com.hereliesaz.geministrator.resources.app_run_not_rerun
+import com.hereliesaz.geministrator.resources.timeline_fork_not_run
 import com.hereliesaz.geministrator.resources.app_setup_not_exported
 import com.hereliesaz.geministrator.resources.app_setup_not_imported
 import com.hereliesaz.geministrator.resources.app_setup_nothing_chosen
@@ -1274,6 +1275,18 @@ fun App(
                             throw failure
                         } catch (failure: Exception) {
                             actionFailure = actionFailureOf(getString(Res.string.app_creature_no_words), failure)
+                        }
+                    }
+                },
+                onForkFromTick = { runId, request ->
+                    scope.launch {
+                        try {
+                            val activeRuntime = runtime ?: error("Runtime is unavailable")
+                            activeRuntime.forkFromTick(runId, request)
+                        } catch (failure: kotlinx.coroutines.CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf(getString(Res.string.timeline_fork_not_run), failure)
                         }
                     }
                 },
