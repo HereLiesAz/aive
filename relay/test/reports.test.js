@@ -44,6 +44,9 @@ function fakeState() {
       async setAlarm(at) {
         state.alarmAt = at;
       },
+      async getAlarm() {
+        return state.alarmAt;
+      },
     },
   };
   return state;
@@ -170,4 +173,13 @@ test("old reports expire and the oldest go when the store is full", async () => 
   await post(env);
   assert.ok(!state.data.has(`r:${old}`));
   assert.equal(state.data.get("count"), MAX_STORED_REPORTS);
+});
+
+test("a later report does not push the scheduled cleanup back", async () => {
+  const state = fakeState();
+  const object = new ReportStore(state);
+  await object.add(report());
+  state.alarmAt = 1;
+  await object.add(report());
+  assert.equal(state.alarmAt, 1);
 });

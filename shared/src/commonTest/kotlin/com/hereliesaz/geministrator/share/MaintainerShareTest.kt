@@ -65,6 +65,8 @@ class MaintainerShareTest {
         share.preview()
         assertEquals(pending.asOfEpochMillis, asked.last().first)
         assertEquals(ShareOutcome.Sent, share.send(pending.copy(asOfEpochMillis = turnedOn)))
+        // Pressing Send twice on one preview.
+        assertEquals(ShareOutcome.Sent, share.send(pending))
         assertEquals(1, posted.size)
     }
 

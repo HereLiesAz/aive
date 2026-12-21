@@ -35,6 +35,8 @@ private data class ShareState(
     val sinceEpochMillis: Long = 0,
     /** The person's notes waiting to go, already redacted. */
     val notes: List<String> = emptyList(),
+    /** The moment the last accepted report was built, so the same one is never posted twice. */
+    val sentThroughEpochMillis: Long? = null,
 )
 
 /**
@@ -108,7 +110,10 @@ class MaintainerShare(
     suspend fun send(pending: PendingShare): ShareOutcome = sending.withLock {
         val state = load()
         if (!state.enabled) return@withLock ShareOutcome.Off
-        if (pending.asOfEpochMillis < state.sinceEpochMillis) return@withLock ShareOutcome.Sent
+        val sentThrough = state.sentThroughEpochMillis
+        if (pending.asOfEpochMillis < state.sinceEpochMillis || (sentThrough != null && pending.asOfEpochMillis <= sentThrough)) {
+            return@withLock ShareOutcome.Sent
+        }
         val accepted = try {
             coroutineScope {
                 val call = async {
@@ -133,7 +138,7 @@ class MaintainerShare(
         if (!after.enabled) return@withLock ShareOutcome.Off
         if (!accepted) return@withLock ShareOutcome.Failed
         val left = after.notes.toMutableList().also { waiting -> pending.notes.forEach(waiting::remove) }
-        save(after.copy(sinceEpochMillis = pending.asOfEpochMillis, notes = left))
+        save(after.copy(sinceEpochMillis = pending.asOfEpochMillis, notes = left, sentThroughEpochMillis = pending.asOfEpochMillis))
         ShareOutcome.Sent
     }
 

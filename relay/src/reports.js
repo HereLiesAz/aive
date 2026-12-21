@@ -140,7 +140,8 @@ export class ReportStore {
       const oldest = await this.state.storage.list({ prefix: PREFIX, limit: Math.min(count - MAX_STORED_REPORTS, DELETE_BATCH) });
       await this.drop([...oldest.keys()], count);
     }
-    await this.state.storage.setAlarm(now + DAY_MILLIS);
+    // A later report must not push a scheduled cleanup back, or nothing would ever expire.
+    if ((await this.state.storage.getAlarm()) == null) await this.state.storage.setAlarm(now + DAY_MILLIS);
     return new Response(null, { status: 201 });
   }
 

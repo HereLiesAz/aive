@@ -2861,6 +2861,16 @@ class MemoryLayerController(
         bankSupplied: Boolean = false,
     ): MemoryPromptRecall {
         val agentId = request.taskRunId.value
+        // A session is bound only after its provider starts, so the repository link is recorded here too: the first
+        // prompt of a project's first session already recalls by the repository.
+        request.orchestrationContext.repositoryId?.let { repository ->
+            registerWorkflow(
+                memoryWorkflowOf(request),
+                request.orchestrationContext.projectId?.value,
+                request.orchestrationContext.parentWorkflowRunIds.map { it.value },
+                repository,
+            )
+        }
         // A new provider launch is not the next turn of an existing session. In particular it
         // cannot consume that session's pending recalled text or novelty state under a reused task ID.
         val (session, agentAttention) = cueMutex.withLock {
