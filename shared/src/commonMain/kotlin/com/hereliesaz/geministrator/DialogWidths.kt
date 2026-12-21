@@ -19,6 +19,7 @@ internal object DialogWidths {
     val Creature: Dp = 504.dp
     val View: Dp = 512.dp
     val Search: Dp = 520.dp
+    val Fork: Dp = 472.dp
     val TourClosing: Dp = 528.dp
     val TourStep: Dp = 536.dp
     val Mailbox: Dp = 568.dp
@@ -27,7 +28,7 @@ internal object DialogWidths {
 
     /** Every width, for the distinctness check. */
     val all: List<Dp> = listOf(
-        SideColumn, SideCard, DependencyWide, Startup, DependencyNarrow, Place, Queen, Note, Creature, View, Search,
+        SideColumn, SideCard, DependencyWide, Startup, DependencyNarrow, Place, Queen, Note, Creature, View, Search, Fork,
         TourClosing, TourStep, Mailbox, Chat, Rail,
     )
 
@@ -39,5 +40,6 @@ internal object DialogWidths {
         DialogId.Creature -> Creature
         DialogId.View -> View
         DialogId.Search -> Search
+        DialogId.Fork -> Fork
     }
 }

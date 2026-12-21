@@ -60,7 +60,9 @@ internal fun ChatTreeView(log: WorldLog, lines: List<LogLine>, presentation: Liv
     val defaults = chatDefaultOpen(tree)
     val active = chatActiveId(tree)
     // What the keeper opened or shut by hand wins over the default; a key is a node's id, or "<node id>#<n>" for the n-th folded run of lines in it.
-    val chosen = remember { mutableStateMapOf<String, Boolean>() }
+    // The rail of the run's timeline reads the same map ([ChatTreeState]), so opening a node here opens its span there and the other way round.
+    val ownChosen = remember { mutableStateMapOf<String, Boolean>() }
+    val chosen = LocalChatTreeState.current?.chosen ?: ownChosen
     fun isOpen(key: String) = chosen[key] ?: (key in defaults)
     var wholeOpen by remember { mutableStateOf<LogLine?>(null) }
     val spots = remember { mutableMapOf<String, BringIntoViewRequester>() }

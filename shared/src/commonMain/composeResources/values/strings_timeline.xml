@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="timeline_rail">Run timeline. Drag to look at an earlier step of the run.</string>
+    <string name="timeline_viewing">viewing tick %1$d of %2$d</string>
+    <string name="timeline_focus_tick">Tick %1$d</string>
+    <string name="timeline_file_mark">File %1$s</string>
+    <string name="timeline_fork_here">Fork here</string>
+    <string name="timeline_fork_title">Fork from tick %1$d</string>
+    <string name="timeline_fork_intro">A new run that keeps what had finished by this tick and runs the rest again with what you change below. The run you are looking at is left as it is.</string>
+    <string name="timeline_fork_objective">Objective</string>
+    <string name="timeline_fork_objective_hint">Empty keeps the objective</string>
+    <string name="timeline_fork_allowance">Step allowance in tokens</string>
+    <string name="timeline_fork_allowance_hint">Empty keeps each step's own</string>
+    <string name="timeline_fork_budget">Budget for %1$s in tokens</string>
+    <string name="timeline_fork_budget_hint">Empty keeps the role's own</string>
+    <string name="timeline_fork_go">Fork</string>
+    <string name="timeline_fork_cancel">Cancel</string>
+    <string name="timeline_fork_nothing">Change the objective, the allowance or a budget first.</string>
+    <string name="timeline_fork_not_run">The fork could not start</string>
+</resources>

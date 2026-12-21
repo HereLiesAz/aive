@@ -35,7 +35,7 @@ import kotlin.math.abs
 import kotlin.math.min
 
 /** The dialogs the [DialogManager] stacks over the bottom of a phone's world; on a desktop window, the popup windows it holds in the left column ([DesktopWindowStack]). */
-internal enum class DialogId { Place, Queen, Note, Creature, View, Search }
+internal enum class DialogId { Place, Queen, Note, Creature, View, Search, Fork }
 
 /** The space kept between stacked dialogs. */
 internal val DIALOG_GAP = 8.dp
