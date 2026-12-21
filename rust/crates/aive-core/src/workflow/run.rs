@@ -115,6 +115,22 @@ pub struct Config {
     pub paused: bool,
     /// A spend cap stopped the run: nothing new starts.
     pub spend_stopped: bool,
+    /// The run's one takeover, when another role acts for a role's unstarted work.
+    pub takeover: Option<Takeover>,
+}
+
+/// `RoleTakeover` as the budgets read it: the acting role (the Antagonist) does the host role's work that has not begun, under
+/// its own total (`WorkflowEngine.roleTokenBudget`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Takeover {
+    /// The role that acts.
+    pub role: String,
+    /// The role it took over (`hostRoleId`).
+    pub host: String,
+    /// `antagonistTokenCeiling`; `None` leaves the acting role on its own budget.
+    pub ceiling: Option<u64>,
+    /// `hostTokensSpentAtGrant`: what the host spends past this comes out of the ceiling.
+    pub host_tokens_at_grant: u64,
 }
 
 impl Default for Config {
@@ -124,6 +140,7 @@ impl Default for Config {
             provider_limits: BTreeMap::new(),
             paused: false,
             spend_stopped: false,
+            takeover: None,
         }
     }
 }
@@ -1215,7 +1232,7 @@ impl RunMachine {
         self.entries
             .iter()
             .filter(|e| {
-                e.spec.budget_role == role
+                self.budget_role(e) == role
                     && e.task.id != except
                     && ((Self::active(e.task.status) && e.task.tokens == 0)
                         || self.starting.contains_key(&e.task.id)
@@ -1264,8 +1281,8 @@ impl RunMachine {
             return Err(RunError::NotPending(task.to_owned()));
         }
         self.entries[at].task.estimate = estimate;
-        let role = self.entries[at].spec.budget_role.clone();
-        if let Some(&budget) = self.budgets.get(&role).filter(|_| !role.is_empty()) {
+        let role = self.budget_role(&self.entries[at]).to_owned();
+        if let Some(budget) = self.budget_of(&role).filter(|_| !role.is_empty()) {
             let reserved = self.in_flight(&role, task);
             if reserved > 0 && self.role_tokens(&role) + reserved + estimate > budget {
                 return Ok(());
@@ -1334,6 +1351,8 @@ impl RunMachine {
         let Some((_, planning)) = self.starting.remove(task) else {
             return Err(RunError::NotPending(task.to_owned()));
         };
+        // Read before the task begins: a takeover passes only work that has not.
+        let role = self.budget_role(&self.entries[at]).to_owned();
         self.move_to(
             at,
             if planning {
@@ -1342,7 +1361,6 @@ impl RunMachine {
                 RunStatus::Running
             },
         )?;
-        let role = self.entries[at].spec.budget_role.clone();
         let t = &mut self.entries[at].task;
         t.provider = provider.to_owned();
         t.provider_run = provider_run.to_owned();
@@ -1390,12 +1408,8 @@ impl RunMachine {
                     }
                 }
                 Executor::RoleAgent => {
-                    let role = self.entries[at].spec.budget_role.clone();
-                    let spent = !role.is_empty()
-                        && self
-                            .budgets
-                            .get(&role)
-                            .is_some_and(|&b| self.role_tokens(&role) >= b);
+                    let role = self.budget_role(&self.entries[at]).to_owned();
+                    let spent = self.role_spent(&role);
                     if spent {
                         if self.move_to(at, RunStatus::Blocked).is_ok() {
                             let t = &mut self.entries[at].task;
@@ -1607,15 +1621,18 @@ impl RunMachine {
     /// `releaseRoleBudgetHolds`: a task parked for a spent role budget is Ready once its role has budget again.
     fn release_budget_holds(&mut self) {
         for at in 0..self.entries.len() {
-            let t = &self.entries[at].task;
-            if t.status != RunStatus::Blocked || t.code != "ROLE_BUDGET_SPENT" {
+            let e = &self.entries[at];
+            if e.task.status != RunStatus::Blocked || e.task.code != "ROLE_BUDGET_SPENT" {
                 continue;
             }
-            let spent = !t.role.is_empty()
-                && self
-                    .budgets
-                    .get(&t.role)
-                    .is_some_and(|&b| self.role_tokens(&t.role) >= b);
+            // The role that would do the work now, so a task released here is not parked again by dispatch. A task parked
+            // under no role is released, as before.
+            let spent = !e.task.role.is_empty()
+                && self.role_spent(if self.passes_to_takeover(e) {
+                    self.budget_role(e)
+                } else {
+                    &e.task.role
+                });
             if !spent {
                 let t = &mut self.entries[at].task;
                 t.status = RunStatus::Ready;
@@ -1692,6 +1709,49 @@ impl RunMachine {
         self.entries[at].task = next;
     }
 
+    /// Whether `e` is work a takeover hands to the acting role: the host's, an agent's, and not begun
+    /// (`TaskRun.canPassToTakeover`), or already the acting role's.
+    fn passes_to_takeover(&self, e: &Entry) -> bool {
+        self.config.takeover.as_ref().is_some_and(|k| {
+            e.task.role == k.role
+                || (e.spec.budget_role == k.host
+                    && e.spec.executor == Executor::RoleAgent
+                    && matches!(
+                        e.task.status,
+                        RunStatus::Created | RunStatus::Blocked | RunStatus::Ready
+                    ))
+        })
+    }
+
+    /// The role whose budget `e` counts against as things stand (`actingRole`), empty for none.
+    fn budget_role<'a>(&'a self, e: &'a Entry) -> &'a str {
+        match &self.config.takeover {
+            Some(k) if self.passes_to_takeover(e) => &k.role,
+            _ => &e.spec.budget_role,
+        }
+    }
+
+    /// `roleTokenBudget`: a takeover's ceiling, less what the host has spent since the grant, else the role's own budget.
+    fn budget_of(&self, role: &str) -> Option<u64> {
+        if let Some(k) = self.config.takeover.as_ref().filter(|k| k.role == role) {
+            if let Some(ceiling) = k.ceiling {
+                let host_since = self
+                    .role_tokens(&k.host)
+                    .saturating_sub(k.host_tokens_at_grant);
+                return Some(ceiling.saturating_sub(host_since));
+            }
+        }
+        self.budgets.get(role).copied()
+    }
+
+    /// `roleBudgetSpent`.
+    fn role_spent(&self, role: &str) -> bool {
+        !role.is_empty()
+            && self
+                .budget_of(role)
+                .is_some_and(|b| self.role_tokens(role) >= b)
+    }
+
     /// Tokens `role` has spent in the run.
     fn role_tokens(&self, role: &str) -> u64 {
         self.entries
@@ -1708,7 +1768,7 @@ impl RunMachine {
             if !STOPPABLE.contains(&t.status) || t.role.is_empty() {
                 continue;
             }
-            let Some(&budget) = self.budgets.get(&t.role) else {
+            let Some(budget) = self.budget_of(&t.role) else {
                 continue;
             };
             if self.role_tokens(&t.role) < budget {
@@ -2593,5 +2653,109 @@ mod tests {
         }
         let stop = stop.expect("a creature that works past its hard point is stopped");
         assert_eq!(stop.cause, "deadline");
+    }
+    fn effects_of<'a>(out: &'a StepOutput, kind: &str) -> Vec<&'a str> {
+        out.effects
+            .iter()
+            .filter(|e| e.kind == kind)
+            .map(|e| e.task.as_str())
+            .collect()
+    }
+
+    fn taken(ceiling: Option<u64>) -> Config {
+        Config {
+            takeover: Some(Takeover {
+                role: "antagonist".into(),
+                host: "host".into(),
+                ceiling,
+                host_tokens_at_grant: 100,
+            }),
+            ..Config::default()
+        }
+    }
+
+    fn hosted(id: &str, status: RunStatus, acting: &str, tokens: u64) -> Entry {
+        let mut e = entry(id, status);
+        e.spec.executor = Executor::RoleAgent;
+        e.spec.budget_role = "host".into();
+        e.task.role = acting.into();
+        e.task.tokens = tokens;
+        e
+    }
+
+    #[test]
+    fn taken_over_work_is_asked_about_under_the_ceiling_not_the_hosts_spent_budget() {
+        let entries = vec![
+            hosted("done", RunStatus::Completed, "host", 100),
+            hosted("next", RunStatus::Ready, "host", 0),
+        ];
+        let mut machine = RunMachine::open_with(WorkflowStatus::Running, entries, taken(Some(50)));
+        machine.set_role_budget("host".into(), 100);
+        let out = machine.step(&[]).expect("step");
+        assert_eq!(effects_of(&out, "Prepare"), vec!["next"]);
+        machine
+            .step(&[Input::Prepared {
+                task: "next".into(),
+                provider: "p".into(),
+                estimate: 10,
+                plan_gate: false,
+            }])
+            .expect("prepared");
+        let out = machine
+            .step(&[Input::Started {
+                task: "next".into(),
+                provider: "p".into(),
+                provider_run: "r".into(),
+            }])
+            .expect("started");
+        assert_eq!(machine.entries()[1].task.role, "antagonist");
+        assert_eq!(out.events[0].role, "antagonist");
+    }
+
+    #[test]
+    fn a_spent_ceiling_parks_taken_over_work_and_a_higher_host_budget_does_not_release_it() {
+        let entries = vec![
+            hosted("done", RunStatus::Completed, "antagonist", 50),
+            hosted("next", RunStatus::Ready, "host", 0),
+        ];
+        let mut machine = RunMachine::open_with(WorkflowStatus::Running, entries, taken(Some(50)));
+        let out = machine.step(&[]).expect("step");
+        assert!(effects_of(&out, "Prepare").is_empty());
+        assert_eq!(machine.entries()[1].task.status, RunStatus::Blocked);
+        assert_eq!(machine.entries()[1].task.role, "antagonist");
+        let out = machine
+            .step(&[Input::RoleBudget {
+                role: "host".into(),
+                budget: Some(1_000),
+            }])
+            .expect("idle");
+        assert!(out.deltas.is_empty(), "no flapping: {:?}", out.deltas);
+    }
+
+    #[test]
+    fn what_the_host_spends_after_the_grant_comes_out_of_the_ceiling_in_the_same_step() {
+        let entries = vec![
+            hosted("theirs", RunStatus::Running, "host", 100),
+            hosted("taken", RunStatus::Running, "antagonist", 30),
+        ];
+        let mut machine = RunMachine::open_with(WorkflowStatus::Running, entries, taken(Some(50)));
+        let out = machine.step_passes(&[], passes::STOPS).expect("under");
+        assert!(out.effects.is_empty());
+        // The host's running work spends 20 more: 30 left, and the Antagonist has used all 30.
+        machine.entries[0].task.tokens = 120;
+        let out = machine.step_passes(&[], passes::STOPS).expect("over");
+        assert_eq!(effects_of(&out, "CancelSession"), vec!["taken"]);
+    }
+
+    #[test]
+    fn a_takeover_with_no_ceiling_leaves_the_acting_role_on_its_own_budget() {
+        let entries = vec![
+            hosted("done", RunStatus::Completed, "antagonist", 40),
+            hosted("next", RunStatus::Ready, "host", 0),
+        ];
+        let mut machine = RunMachine::open_with(WorkflowStatus::Running, entries, taken(None));
+        machine.set_role_budget("antagonist".into(), 40);
+        machine.step(&[]).expect("step");
+        assert_eq!(machine.entries()[1].task.status, RunStatus::Blocked);
     }
 }

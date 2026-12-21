@@ -12,6 +12,10 @@ The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries be
   takes work only with `AIVE_COMPUTE_SHARE=1`, and only read-only repository operations on repositories linked in the headless
   store (no CLI command links one yet). The desktop session, node key, credential store and power probe moved to
   `shared/src/desktopMain` for both to use. Not compiled or run.
+- **The run machine counts the Antagonist's takeover ceiling (ABI 58).** Taken-over work is budgeted, parked, released and
+  stopped under the ceiling inside the machine, including what the host spends in the same step; Kotlin's separate check is gone.
+  A task parked for the host's spent budget now passes to the Antagonist if it has budget. Run: `cargo test` (`aive-core`,
+  `aive-ffi`), clippy and the bindings check; the Kotlin is not compiled here.
 - **Review findings:** selecting a shared or walking creature highlights it again; a project's first session recalls by its repository; stored reports expire although new ones keep arriving; one report cannot be sent twice.
 - **Build fix:** `MaintainerShare`'s improvement-count source is a suspending function; the app did not compile since report sharing was merged.
 - **Recall delivery is measured.** Each memory delivered to a model is recorded with where it came from (lineage, project,

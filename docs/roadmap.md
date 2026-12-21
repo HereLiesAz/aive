@@ -143,7 +143,7 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] Not back since the old UI: Entire Clone and card; artifact Save / Save all; A2A `input-required` box and suggested agents; the 2D memory map and notes list.
 
 **Engine**
-- [ ] Run-machine slice 8: `cycleLocked`, its counters and measurements; the Antagonist's ceiling is invisible to the machine; parallel forked runs.
+- [ ] Run-machine slice 8: `cycleLocked`, its counters and measurements; parallel forked runs. (The Antagonist's takeover ceiling is in the machine since ABI 58.)
 - [ ] blockers part-wired; the chunker unwired (no source has a known per-message limit to cut to; [Chunked prompts](Chunked-Prompts.md)); the ladder validator is not a gate.
 - [ ] `aive-cli` does not link `aive-runtime`; no Rust MCP server.
 - [ ] MCP: Android sandbox and stdio, async scripts, durable tasks, per-role servers, Responses tools, a live acceptance test.

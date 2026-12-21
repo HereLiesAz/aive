@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.domain.ArtifactRef
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.queen.actingRole
+import com.hereliesaz.geministrator.queen.canPassToTakeover
 import com.hereliesaz.geministrator.domain.ContextProvenance
 import com.hereliesaz.geministrator.domain.HallMonitorRole
 import com.hereliesaz.geministrator.domain.BlockingReason
@@ -288,7 +289,13 @@ class WorkflowEngine(
                         )
                         eventSink.append(HumanDecisionRequired(nextRun.id, task.id, executor.label, nowEpochMillis))
                     } else if (change.status == TaskRunStatus.Blocked && change.code == ROLE_BUDGET_SPENT && taskRun.status != TaskRunStatus.Blocked) {
-                        val budgetRoleId = taskRun.assignedRoleId ?: task.roleId ?: continue
+                        val countedRoleId = taskRun.assignedRoleId ?: task.roleId ?: continue
+                        // Work that passes to a takeover is held under the Antagonist's ceiling, as the machine counted it.
+                        val budgetRoleId = if (countedRoleId == nextRun.takeover?.hostRoleId && executor is TaskExecutor.RoleAgent && taskRun.canPassToTakeover()) {
+                            BuiltInRoles.Antagonist.id
+                        } else {
+                            countedRoleId
+                        }
                         TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Blocked)
                         nextRun = nextRun.copy(
                             taskRuns = nextRun.taskRuns + (
@@ -330,23 +337,6 @@ class WorkflowEngine(
                         )
                         answers += RunInput.PrepareFailed(task.id)
                         if (nextRun.status.isTerminal()) return DispatchResult(nextRun, handles)
-                        continue
-                    }
-                    // The Antagonist's own budget is its takeover ceiling, which the machine (counting the host role) does not see.
-                    val budgetRoleId = if (role.id == BuiltInRoles.Antagonist.id) role.id else taskRun.assignedRoleId ?: task.roleId ?: role.id
-                    if (role.id == BuiltInRoles.Antagonist.id && roleBudgetSpent(nextRun, budgetRoleId)) {
-                        TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Blocked)
-                        nextRun = nextRun.copy(
-                            taskRuns = nextRun.taskRuns + (
-                                task.id to taskRun.copy(
-                                    status = TaskRunStatus.Blocked,
-                                    assignedRoleId = budgetRoleId,
-                                    blockingReason = roleBudgetReason(nextRun, budgetRoleId),
-                                )
-                            ),
-                            updatedAtEpochMillis = nowEpochMillis,
-                        )
-                        answers += RunInput.PrepareFailed(task.id)
                         continue
                     }
                     // A spend cap already reached by the usage known now starts nothing: nothing in this pass has started a session yet.

@@ -102,6 +102,16 @@ class AntagonistTakeoverDispatchTest {
                 usage = com.hereliesaz.geministrator.domain.TaskUsage(inputTokens = 200),
             )))
             assertEquals(antagonist.effectiveTokenBudget()!! + 600L - 200L, engine.roleTokenBudget(hostMore, antagonist.id))
+            // A spent ceiling parks the taken work under the Antagonist, and nothing else.
+            val spentCeiling = budgeted.copy(taskRuns = budgeted.taskRuns + (TaskDefinitionId("antagonist-spent") to TaskRun(
+                TaskRunId("r-antagonist-spent"), TaskDefinitionId("antagonist-spent"), TaskRunStatus.Completed, assignedRoleId = antagonist.id,
+                usage = com.hereliesaz.geministrator.domain.TaskUsage(inputTokens = requireNotNull(budgeted.takeover?.antagonistTokenCeiling)),
+            )))
+            provider.requests.clear()
+            val parked = engine.dispatchReadyTasks(project, definition, spentCeiling, nowEpochMillis = 2)
+            assertEquals(TaskRunStatus.Blocked, parked.run.taskRuns.getValue(hostTask.id).status)
+            assertEquals(antagonist.id, parked.run.taskRuns.getValue(hostTask.id).assignedRoleId)
+            assertEquals(listOf("r-other-task"), provider.requests.map { it.taskRunId.value })
             // Without a takeover, the host acts as itself.
             provider.requests.clear()
             engine.dispatchReadyTasks(project, definition, base, nowEpochMillis = 2)

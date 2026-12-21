@@ -12859,6 +12859,11 @@ data class RunConfigFacts (
      * A spend cap stopped the run.
      */
     var `spendStopped`: kotlin.Boolean
+    , 
+    /**
+     * The run's takeover, when it has one (`WorkflowRun.takeover`).
+     */
+    var `takeover`: RunTakeoverFact?
     
 ){
     
@@ -12879,6 +12884,7 @@ public object FfiConverterTypeRunConfigFacts: FfiConverterRustBuffer<RunConfigFa
             FfiConverterSequenceTypeProviderLimitFact.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeRunTakeoverFact.read(buf),
         )
     }
 
@@ -12886,7 +12892,8 @@ public object FfiConverterTypeRunConfigFacts: FfiConverterRustBuffer<RunConfigFa
             FfiConverterUInt.allocationSize(value.`maxConcurrent`) +
             FfiConverterSequenceTypeProviderLimitFact.allocationSize(value.`providerLimits`) +
             FfiConverterBoolean.allocationSize(value.`paused`) +
-            FfiConverterBoolean.allocationSize(value.`spendStopped`)
+            FfiConverterBoolean.allocationSize(value.`spendStopped`) +
+            FfiConverterOptionalTypeRunTakeoverFact.allocationSize(value.`takeover`)
     )
 
     override fun write(value: RunConfigFacts, buf: ByteBuffer) {
@@ -12894,6 +12901,7 @@ public object FfiConverterTypeRunConfigFacts: FfiConverterRustBuffer<RunConfigFa
             FfiConverterSequenceTypeProviderLimitFact.write(value.`providerLimits`, buf)
             FfiConverterBoolean.write(value.`paused`, buf)
             FfiConverterBoolean.write(value.`spendStopped`, buf)
+            FfiConverterOptionalTypeRunTakeoverFact.write(value.`takeover`, buf)
     }
 }
 
@@ -13711,6 +13719,69 @@ public object FfiConverterTypeRunStepOutput: FfiConverterRustBuffer<RunStepOutpu
             FfiConverterSequenceTypeRunEvent.write(value.`events`, buf)
             FfiConverterSequenceTypeRunEffect.write(value.`effects`, buf)
             FfiConverterBoolean.write(value.`persist`, buf)
+    }
+}
+
+
+
+/**
+ * `RoleTakeover` as the machine's budgets read it (`aive_core::workflow::run::Takeover`).
+ */
+data class RunTakeoverFact (
+    /**
+     * The role that acts (the Antagonist).
+     */
+    var `role`: kotlin.String
+    , 
+    /**
+     * `hostRoleId`.
+     */
+    var `host`: kotlin.String
+    , 
+    /**
+     * `antagonistTokenCeiling`.
+     */
+    var `ceiling`: kotlin.ULong?
+    , 
+    /**
+     * `hostTokensSpentAtGrant`.
+     */
+    var `hostTokensAtGrant`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunTakeoverFact: FfiConverterRustBuffer<RunTakeoverFact> {
+    override fun read(buf: ByteBuffer): RunTakeoverFact {
+        return RunTakeoverFact(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RunTakeoverFact) = (
+            FfiConverterString.allocationSize(value.`role`) +
+            FfiConverterString.allocationSize(value.`host`) +
+            FfiConverterOptionalULong.allocationSize(value.`ceiling`) +
+            FfiConverterULong.allocationSize(value.`hostTokensAtGrant`)
+    )
+
+    override fun write(value: RunTakeoverFact, buf: ByteBuffer) {
+            FfiConverterString.write(value.`role`, buf)
+            FfiConverterString.write(value.`host`, buf)
+            FfiConverterOptionalULong.write(value.`ceiling`, buf)
+            FfiConverterULong.write(value.`hostTokensAtGrant`, buf)
     }
 }
 
@@ -19516,6 +19587,38 @@ public object FfiConverterOptionalTypeRunStateFacts: FfiConverterRustBuffer<RunS
         } else {
             buf.put(1)
             FfiConverterTypeRunStateFacts.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeRunTakeoverFact: FfiConverterRustBuffer<RunTakeoverFact?> {
+    override fun read(buf: ByteBuffer): RunTakeoverFact? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeRunTakeoverFact.read(buf)
+    }
+
+    override fun allocationSize(value: RunTakeoverFact?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeRunTakeoverFact.allocationSize(value)
+        }
+    }
+
+    override fun write(value: RunTakeoverFact?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeRunTakeoverFact.write(value, buf)
         }
     }
 }

@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.creatureNeedsYou
 import com.hereliesaz.geministrator.domain.ArtifactRef
+import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.TaskDefinition
@@ -121,7 +122,10 @@ internal fun runAvailabilityInputs(
  */
 internal fun runBudgetInputs(engine: WorkflowEngine, definition: WorkflowDefinition, run: WorkflowRun): List<RunInput.RoleBudget> {
     val tasks = definition.tasks.associateBy { it.id }
-    val roles = run.taskRuns.entries.mapNotNull { (id, taskRun) -> (taskRun.assignedRoleId ?: tasks[id]?.roleId)?.value }.toSortedSet()
+    // A takeover's acting role is counted before any task is assigned to it, so it is always sent with one.
+    val counted = run.taskRuns.entries.mapNotNull { (id, taskRun) -> (taskRun.assignedRoleId ?: tasks[id]?.roleId)?.value }
+    val acting = listOfNotNull(run.takeover?.let { BuiltInRoles.Antagonist.id.value })
+    val roles = (counted + acting).distinct().sorted()
     return roles.map { RunInput.RoleBudget(it, engine.roleTokenBudget(run, RoleDefinitionId(it))) }
 }
 

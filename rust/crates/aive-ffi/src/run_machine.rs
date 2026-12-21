@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use aive_core::workflow::run::{
     Artifact, Caps, Clock, Command, Config, Entry, Executor, Fresh, Input, Observation, Restore,
-    RunError, RunMachine, SessionStatus, Spec, Spend, StepOutput, Task, TimeLimit, Verdict,
+    RunError, RunMachine, SessionStatus, Spec, Spend, StepOutput, Takeover, Task, TimeLimit,
+    Verdict,
 };
 
 use crate::workflow::{condition_of, ConditionKind, TaskRunStatusKind, WorkflowRunStatusKind};
@@ -184,6 +185,21 @@ pub struct RunConfigFacts {
     pub paused: bool,
     /// A spend cap stopped the run.
     pub spend_stopped: bool,
+    /// The run's takeover, when it has one (`WorkflowRun.takeover`).
+    pub takeover: Option<RunTakeoverFact>,
+}
+
+/// `RoleTakeover` as the machine's budgets read it (`aive_core::workflow::run::Takeover`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RunTakeoverFact {
+    /// The role that acts (the Antagonist).
+    pub role: String,
+    /// `hostRoleId`.
+    pub host: String,
+    /// `antagonistTokenCeiling`.
+    pub ceiling: Option<u64>,
+    /// `hostTokensSpentAtGrant`.
+    pub host_tokens_at_grant: u64,
 }
 
 /// A keeper command or a decided gate (`WorkflowEngine`'s functions of the same names).
@@ -670,6 +686,12 @@ impl NativeRunMachine {
                     .collect(),
                 paused: config.paused,
                 spend_stopped: config.spend_stopped,
+                takeover: config.takeover.map(|k| Takeover {
+                    role: k.role,
+                    host: k.host,
+                    ceiling: k.ceiling,
+                    host_tokens_at_grant: k.host_tokens_at_grant,
+                }),
             },
         );
         // Set, never stepped: a step runs every pass, and what it decided (a task asked about, a gate opened, the
@@ -1023,7 +1045,35 @@ mod tests {
             provider_limits: Vec::new(),
             paused: false,
             spend_stopped: false,
+            takeover: None,
         }
+    }
+
+    #[test]
+    fn a_takeover_crosses_and_its_ceiling_holds_at_the_first_step() {
+        let mut done = task("done", TaskRunStatusKind::Completed);
+        done.role = "antagonist".into();
+        done.tokens = 50;
+        let mut next = task("next", TaskRunStatusKind::Ready);
+        next.executor = ExecutorKind::RoleAgent;
+        next.budget_role = "host".into();
+        let mut config = config();
+        config.takeover = Some(RunTakeoverFact {
+            role: "antagonist".into(),
+            host: "host".into(),
+            ceiling: Some(50),
+            host_tokens_at_grant: 0,
+        });
+        let machine = NativeRunMachine::open(
+            WorkflowRunStatusKind::Running,
+            vec![done, next],
+            Vec::new(),
+            config,
+        );
+        let out = machine.step(vec![RunStepInput::Tick { now: 1 }]).unwrap();
+        assert!(out.effects.is_empty());
+        assert_eq!(out.deltas[0].status, Some(TaskRunStatusKind::Blocked));
+        assert_eq!(out.deltas[0].code.as_deref(), Some("ROLE_BUDGET_SPENT"));
     }
 
     #[test]

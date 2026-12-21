@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.NativeCore
 import com.hereliesaz.geministrator.NativeCoreUnavailable
+import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.TaskCondition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
@@ -30,6 +31,7 @@ import uniffi.aive_ffi.RunObservation
 import uniffi.aive_ffi.SessionStatusKind
 import uniffi.aive_ffi.VerdictKind
 import uniffi.aive_ffi.RunStepInput
+import uniffi.aive_ffi.RunTakeoverFact
 import uniffi.aive_ffi.TaskRunStatusKind
 import uniffi.aive_ffi.WorkflowRunStatusKind
 
@@ -120,6 +122,9 @@ internal actual fun openRunMachine(
         providerLimits = definition.concurrencyPolicy.perProviderLimits.map { (id, limit) -> ProviderLimitFact(id.value, limit.toUInt()) },
         paused = paused,
         spendStopped = spendStopped,
+        takeover = run.takeover?.let {
+            RunTakeoverFact(BuiltInRoles.Antagonist.id.value, it.hostRoleId.value, it.antagonistTokenCeiling?.toULong(), it.hostTokensSpentAtGrant.toULong())
+        },
     )))
 }
 
