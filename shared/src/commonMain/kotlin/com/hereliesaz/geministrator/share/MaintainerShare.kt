@@ -45,7 +45,7 @@ private data class ShareState(
 class MaintainerShare(
     private val appVersion: String,
     private val platform: String,
-    private val improvements: (sinceExclusive: Long, untilInclusive: Long) -> List<ImprovementCount> = { _, _ -> emptyList() },
+    private val improvements: suspend (sinceExclusive: Long, untilInclusive: Long) -> List<ImprovementCount> = { _, _ -> emptyList() },
     private val recall: () -> RecallCountSource? = { ShareSources.recall },
     settings: Settings? = null,
     private val client: () -> HttpClient = ::defaultShareClient,
