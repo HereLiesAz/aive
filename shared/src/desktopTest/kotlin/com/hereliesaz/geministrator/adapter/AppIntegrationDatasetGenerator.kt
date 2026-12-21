@@ -19,7 +19,11 @@ import com.hereliesaz.geministrator.memory.cueCloudText
 import com.hereliesaz.geministrator.memory.procedural.FormedHabit
 import com.hereliesaz.geministrator.memory.procedural.FormedSequence
 import com.hereliesaz.geministrator.memory.procedural.HabitFlags
-import com.hereliesaz.geministrator.memory.procedural.HabitOffers
+import com.hereliesaz.geministrator.memory.procedural.ProcedureTrace
+import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceOutcome
+import com.hereliesaz.geministrator.memory.procedural.ProcedureTracePhase
+import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceVerification
+import com.hereliesaz.geministrator.memory.procedural.habitOfferTextNatively
 import com.hereliesaz.geministrator.memory.procedural.HabitStrength
 import com.hereliesaz.geministrator.memory.procedural.ProcedureFlagSource
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceFlag
@@ -859,8 +863,62 @@ object AppIntegrationDatasetGenerator {
         )
     }
 
-    private fun habitsText(habits: List<FormedHabit>, sequences: List<FormedSequence>, objective: String): String =
-        requireNotNull(HabitOffers.offerText(habits, sequences, objective, NOW)) { "the offer did not select anything for: $objective" }
+    /** A valid operation name for the display name [op] (receipts name operations `kind:name`); the text is mapped back after the native write. */
+    private fun operationKey(op: String) = "script:" + op.replace(' ', '-')
+
+    private fun receipt(
+        workflow: String, taskRun: String, op: String, at: Long,
+        phase: ProcedureTracePhase = ProcedureTracePhase.Reconcile,
+        outcome: ProcedureTraceOutcome = ProcedureTraceOutcome.Completed,
+        verification: ProcedureTraceVerification = ProcedureTraceVerification.Unknown,
+    ) = ProcedureTrace(
+        workflowId = workflow, projectId = "project", taskRunId = taskRun, taskDefinitionId = "build", attempt = 1,
+        phase = phase, executorKind = "script", outcome = outcome, recordedAtEpochMillis = at, operation = operationKey(op),
+        verification = verification,
+    )
+
+    /** The receipts that form [habit]: its uses (the failed ones first), the reviewer's approvals, and its flags. */
+    private fun receiptsOf(habit: FormedHabit): List<ProcedureTrace> {
+        val out = mutableListOf<ProcedureTrace>()
+        val span = habit.lastUsedAtEpochMillis - habit.firstUsedAtEpochMillis
+        for (i in 0 until habit.uses) {
+            val at = habit.firstUsedAtEpochMillis + span * i / maxOf(1, habit.uses - 1)
+            val run = "${habit.operation}-$i"
+            val failed = i < habit.failedUses
+            out += receipt(run, "tr-$run", habit.operation, at, outcome = if (failed) ProcedureTraceOutcome.Failed else ProcedureTraceOutcome.Completed)
+            if (i >= habit.uses - habit.verifiedUses) {
+                out += receipt(run, "tr-$run", habit.operation, at + 1, ProcedureTracePhase.Verification, verification = ProcedureTraceVerification.Verified)
+            }
+        }
+        habit.flags.newest.forEachIndexed { i, flag ->
+            out += ProcedureTrace(
+                workflowId = "flag-${habit.operation}-$i", projectId = "project", taskRunId = "flag-tr-${habit.operation}-$i",
+                taskDefinitionId = "habit-flag", attempt = 0, phase = ProcedureTracePhase.Flag, executorKind = "Flag",
+                outcome = ProcedureTraceOutcome.Running, recordedAtEpochMillis = habit.lastUsedAtEpochMillis + 2 + i,
+                operation = operationKey(habit.operation), flag = flag,
+            )
+        }
+        return out
+    }
+
+    /** The receipts that form [sequence]: [FormedSequence.runs] runs doing its steps in order, [FormedSequence.cleanRuns] of them with no failure. */
+    private fun receiptsOf(sequence: FormedSequence): List<ProcedureTrace> = (0 until sequence.runs).flatMap { r ->
+        sequence.operations.mapIndexed { step, op ->
+            val at = sequence.lastSeenAtEpochMillis - (sequence.runs - 1 - r) * DAY - (sequence.operations.size - 1 - step) * 1_000L
+            val failed = r >= sequence.cleanRuns && step == 0
+            receipt("seq-$r", "tr-seq-$r-$step", op, at, outcome = if (failed) ProcedureTraceOutcome.Failed else ProcedureTraceOutcome.Completed)
+        }
+    }
+
+    /** The `Habits` block the native core writes for [objective] over [habits] and [sequences] (built as receipts), under the display names. */
+    private fun habitsText(habits: List<FormedHabit>, sequences: List<FormedSequence>, objective: String): String {
+        val traces = habits.flatMap(::receiptsOf) + sequences.flatMap(::receiptsOf)
+        var text = requireNotNull(habitOfferTextNatively(traces, objective, NOW).text) { "the offer did not select anything for: $objective" }
+        // A sequence's steps also form habits; a sequence-only block is the sequence part.
+        if (habits.isEmpty()) text = text.substring(text.indexOf("Done together"))
+        for (op in habits.map { it.operation } + sequences.flatMap { it.operations }) text = text.replace(operationKey(op), op)
+        return text
+    }
 
     private fun goal(action: String, tool: String, c: String): String = when (action) {
         "cache clear" -> "clear the $tool cache for the $c"
