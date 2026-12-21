@@ -971,7 +971,7 @@ Not covered: the orchestration specialists and the memory clerks use the same An
 
 **Showing it.** `OnDeviceTextGenerator.prefixStats()` (null by default) and `OnDeviceTextRuntimeSource.activePrefixStats()` carry the active runtime's hits, misses, fallbacks and off-switch into `OnDeviceSmallTaskSetting.promptReuse` (desktop `Main.kt`, `MainActivity.kt`). The This device section does not draw that field today: it shows the runtime label and the adapter note on the Small tasks switch only.
 
-The browser ONNX runtime (`BrowserOrt.wasmJs.kt`, `aive-ort.js`) was removed with the web build (2026-12-20). Its platform-free half, `OrtWeb.kt` and `OrtWebTest`, is kept for now and nothing calls it.
+The browser ONNX runtime (`BrowserOrt.wasmJs.kt`, `aive-ort.js`) was removed with the web build (2026-12-20). Its platform-free half, `OrtWeb.kt` and `OrtWebTest`, was removed too (2026-12-21).
 
 Hardware selection is a runtime concern, not an artifact-family label. An ONNX model is not a CUDA, CoreML, QNN, or WebGPU model merely because one of those providers may execute it.
 
