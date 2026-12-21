@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationship
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.memory.MemoryLayerController
-import com.hereliesaz.geministrator.memory.MemoryWeb
 import com.hereliesaz.geministrator.memory.webLayoutNatively
 import com.hereliesaz.geministrator.memory.WebNote
 import com.hereliesaz.geministrator.resources.Res
@@ -106,9 +105,11 @@ internal fun SpatialHiveField(
             try {
                 // Opening the bank reads the store (SQLite), and this runs at every change of the web's revision: off the main thread, with the rest.
                 value = withContext(Dispatchers.Default) {
-                    val bank = source.webSourceForRun(run.id.value)
-                    val graph = MemoryWeb.graph(bank)
-                    val prepared = spatialMemoryGraph(graph)
+                    // One crossing: the whole graph, the graph the world draws and every note (the notes need the whole graph, the world the bounded one).
+                    val read = source.hiveWebForRun(run.id.value)
+                    val bank = read.source
+                    val web = read.web
+                    val prepared = web.spatial
                     // An approximate layout from the one sleep made, if there is one close enough to this web (docs/architecture/SLEEP.md); else it is computed here.
                     val finished = source.cachedMycelialLayout(run.id.value, prepared)
                         ?: prepared.takeIf { it.nodes.isNotEmpty() }?.let { memoryWeb ->
@@ -117,8 +118,8 @@ internal fun SpatialHiveField(
                                 .also { source.saveMycelialLayout(run.id.value, it) }
                         }
                     SpatialMemoryRead(
-                        projectSpatialMemory(graph, finished), MemoryWeb.notes(graph).associateBy { it.node.id },
-                        bank.snapshot.episodes, graph.nodes, bank.snapshot.queue.mapTo(mutableSetOf()) { it.episodeId.value },
+                        projectSpatialMemory(prepared, finished), web.notes,
+                        bank.snapshot.episodes, web.graph.nodes, bank.snapshot.queue.mapTo(mutableSetOf()) { it.episodeId.value },
                     )
                 }
             } catch (cancelled: CancellationException) {

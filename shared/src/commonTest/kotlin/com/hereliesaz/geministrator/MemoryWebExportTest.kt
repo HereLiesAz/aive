@@ -1,10 +1,6 @@
 package com.hereliesaz.geministrator
 
-import com.hereliesaz.geministrator.memory.MemoryNode
-import com.hereliesaz.geministrator.memory.MemoryNodeId
-import com.hereliesaz.geministrator.memory.MemoryNodeKind
-import com.hereliesaz.geministrator.memory.MemorySnapshot
-import com.hereliesaz.geministrator.memory.MemoryWebSource
+import com.hereliesaz.geministrator.memory.WebNoteFile
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,13 +17,9 @@ class MemoryWebExportTest {
         }
     }
 
-    private val source = MemoryWebSource(
-        MemorySnapshot(
-            nodes = listOf(
-                MemoryNode(MemoryNodeId("a"), MemoryNodeKind.Summary, "Builds fail on Tuesdays", createdAtEpochMillis = 1),
-                MemoryNode(MemoryNodeId("b"), MemoryNodeKind.NounTag, "build", createdAtEpochMillis = 2),
-            ),
-        ),
+    private val source = listOf(
+        WebNoteFile("Builds fail on Tuesdays", "---\nid: node:a\n---\n"),
+        WebNoteFile("build", "---\nid: node:b\n---\n"),
     )
 
     @Test

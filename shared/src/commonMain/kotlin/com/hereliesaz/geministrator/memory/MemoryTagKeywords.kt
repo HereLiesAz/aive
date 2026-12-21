@@ -379,8 +379,6 @@ internal class KeywordTriggeringStore(private val inner: MemoryStore, private va
     override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = inner.edgesOfRelation(relation, minWeight)
     override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> = inner.edgesOfRelationTouching(relation, ids)
 
-    override val supportsKeyedRecall: Boolean get() = inner.supportsKeyedRecall
-
     override suspend fun memoryCount(): Int = inner.memoryCount()
 
     override suspend fun termMemoryCount(term: String): Int? = inner.termMemoryCount(term)

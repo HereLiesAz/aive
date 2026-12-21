@@ -19,6 +19,7 @@ import com.hereliesaz.geministrator.domain.ApprovalGateId
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.WorkflowGlobalPause
 import com.hereliesaz.geministrator.domain.WorkflowGlobalPauseKind
+import com.hereliesaz.geministrator.domain.WorkflowKeeperPause
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -225,7 +226,7 @@ class DeadlineReducerTest {
     }
 
     /** [seen] is when the cycle last looked, a minute before the test's `now`, so the gap is not read as the app being away. */
-    private fun fixture(status: TaskRunStatus = TaskRunStatus.Running, spendPause: WorkflowSpendPause? = null, seen: Long = 0, globalPause: WorkflowGlobalPause? = null): Pair<WorkflowDefinition, WorkflowRun> {
+    private fun fixture(status: TaskRunStatus = TaskRunStatus.Running, spendPause: WorkflowSpendPause? = null, seen: Long = 0, globalPause: WorkflowGlobalPause? = null, keeperPause: WorkflowKeeperPause? = null): Pair<WorkflowDefinition, WorkflowRun> {
         val def = WorkflowDefinition(
             id = WorkflowDefinitionId("d"), name = "d",
             tasks = listOf(TaskDefinition(id = id, name = "Step", objective = "o", roleId = null)),
@@ -234,7 +235,7 @@ class DeadlineReducerTest {
             id = WorkflowRunId("r"), projectId = ProjectId("p"), workflowDefinitionId = def.id, objective = "o",
             status = WorkflowRunStatus.Running,
             taskRuns = mapOf(id to TaskRun(TaskRunId("tr"), id, status, assignedRoleId = null, clock = clock().copy(lastSeenEpochMillis = seen))),
-            createdAtEpochMillis = 0, updatedAtEpochMillis = 0, spendPause = spendPause, globalPause = globalPause,
+            createdAtEpochMillis = 0, updatedAtEpochMillis = 0, spendPause = spendPause, globalPause = globalPause, keeperPause = keeperPause,
         )
         return def to run
     }
@@ -276,6 +277,13 @@ class DeadlineReducerTest {
             taskSnapshots = emptyList(), pausedAtEpochMillis = 0,
         )
         val (def, run) = fixture(globalPause = freeze)
+        val r = DeadlineReducer.reduce(def, run, 500 * MIN, { null }, autoFor = { _, _ -> auto8 })
+        assertTrue(r.hardStops.isEmpty())
+        assertEquals(TaskRunStatus.Running, r.run.taskRuns.getValue(id).status)
+    }
+
+    @Test fun aRunTheKeeperPausedNeverAdvancesItsCreaturesClocks() {
+        val (def, run) = fixture(keeperPause = WorkflowKeeperPause(pausedAtEpochMillis = 0))
         val r = DeadlineReducer.reduce(def, run, 500 * MIN, { null }, autoFor = { _, _ -> auto8 })
         assertTrue(r.hardStops.isEmpty())
         assertEquals(TaskRunStatus.Running, r.run.taskRuns.getValue(id).status)

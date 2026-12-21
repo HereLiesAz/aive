@@ -262,7 +262,7 @@ fn action_family(lemma: &str) -> &'static str {
 }
 
 /// `RuleBasedMemoryLexicon.resolveNoun(word, _)?.lemma`; the confidence is always `0.72`.
-fn resolve_noun(word: &str) -> Option<String> {
+fn rule_resolve_noun(word: &str) -> Option<String> {
     let normalized = lexical_token(word)?;
     if STOPWORDS.contains(&normalized.as_str())
         || normalized.len() < 3
@@ -282,12 +282,12 @@ fn is_content_word(word: &str) -> bool {
 }
 
 /// `parseMemorySvo`: the first known verb with a content word on each side; the nearest on the left, the last on the right.
-fn svo(words: &[&str]) -> Option<(String, String, String)> {
+fn svo(words: &[&str], lexicon: &dyn Lexicon) -> Option<(String, String, String)> {
     if words.len() < 3 {
         return None;
     }
     for index in 1..words.len() - 1 {
-        let Some(verb) = resolve_verb(words[index]) else {
+        let Some(verb) = lexicon.resolve_verb(words[index], "").map(|s| s.lemma) else {
             continue;
         };
         let Some(subject) = words[..index].iter().rev().find(|w| is_content_word(w)) else {
@@ -303,6 +303,51 @@ fn svo(words: &[&str]) -> Option<(String, String, String)> {
 
 /// `MemoryLexicalAnalyzer.analyze(text).features` with the built-in lexicon, in Kotlin's set order.
 pub fn lexical_features(text: &str) -> Vec<Feature> {
+    lexical_features_with(text, &RuleBased)
+}
+
+/// What a lexicon says of one word (`MemoryLexicalSense`): a lemma, optionally a stable sense id (a WordNet synset) and a coarse class.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sense {
+    pub lemma: String,
+    pub sense_id: Option<String>,
+    pub semantic_class: Option<String>,
+    pub confidence: f32,
+}
+
+/// `MemoryLexicon`: the seam a richer (WordNet/VerbNet-derived) backend plugs into. The lexical associator takes any of these.
+pub trait Lexicon {
+    fn resolve_noun(&self, word: &str, context: &str) -> Option<Sense>;
+    fn resolve_verb(&self, word: &str, context: &str) -> Option<Sense>;
+}
+
+/// `RuleBasedMemoryLexicon`: the bounded technical-action vocabulary and light noun morphology.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RuleBased;
+
+impl Lexicon for RuleBased {
+    fn resolve_noun(&self, word: &str, _context: &str) -> Option<Sense> {
+        Some(Sense {
+            lemma: rule_resolve_noun(word)?,
+            sense_id: None,
+            semantic_class: None,
+            confidence: NOUN_CONFIDENCE,
+        })
+    }
+
+    fn resolve_verb(&self, word: &str, _context: &str) -> Option<Sense> {
+        let lemma = resolve_verb(word)?;
+        Some(Sense {
+            semantic_class: Some(action_family(&lemma).to_string()),
+            lemma,
+            sense_id: None,
+            confidence: VERB_CONFIDENCE,
+        })
+    }
+}
+
+/// `MemoryLexicalAnalyzer(lexicon).analyze(text).features`.
+pub fn lexical_features_with(text: &str, lexicon: &dyn Lexicon) -> Vec<Feature> {
     let mut features: Vec<Feature> = Vec::new();
     if is_blank(text) {
         return features;
@@ -331,31 +376,38 @@ pub fn lexical_features(text: &str) -> Vec<Feature> {
     }
     let words = memory_words(text);
     for word in &words {
-        if let Some(lemma) = resolve_noun(word) {
+        if let Some(sense) = lexicon.resolve_noun(word, text) {
             add_feature(
                 &mut features,
                 FeatureKind::NounLemma,
-                lemma,
-                NOUN_CONFIDENCE,
+                sense.lemma,
+                sense.confidence,
             );
+            if let Some(id) = sense.sense_id {
+                add_feature(&mut features, FeatureKind::NounSense, id, sense.confidence);
+            }
         }
-        if let Some(lemma) = resolve_verb(word) {
-            let family = action_family(&lemma).to_string();
+        if let Some(sense) = lexicon.resolve_verb(word, text) {
             add_feature(
                 &mut features,
                 FeatureKind::VerbLemma,
-                lemma,
-                VERB_CONFIDENCE,
+                sense.lemma,
+                sense.confidence,
             );
-            add_feature(
-                &mut features,
-                FeatureKind::VerbClass,
-                family,
-                VERB_CONFIDENCE,
-            );
+            if let Some(id) = sense.sense_id {
+                add_feature(&mut features, FeatureKind::VerbSense, id, sense.confidence);
+            }
+            if let Some(class) = sense.semantic_class {
+                add_feature(
+                    &mut features,
+                    FeatureKind::VerbClass,
+                    class,
+                    sense.confidence,
+                );
+            }
         }
     }
-    if let Some((subject, verb, object)) = svo(&words) {
+    if let Some((subject, verb, object)) = svo(&words, lexicon) {
         let (s, v, o) = (
             semantic_key(&subject),
             semantic_key(&verb),
@@ -381,4 +433,88 @@ pub fn lexical_features(text: &str) -> Vec<Feature> {
         );
     }
     features
+}
+
+/// `String.memoryLexicalTerms()`: the lemmas, code entities and code actions of `text`, each once, in feature order.
+pub fn lexical_terms(text: &str) -> Vec<String> {
+    let mut terms: Vec<String> = Vec::new();
+    for f in lexical_features(text) {
+        if matches!(
+            f.kind,
+            FeatureKind::NounLemma
+                | FeatureKind::VerbLemma
+                | FeatureKind::CodeEntity
+                | FeatureKind::CodeAction
+        ) && !terms.contains(&f.value)
+        {
+            terms.push(f.value);
+        }
+    }
+    terms
+}
+
+/// `MemoryLexicalPairEvidence`: the strongest decisive feature two texts share.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PairEvidence {
+    pub kind: FeatureKind,
+    pub value: String,
+    pub weight: f32,
+}
+
+const MIN_STRONG_PAIR_WEIGHT: f32 = 0.72;
+
+fn is_decisive_code_entity(value: &str) -> bool {
+    value.encode_utf16().count() >= 6
+        || value
+            .chars()
+            .any(|c| matches!(c, '.' | '/' | '_' | ':' | '#' | '('))
+}
+
+fn can_suppress_embedding(f: &Feature) -> bool {
+    match f.kind {
+        FeatureKind::CodeEntity => is_decisive_code_entity(&f.value),
+        FeatureKind::NounSense
+        | FeatureKind::VerbSense
+        | FeatureKind::SubjectVerbObject
+        | FeatureKind::VerbObject => true,
+        _ => false,
+    }
+}
+
+/// `strongestMemoryLexicalPairEvidence(left, right, lexicon)`: of the left text's decisive features the right one also has, the heaviest (the
+/// first of equals), `base weight * min(confidences)` at least `0.72`.
+pub fn strongest_pair_evidence(
+    left: &str,
+    right: &str,
+    lexicon: &dyn Lexicon,
+) -> Option<PairEvidence> {
+    let left_features = lexical_features_with(left, lexicon);
+    let mut right_by_key: std::collections::HashMap<(FeatureKind, String), f32> =
+        std::collections::HashMap::new();
+    for f in lexical_features_with(right, lexicon) {
+        right_by_key.insert((f.kind, f.value), f.confidence);
+    }
+    let mut best: Option<PairEvidence> = None;
+    for f in left_features.iter().filter(|f| can_suppress_embedding(f)) {
+        let Some(&other) = right_by_key.get(&(f.kind, f.value.clone())) else {
+            continue;
+        };
+        let confidence = if f.confidence <= other {
+            f.confidence
+        } else {
+            other
+        };
+        let weight = (f.kind.base_weight() * confidence).clamp(0.0, 1.0);
+        if weight < MIN_STRONG_PAIR_WEIGHT {
+            continue;
+        }
+        if best.as_ref().is_none_or(|b| weight > b.weight) {
+            best = Some(PairEvidence {
+                kind: f.kind,
+                value: f.value.clone(),
+                weight,
+            });
+        }
+    }
+    best
 }

@@ -773,7 +773,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_web_graph(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_web_hive(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_web_layout(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_web_note_files(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_bank_read(
     ): Int
@@ -854,6 +858,36 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aive_ffi_checksum_func_replay_invoke_refs(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_replay_ledger_apply(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_action_body_fields(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_values_aggregate(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_values_cues_of(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_values_eligible(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_values_select(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_values_select_sequences(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_values_sequence_operations(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_values_sequence_ref(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_habit_values_stats(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_lexical_keyphrase_importance(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_lexical_keyphrases(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_lexical_noun_tags(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_lexical_pair_evidence(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_lexical_terms_of(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_lexical_verb_tags(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_spatial_lights(
     ): Int
@@ -979,6 +1013,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativerunmachine_step(
     ): Int
+    external fun uniffi_aive_ffi_checksum_method_summaryengine_summarize(
+    ): Int
     external fun uniffi_aive_ffi_checksum_constructor_nativebank_open(
     ): Int
     external fun uniffi_aive_ffi_checksum_constructor_nativehabitobservers_new(
@@ -986,6 +1022,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aive_ffi_checksum_constructor_nativeprocedurestore_open(
     ): Int
     external fun uniffi_aive_ffi_checksum_constructor_nativerunmachine_open(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_constructor_summaryengine_load(
     ): Int
     external fun ffi_aive_ffi_uniffi_contract_version(
     ): Int
@@ -1129,6 +1167,14 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_nativerunmachine_step(`ptr`: Long,`inputs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_clone_summaryengine(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_free_summaryengine(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aive_ffi_fn_constructor_summaryengine_load(`modelDirectory`: RustBuffer.ByValue,`ortLibrary`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_method_summaryengine_summarize(`ptr`: Long,`paragraphs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_abi_version(uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_aive_ffi_fn_func_advance_echo_balances(`balances`: RustBuffer.ByValue,`steps`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1147,7 +1193,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_web_graph(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_web_hive(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_web_layout(`nodes`: RustBuffer.ByValue,`edges`: RustBuffer.ByValue,`iterations`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_web_note_files(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_bank_read(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1163,7 +1213,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_fit_condensation(`path`: RustBuffer.ByValue,`sourceIds`: RustBuffer.ByValue,`batch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_consolidate_pair_summaries(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,`texts`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_consolidate_pair_summaries(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,`texts`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,`engine`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_pair_summary_texts(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1228,6 +1278,36 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_replay_invoke_refs(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_replay_ledger_apply(`ledger`: RustBuffer.ByValue,`op`: RustBuffer.ByValue,`formation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_action_body_fields(`source`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_values_aggregate(`members`: RustBuffer.ByValue,`operation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_values_cues_of(`operation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_values_eligible(`habits`: RustBuffer.ByValue,`ledger`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_values_select(`habits`: RustBuffer.ByValue,`objective`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_values_select_sequences(`sequences`: RustBuffer.ByValue,`objective`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_values_sequence_operations(`reference`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_values_sequence_ref(`operations`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_habit_values_stats(`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_lexical_keyphrase_importance(`text`: RustBuffer.ByValue,`sections`: RustBuffer.ByValue,`sectionCount`: Int,uniffi_out_err: Pointer, 
+    ): Double
+    external fun uniffi_aive_ffi_fn_func_lexical_keyphrases(`text`: RustBuffer.ByValue,`max`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_lexical_noun_tags(`text`: RustBuffer.ByValue,`maxKeyphrases`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_lexical_pair_evidence(`left`: RustBuffer.ByValue,`right`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_lexical_terms_of(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_lexical_verb_tags(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_spatial_lights(`nowMillis`: Long,`bodies`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`uses`: RustBuffer.ByValue,`pulses`: RustBuffer.ByValue,`rates`: RustBuffer.ByValue,`phases`: RustBuffer.ByValue,`pulseRates`: RustBuffer.ByValue,`bursts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1417,7 +1497,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_web_graph() and 0xFFFF) != 2501) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_web_hive() and 0xFFFF) != 7590) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_web_layout() and 0xFFFF) != 5850) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_web_note_files() and 0xFFFF) != 25096) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_bank_read() and 0xFFFF) != 39687) {
@@ -1441,7 +1527,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_fit_condensation() and 0xFFFF) != 45081) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_pair_summaries() and 0xFFFF) != 61702) {
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_pair_summaries() and 0xFFFF) != 32029) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_pair_summary_texts() and 0xFFFF) != 42862) {
@@ -1538,6 +1624,51 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_replay_ledger_apply() and 0xFFFF) != 22116) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_action_body_fields() and 0xFFFF) != 24204) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_aggregate() and 0xFFFF) != 1393) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_cues_of() and 0xFFFF) != 56611) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_eligible() and 0xFFFF) != 14427) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_select() and 0xFFFF) != 7397) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_select_sequences() and 0xFFFF) != 43232) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_sequence_operations() and 0xFFFF) != 35427) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_sequence_ref() and 0xFFFF) != 40905) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_stats() and 0xFFFF) != 6275) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_lexical_keyphrase_importance() and 0xFFFF) != 35251) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_lexical_keyphrases() and 0xFFFF) != 20388) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_lexical_noun_tags() and 0xFFFF) != 21983) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_lexical_pair_evidence() and 0xFFFF) != 49948) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_lexical_terms_of() and 0xFFFF) != 46653) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_lexical_verb_tags() and 0xFFFF) != 40115) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_spatial_lights() and 0xFFFF) != 22022) {
@@ -1726,6 +1857,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_method_nativerunmachine_step() and 0xFFFF) != 15713) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_method_summaryengine_summarize() and 0xFFFF) != 62217) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_constructor_nativebank_open() and 0xFFFF) != 40334) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1736,6 +1870,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_constructor_nativerunmachine_open() and 0xFFFF) != 23975) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_constructor_summaryengine_load() and 0xFFFF) != 17194) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -5001,6 +5138,388 @@ public object FfiConverterTypeNativeRunMachine: FfiConverter<NativeRunMachine, L
 }
 
 
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * The loaded Summary Synthesizer: one model session, shared by every pass that holds the object.
+ */
+public interface SummaryEngineInterface {
+    
+    /**
+     * The Summary Synthesizer's summary of `paragraphs`, as the model wrote it and before the chain judges it (its character limit and
+     * abstractive retention); an error when the model's answer is not the schema it was trained on. For the screens that show what
+     * the model does; the pair-summary pass is the one that uses it.
+     */
+    fun `summarize`(`paragraphs`: List<kotlin.String>): kotlin.String
+    
+    companion object
+}
+
+/**
+ * The loaded Summary Synthesizer: one model session, shared by every pass that holds the object.
+ */
+open class SummaryEngine: Disposable, AutoCloseable, SummaryEngineInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aive_ffi_fn_free_summaryengine(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aive_ffi_fn_clone_summaryengine(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * The Summary Synthesizer's summary of `paragraphs`, as the model wrote it and before the chain judges it (its character limit and
+     * abstractive retention); an error when the model's answer is not the schema it was trained on. For the screens that show what
+     * the model does; the pair-summary pass is the one that uses it.
+     */
+    @Throws(FfiException::class)override fun `summarize`(`paragraphs`: List<kotlin.String>): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_summaryengine_summarize(
+        it,
+        
+        FfiConverterSequenceString.lower(`paragraphs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * Loads the export under `model_directory` (`model.onnx` with its external data, `tokenizer.json`, `config.json`) on the ONNX
+     * Runtime library at `ort_library`, the host's own copy. Fails when the library or the model cannot be loaded.
+     */
+    @Throws(FfiException::class) fun `load`(`modelDirectory`: kotlin.String, `ortLibrary`: kotlin.String): SummaryEngine {
+            return FfiConverterTypeSummaryEngine.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_constructor_summaryengine_load(
+    
+        
+        FfiConverterString.lower(`modelDirectory`),
+        FfiConverterString.lower(`ortLibrary`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSummaryEngine: FfiConverter<SummaryEngine, Long> {
+    override fun lower(value: SummaryEngine): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): SummaryEngine {
+        return SummaryEngine(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): SummaryEngine {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: SummaryEngine) = 8UL
+
+    override fun write(value: SummaryEngine, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+
+/**
+ * An action body read back as its fields: what the executor and the approval task use.
+ */
+data class ActionBodyFieldsRecord (
+    var `operation`: kotlin.String
+    , 
+    /**
+     * The arguments, a JSON object, keys sorted at every level.
+     */
+    var `args`: kotlin.String
+    , 
+    /**
+     * The `ActionGate` name.
+     */
+    var `gate`: kotlin.String
+    , 
+    var `effectHint`: kotlin.Boolean
+    , 
+    /**
+     * The body's one canonical text and its sidecar address (none when over one artifact).
+     */
+    var `source`: kotlin.String
+    , 
+    var `address`: kotlin.String?
+    , 
+    var `needsApproval`: kotlin.Boolean
+    , 
+    var `description`: kotlin.String
+    , 
+    /**
+     * What the body is a call of: the tool and the argument names (Kotlin `SlottedActionBody.frameOf`).
+     */
+    var `frame`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeActionBodyFieldsRecord: FfiConverterRustBuffer<ActionBodyFieldsRecord> {
+    override fun read(buf: ByteBuffer): ActionBodyFieldsRecord {
+        return ActionBodyFieldsRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ActionBodyFieldsRecord) = (
+            FfiConverterString.allocationSize(value.`operation`) +
+            FfiConverterString.allocationSize(value.`args`) +
+            FfiConverterString.allocationSize(value.`gate`) +
+            FfiConverterBoolean.allocationSize(value.`effectHint`) +
+            FfiConverterString.allocationSize(value.`source`) +
+            FfiConverterOptionalString.allocationSize(value.`address`) +
+            FfiConverterBoolean.allocationSize(value.`needsApproval`) +
+            FfiConverterString.allocationSize(value.`description`) +
+            FfiConverterString.allocationSize(value.`frame`)
+    )
+
+    override fun write(value: ActionBodyFieldsRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`operation`, buf)
+            FfiConverterString.write(value.`args`, buf)
+            FfiConverterString.write(value.`gate`, buf)
+            FfiConverterBoolean.write(value.`effectHint`, buf)
+            FfiConverterString.write(value.`source`, buf)
+            FfiConverterOptionalString.write(value.`address`, buf)
+            FfiConverterBoolean.write(value.`needsApproval`, buf)
+            FfiConverterString.write(value.`description`, buf)
+            FfiConverterString.write(value.`frame`, buf)
+    }
+}
+
+
 
 /**
  * An action's replayable body, canonical (Kotlin `ActionBody`).
@@ -7978,6 +8497,47 @@ public object FfiConverterTypeHabitObservation: FfiConverterRustBuffer<HabitObse
 
 
 /**
+ * One habit an objective names: its position in the list given, and the words of its operation the task also uses.
+ */
+data class HabitOfferRecord (
+    var `index`: kotlin.Int
+    , 
+    var `matchedCues`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHabitOfferRecord: FfiConverterRustBuffer<HabitOfferRecord> {
+    override fun read(buf: ByteBuffer): HabitOfferRecord {
+        return HabitOfferRecord(
+            FfiConverterInt.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HabitOfferRecord) = (
+            FfiConverterInt.allocationSize(value.`index`) +
+            FfiConverterSequenceString.allocationSize(value.`matchedCues`)
+    )
+
+    override fun write(value: HabitOfferRecord, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`index`, buf)
+            FfiConverterSequenceString.write(value.`matchedCues`, buf)
+    }
+}
+
+
+
+/**
  * An override on a habit (Kotlin `HabitOverride`).
  */
 data class HabitOverrideRecord (
@@ -8193,6 +8753,92 @@ public object FfiConverterTypeHabitSlotValueRecord: FfiConverterRustBuffer<Habit
 
 
 /**
+ * What the habits add up to, as counts only (Kotlin `HabitOffers.Stats`).
+ */
+data class HabitStatsRecord (
+    var `habits`: kotlin.Int
+    , 
+    var `offered`: kotlin.Int
+    , 
+    var `uses`: kotlin.Int
+    , 
+    var `failedUses`: kotlin.Int
+    , 
+    var `flagsUsed`: kotlin.Int
+    , 
+    var `flagsHandled`: kotlin.Int
+    , 
+    var `flagsKeeper`: kotlin.Int
+    , 
+    var `openContrastsUnanswered`: kotlin.Int
+    , 
+    var `activeOverrides`: kotlin.Int
+    , 
+    var `superseded`: kotlin.Int
+    , 
+    var `sequences`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHabitStatsRecord: FfiConverterRustBuffer<HabitStatsRecord> {
+    override fun read(buf: ByteBuffer): HabitStatsRecord {
+        return HabitStatsRecord(
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HabitStatsRecord) = (
+            FfiConverterInt.allocationSize(value.`habits`) +
+            FfiConverterInt.allocationSize(value.`offered`) +
+            FfiConverterInt.allocationSize(value.`uses`) +
+            FfiConverterInt.allocationSize(value.`failedUses`) +
+            FfiConverterInt.allocationSize(value.`flagsUsed`) +
+            FfiConverterInt.allocationSize(value.`flagsHandled`) +
+            FfiConverterInt.allocationSize(value.`flagsKeeper`) +
+            FfiConverterInt.allocationSize(value.`openContrastsUnanswered`) +
+            FfiConverterInt.allocationSize(value.`activeOverrides`) +
+            FfiConverterInt.allocationSize(value.`superseded`) +
+            FfiConverterInt.allocationSize(value.`sequences`)
+    )
+
+    override fun write(value: HabitStatsRecord, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`habits`, buf)
+            FfiConverterInt.write(value.`offered`, buf)
+            FfiConverterInt.write(value.`uses`, buf)
+            FfiConverterInt.write(value.`failedUses`, buf)
+            FfiConverterInt.write(value.`flagsUsed`, buf)
+            FfiConverterInt.write(value.`flagsHandled`, buf)
+            FfiConverterInt.write(value.`flagsKeeper`, buf)
+            FfiConverterInt.write(value.`openContrastsUnanswered`, buf)
+            FfiConverterInt.write(value.`activeOverrides`, buf)
+            FfiConverterInt.write(value.`superseded`, buf)
+            FfiConverterInt.write(value.`sequences`, buf)
+    }
+}
+
+
+
+/**
  * One input a step takes: its port and the task it is bound to, or none for a literal.
  */
 data class InputBindingRecord (
@@ -8378,6 +9024,55 @@ public object FfiConverterTypeLayoutNode: FfiConverterRustBuffer<LayoutNode> {
     override fun write(value: LayoutNode, buf: ByteBuffer) {
             FfiConverterString.write(value.`id`, buf)
             FfiConverterFloat.write(value.`size`, buf)
+    }
+}
+
+
+
+/**
+ * The strongest decisive feature two texts share.
+ */
+data class LexicalPairEvidence (
+    /**
+     * `MemoryLexicalFeatureKind`'s name.
+     */
+    var `kind`: kotlin.String
+    , 
+    var `value`: kotlin.String
+    , 
+    var `weight`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLexicalPairEvidence: FfiConverterRustBuffer<LexicalPairEvidence> {
+    override fun read(buf: ByteBuffer): LexicalPairEvidence {
+        return LexicalPairEvidence(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LexicalPairEvidence) = (
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`value`) +
+            FfiConverterFloat.allocationSize(value.`weight`)
+    )
+
+    override fun write(value: LexicalPairEvidence, buf: ByteBuffer) {
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterString.write(value.`value`, buf)
+            FfiConverterFloat.write(value.`weight`, buf)
     }
 }
 
@@ -10921,6 +11616,21 @@ data class RunEffect (
      * The attempt.
      */
     var `attempt`: kotlin.UInt
+    , 
+    /**
+     * `StartSession` and `DraftPlan`: the provider chosen.
+     */
+    var `provider`: kotlin.String
+    , 
+    /**
+     * `StartSession`: the session starts as a planning session.
+     */
+    var `planning`: kotlin.Boolean
+    , 
+    /**
+     * `CancelSession`: `deadline`, `role_budget` or `allowance`; `EnsureGate`: `outcome_uncertain`.
+     */
+    var `cause`: kotlin.String
     
 ){
     
@@ -10940,19 +11650,28 @@ public object FfiConverterTypeRunEffect: FfiConverterRustBuffer<RunEffect> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: RunEffect) = (
             FfiConverterString.allocationSize(value.`kind`) +
             FfiConverterString.allocationSize(value.`task`) +
-            FfiConverterUInt.allocationSize(value.`attempt`)
+            FfiConverterUInt.allocationSize(value.`attempt`) +
+            FfiConverterString.allocationSize(value.`provider`) +
+            FfiConverterBoolean.allocationSize(value.`planning`) +
+            FfiConverterString.allocationSize(value.`cause`)
     )
 
     override fun write(value: RunEffect, buf: ByteBuffer) {
             FfiConverterString.write(value.`kind`, buf)
             FfiConverterString.write(value.`task`, buf)
             FfiConverterUInt.write(value.`attempt`, buf)
+            FfiConverterString.write(value.`provider`, buf)
+            FfiConverterBoolean.write(value.`planning`, buf)
+            FfiConverterString.write(value.`cause`, buf)
     }
 }
 
@@ -10971,6 +11690,37 @@ data class RunEvent (
      * The task, empty for the run.
      */
     var `task`: kotlin.String
+    , 
+    /**
+     * Why the machine wrote it where the kind does not say (`human_approval`, `plan_gate`, `outcome_uncertain`,
+     * `escalation_rejected`, `observed`, `stopped`); see `aive_core::workflow::run::Event`.
+     */
+    var `cause`: kotlin.String
+    , 
+    /**
+     * The reason Kotlin sent in with the input, or the verdict's message for `VerificationFailed`; empty for none.
+     */
+    var `reason`: kotlin.String
+    , 
+    /**
+     * `AgentAssigned`: the acting role.
+     */
+    var `role`: kotlin.String
+    , 
+    /**
+     * `TaskStarted`: the attempt.
+     */
+    var `attempt`: kotlin.UInt
+    , 
+    /**
+     * `ArtifactCreated`: the new artifact's id.
+     */
+    var `artifact`: kotlin.String
+    , 
+    /**
+     * `ExternalRunCancelFailed`: the provider's run id.
+     */
+    var `runId`: kotlin.String
     
 ){
     
@@ -10989,17 +11739,35 @@ public object FfiConverterTypeRunEvent: FfiConverterRustBuffer<RunEvent> {
         return RunEvent(
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: RunEvent) = (
             FfiConverterString.allocationSize(value.`kind`) +
-            FfiConverterString.allocationSize(value.`task`)
+            FfiConverterString.allocationSize(value.`task`) +
+            FfiConverterString.allocationSize(value.`cause`) +
+            FfiConverterString.allocationSize(value.`reason`) +
+            FfiConverterString.allocationSize(value.`role`) +
+            FfiConverterUInt.allocationSize(value.`attempt`) +
+            FfiConverterString.allocationSize(value.`artifact`) +
+            FfiConverterString.allocationSize(value.`runId`)
     )
 
     override fun write(value: RunEvent, buf: ByteBuffer) {
             FfiConverterString.write(value.`kind`, buf)
             FfiConverterString.write(value.`task`, buf)
+            FfiConverterString.write(value.`cause`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+            FfiConverterString.write(value.`role`, buf)
+            FfiConverterUInt.write(value.`attempt`, buf)
+            FfiConverterString.write(value.`artifact`, buf)
+            FfiConverterString.write(value.`runId`, buf)
     }
 }
 
@@ -12447,6 +13215,52 @@ public object FfiConverterTypeWebHabitRecord: FfiConverterRustBuffer<WebHabitRec
 
 
 /**
+ * What the hive reads of the Memory Web.
+ */
+data class WebHiveRecord (
+    var `graph`: WebGraphRecord
+    , 
+    var `spatial`: WebGraphRecord
+    , 
+    var `notes`: List<WebNoteRecord>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebHiveRecord: FfiConverterRustBuffer<WebHiveRecord> {
+    override fun read(buf: ByteBuffer): WebHiveRecord {
+        return WebHiveRecord(
+            FfiConverterTypeWebGraphRecord.read(buf),
+            FfiConverterTypeWebGraphRecord.read(buf),
+            FfiConverterSequenceTypeWebNoteRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebHiveRecord) = (
+            FfiConverterTypeWebGraphRecord.allocationSize(value.`graph`) +
+            FfiConverterTypeWebGraphRecord.allocationSize(value.`spatial`) +
+            FfiConverterSequenceTypeWebNoteRecord.allocationSize(value.`notes`)
+    )
+
+    override fun write(value: WebHiveRecord, buf: ByteBuffer) {
+            FfiConverterTypeWebGraphRecord.write(value.`graph`, buf)
+            FfiConverterTypeWebGraphRecord.write(value.`spatial`, buf)
+            FfiConverterSequenceTypeWebNoteRecord.write(value.`notes`, buf)
+    }
+}
+
+
+
+/**
  * Where each node sits, in the graph's node order, and the radii.
  */
 data class WebLayoutRecord (
@@ -12487,6 +13301,62 @@ public object FfiConverterTypeWebLayoutRecord: FfiConverterRustBuffer<WebLayoutR
             FfiConverterSequenceTypeWebPointRecord.write(value.`positions`, buf)
             FfiConverterFloat.write(value.`radius`, buf)
             FfiConverterFloat.write(value.`fitRadius`, buf)
+    }
+}
+
+
+
+/**
+ * One link of a note: the other note, how it relates, how strongly (`WebLink`).
+ */
+data class WebLinkRecord (
+    var `target`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `relation`: kotlin.String
+    , 
+    var `weight`: kotlin.Float
+    , 
+    var `summary`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebLinkRecord: FfiConverterRustBuffer<WebLinkRecord> {
+    override fun read(buf: ByteBuffer): WebLinkRecord {
+        return WebLinkRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebLinkRecord) = (
+            FfiConverterString.allocationSize(value.`target`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`relation`) +
+            FfiConverterFloat.allocationSize(value.`weight`) +
+            FfiConverterOptionalString.allocationSize(value.`summary`)
+    )
+
+    override fun write(value: WebLinkRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`target`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`relation`, buf)
+            FfiConverterFloat.write(value.`weight`, buf)
+            FfiConverterOptionalString.write(value.`summary`, buf)
     }
 }
 
@@ -12558,6 +13428,88 @@ public object FfiConverterTypeWebNodeRecord: FfiConverterRustBuffer<WebNodeRecor
             FfiConverterFloat.write(value.`size`, buf)
             FfiConverterLong.write(value.`createdAt`, buf)
             FfiConverterSequenceString.write(value.`sources`, buf)
+    }
+}
+
+
+
+/**
+ * A note as the file Obsidian opens.
+ */
+data class WebNoteFileRecord (
+    var `title`: kotlin.String
+    , 
+    var `markdown`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebNoteFileRecord: FfiConverterRustBuffer<WebNoteFileRecord> {
+    override fun read(buf: ByteBuffer): WebNoteFileRecord {
+        return WebNoteFileRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebNoteFileRecord) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`markdown`)
+    )
+
+    override fun write(value: WebNoteFileRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`markdown`, buf)
+    }
+}
+
+
+
+/**
+ * A node's links and backlinks, strongest first (`WebNote` without its node).
+ */
+data class WebNoteRecord (
+    var `outgoing`: List<WebLinkRecord>
+    , 
+    var `backlinks`: List<WebLinkRecord>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebNoteRecord: FfiConverterRustBuffer<WebNoteRecord> {
+    override fun read(buf: ByteBuffer): WebNoteRecord {
+        return WebNoteRecord(
+            FfiConverterSequenceTypeWebLinkRecord.read(buf),
+            FfiConverterSequenceTypeWebLinkRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebNoteRecord) = (
+            FfiConverterSequenceTypeWebLinkRecord.allocationSize(value.`outgoing`) +
+            FfiConverterSequenceTypeWebLinkRecord.allocationSize(value.`backlinks`)
+    )
+
+    override fun write(value: WebNoteRecord, buf: ByteBuffer) {
+            FfiConverterSequenceTypeWebLinkRecord.write(value.`outgoing`, buf)
+            FfiConverterSequenceTypeWebLinkRecord.write(value.`backlinks`, buf)
     }
 }
 
@@ -14990,6 +15942,21 @@ sealed class RunStepInput {
     }
     
     /**
+     * A `Prepare` cannot be answered with a provider (the task's role is missing or disabled): it fails before it starts.
+     */
+    data class PrepareFailed(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
      * A `StartSession` was refused.
      */
     data class Refused(
@@ -15064,7 +16031,11 @@ sealed class RunStepInput {
         /**
          * Its last usage, when it reported any.
          */
-        val `tokens`: kotlin.ULong?) : RunStepInput()
+        val `tokens`: kotlin.ULong?, 
+        /**
+         * The provider refused to stop it (`cancelFailure`): its words; the usage is then not read.
+         */
+        val `refusal`: kotlin.String?) : RunStepInput()
         
     {
         
@@ -15242,40 +16213,44 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
-            10 -> RunStepInput.Refused(
+            10 -> RunStepInput.PrepareFailed(
                 FfiConverterString.read(buf),
                 )
-            11 -> RunStepInput.Keeper(
+            11 -> RunStepInput.Refused(
+                FfiConverterString.read(buf),
+                )
+            12 -> RunStepInput.Keeper(
                 FfiConverterTypeRunCommand.read(buf),
                 )
-            12 -> RunStepInput.Reconcile(
+            13 -> RunStepInput.Reconcile(
                 FfiConverterTypeRunObservation.read(buf),
                 )
-            13 -> RunStepInput.RoleBudget(
+            14 -> RunStepInput.RoleBudget(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
                 )
-            14 -> RunStepInput.Stopped(
+            15 -> RunStepInput.Stopped(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
+                FfiConverterOptionalString.read(buf),
                 )
-            15 -> RunStepInput.Tick(
+            16 -> RunStepInput.Tick(
                 FfiConverterLong.read(buf),
                 )
-            16 -> RunStepInput.Undecided(
+            17 -> RunStepInput.Undecided(
                 FfiConverterString.read(buf),
                 )
-            17 -> RunStepInput.Decided(
+            18 -> RunStepInput.Decided(
                 FfiConverterString.read(buf),
                 )
-            18 -> RunStepInput.Observed(
+            19 -> RunStepInput.Observed(
                 FfiConverterString.read(buf),
                 FfiConverterTypeTaskRunStatusKind.read(buf),
                 )
-            19 -> RunStepInput.Release(
+            20 -> RunStepInput.Release(
                 FfiConverterString.read(buf),
                 )
-            20 -> RunStepInput.Veto(
+            21 -> RunStepInput.Veto(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
@@ -15370,6 +16345,13 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
                 + FfiConverterString.allocationSize(value.`providerRun`)
             )
         }
+        is RunStepInput.PrepareFailed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
+            )
+        }
         is RunStepInput.Refused -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
@@ -15405,6 +16387,7 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
                 4UL
                 + FfiConverterString.allocationSize(value.`task`)
                 + FfiConverterOptionalULong.allocationSize(value.`tokens`)
+                + FfiConverterOptionalString.allocationSize(value.`refusal`)
             )
         }
         is RunStepInput.Tick -> {
@@ -15523,61 +16506,67 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
                 FfiConverterString.write(value.`providerRun`, buf)
                 Unit
             }
-            is RunStepInput.Refused -> {
+            is RunStepInput.PrepareFailed -> {
                 buf.putInt(10)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
-            is RunStepInput.Keeper -> {
+            is RunStepInput.Refused -> {
                 buf.putInt(11)
+                FfiConverterString.write(value.`task`, buf)
+                Unit
+            }
+            is RunStepInput.Keeper -> {
+                buf.putInt(12)
                 FfiConverterTypeRunCommand.write(value.`command`, buf)
                 Unit
             }
             is RunStepInput.Reconcile -> {
-                buf.putInt(12)
+                buf.putInt(13)
                 FfiConverterTypeRunObservation.write(value.`observation`, buf)
                 Unit
             }
             is RunStepInput.RoleBudget -> {
-                buf.putInt(13)
+                buf.putInt(14)
                 FfiConverterString.write(value.`role`, buf)
                 FfiConverterOptionalULong.write(value.`budget`, buf)
                 Unit
             }
             is RunStepInput.Stopped -> {
-                buf.putInt(14)
+                buf.putInt(15)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterOptionalULong.write(value.`tokens`, buf)
+                FfiConverterOptionalString.write(value.`refusal`, buf)
                 Unit
             }
             is RunStepInput.Tick -> {
-                buf.putInt(15)
+                buf.putInt(16)
                 FfiConverterLong.write(value.`now`, buf)
                 Unit
             }
             is RunStepInput.Undecided -> {
-                buf.putInt(16)
-                FfiConverterString.write(value.`task`, buf)
-                Unit
-            }
-            is RunStepInput.Decided -> {
                 buf.putInt(17)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
-            is RunStepInput.Observed -> {
+            is RunStepInput.Decided -> {
                 buf.putInt(18)
+                FfiConverterString.write(value.`task`, buf)
+                Unit
+            }
+            is RunStepInput.Observed -> {
+                buf.putInt(19)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
                 Unit
             }
             is RunStepInput.Release -> {
-                buf.putInt(19)
+                buf.putInt(20)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Veto -> {
-                buf.putInt(20)
+                buf.putInt(21)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterString.write(value.`code`, buf)
                 FfiConverterString.write(value.`message`, buf)
@@ -16157,6 +17146,70 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeSummaryEngine: FfiConverterRustBuffer<SummaryEngine?> {
+    override fun read(buf: ByteBuffer): SummaryEngine? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeSummaryEngine.read(buf)
+    }
+
+    override fun allocationSize(value: SummaryEngine?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeSummaryEngine.allocationSize(value)
+        }
+    }
+
+    override fun write(value: SummaryEngine?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeSummaryEngine.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeActionBodyFieldsRecord: FfiConverterRustBuffer<ActionBodyFieldsRecord?> {
+    override fun read(buf: ByteBuffer): ActionBodyFieldsRecord? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeActionBodyFieldsRecord.read(buf)
+    }
+
+    override fun allocationSize(value: ActionBodyFieldsRecord?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeActionBodyFieldsRecord.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ActionBodyFieldsRecord?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeActionBodyFieldsRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeActionBodyRecord: FfiConverterRustBuffer<ActionBodyRecord?> {
     override fun read(buf: ByteBuffer): ActionBodyRecord? {
         if (buf.get().toInt() == 0) {
@@ -16339,6 +17392,38 @@ public object FfiConverterOptionalTypeHabitOverrideRecord: FfiConverterRustBuffe
         } else {
             buf.put(1)
             FfiConverterTypeHabitOverrideRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeLexicalPairEvidence: FfiConverterRustBuffer<LexicalPairEvidence?> {
+    override fun read(buf: ByteBuffer): LexicalPairEvidence? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeLexicalPairEvidence.read(buf)
+    }
+
+    override fun allocationSize(value: LexicalPairEvidence?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeLexicalPairEvidence.allocationSize(value)
+        }
+    }
+
+    override fun write(value: LexicalPairEvidence?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeLexicalPairEvidence.write(value, buf)
         }
     }
 }
@@ -17419,6 +18504,34 @@ public object FfiConverterSequenceTypeHabitEnvironmentRecord: FfiConverterRustBu
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeHabitEnvironmentRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHabitOfferRecord: FfiConverterRustBuffer<List<HabitOfferRecord>> {
+    override fun read(buf: ByteBuffer): List<HabitOfferRecord> {
+        val len = buf.getInt()
+        return List<HabitOfferRecord>(len) {
+            FfiConverterTypeHabitOfferRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HabitOfferRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHabitOfferRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HabitOfferRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHabitOfferRecord.write(it, buf)
         }
     }
 }
@@ -18549,6 +19662,34 @@ public object FfiConverterSequenceTypeWebHabitRecord: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeWebLinkRecord: FfiConverterRustBuffer<List<WebLinkRecord>> {
+    override fun read(buf: ByteBuffer): List<WebLinkRecord> {
+        val len = buf.getInt()
+        return List<WebLinkRecord>(len) {
+            FfiConverterTypeWebLinkRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebLinkRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebLinkRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebLinkRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebLinkRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeWebNodeRecord: FfiConverterRustBuffer<List<WebNodeRecord>> {
     override fun read(buf: ByteBuffer): List<WebNodeRecord> {
         val len = buf.getInt()
@@ -18567,6 +19708,62 @@ public object FfiConverterSequenceTypeWebNodeRecord: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeWebNodeRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWebNoteFileRecord: FfiConverterRustBuffer<List<WebNoteFileRecord>> {
+    override fun read(buf: ByteBuffer): List<WebNoteFileRecord> {
+        val len = buf.getInt()
+        return List<WebNoteFileRecord>(len) {
+            FfiConverterTypeWebNoteFileRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebNoteFileRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebNoteFileRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebNoteFileRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebNoteFileRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWebNoteRecord: FfiConverterRustBuffer<List<WebNoteRecord>> {
+    override fun read(buf: ByteBuffer): List<WebNoteRecord> {
+        val len = buf.getInt()
+        return List<WebNoteRecord>(len) {
+            FfiConverterTypeWebNoteRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebNoteRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebNoteRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebNoteRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebNoteRecord.write(it, buf)
         }
     }
 }
@@ -19012,6 +20209,27 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
+         * What the hive reads of the Memory Web, made in one call: the whole graph (every node, for its notes and the bursts), the graph the world
+         * draws (`spatialMemoryGraph`: the `limit` largest nodes and the edges among them) and the notes (`MemoryWeb.notes`), one per node of `graph`,
+         * in its order.
+         */
+    @Throws(FfiException::class) fun `webHive`(`paths`: List<kotlin.String>, `habits`: List<WebHabitRecord>, `sequences`: List<WebSequenceRecord>, `procedures`: List<WebProcedureRecord>, `limit`: kotlin.UInt): WebHiveRecord {
+            return FfiConverterTypeWebHiveRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_web_hive(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterSequenceTypeWebHabitRecord.lower(`habits`),
+        FfiConverterSequenceTypeWebSequenceRecord.lower(`sequences`),
+        FfiConverterSequenceTypeWebProcedureRecord.lower(`procedures`),
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    )
+    }
+    
+
+        /**
          * `MemoryWebLayout.layout`: the deterministic force layout of a graph's nodes and links, `iterations` ticks, bit equal to Kotlin's.
          */ fun `webLayout`(`nodes`: List<LayoutNode>, `edges`: List<LayoutEdge>, `iterations`: kotlin.Int): WebLayoutRecord {
             return FfiConverterTypeWebLayoutRecord.lift(
@@ -19022,6 +20240,24 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterSequenceTypeLayoutNode.lower(`nodes`),
         FfiConverterSequenceTypeLayoutEdge.lower(`edges`),
         FfiConverterInt.lower(`iterations`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Every note of the Memory Web as the markdown file Obsidian opens (`MemoryWeb.markdown`), in the graph's order, with its title (the file's name).
+         */
+    @Throws(FfiException::class) fun `webNoteFiles`(`paths`: List<kotlin.String>, `habits`: List<WebHabitRecord>, `sequences`: List<WebSequenceRecord>, `procedures`: List<WebProcedureRecord>): List<WebNoteFileRecord> {
+            return FfiConverterSequenceTypeWebNoteFileRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_web_note_files(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterSequenceTypeWebHabitRecord.lower(`habits`),
+        FfiConverterSequenceTypeWebSequenceRecord.lower(`sequences`),
+        FfiConverterSequenceTypeWebProcedureRecord.lower(`procedures`),_status)
 }
     )
     }
@@ -19166,9 +20402,10 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
          * **Associations, pair summaries**: the summaries of the oldest `limit` links that lack one (`MemoryPairSummaries.step`),
          * without writing them. A link whose summary cannot represent both sides is an error and nothing is returned. `texts` and `vectors` are
          * the embeddings of the paragraphs the centroid engine ranks (what [`pair_summary_texts`] named, embedded by Kotlin's embedder); empty
-         * for a chain with no embedder.
+         * for a chain with no embedder. `engine`, when given, is the chain's model engine and answers first (the chain still judges its text
+         * and falls through to the centroid, LexRank and Luhn engines when it is refused or fails); with none the chain has no model.
          */
-    @Throws(FfiException::class) fun `consolidatePairSummaries`(`path`: kotlin.String, `now`: kotlin.Long, `limit`: kotlin.UInt, `texts`: List<kotlin.String>, `vectors`: List<List<kotlin.Float>>): ConsolidationBatch {
+    @Throws(FfiException::class) fun `consolidatePairSummaries`(`path`: kotlin.String, `now`: kotlin.Long, `limit`: kotlin.UInt, `texts`: List<kotlin.String>, `vectors`: List<List<kotlin.Float>>, `engine`: SummaryEngine?): ConsolidationBatch {
             return FfiConverterTypeConsolidationBatch.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_consolidate_pair_summaries(
@@ -19178,7 +20415,8 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterLong.lower(`now`),
         FfiConverterUInt.lower(`limit`),
         FfiConverterSequenceString.lower(`texts`),
-        FfiConverterSequenceSequenceFloat.lower(`vectors`),_status)
+        FfiConverterSequenceSequenceFloat.lower(`vectors`),
+        FfiConverterOptionalTypeSummaryEngine.lower(`engine`),_status)
 }
     )
     }
@@ -19791,6 +21029,232 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterOptionalString.lower(`ledger`),
         FfiConverterTypeReplayLedgerOp.lower(`op`),
         FfiConverterTypeReplayFormationRecord.lower(`formation`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The body stored as `source`, as its fields, or none when it is not exactly one (Kotlin `ActionBody.parse`).
+         */ fun `actionBodyFields`(`source`: kotlin.String): ActionBodyFieldsRecord? {
+            return FfiConverterOptionalTypeActionBodyFieldsRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_action_body_fields(
+    
+        
+        FfiConverterString.lower(`source`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The habit that stands for a slotted fold (Kotlin `ActionHabits.aggregate`): `members` added up under `operation`.
+         */
+    @Throws(FfiException::class) fun `habitValuesAggregate`(`members`: List<FormedHabitRecord>, `operation`: kotlin.String): FormedHabitRecord {
+            return FfiConverterTypeFormedHabitRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_values_aggregate(
+    
+        
+        FfiConverterSequenceTypeFormedHabitRecord.lower(`members`),
+        FfiConverterString.lower(`operation`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A habit's cue: the plain words of its operation (Kotlin `HabitOffers.cuesOf`).
+         */ fun `habitValuesCuesOf`(`operation`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_values_cues_of(
+    
+        
+        FfiConverterString.lower(`operation`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * For each habit, whether the ledger lets a task propose it as a step (Kotlin `HabitStepReplay.eligible`): offered, enough approved uses
+         * since the last decline, no recent failure, no open contrast, no standing override, not placed on another node, and the keeper's bounds
+         * permit it. `ledger` is the stored text (none: nothing bounded or approved).
+         */
+    @Throws(FfiException::class) fun `habitValuesEligible`(`habits`: List<FormedHabitRecord>, `ledger`: kotlin.String?): List<kotlin.Boolean> {
+            return FfiConverterSequenceBoolean.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_values_eligible(
+    
+        
+        FfiConverterSequenceTypeFormedHabitRecord.lower(`habits`),
+        FfiConverterOptionalString.lower(`ledger`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The offered habits whose cue appears in `objective`, most matched first then most used, at most three (Kotlin `HabitOffers.select`).
+         */
+    @Throws(FfiException::class) fun `habitValuesSelect`(`habits`: List<FormedHabitRecord>, `objective`: kotlin.String): List<HabitOfferRecord> {
+            return FfiConverterSequenceTypeHabitOfferRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_values_select(
+    
+        
+        FfiConverterSequenceTypeFormedHabitRecord.lower(`habits`),
+        FfiConverterString.lower(`objective`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The positions (in `sequences`) of the sequences whose first step the objective names, at most two (Kotlin `HabitOffers.selectSequences`).
+         */ fun `habitValuesSelectSequences`(`sequences`: List<FormedSequenceRecord>, `objective`: kotlin.String): List<kotlin.Int> {
+            return FfiConverterSequenceInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_values_select_sequences(
+    
+        
+        FfiConverterSequenceTypeFormedSequenceRecord.lower(`sequences`),
+        FfiConverterString.lower(`objective`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The operations a sequence reference names, in order, or none when it is not one (Kotlin `HabitSequences.operationsOf`).
+         */ fun `habitValuesSequenceOperations`(`reference`: kotlin.String): List<kotlin.String>? {
+            return FfiConverterOptionalSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_values_sequence_operations(
+    
+        
+        FfiConverterString.lower(`reference`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The reference of a sequence of action habits an event recalled (`seq:<op>><op>...`; Kotlin `HabitSequences.refOf`).
+         */ fun `habitValuesSequenceRef`(`operations`: List<kotlin.String>): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_values_sequence_ref(
+    
+        
+        FfiConverterSequenceString.lower(`operations`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The counts the Habits panel shows (Kotlin `HabitOffers.stats`).
+         */
+    @Throws(FfiException::class) fun `habitValuesStats`(`habits`: List<FormedHabitRecord>, `sequences`: List<FormedSequenceRecord>): HabitStatsRecord {
+            return FfiConverterTypeHabitStatsRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_habit_values_stats(
+    
+        
+        FfiConverterSequenceTypeFormedHabitRecord.lower(`habits`),
+        FfiConverterSequenceTypeFormedSequenceRecord.lower(`sequences`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `keyphraseImportance(text, sections, sectionCount)`.
+         */ fun `lexicalKeyphraseImportance`(`text`: kotlin.String, `sections`: List<kotlin.Int>, `sectionCount`: kotlin.UInt): kotlin.Double {
+            return FfiConverterDouble.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_lexical_keyphrase_importance(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterSequenceInt.lower(`sections`),
+        FfiConverterUInt.lower(`sectionCount`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `String.keyphrases(max)`.
+         */ fun `lexicalKeyphrases`(`text`: kotlin.String, `max`: kotlin.UInt): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_lexical_keyphrases(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterUInt.lower(`max`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `String.nounTags(maxKeyphrases)`.
+         */ fun `lexicalNounTags`(`text`: kotlin.String, `maxKeyphrases`: kotlin.UInt): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_lexical_noun_tags(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterUInt.lower(`maxKeyphrases`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `strongestMemoryLexicalPairEvidence(left, right)` under the rule-based lexicon.
+         */ fun `lexicalPairEvidence`(`left`: kotlin.String, `right`: kotlin.String): LexicalPairEvidence? {
+            return FfiConverterOptionalTypeLexicalPairEvidence.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_lexical_pair_evidence(
+    
+        
+        FfiConverterString.lower(`left`),
+        FfiConverterString.lower(`right`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `memoryLexicalTerms`: the lemmas, code entities and code actions of `text`, each once, in feature order.
+         */ fun `lexicalTermsOf`(`text`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_lexical_terms_of(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `String.verbTags()`.
+         */ fun `lexicalVerbTags`(`text`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_lexical_verb_tags(
+    
+        
+        FfiConverterString.lower(`text`),_status)
 }
     )
     }

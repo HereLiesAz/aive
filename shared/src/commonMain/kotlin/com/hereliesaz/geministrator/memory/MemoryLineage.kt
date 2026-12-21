@@ -374,8 +374,6 @@ class LineageMemoryStore(
         return found.values.toList()
     }
 
-    override val supportsKeyedRecall: Boolean get() = own.supportsKeyedRecall
-
     override suspend fun memoryCount(): Int = banks().sumOf { it.memoryCount() }
 
     override suspend fun termMemoryCount(term: String): Int? {

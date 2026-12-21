@@ -69,9 +69,9 @@ data class ReplayLedgerState(
  * Keeps the replay state. [load] and [save] are the durable store; a failed save never fails the caller. Every edit is worked out by the
  * native core over the stored text (`replay_ledger_apply`, docs/RUST-MEMORY-SWITCHOVER.md, slice 6): the text goes in, the new text
  * comes out, and persisting it stays here. A missing or mismatched library throws [com.hereliesaz.geministrator.NativeCoreUnavailable];
- * there is no fallback. [HabitReplayLedgerInKotlin] is the oracle.
+ * there is no fallback.
  */
-open class HabitReplayLedger(
+class HabitReplayLedger(
     load: () -> String?,
     internal val save: (String) -> Unit,
     /** Where the raw text of a ledger that cannot be read is kept (once), so a later write never destroys it. */
@@ -85,7 +85,7 @@ open class HabitReplayLedger(
     val state: StateFlow<ReplayLedgerState> = mutable.asStateFlow()
 
     /** Applies [op] through the native core and persists the new text. False only for a rollback or bounds the ledger refuses (nothing changed). */
-    internal open fun perform(op: NativeLedgerOp): Boolean {
+    internal fun perform(op: NativeLedgerOp): Boolean {
         while (true) {
             val before = text.value
             val update = applyReplayLedgerNatively(before, op, formation())
@@ -209,78 +209,18 @@ class HabitReplayPlanner(
     /** False while memory or habit learning is off: nothing replays then. */
     private val allowed: () -> Boolean = { true },
 ) {
-    /** The decision the native core makes over the ledger's stored text (`replay_decide`); [decideInKotlin] is the oracle. */
+    /** The decision the native core makes over the ledger's stored text (`replay_decide`). */
     fun decide(query: ReplayQuery): ReplayDecision =
         decideReplayNatively(ledger.storedText(), query, allowed(), ledger.formationSettings())
-
-    internal fun decideInKotlin(query: ReplayQuery): ReplayDecision {
-        fun no(reason: String) = ReplayDecision.NotApplicable(reason)
-        if (!allowed()) return no("habit learning is off")
-        if (query.constrained) return no("the task names its provider")
-        val habit = ledger.state.value.habits.firstOrNull { it.id == ReplayShape.classId(query.roleId, query.inputs) }
-            ?: return no("no habit matches")
-        if (habit.status != ReplayStatus.Active) return no("the keeper switched the habit off")
-        habit.lastDeclineAtEpochMillis?.let { declinedAt ->
-            val since = ledger.state.value.sources.count { it.classId == habit.id && it.atEpochMillis > declinedAt }
-            val needed = ledger.formationSettings().minRuns
-            if (since < needed) return no("a replayed result was turned back; $since of $needed accepted runs since")
-        }
-        if (habit.template.digestNow() != habit.template.digest) return no("the version digest does not match")
-        if (query.requiredArtifactKinds.any { it != habit.template.artifactKind }) return no("the task wants another kind of output")
-        val text = habit.template.render(query.inputs) ?: return no("a slot did not bind")
-        val named = buildString {
-            append(query.inputs.objective).append('\n')
-            query.inputs.criteria.forEach { append(it).append('\n') }
-            query.inputs.context.forEach { append(it.text).append('\n') }
-        }
-        ReplayGuards.violation(text, named)?.let { return no("the text has ${it.second}") }
-        ReplayCriteria.check(query.inputs.criteria, text).let { if (!it.passed) return no("it fails: " + it.failures.joinToString("; ")) }
-        return ReplayDecision.Replay(habit, text)
-    }
-}
-
-/** `/habit proc:<ref>` on a line of its own: how a small model that has no tool channel chooses an offered habit. The native core reads it (`replay_invoke_refs`); this is its oracle. */
-object HabitInvokeCommand {
-    private val line = Regex("(?m)^[ \\t]*/habit[ \\t]+(proc:[A-Za-z0-9._:/-]+@\\d+)[ \\t]*\\r?$")
-
-    /** The distinct references written as the command, at most [MAX]. Anything that is not exactly the grammar is ignored. */
-    fun refsIn(text: String): List<String> = line.findAll(text).map { it.groupValues[1] }.distinct().take(MAX).toList()
-
-    const val MAX = 3
-}
-
-/** The compact catalogue of approved habits an agent is shown, with how to choose one. */
-object HabitCatalogue {
-    const val MAX_ENTRIES = 5
-
-    fun render(state: ReplayLedgerState, executorHabits: List<FormedHabit>): String? {
-        val text = state.habits.filter { it.status == ReplayStatus.Active }
-            .map { "- ${it.ref}: text for tasks like \"${it.template.shape.take(80)}\", from ${it.template.sourceRuns} accepted runs, ${it.template.slots.size} inputs." }
-        val steps = executorHabits.filter { HabitStepReplay.eligible(it, state) }
-            .map { "- proc:${it.operation}@${it.version}: ${it.operation}, ${it.verifiedUses} reviewed and approved uses since the last decline." }
-        val all = (text + steps).take(MAX_ENTRIES)
-        if (all.isEmpty()) return null
-        return "Habits that have formed. To use one, write a line of its own: /habit <ref>. It runs only if its checks pass; a step that has effects still asks a person first until the keeper has approved that habit's continued use.\n" +
-            all.joinToString("\n")
-    }
 }
 
 /** Turns an approved executor habit or sequence into ordinary tasks. Adds no permission of its own. */
 object HabitStepReplay {
     const val MIN_VERIFIED_USES = 3
 
+    /** Whether the ledger [state] lets a task propose [habit] as a step (the native core's rule, [habitValuesEligibleNatively]). */
     fun eligible(habit: FormedHabit, state: ReplayLedgerState): Boolean =
-        habit.offered &&
-            // Counted since the last decline: a turned-back use or a declined approval restarts the count and never
-            // disqualifies for good, so there is no standing "rejected" condition here.
-            // An agent's own tool calls have no reviewing task to verify them: their completed uses since the last decline count.
-            (if (ActionHabits.isAction(habit.operation)) habit.usesSinceDecline >= MIN_VERIFIED_USES else habit.verifiedUses >= MIN_VERIFIED_USES) &&
-            habit.recentFailedUses == 0 &&
-            habit.openContrasts.isEmpty() &&
-            habit.activeOverride == null &&
-            habit.executorKind != "Distributed" &&
-            // An executor operation has outside effects, so it counts as Mutating against the Keeper's bounds.
-            (state.operationBounds[habit.operation]?.permits(ProcedureSideEffect.Mutating, habit.executorKind) ?: true) 
+        habitValuesEligibleNatively(listOf(habit), HabitReplayLedger.json.encodeToString(ReplayLedgerState.serializer(), state)).single()
 
     /**
      * The one task for the habit [ref] an agent chose (`proc:<operation>@<version>`), or why not. It applies the

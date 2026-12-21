@@ -29,6 +29,11 @@ pub const MAX_NEW_TOKENS: usize = 768;
 const PREFILL_CHUNK_TOKENS: usize = 32;
 const STOP_TOKENS: [&str; 2] = ["<|im_end|>", "<|endoftext|>"];
 
+/// Makes ONNX Runtime's one environment from `library` (the host's own copy), before the first session.
+pub fn use_runtime_library(library: &Path) -> Result<(), String> {
+    crate::ort_env::use_library(library)
+}
+
 /// A role's LoRA weights as ONNX tensors, keyed by the shared base graph's input names.
 pub struct LoraInputs {
     /// Name, shape and the fp32 values of each tensor.
@@ -210,6 +215,16 @@ impl QwenGenerator {
     pub fn with_max_new_tokens(mut self, n: usize) -> Self {
         self.max_new_tokens = n;
         self
+    }
+
+    /// Loads the model now if it is not loaded (a long-lived engine loads once, here, so a model that cannot load is found at install or
+    /// start and not at the first summary).
+    pub fn load_now(&self) -> Result<(), String> {
+        let mut guard = self.loaded.lock().unwrap_or_else(|p| p.into_inner());
+        if guard.is_none() {
+            *guard = Some(self.load()?);
+        }
+        Ok(())
     }
 
     fn load(&self) -> Result<Loaded, String> {

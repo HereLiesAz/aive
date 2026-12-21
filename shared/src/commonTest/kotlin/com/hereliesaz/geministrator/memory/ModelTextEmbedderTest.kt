@@ -77,7 +77,7 @@ class ModelTextEmbedderTest {
                 ),
             )
         }
-        val tool = GraphMemoryTool(store, embedder = embedder)
+        val tool = NativeBackedMemoryTool(store, embedder = embedder)
         val query = MemoryQuery("Chose Postgres", resolution = MemoryResolution.Context)
 
         val withModel = tool.grip(query).hits.map { it.node.id.value }

@@ -16,8 +16,6 @@ import uniffi.aive_ffi.loadWordNet
 import uniffi.aive_ffi.recallLineage
 import uniffi.aive_ffi.recallLineageTags
 
-internal actual val nativeRecallSupported: Boolean = true
-
 /** One crossing: the native core must be present and answer, or [NativeCoreUnavailable]; there is no fallback. */
 private inline fun <T> crossing(call: () -> T): T {
     NativeCore.require()

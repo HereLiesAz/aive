@@ -8,9 +8,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * docs/RUST-MEMORY-SWITCHOVER.md, slice 7. [MemoryConsolidator] over a bank with a file (Rust-owned, as the app opens it) runs the contrast step and
- * the size-budget fit in Rust; over a store with no file it runs the Kotlin passes (the oracle). The same bridge fold run both ways ends with the
- * same memories and links.
+ * docs/RUST-MEMORY-SWITCHOVER.md, slice 7. [MemoryConsolidator] runs the contrast step, the size-budget fit and the cluster search in Rust, over a
+ * bank with a file (Rust-owned, as the app opens it) or, for a store with none, over a Rust-owned mirror of it ([NativeBankMirror]). The same bridge
+ * fold run over both ends with the same memories and links.
  * Not yet run: Gradle is not run for this change.
  */
 class NativeConsolidatorWiringTest {
@@ -64,16 +64,16 @@ class NativeConsolidatorWiringTest {
     )
 
     @Test
-    fun aBankWithAFileConsolidatesInRustToWhatTheKotlinPassesMake() = runBlocking<Unit> {
+    fun aBankWithAFileAndAStoreWithoutOneConsolidateToTheSameMemories() = runBlocking<Unit> {
         NativeCore.require()
         val file = File.createTempFile("aive-native-consolidator", ".db").apply { delete(); deleteOnExit() }
         val rustBank = desktopMemoryBank(file)
         try {
             assertTrue(rustBank.bankFilePath != null, "a Rust-owned bank is a file")
             val native = consolidate(rustBank).shape()
-            val oracle = consolidate(InMemoryMemoryStore()).shape()
+            val mirrored = consolidate(InMemoryMemoryStore()).shape()
             assertTrue(native.first.any { it.first.startsWith("bridge:") }, "the bridge fold was made")
-            assertEquals(oracle, native)
+            assertEquals(mirrored, native)
         } finally {
             rustBank.close()
         }

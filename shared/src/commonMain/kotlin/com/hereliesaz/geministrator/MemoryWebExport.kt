@@ -1,7 +1,6 @@
 package com.hereliesaz.geministrator
 
-import com.hereliesaz.geministrator.memory.MemoryWeb
-import com.hereliesaz.geministrator.memory.MemoryWebSource
+import com.hereliesaz.geministrator.memory.WebNoteFile
 
 /*
  * The Memory Web written out as an Obsidian vault (docs/Memory-Web.md): one markdown file per memory, with front matter and
@@ -34,15 +33,15 @@ internal object MemoryWebExport {
     /** "Memory Web 2026-11-20 18-05": the subfolder of one export. */
     fun subfolderFor(stamp: String): String = ArtifactFilePlanner.safeName("Memory Web $stamp", "Memory Web")
 
-    /** Writes every note of [source] as `<title>.md` in [subfolder] of the chosen folder; says how many were and were not written. */
-    suspend fun export(source: MemoryWebSource, subfolder: String): ArtifactSaveResult {
+    /** Writes every note of [notes] (Rust makes them: `webNoteFilesForRun`) as `<title>.md` in [subfolder] of the chosen folder; says how many were and were not written. */
+    internal suspend fun export(notes: List<WebNoteFile>, subfolder: String): ArtifactSaveResult {
         val service = ArtifactFolderHost.service
         val folder = ArtifactFolderSettings.folder(FOLDER_KEY)
         if (service == null || folder == null) return ArtifactSaveResult(0, 0, noFolder = true)
         var written = 0
         var failed = 0
-        MemoryWeb.notes(source).forEach { note ->
-            val name = runCatching { service.write(folder.ref, subfolder, "${note.node.title}.md", MemoryWeb.markdown(note)) }.getOrNull()
+        notes.forEach { note ->
+            val name = runCatching { service.write(folder.ref, subfolder, "${note.title}.md", note.markdown) }.getOrNull()
             if (name != null) written += 1 else failed += 1
         }
         return ArtifactSaveResult(written, failed)

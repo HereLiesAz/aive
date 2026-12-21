@@ -431,6 +431,11 @@ pub enum RunStepInput {
         /// The provider's run id.
         provider_run: String,
     },
+    /// A `Prepare` cannot be answered with a provider (the task's role is missing or disabled): it fails before it starts.
+    PrepareFailed {
+        /// The task.
+        task: String,
+    },
     /// A `StartSession` was refused.
     Refused {
         /// The task.
@@ -459,6 +464,8 @@ pub enum RunStepInput {
         task: String,
         /// Its last usage, when it reported any.
         tokens: Option<u64>,
+        /// The provider refused to stop it (`cancelFailure`): its words; the usage is then not read.
+        refusal: Option<String>,
     },
     /// The clock, epoch milliseconds.
     Tick {
@@ -538,6 +545,19 @@ pub struct RunEvent {
     pub kind: String,
     /// The task, empty for the run.
     pub task: String,
+    /// Why the machine wrote it where the kind does not say (`human_approval`, `plan_gate`, `outcome_uncertain`,
+    /// `escalation_rejected`, `observed`, `stopped`); see `aive_core::workflow::run::Event`.
+    pub cause: String,
+    /// The reason Kotlin sent in with the input, or the verdict's message for `VerificationFailed`; empty for none.
+    pub reason: String,
+    /// `AgentAssigned`: the acting role.
+    pub role: String,
+    /// `TaskStarted`: the attempt.
+    pub attempt: u32,
+    /// `ArtifactCreated`: the new artifact's id.
+    pub artifact: String,
+    /// `ExternalRunCancelFailed`: the provider's run id.
+    pub run_id: String,
 }
 
 /// Something for Kotlin to do.
@@ -549,6 +569,12 @@ pub struct RunEffect {
     pub task: String,
     /// The attempt.
     pub attempt: u32,
+    /// `StartSession` and `DraftPlan`: the provider chosen.
+    pub provider: String,
+    /// `StartSession`: the session starts as a planning session.
+    pub planning: bool,
+    /// `CancelSession`: `deadline`, `role_budget` or `allowance`; `EnsureGate`: `outcome_uncertain`.
+    pub cause: String,
 }
 
 /// What a step answers.
@@ -740,6 +766,7 @@ impl NativeRunMachine {
                     provider,
                     provider_run,
                 },
+                RunStepInput::PrepareFailed { task } => Input::PrepareFailed { task },
                 RunStepInput::Refused { task } => Input::Refused { task },
                 RunStepInput::Keeper { command } => Input::Keeper(match command {
                     RunCommand::ApprovePlanGate {
@@ -811,7 +838,15 @@ impl NativeRunMachine {
                     artifacts: o.artifacts.into_iter().map(artifact).collect(),
                 }),
                 RunStepInput::RoleBudget { role, budget } => Input::RoleBudget { role, budget },
-                RunStepInput::Stopped { task, tokens } => Input::Stopped { task, tokens },
+                RunStepInput::Stopped {
+                    task,
+                    tokens,
+                    refusal,
+                } => Input::Stopped {
+                    task,
+                    tokens,
+                    refusal,
+                },
                 RunStepInput::Undecided { task } => Input::Undecided { task },
                 RunStepInput::Decided { task } => Input::Decided { task },
                 RunStepInput::Observed { task, status } => Input::Observed {
@@ -911,6 +946,12 @@ fn output(out: StepOutput) -> RunStepOutput {
             .map(|e| RunEvent {
                 kind: e.kind,
                 task: e.task,
+                cause: e.cause,
+                reason: e.reason,
+                role: e.role,
+                attempt: e.attempt,
+                artifact: e.artifact,
+                run_id: e.run_id,
             })
             .collect(),
         effects: out
@@ -920,6 +961,9 @@ fn output(out: StepOutput) -> RunStepOutput {
                 kind: e.kind,
                 task: e.task,
                 attempt: e.attempt,
+                provider: e.provider,
+                planning: e.planning,
+                cause: e.cause,
             })
             .collect(),
         persist: out.persist,

@@ -123,17 +123,13 @@ class AgentMemoryLayer private constructor(
             manager: MemoryManagerAgent? = null,
             policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
             maxChunkChars: Int = 6_000,
-            lexicon: MemoryLexicon = RuleBasedMemoryLexicon,
             summarizer: MemorySummarizerChain = MemorySummarizerChain(),
             /** Semantic recall; `null` keeps recall lexical (docs/architecture/VECTOR_STORES.md). */
             embedder: com.hereliesaz.geministrator.vector.TextEmbedder? = MemoryVectorEmbedder(),
             /** What recall reads when it is not [store]: a workflow's consolidators work on its own bank, and recall on the lineage. */
             recallStore: MemoryStore = store,
-            subgraphRecall: Boolean = false,
             /** The better embedder of the second stage, if one is ready: recall re-ranks its top hits with the vectors it made. */
             secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
-            indexBudget: RecallIndexBudget? = null,
-            generationsReach: Int = 0,
         ): AgentMemoryLayer {
             val queue = MemoryConsolidationQueue(
                 store,
@@ -141,22 +137,16 @@ class AgentMemoryLayer private constructor(
             )
             // Waiting embedding requests are embedded together, the most urgent first; a model takes its own processor lane when it runs.
             val laneEmbedder = embedder?.let { com.hereliesaz.geministrator.scheduling.BatchingTextEmbedder(it) }
-            val graphTool = GraphMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, subgraphRecall = subgraphRecall, secondEmbedder = secondEmbedder, indexBudget = indexBudget, generationsReach = generationsReach)
-            // Android and the desktop recall in Rust over the banks' files (docs/RUST-MEMORY-SWITCHOVER.md, slice 2); the graph tool is its fallback for a
-            // store with no file, and stays the oracle.
-            val recallTool: MemoryTool = if (nativeRecallSupported) {
-                NativeBackedMemoryTool(graphTool, recallStore, summarizer, embedder = laneEmbedder, secondEmbedder = secondEmbedder)
-            } else {
-                graphTool
-            }
+            // Recall is Rust's over the banks' files (docs/RUST-MEMORY-SWITCHOVER.md, slice 7); a store with no file is recalled through a Rust-owned mirror.
+            val recallTool: MemoryTool = NativeBackedMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, secondEmbedder = secondEmbedder)
             return AgentMemoryLayer(
                 store = store,
-                tool = LexicalMemoryTool(recallTool, lexicon),
+                tool = LexicalMemoryTool(recallTool),
                 queue = queue,
                 sessionObserver = QueuedMemorySessionObserver(queue),
                 consolidator = manager?.let { MemoryConsolidator(store, it, policy, summarizer, laneEmbedder) },
                 programmaticAssociator = MemoryProgrammaticAssociator(store),
-                lexicalAssociator = MemoryLexicalAssociator(store, lexicon),
+                lexicalAssociator = MemoryLexicalAssociator(store),
                 summarizer = summarizer,
             )
         }
@@ -172,15 +162,11 @@ class AgentMemoryLayer private constructor(
             agents: Collection<MemoryMicroAgent>,
             policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
             maxChunkChars: Int = 6_000,
-            lexicon: MemoryLexicon = RuleBasedMemoryLexicon,
             programmaticSemanticFastPaths: Boolean = true,
             summarizer: MemorySummarizerChain = summarizerChainFor(agents),
             embedder: com.hereliesaz.geministrator.vector.TextEmbedder? = embedderFor(agents),
             recallStore: MemoryStore = store,
-            subgraphRecall: Boolean = false,
             secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
-            indexBudget: RecallIndexBudget? = null,
-            generationsReach: Int = 0,
         ): AgentMemoryLayer {
             val routedAgents = if (programmaticSemanticFastPaths) {
                 agents.withProgrammaticSemanticFastPaths()
@@ -194,14 +180,10 @@ class AgentMemoryLayer private constructor(
                 manager = router,
                 policy = constrainedPolicy,
                 maxChunkChars = minOf(maxChunkChars, constrainedPolicy.maxPacketChars),
-                lexicon = lexicon,
                 summarizer = summarizer,
                 embedder = embedder,
                 recallStore = recallStore,
-                subgraphRecall = subgraphRecall,
                 secondEmbedder = secondEmbedder,
-                indexBudget = indexBudget,
-                generationsReach = generationsReach,
             )
         }
 
@@ -216,13 +198,11 @@ class AgentMemoryLayer private constructor(
                 ?: MemoryVectorEmbedder()
 
         /**
-         * The summarizer chain the [agents] support: the SummarySynthesizer clerk when it is a local
-         * model (never a programmatic or hosted one), and the AssociationLinker's embedder.
+         * The summarizer chain the [agents] support: the SummarySynthesizer's local model engine when the stage runs it (the native core
+         * holds the model; never a programmatic or hosted clerk), and the AssociationLinker's embedder.
          */
         fun summarizerChainFor(agents: Collection<MemoryMicroAgent>): MemorySummarizerChain = MemorySummarizerChain(
-            model = agents.firstOrNull {
-                it.role == MemoryMicroAgentRole.SummarySynthesizer && it !is ProgrammaticMemoryMicroAgent && it.model.localOnly
-            }?.let(::ClerkAbstractiveSummarizer),
+            nativeEngine = agents.filterIsInstance<NativeSummaryMicroAgent>().firstOrNull()?.engine,
             embedder = agents.filterIsInstance<EmbeddingAssociationLinkerMicroAgent>().firstOrNull()?.let { linker ->
                 MemoryTextEmbedder { texts -> linker.embedTexts(texts) }
             },
@@ -231,24 +211,20 @@ class AgentMemoryLayer private constructor(
         fun createDefault(
             manager: MemoryManagerAgent? = null,
             policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
-            lexicon: MemoryLexicon = RuleBasedMemoryLexicon,
         ): AgentMemoryLayer = create(
             store = SettingsMemoryStore.createDefault(),
             manager = manager,
             policy = policy,
-            lexicon = lexicon,
         )
 
         fun createDefaultWithMicroAgents(
             agents: Collection<MemoryMicroAgent>,
             policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
-            lexicon: MemoryLexicon = RuleBasedMemoryLexicon,
             programmaticSemanticFastPaths: Boolean = true,
         ): AgentMemoryLayer = createWithMicroAgents(
             store = SettingsMemoryStore.createDefault(),
             agents = agents,
             policy = policy,
-            lexicon = lexicon,
             programmaticSemanticFastPaths = programmaticSemanticFastPaths,
         )
     }

@@ -22,7 +22,7 @@ use aive_memory::habits::offers;
 use aive_memory::habits::sequences::{self, FormedSequence};
 use aive_memory::habits::trace::{ProcedureParameterType, ProcedureTrace};
 
-fn invalid(reason: impl std::fmt::Display) -> FfiError {
+pub(crate) fn invalid(reason: impl std::fmt::Display) -> FfiError {
     FfiError::ProcedureInvalid {
         reason: reason.to_string(),
     }
@@ -210,7 +210,7 @@ fn environment(e: &HabitEnvironment) -> HabitEnvironmentRecord {
     }
 }
 
-fn habit(h: &FormedHabit) -> Result<FormedHabitRecord, FfiError> {
+pub(crate) fn habit(h: &FormedHabit) -> Result<FormedHabitRecord, FfiError> {
     Ok(FormedHabitRecord {
         executor_kind: h.executor_kind.clone(),
         operation: h.operation.clone(),
@@ -244,7 +244,7 @@ fn habit(h: &FormedHabit) -> Result<FormedHabitRecord, FfiError> {
     })
 }
 
-fn sequence(s: &FormedSequence) -> FormedSequenceRecord {
+pub(crate) fn sequence(s: &FormedSequence) -> FormedSequenceRecord {
     FormedSequenceRecord {
         operations: s.operations.clone(),
         runs: count(s.runs),

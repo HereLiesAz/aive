@@ -9,7 +9,6 @@ import com.hereliesaz.geministrator.net.backoffMillis
 import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.SPATIAL_MEMORY_NODE_LIMIT
 import com.hereliesaz.geministrator.spatialLayoutIterations
-import com.hereliesaz.geministrator.spatialMemoryGraph
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceReader
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink
 import com.hereliesaz.geministrator.memory.procedural.ProcedureBankCatalog
@@ -118,10 +117,10 @@ class MemoryLayerController(
     /** Whether the second stage is on at all; tests turn it off. */
     private val secondStage: Boolean = true,
     /**
-     * The budget for every recall index the layer holds: each workflow layer's lineage index and each read-only bank's. A derived cache, so dropping
-     * one deletes nothing; [RecallIndexBudget.DEFAULT_MAX_MEMORIES] by default, [Long.MAX_VALUE] for none (docs/architecture/BOUNDED_MEMORY.md).
+     * The budget for the decoded copies of banks the layer's Kotlin readers hold. A derived cache, so dropping one deletes nothing;
+     * [BankSnapshotBudget.DEFAULT_MAX_MEMORIES] by default, [Long.MAX_VALUE] for none (docs/architecture/BOUNDED_MEMORY.md). Recall holds none: it is Rust's.
      */
-    internal val recallIndexBudget: RecallIndexBudget = RecallIndexBudget(),
+    internal val snapshotBudget: BankSnapshotBudget = BankSnapshotBudget(),
 ) {
     /**
      * Told of each keeper message to a managed session, with the time. The app uses it to note the message
@@ -131,8 +130,8 @@ class MemoryLayerController(
     var keeperMessageListener: ((ManagedSessionHandle, String, Long) -> Unit)? = null
 
     init {
-        // The one decoded copy of each bank lives under the one memory budget, shared by recall's indexes and every other reader of the bank.
-        banks.snapshotBudget = recallIndexBudget
+        // The one decoded copy of each bank lives under the one memory budget, shared by every Kotlin reader of the bank.
+        banks.snapshotBudget = snapshotBudget
     }
 
     private val drainMutex = Mutex()
@@ -281,12 +280,8 @@ class MemoryLayerController(
     private val layers = RecentlyUsedMap<String, AgentMemoryLayer>(MAX_CACHED_WORKFLOWS)
     private val layersMutex = Mutex()
 
-    /** How many memories the recall indexes held now cover, and how many times one was dropped to stay in budget (tests and diagnostics). */
-    internal suspend fun heldIndexMemories(): Long = recallIndexBudget.heldMemories()
-    internal fun indexDrops(): Int = recallIndexBudget.evictions
-
     /** How many memories the held bank snapshots cover, each bank once (tests and diagnostics). */
-    internal suspend fun heldSnapshotMemories(): Long = recallIndexBudget.heldSnapshotMemories()
+    internal suspend fun heldSnapshotMemories(): Long = snapshotBudget.heldSnapshotMemories()
 
     private suspend fun lineageStore(workflowId: String): LineageMemoryStore =
         LineageMemoryStore(workflowId, banks.store(workflowId)) { lineage.ancestorsOf(workflowId).map { banks.store(it) } }
@@ -350,8 +345,8 @@ class MemoryLayerController(
             keywordTriggers.clear()
             published = null
         }
-        // The discarded layers' recall indexes are derived caches the budget would otherwise keep alive.
-        recallIndexBudget.dropAll()
+        // The discarded layers' held snapshots are derived caches the budget would otherwise keep alive.
+        snapshotBudget.dropAll()
         settingsStore.directAttention.clear()
         settingsStore.roleRelevance.clear()
         cueMutex.withLock {
@@ -459,7 +454,7 @@ class MemoryLayerController(
     }
 
     private fun build(store: MemoryStore, settings: MemoryLayerSettings, recallStore: MemoryStore = store): AgentMemoryLayer =
-        AgentMemoryLayer.createWithMicroAgents(store, mutableEngines.value.agents, settings.policy, recallStore = recallStore, subgraphRecall = settings.subgraphRecall, secondEmbedder = { secondEmbedder() ?: installedSecondEmbedder() }, indexBudget = recallIndexBudget, generationsReach = settings.generationsReach).also { layer ->
+        AgentMemoryLayer.createWithMicroAgents(store, mutableEngines.value.agents, settings.policy, recallStore = recallStore, secondEmbedder = { secondEmbedder() ?: installedSecondEmbedder() }).also { layer ->
             (layer.sessionObserver as? QueuedMemorySessionObserver)?.let { observer ->
                 observer.journal = settingsStore.captureJournal
                 observer.flushScope = scope
@@ -574,16 +569,39 @@ class MemoryLayerController(
         return Triple(habits, sequences, procedures)
     }
 
+    /** A mirror per bank of a lineage that has no file, by the bank's identity: the copy Rust reads (a store only tests build). */
+    private val webMirrors = HashMap<Any, NativeBankMirror>()
+
+    /** The files of [workflow]'s lineage's banks, own bank first: a bank's own file, or its mirror's, brought up to date. */
+    private suspend fun lineageBankPaths(workflow: String): List<String> =
+        lineageStore(workflow).physicalBanks().map { bank ->
+            bank.store.bankFilePath ?: synchronized(webMirrors) { webMirrors.getOrPut(bank.identity) { NativeBankMirror(bank.store) } }.path()
+        }.distinct()
+
     /**
-     * The graph the spatial world draws for [workflow] (`spatialMemoryGraph(MemoryWeb.graph(source))`): the largest [SPATIAL_MEMORY_NODE_LIMIT] nodes and the
-     * edges among them. Rust builds it from the lineage's files without building the rest (`web_graph`); a lineage with a bank that has no file, which only tests
-     * build, is built by Kotlin, the oracle.
+     * The graph the spatial world draws for [workflow]: the largest [SPATIAL_MEMORY_NODE_LIMIT] nodes and the edges among them. Rust builds it from the
+     * lineage's files without building the rest (`web_graph`).
      */
     private suspend fun spatialWebFor(workflow: String): WebGraph {
-        val paths = lineageStore(workflow).physicalBanks().map { it.store.bankFilePath }
-        if (paths.isEmpty() || paths.any { it == null }) return spatialMemoryGraph(MemoryWeb.graph(webSourceForRun(workflow)))
         val (habits, sequences, procedures) = webParts(workflow)
-        return webGraphNatively(paths.filterNotNull().distinct(), habits, sequences, procedures, SPATIAL_MEMORY_NODE_LIMIT)
+        return webGraphNatively(lineageBankPaths(workflow), habits, sequences, procedures, SPATIAL_MEMORY_NODE_LIMIT)
+    }
+
+    /**
+     * What the hive reads of [workflow]'s Memory Web, made in one crossing per rebuild (`web_hive`, not one per node): the whole graph, the graph the
+     * world draws and every note, with the [source] the bank's episodes and queue are read from. Empty when the workflow has no bank.
+     */
+    internal suspend fun hiveWebForRun(workflow: String): HiveWebRead {
+        val source = webSourceForRun(workflow)
+        if (workflow !in banks.known()) return HiveWebRead(source, WebHive(WebGraph(emptyList(), emptyList()), WebGraph(emptyList(), emptyList()), emptyMap()))
+        return HiveWebRead(source, webHiveNatively(lineageBankPaths(workflow), source.habits, source.sequences, source.procedures, SPATIAL_MEMORY_NODE_LIMIT))
+    }
+
+    /** Every note of [workflow]'s Memory Web as the markdown file Obsidian opens (the export), made in one crossing. Empty when the workflow has no bank. */
+    internal suspend fun webNoteFilesForRun(workflow: String): List<WebNoteFile> {
+        if (workflow !in banks.known()) return emptyList()
+        val (habits, sequences, procedures) = webParts(workflow)
+        return webNoteFilesNatively(lineageBankPaths(workflow), habits, sequences, procedures)
     }
 
     /**
@@ -772,7 +790,7 @@ class MemoryLayerController(
         return banks.known().filterNot { it in covered }
     }
 
-    /** Refuse writes from recall, including the graph tool's missing-pair-summary repair fallback. */
+    /** Refuse writes from recall, including the recall tool's missing-pair-summary repair fallback. */
     private fun readOnlyBank(store: MemoryStore): MemoryStore = object : MemoryStore by store {
         // A shared bank is never written, not even a cache.
         override val vectors: MemoryVectorStore? get() = null
@@ -783,13 +801,11 @@ class MemoryLayerController(
     private val readOnlyToolsLock = kotlinx.coroutines.sync.Mutex()
     private val readOnlyTools = LinkedHashMap<String, ReadOnlyRecall>()
 
-    private class ReadOnlyRecall(val agents: Any?, val tool: MemoryTool, val graph: GraphMemoryTool)
+    private class ReadOnlyRecall(val agents: Any?, val tool: MemoryTool)
 
     /**
-     * A recall tool over another bank, kept so its recall index is built once and reused until that bank changes (the tool checks the snapshot
-     * itself). Making a new tool per call rebuilt and tokenized the whole bank every time, which a phone's log showed filling a 512 MB heap.
-     * The indexes they hold count against [recallIndexBudget] (least recently used dropped whole when it is exceeded); at most [MAX_READ_ONLY_TOOLS]
-     * tool objects are kept, and they are dropped when the engines change.
+     * A recall tool over another bank, kept so its mirror (for a bank with no file) is made once and reused until that bank changes; Rust holds
+     * the recall index. At most [MAX_READ_ONLY_TOOLS] tool objects are kept, and they are dropped when the engines change.
      */
     private suspend fun readOnlyTool(bank: String, withEmbedder: Boolean): MemoryTool = readOnlyRecall(bank, withEmbedder).tool
 
@@ -798,18 +814,16 @@ class MemoryLayerController(
         val key = if (withEmbedder) "$bank\u0000e" else bank
         readOnlyTools.remove(key)?.let { held ->
             if (held.agents === agents) { readOnlyTools[key] = held; return@withLock held }
-            held.graph.dropIndexes()
         }
         val store = readOnlyBank(banks.store(bank))
         val summarizer = MemorySummarizerChain()
         val embedder = if (withEmbedder) AgentMemoryLayer.embedderFor(agents) else null
-        val graph = GraphMemoryTool(store, MemoryConsolidationQueue(store), summarizer, embedder = embedder, indexBudget = recallIndexBudget)
-        // Android and the desktop read the bank's file in Rust (docs/RUST-MEMORY-SWITCHOVER.md, slice 2); a store with no file keeps the graph tool.
-        val tool: MemoryTool = if (nativeRecallSupported) NativeBackedMemoryTool(graph, store, summarizer, embedder = embedder) else graph
-        val recall = ReadOnlyRecall(agents, tool, graph)
+        // Rust reads the bank's file (docs/RUST-MEMORY-SWITCHOVER.md, slice 7).
+        val tool: MemoryTool = NativeBackedMemoryTool(store, MemoryConsolidationQueue(store), summarizer, embedder = embedder)
+        val recall = ReadOnlyRecall(agents, tool)
         readOnlyTools[key] = recall
-        // The tools are light; their indexes are what weighs, and those count against [recallIndexBudget]. Only the number of tool objects is capped.
-        while (readOnlyTools.size > MAX_READ_ONLY_TOOLS) readOnlyTools.remove(readOnlyTools.keys.first())?.graph?.dropIndexes()
+        // The tools are light (Rust holds the indexes). Only the number of tool objects is capped.
+        while (readOnlyTools.size > MAX_READ_ONLY_TOOLS) readOnlyTools.remove(readOnlyTools.keys.first())
         recall
     }
 
@@ -3202,7 +3216,7 @@ class MemoryLayerController(
         const val MAX_PENDING_RECALLS = 8
         const val MAX_QUEUED_EVENT_CUES = 32
         const val MAX_CLOUD_QUERY_WORDS = 12
-        /** Other banks' recall tools kept ready; an index's weight is bounded by [recallIndexBudget], not by this count. */
+        /** Other banks' recall tools kept ready. */
         const val MAX_READ_ONLY_TOOLS = 64
         /** Three-letter function words, which keyword lookup (unlike the searched cue words) would otherwise keep. */
         val SHORT_STOPWORDS = setOf(

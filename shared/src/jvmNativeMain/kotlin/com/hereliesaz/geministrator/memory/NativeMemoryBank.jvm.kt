@@ -9,7 +9,7 @@ import uniffi.aive_ffi.NativeBank
 
 /**
  * One native call: the core must be present and answer, or [NativeCoreUnavailable]. A write the store's rules refuse is the
- * [IllegalArgumentException] [SqlMemoryStore] throws for it, and a record that cannot be decoded is its [MemoryStoreCorruptionException].
+ * [IllegalArgumentException] the store has always thrown for it, and a record that cannot be decoded is its [MemoryStoreCorruptionException].
  */
 private inline fun <T> bankCall(call: () -> T): T {
     NativeCore.require()
@@ -27,17 +27,15 @@ private inline fun <T> bankCall(call: () -> T): T {
 internal actual fun openNativeMemoryBank(path: String, allowExternalReferences: Boolean): ClosableMemoryStore? =
     RustMemoryBank(path, bankCall { NativeBank.open(path, allowExternalReferences) })
 
-/** The bodies Rust returns are the codec the file stores: the one [SqlMemoryStore] reads and writes with. */
+/** The bodies Rust returns are the codec the file stores: the one the bank file was always written with. */
 private val bodies = SettingsMemoryStore.defaultJson
 
-/** Vectors a page at a time, as [SqlMemoryStore] streams them. */
+/** Vectors a page at a time, as the old store streamed them. */
 private const val VECTOR_PAGE = 1_000
 
-/** [ClosableMemoryStore] over a bank Rust owns: every member is one crossing into [NativeBank], which is what [SqlMemoryStore] answers from SQLDelight. */
+/** [ClosableMemoryStore] over a bank Rust owns: every member is one crossing into [NativeBank], which Rust answers from SQL. */
 internal class RustMemoryBank(private val path: String, private val bank: NativeBank) : ClosableMemoryStore {
     override val bankFilePath: String get() = path
-
-    override val supportsKeyedRecall: Boolean get() = true
 
     private fun <T> List<String>.decoded(serializer: kotlinx.serialization.KSerializer<T>): List<T> = map { decodeBankRecord(bodies, serializer, it) }
 
@@ -180,4 +178,13 @@ internal class RustMemoryBank(private val path: String, private val bank: Native
 
     /** Releases the connection (when no other reference holds the object); the bank is reopened from its file, not reused. */
     override fun close() = bank.close()
+}
+
+internal actual fun newTemporaryBankPath(): String {
+    val directory = java.nio.file.Files.createTempDirectory("aive-bank-mirror").toFile().apply { deleteOnExit() }
+    val file = java.io.File(directory, "bank.db").apply { deleteOnExit() }
+    // SQLite creates the database and its journal files beside it; they are removed with the directory's contents at exit.
+    java.io.File(directory, "bank.db-wal").deleteOnExit()
+    java.io.File(directory, "bank.db-shm").deleteOnExit()
+    return file.absolutePath
 }

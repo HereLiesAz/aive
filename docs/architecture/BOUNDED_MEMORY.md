@@ -1,5 +1,7 @@
 # Bounded memory: no pass reads the whole bank
 
+> **2026-12-21:** the Kotlin recall indexes this paper describes (`GraphMemoryTool`, `BankRecall`, the subgraph path, the generations reach, `RecallIndexBudget`'s index half) were removed when recall became Rust's alone; `MemoryIndexMeasurementTest` and `MemoryComposedRecallEqualityTest` went with them. What remains is the one decoded copy of a bank under `BankSnapshotBudget`. The sections below are history for the Kotlin design.
+
 Status: **design, with the recall-index budget, the one-copy bank snapshot and the keyed lineage reads built** (see "Recall indexes" and "Fourth slice" below). Records what already holds, what does not, and the order the rest is built in.
 
 ## The rule
@@ -25,7 +27,7 @@ The docs say "No clerk should require the whole memory graph" ([`Memory-layer.md
 | Associators with `Int.MAX_VALUE` limits | compare every memory to every other | candidate sets from the keyword table and the vector index, top-K per memory |
 | `episodeNodes` | scanned all nodes and edges | **Built (fifth slice):** `memory_node_episode` join table, `MemoryStore.nodesInEpisode` and `supersededAmong`; the stage reads the episode's own memories and the links that replace them |
 | `condensationClusters` | scanned all nodes and edges | **Built (fifth slice):** reads the `SimilarTo` link rows and, for the memories they join, their `Supersedes`, `CondensedFrom` and `Diverges` links, the memories and the episodes; same clusters as the whole-bank pass (`condensationClustersWhole`, the test's reference), not windowed by episode |
-| `relatedNeighborhood` | scans all nodes and edges | **Built (sixth slice):** `MemoryStore.relatedCandidates` (the word index's superset of the text-word candidates, plus the similarity hits, in bank order) then the same exact filter and ranking; proved equal to the whole-bank pass (`MemoryRelatedNeighborhoodKeyedEqualityTest`). `candidatesByTerms` is not used: its limit and its different ranking would drop candidates |
+| `relatedNeighborhood` | scans all nodes and edges | **Built (sixth slice):** `MemoryStore.relatedCandidates` (the word index's superset of the text-word candidates, plus the similarity hits, in bank order) then the same exact filter and ranking; the whole-bank reference and its equality test are deleted (owner ruling 2026-12-21). `candidatesByTerms` is not used: its limit and its different ranking would drop candidates |
 | Memory Web | laid out every node (drawing was already capped by camera focus) | **Built:** the largest 6,000 nodes are laid out (`SPATIAL_MEMORY_NODE_LIMIT`); next, rank by the focus before layout |
 | Lineage view | merges every ancestor's lists on each read | read ancestors through the same indexed reads. **Built for** `nodeForHost`, hit provenance and `condensedFrom` (keyed: `nodesByIds`, `edgesTouching`, `episodesByIds`); the selected-bank publish reuses the layer's cached merge. **Fourth slice:** as-of recall composes the banks' own indexes and links (no merged lineage), `roleLessons` reads the lineage's episodes by key, the screen's snapshot is merged from the banks' shared copies and kept while no bank's revision moves, a lineage view's `revision`, queue, first memory and episode ids are keyed, and a commit through a lineage view reads only what the mutation names. **Still whole:** `markMergeContrasts` (a merge compares every claim of the married ancestries, once per merge), `bisociate` and the planner's pairs (an explicit action, one lineage at a time), the screen's own snapshot (it shows the lineage), export and restore |
 
@@ -95,7 +97,7 @@ Expected counts (8-bank chain + 8 lone banks, 1,500 each, no budget): builds 23 
 **Built in the third slice (2026-12-20; not compiled or run locally, Gradle runs only in CI)**
 
 - `history` reads by key (`historyOfKeyed`: `edgesTouching`, `nodesByIds`) instead of merging the lineage; `MemoryHistoryKeyedEqualityTest` compares it with `historyOf` over the merged snapshot.
-- `webSourceForRun` reads the layer's cached lineage merge instead of building a new one per call.
+- `webSourceForRun` reads the layer's cached lineage merge instead of building a new one per call (the hive's episodes and queue); the web itself is Rust's, read from the lineage's files (`web_hive`).
 - The planner's bisociation candidates read one lineage at a time (`BisociateAction.plannerPairsOf`), never every bank's snapshot together.
 - The per-workflow maps (`layers`, `lineageViews`, `keywordTriggers`, `recollectionLinkers`, `bankSummaries`) keep the 64 most recently used workflows (`RecentlyUsedMap`). They are derived caches: a dropped entry is rebuilt on demand and no result changes; nothing in them is memory.
 - `summarize` reads only the episode ids after the ones already counted (`MemoryStore.episodeIdsAfter`, a position read in SQL), not the whole id column.

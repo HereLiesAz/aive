@@ -345,8 +345,8 @@ internal object MemoryPairSummaries {
      * [step] by the native core for a bank with a file (docs/RUST-MEMORY-SWITCHOVER.md, slice 7: `consolidate_pair_summaries`): Rust summarizes the
      * oldest [limit] links that lack a summary and Kotlin commits them under its own revision check, as [write] does. A chain with an embedder has
      * its paragraphs embedded here first (the vectors cross to Rust, which ranks them as the centroid engine), so the engines are the chain's own.
-     * A chain with a model clerk or an observer (the corpus generator's), or a store with no file (tests), runs [step]: Rust has the model engine but the app has no clerk to hand it (no
-     * clerk is released), and the Kotlin pass is the oracle. The native counts per engine and milliseconds are not recorded (the pair count is).
+     * A chain's [MemorySummarizerChain.nativeEngine] (the Summary Synthesizer, loaded by Rust) is handed to the pass as its first engine; the chain still judges its text and falls through to the
+     * centroid, LexRank and Luhn engines. A chain with a Kotlin model clerk or an observer (the corpus generator's), or a store with no file (tests), runs [step], the oracle. The native counts per engine and milliseconds are not recorded (the pair count is).
      * A missing or refusing native core throws [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback.
      */
     suspend fun stepOnBank(store: MemoryStore, nowEpochMillis: Long, chain: MemorySummarizerChain, limit: Int = PAIR_SUMMARIES_PER_PASS): Int {
@@ -362,7 +362,14 @@ internal object MemoryPairSummaries {
             // An embedder that fails here is down for the chain, as it is in Kotlin's own pass: the native pass then has no vectors.
             val vectors = if (texts.isEmpty()) null else chain.embeddings(texts)
             val batch = checkNotNull(
-                consolidatePairSummariesNatively(path, nowEpochMillis, limit, if (vectors == null) emptyList() else texts, vectors.orEmpty()),
+                consolidatePairSummariesNatively(
+                    path,
+                    nowEpochMillis,
+                    limit,
+                    if (vectors == null) emptyList() else texts,
+                    vectors.orEmpty(),
+                    chain.nativeEngine,
+                ),
             ) { "The native core has the pair summaries" }
             if (batch.nodesToAdd.isEmpty()) return 0
             if (store.commit(snapshot.revision, MemoryStoreMutation(nodesToAdd = batch.nodesToAdd))) {

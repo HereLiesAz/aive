@@ -16,10 +16,14 @@ import kotlinx.serialization.json.Json
  * sections/nodes/links contract, so they run through the same [StructuredMemoryMicroAgent] as hosted
  * engines. A role with no release has no local engine: a stage set to it runs programmatically, with
  * the reason shown.
+ *
+ * The one release is the epoch-8 Summary Synthesizer, as its merged fp16 export (the INT8 builds do not load in ONNX Runtime). It is not
+ * run by [StructuredMemoryMicroAgent] (it was trained on its own prompt, not on [MemoryMicroAgentPrompts]); the native core runs it
+ * ([NativeSummaryEngine]) as the model engine of the pair-summary chain.
  */
 object MemoryClerkCatalog {
     // register_catalog.py:begin
-    const val RELEASED: String = """{"specialists":[]}"""
+    const val RELEASED: String = """{"specialists":[{"specialistId":"memory:summary-synthesizer","mergedVariants":[{"logicalArtifactId":"epoch8:06-summary-synthesizer:fp16","foundationModelId":"Qwen/Qwen2.5-0.5B-Instruct","releaseRepository":"HereLiesAz/aive","releaseTag":"memory-layer-epoch8","assetName":"haive-specialist_06_summary_synthesizer-fp16-epoch8.tar.gz","sha256":"a2e42c5320462b38f719aef430902ff5d55ff0a4393fca48c2fcde757b7e76ca","format":"onnx","precision":"fp16","kind":"MergedModel","capabilities":["autoregressive-generation","memory-role:SummarySynthesizer"]}]}]}"""
     // register_catalog.py:end
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -45,9 +49,11 @@ object MemoryClerkCatalog {
                     adapter = specialist.adapter.toDescriptor(LocalModelArtifactKind.Adapter),
                 )
             } else {
-                specialist.mergedVariants
-                    .firstOrNull { it.format == "onnx" && it.precision == "int8" }
-                    ?.let { MemoryClerkRelease(model = it.toDescriptor(LocalModelArtifactKind.MergedModel)) }
+                // The merged INT8 export is preferred; the epoch-8 INT8 builds do not load, so a release names the fp16 one alone.
+                (
+                    specialist.mergedVariants.firstOrNull { it.format == "onnx" && it.precision == "int8" }
+                        ?: specialist.mergedVariants.firstOrNull { it.format == "onnx" && it.precision == "fp16" }
+                    )?.let { MemoryClerkRelease(model = it.toDescriptor(LocalModelArtifactKind.MergedModel)) }
             }
             release?.let { specialist.specialistId to it }
         }.toMap()

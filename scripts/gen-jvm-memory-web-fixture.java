@@ -1,3 +1,4 @@
+// FROZEN: the Kotlin force layout (MemoryWebLayout.layout) this drove was removed after 4d97a66e0, and MemoryWeb.graph/notes/markdown and spatialMemoryGraph after the full-graph port (Rust owns them all); regenerate only from a jar built before those removals.
 // Regenerates rust/crates/aive-memory/tests/data/jvm_memory_web_fixture.txt: the Kotlin Memory Web (MemoryWeb.graph, MemoryWeb.kt) and its force
 // layout (MemoryWebLayout.layout, MemoryWebLayout.kt), DRIVEN FROM THE REAL KOTLIN JAR (the shared-desktop.jar of the memoryServer install), not
 // transcribed. "W" cases: a generated bank (keeper and ordinary episodes, blank and multi-line and illegal-character prompts, sections, memories of every
@@ -54,6 +55,16 @@ public class gen_jvm_memory_web_fixture {
         for (WebEdge e : graph.getEdges()) if (ids.contains(e.getFrom()) && ids.contains(e.getTo()) && !e.getFrom().equals(e.getTo()))
             edges.add(new WebEdge(e.getFrom(), e.getTo(), e.getRelation(), Float.isFinite(e.getWeight()) ? Math.max(0f, Math.min(1f, e.getWeight())) : 0f, e.getSummary()));
         return new WebGraph(nodes, edges);
+    }
+
+    static String links(List<WebLink> ls) {
+        return ls.isEmpty() ? "-" : ls.stream().map(l -> String.join(":", h(l.getTarget()), h(l.getTitle()), h(l.getRelation()), fbits(l.getWeight()), hn(l.getSummary()))).collect(Collectors.joining(","));
+    }
+
+    /** MemoryWeb.notes(graph) with each note's markdown: outgoing links, backlinks, markdown, per node in order. */
+    static String notes(WebGraph g) {
+        List<WebNote> ns = MemoryWeb.INSTANCE.notes(g);
+        return ns.isEmpty() ? "-" : ns.stream().map(n -> String.join(";", links(n.getOutgoing()), links(n.getBacklinks()), h(MemoryWeb.INSTANCE.markdown(n)))).collect(Collectors.joining("|"));
     }
 
     static void web(int index) throws Exception {
@@ -143,6 +154,8 @@ public class gen_jvm_memory_web_fixture {
             .append(penc.isEmpty() ? "-" : String.join("|", penc)).append(' ').append(limits[0]).append(',').append(limits[1]).append(',').append(limits[2]).append('\n');
         out.append("O ").append(enc(whole));
         for (int limit : limits) out.append(' ').append(enc(spatial(whole, limit)));
+        // The hive's reads of the whole graph: its notes (links, backlinks, markdown) and the real spatialMemoryGraph (its 6000 limit does not bite a bank this size).
+        out.append(' ').append(notes(whole)).append(' ').append(enc(SpatialHiveSceneKt.spatialMemoryGraph(whole)));
         out.append('\n');
     }
 

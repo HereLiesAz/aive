@@ -6,7 +6,9 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.events.TaskCompleted
 import com.hereliesaz.geministrator.events.TaskFailed
 import com.hereliesaz.geministrator.events.WorkflowEvent
-import com.hereliesaz.geministrator.memory.procedural.ActionBody
+import com.hereliesaz.geministrator.memory.procedural.actionBodyOf
+import com.hereliesaz.geministrator.memory.procedural.eventCueMatchesNatively
+import com.hereliesaz.geministrator.memory.procedural.eventCueWordsNatively
 import com.hereliesaz.geministrator.providers.ActionGate
 import com.hereliesaz.geministrator.providers.ActionRecord
 import com.hereliesaz.geministrator.providers.AgentEvent
@@ -26,7 +28,7 @@ class EventCuesTest {
 
     @Test
     fun aWorkflowEventCuesByItsTypeWordsAndItsStringsAndNotItsNumbers() {
-        val text = EventCues.cueTextOf(failed)
+        val text = EventCues.nativeCueTextOf(failed)
         assertTrue("task failed" in text, text)
         assertTrue("flaky test in LoginSpec" in text, text)
         assertFalse("5" == text.trim())
@@ -35,8 +37,8 @@ class EventCuesTest {
 
     @Test
     fun anEventWithNoStringSaysNothing() {
-        assertEquals("", EventCues.cueTextOf(AgentEvent.Completed(ProviderRunId("p"))))
-        assertEquals("", EventCues.cueTextOf(AgentEvent.UsageReported(ProviderRunId("p"), inputTokens = 3L)))
+        assertEquals("", EventCues.nativeCueTextOf(AgentEvent.Completed(ProviderRunId("p"))))
+        assertEquals("", EventCues.nativeCueTextOf(AgentEvent.UsageReported(ProviderRunId("p"), inputTokens = 3L)))
     }
 
     @Test
@@ -45,22 +47,22 @@ class EventCuesTest {
             "mcp:srv/search_issues", buildJsonObject { put("query", "flaky test") }, "two hits in LoginSpec", false,
             ActionGate.None, false, 1L, 2L,
         )
-        val text = EventCues.cueTextOf(AgentEvent.ActionPerformed(ProviderRunId("p"), action))
+        val text = EventCues.nativeCueTextOf(AgentEvent.ActionPerformed(ProviderRunId("p"), action))
         assertTrue("action performed" in text)
         assertTrue("flaky test" in text && "LoginSpec" in text && "search_issues" in text, text)
-        assertTrue("failure reason" in EventCues.cueTextOf(AgentEvent.Failed(ProviderRunId("p"), "failure reason")))
+        assertTrue("failure reason" in EventCues.nativeCueTextOf(AgentEvent.Failed(ProviderRunId("p"), "failure reason")))
     }
 
     @Test
     fun anEventRecallsAnActionOnlyWhenItSaysEveryValueTheCallWasMadeWith() {
-        val body = ActionBody.of(
+        val body = actionBodyOf(
             ActionRecord("mcp:srv/search_issues", buildJsonObject { put("query", "flaky test") }, "r", false, ActionGate.None, false, 1L, 2L),
         )!!
-        val cues = EventCues.cueWordsOf(body)
+        val cues = eventCueWordsNatively(body.args)
         assertEquals(setOf("flaky", "test"), cues)
-        assertTrue(EventCues.matches(EventCues.cueTextOf(failed), cues))
-        assertFalse(EventCues.matches("task failed: build broke", cues))
-        assertFalse(EventCues.matches("flaky test", emptySet()))
+        assertTrue(eventCueMatchesNatively(EventCues.nativeCueTextOf(failed), cues))
+        assertFalse(eventCueMatchesNatively("task failed: build broke", cues))
+        assertFalse(eventCueMatchesNatively("flaky test", emptySet()))
     }
 
     private val ref = "proc:service:mcp-action:sha256:${"a".repeat(64)}@1"

@@ -45,7 +45,7 @@ interface ProcedureStore {
 
 /**
  * Per-workflow test/preview implementation, using exactly the same invariants as the
- * SQLDelight-backed [SqlProcedureStore]. No persistence is claimed.
+ * Rust-owned procedure store ([openNativeProcedureStore]). No persistence is claimed.
  */
 class InMemoryProcedureStore(
     val workflowId: String,
@@ -238,10 +238,6 @@ class ProcedureBankCatalog(
         }
         return kept
     }
-
-    /** One compact record per finished execution, for readers that look across a run. */
-    internal suspend fun habitExecutions(workflowId: String): List<HabitFormation.Execution> =
-        habitOperations(workflowId).keys.flatMap { HabitFormation.executions(habitTracesFor(workflowId, it)) }
 
     suspend fun lookup(workflowId: String, ref: ProcedureReference): ProcedureCandidate? =
         visible(workflowId).firstOrNull { it.definition.ref == ref }

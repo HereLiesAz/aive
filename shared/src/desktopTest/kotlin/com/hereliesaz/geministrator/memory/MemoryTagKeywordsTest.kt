@@ -47,14 +47,14 @@ class MemoryTagKeywordsTest {
         wordNet,
     ).single() to MemoryEdge(MemoryEdgeId("$id-$memory"), MemoryNodeId(id), MemoryNodeId(memory), MemoryRelationKind.Indexes, 1f, 0)
 
-    private fun tool(): GraphMemoryTool {
+    private fun tool(): NativeBackedMemoryTool {
         val (car, carEdge) = tag("tag-automobile", "automobile", "m-car")
         val (red, redEdge) = tag("tag-red", "red", "m-red")
         val memories = listOf(
             MemoryNode(MemoryNodeId("m-car"), MemoryNodeKind.Context, "Parked the automobile in the garage", createdAtEpochMillis = 0),
             MemoryNode(MemoryNodeId("m-red"), MemoryNodeKind.Context, "Painted the fence red", createdAtEpochMillis = 0),
         )
-        return GraphMemoryTool(InMemoryMemoryStore(MemorySnapshot(nodes = memories + car + red, edges = listOf(carEdge, redEdge))))
+        return NativeBackedMemoryTool(InMemoryMemoryStore(MemorySnapshot(nodes = memories + car + red, edges = listOf(carEdge, redEdge))))
     }
 
     @Test

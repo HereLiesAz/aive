@@ -533,12 +533,6 @@
     <string name="memsort_label">Idle creatures sort memory</string>
     <string name="memsort_detail_on">When a creature has nothing to do, it may weigh a few notes by how relevant its own role finds them. This spends tokens, within your spend limits. A weight is relevance, never whether a note is true, and nothing is merged or discarded.</string>
     <string name="memsort_detail_off">Off. Idle creatures do not touch memory.</string>
-    <string name="memsub_label">Recall from entry points</string>
-    <string name="memsub_detail_on">Recall starts from the memories closest in meaning or words and reads only what surrounds them. Made for a very large memory.</string>
-    <string name="memsub_detail_off">Recall reads the whole memory as before.</string>
-    <string name="memreach_label">Keep only the nearest memory banks in RAM</string>
-    <string name="memreach_detail_on">Recall keeps the indexes of this workflow's own bank and the three nearest ancestors in memory and reads the older ones afresh for each recall. Recall results are the same; it uses less RAM and more time. Nothing is deleted.</string>
-    <string name="memreach_detail_off">Recall keeps every ancestor bank's index in memory.</string>
     <string name="log_show_everything">Show everything said</string>
     <string name="log_jump">Show this message in the chat</string>
     <string name="log_repeat_count">×%1$d</string>

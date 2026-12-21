@@ -197,11 +197,6 @@ sqldelight {
         }
         // Workflow state (projects, runs, events, artifacts, gates) on Android and desktop; see
         // docs/architecture/STORAGE_SCALE.md. Its own source directory keeps the two schemas apart.
-        create("ProcedureDatabase") {
-            packageName.set("com.hereliesaz.geministrator.memory.procedural.db")
-            srcDirs.setFrom("src/commonMain/sqldelight-procedural")
-            generateAsync.set(true)
-        }
         create("WorkflowDatabase") {
             packageName.set("com.hereliesaz.geministrator.persistence.db")
             srcDirs.setFrom("src/commonMain/sqldelight-workflow")
@@ -307,17 +302,6 @@ tasks.matching { it.name == "desktopTest" }.configureEach {
 val boundedMemoryTestPattern = "*BoundedMemoryTest"
 tasks.matching { it.name == "desktopTest" }.configureEach {
     (this as? org.gradle.api.tasks.testing.Test)?.filter?.excludeTestsMatching(boundedMemoryTestPattern)
-}
-// The recall-index measurement (MemoryIndexMeasurementTest) prints deterministic counts, not timings; they are the figures docs/architecture/BOUNDED_MEMORY.md
-// records. desktopTest does not show test output, so this prints that one class's (and not the other tests') into the job log, pass or fail.
-tasks.matching { it.name == "desktopTest" }.configureEach {
-    (this as? org.gradle.api.tasks.testing.Test)?.addTestOutputListener(object : org.gradle.api.tasks.testing.TestOutputListener {
-        override fun onOutput(testDescriptor: org.gradle.api.tasks.testing.TestDescriptor, outputEvent: org.gradle.api.tasks.testing.TestOutputEvent) {
-            if (testDescriptor.className?.endsWith("MemoryIndexMeasurementTest") == true || testDescriptor.className?.endsWith("MemorySqlBankReadMeasurementTest") == true) {
-                print(outputEvent.message)
-            }
-        }
-    })
 }
 val desktopBoundedMemoryTest = tasks.register<org.gradle.api.tasks.testing.Test>("desktopBoundedMemoryTest") {
     group = "verification"

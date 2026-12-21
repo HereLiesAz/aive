@@ -684,7 +684,7 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
 
 - **The Memory place** on the rail (offered while a hive is on screen) flies the camera to the
   memory network of the shown run. The network is the run's bank read through its lineage
-  (`webSourceForRun`, `MemoryWeb.graph`): faint yellow strands between the strongest 1,200 notes
+  (`hiveWebForRun`: Rust's `web_hive`): faint yellow strands between the strongest 1,200 notes
   (`SPATIAL_MAX_SPORES`) and 3,000 associations (`SPATIAL_MAX_ASSOCIATIONS`), with small clerks
   collecting a finished creature's spores or patrolling the strands. A tapped note opens in a floating
   note panel with its links and backlinks. See [Memory-Web.md](Memory-Web.md).
@@ -971,7 +971,7 @@ Not covered: the orchestration specialists and the memory clerks use the same An
 
 **Showing it.** `OnDeviceTextGenerator.prefixStats()` (null by default) and `OnDeviceTextRuntimeSource.activePrefixStats()` carry the active runtime's hits, misses, fallbacks and off-switch into `OnDeviceSmallTaskSetting.promptReuse` (desktop `Main.kt`, `MainActivity.kt`). The This device section does not draw that field today: it shows the runtime label and the adapter note on the Small tasks switch only.
 
-The browser ONNX runtime (`BrowserOrt.wasmJs.kt`, `aive-ort.js`) was removed with the web build (2026-12-20). Its platform-free half, `OrtWeb.kt` and `OrtWebTest`, is kept for now and nothing calls it.
+The browser ONNX runtime (`BrowserOrt.wasmJs.kt`, `aive-ort.js`) was removed with the web build (2026-12-20). Its platform-free half, `OrtWeb.kt` and `OrtWebTest`, was removed too (2026-12-21).
 
 Hardware selection is a runtime concern, not an artifact-family label. An ONNX model is not a CUDA, CoreML, QNN, or WebGPU model merely because one of those providers may execute it.
 

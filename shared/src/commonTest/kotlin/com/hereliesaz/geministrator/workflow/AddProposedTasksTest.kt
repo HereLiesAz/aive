@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.memory.procedural.formHabitsNatively
+import com.hereliesaz.geministrator.memory.procedural.formSequencesNatively
 import com.hereliesaz.geministrator.domain.ApprovalPolicy
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.TaskDefinition
@@ -8,9 +10,7 @@ import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.memory.procedural.FormedSequence
-import com.hereliesaz.geministrator.memory.procedural.HabitFormation
 import com.hereliesaz.geministrator.memory.procedural.HabitInvocation
-import com.hereliesaz.geministrator.memory.procedural.HabitSequences
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTrace
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceOutcome
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTracePhase
@@ -46,8 +46,8 @@ class AddProposedTasksTest {
     )
 
     private fun proposed(prefix: String = "habit"): List<TaskDefinition> {
-        val sequence: FormedSequence = HabitSequences.form(receipts).single()
-        val result = HabitInvocation.proposeSequence(sequence, HabitFormation.form(receipts), prefix)
+        val sequence: FormedSequence = formSequencesNatively(receipts).single()
+        val result = HabitInvocation.proposeSequence(sequence, formHabitsNatively(receipts), prefix)
         return assertIs<HabitInvocation.SequenceResult.Proposed>(result).tasks
     }
 
@@ -81,9 +81,9 @@ class AddProposedTasksTest {
     fun aProposedRepositoryStepIsAcceptedByTheGraphBecauseItsApprovalTaskPrecedesIt() {
         val merge = "repository:merge"
         val runs = listOf("r1", "r2", "r3").flatMap { listOf(step(it, 10, a), step(it, 11, merge)) }
-        val sequence = HabitSequences.form(runs).single()
+        val sequence = formSequencesNatively(runs).single()
         val tasks = assertIs<HabitInvocation.SequenceResult.Proposed>(
-            HabitInvocation.proposeSequence(sequence, HabitFormation.form(runs), "habit"),
+            HabitInvocation.proposeSequence(sequence, formHabitsNatively(runs), "habit"),
         ).tasks
 
         val merged = service.addProposedTasks(base, tasks, connectFrom = setOf(TaskDefinitionId("prepare")))

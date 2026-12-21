@@ -67,10 +67,9 @@ class HabitKeyedReadEqualityTest {
                 all += traces
             }
             assertEquals(all.count { it.operation != null }, catalog.habitOperations("child").values.sum())
-            assertEquals(HabitFormation.form(all), catalog.formedHabits("child"))
+            assertEquals(formHabitsNatively(all), catalog.formedHabits("child"))
             assertEquals(HabitLog.entries(all, null, 40), catalog.habitEntries("child", null, 40))
             assertEquals(HabitLog.entries(all, ops[0], 15), catalog.habitEntries("child", ops[0], 15))
-            assertEquals(HabitSequences.form(all), HabitSequences.formFrom(catalog.habitExecutions("child")))
         }
     }
 }
