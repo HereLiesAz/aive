@@ -34,7 +34,7 @@ Pinning style is unchanged: a full commit SHA with a version comment wherever th
 
 | Package | Current | Latest stable | Decision | Reason |
 | --- | --- | --- | --- | --- |
-| `@azphalt/azp` (root, `package.json`) | ^0.1.0, locked 0.1.1 | 0.7.0 | Moved to ^0.5.0 (locked 0.5.0) | 0.7.0 refuses all 78 package manifests (a stricter manifest schema: `kind: workflow` and `role` may not declare entry, capabilities, assets and similar blocks), so `npm run build` builds none. 0.6.0 is not on the registry. 0.5.0 builds all 78 and the `.azp` files are byte-identical to the 0.1.1 output. Moving to 0.7.0 means rewriting the manifests and checking the app's Kotlin verifier against the new format. |
+| `@azphalt/azp` (root, `package.json`) | ^0.7.0, locked 0.7.0 | 0.7.0 | Moved | 0.7.0 refused all 78 manifests because they spelled unused fields as `null` (`"entry":null`, `"role":null`), which it reads as declared. Those keys are removed (nothing else changed); 78 of 78 build and verify. The app's Kotlin `AzphaltManifest` defaults every removed field to null. |
 | `connector`, `relay` | no dependencies | | Nothing to move | Their tests pass on Node 22.23.5, 24.24.0 and 26.15.1. |
 
 ## Cargo (`native/`, built for Android through `cargo ndk` in `androidApp/build.gradle.kts`)
