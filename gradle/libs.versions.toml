@@ -1,6 +1,7 @@
 [versions]
 conveyance = "0.5.2"
 conveyance-h2g2 = "0.7.6"
+otherwise = "v0.7.0"
 play-billing = "9.2.1"
 # Retain the 5.13 line for Android API 26; newer JGit lines need a device-tested migration.
 # JGit 7.8 reads loose refs through InputStream.readNBytes (Android API 33).
@@ -44,6 +45,7 @@ jna = "5.19.1"
 [libraries]
 jogamp-jogl = { module = "org.jogamp.jogl:jogl-all-main", version.ref = "jogamp" }
 jogamp-gluegen = { module = "org.jogamp.gluegen:gluegen-rt-main", version.ref = "jogamp" }
+otherwise = { module = "com.github.HereLiesAz.otherwise:otherwise", version.ref = "otherwise" }
 conveyance-h2g2 = { module = "com.github.HereLiesAz.conveyance-h2g2:conveyance-h2g2", version.ref = "conveyance-h2g2" }
 quickjs4j = { module = "io.roastedroot:quickjs4j", version.ref = "quickjs4j" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
