@@ -257,19 +257,13 @@ internal fun WorldPlacePanel(
             if (actions != null) WorkPanel(actions, liveRunId, onClose, modifier, onEditHive, startInOrchestrate, more)
             else if (settings != null && settings.sectionsIn(SettingsGroup.Swarm).isNotEmpty()) PlaceCard(modifier, stringResource(Res.string.hud_place_swarm), onClose) { more() }
         }
-<<<<<<< HEAD
-        HudPlace.Train -> if (actions != null && trainTarget != null) TrainPanel(actions, trainTarget, modifier)
-        HudPlace.Memory -> if (settings != null && settings.sectionsIn(SettingsGroup.Memory).isNotEmpty()) PlaceCard(modifier) {
+        HudPlace.Train -> if (actions != null && trainTarget != null) TrainPanel(actions, trainTarget, onClose, modifier)
+        HudPlace.Memory -> if (settings != null && settings.sectionsIn(SettingsGroup.Memory).isNotEmpty()) {
             val state = LocalWorldPlace.current
             // A link that named a page opens on it; the name is spent once the place shuts, so the rail's own Memory opens on the index.
             DisposableEffect(state) { onDispose { state?.memorySection = null } }
-            SectionMenu(stringResource(Res.string.places_more_memory), settings, SettingsGroup.Memory, onClose, startOn = state?.memorySection)
-=======
-        HudPlace.Train -> if (actions != null && trainTarget != null) TrainPanel(actions, trainTarget, onClose, modifier)
-        HudPlace.Memory -> if (settings != null && settings.sectionsIn(SettingsGroup.Memory).isNotEmpty()) {
             // The Memory menu is a framed dialog itself (SectionMenu): its header stays put while a page scrolls under it.
-            SectionMenu(stringResource(Res.string.places_more_memory), settings, SettingsGroup.Memory, onClose, modifier)
->>>>>>> a7d024c57 (One dialog style: a shared DialogFrame and surface for every dialog and page)
+            SectionMenu(stringResource(Res.string.places_more_memory), settings, SettingsGroup.Memory, onClose, modifier, startOn = state?.memorySection)
         }
         HudPlace.Evolve -> {
             // Opens on what needs attention: a package file waiting (the Store), or the Sources when they failed.
