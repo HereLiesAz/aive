@@ -267,17 +267,51 @@ pub fn consolidate_contrast(
     ))
 }
 
+/// The chain a pair-summary pass runs: with no vectors, Kotlin's `MemorySummarizerChain()` (LexRank and Luhn); with `texts` and their
+/// `vectors`, the centroid engine over the vectors Kotlin's embedder made (a text outside `texts` fails the embedder, which the chain
+/// answers by marking it down, as a failing embedder is in Kotlin).
+fn chain_over(texts: Vec<String>, vectors: Vec<Vec<f32>>) -> Result<SummarizerChain, FfiError> {
+    if texts.len() != vectors.len() {
+        return Err(refused(format!(
+            "{} texts but {} vectors",
+            texts.len(),
+            vectors.len()
+        )));
+    }
+    if texts.is_empty() {
+        return Ok(SummarizerChain::new());
+    }
+    let by_text: HashMap<String, Vec<f32>> = texts.into_iter().zip(vectors).collect();
+    Ok(
+        SummarizerChain::new().with_embedder(Box::new(move |wanted| {
+            wanted
+                .iter()
+                .map(|t| {
+                    by_text
+                        .get(t)
+                        .cloned()
+                        .ok_or_else(|| "no vector was supplied for this text".to_string())
+                })
+                .collect()
+        })),
+    )
+}
+
 /// **Associations, pair summaries**: the summaries of the oldest `limit` links that lack one (`MemoryPairSummaries.step`),
-/// without writing them. A link whose summary cannot represent both sides is an error and nothing is returned.
+/// without writing them. A link whose summary cannot represent both sides is an error and nothing is returned. `texts` and `vectors` are
+/// the embeddings of the paragraphs the centroid engine ranks (what [`pair_summary_texts`] named, embedded by Kotlin's embedder); empty
+/// for a chain with no embedder.
 #[uniffi::export]
 pub fn consolidate_pair_summaries(
     path: String,
     now: i64,
     limit: u32,
+    texts: Vec<String>,
+    vectors: Vec<Vec<f32>>,
 ) -> Result<ConsolidationBatch, FfiError> {
     let snapshot = snapshot_of(&path)?;
     let bank = bank_of(&snapshot);
-    let chain = SummarizerChain::new();
+    let chain = chain_over(texts, vectors)?;
     let word_net = loaded_word_net();
     let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
     let mut nodes = Vec::new();
@@ -300,6 +334,42 @@ pub fn consolidate_pair_summaries(
         nodes,
         edges: Vec::new(),
     })
+}
+
+/// **Associations, pair summaries, the paragraphs to embed**: every text the centroid engine would embed for the oldest `limit` links that
+/// lack a summary, in the order it asks for them, each once. Kotlin embeds these with the chain's embedder and passes the vectors to
+/// [`consolidate_pair_summaries`]. The pass is run over stand-in vectors to find them: which requests the chain makes depends on the
+/// bank and the size budget, never on what the engines answer.
+#[uniffi::export]
+pub fn pair_summary_texts(path: String, now: i64, limit: u32) -> Result<Vec<String>, FfiError> {
+    let snapshot = snapshot_of(&path)?;
+    let bank = bank_of(&snapshot);
+    let seen: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+    let record = seen.clone();
+    let chain = SummarizerChain::new().with_embedder(Box::new(move |wanted| {
+        record
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .extend(wanted.iter().cloned());
+        Ok(wanted.iter().map(|_| vec![1.0f32]).collect())
+    }));
+    let word_net = loaded_word_net();
+    let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
+    for edge in pair_summary::pending(&bank)
+        .into_iter()
+        .take(limit as usize)
+    {
+        pair_summary::summary_for(
+            &bank,
+            &edge,
+            now,
+            &chain,
+            lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
+        )
+        .map_err(refused)?;
+    }
+    let found = seen.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    Ok(found)
 }
 
 /// What kind of fold a plan is.
@@ -724,7 +794,7 @@ mod tests {
     fn pair_summaries_cover_the_oldest_links_first_up_to_the_limit() {
         let dir = tempfile::tempdir().unwrap();
         let path = bank(&dir);
-        let two = consolidate_pair_summaries(path.clone(), 600, 2).unwrap();
+        let two = consolidate_pair_summaries(path.clone(), 600, 2, Vec::new(), Vec::new()).unwrap();
         let nodes = nodes_of(&two);
         assert_eq!(
             nodes
@@ -736,14 +806,113 @@ mod tests {
         );
         assert!(nodes.iter().all(|n| n.kind == MemoryNodeKind::PairSummary));
         assert_eq!(
-            consolidate_pair_summaries(path.clone(), 600, 0).unwrap(),
+            consolidate_pair_summaries(path.clone(), 600, 0, Vec::new(), Vec::new()).unwrap(),
             ConsolidationBatch::default()
         );
         // Every link has one to write: the chain's eight and the chord.
         assert_eq!(
-            nodes_of(&consolidate_pair_summaries(path, 600, 99).unwrap()).len(),
+            nodes_of(&consolidate_pair_summaries(path, 600, 99, Vec::new(), Vec::new()).unwrap())
+                .len(),
             9
         );
+    }
+
+    /// A bank with one link between two memories of several long paragraphs each, so the chain must choose paragraphs.
+    fn long_pair_bank(dir: &tempfile::TempDir) -> String {
+        let path = dir.path().join("long.db");
+        let store = SqlMemoryStore::open(&path, false).unwrap();
+        let body = |topic: &str| {
+            (0..6)
+                .map(|i| {
+                    format!(
+                        "The {topic} stage {i} reported that the runner finished step number {i} after {} seconds and nothing else changed.",
+                        10 + i * 7
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        };
+        let mut a = context("a", &body("build"), "e1", 10);
+        a.salience = 0.8;
+        let b = context("b", &body("deploy"), "e1", 11);
+        assert!(store
+            .commit(
+                0,
+                &MemoryStoreMutation {
+                    episodes_to_add: vec![episode("e1", 1)],
+                    nodes_to_add: vec![a, b],
+                    edges_to_add: vec![similar("l", "a", "b", 20)],
+                    ..Default::default()
+                },
+            )
+            .unwrap());
+        path.to_string_lossy().into_owned()
+    }
+
+    /// Stand-in embeddings: a vector from the text's bytes, the same for the same text.
+    fn vector_of(text: &str) -> Vec<f32> {
+        (0..4u32)
+            .map(|d| {
+                let sum: u32 = text.bytes().map(|b| u32::from(b).wrapping_mul(d + 3)).sum();
+                (sum % 2001) as f32 / 1000.0 - 1.0
+            })
+            .collect()
+    }
+
+    #[test]
+    fn pair_summaries_run_the_centroid_engine_over_the_vectors_kotlin_supplies() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = long_pair_bank(&dir);
+        let texts = pair_summary_texts(path.clone(), 600, 8).unwrap();
+        assert!(!texts.is_empty(), "two long memories need an engine");
+        let unique: HashSet<&String> = texts.iter().collect();
+        assert_eq!(unique.len(), texts.len(), "each text once");
+        let vectors: Vec<Vec<f32>> = texts.iter().map(|t| vector_of(t)).collect();
+        let with = consolidate_pair_summaries(path.clone(), 600, 8, texts.clone(), vectors.clone())
+            .unwrap();
+        let summarizer = |batch: &ConsolidationBatch| {
+            nodes_of(batch)[0]
+                .metadata
+                .get("summarizer")
+                .cloned()
+                .unwrap()
+        };
+        assert!(
+            summarizer(&with).contains("centroid"),
+            "{}",
+            summarizer(&with)
+        );
+        // The same pass, built here from the library: the FFI adds nothing of its own.
+        let snapshot = snapshot_of(&path).unwrap();
+        let bank = bank_of(&snapshot);
+        let lookup: HashMap<String, Vec<f32>> = texts.into_iter().zip(vectors.clone()).collect();
+        let chain = SummarizerChain::new().with_embedder(Box::new(move |wanted| {
+            Ok(wanted.iter().map(|t| lookup[t].clone()).collect())
+        }));
+        let edge = pair_summary::pending(&bank).remove(0);
+        let direct = pair_summary::summary_for(&bank, &edge, 600, &chain, None).unwrap();
+        let mut got = nodes_of(&with).remove(0);
+        let mut want = bank_node(&direct).unwrap();
+        for node in [&mut got, &mut want] {
+            node.metadata.shift_remove("summaryMillis");
+        }
+        assert_eq!(got, want);
+        // No vectors: the chain has no embedder, as in Kotlin, and LexRank answers.
+        let without =
+            consolidate_pair_summaries(path.clone(), 600, 8, Vec::new(), Vec::new()).unwrap();
+        assert!(!summarizer(&without).contains("centroid"));
+        // A text the vectors do not cover takes the embedder down, and the pass still answers.
+        let short = consolidate_pair_summaries(
+            path.clone(),
+            600,
+            8,
+            vec!["something else".into()],
+            vec![vec![1.0]],
+        )
+        .unwrap();
+        assert!(!summarizer(&short).contains("centroid"));
+        // Texts and vectors that do not pair up are refused.
+        assert!(consolidate_pair_summaries(path, 600, 8, vec!["x".into()], Vec::new()).is_err());
     }
 
     #[test]
@@ -865,7 +1034,7 @@ mod tests {
             Err(FfiError::Memory { .. })
         ));
         assert!(matches!(
-            consolidate_pair_summaries(p.clone(), 1, 1),
+            consolidate_pair_summaries(p.clone(), 1, 1, Vec::new(), Vec::new()),
             Err(FfiError::Memory { .. })
         ));
         assert!(!missing.exists());

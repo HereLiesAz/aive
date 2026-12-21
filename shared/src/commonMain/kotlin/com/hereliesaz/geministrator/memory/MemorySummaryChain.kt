@@ -135,6 +135,12 @@ class MemorySummarizerChain(
     private val embedder: MemoryTextEmbedder? = null,
     val metrics: MemorySummaryMetrics = MemorySummaryMetrics(),
 ) {
+    /** A model clerk is the first engine. */
+    internal val hasModel: Boolean get() = model != null
+
+    /** An embedder backs the centroid engine (and has not failed yet). */
+    internal val hasEmbedder: Boolean get() = embedder != null && !embedderDown
+
     /** Sees every summary an engine other than the model produced (the corpus generator records them). */
     internal var observer: ((MemorySummaryRequest, MemorySummary) -> Unit)? = null
 

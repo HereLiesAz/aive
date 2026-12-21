@@ -52,7 +52,7 @@ class AgentMemoryLayer private constructor(
         if (consolidator == null) return MemoryConsolidationResult.Idle
         val links = store.read().let { PairLinksMark(it.edges.size, it.edges.lastOrNull()?.id) }
         if (pairsSettledAt == links) return MemoryConsolidationResult.Idle
-        val pairs = MemoryPairSummaries.step(store, nowEpochMillis, summarizer)
+        val pairs = MemoryPairSummaries.stepOnBank(store, nowEpochMillis, summarizer)
         pairsSettledAt = if (pairs == 0 && MemoryPairSummaries.pending(store.read()).isEmpty()) links else null
         return if (pairs > 0) MemoryConsolidationResult.PairSummaries(pairs) else MemoryConsolidationResult.Idle
     }
@@ -71,7 +71,7 @@ class AgentMemoryLayer private constructor(
         // the links to change. (Finding nothing pending costs a scan of every node and link.)
         val links = store.read().let { PairLinksMark(it.edges.size, it.edges.lastOrNull()?.id) }
         val skipped = pairsSettledAt == links
-        val pairs = if (skipped) 0 else MemoryPairSummaries.step(store, nowEpochMillis, summarizer)
+        val pairs = if (skipped) 0 else MemoryPairSummaries.stepOnBank(store, nowEpochMillis, summarizer)
         if (!skipped) pairsSettledAt = if (pairs == 0 && MemoryPairSummaries.pending(store.read()).isEmpty()) links else null
         return if (result == MemoryConsolidationResult.Idle && pairs > 0) MemoryConsolidationResult.PairSummaries(pairs) else result
     }

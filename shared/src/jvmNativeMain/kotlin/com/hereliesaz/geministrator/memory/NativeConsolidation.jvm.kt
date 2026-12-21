@@ -14,6 +14,7 @@ import uniffi.aive_ffi.consolidateCondensationPlans
 import uniffi.aive_ffi.consolidateContrast
 import uniffi.aive_ffi.consolidateFitCondensation
 import uniffi.aive_ffi.consolidatePairSummaries
+import uniffi.aive_ffi.pairSummaryTexts
 
 /** The bank's own JSON codec: the one the SQLite rows are written in, which Rust's record bodies are proved equal to (`bank_parity.rs`). */
 private val bodies get() = SettingsMemoryStore.defaultJson
@@ -71,8 +72,18 @@ internal actual fun consolidateContrastNatively(bankPath: String, episodeId: Mem
     consolidateContrast(bankPath, episodeId.value, nowEpochMillis).toKotlin()
 }
 
-internal actual fun consolidatePairSummariesNatively(bankPath: String, nowEpochMillis: Long, limit: Int): MemoryMutationBatch? = refusing {
-    consolidatePairSummaries(bankPath, nowEpochMillis, limit.coerceAtLeast(0).toUInt()).toKotlin()
+internal actual fun consolidatePairSummariesNatively(
+    bankPath: String,
+    nowEpochMillis: Long,
+    limit: Int,
+    texts: List<String>,
+    vectors: List<List<Float>>,
+): MemoryMutationBatch? = refusing {
+    consolidatePairSummaries(bankPath, nowEpochMillis, limit.coerceAtLeast(0).toUInt(), texts, vectors).toKotlin()
+}
+
+internal actual fun pairSummaryTextsNatively(bankPath: String, nowEpochMillis: Long, limit: Int): List<String>? = refusing {
+    pairSummaryTexts(bankPath, nowEpochMillis, limit.coerceAtLeast(0).toUInt())
 }
 
 internal actual fun consolidateCondensationPlansNatively(

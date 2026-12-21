@@ -341,6 +341,38 @@ internal object MemoryPairSummaries {
     suspend fun step(store: MemoryStore, nowEpochMillis: Long, chain: MemorySummarizerChain, limit: Int = PAIR_SUMMARIES_PER_PASS): Int =
         write(store, nowEpochMillis, chain) { pending(it).take(limit) }
 
+    /**
+     * [step] by the native core for a bank with a file (docs/RUST-MEMORY-SWITCHOVER.md, slice 7: `consolidate_pair_summaries`): Rust summarizes the
+     * oldest [limit] links that lack a summary and Kotlin commits them under its own revision check, as [write] does. A chain with an embedder has
+     * its paragraphs embedded here first (the vectors cross to Rust, which ranks them as the centroid engine), so the engines are the chain's own.
+     * A chain with a model clerk, or a store with no file (tests), runs [step]: Rust has the model engine but the app has no clerk to hand it (no
+     * clerk is released), and the Kotlin pass is the oracle. The native counts per engine and milliseconds are not recorded (the pair count is).
+     * A missing or refusing native core throws [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback.
+     */
+    suspend fun stepOnBank(store: MemoryStore, nowEpochMillis: Long, chain: MemorySummarizerChain, limit: Int = PAIR_SUMMARIES_PER_PASS): Int {
+        val path = store.physicalBanks().firstOrNull()?.store?.bankFilePath
+        if (path == null || chain.hasModel) return step(store, nowEpochMillis, chain, limit)
+        repeat(COMMIT_ATTEMPTS) {
+            val snapshot = store.read()
+            val texts = if (chain.hasEmbedder) {
+                checkNotNull(pairSummaryTextsNatively(path, nowEpochMillis, limit)) { "The native core names the paragraphs to embed" }
+            } else {
+                emptyList()
+            }
+            // An embedder that fails here is down for the chain, as it is in Kotlin's own pass: the native pass then has no vectors.
+            val vectors = if (texts.isEmpty()) null else chain.embeddings(texts)
+            val batch = checkNotNull(
+                consolidatePairSummariesNatively(path, nowEpochMillis, limit, if (vectors == null) emptyList() else texts, vectors.orEmpty()),
+            ) { "The native core has the pair summaries" }
+            if (batch.nodesToAdd.isEmpty()) return 0
+            if (store.commit(snapshot.revision, MemoryStoreMutation(nodesToAdd = batch.nodesToAdd))) {
+                chain.metrics.pairSummaries += batch.nodesToAdd.size
+                return batch.nodesToAdd.size
+            }
+        }
+        return 0
+    }
+
     /** Writes the summaries [edges] lack, now (the recall-time safety net). */
     suspend fun ensure(store: MemoryStore, edges: Collection<MemoryEdge>, nowEpochMillis: Long, chain: MemorySummarizerChain): Map<MemoryEdgeId, MemoryNode> {
         val ids = edges.mapTo(hashSetOf()) { it.id }
