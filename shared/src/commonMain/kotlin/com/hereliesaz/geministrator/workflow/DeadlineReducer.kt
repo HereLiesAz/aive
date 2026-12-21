@@ -86,9 +86,12 @@ object DeadlineReducer {
         return if (clock.softAtEpochMillis == null) DeadlineVerdict.Soft else DeadlineVerdict.Ok
     }
 
-    /** Whether the creature is working now: not waiting on the keeper, and the run not stopped for the keeper. */
+    /**
+     * Whether the creature is working now: not waiting on the keeper, and the run not stopped or paused for the keeper. The
+     * keeper's own pause stops the clock too (default 44 of docs/RUST-ENGINE-RUNLOOP.md), as the run machine's does.
+     */
     private fun counting(run: WorkflowRun, taskRun: TaskRun): Boolean =
-        !creatureNeedsYou(taskRun) && run.spendPause == null && run.globalPause == null
+        !creatureNeedsYou(taskRun) && run.spendPause == null && run.globalPause == null && run.keeperPause == null
 
     private val working = setOf(TaskRunStatus.Planning, TaskRunStatus.Running, TaskRunStatus.Verifying)
 
