@@ -48,8 +48,6 @@
     <string name="memory_web_group_habit">Habit</string>
     <string name="memory_web_group_procedure">Procedure</string>
     <!-- The chat narrowed to one role (WorldLog.kt): a line at the top says so; one tap shows everything. -->
-    <string name="log_focus_notice">Showing only what %1$s said, was told or is about. Tap to show everything.</string>
-    <string name="log_focus_empty">Nothing has been said by, to or about it yet.</string>
     <!-- An agent's question to you (AgentQuestionCards.kt). -->
     <string name="agent_question_asks">%1$s asks</string>
     <string name="agent_question_your_answer">Your answer</string>
@@ -533,7 +531,10 @@
     <string name="memsort_label">Idle creatures sort memory</string>
     <string name="memsort_detail_on">When a creature has nothing to do, it may weigh a few notes by how relevant its own role finds them. This spends tokens, within your spend limits. A weight is relevance, never whether a note is true, and nothing is merged or discarded.</string>
     <string name="memsort_detail_off">Off. Idle creatures do not touch memory.</string>
-    <string name="log_show_everything">Show everything said</string>
+    <string name="log_group_thought">Thinking</string>
+    <string name="log_group_app">Reports</string>
+    <string name="log_tree_open">Open %1$s</string>
+    <string name="log_tree_close">Fold %1$s</string>
     <string name="log_jump">Show this message in the chat</string>
     <string name="log_repeat_count">×%1$d</string>
     <string name="log_shorten">Shorten this message</string>

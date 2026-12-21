@@ -1,6 +1,5 @@
 package com.hereliesaz.geministrator
 
-import com.hereliesaz.geministrator.resources.log_show_everything
 import com.hereliesaz.geministrator.resources.log_jump
 import com.hereliesaz.geministrator.resources.log_repeat_count
 import com.hereliesaz.geministrator.resources.log_shorten
@@ -55,8 +54,6 @@ import com.hereliesaz.geministrator.resources.log_keep_saved_gone
 import com.hereliesaz.geministrator.resources.log_keep_saved_now
 import com.hereliesaz.geministrator.resources.log_keep_switch_name
 import com.hereliesaz.geministrator.resources.log_section_lead
-import com.hereliesaz.geministrator.resources.log_focus_empty
-import com.hereliesaz.geministrator.resources.log_focus_notice
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.workflow.SessionActivityKey
 import com.hereliesaz.geministrator.workflow.SessionActivityKind
@@ -196,62 +193,23 @@ internal fun logText(raw: String): String {
     return cut.substring(0, cut.lastIndexOf(' ').takeIf { it > LOG_LINE_CHARS / 2 } ?: cut.length).trimEnd() + "…"
 }
 
-/**
- * A role the chat is narrowed to: its [names] (the role's own name and its creatures' step names) and the [taskIds] of its creatures. A line
- * is its when the role said it (the speaker), when it is about one of its creatures (the line's link), or when the words name the role, which
- * covers what was sent to it ("To Painter (inquiry): ...") and what the queen or the log says of it.
- */
-internal data class LogFocus(val names: Set<String>, val taskIds: Set<String>) {
-    /** True when [text] names one of [names] as a whole word (no letter or digit touching it), ignoring case. */
-    private fun mentions(text: String): Boolean = names.any { name -> name.isNotBlank() && containsWord(text, name) }
-
-    private fun containsWord(text: String, word: String): Boolean {
-        var from = 0
-        while (from <= text.length) {
-            val at = text.indexOf(word, from, ignoreCase = true)
-            if (at < 0) return false
-            val before = text.getOrNull(at - 1)
-            val after = text.getOrNull(at + word.length)
-            if ((before == null || !before.isLetterOrDigit()) && (after == null || !after.isLetterOrDigit())) return true
-            from = at + 1
-        }
-        return false
-    }
-
-    fun matches(line: LogLine): Boolean {
-        if (line.speaker != null && names.any { it.equals(line.speaker, ignoreCase = true) }) return true
-        if ((line.target as? LogTarget.Creature)?.id in taskIds) return true
-        return mentions(line.whole ?: line.text)
-    }
-}
-
-/** The focus for the creature [taskId] of [presentation]: its role, every creature that plays the role, and their names. Null when nothing is selected. */
-internal fun logFocusFor(presentation: LiveWorkflowPresentation?, taskId: String?): LogFocus? {
-    presentation ?: return null
-    taskId ?: return null
-    val task = presentation.definition.tasks.firstOrNull { it.id.value == taskId } ?: return null
-    val roles = presentation.roles.associateBy { it.id }
-    fun roleIdOf(t: com.hereliesaz.geministrator.domain.TaskDefinition) = presentation.run.taskRuns[t.id]?.assignedRoleId ?: t.roleId
-    val roleId = roleIdOf(task)
-    val same = if (roleId == null) listOf(task) else presentation.definition.tasks.filter { roleIdOf(it) == roleId }
-    val names = buildSet {
-        roleId?.let(roles::get)?.keeperName()?.let(::add)
-        same.forEach { add(it.name) }
-    }
-    return LogFocus(names, same.mapTo(hashSetOf()) { it.id.value })
-}
-
 internal class WorldLog {
     val lines = mutableStateListOf<LogLine>()
 
     /** The sentences the log says itself, in the person's language; the world sets them as it draws. */
     var words: LogWords = LogWords.English
 
-    /** The role the chat is narrowed to, or null for everything. Set when a creature is selected; cleared by the chat's own link. */
-    var focus by mutableStateOf<LogFocus?>(null)
+    /** The step the keeper has selected in the world (a creature's id), or null: the chat tree opens its node and marks it. */
+    var selectedId by mutableStateOf<String?>(null)
 
-    /** What the chat shows: every line, or only those by, to or about the focused role. */
-    val shown: List<LogLine> get() = focus?.let { f -> lines.filter(f::matches) } ?: lines
+    /** Raised each time the keeper taps the Hive crumb ("go to now"): the chat tree lets go of what was opened by hand and shows the live node. */
+    var nowTick by mutableStateOf(0)
+
+    /** The Hive crumb: back to the live state. */
+    fun goNow() { nowTick++ }
+
+    /** Selects a step in the world (what tapping its row in the chat does); the world sets it, and the selection comes back through [selectedId]. */
+    var select: (String) -> Unit = {}
 
     /** What each agent last said, so a message is logged once however often the run is published. */
     private val heard = mutableMapOf<String, String>()
@@ -424,36 +382,17 @@ internal class WorldLog {
     private fun questionText(stored: String): String = stored.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
 }
 
-/** Every line said, oldest first: the chat scrolls (WorldPrompts), so the log does not keep a box or a scrim of its own. */
+/**
+ * Every line said, oldest first, so the log does not keep a box or a scrim of its own (the chat scrolls, see WorldPrompts). The chat ([onJump] null) is the
+ * tree of what was said, grouped under the queen and the steps of [presentation] as the world draws them ([ChatTreeView]); the mailbox ([onJump]) lists every line flat.
+ */
 @Composable
-internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: ((LogLine) -> Unit)? = null) {
-    // The mailbox (onJump) lists everything; the chat is narrowed to the focused role.
-    val focus = if (onJump == null) log.focus else null
+internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: ((LogLine) -> Unit)? = null, presentation: LiveWorkflowPresentation? = null) {
     // A line with nothing in it (no text and no whole message) is not drawn: it would be a speaker and a bare Report link over empty space.
-    val visible = (if (onJump == null) log.shown else log.lines).filter { it.text.isNotBlank() || !it.whole.isNullOrBlank() }
-    if (visible.isEmpty() && focus == null) return
-    // A line that was cut opens to the whole message when tapped, and shuts when tapped again.
-    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LogLine?>(null) }
+    val visible = log.lines.filter { it.text.isNotBlank() || !it.whole.isNullOrBlank() }
+    if (visible.isEmpty()) return
     val mailbox = LocalWorldMailbox.current
     val place = LocalWorldPlace.current
-    val reportOutput = LocalAiOutputReport.current
-    // In the chat, a message the mailbox was tapped on is brought into view here, then forgotten.
-    val spots = androidx.compose.runtime.remember { mutableMapOf<LogLine, BringIntoViewRequester>() }
-    val wanted = mailbox?.jumpLine
-    if (onJump == null && wanted != null) {
-        androidx.compose.runtime.LaunchedEffect(wanted) {
-            // One frame, so a log that has only just opened has laid its lines out.
-            androidx.compose.runtime.withFrameNanos { }
-            // A message the focus hides is shown: the focus is let go, and the line is looked for once it is laid out.
-            if (spots[wanted] == null && log.focus != null) {
-                log.focus = null
-                androidx.compose.runtime.withFrameNanos { }
-                androidx.compose.runtime.withFrameNanos { }
-            }
-            spots[wanted]?.bringIntoView()
-            mailbox?.jumpLine = null
-        }
-    }
     val follow: (LogTarget) -> Unit = { target ->
         // The mailbox shows the log too: it shuts first so the place it names is not under it.
         mailbox?.open = false
@@ -463,61 +402,62 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, onJump: 
             is LogTarget.Action -> target.onClick()
         }
     }
+    if (onJump == null) { ChatTreeView(log, visible, presentation, follow, modifier); return }
+    // A line that was cut opens to the whole message when tapped, and shuts when tapped again.
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LogLine?>(null) }
     Column(modifier.padding(horizontal = ChatSpacing.MARGIN)) {
-        if (focus != null) {
-            // Said once, with the way back: the chat is narrowed, and never silently.
-            Text(
-                stringResource(Res.string.log_focus_notice, focus.names.firstOrNull().orEmpty()).uppercase(),
-                style = hudCaps(10, HudInk).copy(shadow = readable),
-                modifier = Modifier.fillMaxWidth().tappable({ log.focus = null }, label = stringResource(Res.string.log_show_everything)).padding(vertical = 10.dp).testTag("log-focus-clear"),
-            )
-            if (visible.isEmpty()) Text(stringResource(Res.string.log_focus_empty), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim, shadow = readable))
-        }
         visible.forEach { line ->
-            val spot = spots.getOrPut(line) { BringIntoViewRequester() }
-            val here = Modifier.bringIntoViewRequester(spot)
             Row(
-                here.fillMaxWidth().then(if (onJump != null) Modifier.tappable({ onJump(line) }, label = stringResource(Res.string.log_jump)) else Modifier)
-                    .padding(vertical = ChatSpacing.ENTRY_PADDING),
+                Modifier.fillMaxWidth().tappable({ onJump(line) }, label = stringResource(Res.string.log_jump)).padding(vertical = ChatSpacing.ENTRY_PADDING),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-            Column(Modifier.weight(1f)) {
-                val creatureRef = (line.target as? LogTarget.Creature)?.let { Ref.Creature(it.id) }
-                (line.speaker ?: if (line.voice == LogVoice.Keeper) stringResource(Res.string.log_you) else null)?.let { who ->
-                    if (creatureRef != null) RefText(who.uppercase(), creatureRef, hudCaps(10).copy(shadow = readable), afterGo = { mailbox?.open = false; place?.open = null })
-                    else Text(who.uppercase(), style = hudCaps(10).copy(shadow = readable))
-                }
-                val whole = line.whole
-                val times = if (line.count > 1) " " + stringResource(Res.string.log_repeat_count, line.count) else ""
-                if (whole == null) Paragraphs(line.text + times, lineStyle(line.voice))
-                else {
-                    Paragraphs((if (open == line) whole else line.text) + times, lineStyle(line.voice))
-                    Text(
-                        stringResource(if (open == line) Res.string.affordance_less else Res.string.affordance_more).uppercase(), style = hudCaps(10, HudInk).copy(shadow = readable),
-                        modifier = Modifier.tappable({ open = if (open == line) null else line }, label = stringResource(if (open == line) Res.string.log_shorten else Res.string.log_read_all)).padding(vertical = 10.dp).testTag("log-more"),
-                    )
-                }
-                // What a creature said is AI-generated: where the build offers a way to report offensive output (Google Play asks for one), it is here.
-                if (reportOutput != null && onJump == null && (line.voice == LogVoice.Agent || line.voice == LogVoice.Thought)) {
-                    val reportLabel = stringResource(Res.string.log_report_label)
-                    Text(
-                        stringResource(Res.string.log_report).uppercase(), style = hudCaps(10).copy(shadow = readable),
-                        modifier = Modifier.tappable({ reportOutput(AiOutputReport(line.speaker, (line.target as? LogTarget.Creature)?.id, line.whole ?: line.text)) }, label = reportLabel)
-                            .padding(vertical = 10.dp).testTag("log-report"),
-                    )
-                }
-                // Whatever the line is about is one tap away: the creature that said it, or the Sources.
-                line.target?.let { target ->
-                    Text(
-                        target.localLabel(line.speaker).uppercase(), style = hudCaps(10, HudInk).copy(shadow = readable),
-                        modifier = Modifier.tappable({ follow(target) }, label = target.localLabel(line.speaker)).padding(vertical = 10.dp).testTag("log-link"),
-                    )
-                }
-            }
-            if (onJump != null) Chevron()
+                Column(Modifier.weight(1f)) { LogLineContent(line, open == line, { open = if (open == line) null else line }, follow, inChat = false, hideSpeaker = null) }
+                Chevron()
             }
             SectionDivider()
         }
+    }
+}
+
+/**
+ * One line's words and what hangs from it. [hideSpeaker] is the name of the node the line stands under in the chat tree: a line by that speaker does
+ * not say it again. [inChat] is the tree: the way to a creature is the node's own row there, so the line does not offer it again; the mailbox has no rows, so it does.
+ */
+@Composable
+internal fun LogLineContent(line: LogLine, whole: Boolean, onToggleWhole: () -> Unit, follow: (LogTarget) -> Unit, inChat: Boolean, hideSpeaker: String?) {
+    val mailbox = LocalWorldMailbox.current
+    val place = LocalWorldPlace.current
+    val reportOutput = LocalAiOutputReport.current
+    val creatureRef = (line.target as? LogTarget.Creature)?.let { Ref.Creature(it.id) }
+    (line.speaker ?: if (line.voice == LogVoice.Keeper) stringResource(Res.string.log_you) else null)?.takeUnless { hideSpeaker != null && it.equals(hideSpeaker, ignoreCase = true) }?.let { who ->
+        if (creatureRef != null && !inChat) RefText(who.uppercase(), creatureRef, hudCaps(10).copy(shadow = readable), afterGo = { mailbox?.open = false; place?.open = null })
+        else Text(who.uppercase(), style = hudCaps(10).copy(shadow = readable))
+    }
+    val full = line.whole
+    val times = if (line.count > 1) " " + stringResource(Res.string.log_repeat_count, line.count) else ""
+    if (full == null) Paragraphs(line.text + times, lineStyle(line.voice))
+    else {
+        Paragraphs((if (whole) full else line.text) + times, lineStyle(line.voice))
+        Text(
+            stringResource(if (whole) Res.string.affordance_less else Res.string.affordance_more).uppercase(), style = hudCaps(10, HudInk).copy(shadow = readable),
+            modifier = Modifier.tappable(onToggleWhole, label = stringResource(if (whole) Res.string.log_shorten else Res.string.log_read_all)).padding(vertical = 10.dp).testTag("log-more"),
+        )
+    }
+    // What a creature said is AI-generated: where the build offers a way to report offensive output (Google Play asks for one), it is here.
+    if (reportOutput != null && inChat && (line.voice == LogVoice.Agent || line.voice == LogVoice.Thought)) {
+        val reportLabel = stringResource(Res.string.log_report_label)
+        Text(
+            stringResource(Res.string.log_report).uppercase(), style = hudCaps(10).copy(shadow = readable),
+            modifier = Modifier.tappable({ reportOutput(AiOutputReport(line.speaker, (line.target as? LogTarget.Creature)?.id, line.whole ?: line.text)) }, label = reportLabel)
+                .padding(vertical = 10.dp).testTag("log-report"),
+        )
+    }
+    // Whatever the line is about is one tap away: the Sources, or a way the platform gave (a creature's own way is its row in the chat tree).
+    line.target?.takeUnless { inChat && it is LogTarget.Creature }?.let { target ->
+        Text(
+            target.localLabel(line.speaker).uppercase(), style = hudCaps(10, HudInk).copy(shadow = readable),
+            modifier = Modifier.tappable({ follow(target) }, label = target.localLabel(line.speaker)).padding(vertical = 10.dp).testTag("log-link"),
+        )
     }
 }
 
@@ -538,7 +478,7 @@ internal object ChatSpacing {
 
 /** [text] set as separate paragraphs with a visible gap between them. */
 @Composable
-private fun Paragraphs(text: String, style: TextStyle) {
+internal fun Paragraphs(text: String, style: TextStyle) {
     val parts = ChatSpacing.paragraphsOf(text)
     if (parts.size <= 1) { Text(parts.firstOrNull() ?: text, style = style); return }
     Column(verticalArrangement = Arrangement.spacedBy(ChatSpacing.PARAGRAPH_GAP)) { parts.forEach { Text(it, style = style) } }
@@ -547,7 +487,7 @@ private fun Paragraphs(text: String, style: TextStyle) {
 /** The tallest the log stands; what the keeper must decide is never pushed off the screen by what was said. */
 private val LOG_MAX_HEIGHT = 200.dp
 
-private val readable = Shadow(Color(0xF2000000), Offset(0f, 1f), 12f)
+internal val readable = Shadow(Color(0xF2000000), Offset(0f, 1f), 12f)
 
 @Composable
 private fun lineStyle(voice: LogVoice): TextStyle = when (voice) {
