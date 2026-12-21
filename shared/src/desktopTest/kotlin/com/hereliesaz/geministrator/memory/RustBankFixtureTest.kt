@@ -13,12 +13,12 @@ import kotlin.test.assertTrue
  * parity proof whose first half is the Rust test that reads a Kotlin-written bank. The file is copied first; opening it must not touch the original.
  */
 class RustBankFixtureTest {
-    private fun openCopy(): SqlMemoryStore {
+    private fun openCopy(): ClosableMemoryStore {
         val source = File("../rust/crates/aive-memory/tests/fixtures/rust-bank/memory.db")
         assertTrue(source.isFile, "Rust-written fixture bank missing at ${source.absolutePath}")
         val copy = File(createTempDirectory("aive-rust-bank").toFile(), "memory.db")
         source.copyTo(copy)
-        return desktopSqlMemoryStore(copy)
+        return desktopMemoryBank(copy)
     }
 
     @Test
@@ -47,7 +47,7 @@ class RustBankFixtureTest {
         assertEquals("ctx-1", store.firstNodeId()?.value)
         assertEquals(setOf("sum-1"), store.supersededAmong(listOf(MemoryNodeId("sum-1"), MemoryNodeId("sum-2"))).map { it.value }.toSet())
         assertTrue(store.candidatesByTerms(listOf("gradle", "daemon"), 5).map { it.value }.contains("ctx-1"))
-        val vector = assertNotNull(store.vectors.fetch("hash:test:4", listOf("ctx-1"))["ctx-1"])
+        val vector = assertNotNull(store.vectors!!.fetch("hash:test:4", listOf("ctx-1"))["ctx-1"])
         assertEquals(listOf(1f, 0f, 0.5f, -0.25f), vector.toList())
         // And it can be written to: the revision moves, the old rows stay.
         val episode = MemoryEpisode(MemoryEpisodeId("kotlin-added"), "s", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 9)

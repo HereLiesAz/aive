@@ -18,9 +18,8 @@ internal class NativeBankRows(
 )
 
 /*
- * Slice 3 of docs/RUST-MEMORY-SWITCHOVER.md: whole-bank reads in one call into Rust (`aive_memory::bank::store::SqlMemoryStore::read_raw`, through
- * rust/crates/aive-ffi). The app's banks are Rust-owned ([RustMemoryBank] reads through its handle); these two path reads are what the parity test
- * compares with [SqlMemoryStore]'s own driver, the oracle. A library that is missing or from another API version throws
+ * Slice 3 of docs/RUST-MEMORY-SWITCHOVER.md: whole-bank reads in one call into Rust (`aive_memory::bank::store::SqlMemoryStore::read_raw`, the Rust store, through
+ * rust/crates/aive-ffi). The app's banks are Rust-owned ([RustMemoryBank] reads through its handle); these two path reads are the same read by file path. A library that is missing or from another API version throws
  * [com.hereliesaz.geministrator.NativeCoreUnavailable]; a bank Rust cannot read does too.
  */
 
@@ -30,7 +29,7 @@ internal expect fun readBankNatively(bankPath: String): NativeBankRows?
 /** The bank at [bankPath] as it is now, given [previous], an earlier read of it (`MemoryStore.readSince`). */
 internal expect fun readBankSinceNatively(bankPath: String, previous: MemorySnapshot): NativeBankRows?
 
-/** A stored record decoded; a body that cannot be is a corrupt bank, not a raw serialization error (as in [SqlMemoryStore]). */
+/** A stored record decoded; a body that cannot be is a corrupt bank, not a raw serialization error . */
 internal fun <T> decodeBankRecord(json: kotlinx.serialization.json.Json, serializer: kotlinx.serialization.KSerializer<T>, text: String): T =
     try { json.decodeFromString(serializer, text) } catch (failure: kotlinx.serialization.SerializationException) {
         throw MemoryStoreCorruptionException("Memory database holds an unreadable record and must be repaired.", failure)
@@ -63,3 +62,8 @@ internal fun snapshotOfNativeRows(json: kotlinx.serialization.json.Json, rows: N
         throw MemoryStoreCorruptionException("Memory database is unreadable and must be repaired.", failure)
     }
 }
+
+/** The one line logged when a bank is read from disk: how many records it holds and how long reading them took. Counts only, never content. */
+internal fun memoryLoadLine(snapshot: MemorySnapshot, millis: Long): String =
+    "AiveMemory bank loaded: revision ${snapshot.revision}, ${snapshot.episodes.size} episodes, ${snapshot.sections.size} sections, " +
+        "${snapshot.nodes.size} nodes, ${snapshot.edges.size} links, ${snapshot.queue.size} queued, in $millis ms"
