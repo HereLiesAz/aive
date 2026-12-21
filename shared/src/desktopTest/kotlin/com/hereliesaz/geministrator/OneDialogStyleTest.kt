@@ -32,4 +32,20 @@ class OneDialogStyleTest {
     fun theScrimIsTheChatsSoItsTextHoldsTheSameContrast() {
         assertEquals(CHAT_SCRIM_TOP_ALPHA, Math.round(DialogScrim.alpha * 255f))
     }
+
+    @Test
+    fun theOutlineIsDrawnInOnePlaceOnly() {
+        val outlineTokens = listOf("HudLine", "GlassLine", "GlassEdge", "DialogOutline")
+        val edges = lines().filter { code(it) && ("border(" in it.third || "BorderStroke(" in it.third) && outlineTokens.any { t -> t in it.third } }
+            .map { it.first }
+        assertEquals(listOf("DialogFrame.kt"), edges.distinct(), "the hairline outline is `dialogSurface`'s alone; others use a control edge or a separation line")
+        assertTrue(lines().none { code(it) && it.first == "FrostedGlass.kt" && ("border(" in it.third || "BorderStroke(" in it.third) }, "glass draws no edge")
+    }
+
+    @Test
+    fun theTimelineRailWearsNoOutline() {
+        val body = File("src/commonMain/kotlin/com/hereliesaz/geministrator/RunTimeline.kt").readLines().filter { !it.trimStart().startsWith("*") && !it.trimStart().startsWith("//") }
+        val worn = body.filter { l -> listOf("dialogSurface", "HudCard", "frosted", "DialogOutline", "HudLine", "border(", "DialogFrame").any { it in l } }
+        assertTrue(worn.isEmpty(), "the timeline is bare line work: $worn")
+    }
 }

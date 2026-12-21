@@ -1,7 +1,6 @@
 package com.hereliesaz.geministrator
 
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -426,7 +425,7 @@ private fun CardRow(label: String, content: @Composable () -> Unit) {
 @Composable
 internal fun ActionButton(action: CreatureAction, c: HudCommands) {
     Row(
-        Modifier.fillMaxWidth().background(Color(0x22FFFFFF), RectangleShape).border(BorderStroke(1.dp, GlassLine), RectangleShape)
+        Modifier.fillMaxWidth().background(Color(0x22FFFFFF), RectangleShape).controlEdge()
             .tappable({ c.act(action) }).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

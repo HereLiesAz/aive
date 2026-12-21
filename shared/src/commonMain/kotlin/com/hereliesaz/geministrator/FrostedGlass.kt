@@ -1,7 +1,5 @@
 package com.hereliesaz.geministrator
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -85,11 +83,9 @@ internal val LocalSheetScrolls = compositionLocalOf { false }
 internal fun Modifier.listScroll(max: Dp): Modifier =
     if (LocalSheetScrolls.current) this else this.heightIn(max = max).scrollWithArrows()
 
-private val GlassEdge = Color(0x33FFFFFF)
-
 /**
- * Frosted glass: what is behind the panel, blurred, under a faint tint and a hairline edge. Where the world cannot be sampled the panel
- * is a slightly denser tint instead, so its text stays readable. Put it where `background` and `border` would go, before the padding.
+ * Frosted glass: what is behind the panel, blurred, under a faint tint. It draws no edge: the one outline is `dialogSurface`'s (DialogFrame.kt). Where the world cannot be sampled the panel
+ * is a slightly denser tint instead, so its text stays readable. Put it where `background` would go, before the padding.
  */
 @Composable
 internal fun Modifier.frosted(shape: Shape): Modifier {
@@ -114,5 +110,4 @@ internal fun Modifier.frosted(shape: Shape): Modifier {
             drawRect(Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color(0x08FFFFFF))))
             drawContent()
         }
-        .border(BorderStroke(1.dp, GlassEdge), shape)
 }

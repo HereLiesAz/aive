@@ -16,8 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.TextStyle
@@ -37,10 +40,22 @@ import org.jetbrains.compose.resources.stringResource
 /** The scrim over the glass behind a dialog's text: the chat's own, so contrast is the one `HudLayoutRulesTest` checks. */
 internal val DialogScrim = Color((CHAT_SCRIM_TOP_ALPHA shl 24) or 0x041416)
 
-/** The dialog's surface: glass, the scrim, a hairline edge, square. Everything that is a dialog or a card over the world wears this and no other background. */
+/** The one outline: every dialog and panel is edged by this and nothing else draws it. The timeline rail wears none. */
+internal val DialogOutlineWidth = 1.dp
+internal val DialogOutline = HudLine
+
+/** True inside a surface that already has the outline (a dialog's body, the chat panel): a card there is parted by a line, not edged again. */
+internal val LocalInsideSurface = compositionLocalOf { false }
+
+/**
+ * The dialog's surface: glass, the scrim, the one outline, square. Everything that is a dialog or a card over the world wears this and no other
+ * background or edge. Inside another surface ([LocalInsideSurface]) it keeps neither glass nor edge, only a separation line along its top.
+ */
 @Composable
 internal fun Modifier.dialogSurface(): Modifier =
-    this.keepWheelFromWorld().frosted(RectangleShape).background(DialogScrim).border(1.dp, HudLine, RectangleShape)
+    if (LocalInsideSurface.current) this.drawBehind {
+        drawLine(DialogOutline, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = DialogOutlineWidth.toPx())
+    } else this.keepWheelFromWorld().frosted(RectangleShape).background(DialogScrim).border(DialogOutlineWidth, DialogOutline, RectangleShape)
 
 /**
  * A dialog: the surface, a fixed header ([onBack] when a parent page stands behind this one, [title], [actions], then [onClose]) and a body that scrolls as one
@@ -69,7 +84,7 @@ internal fun DialogFrame(
             Modifier.weight(1f, fill = false).fillMaxWidth().scrollWithArrows().padding(horizontal = DIALOG_PAD, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            CompositionLocalProvider(LocalSheetScrolls provides true) { content() }
+            CompositionLocalProvider(LocalSheetScrolls provides true, LocalInsideSurface provides true) { content() }
         }
     }
 }
