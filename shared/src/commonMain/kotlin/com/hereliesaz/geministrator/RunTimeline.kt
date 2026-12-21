@@ -77,7 +77,7 @@ internal fun RunTimeline(
     val width = (TIMELINE_RAIL_WIDTH + TIMELINE_LANE_STEP * depth).coerceAtLeast(48.dp)
     val lanesNow by rememberUpdatedState(lanes)
     var focus by remember { mutableStateOf<TimelineMark?>(null) }
-    val ink = HudInk
+    val ink = WorldInk
     val playTick = scrub.tick
 
     val barsOf: (Int) -> List<Long> = { buckets -> runCatching { runActivity(events, buckets) }.getOrDefault(emptyList()) }
@@ -184,7 +184,7 @@ internal fun RunTimeline(
         if (labelY != null) {
             Text(
                 label ?: stringResource(Res.string.timeline_focus_tick, labelTick ?: 0L),
-                style = TextStyle(fontFamily = hudSerif(), fontSize = 12.sp, color = HudInk),
+                style = TextStyle(fontFamily = hudSerif(), fontSize = 12.sp, color = WorldInk),
                 maxLines = 1, softWrap = false,
                 modifier = Modifier.align(Alignment.TopStart).wrapContentWidth(Alignment.End, unbounded = true)
                     .offset(x = -(width + 6.dp), y = railY(labelY) - 8.dp),

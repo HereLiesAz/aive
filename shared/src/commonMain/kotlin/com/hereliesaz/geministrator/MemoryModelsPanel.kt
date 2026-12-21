@@ -95,7 +95,7 @@ internal fun MemoryModelsList(controller: MemoryLayerController) {
     val statuses by (manager?.models ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
     val rows = memoryModelRows(statuses)
     var told by remember { mutableStateOf<Told?>(null) }
-    // The dialog's frame carries the scrim (DialogFrame); the page has no background of its own.
+    // The dialog's frame carries the glass (DialogFrame); the page has no background of its own.
     Column(Modifier.fillMaxWidth()) {
         Text(stringResource(Res.string.memmodel_models_lead), style = deviceDim)
         if (manager == null) {

@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
@@ -28,8 +27,8 @@ internal data class ScrollArrows(val up: Boolean, val down: Boolean) {
     }
 }
 
-/** The chevron is drawn bare: no backing disc, nothing behind it. */
-internal val ARROW_CHEVRON = Color(0xFFFFFFFF)
+/** The chevron is drawn bare in the glass ink: no backing disc, nothing behind it. */
+internal val ARROW_CHEVRON = GlassInk
 
 /**
  * Draws a small arrow centred on the top edge when the content can scroll up and centred on the bottom edge when it can scroll down, over

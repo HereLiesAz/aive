@@ -35,14 +35,11 @@ import com.hereliesaz.geministrator.resources.settings_close_named
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * The one dialog style. Every dialog and every section page stands in this: the same frosted glass under the same dark scrim (the one the chat text
- * is tested against, so its text is as legible), the same hairline edge, square corners, a fixed header (back where a parent page is standing, the
+ * The one dialog style. Every dialog, every section page, the chat log, the prompt box and the footer stand in this: the same light frosted glass (no dark
+ * scrim, no dark fill; the dark ink on it is tested against light and dark worlds, GlassContrastTest), the same hairline edge, square corners, a fixed header (back where a parent page is standing, the
  * title, the window's own actions, close), the same padding, and one scrolling body under the header, so the header never scrolls away. Widths stay
  * with DialogWidths, sizing with the DialogManager; there is no handle (only the chat sheet has one).
  */
-
-/** The scrim over the glass behind a dialog's text: the chat's own, so contrast is the one `HudLayoutRulesTest` checks. */
-internal val DialogScrim = Color((CHAT_SCRIM_TOP_ALPHA shl 24) or 0x041416)
 
 /** The one outline: every dialog and panel is edged by this and nothing else draws it. The timeline rail wears none. */
 internal val DialogOutlineWidth = 1.dp
@@ -52,14 +49,14 @@ internal val DialogOutline = HudLine
 internal val LocalInsideSurface = compositionLocalOf { false }
 
 /**
- * The dialog's surface: glass, the scrim, the one outline, square. Everything that is a dialog or a card over the world wears this and no other
+ * The dialog's surface: light glass, the one outline, square. Everything that is a dialog or a card over the world wears this and no other
  * background or edge. Inside another surface ([LocalInsideSurface]) it keeps neither glass nor edge, only a separation line along its top.
  */
 @Composable
 internal fun Modifier.dialogSurface(): Modifier =
     if (LocalInsideSurface.current) this.drawBehind {
         drawLine(DialogOutline, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = DialogOutlineWidth.toPx())
-    } else this.keepWheelFromWorld().frosted(RectangleShape).background(DialogScrim).border(DialogOutlineWidth, DialogOutline, RectangleShape)
+    } else this.keepWheelFromWorld().frosted(RectangleShape).border(DialogOutlineWidth, DialogOutline, RectangleShape)
 
 /**
  * A dialog: the surface, a fixed header ([onBack] when a parent page stands behind this one, [title], [actions], then [onClose]) and a body that scrolls as one

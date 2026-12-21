@@ -159,7 +159,7 @@ private fun TreeRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            glyph, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = HudInk, textAlign = TextAlign.Center, shadow = readable),
+            glyph, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = HudInk, textAlign = TextAlign.Center),
             modifier = Modifier.width(24.dp),
         )
         badge?.let {
@@ -170,14 +170,14 @@ private fun TreeRow(
         }
         Text(
             title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = summary == null),
-            style = TextStyle(fontFamily = hudSerif(if (bold) FontWeight.Bold else FontWeight.Medium), fontSize = 17.sp, color = HudInk, shadow = readable),
+            style = TextStyle(fontFamily = hudSerif(if (bold) FontWeight.Bold else FontWeight.Medium), fontSize = 17.sp, color = HudInk),
         )
         if (summary != null) Text(
             summary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp),
-            style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 13.sp, color = HudDim, shadow = readable),
+            style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 13.sp, color = HudDim),
         )
         millis?.let {
-            Text(formatElapsed(it), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 13.sp, color = HudDim, shadow = readable), modifier = Modifier.padding(start = 8.dp))
+            Text(formatElapsed(it), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 13.sp, color = HudDim), modifier = Modifier.padding(start = 8.dp))
         }
         Text(if (open) "▾" else "▸", style = TextStyle(fontSize = 16.sp, color = HudInk, textAlign = TextAlign.Center), modifier = Modifier.width(28.dp))
     }

@@ -95,7 +95,7 @@ internal fun MailboxButton() {
             .semantics { contentDescription = name; if (count != null) stateDescription = count },
         contentAlignment = Alignment.Center,
     ) {
-        Glyph(HudGlyph.Mail, 20.dp, if (mailbox.filtering) HudInk else HudInk.copy(alpha = .85f))
+        Glyph(HudGlyph.Mail, 20.dp, if (mailbox.filtering) WorldInk else WorldInk.copy(alpha = .85f))
         if (waiting > 0) {
             Box(
                 Modifier.align(Alignment.TopEnd).size(17.dp).background(Color(0xFFE8895A), RectangleShape),

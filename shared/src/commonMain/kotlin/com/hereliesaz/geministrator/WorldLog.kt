@@ -31,9 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -381,7 +379,7 @@ internal class WorldLog {
 }
 
 /**
- * Every line said, oldest first, so the log does not keep a box or a scrim of its own (the chat scrolls, see WorldPrompts). It is the
+ * Every line said, oldest first, so the log does not keep a box of its own (the chat scrolls, see WorldPrompts). It is the
  * tree of what was said, grouped under the queen and the steps of [presentation] as the world draws them ([ChatTreeView]); the mailbox link filters it (see [chatFilter]).
  */
 @Composable
@@ -408,14 +406,14 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, presenta
 @Composable
 internal fun LogLineContent(line: LogLine, whole: Boolean, onToggleWhole: () -> Unit, follow: (LogTarget) -> Unit, hideSpeaker: String?) {
     val reportOutput = LocalAiOutputReport.current
-    (line.speaker ?: if (line.voice == LogVoice.Keeper) stringResource(Res.string.log_you) else null)?.takeUnless { hideSpeaker != null && it.equals(hideSpeaker, ignoreCase = true) }?.let { who -> Text(who.uppercase(), style = hudCaps(10).copy(shadow = readable)) }
+    (line.speaker ?: if (line.voice == LogVoice.Keeper) stringResource(Res.string.log_you) else null)?.takeUnless { hideSpeaker != null && it.equals(hideSpeaker, ignoreCase = true) }?.let { who -> Text(who.uppercase(), style = hudCaps(10)) }
     val full = line.whole
     val times = if (line.count > 1) " " + stringResource(Res.string.log_repeat_count, line.count) else ""
     if (full == null) Paragraphs(line.text + times, lineStyle(line.voice))
     else {
         Paragraphs((if (whole) full else line.text) + times, lineStyle(line.voice))
         Text(
-            stringResource(if (whole) Res.string.affordance_less else Res.string.affordance_more).uppercase(), style = hudCaps(10, HudInk).copy(shadow = readable),
+            stringResource(if (whole) Res.string.affordance_less else Res.string.affordance_more).uppercase(), style = hudCaps(10, HudInk),
             modifier = Modifier.tappable(onToggleWhole, label = stringResource(if (whole) Res.string.log_shorten else Res.string.log_read_all)).padding(vertical = 10.dp).testTag("log-more"),
         )
     }
@@ -423,7 +421,7 @@ internal fun LogLineContent(line: LogLine, whole: Boolean, onToggleWhole: () -> 
     if (reportOutput != null && (line.voice == LogVoice.Agent || line.voice == LogVoice.Thought)) {
         val reportLabel = stringResource(Res.string.log_report_label)
         Text(
-            stringResource(Res.string.log_report).uppercase(), style = hudCaps(10).copy(shadow = readable),
+            stringResource(Res.string.log_report).uppercase(), style = hudCaps(10),
             modifier = Modifier.tappable({ reportOutput(AiOutputReport(line.speaker, (line.target as? LogTarget.Creature)?.id, line.whole ?: line.text)) }, label = reportLabel)
                 .padding(vertical = 10.dp).testTag("log-report"),
         )
@@ -431,7 +429,7 @@ internal fun LogLineContent(line: LogLine, whole: Boolean, onToggleWhole: () -> 
     // Whatever the line is about is one tap away: the Sources, or a way the platform gave (a creature's own way is its row in the chat tree).
     line.target?.takeUnless { it is LogTarget.Creature }?.let { target ->
         Text(
-            target.localLabel(line.speaker).uppercase(), style = hudCaps(10, HudInk).copy(shadow = readable),
+            target.localLabel(line.speaker).uppercase(), style = hudCaps(10, HudInk),
             modifier = Modifier.tappable({ follow(target) }, label = target.localLabel(line.speaker)).padding(vertical = 10.dp).testTag("log-link"),
         )
     }
@@ -491,19 +489,17 @@ internal fun Paragraphs(text: String, style: TextStyle) {
 /** The tallest the log stands; what the keeper must decide is never pushed off the screen by what was said. */
 private val LOG_MAX_HEIGHT = 200.dp
 
-internal val readable = Shadow(Color(0xF2000000), Offset(0f, 1f), 12f)
-
 @Composable
 private fun lineStyle(voice: LogVoice): TextStyle = when (voice) {
     // The keeper's own words: italic serif, as the prompt field sets them.
-    LogVoice.Keeper -> TextStyle(fontFamily = hudSerif(italic = true), fontSize = 17.sp, lineHeight = 24.sp, color = HudInk, shadow = readable)
+    LogVoice.Keeper -> TextStyle(fontFamily = hudSerif(italic = true), fontSize = 17.sp, lineHeight = 24.sp, color = HudInk)
     // The queen speaks larger than the app and the agents, in the serif, and in full ink.
-    LogVoice.Queen -> TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 18.sp, lineHeight = 26.sp, color = HudInk, shadow = readable)
-    LogVoice.Agent -> TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudInk, shadow = readable)
+    LogVoice.Queen -> TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 18.sp, lineHeight = 26.sp, color = HudInk)
+    LogVoice.Agent -> TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudInk)
     // The app speaks quietly: dim, set in the same serif as the HUD's labels.
-    LogVoice.App -> TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 15.sp, lineHeight = 22.sp, color = HudDim, shadow = readable)
+    LogVoice.App -> TextStyle(fontFamily = hudSerif(FontWeight.Normal), fontSize = 15.sp, lineHeight = 22.sp, color = HudDim)
     // Thought is overheard: dim italic, smaller than what they say aloud.
-    LogVoice.Thought -> TextStyle(fontFamily = hudSerif(italic = true), fontSize = 14.sp, lineHeight = 20.sp, color = HudDim, shadow = readable)
+    LogVoice.Thought -> TextStyle(fontFamily = hudSerif(italic = true), fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
 }
 
 /** The log the world is showing, for the setting that keeps or clears it. */

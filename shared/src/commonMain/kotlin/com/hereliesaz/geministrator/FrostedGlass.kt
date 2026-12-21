@@ -14,7 +14,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
@@ -83,9 +82,18 @@ internal val LocalSheetScrolls = compositionLocalOf { false }
 internal fun Modifier.listScroll(max: Dp): Modifier =
     if (LocalSheetScrolls.current) this else this.heightIn(max = max).scrollWithArrows()
 
+/** The one glass: light frost, 80% over the blurred world (86% where nothing is sampled). No dark scrim sits under it. */
+internal val GlassTint = Color(0xCCF3F7F6)
+internal val GlassTintFlat = Color(0xDBF3F7F6)
+
+/** Text on the glass: dark ink, and a dimmer teal for secondary text, each 4.5:1 or better over any backdrop (GlassContrastTest). The hairline is the ink at 45%. */
+internal val GlassInk = Color(0xFF0B1A1B)
+internal val GlassDim = Color(0xFF2F4543)
+internal val GlassHairline = Color(0x730B1A1B)
+
 /**
- * Frosted glass: what is behind the panel, blurred, under a faint tint. It draws no edge: the one outline is `dialogSurface`'s (DialogFrame.kt). Where the world cannot be sampled the panel
- * is a slightly denser tint instead, so its text stays readable. Put it where `background` would go, before the padding.
+ * Frosted glass: what is behind the panel, blurred, under a light frost. It draws no edge: the one outline is `dialogSurface`'s (DialogFrame.kt). Where the world cannot be sampled the panel
+ * is a denser frost instead, so its text stays readable. Put it where `background` would go, before the padding.
  */
 @Composable
 internal fun Modifier.frosted(shape: Shape): Modifier {
@@ -105,9 +113,8 @@ internal fun Modifier.frosted(shape: Shape): Modifier {
                 layer.renderEffect = BlurEffect(26f, 26f, TileMode.Clamp)
                 drawLayer(layer)
             }
-            // The tint: dark teal over the blur, with a little white at the top like light on the glass; denser (60%) when there is no blur, because the bright, busy water behind unblurred glass swallowed the text on the web (seen in Chromium); the world still shows through.
-            drawRect(Color(if (sampled) 0x33061A1C else 0x99061A1C))
-            drawRect(Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color(0x08FFFFFF))))
+            // The one tint: light frost over the blur (or a denser one where nothing can be sampled). It is never dark; text is dark ink on it (GlassContrastTest).
+            drawRect(if (sampled) GlassTint else GlassTintFlat)
             drawContent()
         }
 }

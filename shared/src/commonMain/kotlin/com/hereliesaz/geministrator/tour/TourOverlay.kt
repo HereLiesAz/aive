@@ -64,6 +64,7 @@ import com.hereliesaz.geministrator.HudCard
 import com.hereliesaz.geministrator.HudGlyph
 import com.hereliesaz.geministrator.HudInk
 import com.hereliesaz.geministrator.HudLine
+import com.hereliesaz.geministrator.WorldInk
 import com.hereliesaz.geministrator.LocalHudBottomInset
 import com.hereliesaz.geministrator.dialogSurface
 import com.hereliesaz.geministrator.frosted
@@ -243,7 +244,7 @@ private fun TourLayer(state: TourState, step: LessonPayload) {
     val hole = windowBounds?.translate(-origin.x, -origin.y)?.inflate(6f)
     var height by remember { mutableStateOf(0f) }
     val pulse = pulseAlpha()
-    val ringColor = HudInk
+    val ringColor = WorldInk
     Box(
         Modifier
             .fillMaxSize()
