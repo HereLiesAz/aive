@@ -83,33 +83,34 @@ pub(crate) fn finite(a: P3) -> bool {
     a.iter().all(|v| v.is_finite())
 }
 
-/// Kotlin `Float.sin`/`cos`: the double function, rounded to `f32`.
+/// Sine and cosine in `f32`, which the compiler can vectorise (de-Java'd: Kotlin took the double function and rounded it, so
+/// these differ from the Kotlin goldens by an `f32` ulp or two).
 pub(crate) fn sinf(x: f32) -> f32 {
-    f64::from(x).sin() as f32
+    x.sin()
 }
 
 pub(crate) fn cosf(x: f32) -> f32 {
-    f64::from(x).cos() as f32
+    x.cos()
 }
 
-/// Kotlin `Float.pow(Float)`: the double function, rounded to `f32`.
+/// `x` to the power `y` in `f32` (de-Java'd: was the double function rounded).
 pub fn powf(x: f32, y: f32) -> f32 {
-    f64::from(x).powf(f64::from(y)) as f32
+    x.powf(y)
 }
 
-/// Kotlin `kotlin.math.exp(Float)`.
+/// `e` to the `x` in `f32` (de-Java'd: was the double function rounded).
 pub fn expf(x: f32) -> f32 {
-    f64::from(x).exp() as f32
+    x.exp()
 }
 
-/// Kotlin `kotlin.math.atan2(Float, Float)`.
+/// `atan2` in `f32` (de-Java'd: was the double function rounded).
 pub fn atan2f(y: f32, x: f32) -> f32 {
-    f64::from(y).atan2(f64::from(x)) as f32
+    y.atan2(x)
 }
 
-/// Kotlin `sqrt(Float)`.
+/// Square root in `f32`, correctly rounded as the double square root rounded to `f32` was.
 pub fn sqrtf(x: f32) -> f32 {
-    f64::from(x).sqrt() as f32
+    x.sqrt()
 }
 
 /// Kotlin `Float.roundToInt()` for the values the builders round: `Math.round`, which rounds halves up.
@@ -440,22 +441,37 @@ impl VertexSink {
         self.chunks
     }
 
+    /// Makes room for `vertices` more vertices in the chunk being filled (as many as fit in it), so a builder that knows how many it
+    /// will write does not grow the chunk by doubling and copying.
+    pub(crate) fn reserve(&mut self, vertices: usize) {
+        let want = (vertices * VERTEX_FLOATS).min(CHUNK_FLOATS);
+        match self.chunks.last_mut() {
+            Some(c) if c.len() + VERTEX_FLOATS <= CHUNK_FLOATS => {
+                c.reserve_exact(
+                    want.min(CHUNK_FLOATS - c.len())
+                        .saturating_sub(c.capacity() - c.len()),
+                );
+            }
+            _ => self.chunks.push(Vec::with_capacity(want.max(4_096))),
+        }
+    }
+
+    #[inline]
     pub(crate) fn vertex(&mut self, v: [f32; VERTEX_FLOATS]) {
-        if self
-            .chunks
-            .last()
-            .is_none_or(|c| c.len() + VERTEX_FLOATS > CHUNK_FLOATS)
-        {
-            self.chunks
-                .push(Vec::with_capacity(if self.chunks.is_empty() {
-                    4_096
-                } else {
-                    CHUNK_FLOATS
-                }));
-        }
         if let Some(c) = self.chunks.last_mut() {
-            c.extend_from_slice(&v);
+            if c.len() + VERTEX_FLOATS <= CHUNK_FLOATS {
+                c.extend_from_slice(&v);
+                self.floats += VERTEX_FLOATS;
+                return;
+            }
         }
+        let mut c = Vec::with_capacity(if self.chunks.is_empty() {
+            4_096
+        } else {
+            CHUNK_FLOATS
+        });
+        c.extend_from_slice(&v);
+        self.chunks.push(c);
         self.floats += VERTEX_FLOATS;
     }
 }
