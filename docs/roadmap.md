@@ -98,7 +98,7 @@ Items from [`THREAT_MODEL.md`](THREAT_MODEL.md) and "Security open items" below:
 - OPEN: deciding plan approvals and failure escalations inside nested child runs from the parent node.
 - OPEN (a watch): `rustls-graviola` unaudited; the swap is confined to `build_client` in `rust/crates/aive-runtime/src/llm/client.rs`.
 - OPEN: not audited yet: shell and process execution (CLI agent specs, the npm Install button, local git argv), mcpBridge auth, secrets in logs, constant-time token compare in the relay, the Play build steps in HereLiesAz/workflows, the `github` flavour's accessibility service, the desktop crash path.
-- OPEN: a test that walks every provider spec's capabilities (invariant 4's test gap; the paths themselves are closed).
+- DONE (written, not yet compiled): `ProviderCapabilityInvariantTest` walks every built-in text provider's and every CLI spec's capabilities (invariant 4's test gap; the paths themselves are closed). Not covered: the GitLab workspace agent and the Moyai session, which claim effects by design and have their own tests.
 - OPEN: pin workflows and vendored checkouts to SHAs. Accepted by the owner for `HereLiesAz/workflows` at `@main`; not an item to fix.
 
 ### 7. Verification debt: merged without a Gradle or device run

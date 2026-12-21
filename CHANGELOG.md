@@ -6,6 +6,9 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### Added (a test that walks every provider spec's capabilities; Kotlin not compiled)
+- `ProviderCapabilityInvariantTest` (`providers/llm`, common tests): every built-in hosted provider that can be built in a test claims only plan, research and messaging capabilities and nothing that changes things (Moyai excepted, by design); every CLI spec has no pull-request or testing capability, only Codex claims shell execution, and the set that claims repository write is pinned (`cli-claude`, `cli-codex`, `cli-gemini`, `cli-qwen`, `cli-grok`, `cli-copilot`, `cli-cursor`, `cli-aider`), so a new claim is a deliberate edit. Not run: Gradle was not run and the file was not compiled (CI is the first compile).
+
 ### Changed (the world uploads straight from the leased native buffers; no Rust change, ABI stays 49)
 - `SpatialWorldMesh` is a list of `WorldSegment`s (`HeapSegment`, `LeasedSegment`); `FloatChunks.lease`, `SpatialMeshBuilder.finishWorld`; `drain` leases native chunks instead of copying them; `SpatialMeshSnapshot.world` is the mesh; Android and desktop upload with `uploadWorld` from direct buffers (native memory as is, heap pieces through a 2 MB scratch). `finish()` (movers, tests) copies and releases the leases; `vertices` is the on-demand one-array view.
 - Tests ported: `SpatialMeshUploadTest` (world as `SpatialWorldMesh.of`), new `FloatChunksTest` cases for a leased segment's place and release and for a world made of segments.
