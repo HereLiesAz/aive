@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator
 
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.WindowInsets
+import com.hereliesaz.geministrator.resources.chat_close
 import com.hereliesaz.geministrator.resources.log_not_in_shape
 import com.hereliesaz.geministrator.resources.log_try_later
 import com.hereliesaz.geministrator.resources.prompts_agent_asks
@@ -186,11 +187,27 @@ internal fun WorldPrompts(
     val settingsInline = settingsOpen && !dialogsApart
     val showWorking = !running && plan == null && launchStatus != null
     val showField = !running && plan == null && launchStatus == null
+    // The chat's open state is one value, the mailbox's [WorldMailbox.detent]: closed ([ChatDetents.HIDDEN]) it draws nothing here (the log, the box and the
+    // footer are gone and the room is the world's), but what feeds the badge above keeps running. Settings opened inline needs the column, so it shows.
+    val chatState = mailbox ?: remember { WorldMailbox() }
+    val hiddenChat = chatState.detent == ChatDetents.HIDDEN && !settingsInline
+    // Something that needs the keeper arriving (an ask, or a creature that waits) opens a closed or folded chat; the queen being focused does too (she is its
+    // speaker). Selecting any other creature, or opening a place, does not.
+    var waitedBefore by remember { mutableStateOf(chatState.waiting) }
+    LaunchedEffect(chatState.waiting) {
+        if (chatState.waiting > waitedBefore && !dialogsApart) chatState.detent = ChatDetents.afterAsk(chatState.detent)
+        waitedBefore = chatState.waiting
+    }
+    val queenSelection = LocalQueenSelection.current
+    LaunchedEffect(queenSelection?.open) { if (queenSelection?.open == true) chatState.focusQueen() }
+    val sharedWindows = LocalDialogs.current.takeUnless { dialogsApart }
+    LaunchedEffect(hiddenChat) { if (hiddenChat) sharedWindows?.chatHeight = 0.dp }
+    if (hiddenChat) return
     BoxWithConstraints(modifier.widthIn(max = chatMaxWidth).fillMaxWidth().tourTarget(TourTargetId.PROMPTS)) {
     // The chat is everything the app has to say, in the order it was said, and the keeper can scroll back through all of it. It takes at
     // most 60% of the screen to begin with; its handle settles it at another detent (ChatDetents). The controls under it (the feed, or
     // Rest and Stop) are never pushed off.
-    var detent by remember { mutableStateOf(ChatDetents.DEFAULT) }
+    var detent by chatState::detent
     var sized by remember { mutableStateOf(false) }
     val folded = detent == ChatDetents.COLLAPSED
     // The chat never reaches the HUD's top, and it shares the room with the windows standing over it: they ask for theirs, and the chat
@@ -219,7 +236,8 @@ internal fun WorldPrompts(
             // The inline Settings is a dialog of its own (SectionMenu frames it); the room it is given is already budgeted here, so the frame reserves none.
             androidx.compose.runtime.CompositionLocalProvider(LocalSheetReserve provides 0.dp) { SettingsPanel(settings, onClose = { onSettingsOpen(false) }, modifier = Modifier.weight(1f, fill = false)) }
         }
-        if (!settingsInline && log.lines.isNotEmpty()) ChatDetentHandle(
+        if (!settingsInline && log.lines.isNotEmpty()) Box(Modifier.fillMaxWidth()) {
+        ChatDetentHandle(
             detent = detent,
             onDetent = { detent = it; sized = true },
             onDragStart = { if (folded) detent = 0; sized = true; dragHeight = measuredChat },
@@ -231,6 +249,9 @@ internal fun WorldPrompts(
                 dragHeight = null
             },
         )
+        // The chat's close: the dialogs' own close glyph at the end of the handle's row (dragging the handle down past the lowest detent closes it too).
+        HudIconButton(HudGlyph.Close, stringResource(Res.string.chat_close), { detent = ChatDetents.HIDDEN }, modifier = Modifier.align(Alignment.CenterEnd), tag = "chat-close")
+        }
         val chat = rememberScrollState()
         // It rests on the newest and follows it while the keeper is at the bottom; scrolled back to read, it stays where they left it.
         var follow by remember { mutableStateOf(true) }
@@ -247,22 +268,12 @@ internal fun WorldPrompts(
             verticalArrangement = Arrangement.spacedBy(ChatMargins.PANEL_GAP),
         ) { androidx.compose.runtime.CompositionLocalProvider(LocalInsideSurface provides true) {
         // With Settings open the keeper is not reading the log, and the panel needs the room.
-        if (!settingsInline && !folded) WorldLogView(log, Modifier.fillMaxWidth(), presentation = liveWorkflow)
-        // A message tapped in the mailbox opens the chat at its spot: a folded chat opens first; the asks are brought into view here.
-        LaunchedEffect(mailbox?.jumpLine) { if (mailbox?.jumpLine != null && folded) detent = ChatDetents.DEFAULT }
+        if (!settingsInline && !folded) { NeedsYouChip(); WorldLogView(log, Modifier.fillMaxWidth(), presentation = liveWorkflow) }
         val cardsSpot = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-        LaunchedEffect(mailbox?.jumpCards) {
-            if (mailbox != null && mailbox.jumpCards > 0) {
-                if (folded) detent = ChatDetents.DEFAULT
-                withFrameNanos { }
-                cardsSpot.bringIntoView()
-            }
-        }
-        // A new ask never waits out of sight: when one arrives while the chat is scrolled back (or folded), the chat opens to it.
+        // A new ask never waits out of sight: when one arrives while the chat is scrolled back, it is brought into view (a closed or folded chat opens above).
         var askedBefore by remember { mutableStateOf(asking.size) }
         LaunchedEffect(asking.size) {
             if (asking.size > askedBefore && !dialogsApart) {
-                if (folded) detent = ChatDetents.DEFAULT
                 withFrameNanos { }
                 cardsSpot.bringIntoView()
             }

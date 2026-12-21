@@ -30,8 +30,8 @@ class AffordanceLintTest {
     }
 
     @Test
-    fun plainClickableIsOnlyTheMailboxScrim() {
+    fun plainClickableIsOnlyInTheSectionKit() {
         val hits = lines().filter { (name, l) -> name != "SectionKit.kt" && ".clickable(" in l }.map { it.first }
-        assertEquals(listOf("WorldMailbox.kt", "WorldMailbox.kt"), hits, "a tap target is `tappable`, not `clickable`; the scrim that shuts the mailbox and the card that swallows its taps are the two exceptions")
+        assertEquals(emptyList(), hits, "a tap target is `tappable`, not `clickable`")
     }
 }

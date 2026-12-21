@@ -164,4 +164,11 @@ class TimelineModelTest {
         assertEquals(com.hereliesaz.geministrator.domain.WorkflowRunStatus.Running, seen.status)
         assertEquals(created.id, seen.id, "the same run, drawn as it was")
     }
+
+    @Test fun withTheChatClosedTheImmersiveRailRunsDownToTheBarsAlone() {
+        val open = timelineBounds(TimelineLayout.Immersive, railShown = true, promptsInset = 80.dp)
+        val closed = timelineBounds(TimelineLayout.Immersive, railShown = true, promptsInset = 80.dp, chatHidden = true)
+        assertEquals(80.dp, closed.bottom)
+        assertTrue(closed.bottom < open.bottom)
+    }
 }

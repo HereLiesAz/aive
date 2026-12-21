@@ -102,6 +102,31 @@ class ChatTreeTest {
         assertNotNull(root.find("c"))
     }
 
+    @Test fun theNeedsYouFilterKeepsWhatAsksAndTheWayToItAndNothingElse() {
+        val lines = listOf(about("a", "on a"), about("b", "on b"), about("c", "on c"), about("d", "on d"))
+        val steps = listOf(step("a"), step("b", parent = "a"), step("c", parent = "b", asking = true), step("d", parent = "a"))
+        val shown = chatFilter(tree(lines, steps)) { it.asking }
+        assertEquals(listOf("a"), shown.children.map { it.id })
+        assertEquals(listOf("b"), shown.find("a")!!.children.map { it.id })
+        assertTrue(shown.find("a")!!.entries.isEmpty() && shown.find("b")!!.entries.isEmpty())
+        assertEquals(listOf("on c"), shown.find("c")!!.entries.map { (it as ChatEntry.One).line.text })
+        assertNull(shown.find("d"))
+    }
+
+    @Test fun theNodeCountEqualsWhatTheFilterKeeps() {
+        val steps = listOf(step("a", asking = true), step("b", parent = "a"), step("c", parent = "b", asking = true), step("d"))
+        val root = buildChatTree(emptyList(), steps, "Queen", ChatStatus.Working, queenAsking = true)
+        val kept = chatNeedsYou(root)
+        assertEquals(setOf(CHAT_QUEEN_ID, "a", "c"), kept.map { it.id }.toSet())
+        fun count(n: ChatNode): Int = (if (n.asking) 1 else 0) + n.children.sumOf(::count)
+        assertEquals(kept.size, count(chatFilter(root) { it.asking }))
+    }
+
+    @Test fun withNothingWaitingTheFilterLeavesOnlyTheRoot() {
+        val shown = chatFilter(tree(listOf(about("a", "x")), listOf(step("a")))) { it.asking }
+        assertTrue(shown.children.isEmpty() && shown.entries.isEmpty())
+    }
+
     @Test fun blankLinesAreNotInTheTree() {
         assertTrue(tree(listOf(LogLine(LogVoice.App, null, " ")), emptyList()).entries.isEmpty())
     }

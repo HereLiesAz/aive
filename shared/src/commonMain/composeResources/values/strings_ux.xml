@@ -218,12 +218,8 @@
     <string name="startup_your_saved_hives_could_not_b">Your saved hives could not be opened.</string>
     <string name="startup_try_again">Try again</string>
     <string name="startup_start_fresh">Start fresh</string>
-    <string name="mailbox_messages">MESSAGES</string>
     <string name="mailbox_needs_you">Needs you</string>
     <string name="mailbox_nothing_is_waiting_for_you">Nothing is waiting for you.</string>
-    <string name="mailbox_in_the_chat">IN THE CHAT</string>
-    <string name="mailbox_everything_said">Everything said</string>
-    <string name="mailbox_nothing_has_been_said_yet">Nothing has been said yet.</string>
     <string name="more_finished_runs_as_opentelemet">Finished swarms, as OpenTelemetry traces, sent to a collector you name. Only swarms that end after you turn it on.</string>
     <string name="more_that_is_not_an_address_the_e">That is not an address the exporter will use: https, or a loopback address.</string>
     <string name="more_headers_are_name_value_separ">Headers are name=value, separated by commas.</string>
@@ -528,7 +524,6 @@
     <string name="more_endpoint_key_field">Endpoint key</string>
     <string name="schedules_objective_hint">What it should work on</string>
     <string name="schedules_objective_field">Scheduled objective</string>
-    <string name="mailbox_close">Close the mailbox</string>
     <string name="hive_inspect_strand">Inspect strand from %1$s</string>
     <string name="memory_web_caption">Memory · %1$d</string>
     <string name="memory_web_search_hint">Search the notes</string>
@@ -545,7 +540,6 @@
     <string name="log_group_app">Reports</string>
     <string name="log_tree_open">Open %1$s</string>
     <string name="log_tree_close">Fold %1$s</string>
-    <string name="log_jump">Show this message in the chat</string>
     <string name="log_repeat_count">×%1$d</string>
     <string name="log_shorten">Shorten this message</string>
     <string name="log_read_all">Read all of this message</string>
@@ -554,6 +548,8 @@
     <string name="log_its_card">its card</string>
     <string name="log_open_sources">Open the Sources</string>
     <string name="chat_resize">Resize the chat</string>
+    <string name="chat_close">Close the chat</string>
+    <string name="mailbox_clear_filter">Show everything</string>
     <string name="chat_show">Show the chat</string>
     <string name="chat_taller">Make the chat taller</string>
     <string name="chat_shorter">Make the chat shorter</string>

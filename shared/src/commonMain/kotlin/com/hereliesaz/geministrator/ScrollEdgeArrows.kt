@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.unit.dp
 
-/** Which arrows a scrolling window shows: one in the top right while it can scroll up, one in the bottom right while it can scroll down. */
+/** Which arrows a scrolling window shows: one centred at the top while it can scroll up, one centred at the bottom while it can scroll down. */
 internal data class ScrollArrows(val up: Boolean, val down: Boolean) {
     companion object {
         /** [canScrollBackward] is "more above"; [canScrollForward] is "more below". */
@@ -32,7 +32,7 @@ internal data class ScrollArrows(val up: Boolean, val down: Boolean) {
 internal val ARROW_CHEVRON = Color(0xFFFFFFFF)
 
 /**
- * Draws a small arrow in the top-right corner when the content can scroll up and in the bottom-right when it can scroll down, over
+ * Draws a small arrow centred on the top edge when the content can scroll up and centred on the bottom edge when it can scroll down, over
  * whatever it is applied to: put it before the scroll modifier, so the arrows stay in the window's corners while the content moves.
  * They fade in and out, take no touches, and say nothing to a screen reader (the scroll actions are already announced by the scroll container).
  */
@@ -53,8 +53,8 @@ internal fun Modifier.scrollEdgeArrows(state: ScrollableState): Modifier = compo
             }
             drawPath(chevron, ARROW_CHEVRON.copy(alpha = alpha), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-        arrow(Offset(size.width - inset - r, inset + r), towardTop = true, alpha = up)
-        arrow(Offset(size.width - inset - r, size.height - inset - r), towardTop = false, alpha = down)
+        arrow(Offset(size.width / 2f, inset + r), towardTop = true, alpha = up)
+        arrow(Offset(size.width / 2f, size.height - inset - r), towardTop = false, alpha = down)
     }
 }
 

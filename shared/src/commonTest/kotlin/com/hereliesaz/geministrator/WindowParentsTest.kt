@@ -24,7 +24,6 @@ class WindowParentsTest {
         assertEquals(WindowParent.Window(WindowKind.SettingsSection), WindowParents.of(WindowKind.StorePrepared))
         assertEquals(WindowParent.Window(WindowKind.Place), WindowParents.of(WindowKind.HiveEditor))
         assertEquals(WindowParent.World, WindowParents.of(WindowKind.CreatureCard))
-        assertEquals(WindowParent.World, WindowParents.of(WindowKind.Mailbox))
     }
 
     @Test
@@ -37,7 +36,6 @@ class WindowParentsTest {
     @Test
     fun `the chain from a source page runs up to settings`() {
         assertEquals(listOf(WindowKind.SettingsSection, WindowKind.Settings), WindowParents.chain(WindowKind.SourcePage))
-        assertEquals(emptyList(), WindowParents.chain(WindowKind.Mailbox))
     }
 
     @Test

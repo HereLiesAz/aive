@@ -85,27 +85,33 @@ internal object ChatDetents {
      * there, with empty room above the newest line if need be, and is never clamped to what there is to show.
      */
     fun minHeight(index: Int, available: Dp, windowsWant: Dp = 0.dp, windowsFloor: Dp = 0.dp): Dp =
-        if (index == COLLAPSED) 0.dp else height(index, available, windowsWant, windowsFloor)
+        if (index == COLLAPSED || index == HIDDEN) 0.dp else height(index, available, windowsWant, windowsFloor)
 
     /** The chat folded away: the log is not drawn, only the handle stays. What waits on the keeper (the asks and the feed) is never folded. */
     const val COLLAPSED = -1
 
+    /** The chat closed: no log, handle, prompt box or footer is drawn, and the world and the HUD use the room. The mailbox link, or something that needs the keeper, opens it. */
+    const val HIDDEN = -2
+
+    /** What an ask (or a creature that needs the keeper) arriving does to the chat: a closed or folded chat opens at the default; an open one stays. */
+    fun afterAsk(index: Int): Int = if (index == HIDDEN || index == COLLAPSED) DEFAULT else index
+
     /** A tap: one detent up; from the tallest, the chat folds away; from folded, back to the lowest. */
     fun next(index: Int): Int = when {
-        index == COLLAPSED -> 0
+        index == COLLAPSED || index == HIDDEN -> 0
         index >= fractions.lastIndex -> COLLAPSED
         else -> index + 1
     }
 
     /** A sweep to the left: one detent taller; from folded, open at the lowest; from the tallest, it stays (a tap is what folds). */
     fun taller(index: Int): Int = when {
-        index == COLLAPSED -> 0
+        index == COLLAPSED || index == HIDDEN -> 0
         else -> (index + 1).coerceAtMost(fractions.lastIndex)
     }
 
     /** A sweep to the right: one detent shorter; from the lowest, the chat folds away; folded, it stays. */
     fun shorter(index: Int): Int = when {
-        index == COLLAPSED -> COLLAPSED
+        index == COLLAPSED || index == HIDDEN -> index
         index <= 0 -> COLLAPSED
         else -> index - 1
     }
@@ -115,12 +121,12 @@ internal object ChatDetents {
 
     /**
      * Where a vertical drag released at [height] with [velocityDpPerSecond] (screen y, so a negative velocity is a flick upward and grows the chat) settles:
-     * the detent whose height is nearest the release height projected along the fling. [heights] holds each detent's height by index; the folded chat is
-     * [COLLAPSED] at zero height and is a candidate too.
+     * the detent whose height is nearest the release height projected along the fling. [heights] holds each detent's height by index; a release nearer zero than the lowest
+     * detent closes the chat ([HIDDEN]): dragging the handle down past the lowest detent hides it. A fold is a tap or a sweep.
      */
     fun settle(height: Dp, velocityDpPerSecond: Float, heights: List<Dp>): Int {
         val projected = height.value - velocityDpPerSecond * FLING_PROJECTION_SECONDS
-        var best = COLLAPSED
+        var best = HIDDEN
         var bestGap = abs(projected)
         for (i in heights.indices) {
             val gap = abs(projected - heights[i].value)

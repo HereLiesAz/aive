@@ -474,7 +474,7 @@ internal fun SpatialWorld(
             val placeShown = placeState.open != null && (places != null || settings != null)
             val backSurface = surfaceToClose(
                 dockedDialog = dialogs.open.any { it != DialogId.Search }, place = placeShown, settings = settingsOpen && settings != null,
-                queen = queenSelection.open && settings?.queen != null, mailbox = mailbox.open, creature = selectedTaskId != null,
+                queen = queenSelection.open && settings?.queen != null, creature = selectedTaskId != null,
             )
             // The tour has its own Back and Escape; while it shows, it has them.
             val tourShowing = com.hereliesaz.geministrator.tour.TourController.let { it.active || it.closingOpen }
@@ -485,7 +485,6 @@ internal fun SpatialWorld(
                     BackSurface.Place -> placeState.open = null
                     BackSurface.Settings -> settingsOpen = false
                     BackSurface.Queen -> queenSelection.open = false
-                    BackSurface.Mailbox -> mailbox.open = false
                     BackSurface.Creature -> selectedTaskId = null
                     null -> Unit
                 }
@@ -507,7 +506,7 @@ internal fun SpatialWorld(
                 // (promptsTop is where the prompts end, from the screen's bottom); on a desktop window the chat is a column of its own, so it runs the full edge.
                 if (liveWorkflow != null) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only((if (isDesktopApp()) WindowInsetsSides.Horizontal + WindowInsetsSides.Top + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal + WindowInsetsSides.Top)))) {
                     val layout = if (isDesktopApp()) TimelineLayout.Desktop else TimelineLayout.Immersive
-                    val bounds = timelineBounds(layout, railShown, promptsTop)
+                    val bounds = timelineBounds(layout, railShown, promptsTop, chatHidden = mailbox.hidden)
                     if (bounds.shown(maxHeight)) RunTimeline(
                         liveWorkflow, runEvents, bounds, scrub,
                         Modifier.align(Alignment.TopEnd).padding(top = bounds.top).height(bounds.height(maxHeight)),
@@ -601,10 +600,6 @@ internal fun SpatialWorld(
                     dialogs,
                     Modifier.align(Alignment.BottomCenter).belowHudBand().padding(start = ChatMargins.OUTER, end = ChatMargins.OUTER, bottom = promptsTop + ChatMargins.OUTER).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
                 )
-                // The mailbox is a dialog over everything: what stood under it is put away rather than drawn through it.
-                androidx.compose.runtime.LaunchedEffect(mailbox.open) { if (mailbox.open) dialogs.closeAll() }
-                // Every message there is, one tap from the envelope at the top right.
-                MailboxDialog(log)
             }
         }
     }
