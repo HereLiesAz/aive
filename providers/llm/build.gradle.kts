@@ -60,6 +60,15 @@ kotlin {
             }
         }
 
+        // The host tests run the Rust native core on the JVM: the JNA jar carries libjnidispatch (the shared AAR has only Android ABIs)
+        // and :shared:buildAiveFfiHost stages libaive_ffi under JNA's platform folder (docs/NATIVE-LIBRARIES.md).
+        named("androidHostTest") {
+            resources.srcDir(project(":shared").layout.buildDirectory.dir("generated/aive-ffi/host"))
+            dependencies {
+                runtimeOnly(libs.jna)
+            }
+        }
+
         named("androidMain") {
             dependencies {
                 implementation(libs.ktor.client.cio)
@@ -81,4 +90,8 @@ tasks.withType<AbstractTestTask>().configureEach {
     inputs.property("aiveLiveRuntimeVerification", liveRuntimeVerification)
     outputs.upToDateWhen { liveRuntimeVerification.get() != "1" }
     outputs.cacheIf { liveRuntimeVerification.get() != "1" }
+}
+
+tasks.matching { it.name == "testAndroidHostTest" || (it.name.contains("HostTest") && it.name.endsWith("JavaRes")) }.configureEach {
+    dependsOn(":shared:buildAiveFfiHost")
 }
