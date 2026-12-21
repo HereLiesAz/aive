@@ -138,4 +138,14 @@ class DialogManagerTest {
         manager.dismiss(DialogId.Note)
         assertEquals(0.dp, manager.wantedHeight)
     }
+
+    @Test
+    fun dialogsShrinkToContentFillAndReflowAsTheChatDetentChanges() {
+        val natural = listOf(120.dp, 700.dp)
+        // Plenty of room: each keeps its content height. Less room (the chat grew): the long one fills what the short one leaves.
+        assertEquals(natural, shareRoom(900.dp, natural, listOf(60.dp, 60.dp)))
+        assertEquals(listOf(120.dp, 380.dp), dialogHeights(508.dp, natural))
+        // The chat shrinks back: the room returns and the long dialog grows again.
+        assertEquals(listOf(120.dp, 592.dp), dialogHeights(720.dp, natural))
+    }
 }

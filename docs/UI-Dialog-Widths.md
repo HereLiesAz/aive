@@ -22,3 +22,9 @@ Every dialog and floating panel takes its width from `DialogWidths` (`shared/...
 | HUD rail | Rail | 648 |
 
 Docked widths are caps (`min(available, cap)`), so phones are unchanged.
+
+## No handles on dialogs
+
+No dialog or card carries a drag handle; only the chat sheet has one (`ChatDetentHandle`). A dialog is as tall as its content, and when the
+room above the prompts is short it shrinks (`dialogHeights` / `shareRoom`), sharing that room with the other open dialogs and the chat at its
+current detent. The creature card (`CreatureCardSheet`) is a plain sheet: no peek, no handle. A sideways sweep on a docked dialog still dismisses it.

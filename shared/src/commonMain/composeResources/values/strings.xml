@@ -425,7 +425,6 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hud_cd_zoom_percent">%1$d percent</string>
     <string name="hud_cd_mailbox">Open the mailbox</string>
     <string name="hud_cd_mailbox_waiting">%1$d waiting</string>
-    <string name="hud_cd_card_sheet">Creature card</string>
     <string name="hud_cd_source_up">Move up</string>
     <string name="hud_cd_source_down">Move down</string>
     <string name="hud_hint_orbit">Orbit</string>
