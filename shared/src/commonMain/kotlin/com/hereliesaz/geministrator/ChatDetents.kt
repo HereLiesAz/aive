@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.graphics.RectangleShape
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.chat_resize
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -159,6 +159,6 @@ internal fun ChatDetentHandle(
             .clickable(onClickLabel = stringResource(if (detent == ChatDetents.COLLAPSED) Res.string.chat_show else Res.string.chat_taller), role = Role.Button) { onDetent(ChatDetents.next(detent)) },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.width(40.dp).height(4.dp).background(HudDim, RoundedCornerShape(2.dp)))
+        Box(Modifier.width(40.dp).height(4.dp).background(HudDim, RectangleShape))
     }
 }

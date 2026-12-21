@@ -23,6 +23,7 @@ import com.hereliesaz.geministrator.resources.settings_section_entire
 import com.hereliesaz.geministrator.resources.settings_section_setup_file
 import com.hereliesaz.geministrator.resources.settings_section_log
 import org.jetbrains.compose.resources.StringResource
+import com.hereliesaz.geministrator.resources.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -91,7 +92,15 @@ internal class SettingsActions(
             SettingsSection.Schedules.takeIf { schedules != null },
             SettingsSection.Agents.takeIf { agents != null },
             SettingsSection.Chat.takeIf { chat },
-            SettingsSection.Memory.takeIf { memory != null },
+            SettingsSection.MemoryModels.takeIf { memory?.keeper != null },
+            SettingsSection.MemoryEngines.takeIf { memory?.keeper != null },
+            SettingsSection.MemoryPolicy.takeIf { memory != null },
+            SettingsSection.MemoryHabits.takeIf { memory?.keeper != null },
+            SettingsSection.MemoryWrite.takeIf { memory?.keeper != null },
+            SettingsSection.MemoryBanks.takeIf { memory?.keeper != null },
+            SettingsSection.MemoryBackup.takeIf { memory?.keeper != null },
+            SettingsSection.MemoryQueue.takeIf { memory?.keeper != null },
+            SettingsSection.MemoryAgents.takeIf { memory?.hasAgentPages == true },
             SettingsSection.Artifacts.takeIf { artifacts != null },
             SettingsSection.Telemetry.takeIf { telemetry != null },
             SettingsSection.Entire.takeIf { entire != null },
@@ -105,11 +114,20 @@ internal class SettingsActions(
 internal enum class SettingsGroup { Colony, Memory, Evolve, Settings }
 
 /** The sections. */
-internal enum class SettingsSection(val title: StringResource, val group: SettingsGroup) {
+/** [lead] is the one line the index shows under the title; a section with none shows only its title. */
+internal enum class SettingsSection(val title: StringResource, val group: SettingsGroup, val lead: StringResource? = null) {
     Repositories(Res.string.settings_section_repositories, SettingsGroup.Colony),
     Schedules(Res.string.settings_section_schedules, SettingsGroup.Colony),
     Artifacts(Res.string.settings_section_artifacts, SettingsGroup.Colony),
-    Memory(Res.string.settings_section_memory, SettingsGroup.Memory),
+    MemoryModels(Res.string.memmodel_models_title, SettingsGroup.Memory),
+    MemoryEngines(Res.string.memmodel_engines_title, SettingsGroup.Memory),
+    MemoryPolicy(Res.string.memsec_policy, SettingsGroup.Memory, Res.string.memsec_policy_lead),
+    MemoryHabits(Res.string.memsec_habits, SettingsGroup.Memory, Res.string.memsec_habits_lead),
+    MemoryWrite(Res.string.memsec_write, SettingsGroup.Memory, Res.string.memsec_write_lead),
+    MemoryBanks(Res.string.memsec_banks, SettingsGroup.Memory, Res.string.memsec_banks_lead),
+    MemoryBackup(Res.string.memsec_backup, SettingsGroup.Memory),
+    MemoryQueue(Res.string.memsec_queue, SettingsGroup.Memory, Res.string.memsec_queue_lead),
+    MemoryAgents(Res.string.memsec_agents, SettingsGroup.Memory, Res.string.memsec_agents_lead),
     Sources(Res.string.settings_section_sources, SettingsGroup.Evolve),
     LocalAgents(Res.string.settings_section_local_agents, SettingsGroup.Evolve),
     Tools(Res.string.settings_section_tools, SettingsGroup.Evolve),
@@ -149,15 +167,12 @@ internal fun SectionMenu(
                 HudIconButton(HudGlyph.Close, stringResource(Res.string.settings_close_named, title), onClose, tag = "settings-close")
             }
             header()
-            Column(Modifier.fillMaxWidth().listScroll(420.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.fillMaxWidth().listScroll(420.dp)) {
                 sections.forEach { section ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { open = section }.testTag("settings-open-${section.name.lowercase()}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(stringResource(section.title), style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk), modifier = Modifier.weight(1f))
-                        Text("›", style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudDim))
-                    }
+                    NavRow(
+                        stringResource(section.title), sectionSummary(section, settings), { open = section },
+                        tag = "settings-open-${section.name.lowercase()}",
+                    )
                 }
             }
         } else {
@@ -186,7 +201,9 @@ internal fun SectionScreen(section: SettingsSection, settings: SettingsActions) 
         SettingsSection.Agents -> settings.agents?.let { AgentsSection(it) }
         SettingsSection.Chat -> ChatBotsSection()
         SettingsSection.Artifacts -> settings.artifacts?.let { ArtifactsSection(it) }
-        SettingsSection.Memory -> settings.memory?.let { MemorySection(it) }
+        SettingsSection.MemoryModels, SettingsSection.MemoryEngines, SettingsSection.MemoryPolicy, SettingsSection.MemoryHabits,
+        SettingsSection.MemoryWrite, SettingsSection.MemoryBanks, SettingsSection.MemoryBackup, SettingsSection.MemoryQueue,
+        SettingsSection.MemoryAgents -> settings.memory?.let { MemoryPage(section, it) }
         SettingsSection.Telemetry -> settings.telemetry?.let { TelemetrySection(it) }
         SettingsSection.Entire -> settings.entire?.let { EntireSection(it) }
         SettingsSection.Store -> settings.store?.let { StoreSection(it, settings.sources) }

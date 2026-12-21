@@ -187,53 +187,9 @@ internal class MemoryActions(
     val dissent: DissentActions? = null,
     /** How long notes between agents are kept (SettingsPeerRetention.kt); null where no workflow runtime is at hand. */
     val peerRetention: PeerRetentionActions? = null,
-)
-
-@Composable
-internal fun MemorySection(memory: MemoryActions) {
-    val now by memory.settings.collectAsState()
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // Which writing roles are asked to name a bisociation pair (docs/Bisociation.md); the gate's logic is not here, only the list.
-        val asked by com.hereliesaz.geministrator.orchestration.BisociationRoles.enabled.collectAsState()
-        Text(stringResource(Res.string.bisoc_roles_label), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
-        Text(stringResource(Res.string.bisoc_roles_detail), style = TextStyle(fontFamily = hudSerif(), fontSize = 15.sp, color = HudInk.copy(alpha = 0.6f)))
-        com.hereliesaz.geministrator.orchestration.BisociationRoles.DEFAULT.sorted().forEach { roleId ->
-            DeviceSwitch(
-                com.hereliesaz.geministrator.orchestration.BisociationRoles.displayName(roleId), roleId in asked, "bisociation-role-$roleId",
-            ) { on -> com.hereliesaz.geministrator.orchestration.BisociationRoles.set(roleId, on) }
-        }
-        // Recall from entry points: off until switched on; for a very large memory (docs/architecture/BOUNDED_MEMORY.md).
-        DeviceSwitch(
-            stringResource(Res.string.memsub_label), now.subgraphRecall, "memory-subgraph-recall",
-            detail = stringResource(if (now.subgraphRecall) Res.string.memsub_detail_on else Res.string.memsub_detail_off),
-        ) { on -> memory.update { it.copy(subgraphRecall = on) } }
-        // Generations reach: keep only the nearest banks' recall indexes in RAM; recall results do not change (docs/architecture/BOUNDED_MEMORY.md).
-        DeviceSwitch(
-            stringResource(Res.string.memreach_label), now.generationsReach > 0, "memory-generations-reach",
-            detail = stringResource(if (now.generationsReach > 0) Res.string.memreach_detail_on else Res.string.memreach_detail_off),
-        ) { on -> memory.update { it.copy(generationsReach = if (on) MemoryLayerSettings.LIMITED_GENERATIONS_REACH else 0) } }
-        // Idle creatures weigh memories by how relevant each finds them: off until switched on, because it spends tokens.
-        DeviceSwitch(
-            stringResource(Res.string.memsort_label), now.creaturesSortMemory, "memory-creatures-sort",
-            detail = stringResource(if (now.creaturesSortMemory) Res.string.memsort_detail_on else Res.string.memsort_detail_off),
-        ) { on -> memory.update { it.copy(creaturesSortMemory = on) } }
-        memory.keeper?.let { MemoryKeeperPanel(it) }
-        memory.keeper?.let { MemoryImportWriteControls(it) }
-        memory.keeper?.let { BisociatePanel(it) }
-        memory.keeper?.let { MechanismProposalsPanel(it) }
-        memory.keeper?.let { MemoryModelsPanel(it.controller, now) }
-        memory.keeper?.let { MemoryHabitsPanel(it) }
-        memory.keeper?.let { MemoryQueuePanel(it) }
-        memory.keeper?.let { MemoryResponsibilitiesPanel(it) }
-        memory.keeper?.let { MemoryBankPanel(it) }
-        memory.keeper?.let { MemoryInspectPanel(it) }
-        memory.keeper?.let { MemoryImportPanel(it) }
-        memory.peers?.let { PeerThreadsPanel(it) }
-        memory.claims?.let { AgentClaimsPanel(it) }
-        memory.specialists?.let { SpecialistsPanel(it) }
-        memory.dissent?.let { DissentPanel(it) }
-        memory.peerRetention?.let { PeerRetentionPanel(it) }
-    }
+) {
+    /** The agents' page is offered when any of what it holds is at hand. */
+    val hasAgentPages: Boolean get() = peers != null || claims != null || specialists != null || dissent != null || peerRetention != null
 }
 
 /** Where run traces go, if anywhere (docs/PRIVACY.md): off until the keeper gives an endpoint and turns it on. */

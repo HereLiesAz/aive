@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import com.hereliesaz.geministrator.resources.memory_web_caption
 import com.hereliesaz.geministrator.resources.memory_web_search_hint
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -121,14 +121,14 @@ private fun webGroupLabel(group: WebGroup): String = stringResource(
 @Composable
 internal fun NotePanel(note: WebNote, onSelect: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val node = note.node
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RectangleShape
     Column(
         modifier.fillMaxWidth().sheetHeight().frosted(shape).scrollWithArrows().padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             HudBackButton(onClose, tag = "web-note-back")
-            Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(webGroupColor(node.group)))
+            Box(Modifier.size(8.dp).clip(RectangleShape).background(webGroupColor(node.group)))
             androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
             Text("${webGroupLabel(node.group)} · ${node.kind}".uppercase(), style = hudCaps(10), modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             HudIconButton(HudGlyph.Close, stringResource(Res.string.memory_web_close), onClose, tag = "web-note-close")

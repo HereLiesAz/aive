@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -44,8 +45,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -296,7 +295,7 @@ private fun IconButton(g: HudGlyph, live: Boolean, description: String, size: Dp
     ) {
         Box(
             Modifier.size(size + 18.dp).alpha(if (live) 1f else .38f)
-                .then(if (selected) Modifier.border(1.dp, Ink.copy(alpha = .7f), CircleShape) else Modifier),
+                .then(if (selected) Modifier.border(1.dp, Ink.copy(alpha = .7f), RectangleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) { Glyph(g, size, if (selected) Ink else Ink.copy(alpha = .85f)) }
     }
@@ -394,13 +393,13 @@ private fun Workspace(model: HudModel, c: HudCommands) {
         // Where the world holds the windows in its left column (a desktop window), the camera's controls and the card stand there, with the other
         // windows, and this column is empty; with no such column they stand here, as they always did.
         val docked = LocalDialogs.current != null
-        Column(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 96.dp).width(320.dp).then(if (docked) Modifier else Modifier.scrollWithArrows()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.align(Alignment.TopEnd).padding(top = 80.dp, end = 24.dp, bottom = 96.dp).width(DialogWidths.SideColumn).then(if (docked) Modifier else Modifier.scrollWithArrows()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (viewOpen) PresentDialog(DialogId.View, { viewOpen = false }) { ViewPanel(model, c) }
         model.card?.let { card ->
           PresentDialog(DialogId.Creature, { c.closeCard?.invoke() }) {
             // In the column the card is given a height and scrolls inside it; here the column scrolls, and a scroll inside it would be measured unbounded.
             Column(
-                Modifier.fillMaxWidth().frosted(RoundedCornerShape(10.dp)).then(if (docked) Modifier.scrollWithArrows() else Modifier).padding(22.dp),
+                Modifier.fillMaxWidth().frosted(RectangleShape).then(if (docked) Modifier.scrollWithArrows() else Modifier).padding(22.dp),
             ) {
                 CardTitleRow(c) { Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 30.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Text(card.subtitle.uppercase(), style = capsStyle(10), modifier = Modifier.padding(top = 2.dp))
@@ -426,7 +425,7 @@ private fun CardRow(label: String, content: @Composable () -> Unit) {
 @Composable
 internal fun ActionButton(action: CreatureAction, c: HudCommands) {
     Row(
-        Modifier.fillMaxWidth().background(Color(0x22FFFFFF), RoundedCornerShape(6.dp)).border(BorderStroke(1.dp, GlassLine), RoundedCornerShape(6.dp))
+        Modifier.fillMaxWidth().background(Color(0x22FFFFFF), RectangleShape).border(BorderStroke(1.dp, GlassLine), RectangleShape)
             .clickable(role = Role.Button) { c.act(action) }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -446,7 +445,7 @@ internal fun ActionButton(action: CreatureAction, c: HudCommands) {
 /** The camera, by hand: fit, what a drag does, zoom and its slider, the picture quality, and which hand the keeper has (a mouse or a trackpad). Shown only when asked for. */
 @Composable
 private fun ViewPanel(model: HudModel, c: HudCommands) {
-    Column(Modifier.fillMaxWidth().frosted(RoundedCornerShape(10.dp)).padding(horizontal = 18.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().frosted(RectangleShape).padding(horizontal = 18.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             IconButton(HudGlyph.Target, true, stringResource(Res.string.hud_cd_fit)) { c.fit() }
             Column(horizontalAlignment = Alignment.CenterHorizontally) { IconButton(HudGlyph.Move, true, stringResource(Res.string.hud_cd_pan), selected = false) { c.drag(HudDrag.Pan) }; Box(Modifier.width(24.dp).height(1.dp).background(if (model.drag == HudDrag.Pan) Ink else Color.Transparent)) }
@@ -493,7 +492,7 @@ internal fun HudSlider(value: Float, onChange: (Float) -> Unit, name: String, pe
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(GlassLine))
-            Box(Modifier.offset(x = (w.value * value.coerceIn(0f, 1f) - 6f).dp).size(12.dp).background(Ink, CircleShape))
+            Box(Modifier.offset(x = (w.value * value.coerceIn(0f, 1f) - 6f).dp).size(12.dp).background(Ink, RectangleShape))
         }
     }
 }
@@ -524,8 +523,8 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                 }
             }
             if (wide) Column(
-                Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = 96.dp).width(320.dp)
-                    .frosted(RoundedCornerShape(10.dp)).scrollWithArrows().padding(22.dp),
+                Modifier.align(Alignment.TopEnd).padding(top = 92.dp, end = 24.dp, bottom = 96.dp).width(DialogWidths.SideCard)
+                    .frosted(RectangleShape).scrollWithArrows().padding(22.dp),
             ) { body() } else CreatureCardSheet(card, c, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp), body)
         }
         if (wide) {
@@ -546,7 +545,7 @@ private fun placeTour(place: HudPlace): Modifier =
 internal val HUD_RAIL_HEIGHT = 72.dp
 
 /** The rail never grows wider than this: on a desktop window it is a centred bar, not a band from one edge to the other. Phones are narrower, so it still fills them. */
-internal val HUD_RAIL_MAX_WIDTH = 640.dp
+internal val HUD_RAIL_MAX_WIDTH = DialogWidths.Rail
 
 /**
  * The rail along the bottom edge, on every layout: a line glyph over a word for each place, the one you are in in full ink and underlined.
@@ -555,7 +554,7 @@ internal val HUD_RAIL_MAX_WIDTH = 640.dp
  */
 @Composable
 internal fun HudRail(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.widthIn(max = HUD_RAIL_MAX_WIDTH).fillMaxWidth().frosted(androidx.compose.ui.graphics.RectangleShape)) {
+    Column(modifier.widthIn(max = HUD_RAIL_MAX_WIDTH).fillMaxWidth().frosted(RectangleShape)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(GlassLine))
         PlaceBar(places, active, onPlace, Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).height(HUD_RAIL_HEIGHT - 1.dp))
     }

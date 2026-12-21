@@ -116,7 +116,7 @@ internal fun WorldPrompts(
     /** A desktop window has room: the dialogs (Settings, asks, the plan, the queen's cards) are drawn by [WorldPromptDialogs] in a dock of their own, not in this column. */
     dialogsApart: Boolean = false,
     /** The widest the chat stands: a phone and the default keep 640dp; a desktop window narrows it so the side columns keep theirs (see [desktopColumnWidths]). */
-    chatMaxWidth: Dp = 640.dp,
+    chatMaxWidth: Dp = DialogWidths.Chat,
     modifier: Modifier = Modifier,
 ) {
     // What the app reports is logged, then cleared from where it was raised, so the same failure reported again is heard again.

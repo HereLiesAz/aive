@@ -228,7 +228,8 @@ internal fun DialogDock(manager: DialogManager, modifier: Modifier = Modifier) {
         val wanted = if (natural.isEmpty()) 0.dp else natural.fold(0.dp) { sum, h -> sum + h } + DIALOG_GAP * (natural.size - 1)
         if (abs((wanted - manager.wanted).value) > .5f) manager.wanted = wanted
         val heights = dialogHeights(constraints.maxHeight.toDp(), natural)
-        val placed = measurables.mapIndexed { i, m -> m.measure(Constraints(minWidth = width, maxWidth = width, maxHeight = heights[i].roundToPx())) }
+        val ids = manager.open
+        val placed = measurables.mapIndexed { i, m -> val w = minOf(width, DialogWidths.of(ids[i]).roundToPx()); m.measure(Constraints(minWidth = w, maxWidth = w, maxHeight = heights[i].roundToPx())) }
         layout(width, constraints.maxHeight) {
             var y = constraints.maxHeight
             for (p in placed.asReversed()) { y -= p.height; p.place(0, y); y -= gap }
