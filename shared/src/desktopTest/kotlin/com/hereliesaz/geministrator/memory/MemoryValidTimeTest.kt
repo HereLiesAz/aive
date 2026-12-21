@@ -26,7 +26,7 @@ class MemoryValidTimeTest {
 
     @Test
     fun legacyRowsLoadWithValidFromAtCreatedAt() {
-        val json = SettingsMemoryStore.defaultJson
+        val json = MemoryPersistence.defaultJson
         // Rows written before valid time existed: no validFromEpochMillis, no occurredAtEpochMillis.
         val node = json.decodeFromString(
             MemoryNode.serializer(),

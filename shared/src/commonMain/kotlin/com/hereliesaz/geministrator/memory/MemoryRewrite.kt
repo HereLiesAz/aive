@@ -49,7 +49,7 @@ import kotlin.math.floor
  * 200 (w = 0.25, position 0): original' = (0.75·600 + 0.25·200)/1 = 500, floor' = 100, n' = 3, and
  * the rewrite may be at most min(budget'(4), 599) characters.
  *
- * [MemorySnapshot.applyMutation] refuses any rewrite over its limit, on every store, whichever clerk
+ * The Rust store refuses any rewrite over its limit (`requireRewritesShrink`), whichever clerk
  * wrote it. Fitting drops detail by weight ([MemoryRewrite.compress]); the predecessors stay as
  * history, and the engine's rewrites put dropped sentences in a separate new memory linked to the
  * version ([MemoryRewrite.spillFor]).
@@ -217,36 +217,9 @@ internal object MemoryRewrite {
         return chosen.sorted().toCollection(linkedSetOf())
     }
 
-    /** True when every contributor states exactly [text]: folding repeats rewrites nothing. */
-    fun isExactRepeat(snapshot: MemorySnapshot, text: String, contributors: Collection<MemoryNodeId>): Boolean {
-        val ids = contributors.toSet()
-        val texts = snapshot.nodes.filter { it.id in ids }.map { normalize(it.text) }
-        return texts.isNotEmpty() && texts.all { it == normalize(text) }
-    }
-
     private fun contentWords(text: String) = WORD.findAll(text.lowercase()).map { it.value }.filter { it.length > 3 }.toSet()
-
-    private fun normalize(text: String) = text.lowercase().replace(Regex("\\s+"), " ").trim().trimEnd('.', '!', '?')
 
     private val WORD = Regex("[a-z0-9_]+")
     private val CLAUSE = Regex("[,;:]\\s+")
     private val FUNCTION_WORDS = Regex("\\b(the|a|an|of|that|which|very|just|really)\\s+", RegexOption.IGNORE_CASE)
-}
-
-/** Refuses a rewrite longer than [memoryRewriteLimit] allows (see [MEMORY_LIFESPAN_PASSES]). */
-internal fun MemorySnapshot.requireRewritesShrink(mutation: MemoryStoreMutation) {
-    val supersedes = mutation.edgesToAdd.filter { it.relation == MemoryRelationKind.Supersedes }
-    if (supersedes.isEmpty()) return
-    val added = mutation.nodesToAdd.associateBy(MemoryNode::id)
-    supersedes.groupBy { it.from }.forEach { (versionId, edges) ->
-        val version = added[versionId] ?: return@forEach
-        if (MemoryRewrite.isExactRepeat(this, version.text, edges.map { it.to })) return@forEach
-        val states = contributorStates(edges.map { it.to })
-        if (states.isEmpty()) return@forEach
-        val limit = memoryRewriteLimit(states)
-        require(version.text.length <= limit) {
-            "Rewrite ${versionId.value} is ${version.text.length} characters; its size budget is $limit " +
-                "(S-curve from the original size to its floor; see MEMORY_LIFESPAN_PASSES): a memory never grows"
-        }
-    }
 }
