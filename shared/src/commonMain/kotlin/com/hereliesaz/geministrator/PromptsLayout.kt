@@ -39,8 +39,10 @@ internal data class PromptsPass(
     val boxBottomPx: Int,
     /** The chat's height: what it wants, within what the box's parent leaves it. */
     val chatPx: Int,
-    /** The box's content (the chat and what is under it), with no inset in it: what the box reports. */
+    /** The box's content (the chat and what is under it), with no inset in it. */
     val contentPx: Int,
+    /** Where the prompts end, up from the screen's bottom: the inset plus the content. `LocalHudBottomInset`, the one bottom edge the HUD, dock, timeline and tour stand on. */
+    val topEdgePx: Int,
     /** The room the dialogs and the chat share above the box ([roomAboveBoxPx], from the content reported by the pass before). */
     val roomAboveBoxPx: Int,
 )
@@ -59,5 +61,5 @@ internal fun promptsPass(
     val parentHeight = (screenPx - inset).coerceAtLeast(0)
     val chatRoom = (parentHeight - topReservePx - chromePx).coerceAtLeast(0)
     val chat = minOf(chatWantPx.coerceAtLeast(0), chatRoom)
-    return PromptsPass(inset, chat, chat + chromePx, roomAboveBoxPx(screenPx, topReservePx, inset, previousContentPx, gapPx))
+    return PromptsPass(inset, chat, chat + chromePx, inset + chat + chromePx, roomAboveBoxPx(screenPx, topReservePx, inset, previousContentPx, gapPx))
 }

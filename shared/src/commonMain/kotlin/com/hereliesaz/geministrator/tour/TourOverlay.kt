@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
+import com.hereliesaz.geministrator.abovePrompts
 import com.hereliesaz.geministrator.belowHudBand
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -275,7 +276,7 @@ private fun TourLayer(state: TourState, step: LessonPayload) {
         // On the top half the card hangs below the header, so the breadcrumb and the page title stay readable under it.
         val onTop = hole != null && hole.center.y > height / 2f
         // At the bottom it stands above the prompts and the rail (LocalHudBottomInset), never over the field or the places.
-        Box((if (onTop) Modifier.belowHudBand() else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(bottom = LocalHudBottomInset.current))) { TourCard(state, step) }
+        Box((if (onTop) Modifier.belowHudBand() else Modifier.abovePrompts())) { TourCard(state, step) }
     }
 }
 

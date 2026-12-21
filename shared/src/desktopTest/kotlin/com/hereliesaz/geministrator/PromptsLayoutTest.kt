@@ -67,4 +67,15 @@ class PromptsLayoutTest {
     }
 
     @Test fun keyboardOpenRoomIsWhatIsLeftAboveTheBox() = assertEquals(2400 - 300 - 800 - 150 - 48, roomAboveBoxPx(screen, top, promptsInsetPx(800, bars, rail), 150, gap))
+
+    // The one bottom edge: bars and rail when the keyboard is closed, the keyboard when it is open, plus the box; the rail is never counted above a keyboard that covers it.
+    @Test fun theTopEdgeIsTheInsetPlusTheContentAndTheRailIsNotCountedAboveTheKeyboard() {
+        for (want in listOf(0, 300, 1500)) {
+            val closed = loop(0, want).last(); val open = loop(800, want).last()
+            assertEquals(closed.boxBottomPx + closed.contentPx, closed.topEdgePx)
+            assertEquals(open.boxBottomPx + open.contentPx, open.topEdgePx)
+            // Same content: opening the keyboard lifts the edge by the keyboard's height less the bars and rail it covers, not by that and the rail again.
+            assertEquals(800 - (bars + rail), open.topEdgePx - closed.topEdgePx)
+        }
+    }
 }

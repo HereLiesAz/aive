@@ -51,6 +51,10 @@ Every dialog and section page is `DialogFrame` (`DialogFrame.kt`) over `dialogSu
 
 The wordmark, the breadcrumbs and the mailbox icon form a band at the top (`hudBandBottom`, `HudLayoutRules.kt`: `HUD_TOP_RESERVE` on a phone, `DESKTOP_COLUMN_TOP` on a wide window, both measured below the status bar and cutout). Nothing draws above its bottom edge: the dock, the side columns, the timeline rail, the creature card (`CreatureCardSheet` is capped by `sheetHeight`, which it was not, so a long card grew up over the band), the mailbox card, the tour card and the chat (its room takes the safe top off, `WorldPrompts`) all take their top from that one function. `HudLayoutRulesTest` states it.
 
+## The bottom edge is one number
+
+The prompts' top edge, measured up from the screen's bottom, is `LocalHudBottomInset` (`SpatialWorld.kt`): the bars and the rail of places, or the keyboard when it is open and covers them, plus the prompt box, measured at layout. The prompt box stands on `promptsBottomInsets` (`PromptsLayout.kt`); the dialog dock, the HUD, the timeline and the tour all stand on that one number (`Modifier.abovePrompts()` for the HUD and the tour), and none of them adds a safe-drawing bottom or a rail of its own, so the rail is never counted above a keyboard that covers it. `PromptsLayoutTest` states it (the fixed-point loop and `topEdgePx`).
+
 ## Tappable controls
 
 - `tappable` modifier: 48dp minimum height, a tint while pressed, a heavy edge while focused, the click label for screen readers.

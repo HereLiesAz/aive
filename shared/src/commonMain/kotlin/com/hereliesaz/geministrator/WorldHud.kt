@@ -326,7 +326,7 @@ internal fun WorldHud(model: HudModel, commands: HudCommands, workspace: Boolean
         val refs = LocalRefNavigator.current
         androidx.compose.runtime.SideEffect { mailbox?.let { it.creatures = model.waiting; it.pick = commands.pick }; refs?.let { it.creature = commands.pick; it.note = commands.openNote } }
         val roomBesideThePrompts = workspace && maxWidth >= 1340.dp
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = if (roomBesideThePrompts) 0.dp else LocalHudBottomInset.current)) {
+        Box(Modifier.fillMaxSize().then(if (roomBesideThePrompts) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier.abovePrompts())) {
             if (workspace) Workspace(model, commands) else Immersive(model, commands, wide)
         }
         if (model.places.size > 1 || LocalSourcesOpener.current != null) HudRail(model.places, model.place, commands.place, Modifier.align(Alignment.BottomCenter))
@@ -648,7 +648,7 @@ private fun CrumbTrail(parts: List<Pair<String, Ref?>>) {
 internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = LocalHudBottomInset.current)) {
+        Box(Modifier.fillMaxSize().abovePrompts()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppMark(24.dp); Spacer(Modifier.width(14.dp))
                 Wordmark(capsStyle(15, Ink))
