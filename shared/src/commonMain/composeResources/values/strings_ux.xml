@@ -111,7 +111,7 @@
     <string name="card_focus">Focus</string>
     <string name="card_capabilities">Capabilities</string>
     <string name="card_rerun">Run again from here</string>
-    <string name="card_needs_you">Needs you</string>
+    <string name="card_needs_you">Alert</string>
     <string name="card_assign">Assign work</string>
     <string name="card_send">Send</string>
     <string name="card_sent">SENT</string>
@@ -218,7 +218,7 @@
     <string name="startup_your_saved_hives_could_not_b">Your saved hives could not be opened.</string>
     <string name="startup_try_again">Try again</string>
     <string name="startup_start_fresh">Start fresh</string>
-    <string name="mailbox_needs_you">Needs you</string>
+    <string name="mailbox_needs_you">Alert</string>
     <string name="mailbox_nothing_is_waiting_for_you">Nothing is waiting for you.</string>
     <string name="more_finished_runs_as_opentelemet">Finished swarms, as OpenTelemetry traces, sent to a collector you name. Only swarms that end after you turn it on.</string>
     <string name="more_that_is_not_an_address_the_e">That is not an address the exporter will use: https, or a loopback address.</string>

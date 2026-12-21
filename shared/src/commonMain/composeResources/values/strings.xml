@@ -305,7 +305,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="tour_stage_working">Working</string>
     <string name="tour_stage_checking">Being checked</string>
     <string name="tour_stage_retrying">Trying again</string>
-    <string name="tour_stage_needs_you">Needs you</string>
+    <string name="tour_stage_needs_you">Alert</string>
     <string name="tour_stage_done">Done</string>
     <string name="tour_stage_failed">Failed</string>
     <string name="tour_stage_cancelled">Stopped</string>
@@ -413,7 +413,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="world_merge_placeholder">What the merged hive should do</string>
     <string name="world_evolve_of">Of %1$s</string>
     <string name="hud_place_train">Train</string>
-    <string name="hud_needs_you">Needs you</string>
+    <string name="hud_needs_you">Alert</string>
     <string name="hud_menu_memory">Memory…</string>
     <string name="hud_cd_view">Camera controls</string>
     <string name="hud_cd_fit">Fit the view</string>
@@ -433,7 +433,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hud_memory_label">Memory</string>
     <string name="world_run_created">Starting</string>
     <string name="world_run_running">Working</string>
-    <string name="world_run_awaiting">Needs you</string>
+    <string name="world_run_awaiting">Alert</string>
     <string name="world_run_completed">Done</string>
     <string name="world_run_failed">Failed</string>
     <string name="world_run_cancelled">Stopped</string>

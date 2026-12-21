@@ -157,7 +157,7 @@ internal fun chatAncestors(root: ChatNode, id: String): List<String> {
 
 /**
  * [root] cut down to the nodes [keep] picks and the nodes above them, so the way to each is still drawn. A kept node keeps its lines; a node that stays
- * only as the way to one has none. The root always stands. The chat's "Needs you" filter is this with [ChatNode.asking].
+ * only as the way to one has none. The root always stands. The chat's "Alert" filter is this with [ChatNode.asking].
  */
 internal fun chatFilter(root: ChatNode, keep: (ChatNode) -> Boolean): ChatNode {
     fun walk(n: ChatNode): ChatNode? {
@@ -168,7 +168,7 @@ internal fun chatFilter(root: ChatNode, keep: (ChatNode) -> Boolean): ChatNode {
     return walk(root) ?: root.copy(entries = emptyList(), children = emptyList())
 }
 
-/** The nodes that wait on the keeper: what the "Needs you" filter keeps, and with the chat's asks what the mailbox's badge counts. */
+/** The nodes that wait on the keeper: what the "Alert" filter keeps, and with the chat's asks what the mailbox's badge counts. */
 internal fun chatNeedsYou(root: ChatNode): List<ChatNode> = (if (root.asking) listOf(root) else emptyList()) + root.children.flatMap(::chatNeedsYou)
 
 /** A time for a row: "<1s", "42s", "3m 05s", "1h 02m". */

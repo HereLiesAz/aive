@@ -106,7 +106,7 @@ internal fun MailboxButton() {
 }
 
 /**
- * At the top of the chat while it is filtered: what is shown ("Needs you" and how many), and one tap clears it. With nothing waiting it says so.
+ * At the top of the chat while it is filtered: what is shown ("Alert" and how many), and one tap clears it. With nothing waiting it says so.
  * The count is the badge's.
  */
 @Composable
