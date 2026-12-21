@@ -73,7 +73,7 @@ class DeadlineEscalationTest {
 
     private class Rig(val gateway: HangingGateway, val coordinator: WorkflowRuntimeCoordinator)
 
-    private fun rig(enforce: Boolean): Rig {
+    private fun rig(): Rig {
         val persistence = InMemoryWorkflowPersistence()
         val gateway = HangingGateway()
         val engine = WorkflowEngine(sessionGateway = gateway, roles = BuiltInRoles.all)
@@ -82,7 +82,6 @@ class DeadlineEscalationTest {
             WorkflowRuntimeCoordinator(
                 persistence, engine, gateway,
                 deadlineAllowance = { _, _ -> Allowance(8 * minute, 16 * minute, Basis.Baseline) },
-                enforceDeadlines = enforce,
             ),
         )
     }
@@ -102,16 +101,8 @@ class DeadlineEscalationTest {
         state
     }
 
-    @Test fun softOnlyWhenNotEnforced() {
-        val state = drive(rig(enforce = false), run(), 30)
-        val t = state.run.taskRuns.getValue(id)
-        assertEquals(TaskRunStatus.Running, t.status)
-        assertNotNull(t.clock?.softAtEpochMillis)
-        assertEquals(0, t.timedOutAttempts)
-    }
-
     @Test fun hardStopCancelsSessionAndRetriesWithinPolicy() {
-        val rig = rig(enforce = true)
+        val rig = rig()
         val state = drive(rig, run(), 17)
         val t = state.run.taskRuns.getValue(id)
         assertTrue(handle in rig.gateway.cancelled, "the provider session was cancelled")
@@ -121,7 +112,7 @@ class DeadlineEscalationTest {
     }
 
     @Test fun secondExpiryEscalatesWhateverTheEscalationPolicy() {
-        val state = drive(rig(enforce = true), run(timedOut = 1), 17)
+        val state = drive(rig(), run(timedOut = 1), 17)
         val t = state.run.taskRuns.getValue(id)
         assertEquals(2, t.timedOutAttempts)
         assertEquals(TaskRunStatus.Escalated, t.status)
@@ -129,7 +120,7 @@ class DeadlineEscalationTest {
     }
 
     @Test fun waitingOnTheKeeperDoesNotExpireTheCreature() {
-        val rig = rig(enforce = true)
+        val rig = rig()
         val asking = run().let { r ->
             r.copy(taskRuns = r.taskRuns.mapValues { it.value.copy(keeperQuestion = "Which one?") })
         }
