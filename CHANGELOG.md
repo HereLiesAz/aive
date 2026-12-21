@@ -6,6 +6,10 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### Removed (Kotlin habit recall oracle; nothing was compiled)
+- `MemoryLayerController.habitRefsForInKotlin` and the two helpers only it called, `sequenceHabitRefs` and `slottedHabitRefs`, are deleted, with `EventCues.nativeMatches` (a wrapper only they used). The app's recall is `habitRefsFor`, which calls the native `habit_refs_recall` (`habitRefsRecallNatively`); no test called the oracle any more. Kept: `bodiesOf`, `slottedChain`, `slottedStandIn` and `HabitStepReplay.eligible`/`plan`/`planFor` (live: they build workflow tasks), `ActionBody.describe` (live in the approval text, no native caller yet), `ActionBody.address` (many commonTest callers and the sidecar's own digest), the Kotlin clerks, `relatedNeighborhoodKeyed`, `bridgeFolds`/`actionFolds`, `MemoryRewrite` (the packet builder, summary tree and chain still run in Kotlin), the lineage log, the bank registry, `MemoryWebSource` and the InMemory/Settings stores (the app and about 170 test sites still build them).
+- Verified by grep over `shared`, `androidApp`, `desktopApp`, `cliApp`, `docs`, `.github` and `scripts` that no removed name is referenced. No Gradle or cargo ran; Rust is unchanged.
+
 ### Added (Rust: per-source pacing in `aive-rules`)
 - `rust/crates/aive-rules/src/pacing.rs`: `keyless_rate_limit` (Kilo 200 an hour, OVHcloud 2 a minute, LLM7 1 a second), `KeylessPacer` (`has_room`, `record`, `wait_millis`, clock passed in) and `pace_turn`, ported from `KeylessPacer`, `paceTurn` and `ProviderCatalog.keylessRateLimit`. Kotlin stays the behaviour of record; nothing in Kotlin or the FFI calls it yet (no ABI change).
 - Ran: `cargo fmt`, `cargo clippy -p aive-rules --all-targets -- -D warnings`, `cargo test -p aive-rules` (15 passed, 5 new). No Gradle.

@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonObject
  * (the Rust side keeps the frozen Java goldens, `scripts/gen-jvm-habits-fixture.java`). The app calls these:
  * the native decision observer parses with [parseHabitDecisionsNatively], `MemoryLayerController.recordAction` asks [actionBodyOfNatively], the
  * slotted fold is [foldActionsNatively], and the event cues are [eventCueTextNatively], [eventCueWordsNatively] and [eventCueMatchesNatively]
- * (`EventCues.nativeCueTextOf`, `nativeMatches`). The macro planner's recall is [habitRefsRecallNatively] (`habit_refs_recall`: the references an event recalls, with the
+ * (`EventCues.nativeCueTextOf`). The macro planner's recall is [habitRefsRecallNatively] (`habit_refs_recall`: the references an event recalls, with the
  * calls it filled for Kotlin to write to the sidecar). The stateful event-cue matcher and the task builders stay Kotlin.
  */
 

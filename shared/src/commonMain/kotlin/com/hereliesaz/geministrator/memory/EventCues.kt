@@ -1,7 +1,6 @@
 package com.hereliesaz.geministrator.memory
 
 import com.hereliesaz.geministrator.events.WorkflowEvent
-import com.hereliesaz.geministrator.memory.procedural.ActionBody
 import com.hereliesaz.geministrator.providers.AgentEvent
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -31,10 +30,6 @@ object EventCues {
 
     /** The cue text of an agent event, worked out by the native core. */
     internal fun nativeCueTextOf(event: AgentEvent): String = com.hereliesaz.geministrator.memory.procedural.eventCueTextNatively(event::class.simpleName, serialised(event))
-
-    /** True when every cue word of [body] is in [eventText], both worked out by the native core ([eventCueWordsNatively], [eventCueMatchesNatively]). */
-    internal fun nativeMatches(eventText: String, body: ActionBody): Boolean =
-        com.hereliesaz.geministrator.memory.procedural.eventCueMatchesNatively(eventText, com.hereliesaz.geministrator.memory.procedural.eventCueWordsNatively(body.args))
 
     /**
      * What [event] says, for filling a slot of a macro from it: its strings without the names the app made (any field whose name ends

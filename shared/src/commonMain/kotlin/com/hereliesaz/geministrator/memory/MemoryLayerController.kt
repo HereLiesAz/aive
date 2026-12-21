@@ -2007,7 +2007,7 @@ class MemoryLayerController(
 
     /**
      * The action habits of [workflow] whose cue words [text] says all of (an event's cue text, or a keeper's message); see [eventHabitRefs].
-     * Then the slotted folds ([slottedHabitRefs]): calls of one frame that differ in an argument an event can fill, filled from [fillText].
+     * Then the slotted folds: calls of one frame that differ in an argument an event can fill, filled from [fillText].
      */
     suspend fun habitRefsFor(workflow: String, text: String, fillText: String = text): List<String> {
         val ledger = MemoryRuntimeBridge.replayLedger ?: return emptyList()
@@ -2025,51 +2025,6 @@ class MemoryLayerController(
         )
         found.filled.forEach { body -> body.artifact(workflow)?.let { storeBody(workflow, it) } }
         return found.refs
-    }
-
-    /** [habitRefsFor] as Kotlin computes it (no slotted chains): the oracle `NativeCoreParityTest` holds the native recall to. */
-    internal suspend fun habitRefsForInKotlin(workflow: String, text: String, fillText: String = text): List<String> {
-        val state = MemoryRuntimeBridge.replayLedger?.state?.value ?: return emptyList()
-        if (text.isBlank()) return emptyList()
-        val catalog = procedureCatalog ?: return emptyList()
-        val refs = eligibleRefs(workflow)
-        val habits = formedHabits(workflow).filter { com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(it.operation) }
-        val exact = habits
-            .filter { refOf(it) in refs }
-            .filter { habit ->
-                val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(habit.operation) ?: return@filter false
-                val body = catalog.habitArtifact(workflow, address)?.let { com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(it.source) }
-                body != null && EventCues.nativeMatches(text, body)
-            }
-            .map { it.operation to "proc:${it.operation}@${it.version}" }
-        // A multi-step macro the event recalls runs as its chain, so its steps are not also added one by one.
-        val chains = sequenceHabitRefs(workflow, habits, text, refs)
-        val inChains = chains.flatMap { it.first }.toSet()
-        return (exact.filterNot { it.first in inChains }.map { it.second } + chains.map { it.second } +
-            slottedHabitRefs(workflow, habits, fillText, state)).distinct()
-    }
-
-    /**
-     * The sequences of action habits (several calls an agent made one after another, in the same order, in several runs: the observed order,
-     * never a claim that one caused the next) the event recalls: every step is eligible as a single habit is, and the event says every value
-     * of the first call, which is the cue the macro answers. Each is the operations of its steps and its reference (`seq:`).
-     */
-    private suspend fun sequenceHabitRefs(
-        workflow: String,
-        habits: List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>,
-        text: String,
-        eligible: Set<String>,
-    ): List<Pair<List<String>, String>> {
-        val usable = habits.filter { refOf(it) in eligible }.map { it.operation }.toSet()
-        val catalog = procedureCatalog ?: return emptyList()
-        return formedSequences(workflow)
-            .filter { sequence -> sequence.operations.all { it in usable } }
-            .filter { sequence ->
-                val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(sequence.operations.first()) ?: return@filter false
-                val body = catalog.habitArtifact(workflow, address)?.let { com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(it.source) }
-                body != null && EventCues.nativeMatches(text, body)
-            }
-            .map { it.operations to com.hereliesaz.geministrator.memory.procedural.HabitSequences.refOf(it.operations) }
     }
 
     /**
@@ -2133,37 +2088,6 @@ class MemoryLayerController(
             val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(habit.operation) ?: return@mapNotNull null
             actionBody(workflow, address)?.let { habit to it }
         }
-
-    /**
-     * The slotted folds of [habits] [text] recalls and fills (see [com.hereliesaz.geministrator.memory.procedural.SlottedActionBody]):
-     * the calls of one frame, taken together as one habit (their uses added, their failures, contrasts and overrides standing), eligible
-     * as any habit is. The call the event fills is written to the sidecar as an ordinary body, and the reference is that call's habit
-     * (`proc:<operation>@1`), which [habitRefTask] resolves to the fold. A call already made exactly is left to the exact habit.
-     */
-    private suspend fun slottedHabitRefs(
-        workflow: String,
-        habits: List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>,
-        text: String,
-        state: com.hereliesaz.geministrator.memory.procedural.ReplayLedgerState,
-    ): List<String> {
-        // A fold needs at least two different calls of a frame, so fewer than two habits have none (and nothing is read from the sidecar).
-        if (text.isBlank() || habits.size < 2) return emptyList()
-        val refs = mutableListOf<String>()
-        val known = habits.map { it.operation }.toSet()
-        val groups = bodiesOf(workflow, habits).groupBy { (_, body) -> com.hereliesaz.geministrator.memory.procedural.SlottedActionBody.frameOf(body) }
-        for (group in groups.values) {
-            // Whether the calls of this frame fold, and the call the event fills, are the native core's answer.
-            val filled = com.hereliesaz.geministrator.memory.procedural.foldActionsNatively(group.map { it.second }, text).filled ?: continue
-            val artifact = filled.artifact(workflow) ?: continue
-            val operation = com.hereliesaz.geministrator.memory.procedural.ActionHabits.operationOf(artifact.digest)
-            if (operation in known) continue
-            val aggregate = com.hereliesaz.geministrator.memory.procedural.ActionHabits.aggregate(group.map { it.first }, operation)
-            if (!com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(aggregate, state)) continue
-            storeBody(workflow, artifact)
-            refs += "proc:$operation@1"
-        }
-        return refs
-    }
 
     /** Writes [artifact] to [workflow]'s procedure sidecar if it is not there (content-addressed, so the same call is kept once). */
     private suspend fun storeBody(workflow: String, artifact: com.hereliesaz.geministrator.memory.procedural.ProcedureArtifact) {
