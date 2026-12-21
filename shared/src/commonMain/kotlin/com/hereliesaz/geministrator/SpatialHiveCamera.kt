@@ -7,7 +7,7 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 /** Camera context changes within the same world, not a destination or a new application screen. */
-internal enum class SpatialCameraMode { Colony, Memory }
+internal enum class SpatialCameraMode { Swarm, Memory }
 
 /** Y is north. Orbit center and gaze are independent only while nothing is selected: a selected creature is both (the globe's core). */
 internal data class SpatialCameraPose(
@@ -27,21 +27,21 @@ internal data class SpatialCameraPose(
 
 /**
  * Presentation-only camera controller. Direct gestures cancel automatic reframing; explicit focus
- * and context changes can resume it. The colony orbit stays centered on the nucleus by default
+ * and context changes can resume it. The swarm orbit stays centered on the nucleus by default
  * even while the gaze follows a creature. Memory looks down at the same world.
  */
 internal data class SpatialCameraState(
     val pose: SpatialCameraPose = SpatialCameraPose(),
     val target: SpatialCameraPose = pose,
-    val mode: SpatialCameraMode = SpatialCameraMode.Colony,
-    val colonyReturn: SpatialCameraPose? = null,
+    val mode: SpatialCameraMode = SpatialCameraMode.Swarm,
+    val swarmReturn: SpatialCameraPose? = null,
     val manual: Boolean = false,
     val selected: Boolean = false,
     /** The distance the keeper (or the mode) wants; obstruction moves [target] off it and back, never this. */
     val home: Float = pose.distance,
     /** How far back the surface needs the camera to hold the world (zero when unknown). A narrow surface needs more than a wide one. */
     val fit: Float = 0f,
-    /** Where the orbit centre and gaze rest with nothing selected: the nucleus in the colony, the bed of notes in memory. */
+    /** Where the orbit centre and gaze rest with nothing selected: the nucleus in the swarm, the bed of notes in memory. */
     val rest: SpatialPoint = SpatialPoint.Origin,
 ) {
     /** The distance the camera is heading for: the keeper's own once they have taken the camera, otherwise at least as far back as the surface needs. */
@@ -72,17 +72,17 @@ internal data class SpatialCameraState(
         val extent = finite.maxOfOrNull { (it - bed).length() } ?: 0f
         return copy(
             mode = SpatialCameraMode.Memory,
-            colonyReturn = pose,
+            swarmReturn = pose,
             target = SpatialCameraPose(pose.azimuth, 87f, maxOf(13f, extent * 2.8f + 3f), bed, bed),
             manual = false, selected = false, home = maxOf(13f, extent * 2.8f + 3f), rest = bed,
         )
     }
 
-    /** Restore the previously viewed colony composition. */
-    fun colony(): SpatialCameraState {
-        if (mode == SpatialCameraMode.Colony) return this
-        return copy(mode = SpatialCameraMode.Colony, target = colonyReturn ?: SpatialCameraPose(),
-            colonyReturn = null, manual = false, selected = false, home = (colonyReturn ?: SpatialCameraPose()).distance, rest = SpatialPoint.Origin)
+    /** Restore the previously viewed swarm composition. */
+    fun swarm(): SpatialCameraState {
+        if (mode == SpatialCameraMode.Swarm) return this
+        return copy(mode = SpatialCameraMode.Swarm, target = swarmReturn ?: SpatialCameraPose(),
+            swarmReturn = null, manual = false, selected = false, home = (swarmReturn ?: SpatialCameraPose()).distance, rest = SpatialPoint.Origin)
     }
 
     /** Direct input is applied to the current pose, not to an unfinished transition target. */

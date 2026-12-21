@@ -25,7 +25,7 @@ class RefNavigatorTest {
     fun aReferenceWithNothingWiredDoesNothing() {
         val nav = RefNavigator().apply { creature = {} }
         assertFalse(nav.go(Ref.Note("n1")))
-        assertFalse(nav.go(Ref.Place(HudPlace.Colony)))
+        assertFalse(nav.go(Ref.Place(HudPlace.Swarm)))
     }
 
     @Test
@@ -41,6 +41,6 @@ class RefNavigatorTest {
     fun clickLabelsNameTheThing() {
         assertEquals("Show Scout", Ref.Creature("c").clickLabel("Scout"))
         assertEquals("Open Episode 1", Ref.Note("n").clickLabel("Episode 1"))
-        assertEquals("Go to Colony", Ref.Place(HudPlace.Colony).clickLabel("Colony"))
+        assertEquals("Go to Swarm", Ref.Place(HudPlace.Swarm).clickLabel("Swarm"))
     }
 }

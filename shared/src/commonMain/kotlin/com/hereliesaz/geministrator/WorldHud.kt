@@ -94,7 +94,7 @@ import com.hereliesaz.geministrator.resources.hud_memory_label
 import com.hereliesaz.geministrator.resources.hud_memory_notes
 import com.hereliesaz.geministrator.resources.hud_menu_memory
 import com.hereliesaz.geministrator.resources.hud_needs_you
-import com.hereliesaz.geministrator.resources.hud_place_colony
+import com.hereliesaz.geministrator.resources.hud_place_swarm
 import com.hereliesaz.geministrator.resources.hud_place_evolve
 import com.hereliesaz.geministrator.resources.hud_place_memory
 import com.hereliesaz.geministrator.resources.hud_place_train
@@ -120,11 +120,11 @@ import kotlin.math.sin
  * web get the immersive one (breadcrumb, an arc of round buttons, the creature's own card beside it, a bar of places). Only what has
  * something behind it works; the rest is drawn dimmed and does nothing. It draws no data of its own: everything shown is passed in.
  */
-internal enum class HudPlace { Colony, Train, Memory, Evolve }
+internal enum class HudPlace { Swarm, Train, Memory, Evolve }
 
 /** The line glyph a place wears in the navigation. */
 internal fun HudPlace.glyph(): HudGlyph = when (this) {
-    HudPlace.Colony -> HudGlyph.Graph
+    HudPlace.Swarm -> HudGlyph.Graph
     HudPlace.Train -> HudGlyph.Layers
     HudPlace.Memory -> HudGlyph.Database
     HudPlace.Evolve -> HudGlyph.Hourglass
@@ -132,7 +132,7 @@ internal fun HudPlace.glyph(): HudGlyph = when (this) {
 
 @Composable
 internal fun HudPlace.label(): String = stringResource(when (this) {
-    HudPlace.Colony -> Res.string.hud_place_colony
+    HudPlace.Swarm -> Res.string.hud_place_swarm
     HudPlace.Train -> Res.string.hud_place_train
     HudPlace.Memory -> Res.string.hud_place_memory
     HudPlace.Evolve -> Res.string.hud_place_evolve
@@ -189,7 +189,7 @@ internal class HudModel(
     /** Everyone waiting on the keeper; the mailbox lists them, and carries a dot while there are any. */
     val waiting: List<HudWaiting> = emptyList(),
     /** The places there is something to do in right now, in navigation order; only these are drawn. */
-    val places: List<HudPlace> = listOf(HudPlace.Colony, HudPlace.Memory),
+    val places: List<HudPlace> = listOf(HudPlace.Swarm, HudPlace.Memory),
 )
 
 internal class HudCommands(
@@ -588,7 +588,7 @@ private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
 
 @Composable
 private fun Crumb(selected: String) =
-    CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive) to Ref.Hive, stringResource(Res.string.hud_place_colony) to Ref.Place(HudPlace.Colony), selected to null))
+    CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive) to Ref.Hive, stringResource(Res.string.hud_place_swarm) to Ref.Place(HudPlace.Swarm), selected to null))
 
 /** The app's monochrome icon, white, in the top-left corner. */
 @Composable
@@ -652,11 +652,11 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
             Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppMark(24.dp); Spacer(Modifier.width(14.dp))
                 Wordmark(capsStyle(15, Ink))
-                if (wide) { Spacer(Modifier.width(28.dp)); CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive) to Ref.Hive, stringResource(Res.string.hud_place_colony) to null)) }
+                if (wide) { Spacer(Modifier.width(28.dp)); CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive) to Ref.Hive, stringResource(Res.string.hud_place_swarm) to null)) }
                 Spacer(Modifier.weight(1f))
                 MailboxButton()
             }
-            if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive) to Ref.Hive, stringResource(Res.string.hud_place_colony) to null)) }
+            if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive) to Ref.Hive, stringResource(Res.string.hud_place_swarm) to null)) }
         }
         // Only when there is somewhere else to go.
         if (places.size > 1 || LocalSourcesOpener.current != null) HudRail(places, active, onPlace, Modifier.align(Alignment.BottomCenter))
