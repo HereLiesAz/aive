@@ -35,3 +35,7 @@ tempfile = "3"
 
 [lints]
 workspace = true
+
+[[bench]]
+name = "hash_order"
+harness = false

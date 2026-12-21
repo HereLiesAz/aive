@@ -51,6 +51,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md) (**current**): `aive-ffi`, the UniFFI boundary Kotlin calls into: what crosses (Echo advancement, the memory selection, the memory network's mesh), the build for Android (cargo-ndk, arm64-v8a and x86_64) and the desktop JVM, the committed bindings, the `-Paive.native` rule, and why there is no fallback.
 - [`RUST-FLOAT-PARITY.md`](RUST-FLOAT-PARITY.md) (**current**): how far Rust's `sin`/`cos` and `substrateNoise` may sit from the JVM's (measured), and the tolerance rule the Rust-against-Kotlin parity tests follow.
 - [`RUST-HYGIENE-RULES.md`](RUST-HYGIENE-RULES.md) (**current**): which Kotlin Echo, trophic and retirement rules `aive-core` ports, with file and line, and what differs.
+- [`RUST-DE-JAVA.md`](RUST-DE-JAVA.md) (**current**): where the Rust ports dropped Java/Kotlin emulation (hash-map order, ...), the golden-test rule, and before/after benchmarks.
 - [`architecture/ARCHITECTURE.md`](architecture/ARCHITECTURE.md) (**current**): product boundaries, modules, runtime, executors, the world, providers, delivery.
 - [`architecture/PERSISTENCE.md`](architecture/PERSISTENCE.md), [`architecture/STORAGE_SCALE.md`](architecture/STORAGE_SCALE.md) (**current**): what survives restarts, where, and when to migrate.
 - [`architecture/ROLE_EXECUTION_SOURCES.md`](architecture/ROLE_EXECUTION_SOURCES.md) (**current**): a role's execution source kept apart from its identity.

@@ -47,7 +47,8 @@ class BuiltInTextEmbedder(
         val vector = FloatArray(dimension)
         if (words.isEmpty()) return vector
 
-        val counts = HashMap<String, Int>()
+        // First-seen order (single-precision addition is not associative, so the order is part of the value).
+        val counts = LinkedHashMap<String, Int>()
         for (word in words) counts[word] = (counts[word] ?: 0) + 1
         for ((word, count) in counts) {
             val weight = 1f + ln(count.toFloat())

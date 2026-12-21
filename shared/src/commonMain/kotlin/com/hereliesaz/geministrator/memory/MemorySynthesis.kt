@@ -135,7 +135,8 @@ internal class MemoryCategoryLexicon(private val wordNet: WordNetLexicon?) {
         REDIRECTS.forEach { (phrase, _) -> grams[phrase]?.let { count -> phrase.split(' ').forEach { w -> grams[w] = (grams[w] ?: 0) - count } } }
         val scores = HashMap<String, Double>()
         val evidence = HashMap<String, MutableList<String>>()
-        grams.forEach { (gram, count) ->
+        // Sorted by gram, so the sums and the evidence do not depend on the hash table's order.
+        grams.entries.sortedBy { it.key }.forEach { (gram, count) ->
             if (count <= 0) return@forEach
             terms[gram]?.forEach { (category, weight) ->
                 scores[category] = (scores[category] ?: 0.0) + weight * (1 + ln(count.toDouble()))
@@ -143,8 +144,9 @@ internal class MemoryCategoryLexicon(private val wordNet: WordNetLexicon?) {
             }
         }
         val top = scores.values.maxOrNull() ?: return emptyList()
-        return scores.filter { (_, s) -> s >= MIN_SCORE && s >= top / 2 }
-            .entries.sortedByDescending { it.value }.take(MAX_LABELS)
+        // By name first, so a tie in score keeps the alphabetically first category.
+        return scores.entries.sortedBy { it.key }.filter { (_, s) -> s >= MIN_SCORE && s >= top / 2 }
+            .sortedByDescending { it.value }.take(MAX_LABELS)
             .map { (category, s) -> MemoryCategoryHit(category, s, evidence[category].orEmpty()) }
             .sortedBy { CATEGORY_ORDER.indexOf(it.category) }
     }

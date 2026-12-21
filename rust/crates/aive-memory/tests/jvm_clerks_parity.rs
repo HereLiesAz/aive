@@ -306,7 +306,9 @@ fn encode_str(s: &str) -> String {
 #[test]
 fn the_clerks_match_the_kotlin_jar() {
     let fixture = include_str!("data/jvm_memory_clerks_fixture.txt");
-    let mut lines = fixture.lines();
+    // A `# de-Java'd: was <old>` line before a case marks an output that intentionally differs from the Kotlin jar's
+    // (`docs/RUST-DE-JAVA.md`): the expected line after it is the new one.
+    let mut lines = fixture.lines().filter(|l| !l.starts_with('#'));
     let mut count = 0usize;
     let mut failures = Vec::new();
     while let Some(input) = lines.next() {
