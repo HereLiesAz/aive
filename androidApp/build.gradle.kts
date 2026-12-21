@@ -247,6 +247,10 @@ android {
         jniLibs.srcDir(generatedAndroidDjlTokenizerJniDir.get().asFile)
     }
 
+    // The JVM unit tests run the Rust native core on the host: :shared:buildAiveFfiHost stages libaive_ffi under JNA's platform
+    // folder and JNA extracts it from the test classpath (docs/NATIVE-LIBRARIES.md). The jniLibs above are for the device.
+    sourceSets.getByName("test").resources.srcDir(project(":shared").layout.buildDirectory.dir("generated/aive-ffi/host").get().asFile)
+
     // Release signing (GitHub APK in multiplatform.yml, Play bundle in the central android-play-release
     // run). multiplatform.yml's android-keystore action exports AIVE_KEYSTORE_PATH and
     // AIVE_KEYSTORE_TYPE; the central run writes app/keystore.jks and exports KEYSTORE_FILE. Both
@@ -363,4 +367,11 @@ dependencies {
     implementation(libs.djl.huggingface.tokenizers) { exclude(group = "net.java.dev.jna", module = "jna") }
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.ktor.client.mock)
+    // The host JNA jar carries libjnidispatch for the JVM; the AAR above only has the Android ABIs.
+    testRuntimeOnly(libs.jna)
+}
+
+// The unit tests need the host native core staged before their resources are collected.
+tasks.matching { it.name.endsWith("UnitTest") || (it.name.endsWith("UnitTestJavaRes") && (it.name.startsWith("extract") || it.name.startsWith("compress") || it.name.startsWith("process"))) }.configureEach {
+    dependsOn(":shared:buildAiveFfiHost")
 }
