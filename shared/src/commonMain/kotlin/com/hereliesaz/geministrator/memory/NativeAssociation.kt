@@ -10,10 +10,9 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
  * the bank's JSON bodies, which Kotlin commits through the store it still holds under its own revision check (Rust writes nothing); the web reads
  * the lineage's files, the layout reads a graph's ids, sizes and links. On Android and the desktop a library that is missing or from another API
  * version throws [com.hereliesaz.geministrator.NativeCoreUnavailable], and so does a bank Rust cannot read: there is no fallback. The programmatic
- * associator and the web's layout are Rust's alone (their Kotlin rules were removed; the Java goldens `jvm_programmatic_parity.rs` and
- * `jvm_web_parity.rs` keep them frozen); a store with no file, which only tests build, is associated over a [NativeBankMirror]. The Kotlin
- * [MemoryLexicalAssociator] rule (`snapshot.lexicalAssociationCandidates`) stays for a lexicon other than the rule-based one (Rust has only that
- * one) and for a store with no file; [MemoryWeb.graph] with `spatialMemoryGraph` stays for the hive's full graph for its notes.
+ * and lexical associators and the web's layout are Rust's alone (their Kotlin rules were removed; the Java goldens `jvm_programmatic_parity.rs`,
+ * `jvm_lexical_parity.rs` and `jvm_web_parity.rs` keep them frozen); a store with no file, which only tests build, is associated over a
+ * [NativeBankMirror]. [MemoryWeb.graph] with `spatialMemoryGraph` stays for the hive's full graph for its notes.
  */
 
 /** What [MemoryLexicalAssociator] would add to the bank at [bankPath], at most [limit] edges, in Kotlin's order. */

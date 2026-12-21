@@ -38,7 +38,7 @@ internal expect fun formSlottedSequencesNatively(
 internal data class NativeOfferText(val text: String?)
 
 /**
- * What [HabitOffers.offerText] writes for [objective] over the habits and sequences [traces] form (a [NativeOfferText]
+ * What the offer writes for [objective] over the habits and sequences [traces] form (a [NativeOfferText]
  * with a null text is the answer "nothing to offer").
  */
 internal expect fun habitOfferTextNatively(

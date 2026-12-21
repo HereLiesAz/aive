@@ -46,10 +46,8 @@ import com.hereliesaz.geministrator.workflow.settleDependencies
 import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
 import com.hereliesaz.geministrator.memory.MemoryLexicalAssociator
 import com.hereliesaz.geministrator.memory.MemoryProgrammaticAssociator
-import com.hereliesaz.geministrator.memory.RuleBasedMemoryLexicon
 import com.hereliesaz.geministrator.memory.associateLexicallyNatively
 import com.hereliesaz.geministrator.memory.associateProgrammaticallyNatively
-import com.hereliesaz.geministrator.memory.lexicalAssociationCandidates
 import com.hereliesaz.geministrator.memory.webGraphNatively
 import com.hereliesaz.geministrator.memory.webLayoutNatively
 import com.hereliesaz.geministrator.memory.procedural.formSlottedSequencesNatively
@@ -1935,7 +1933,7 @@ class NativeCoreParityTest {
     /** What an edge says, with its id: the comparison of one candidate list against another (order matters). */
     private fun MemoryEdge.said() = listOf(id.value, from.value, to.value, relation.name, weight.toString(), createdAtEpochMillis.toString(), metadata.toSortedMap().toString())
 
-    /** The lexical associator over a bank file makes the edges the Kotlin rule makes, in the same order (the Kotlin lexical rule stays: another lexicon needs it); the programmatic one is Rust's alone (frozen Java golden `jvm_programmatic_parity.rs`); the wired associators commit them. */
+    /** The lexical associator over a bank file and the programmatic one are Rust's alone (the Kotlin rules are gone; frozen Java goldens `jvm_lexical_parity.rs`, `jvm_programmatic_parity.rs`); the wired associators commit them. */
     @Test
     fun theNativeAssociatorsMakeTheEdges() = runBlocking {
         NativeCore.require()
@@ -1945,9 +1943,8 @@ class NativeCoreParityTest {
         val path = file.absolutePath
         val now = 5_000L
 
-        val lexical = snapshot.lexicalAssociationCandidates(now, RuleBasedMemoryLexicon, Int.MAX_VALUE)
+        val lexical = associateLexicallyNatively(path, now, Int.MAX_VALUE)
         assertTrue(lexical.isNotEmpty(), "the shared MemoryWeb.kt should be a lexical feature")
-        assertEquals(lexical.map { it.said() }, associateLexicallyNatively(path, now, Int.MAX_VALUE).map { it.said() })
         assertEquals(lexical.take(1).map { it.said() }, associateLexicallyNatively(path, now, 1).map { it.said() }, "the limit")
 
         for (overlapOnly in listOf(false, true)) {

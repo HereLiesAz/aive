@@ -262,7 +262,7 @@ fn action_family(lemma: &str) -> &'static str {
 }
 
 /// `RuleBasedMemoryLexicon.resolveNoun(word, _)?.lemma`; the confidence is always `0.72`.
-fn resolve_noun(word: &str) -> Option<String> {
+fn rule_resolve_noun(word: &str) -> Option<String> {
     let normalized = lexical_token(word)?;
     if STOPWORDS.contains(&normalized.as_str())
         || normalized.len() < 3
@@ -282,12 +282,12 @@ fn is_content_word(word: &str) -> bool {
 }
 
 /// `parseMemorySvo`: the first known verb with a content word on each side; the nearest on the left, the last on the right.
-fn svo(words: &[&str]) -> Option<(String, String, String)> {
+fn svo(words: &[&str], lexicon: &dyn Lexicon) -> Option<(String, String, String)> {
     if words.len() < 3 {
         return None;
     }
     for index in 1..words.len() - 1 {
-        let Some(verb) = resolve_verb(words[index]) else {
+        let Some(verb) = lexicon.resolve_verb(words[index], "").map(|s| s.lemma) else {
             continue;
         };
         let Some(subject) = words[..index].iter().rev().find(|w| is_content_word(w)) else {
@@ -303,6 +303,51 @@ fn svo(words: &[&str]) -> Option<(String, String, String)> {
 
 /// `MemoryLexicalAnalyzer.analyze(text).features` with the built-in lexicon, in Kotlin's set order.
 pub fn lexical_features(text: &str) -> Vec<Feature> {
+    lexical_features_with(text, &RuleBased)
+}
+
+/// What a lexicon says of one word (`MemoryLexicalSense`): a lemma, optionally a stable sense id (a WordNet synset) and a coarse class.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sense {
+    pub lemma: String,
+    pub sense_id: Option<String>,
+    pub semantic_class: Option<String>,
+    pub confidence: f32,
+}
+
+/// `MemoryLexicon`: the seam a richer (WordNet/VerbNet-derived) backend plugs into. The lexical associator takes any of these.
+pub trait Lexicon {
+    fn resolve_noun(&self, word: &str, context: &str) -> Option<Sense>;
+    fn resolve_verb(&self, word: &str, context: &str) -> Option<Sense>;
+}
+
+/// `RuleBasedMemoryLexicon`: the bounded technical-action vocabulary and light noun morphology.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RuleBased;
+
+impl Lexicon for RuleBased {
+    fn resolve_noun(&self, word: &str, _context: &str) -> Option<Sense> {
+        Some(Sense {
+            lemma: rule_resolve_noun(word)?,
+            sense_id: None,
+            semantic_class: None,
+            confidence: NOUN_CONFIDENCE,
+        })
+    }
+
+    fn resolve_verb(&self, word: &str, _context: &str) -> Option<Sense> {
+        let lemma = resolve_verb(word)?;
+        Some(Sense {
+            semantic_class: Some(action_family(&lemma).to_string()),
+            lemma,
+            sense_id: None,
+            confidence: VERB_CONFIDENCE,
+        })
+    }
+}
+
+/// `MemoryLexicalAnalyzer(lexicon).analyze(text).features`.
+pub fn lexical_features_with(text: &str, lexicon: &dyn Lexicon) -> Vec<Feature> {
     let mut features: Vec<Feature> = Vec::new();
     if is_blank(text) {
         return features;
@@ -331,31 +376,38 @@ pub fn lexical_features(text: &str) -> Vec<Feature> {
     }
     let words = memory_words(text);
     for word in &words {
-        if let Some(lemma) = resolve_noun(word) {
+        if let Some(sense) = lexicon.resolve_noun(word, text) {
             add_feature(
                 &mut features,
                 FeatureKind::NounLemma,
-                lemma,
-                NOUN_CONFIDENCE,
+                sense.lemma,
+                sense.confidence,
             );
+            if let Some(id) = sense.sense_id {
+                add_feature(&mut features, FeatureKind::NounSense, id, sense.confidence);
+            }
         }
-        if let Some(lemma) = resolve_verb(word) {
-            let family = action_family(&lemma).to_string();
+        if let Some(sense) = lexicon.resolve_verb(word, text) {
             add_feature(
                 &mut features,
                 FeatureKind::VerbLemma,
-                lemma,
-                VERB_CONFIDENCE,
+                sense.lemma,
+                sense.confidence,
             );
-            add_feature(
-                &mut features,
-                FeatureKind::VerbClass,
-                family,
-                VERB_CONFIDENCE,
-            );
+            if let Some(id) = sense.sense_id {
+                add_feature(&mut features, FeatureKind::VerbSense, id, sense.confidence);
+            }
+            if let Some(class) = sense.semantic_class {
+                add_feature(
+                    &mut features,
+                    FeatureKind::VerbClass,
+                    class,
+                    sense.confidence,
+                );
+            }
         }
     }
-    if let Some((subject, verb, object)) = svo(&words) {
+    if let Some((subject, verb, object)) = svo(&words, lexicon) {
         let (s, v, o) = (
             semantic_key(&subject),
             semantic_key(&verb),

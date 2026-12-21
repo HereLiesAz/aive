@@ -73,51 +73,6 @@ class HabitOffersTest {
     }
 
     @Test
-    fun theRenderedOfferStatesCountsAndFactsAndNeverTellsTheReaderWhatToDo() {
-        val offer = HabitOffer(
-            habit(
-                "github-action:ci.yml",
-                slots = listOf(
-                    HabitSlot(
-                        "ref",
-                        ProcedureParameterType.Identifier,
-                        listOf(HabitSlotValue("main", 4, 0L, 10 * day), HabitSlotValue("dev", 1, 0L, 5 * day)),
-                    ),
-                ),
-            ),
-            listOf("ci"),
-        )
-        val text = assertNotNull(HabitOffers.render(listOf(offer), 12 * day))
-        assertTrue("used 5 times (4 completed, 1 failed)" in text)
-        assertTrue("3 approved, 0 turned back, 2 not reviewed" in text)
-        assertTrue("Newest 3 uses: 1 failed" in text)
-        assertTrue("Last used 2 days ago" in text)
-        assertTrue("Strength: low" in text)
-        assertTrue("ref has been main (4), dev (1)" in text)
-        assertTrue("nothing here runs" in text)
-        // No judging or instructing words.
-        listOf("should", "must", "recommend", "best", "avoid", "good", "bad", "wrong", "correct").forEach {
-            assertFalse(Regex("\\b$it\\b", RegexOption.IGNORE_CASE).containsMatchIn(text), it)
-        }
-        assertNull(HabitOffers.render(emptyList(), 0L))
-    }
-
-    @Test
-    fun theOfferIsBoundedByWholeEntries() {
-        val many = (1..3).map {
-            HabitOffer(
-                habit("github-action:job$it.yml", slots = listOf(
-                    HabitSlot("note", ProcedureParameterType.Identifier, (1..8).map { v -> HabitSlotValue("v$it$v", 1, 0L, 0L) }),
-                )),
-                listOf("job$it"),
-            )
-        }
-        val text = assertNotNull(HabitOffers.render(many, 0L))
-        assertTrue(text.length <= HabitOffers.MAX_CHARS)
-        assertTrue(text.contains("job1"))
-    }
-
-    @Test
     fun theControllerOffersHabitsOnlyWhileCaptureIsOn() = runBlocking {
         val lineage = MemoryLineage()
         val procedures = ProcedureBankCatalog(lineage)
@@ -155,27 +110,6 @@ class HabitOffersTest {
         val text = assertNotNull(controller.habitOfferText("w3", "please run CI again"))
         assertTrue("github-action:ci.yml: used 3 times" in text)
         assertNull(controller.habitOfferText("w3", "write the release notes"))
-    }
-
-    @Test
-    fun flagsAreCountedBySourceAndQuotedAsDataWithTheirAuthorAndTaint() {
-        val flagged = habit("github-action:ci.yml").copy(
-            flags = HabitFlags(
-                used = 0,
-                handled = 2,
-                keeper = 1,
-                newest = listOf(
-                    ProcedureTraceFlag(ProcedureFlagSource.Handled, "qa-engineer", "The build assumed a \"clean\" tree.\nTwice.", tainted = true),
-                    ProcedureTraceFlag(ProcedureFlagSource.Keeper, "keeper", "It deploys to the wrong stage."),
-                ),
-            ),
-        )
-        val text = assertNotNull(HabitOffers.render(listOf(HabitOffer(flagged, listOf("ci"))), 12 * day))
-        assertTrue("Flags: 0 by models that used it, 2 by models that handled its results, 1 by the user." in text)
-        assertTrue("\"The build assumed a 'clean' tree. Twice.\" (handled, qa-engineer, written with untrusted content in view)" in text)
-        assertTrue("\"It deploys to the wrong stage.\" (keeper, keeper)" in text)
-        val none = assertNotNull(HabitOffers.render(listOf(HabitOffer(habit("github-action:ci.yml"), listOf("ci"))), 12 * day))
-        assertTrue("Flags: none yet." in none)
     }
 
     @Test
