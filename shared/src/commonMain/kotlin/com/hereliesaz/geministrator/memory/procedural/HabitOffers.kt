@@ -15,50 +15,21 @@ data class HabitOffer(
 object HabitOffers {
     const val MAX_OFFERS = 3
 
-    /** Words every operation of a kind shares; matching on them would match everything. */
-    private val genericWords = setOf(
-        "github", "action", "deployment", "repository", "service", "nested", "workflow",
-        "yml", "yaml", "script", "test", "runner",
-    )
-
-    private val splitter = Regex("[^A-Za-z0-9]+")
-
-    private fun words(text: String): List<String> =
-        text.lowercase().split(splitter).filter { it.length >= 2 }
-
-    /** A habit's cue: the plain words of its operation, which are what a task would name. */
+    /** A habit's cue: the plain words of its operation, which are what a task would name (the native core's). */
     fun cuesOf(habit: FormedHabit): List<String> = cuesOf(habit.operation)
 
-    fun cuesOf(operation: String): List<String> =
-        words(operation)
-            .filter { it !in genericWords && !it.all(Char::isDigit) }
-            .distinct()
+    fun cuesOf(operation: String): List<String> = habitCuesOfNatively(operation)
 
     /**
      * The offered habits whose cue appears in [objective], most matched first, then most used. At
-     * most [MAX_OFFERS]. A habit still forming is never offered.
+     * most [MAX_OFFERS]. A habit still forming is never offered; an active override is shown wherever its cue
+     * appears, even before the habit is offered (the native core's rule, [habitValuesSelectNatively]).
      */
-    fun select(habits: List<FormedHabit>, objective: String): List<HabitOffer> {
-        val taskWords = words(objective).toSet()
-        // An active override is shown wherever its cue appears, even before the habit is offered.
-        return habits.filter { it.offered || it.activeOverride != null }
-            .mapNotNull { habit ->
-                val matched = cuesOf(habit).filter { it in taskWords }
-                if (matched.isEmpty()) null else HabitOffer(habit, matched)
-            }
-            .sortedWith(
-                compareByDescending<HabitOffer> { it.matchedCues.size }
-                    .thenByDescending { it.habit.uses }
-                    .thenBy { it.habit.operation },
-            )
-            .take(MAX_OFFERS)
-    }
+    fun select(habits: List<FormedHabit>, objective: String): List<HabitOffer> = habitValuesSelectNatively(habits, objective)
 
-    /** The sequences whose first step a task names, at most two. */
-    fun selectSequences(sequences: List<FormedSequence>, objective: String): List<FormedSequence> {
-        val taskWords = words(objective).toSet()
-        return sequences.filter { sequence -> cuesOf(sequence.operations.first()).any { it in taskWords } }.take(2)
-    }
+    /** The sequences whose first step a task names, at most two (the native core's). */
+    fun selectSequences(sequences: List<FormedSequence>, objective: String): List<FormedSequence> =
+        habitValuesSelectSequencesNatively(sequences, objective)
 
     /**
      * What the habits add up to, as counts only, so the keeper can see whether the machinery is doing
@@ -78,17 +49,5 @@ object HabitOffers {
         val sequences: Int,
     )
 
-    fun stats(habits: List<FormedHabit>, sequences: List<FormedSequence> = emptyList()): Stats = Stats(
-        habits = habits.size,
-        offered = habits.count { it.offered },
-        uses = habits.sumOf { it.uses },
-        failedUses = habits.sumOf { it.failedUses },
-        flagsUsed = habits.sumOf { it.flags.used },
-        flagsHandled = habits.sumOf { it.flags.handled },
-        flagsKeeper = habits.sumOf { it.flags.keeper },
-        openContrastsUnanswered = habits.count { it.openContrasts.isNotEmpty() && it.lastDeliberation == null },
-        activeOverrides = habits.count { it.activeOverride != null },
-        superseded = habits.count { it.version > 1 },
-        sequences = sequences.size,
-    )
+    fun stats(habits: List<FormedHabit>, sequences: List<FormedSequence> = emptyList()): Stats = habitStatsNatively(habits, sequences)
 }
