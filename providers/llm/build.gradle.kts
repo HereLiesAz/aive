@@ -9,7 +9,12 @@ plugins {
 kotlin {
     androidLibrary {
         namespace = "com.hereliesaz.geministrator.providers.llm"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        // Compose 1.13 libraries require API 37.1; the catalog holds the major and the minor level (same form as androidApp).
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+            }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_21)
