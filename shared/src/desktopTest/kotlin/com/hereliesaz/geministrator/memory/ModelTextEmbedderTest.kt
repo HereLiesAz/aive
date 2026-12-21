@@ -3,6 +3,8 @@ package com.hereliesaz.geministrator.memory
 import com.hereliesaz.geministrator.vector.BuiltInTextEmbedder
 import com.hereliesaz.geministrator.vector.space
 import kotlinx.coroutines.runBlocking
+import com.hereliesaz.geministrator.ResourceLevers
+import com.hereliesaz.geministrator.ResourcePolicy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -98,5 +100,40 @@ class ModelTextEmbedderTest {
         val again = tool.grip(query).hits.map { it.node.id.value }
         assertEquals(modelSpace, embedder.space)
         assertTrue("db" in again, "meaning-only match after the model returns: $again")
+    }
+
+    @Test
+    fun aStrainedDeviceEmbedsOnlyItsBatchPerRecall() = runBlocking {
+        val sizes = mutableListOf<Int>()
+        val counting = object : TextEmbedder {
+            override val id = "counting"
+            override val version = 1
+            override val dimension = 2
+
+            override suspend fun embed(texts: List<String>): List<FloatArray> {
+                sizes += texts.size
+                return texts.map { floatArrayOf(1f, 0f) }
+            }
+        }
+        val batch = ResourcePolicy.EMBED_BATCH_STRAINED
+        val store = rustMemoryStore().apply {
+            commit(
+                0,
+                MemoryStoreMutation(
+                    nodesToAdd = (1..batch + 5).map {
+                        MemoryNode(MemoryNodeId("m$it"), MemoryNodeKind.Context, "Memory number $it.", createdAtEpochMillis = 1L)
+                    },
+                ),
+            )
+        }
+        val tool = NativeBackedMemoryTool(store, embedder = counting, levers = { ResourceLevers(embedBatch = batch) })
+        val query = MemoryQuery("Memory", resolution = MemoryResolution.Context)
+
+        tool.grip(query)
+        assertEquals(listOf(1, batch), sizes, "the query, then one strained batch")
+
+        sizes.clear()
+        tool.grip(query)
+        assertEquals(listOf(1, 5), sizes, "a later recall reaches the rest")
     }
 }

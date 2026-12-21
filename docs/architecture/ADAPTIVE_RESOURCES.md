@@ -18,15 +18,14 @@ One strain figure, 0 to 1, from the worst of the signals (battery saver, low bat
 |---|---|---|
 | Motion ceiling | 1 down to 0.2, multiplied into `AzphaltMotion.motionScale` | everywhere motion is drawn |
 | Lean world | at 0.5 and up the world is built Lean (the keeper's Cinematic is left alone) | `SpatialHiveField` |
-| Memory consolidation | pauses at 0.7 and up unless the device is plugged in and not critical | not yet read; see `SLEEP.md` |
-| Embedding batch | 256 down to 48 memories per recall at 0.5 and up | not yet read |
+| Memory consolidation | pauses at 0.7 and up unless the device is plugged in and not critical | `MemoryLayerController` and `App`; see `SLEEP.md` |
+| Embedding batch | at 0.5 and up one recall embeds at most 48 memories (otherwise all that lack a vector, 256 a call) | `NativeBackedMemoryTool` |
 
 A lever changes only after the same answer three readings running (ten seconds apart), so a flickering reading does not rebuild the world or start and stop memory work. The existing frame-time governor (`AdaptiveQuality`) stays: it reacts to what the screen is actually doing, and this adds what the device says about itself.
 
 ## Built and not built
 
-Built: the conditions and levers, the policy, the hysteresis, the poll, the motion ceiling, the Lean cap and the switch. Android source built (`AndroidDeviceConditions`: battery, charging, battery saver, thermal status, metered connection; set at start in `MainActivity`). Desktop source built for Linux (the kernel's power-supply and thermal files) and macOS (`pmset -g batt`); Windows reads nothing yet (`DesktopDeviceConditions`). Not built: reading the consolidation and embedding levers in the memory layer, and choosing subgraph recall by bank size (with `MemoryLayerSettings.subgraphRecall` as the manual override).
-Built: the conditions and levers, the policy, the hysteresis, the poll, the motion ceiling, the Lean cap and the switch. Android source built (`AndroidDeviceConditions`: battery, charging, battery saver, thermal status, metered connection; set at start in `MainActivity`). Not built: the desktop source, reading the consolidation and embedding levers in the memory layer, and choosing subgraph recall by bank size (with `MemoryLayerSettings.subgraphRecall` as the manual override).
+Built: the conditions and levers, the policy, the hysteresis, the poll, the motion ceiling, the Lean cap and the switch. Android source built (`AndroidDeviceConditions`: battery, charging, battery saver, thermal status, metered connection; set at start in `MainActivity`). Desktop source built for Linux (the kernel's power-supply and thermal files) and macOS (`pmset -g batt`); Windows reads nothing yet (`DesktopDeviceConditions`). The consolidation and embedding levers are read by the memory layer. Not built: choosing subgraph recall by bank size (with `MemoryLayerSettings.subgraphRecall` as the manual override).
 
 ## Motion is planned the same way (`MotionPlan`, `MotionFit`)
 
