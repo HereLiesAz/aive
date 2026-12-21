@@ -25,6 +25,8 @@ import com.hereliesaz.geministrator.memory.MemoryMicroAgentArtifact
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentPrompts
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
 import com.hereliesaz.geministrator.memory.MemoryModelReleaseBundle
+import com.hereliesaz.geministrator.memory.NativeSummaryEngines
+import com.hereliesaz.geministrator.memory.NativeSummaryMicroAgent
 import com.hereliesaz.geministrator.memory.StructuredMemoryMicroAgent
 import io.ktor.client.HttpClient
 import java.io.File
@@ -329,6 +331,8 @@ internal class DesktopMemoryLocalModels(
     /** Called after the LiteRT-LM model is installed or removed, so a loaded engine is dropped. */
     private val onLiteRtLmChanged: suspend () -> Unit,
     scope: CoroutineScope,
+    /** The Summary Synthesizer held by the native core: loaded when its export installs, freed when it is removed. */
+    private val summaryEngines: NativeSummaryEngines,
     /** The merged app-integration model, pinned in `LiteRtLmModelCatalog.adapterModel` from the app-integration-v1 release. */
     private val adapterInstaller: DesktopLiteRtLmModelInstaller? = null,
 ) : MemoryLocalModelManager {
@@ -349,7 +353,10 @@ internal class DesktopMemoryLocalModels(
                 liteRtInstaller.install()
                 onLiteRtLmChanged()
             } else {
-                installer.install(MemoryMicroAgentRole.valueOf(id))
+                val role = MemoryMicroAgentRole.valueOf(id)
+                installer.install(role)
+                // Load the model now: one that cannot load is an error here, not at the first summary.
+                if (role == MemoryMicroAgentRole.SummarySynthesizer) summaryEngines.engine()
             }
         }.exceptionOrNull()
         if (failure is kotlinx.coroutines.CancellationException) throw failure
@@ -365,7 +372,9 @@ internal class DesktopMemoryLocalModels(
             onLiteRtLmChanged()
             liteRtInstaller.remove()
         } else {
-            installer.remove(MemoryMicroAgentRole.valueOf(id))
+            val role = MemoryMicroAgentRole.valueOf(id)
+            if (role == MemoryMicroAgentRole.SummarySynthesizer) summaryEngines.release()
+            installer.remove(role)
         }
         refresh()
     }
@@ -408,6 +417,7 @@ internal class DesktopMemoryEngineProvider(
     private val hosted: HostedMemoryEngineProvider,
     private val installer: DesktopMemoryModelInstaller,
     sessions: DesktopOrtMemorySessionManager,
+    private val summaryEngines: NativeSummaryEngines,
 ) : MemoryEngineProvider by hosted {
     private val resolver = InstalledDesktopMemoryArtifactResolver(installer)
     private val generativeRuntime = DesktopOrtGenerativeInferenceRuntime(sessions, resolver, DesktopEpoch8GenerativeAdapter(installer))
@@ -420,10 +430,11 @@ internal class DesktopMemoryEngineProvider(
     override fun localAgent(role: MemoryMicroAgentRole): MemoryMicroAgent? {
         if (MemoryEpoch8ModelCatalog.bundleFor(role) == null) return null
         val model = MemoryEpoch8ModelCatalog.modelSpec(role)
-        return if (role == MemoryMicroAgentRole.AssociationLinker) {
-            EmbeddingAssociationLinkerMicroAgent(model, embeddingRuntime)
-        } else {
-            StructuredMemoryMicroAgent(role, model, generativeRuntime)
+        return when (role) {
+            MemoryMicroAgentRole.AssociationLinker -> EmbeddingAssociationLinkerMicroAgent(model, embeddingRuntime)
+            // The Summary Synthesizer was trained on its own prompt: the native core runs it (an installed model that will not load throws).
+            MemoryMicroAgentRole.SummarySynthesizer -> summaryEngines.engine()?.let { NativeSummaryMicroAgent(model, it) }
+            else -> StructuredMemoryMicroAgent(role, model, generativeRuntime)
         }
     }
 }

@@ -7,6 +7,7 @@ import com.hereliesaz.geministrator.memory.MemoryEpisodeId
 import com.hereliesaz.geministrator.memory.MemoryEpoch8ModelCatalog
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentPlatform
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
+import com.hereliesaz.geministrator.memory.NativeSummaryEngines
 import com.hereliesaz.geministrator.memory.MemoryQueueId
 import com.hereliesaz.geministrator.memory.MemoryWorkItem
 import com.hereliesaz.geministrator.memory.MemoryWorkPacket
@@ -41,7 +42,12 @@ class DesktopMemoryLocalModelsLiveTest {
         }.use { httpClient ->
             DesktopOrtMemorySessionManager().use { sessions ->
                 val installer = DesktopMemoryModelInstaller(httpClient, root)
-                val engines = DesktopMemoryEngineProvider(HostedMemoryEngineProvider(MemoryMicroAgentPlatform.Linux), installer, sessions)
+                val engines = DesktopMemoryEngineProvider(
+                    HostedMemoryEngineProvider(MemoryMicroAgentPlatform.Linux),
+                    installer,
+                    sessions,
+                    NativeSummaryEngines({ installer.installed(MemoryMicroAgentRole.SummarySynthesizer)?.absolutePath }, { DesktopOrtLibrary.path() }),
+                )
                 assertNotNull(installer.install(MemoryMicroAgentRole.AssociationLinker))
                 val sectioner = MemoryEpoch8ModelCatalog.bundleFor(MemoryMicroAgentRole.Sectioner)?.let {
                     installer.install(MemoryMicroAgentRole.Sectioner)

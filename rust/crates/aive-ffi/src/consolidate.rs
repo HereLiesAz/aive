@@ -15,6 +15,7 @@
 //! cluster search and `MemoryRewrite`; `NativeCoreParityTest` keeps them equal.
 
 use crate::memory::loaded_word_net;
+use crate::summary_engine::SummaryEngine;
 use crate::FfiError;
 use aive_memory::bank::model::{MemoryError, MemorySnapshot};
 use aive_memory::bank::store::SqlMemoryStore;
@@ -43,6 +44,7 @@ use aive_memory::consolidate::variant;
 use aive_memory::consolidate::wordnet::WordNetContrast;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 
 /// What a pass adds, as the JSON bodies of the bank's own records (`MemorySection`, `MemoryNode`, `MemoryEdge`: the codec the
 /// SQLite file and `SettingsMemoryStore.defaultJson` share). Add-only: nothing is superseded in place, deleted or deduplicated.
@@ -300,7 +302,8 @@ fn chain_over(texts: Vec<String>, vectors: Vec<Vec<f32>>) -> Result<SummarizerCh
 /// **Associations, pair summaries**: the summaries of the oldest `limit` links that lack one (`MemoryPairSummaries.step`),
 /// without writing them. A link whose summary cannot represent both sides is an error and nothing is returned. `texts` and `vectors` are
 /// the embeddings of the paragraphs the centroid engine ranks (what [`pair_summary_texts`] named, embedded by Kotlin's embedder); empty
-/// for a chain with no embedder.
+/// for a chain with no embedder. `engine`, when given, is the chain's model engine and answers first (the chain still judges its text
+/// and falls through to the centroid, LexRank and Luhn engines when it is refused or fails); with none the chain has no model.
 #[uniffi::export]
 pub fn consolidate_pair_summaries(
     path: String,
@@ -308,10 +311,15 @@ pub fn consolidate_pair_summaries(
     limit: u32,
     texts: Vec<String>,
     vectors: Vec<Vec<f32>>,
+    engine: Option<Arc<SummaryEngine>>,
 ) -> Result<ConsolidationBatch, FfiError> {
     let snapshot = snapshot_of(&path)?;
     let bank = bank_of(&snapshot);
     let chain = chain_over(texts, vectors)?;
+    let chain = match &engine {
+        Some(engine) => engine.into_chain(chain),
+        None => chain,
+    };
     let word_net = loaded_word_net();
     let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
     let mut nodes = Vec::new();
@@ -794,7 +802,8 @@ mod tests {
     fn pair_summaries_cover_the_oldest_links_first_up_to_the_limit() {
         let dir = tempfile::tempdir().unwrap();
         let path = bank(&dir);
-        let two = consolidate_pair_summaries(path.clone(), 600, 2, Vec::new(), Vec::new()).unwrap();
+        let two =
+            consolidate_pair_summaries(path.clone(), 600, 2, Vec::new(), Vec::new(), None).unwrap();
         let nodes = nodes_of(&two);
         assert_eq!(
             nodes
@@ -806,13 +815,15 @@ mod tests {
         );
         assert!(nodes.iter().all(|n| n.kind == MemoryNodeKind::PairSummary));
         assert_eq!(
-            consolidate_pair_summaries(path.clone(), 600, 0, Vec::new(), Vec::new()).unwrap(),
+            consolidate_pair_summaries(path.clone(), 600, 0, Vec::new(), Vec::new(), None).unwrap(),
             ConsolidationBatch::default()
         );
         // Every link has one to write: the chain's eight and the chord.
         assert_eq!(
-            nodes_of(&consolidate_pair_summaries(path, 600, 99, Vec::new(), Vec::new()).unwrap())
-                .len(),
+            nodes_of(
+                &consolidate_pair_summaries(path, 600, 99, Vec::new(), Vec::new(), None).unwrap()
+            )
+            .len(),
             9
         );
     }
@@ -868,8 +879,9 @@ mod tests {
         let unique: HashSet<&String> = texts.iter().collect();
         assert_eq!(unique.len(), texts.len(), "each text once");
         let vectors: Vec<Vec<f32>> = texts.iter().map(|t| vector_of(t)).collect();
-        let with = consolidate_pair_summaries(path.clone(), 600, 8, texts.clone(), vectors.clone())
-            .unwrap();
+        let with =
+            consolidate_pair_summaries(path.clone(), 600, 8, texts.clone(), vectors.clone(), None)
+                .unwrap();
         let summarizer = |batch: &ConsolidationBatch| {
             nodes_of(batch)[0]
                 .metadata
@@ -899,7 +911,7 @@ mod tests {
         assert_eq!(got, want);
         // No vectors: the chain has no embedder, as in Kotlin, and LexRank answers.
         let without =
-            consolidate_pair_summaries(path.clone(), 600, 8, Vec::new(), Vec::new()).unwrap();
+            consolidate_pair_summaries(path.clone(), 600, 8, Vec::new(), Vec::new(), None).unwrap();
         assert!(!summarizer(&without).contains("centroid"));
         // A text the vectors do not cover takes the embedder down, and the pass still answers.
         let short = consolidate_pair_summaries(
@@ -908,11 +920,149 @@ mod tests {
             8,
             vec!["something else".into()],
             vec![vec![1.0]],
+            None,
         )
         .unwrap();
         assert!(!summarizer(&short).contains("centroid"));
         // Texts and vectors that do not pair up are refused.
-        assert!(consolidate_pair_summaries(path, 600, 8, vec!["x".into()], Vec::new()).is_err());
+        assert!(
+            consolidate_pair_summaries(path, 600, 8, vec!["x".into()], Vec::new(), None).is_err()
+        );
+    }
+
+    /// A model engine that answers with `text` (or fails, when it is `None`), counting its calls.
+    struct Canned {
+        text: Option<String>,
+        calls: std::sync::atomic::AtomicUsize,
+    }
+    struct Fake(Arc<Canned>);
+    impl aive_memory::consolidate::summary_chain::AbstractiveSummarizer for Fake {
+        fn summarize(&self, _: &[String], _: usize, _: &str) -> Result<String, String> {
+            self.0
+                .calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.0
+                .text
+                .clone()
+                .ok_or_else(|| "the model failed".to_string())
+        }
+    }
+
+    #[test]
+    fn pair_summaries_ask_the_model_engine_first_and_fall_through_when_it_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = long_pair_bank(&dir);
+        let summarizer = |batch: &ConsolidationBatch| {
+            nodes_of(batch)[0]
+                .metadata
+                .get("summarizer")
+                .cloned()
+                .unwrap()
+        };
+        let without =
+            consolidate_pair_summaries(path.clone(), 600, 8, Vec::new(), Vec::new(), None).unwrap();
+        assert!(
+            !summarizer(&without).contains("model"),
+            "{}",
+            summarizer(&without)
+        );
+        // The first paragraph restates itself: it passes the chain's own checks as an abstractive answer.
+        let snapshot = snapshot_of(&path).unwrap();
+        let first = bank_of(&snapshot).nodes[0]
+            .text
+            .split("\n\n")
+            .next()
+            .unwrap()
+            .to_string();
+        let good = Arc::new(Canned {
+            text: Some(first),
+            calls: Default::default(),
+        });
+        let with = consolidate_pair_summaries(
+            path.clone(),
+            600,
+            8,
+            Vec::new(),
+            Vec::new(),
+            Some(SummaryEngine::over(Fake(good.clone()))),
+        )
+        .unwrap();
+        assert!(
+            good.calls.load(std::sync::atomic::Ordering::SeqCst) > 0,
+            "the engine is asked"
+        );
+        let engines = summarizer(&with);
+        assert!(engines.contains("model"), "{engines}");
+        // An engine that fails is counted and the chain answers as it does without one.
+        let bad = Arc::new(Canned {
+            text: None,
+            calls: Default::default(),
+        });
+        let fell = consolidate_pair_summaries(
+            path,
+            600,
+            8,
+            Vec::new(),
+            Vec::new(),
+            Some(SummaryEngine::over(Fake(bad.clone()))),
+        )
+        .unwrap();
+        assert!(bad.calls.load(std::sync::atomic::Ordering::SeqCst) > 0);
+        assert_eq!(summarizer(&fell), summarizer(&without));
+    }
+
+    /// The real epoch-8 Summary Synthesizer (merged fp16) through the FFI object, then as the pair-summary pass's model engine. Skips
+    /// when `AIVE_SPECIALIST_DIR` (the extracted export) or `ORT_DYLIB_PATH` (ONNX Runtime 1.31 or newer) is not set.
+    #[test]
+    fn the_real_summary_synthesizer_loads_once_and_drives_the_pair_summary_pass() {
+        let (Some(dir), Some(ort)) = (
+            std::env::var_os("AIVE_SPECIALIST_DIR"),
+            std::env::var_os("ORT_DYLIB_PATH"),
+        ) else {
+            eprintln!("skipped: AIVE_SPECIALIST_DIR or ORT_DYLIB_PATH is not set");
+            return;
+        };
+        let (dir, ort) = (
+            dir.to_string_lossy().into_owned(),
+            ort.to_string_lossy().into_owned(),
+        );
+        // A library that is not there is an error, not a panic, and a directory with no model is one too.
+        assert!(matches!(
+            SummaryEngine::load(dir.clone(), "/nonexistent/libonnxruntime.so".into()),
+            Err(FfiError::Memory { .. })
+        ));
+        let engine = SummaryEngine::load(dir.clone(), ort.clone()).expect("the export loads");
+        let t = std::time::Instant::now();
+        let summary = engine
+            .summarize(vec![
+                "Requested postgresql.".into(),
+                "Caught connection timeout on port 5432.".into(),
+            ])
+            .expect("the model answers in its schema");
+        eprintln!("summary {summary:?} in {:?}", t.elapsed());
+        assert_eq!(
+            summary,
+            "Setup postgresql, hit connection timeout on port 5432."
+        );
+        // The same object serves the pass; the model is not loaded again.
+        let dir_b = tempfile::tempdir().unwrap();
+        let path = long_pair_bank(&dir_b);
+        let batch =
+            consolidate_pair_summaries(path, 600, 8, Vec::new(), Vec::new(), Some(engine.clone()))
+                .unwrap();
+        let nodes = nodes_of(&batch);
+        assert!(!nodes.is_empty());
+        for node in &nodes {
+            eprintln!(
+                "pair {:?} by {:?}",
+                node.text,
+                node.metadata.get("summarizer")
+            );
+        }
+        assert!(
+            SummaryEngine::load("/nonexistent".into(), ort).is_err(),
+            "no model.onnx there"
+        );
     }
 
     #[test]
@@ -1034,7 +1184,7 @@ mod tests {
             Err(FfiError::Memory { .. })
         ));
         assert!(matches!(
-            consolidate_pair_summaries(p.clone(), 1, 1, Vec::new(), Vec::new()),
+            consolidate_pair_summaries(p.clone(), 1, 1, Vec::new(), Vec::new(), None),
             Err(FfiError::Memory { .. })
         ));
         assert!(!missing.exists());

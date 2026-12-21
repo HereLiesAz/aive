@@ -397,6 +397,12 @@ pub trait TextGenerator: Send + Sync {
     fn generate(&self, chat_prompt: &str) -> Result<String, String>;
 }
 
+impl<G: TextGenerator + ?Sized> TextGenerator for std::sync::Arc<G> {
+    fn generate(&self, chat_prompt: &str) -> Result<String, String> {
+        (**self).generate(chat_prompt)
+    }
+}
+
 /// `ClerkAbstractiveSummarizer`: the SummarySynthesizer clerk, run on `generator`, as the summary chain's model engine.
 pub struct ClerkSummarizer<G: TextGenerator> {
     generator: G,

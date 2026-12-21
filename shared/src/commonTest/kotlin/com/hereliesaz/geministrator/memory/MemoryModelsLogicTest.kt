@@ -21,6 +21,18 @@ class MemoryModelsLogicTest {
     }
 
     @Test
+    fun theSummarySynthesizerOffersItsLocalModelAndTheOtherClerksDoNot() {
+        assertEquals(
+            MemoryEngineKind.entries,
+            offeredEngines(MemoryMicroAgentRole.SummarySynthesizer, hasLocalModels = true, clerkReleased = MemoryClerkCatalog.released(MemoryMicroAgentRole.SummarySynthesizer) != null),
+        )
+        assertEquals(null, MemoryClerkCatalog.released(MemoryMicroAgentRole.Sectioner))
+        val rows = memoryModelRows(emptyList())
+        assertTrue(rows.none { it.id == MemoryMicroAgentRole.SummarySynthesizer.name })
+        assertTrue(rows.any { it.id == MemoryMicroAgentRole.Sectioner.name && it.state == MemoryModelState.NotReleased })
+    }
+
+    @Test
     fun statusMapsToState() {
         val rows = memoryModelRows(
             listOf(

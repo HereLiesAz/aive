@@ -19,7 +19,7 @@ import uniffi.aive_ffi.pairSummaryTexts
 /** The bank's own JSON codec: the one the SQLite rows are written in, which Rust's record bodies are proved equal to (`bank_parity.rs`). */
 private val bodies get() = SettingsMemoryStore.defaultJson
 
-private fun <T> refusing(block: () -> T): T {
+internal fun <T> refusing(block: () -> T): T {
     NativeCore.require()
     return try {
         block()
@@ -78,8 +78,16 @@ internal actual fun consolidatePairSummariesNatively(
     limit: Int,
     texts: List<String>,
     vectors: List<List<Float>>,
+    engine: NativeSummaryEngine?,
 ): MemoryMutationBatch? = refusing {
-    consolidatePairSummaries(bankPath, nowEpochMillis, limit.coerceAtLeast(0).toUInt(), texts, vectors).toKotlin()
+    consolidatePairSummaries(
+        bankPath,
+        nowEpochMillis,
+        limit.coerceAtLeast(0).toUInt(),
+        texts,
+        vectors,
+        (engine as UniffiSummaryEngine?)?.engine,
+    ).toKotlin()
 }
 
 internal actual fun pairSummaryTextsNatively(bankPath: String, nowEpochMillis: Long, limit: Int): List<String>? = refusing {
