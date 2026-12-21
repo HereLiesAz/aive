@@ -28,8 +28,7 @@ internal data class ScrollArrows(val up: Boolean, val down: Boolean) {
     }
 }
 
-/** The backing disc is dark enough for the white chevron to hold at least 4.5:1 against it over any scene. */
-internal val ARROW_DISC = Color(0xCC041416)
+/** The chevron is drawn bare: no backing disc, nothing behind it. */
 internal val ARROW_CHEVRON = Color(0xFFFFFFFF)
 
 /**
@@ -46,7 +45,6 @@ internal fun Modifier.scrollEdgeArrows(state: ScrollableState): Modifier = compo
         val r = 11.dp.toPx(); val inset = 6.dp.toPx()
         fun arrow(centre: Offset, towardTop: Boolean, alpha: Float) {
             if (alpha <= 0f) return
-            drawCircle(ARROW_DISC.copy(alpha = ARROW_DISC.alpha * alpha), r, centre)
             val h = r * .32f; val w = r * .5f; val dir = if (towardTop) -1f else 1f
             val chevron = Path().apply {
                 moveTo(centre.x - w, centre.y - dir * h * .5f)
