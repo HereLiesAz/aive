@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Run loop switch, pass 5: the spend caps are compared by the run machine (`RunMachineDriver.spendTrip`).** `spendCapTrip` sends the caps and the spend as micro-dollars and builds the `SpendCapTrip` from the machine's `SpendStop*` effect; the summing of the hour stays Kotlin's. Default 52 of `docs/RUST-ENGINE-RUNLOOP.md`. Nothing was compiled or run (no Gradle, no Rust change); CI is the first compile.
+
 - **Run loop switch, pass 4: readiness settling in the loop runs on the run machine (`RunMachineDriver.settle`).** `WorkflowEngine.refreshReadiness` steps the machine's `SETTLE` pass and answers its `CheckRelease` asks with the new `WorkflowRunFactory.releaseVeto` (the policy, missing-input and check-work rules, extracted from `WorkflowRunFactory.refreshReadiness`, which now calls it too). Default 51 of `docs/RUST-ENGINE-RUNLOOP.md`. Nothing was compiled or run (no Gradle, no Rust change); CI is the first compile.
 
 - **Run loop switch, pass 3: the role-budget release runs on the run machine (`RunMachineDriver.releaseBudgetHolds`).** `WorkflowEngine.releaseRoleBudgetHolds` is deleted (nothing else called it, no test covered it by name); default 50 of `docs/RUST-ENGINE-RUNLOOP.md`. Nothing was compiled or run (no Gradle, no Rust change); CI is the first compile.
