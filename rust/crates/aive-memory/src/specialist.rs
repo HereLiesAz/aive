@@ -126,12 +126,16 @@ impl LoraInputs {
             }
             let raw = &bytes[data_start + begin..data_start + end];
             let values: Vec<f32> = if width == 2 {
-                raw.chunks_exact(2)
-                    .map(|c| half_to_float(u16::from_le_bytes([c[0], c[1]])))
+                raw.as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| half_to_float(u16::from_le_bytes(*c)))
                     .collect()
             } else {
-                raw.chunks_exact(4)
-                    .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+                raw.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|c| f32::from_le_bytes(*c))
                     .collect()
             };
             tensors.push((tensor.clone(), shape, values));

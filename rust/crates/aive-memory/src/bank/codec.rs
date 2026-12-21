@@ -74,9 +74,10 @@ pub fn decode_vector(bytes: &[u8]) -> Result<Vec<f32>> {
             if !(bytes.len() - 1).is_multiple_of(4) {
                 return Err(bad("Truncated float32 vector blob"));
             }
-            Ok(bytes[1..]
-                .chunks_exact(4)
-                .map(|c| f32::from_bits(u32::from_le_bytes([c[0], c[1], c[2], c[3]])))
+            let (chunks, _) = bytes[1..].as_chunks::<4>();
+            Ok(chunks
+                .iter()
+                .map(|c| f32::from_bits(u32::from_le_bytes(*c)))
                 .collect())
         }
         Some(&TAG_INT8) => {
