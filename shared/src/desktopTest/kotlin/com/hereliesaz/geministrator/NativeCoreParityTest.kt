@@ -51,6 +51,8 @@ import com.hereliesaz.geministrator.memory.associateLexicallyNatively
 import com.hereliesaz.geministrator.memory.associateProgrammaticallyNatively
 import com.hereliesaz.geministrator.memory.lexicalAssociationCandidates
 import com.hereliesaz.geministrator.memory.webGraphNatively
+import com.hereliesaz.geministrator.memory.webHiveNatively
+import com.hereliesaz.geministrator.memory.webNoteFilesNatively
 import com.hereliesaz.geministrator.memory.webLayoutNatively
 import com.hereliesaz.geministrator.memory.procedural.formSlottedSequencesNatively
 import com.hereliesaz.geministrator.memory.LineageMemoryStore
@@ -2010,32 +2012,52 @@ class NativeCoreParityTest {
         store.close()
     }
 
-    /** The Memory Web built in Rust over the bank's file (whole, and top-K) is the Kotlin web; its layout is placed by Rust (frozen Java golden `jvm_web_parity.rs`). */
+    /** The Memory Web Rust builds over the bank's file: whole, bounded (what the world draws) and noted (the hive's one crossing, the export's files), each consistent with the others; its layout is placed by Rust. Equality with Kotlin's web (removed) is the frozen Java golden `jvm_web_parity.rs`. */
     @Test
-    fun theNativeMemoryWebAndItsLayoutAreTheKotlinOnes() = runBlocking {
+    fun theNativeMemoryWebIsWholeBoundedAndNoted() = runBlocking {
         NativeCore.require()
         val file = java.io.File.createTempFile("aive-native-web", ".db").apply { delete(); deleteOnExit() }
         val store = associationBank(file)
-        val snapshot = store.read()
         val path = file.absolutePath
-        val source = com.hereliesaz.geministrator.memory.MemoryWebSource(snapshot)
+        val none = emptyList<com.hereliesaz.geministrator.memory.procedural.FormedHabit>()
 
-        val whole = spatialMemoryGraph(com.hereliesaz.geministrator.memory.MemoryWeb.graph(source))
-        val native = webGraphNatively(listOf(path), emptyList(), emptyList(), emptyList(), SPATIAL_MEMORY_NODE_LIMIT)
+        val whole = webGraphNatively(listOf(path), none, emptyList(), emptyList(), null)
         assertTrue(whole.nodes.size > 10, "the bank should make a web of its own")
-        assertEquals(whole, native)
+        // Under the limit nothing is cut: the hive's three reads are the one graph.
+        val hive = webHiveNatively(listOf(path), none, emptyList(), emptyList(), SPATIAL_MEMORY_NODE_LIMIT)
+        assertEquals(whole, hive.graph)
+        assertEquals(whole, hive.spatial)
+        assertEquals(whole, webGraphNatively(listOf(path), none, emptyList(), emptyList(), SPATIAL_MEMORY_NODE_LIMIT))
 
-        // Top-K: the largest K nodes (ties by id) and the edges among them. A limited web's titles are unique among its own nodes only, so ids and links are compared.
+        // Top-K: the largest K nodes and the edges among them; the whole graph and its notes are not cut. A limited web's titles are unique among its own nodes only, so ids and links are compared.
         val k = 6
-        val keep = largestSpatialNodes(whole.nodes, k)
-        val keptIds = keep.map { it.id }.toSet()
-        val limited = webGraphNatively(listOf(path), emptyList(), emptyList(), emptyList(), k)
-        assertEquals(keep.map { it.id to it.size }, limited.nodes.map { it.id to it.size })
-        assertEquals(whole.edges.filter { it.from in keptIds && it.to in keptIds }, limited.edges)
+        val small = webHiveNatively(listOf(path), none, emptyList(), emptyList(), k)
+        assertEquals(whole, small.graph)
+        assertEquals(k, small.spatial.nodes.size)
+        val keptIds = small.spatial.nodes.map { it.id }.toSet()
+        val smallest = small.spatial.nodes.minOf { it.size }
+        assertTrue(whole.nodes.filter { it.id !in keptIds }.all { it.size <= smallest }, "a larger node was left out")
+        assertEquals(whole.edges.filter { it.from in keptIds && it.to in keptIds }, small.spatial.edges)
+        val limited = webGraphNatively(listOf(path), none, emptyList(), emptyList(), k)
+        assertEquals(small.spatial.nodes.map { it.id to it.size }, limited.nodes.map { it.id to it.size })
+        assertEquals(small.spatial.edges, limited.edges)
+
+        // Notes: one per node of the whole graph, links strongest first, every link mirrored by a backlink on the other note.
+        assertEquals(whole.nodes.map { it.id }.toSet(), small.notes.keys)
+        small.notes.values.forEach { note ->
+            assertEquals(note.outgoing.sortedByDescending { it.weight }.map { it.target }, note.outgoing.map { it.target })
+            note.outgoing.forEach { link -> assertTrue(small.notes.getValue(link.target).backlinks.any { it.target == note.node.id }, "${note.node.id} -> ${link.target}") }
+        }
+        assertTrue(small.notes.values.any { it.outgoing.isNotEmpty() }, "the bank's links should reach the notes")
+
+        // The export's files: one per node, named by its title, each the markdown of that note.
+        val files = webNoteFilesNatively(listOf(path), none, emptyList(), emptyList())
+        assertEquals(whole.nodes.map { it.title }, files.map { it.title })
+        files.zip(whole.nodes).forEach { (note, node) -> assertTrue(note.markdown.startsWith("---\nid: ${node.id}\n"), note.title) }
 
         // The layout of the whole graph and the limited one, at the app's iteration counts and a short one: every node placed, and the same layout twice.
         // (Bit equality with the Kotlin force layout is the frozen Java golden `jvm_web_parity.rs`; the Kotlin layout is gone.)
-        for (graph in listOf(whole, native, limited)) {
+        for (graph in listOf(whole, small.spatial, limited)) {
             for (iterations in listOf(5, spatialLayoutIterations(graph.nodes.size))) {
                 val rust = webLayoutNatively(graph, iterations)
                 assertEquals(graph.nodes.map { it.id }.toSet(), rust.positions.keys, "positions after $iterations")
@@ -2045,9 +2067,10 @@ class NativeCoreParityTest {
         val moved = webLayoutNatively(whole, 6)
         assertTrue(moved.positions != webLayoutNatively(whole, 7).positions, "a different iteration count should move the nodes")
         assertEquals(emptyMap(), webLayoutNatively(com.hereliesaz.geministrator.memory.WebGraph(emptyList(), emptyList()), 10).positions)
-        assertFailsWith<NativeCoreUnavailable> {
-            webGraphNatively(listOf(java.io.File(file.parentFile, "no-such-bank.db").absolutePath), emptyList(), emptyList(), emptyList(), null)
-        }
+        val missing = java.io.File(file.parentFile, "no-such-bank.db").absolutePath
+        assertFailsWith<NativeCoreUnavailable> { webGraphNatively(listOf(missing), none, emptyList(), emptyList(), null) }
+        assertFailsWith<NativeCoreUnavailable> { webHiveNatively(listOf(missing), none, emptyList(), emptyList(), k) }
+        assertFailsWith<NativeCoreUnavailable> { webNoteFilesNatively(listOf(missing), none, emptyList(), emptyList()) }
         store.close()
     }
 

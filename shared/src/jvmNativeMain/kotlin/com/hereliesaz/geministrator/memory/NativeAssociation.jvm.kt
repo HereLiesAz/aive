@@ -8,12 +8,16 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
 import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.LayoutEdge
 import uniffi.aive_ffi.LayoutNode
+import uniffi.aive_ffi.WebGraphRecord
 import uniffi.aive_ffi.WebHabitRecord
+import uniffi.aive_ffi.WebLinkRecord
 import uniffi.aive_ffi.WebProcedureRecord
 import uniffi.aive_ffi.WebSequenceRecord
 import uniffi.aive_ffi.associateLexical
 import uniffi.aive_ffi.associateProgrammatic
 import uniffi.aive_ffi.webGraph
+import uniffi.aive_ffi.webHive
+import uniffi.aive_ffi.webNoteFiles
 import uniffi.aive_ffi.webLayout
 
 /** The bank's own JSON codec: the one the SQLite rows are written in, which Rust's record bodies are proved equal to (`bank_parity.rs`). */
@@ -38,6 +42,41 @@ internal actual fun associateLexicallyNatively(bankPath: String, nowEpochMillis:
 internal actual fun associateProgrammaticallyNatively(bankPath: String, nowEpochMillis: Long, limit: Int, overlapOnly: Boolean): List<MemoryEdge> =
     refusing { associateProgrammatic(bankPath, nowEpochMillis, limit.limit(), overlapOnly).edges() }
 
+private fun habitRecords(habits: List<FormedHabit>) = habits.map {
+    WebHabitRecord(
+        executorKind = it.executorKind,
+        operation = it.operation,
+        uses = it.uses,
+        completedUses = it.completedUses,
+        failedUses = it.failedUses,
+        verifiedUses = it.verifiedUses,
+        verifiedUsesBeforeDecline = it.verifiedUsesBeforeDecline,
+        rejectedUses = it.rejectedUses,
+        firstUsedAt = it.firstUsedAtEpochMillis,
+        strength = it.strength.name,
+    )
+}
+
+private fun sequenceRecords(sequences: List<FormedSequence>) = sequences.map { WebSequenceRecord(it.operations, it.runs, it.cleanRuns, it.lastSeenAtEpochMillis) }
+
+private fun procedureRecords(procedures: List<ProcedureDefinition>) = procedures.map {
+    WebProcedureRecord(
+        workflowId = it.ref.workflowId,
+        name = it.ref.name,
+        version = it.ref.version,
+        summary = it.summary,
+        createdAt = it.createdAtEpochMillis,
+        sourceEpisodeIds = it.sourceEpisodeIds.map { id -> id.value },
+    )
+}
+
+private fun WebGraphRecord.graph() = WebGraph(
+    nodes = nodes.map { WebNode(it.id, WebGroup.valueOf(it.group), it.kind, it.title, it.text, it.size, it.createdAt, it.sources) },
+    edges = edges.map { WebEdge(it.from, it.to, it.relation, it.weight, it.summary) },
+)
+
+private fun List<WebLinkRecord>.links() = map { WebLink(it.target, it.title, it.relation, it.weight, it.summary) }
+
 internal actual fun webGraphNatively(
     bankPaths: List<String>,
     habits: List<FormedHabit>,
@@ -45,41 +84,31 @@ internal actual fun webGraphNatively(
     procedures: List<ProcedureDefinition>,
     limit: Int?,
 ): WebGraph = refusing {
-    val web = webGraph(
-        bankPaths,
-        habits.map {
-            WebHabitRecord(
-                executorKind = it.executorKind,
-                operation = it.operation,
-                uses = it.uses,
-                completedUses = it.completedUses,
-                failedUses = it.failedUses,
-                verifiedUses = it.verifiedUses,
-                verifiedUsesBeforeDecline = it.verifiedUsesBeforeDecline,
-                rejectedUses = it.rejectedUses,
-                firstUsedAt = it.firstUsedAtEpochMillis,
-                strength = it.strength.name,
-            )
-        },
-        sequences.map { WebSequenceRecord(it.operations, it.runs, it.cleanRuns, it.lastSeenAtEpochMillis) },
-        procedures.map {
-            WebProcedureRecord(
-                workflowId = it.ref.workflowId,
-                name = it.ref.name,
-                version = it.ref.version,
-                summary = it.summary,
-                createdAt = it.createdAtEpochMillis,
-                sourceEpisodeIds = it.sourceEpisodeIds.map { id -> id.value },
-            )
-        },
-        limit?.limit(),
-    )
-    WebGraph(
-        nodes = web.nodes.map {
-            WebNode(it.id, WebGroup.valueOf(it.group), it.kind, it.title, it.text, it.size, it.createdAt, it.sources)
-        },
-        edges = web.edges.map { WebEdge(it.from, it.to, it.relation, it.weight, it.summary) },
-    )
+    webGraph(bankPaths, habitRecords(habits), sequenceRecords(sequences), procedureRecords(procedures), limit?.limit()).graph()
+}
+
+internal actual fun webHiveNatively(
+    bankPaths: List<String>,
+    habits: List<FormedHabit>,
+    sequences: List<FormedSequence>,
+    procedures: List<ProcedureDefinition>,
+    limit: Int,
+): WebHive = refusing {
+    val hive = webHive(bankPaths, habitRecords(habits), sequenceRecords(sequences), procedureRecords(procedures), limit.limit())
+    val graph = hive.graph.graph()
+    // One note per node of the graph, in its order; of two nodes with one id the later is the one read, as it was.
+    val notes = HashMap<String, WebNote>(graph.nodes.size * 2)
+    graph.nodes.forEachIndexed { index, node -> notes[node.id] = hive.notes[index].let { WebNote(node, it.outgoing.links(), it.backlinks.links()) } }
+    WebHive(graph, hive.spatial.graph(), notes)
+}
+
+internal actual fun webNoteFilesNatively(
+    bankPaths: List<String>,
+    habits: List<FormedHabit>,
+    sequences: List<FormedSequence>,
+    procedures: List<ProcedureDefinition>,
+): List<WebNoteFile> = refusing {
+    webNoteFiles(bankPaths, habitRecords(habits), sequenceRecords(sequences), procedureRecords(procedures)).map { WebNoteFile(it.title, it.markdown) }
 }
 
 internal actual fun webLayoutNatively(graph: WebGraph, iterations: Int): WebLayout = refusing {
