@@ -90,7 +90,7 @@ class MemorySummaryTreeTest {
 
     @Test
     fun episodeTreeHasLevelsLeavesBudgetsCuesAndWorkflowTag() = runBlocking {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = AgentMemoryLayer.createWithMicroAgents(store, ProgrammaticMemoryClerks.all { 1_000L })
         layer.queue.enqueueSession(
             MemorySessionEnvelope(
@@ -139,7 +139,7 @@ class MemorySummaryTreeTest {
         assertTrue(snapshot.edges.any { it.relation == MemoryRelationKind.Indexes && byId.containsKey(it.to) }, "tags cue tree nodes")
 
         // Written through a workflow's lineage store, every tree node carries the producing workflow.
-        val bank = LineageMemoryStore("wf", InMemoryMemoryStore()) { emptyList() }
+        val bank = LineageMemoryStore("wf", rustMemoryStore()) { emptyList() }
         assertTrue(bank.commit(0, MemoryStoreMutation(episodesToAdd = snapshot.episodes, sectionsToAdd = snapshot.sections)))
         val view = bank.read()
         assertTrue(bank.commit(view.revision, MemorySummaryTree.mutationFor(view, episode, 5L, MemorySummarizerChain())))
@@ -154,7 +154,7 @@ class MemorySummaryTreeTest {
 
     @Test
     fun everyLinkHasItsPairSummaryBeforeRecallAndTheSafetyNetCounts() = runBlocking {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = AgentMemoryLayer.createWithMicroAgents(store, ProgrammaticMemoryClerks.all { 1_000L })
         listOf("s1" to 1_000L, "s2" to 2_000L).forEach { (session, at) ->
             layer.queue.enqueueSession(
@@ -189,7 +189,7 @@ class MemorySummaryTreeTest {
 
     @Test
     fun pairSummariesAreBoundedPerPassAndCarryOver() = runBlocking {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val nodes = (0 until 10).map { MemoryNode(MemoryNodeId("n$it"), MemoryNodeKind.Context, "Memory number $it about the Gradle heap.", createdAtEpochMillis = 1L) }
         val edges = (0 until 9).flatMap { i -> (i + 1 until 10).map { j -> MemoryEdge(MemoryEdgeId("e$i-$j"), nodes[i].id, nodes[j].id, MemoryRelationKind.AssociatedWith, createdAtEpochMillis = 1L) } }
         assertTrue(store.commit(0, MemoryStoreMutation(nodesToAdd = nodes, edgesToAdd = edges)))

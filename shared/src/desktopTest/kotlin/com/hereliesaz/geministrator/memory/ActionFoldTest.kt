@@ -60,7 +60,7 @@ class ActionFoldTest {
         while (layer.consolidateOne(at) != MemoryConsolidationResult.Idle) check(++guard < 600) { "consolidation did not settle" }
     }
 
-    private fun layer(store: InMemoryMemoryStore) = AgentMemoryLayer.createWithMicroAgents(store, ProgrammaticMemoryClerks.all { 1_000L })
+    private fun layer(store: MemoryStore) = AgentMemoryLayer.createWithMicroAgents(store, ProgrammaticMemoryClerks.all { 1_000L })
 
     private fun MemorySnapshot.current(kind: MemoryNodeKind): List<MemoryNode> {
         val superseded = edges.filter { it.relation == MemoryRelationKind.Supersedes }.mapTo(hashSetOf()) { it.to }
@@ -73,7 +73,7 @@ class ActionFoldTest {
 
     @Test
     fun repeatedActionsWithVaryingArgumentsFoldIntoOneMemoryWhoseVaryingArgumentsAreSlots() = runBlocking<Unit> {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = layer(store)
         session(layer, "s1", 100L, action("flaky test", limit = 5))
         session(layer, "s2", 200L, action("slow build", limit = 10))
@@ -113,7 +113,7 @@ class ActionFoldTest {
 
     @Test
     fun aLaterCallFoldsIntoTheVersionAndOpensTheSlotsItDiffersIn() = runBlocking<Unit> {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = layer(store)
         session(layer, "s1", 100L, action("flaky test", limit = 5))
         session(layer, "s2", 200L, action("flaky test", limit = 5, result = "again"))
@@ -138,7 +138,7 @@ class ActionFoldTest {
 
     @Test
     fun repeatsWeighAndNothingIsDeduplicatedOrForgotten() = runBlocking<Unit> {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = layer(store)
         // The same call, same values, three sessions: no argument varies and the three still fold, as one memory that happened three times.
         session(layer, "s1", 100L, action("flaky test"))
@@ -163,7 +163,7 @@ class ActionFoldTest {
 
     @Test
     fun theSameValuesThatRanAndFailedStayADivergenceAndNeverFold() = runBlocking<Unit> {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = layer(store)
         session(layer, "s1", 100L, action("flaky test"))
         session(layer, "s2", 200L, action("flaky test", isError = true, result = "rate limited"))
@@ -180,7 +180,7 @@ class ActionFoldTest {
 
     @Test
     fun differentValuesThatRanAndFailedAreOnlyVariationNotAContrast() = runBlocking<Unit> {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = layer(store)
         session(layer, "s1", 100L, action("flaky test"))
         session(layer, "s2", 200L, action("slow build", isError = true, result = "rate limited"))
@@ -193,7 +193,7 @@ class ActionFoldTest {
 
     @Test
     fun theGateAndTheDeclaredEffectAreFactsThatBecomeSlotsNotPartOfTheFrame() = runBlocking<Unit> {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = layer(store)
         session(layer, "s1", 100L, action("flaky test", gate = ActionGate.McpConsentEach, effect = true))
         session(layer, "s2", 200L, action("flaky test", gate = ActionGate.McpConsentAlways, effect = false))
@@ -206,7 +206,7 @@ class ActionFoldTest {
 
     @Test
     fun anotherOperationOrAnotherSetOfArgumentNamesIsAnotherFrame() = runBlocking<Unit> {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = layer(store)
         session(layer, "s1", 100L, action("flaky test"))
         session(layer, "s2", 200L, action("slow build", op = ActionRecord.operationOf("mcp-github01", "list_issues")))
@@ -220,7 +220,7 @@ class ActionFoldTest {
 
     @Test
     fun theSameWordsTypedAsAMessageAreNotAnActionAndNeverFold() = runBlocking<Unit> {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = layer(store)
         session(layer, "s1", 100L, action("flaky test"), kind = MemorySourceKind.Message)
         session(layer, "s2", 200L, action("slow build"), kind = MemorySourceKind.Message)

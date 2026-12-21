@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 class IncrementalAssociationTest {
     @Test
     fun cachedRefreshReachesTheSameFixedPointAsFullRecomputation() = runBlocking {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         // Low thresholds so clusters condense and the edge-reading overlap rule actually runs.
         val policy = MemoryConsolidationPolicy(maxSimilarPerKind = MemoryNodeKind.entries.associateWith { 2 })
         val layer = AgentMemoryLayer.createWithMicroAgents(store, ProgrammaticMemoryClerks.all { 1L }, policy)

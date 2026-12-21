@@ -19,7 +19,7 @@ class MemoryStepScanSavingsTest {
 
     @Test
     fun aLinkAddedAfterTheBankSettledStillGetsItsPairSummary() = runBlocking {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = AgentMemoryLayer.createWithMicroAgents(store, ProgrammaticMemoryClerks.all { 1L })
         check(store.commit(0L, MemoryStoreMutation(nodesToAdd = listOf(node("a", 1L), node("b", 2L)), edgesToAdd = listOf(link("e1", "a", "b", 3L)))))
 
@@ -43,7 +43,7 @@ class MemoryStepScanSavingsTest {
 
     @Test
     fun aWorkflowWithNoAncestorsReadsItsOwnBankAsItIs() = runBlocking {
-        val own = InMemoryMemoryStore()
+        val own = rustMemoryStore()
         check(own.commit(0L, MemoryStoreMutation(nodesToAdd = listOf(node("a", 1L)))))
         val lineage = LineageMemoryStore("w", own) { emptyList() }
         assertSame(own.read(), lineage.read())
@@ -51,9 +51,9 @@ class MemoryStepScanSavingsTest {
 
     @Test
     fun aWorkflowWithAnAncestorStillReadsTheUnion() = runBlocking {
-        val parent = InMemoryMemoryStore()
+        val parent = rustMemoryStore()
         check(parent.commit(0L, MemoryStoreMutation(nodesToAdd = listOf(node("p", 1L)))))
-        val own = InMemoryMemoryStore()
+        val own = rustMemoryStore()
         check(own.commit(0L, MemoryStoreMutation(nodesToAdd = listOf(node("a", 2L)))))
         val lineage = LineageMemoryStore("w", own) { listOf(parent) }
         assertEquals(setOf("a", "p"), lineage.read().nodes.map { it.id.value }.toSet())

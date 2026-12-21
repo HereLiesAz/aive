@@ -54,7 +54,7 @@ class MemoryTagKeywordsTest {
             MemoryNode(MemoryNodeId("m-car"), MemoryNodeKind.Context, "Parked the automobile in the garage", createdAtEpochMillis = 0),
             MemoryNode(MemoryNodeId("m-red"), MemoryNodeKind.Context, "Painted the fence red", createdAtEpochMillis = 0),
         )
-        return NativeBackedMemoryTool(InMemoryMemoryStore(MemorySnapshot(nodes = memories + car + red, edges = listOf(carEdge, redEdge))))
+        return NativeBackedMemoryTool(rustMemoryStore(MemorySnapshot(nodes = memories + car + red, edges = listOf(carEdge, redEdge))))
     }
 
     @Test

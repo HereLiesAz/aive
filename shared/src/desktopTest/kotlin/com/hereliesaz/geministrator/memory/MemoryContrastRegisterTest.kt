@@ -213,7 +213,7 @@ class MemoryContrastRegisterTest {
     )
 
     /** One Context node per pair, each from its own episode in one project, chained by SimilarTo; queued at Condensation. */
-    private suspend fun store(vararg texts: Pair<String, String>, queueAll: Boolean = true): InMemoryMemoryStore {
+    private suspend fun store(vararg texts: Pair<String, String>, queueAll: Boolean = true): MemoryStore {
         val episodes = texts.map { (id, _) ->
             MemoryEpisode(
                 id = MemoryEpisodeId("e-$id"),
@@ -230,7 +230,7 @@ class MemoryContrastRegisterTest {
         val edges = nodes.flatMapIndexed { i, a ->
             nodes.drop(i + 1).map { b -> MemoryEdge(MemoryEdgeId("sim-${a.id.value}-${b.id.value}"), a.id, b.id, MemoryRelationKind.SimilarTo, 0.95f, 5L) }
         }
-        return InMemoryMemoryStore().apply {
+        return rustMemoryStore().apply {
             commit(
                 0,
                 MemoryStoreMutation(

@@ -15,7 +15,7 @@ class MemoryCueRecallOffCallerThreadTest {
     @Test
     fun directChatTagsReadTheStoreOffTheCallingThread() {
         val reader = java.util.concurrent.ConcurrentLinkedQueue<String>()
-        val inner = InMemoryMemoryStore()
+        val inner = rustMemoryStore()
         val store = object : MemoryStore by inner {
             override suspend fun read(): MemorySnapshot { reader += Thread.currentThread().name; return inner.read() }
         }
@@ -23,7 +23,7 @@ class MemoryCueRecallOffCallerThreadTest {
             MemorySessionEnvelope("a", workflowRunId = WORKFLOW, userPrompt = "Replace the settings store with SQLDelight because commits re-encode everything.",
                 parts = emptyList(), closedAtEpochMillis = 1L)) }
         val controller = MemoryLayerController(
-            banks = MemoryBanks.inMemory(mapOf(WORKFLOW to store)), settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            banks = rustMemoryBanks(mapOf(WORKFLOW to store)), settingsStore = MemoryLayerSettingsStore(MapSettings()),
             engineProvider = object : MemoryEngineProvider {}, scope = CoroutineScope(Dispatchers.Unconfined),
             nowEpochMillis = { 1_000L }, pause = {},
         )
