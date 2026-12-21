@@ -54,6 +54,7 @@ import com.hereliesaz.geministrator.domain.resolveRoleCollection
 import com.hereliesaz.geministrator.domain.roleCollectionEntries
 import com.hereliesaz.geministrator.domain.requireStarterRoleCoverage
 import com.hereliesaz.geministrator.events.WorkflowCreated
+import com.hereliesaz.geministrator.events.UiEventRecorded
 import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.inference.LocalModelLibrary
 import com.hereliesaz.geministrator.memory.MemoryEpoch8LocalModelLibrary
@@ -71,6 +72,7 @@ import com.hereliesaz.geministrator.providers.AgentCapabilities
 import com.hereliesaz.geministrator.providers.AgentProvider
 import com.hereliesaz.geministrator.providers.ProviderArtifact
 import com.hereliesaz.geministrator.workflow.AgentProviderRegistry
+import com.hereliesaz.geministrator.workflow.UiEventJournal
 import com.hereliesaz.geministrator.duplex.DuplexSessionAttachment
 import com.hereliesaz.geministrator.workflow.ApprovalGateCoordinator
 import com.hereliesaz.geministrator.workflow.ApprovalGateKind
@@ -2949,6 +2951,29 @@ class ApplicationRuntime private constructor(
     suspend fun loadRunLogIntegrity(): com.hereliesaz.geministrator.events.ChainStatus {
         val runId = runtimeMutex.withLock { current?.state?.run?.id } ?: return com.hereliesaz.geministrator.events.ChainStatus.NoChain
         return persistence.eventChainStatus(runId)
+    }
+
+    private val uiJournalMutex = Mutex()
+    private val uiJournals = HashMap<WorkflowRunId, UiEventJournal>()
+
+    /**
+     * Writes one UI event of [runId] (a card the world showed, a widget the keeper changed) to that run's journal beside its events
+     * ([UiEventJournal]); the writer numbers from the records the run already holds and stamps each with how many run events came before it.
+     * Throws [IllegalArgumentException] for a record the journal refuses (nothing is written then).
+     */
+    suspend fun recordUiEvent(runId: WorkflowRunId, kind: String, payloadJson: String, x: Double, y: Double) {
+        val journal = uiJournalMutex.withLock {
+            uiJournals[runId] ?: run {
+                val held = persistence.events.forRun(runId)
+                UiEventJournal(
+                    runId, RepositoryWorkflowEventSink(persistence.events),
+                    tickOf = { persistence.events.forRun(runId).count { it !is UiEventRecorded }.toLong() },
+                    nowEpochMillis = ::nowEpochMillis,
+                    firstSeq = held.count { it is UiEventRecorded }.toLong(),
+                ).also { uiJournals[runId] = it }
+            }
+        }
+        journal.record(kind, payloadJson, x, y)
     }
 
     /** Load the active journal, or the historical run currently shown when explicitly requested by the UI. */

@@ -2,6 +2,7 @@
 //!
 //! Modules are owned by separate slices; each fills only its own file.
 pub mod bank;
+pub mod bridge;
 pub mod consolidate;
 pub mod habits;
 #[cfg(any(feature = "minilm", feature = "specialists"))]

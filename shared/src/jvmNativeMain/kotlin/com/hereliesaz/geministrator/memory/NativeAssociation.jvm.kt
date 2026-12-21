@@ -3,6 +3,8 @@ package com.hereliesaz.geministrator.memory
 import com.hereliesaz.geministrator.memory.procedural.FormedHabit
 import com.hereliesaz.geministrator.memory.procedural.FormedSequence
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
+import uniffi.aive_ffi.HandoffSignalRecord
+import uniffi.aive_ffi.BridgeSideRecord
 import uniffi.aive_ffi.LayoutEdge
 import uniffi.aive_ffi.LayoutNode
 import uniffi.aive_ffi.WebGraphRecord
@@ -13,6 +15,7 @@ import uniffi.aive_ffi.WebSequenceRecord
 import uniffi.aive_ffi.associateLexical
 import uniffi.aive_ffi.associateProgrammatic
 import uniffi.aive_ffi.webGraph
+import uniffi.aive_ffi.webBridges
 import uniffi.aive_ffi.webHive
 import uniffi.aive_ffi.webNoteFiles
 import uniffi.aive_ffi.webLayout
@@ -110,4 +113,17 @@ internal actual fun webLayoutNatively(graph: WebGraph, iterations: Int): WebLayo
         radius = layout.radius,
         fitRadius = layout.fitRadius,
     )
+}
+
+private fun BridgeSideRecord.side() = BridgeSide(nodeIds, hub, terms)
+
+internal actual fun webBridgesNatively(graph: WebGraph, handoffs: List<HandoffSignal>): List<BridgeGap> = refusing {
+    val records = WebGraphRecord(
+        nodes = graph.nodes.map { uniffi.aive_ffi.WebNodeRecord(it.id, it.group.name, it.kind, it.title, it.text, it.size, it.createdAtEpochMillis, it.sources) },
+        edges = graph.edges.map { uniffi.aive_ffi.WebEdgeRecord(it.from, it.to, it.relation, it.weight, it.summary) },
+    )
+    val signals = handoffs.map { HandoffSignalRecord(it.first, it.second, it.roundTrips.toUInt(), it.progressed, it.firstNotes, it.secondNotes) }
+    webBridges(records, signals).map {
+        BridgeGap(it.id, BridgeKind.valueOf(it.kind), it.a.side(), it.b.side(), it.onlyA, it.onlyB, it.shared, it.owners, it.linkWeight)
+    }
 }

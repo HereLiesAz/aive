@@ -36,6 +36,15 @@
     <string name="memory_web_links">Links</string>
     <string name="memory_web_backlinks">Backlinks</string>
     <string name="memory_web_close">Close note</string>
+    <string name="bridge_caption_gap">Unexplored gap</string>
+    <string name="bridge_caption_handoff">Handoff going round</string>
+    <string name="bridge_only_in">Only in %1$s</string>
+    <string name="bridge_no_difference">No key terms differ</string>
+    <string name="bridge_owner">Who owns the handoff</string>
+    <string name="bridge_synthesize">Synthesize bridge</string>
+    <string name="bridge_working">Bridging</string>
+    <string name="bridge_dismiss">Dismiss</string>
+    <string name="bridge_failed">These two could not be bridged. Try again.</string>
     <string name="memory_web_group_source">Source</string>
     <string name="memory_web_group_context">Context</string>
     <string name="memory_web_group_tag">Keyword</string>

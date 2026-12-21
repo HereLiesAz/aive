@@ -29,6 +29,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -41,7 +42,9 @@ import com.hereliesaz.geministrator.tour.tourTarget
 import androidx.compose.ui.unit.dp
 import com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationship
 import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.memory.BridgeGap
 import com.hereliesaz.geministrator.memory.MemoryLayerController
+import com.hereliesaz.geministrator.memory.webBridgesNatively
 import com.hereliesaz.geministrator.memory.webLayoutNatively
 import com.hereliesaz.geministrator.memory.WebNote
 import com.hereliesaz.geministrator.resources.Res
@@ -57,6 +60,7 @@ import com.hereliesaz.geministrator.resources.spatial_quality_balanced
 import com.hereliesaz.geministrator.resources.spatial_quality_cinematic
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
@@ -70,6 +74,8 @@ private data class SpatialMemoryRead(
     val episodes: List<com.hereliesaz.geministrator.memory.MemoryEpisode> = emptyList(),
     val nodes: List<com.hereliesaz.geministrator.memory.WebNode> = emptyList(),
     val queued: Set<String> = emptySet(),
+    /** The gaps between dense clusters of the web the world draws, from the same crossing's graph (`BridgeCards.kt`). */
+    val bridges: List<BridgeGap> = emptyList(),
 )
 
 /** The run's own journal (the task completions and usage it recorded), for the light of a finished task. Empty until it loads. */
@@ -121,6 +127,7 @@ internal fun SpatialHiveField(
                     SpatialMemoryRead(
                         projectSpatialMemory(prepared, finished), web.notes,
                         bank.snapshot.episodes, web.graph.nodes, bank.snapshot.queue.mapTo(mutableSetOf()) { it.episodeId.value },
+                        webBridgesNatively(prepared, emptyList()),
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -477,6 +484,34 @@ internal fun SpatialHiveField(
                         },
                     )
                 }
+            }
+            // A card across each gap between two dense clusters of the memory network (docs/Memory-Web.md): only in the Memory place, and only for a live
+            // run (not a draft). Each holds just that gap's controls and goes when the gap closes or the keeper dismisses it.
+            val uiRecorder = LocalUiEventRecorder.current
+            val recordScope = rememberCoroutineScope()
+            if (camera.mode == SpatialCameraMode.Memory && controller != null && !editingCopy && memory?.bridges?.isNotEmpty() == true && surfaceSize.height > 0) {
+                val aspect = surfaceSize.width.toFloat() / surfaceSize.height
+                val sporePositions = remember(memory) { memory?.geometry?.spores.orEmpty().associate { it.id to it.position } }
+                BridgeCardLayer(
+                    gaps = memory?.bridges.orEmpty(),
+                    positions = sporePositions,
+                    surface = surfaceSize,
+                    screenOf = { point -> renderCamera.screenOf(point, aspect) },
+                    specialists = scene.creatures.map { it.id to it.label },
+                    titleOf = { id -> memory?.notes?.get(id)?.node?.title ?: id },
+                    synthesize = { gap, owner -> controller.synthesizeBridge(run.id.value, gap.a.hub, gap.b.hub, gap.linkWeight, owner) },
+                    record = { kind, payload, x, y ->
+                        if (uiRecorder != null) recordScope.launch {
+                            try {
+                                uiRecorder(run.id, kind, payload, x, y)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                appLog("Run journal", "A UI event was not recorded: ${failure::class.simpleName}: ${failure.message}".take(300))
+                            }
+                        }
+                    },
+                )
             }
             // A note, read: floats over the world in the HUD's own glass (at the right on a desktop window, a sheet over the bar elsewhere),
             // so the world keeps its whole window and what the hive says below is never drawn through it.
