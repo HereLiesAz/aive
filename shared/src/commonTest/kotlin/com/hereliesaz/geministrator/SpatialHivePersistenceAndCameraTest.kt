@@ -22,14 +22,14 @@ class SpatialHivePersistenceAndCameraTest {
         assertTrue(settings.keys.all { it.length <= PreferencesLimitedSettings.MAX_KEY_LENGTH })
     }
 
-    @Test fun memoryCameraReturnsToTheSameColony() {
-        val colony = SpatialCameraState().orbit(32f, 5f)
-        val memory = colony.memory(listOf(SpatialPoint(0f, -2f, 0f))).advance(1f, true)
+    @Test fun memoryCameraReturnsToTheSameSwarm() {
+        val swarm = SpatialCameraState().orbit(32f, 5f)
+        val memory = swarm.memory(listOf(SpatialPoint(0f, -2f, 0f))).advance(1f, true)
         assertEquals(SpatialCameraMode.Memory, memory.mode)
         assertTrue(memory.pose.eye().y > 12f)
-        assertTrue(memory.pose.distance > colony.pose.distance)
+        assertTrue(memory.pose.distance > swarm.pose.distance)
         assertEquals(SpatialPoint(0f, -2f, 0f), memory.pose.gaze)
-        assertEquals(colony.pose, memory.colony().advance(1f, true).pose)
+        assertEquals(swarm.pose, memory.swarm().advance(1f, true).pose)
     }
 
     @Test fun directOrbitCancelsAnAutomaticTransition() {

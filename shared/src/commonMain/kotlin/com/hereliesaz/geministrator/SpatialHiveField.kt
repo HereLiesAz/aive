@@ -183,7 +183,7 @@ internal fun SpatialHiveField(
         // The memory clerks (tardigrades) have two animations: collecting a finished creature's spores, and walking up and down the network
         // otherwise. The renderer places each every frame from the clock; the world is rebuilt only when the set of clerks changes.
         // Reduced motion shows none.
-        var colonyFocusId by remember { mutableStateOf<String?>(null) }
+        var swarmFocusId by remember { mutableStateOf<String?>(null) }
         // What the world is built with when the keeper has not asked for Cinematic: the device's default to begin with, then what it can bear
         // (it steps down if it cannot keep up, and a smooth phone with the memory to spare steps up): see AdaptiveQuality.
         val adaptiveQuality = remember { AdaptiveQuality(defaultSpatialQuality()) }
@@ -194,7 +194,7 @@ internal fun SpatialHiveField(
         var grabbedFrom by remember { mutableStateOf(0f to 0f) }
         var memoryId by remember { mutableStateOf<String?>(null) }
         // A selected note, not a creature, is what is marked while one is open.
-        val marked = if (memoryId != null) null else (listOf(scene.nucleus) + scene.creatures).firstOrNull { it.id == colonyFocusId }
+        val marked = if (memoryId != null) null else (listOf(scene.nucleus) + scene.creatures).firstOrNull { it.id == swarmFocusId }
         val marker = marked?.let { SelectionMarker("marker:" + it.id, spatialSeed("marker"), it.position, 1.35f * when (it.form) {
             SpatialForm.Nucleus -> .65f
             SpatialForm.Site -> .19f
@@ -243,15 +243,15 @@ internal fun SpatialHiveField(
                 frame.spores.firstOrNull { it.id == memoryId }?.position ?: camera.target.gaze
             } else {
                 frame.spores.firstOrNull { it.id == memoryId }?.position
-                    ?: frame.bodies.firstOrNull { it.id == colonyFocusId }?.position
+                    ?: frame.bodies.firstOrNull { it.id == swarmFocusId }?.position
                     // Nothing selected: the queen is the subject, so the one thing in focus is a body, never empty water at the gaze.
                     ?: frame.bodies.firstOrNull { it.form == "Nucleus" }?.position ?: camera.target.gaze
             },
         )
         val reduced = AzphaltMotion.reduceMotion
         var surfaceSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-        // How far back this surface needs the camera to hold the colony (the notes too, in memory): the camera's destination, travelled to.
-        // The lens: the window is a crop of the sensor at a fixed scale, and its size picks the focal length (SpatialLens), so the field the colony must fit follows from both.
+        // How far back this surface needs the camera to hold the swarm (the notes too, in memory): the camera's destination, travelled to.
+        // The lens: the window is a crop of the sensor at a fixed scale, and its size picks the focal length (SpatialLens), so the field the swarm must fit follows from both.
         val density = androidx.compose.ui.platform.LocalDensity.current.density
         val lensFrame = remember(surfaceSize, density) {
             val widthDp = surfaceSize.width / density
@@ -270,12 +270,12 @@ internal fun SpatialHiveField(
         val widest by rememberUpdatedState(onWidest)
         LaunchedEffect(driver) {
             driver?.commands?.collect { command ->
-                if (command == SpatialCameraCommand.Centre) { memoryId = null; colonyFocusId = null }
+                if (command == SpatialCameraCommand.Centre) { memoryId = null; swarmFocusId = null }
                 camera = camera.applying(command) { widest() }
             }
         }
         LaunchedEffect(selected) {
-            colonyFocusId = selected
+            swarmFocusId = selected
             val point = frame.bodies.firstOrNull { it.id == selected }?.position
             if (point != null) camera = camera.focus(point, explicit = true)
             else camera = camera.clearFocus()
@@ -324,7 +324,7 @@ internal fun SpatialHiveField(
             val queenSelection = LocalQueenSelection.current
             fun selectAgent(id: String) {
                 memoryId = null
-                colonyFocusId = id
+                swarmFocusId = id
                 // The nucleus is the queen: her card opens beside whatever the creature card shows.
                 queenSelection?.open = id == scene.nucleus.id
                 frame.bodies.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
@@ -334,12 +334,12 @@ internal fun SpatialHiveField(
                 if (frame.accepts(input)) when (input.type) {
                     "agent" -> selectAgent(input.id)
                     // Tab and Shift+Tab walk the creatures in the hive's order, as the prototype's keyboard does.
-                    "cycle" -> frame.cycledFrom(colonyFocusId, if (input.x < 0f) -1 else 1)?.let(::selectAgent)
+                    "cycle" -> frame.cycledFrom(swarmFocusId, if (input.x < 0f) -1 else 1)?.let(::selectAgent)
                     "memory" -> {
                         memoryId = input.id
                         frame.spores.firstOrNull { it.id == input.id }?.let { camera = camera.focus(it.position, explicit = true) }
                     }
-                    "empty" -> { memoryId = null; colonyFocusId = null; queenSelection?.open = false; camera = camera.clearFocus(); onEmpty() }
+                    "empty" -> { memoryId = null; swarmFocusId = null; queenSelection?.open = false; camera = camera.clearFocus(); onEmpty() }
                     "orbit" -> if (hudDrag == HudDrag.Pan) {
                         // The toolbar's pan: a drag moves the view, in the camera's own right and up.
                         val view = renderCamera.basis()
@@ -422,8 +422,8 @@ internal fun SpatialHiveField(
                 val worldPlace = LocalWorldPlace.current
                 WorldHud(
                     HudModel(
-                        place = worldPlace?.open ?: if (camera.mode == SpatialCameraMode.Memory) HudPlace.Memory else HudPlace.Colony,
-                        places = if (editingCopy) emptyList() else worldPlace?.available?.let { open -> HudPlace.entries.filter { it in open } } ?: listOf(HudPlace.Colony, HudPlace.Memory),
+                        place = worldPlace?.open ?: if (camera.mode == SpatialCameraMode.Memory) HudPlace.Memory else HudPlace.Swarm,
+                        places = if (editingCopy) emptyList() else worldPlace?.available?.let { open -> HudPlace.entries.filter { it in open } } ?: listOf(HudPlace.Swarm, HudPlace.Memory),
                         crumb = marked?.label?.ifBlank { null } ?: scene.nucleus.label, labels = if (queenCardOver) emptyList() else labels, card = card, drag = hudDrag,
                         zoom = 1f - (kotlin.math.ln(distance / HUD_NEAR) / kotlin.math.ln(HUD_FAR / HUD_NEAR)),
                         qualityLabel = stringResource(if (quality != SpatialQuality.Cinematic) Res.string.spatial_quality_balanced else Res.string.spatial_quality_cinematic),
@@ -435,20 +435,20 @@ internal fun SpatialHiveField(
                     HudCommands(
                         place = { place ->
                             when (place) {
-                                HudPlace.Colony -> { worldPlace?.toggle(HudPlace.Colony); memoryId = null; camera = camera.colony() }
+                                HudPlace.Swarm -> { worldPlace?.toggle(HudPlace.Swarm); memoryId = null; camera = camera.swarm() }
                                 HudPlace.Memory -> { worldPlace?.toggle(HudPlace.Memory); camera = camera.memory(frame.spores.map { it.position }) }
-                                // Every place is a dialog over the world, the camera moves for the colony and the memory; the same button closes the one it opened.
+                                // Every place is a dialog over the world, the camera moves for the swarm and the memory; the same button closes the one it opened.
                                 else -> worldPlace?.toggle(place)
                             }
                         },
-                        fit = { memoryId = null; camera = camera.colony() },
+                        fit = { memoryId = null; camera = camera.swarm() },
                         zoomBy = { camera = camera.zoom(it, zoomAllowed) },
                         zoomTo = { v -> camera = camera.zoom(HUD_NEAR * kotlin.math.exp((1f - v) * kotlin.math.ln(HUD_FAR / HUD_NEAR)) / camera.pose.distance, zoomAllowed) },
                         drag = { hudDrag = it },
                         rerun = creatureActionsNow?.rerunFrom?.let { go -> { marked?.id?.let(go) } },
                         message = creatureActionsNow?.message?.let { go -> { text -> marked?.id?.let { id -> go(id, text) } } },
                         pick = ::selectAgent,
-                        closeCard = { memoryId = null; colonyFocusId = null; queenSelection?.open = false; camera = camera.clearFocus(); onEmpty() },
+                        closeCard = { memoryId = null; swarmFocusId = null; queenSelection?.open = false; camera = camera.clearFocus(); onEmpty() },
                         openNote = { id ->
                             if (memory?.notes?.containsKey(id) == true) {
                                 memoryId = id

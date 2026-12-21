@@ -2,7 +2,7 @@
 
 Eighteen hives for working on code, shipped as plain definitions (`CodingWorkflowSuite`, `workflow/CodingWorkflowSuite.kt`). They use only the built-in roles, agent steps and a person's approval: no provider, no repository operation, no executor that needs a desktop. They run on whatever you connected.
 
-**Status: defined and tested; offered in the world through Orchestrate.** The installer that put them on a device as hives you authored (`WorkflowLibraryHost.installCodingSuite`, which left a hive already there alone and added the seven schedules, off) went with the old Schedules screen and nothing calls it now. `WorkflowLibraryHost` is built in production (`App.kt`), and the **Orchestrate** line in the Colony dialog lists the built-in hives and starts one. A hive saved by hand can be started with the MCP `aive_start_run` ([MCP](MCP.md)).
+**Status: defined and tested; offered in the world through Orchestrate.** The installer that put them on a device as hives you authored (`WorkflowLibraryHost.installCodingSuite`, which left a hive already there alone and added the seven schedules, off) went with the old Schedules screen and nothing calls it now. `WorkflowLibraryHost` is built in production (`App.kt`), and the **Orchestrate** line in the Swarm dialog lists the built-in hives and starts one. A hive saved by hand can be started with the MCP `aive_start_run` ([MCP](MCP.md)).
 
 Two rules shape all of them:
 
