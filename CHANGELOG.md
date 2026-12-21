@@ -6,6 +6,10 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### Removed (the layer's in-process store defaults; nothing was compiled)
+- `AgentMemoryLayer.createDefault` and `createDefaultWithMicroAgents` (they built a `SettingsMemoryStore` and had no caller) and `MemoryBanks.settings` / `settingsBankStorageKey` (no caller). The app's banks were already Rust-owned: `desktopSqlMemoryBanks`, `androidSqlMemoryBanks` and the headless engine open every bank through `RustMemoryBank`. Kept: `MemoryBanks.inMemory` and the stores themselves, which the tests still build (the next two PRs port them and delete the stores), `SettingsMemoryBankRegistry` (no Rust owner).
+- Verified by grep over `shared`, `androidApp`, `desktopApp`, `cliApp`, `docs` that no removed name is referenced. No Gradle or cargo ran; Rust is unchanged.
+
 ### Fixed (CI test failures on main; nothing here was compiled)
 Each fix is from reading CI's logs and the test report; no Gradle ran, CI is the compile.
 - `:shared:compileTestKotlinDesktop` failed with `INVISIBLE_REFERENCE`: `RunFactsTest` and `MeshOwnedTaskCancelTest` each declared a private top-level `IdleGateway` in the same package (and `WorkflowEngineOutputCheckTest` and the desktop `RunOracleTest` each a private `ScriptedGateway`), and the desktop test compilation sees commonTest and desktopTest together, so the names collided. `RunFactsTest`'s is now `ReportingGateway`, `WorkflowEngineOutputCheckTest`'s `CompletingGateway`.
