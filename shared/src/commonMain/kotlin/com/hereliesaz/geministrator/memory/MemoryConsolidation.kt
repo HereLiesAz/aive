@@ -264,7 +264,7 @@ class MemoryConsolidator(
             // Deterministic contrast step, once the episode's memories are associated and before any
             // condensation: divergence markers and the variant register, written by code for every engine.
             if (entry.stage == MemoryConsolidationStage.Condensation && entry.episodeId !in registeredEpisodes) {
-                val register = contrastStep(snapshot, entry.episodeId, nowEpochMillis)
+                val register = contrastStep(entry.episodeId, nowEpochMillis)
                 if (register.nodesToAdd.isEmpty() && register.edgesToAdd.isEmpty()) {
                     registeredEpisodes += entry.episodeId
                 } else if (store.commit(snapshot.revision, register)) {
@@ -399,8 +399,7 @@ class MemoryConsolidator(
 
                 // A memory never grows: the condensed version is fitted to its sources by weight, whatever
                 // clerk wrote it, and the detail it drops becomes a separate linked memory.
-                val nativeFit = if (entry.stage == MemoryConsolidationStage.Condensation) fitNatively(plan, batch) else null
-                val fitted = nativeFit ?: if (entry.stage == MemoryConsolidationStage.Condensation) fitCondensation(latest, plan, batch) else batch
+                val fitted = if (entry.stage == MemoryConsolidationStage.Condensation) fitNatively(plan, batch) else batch
                 // Fitting can cut a claim ("Port 8080 is not exposed" -> "Port 8080 is"). The signature
                 // check in validateBatch ran on the unfitted text, so it is repeated on what is committed;
                 // a fitted version that no longer states its sources' values is declined, never superseding.
@@ -441,7 +440,7 @@ class MemoryConsolidator(
                         mutation = MemoryStoreMutation(
                             sectionsToAdd = fitted.sectionsToAdd,
                             nodesToAdd = fitted.nodesToAdd + register.nodesToAdd,
-                            edgesToAdd = fitted.edgesToAdd + (if (nativeFit != null) emptyList() else condensationEngineEdges(latest, entry.stage, plan, batch)) + register.edgesToAdd,
+                            edgesToAdd = fitted.edgesToAdd + register.edgesToAdd,
                             queueUpserts = listOf(nextEntry),
                         ),
                     )
@@ -456,42 +455,39 @@ class MemoryConsolidator(
         }
     }
 
-    /**
-     * The file of the bank this consolidator works on (the own bank, first of [MemoryStore.physicalBanks], which the app's wrappers hand on), or
-     * null when it has none (an in-memory or settings store, which only tests build): those run the Kotlin passes, the parity oracle. A bank
-     * with a file always runs the native ones, and a native core that is missing or refuses the call throws
-     * [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback for that.
-     */
-    private suspend fun nativePath(): String? = store.physicalBanks().firstOrNull()?.store?.bankFilePath
+    /** The Rust-owned mirror of what the store reads, when the own bank has no file of its own (an in-memory or settings store, which only tests build). */
+    private var mirror: NativeBankMirror? = null
 
-    /** The contrast step for [episodeId] (docs/RUST-MEMORY-SWITCHOVER.md, slice 5: `consolidate_contrast`, otherwise [MemoryVariantRegister.mutationFor]). */
-    private suspend fun contrastStep(snapshot: MemorySnapshot, episodeId: MemoryEpisodeId, nowEpochMillis: Long): MemoryStoreMutation {
-        val path = nativePath() ?: return MemoryVariantRegister.mutationFor(snapshot, episodeId, nowEpochMillis)
-        val batch = checkNotNull(consolidateContrastNatively(path, episodeId, nowEpochMillis)) { "The native core has the contrast step" }
+    /**
+     * The file of the bank this consolidator works on (the own bank, first of [MemoryStore.physicalBanks], which the app's wrappers hand on), or, for
+     * a store whose bank has no file, a Rust-owned mirror of everything the store reads, brought up to date ([NativeBankMirror], as recall does). The
+     * contrast step, the size-budget fit and the cluster search are Rust's over that file; a native core that is missing or refuses the call throws
+     * [com.hereliesaz.geministrator.NativeCoreUnavailable], and there is no fallback.
+     */
+    private suspend fun nativePath(): String {
+        store.physicalBanks().firstOrNull()?.store?.bankFilePath?.let { return it }
+        val current = mirror ?: NativeBankMirror(store).also { mirror = it }
+        return current.path()
+    }
+
+    /** The contrast step for [episodeId] (docs/RUST-MEMORY-SWITCHOVER.md, slice 5: `consolidate_contrast`). */
+    private suspend fun contrastStep(episodeId: MemoryEpisodeId, nowEpochMillis: Long): MemoryStoreMutation {
+        val batch = checkNotNull(consolidateContrastNatively(nativePath(), episodeId, nowEpochMillis)) { "The native core has the contrast step" }
         return MemoryStoreMutation(sectionsToAdd = batch.sectionsToAdd, nodesToAdd = batch.nodesToAdd, edgesToAdd = batch.edgesToAdd)
     }
 
-    /**
-     * [batch] fitted to its sources' size budget with the edges only the engine writes (`consolidate_fit_condensation`), or null for a store with no
-     * file, which fits through [fitCondensation] and [condensationEngineEdges].
-     */
-    private suspend fun fitNatively(plan: PacketPlan, batch: MemoryMutationBatch): MemoryMutationBatch? {
-        val path = nativePath() ?: return null
-        return checkNotNull(consolidateFitCondensationNatively(path, plan.packet.items.map { MemoryNodeId(it.id) }, batch)) { "The native core fits a condensation" }
-    }
+    /** [batch] fitted to its sources' size budget with the edges only the engine writes (`consolidate_fit_condensation`). */
+    private suspend fun fitNatively(plan: PacketPlan, batch: MemoryMutationBatch): MemoryMutationBatch =
+        checkNotNull(consolidateFitCondensationNatively(nativePath(), plan.packet.items.map { MemoryNodeId(it.id) }, batch)) { "The native core fits a condensation" }
 
-    /**
-     * The condensation cluster search: the native core's for a bank with a file (it reads the contrast lexicon WordNet gives it, as the Kotlin search
-     * does; [snapshot] is what the ids resolve against), the Kotlin search for a store with no file, which only tests build and which is the oracle.
-     */
+    /** The ordinary condensation cluster search, the native core's (it reads the contrast lexicon WordNet gives it); [snapshot] is what the ids resolve against. */
     private suspend fun condensationClusters(
         snapshot: MemorySnapshot,
         protectedEpisodeIds: Set<MemoryEpisodeId>,
         projectId: String?,
         newestSettles: Boolean,
     ): Sequence<List<MemoryNode>> {
-        val path = nativePath() ?: return store.condensationClusters(policy, protectedEpisodeIds, projectId, newestSettles)
-        val ids = checkNotNull(consolidateCondensationClustersNatively(path, protectedEpisodeIds, projectId, newestSettles)) { "The native core has the cluster search" }
+        val ids = checkNotNull(consolidateCondensationClustersNatively(nativePath(), protectedEpisodeIds, projectId, newestSettles)) { "The native core has the cluster search" }
         val nodes = snapshot.nodes.associateBy { it.id }
         return ids.asSequence().map { cluster -> cluster.mapNotNull(nodes::get) }
     }
@@ -906,92 +902,6 @@ class MemoryConsolidator(
         }
     }
 
-    private fun fitCondensation(snapshot: MemorySnapshot, plan: PacketPlan, batch: MemoryMutationBatch): MemoryMutationBatch {
-        val generalized = batch.nodesToAdd.singleOrNull() ?: return batch
-        val sources = plan.packet.items.map { MemoryNodeId(it.id) }
-        val fitted = MemoryRewrite.fit(snapshot, generalized.text, sources)
-        val version = generalized.copy(
-            text = fitted.text,
-            metadata = generalized.metadata + MemoryRewrite.versionMetadata(snapshot, sources),
-            // It restates its sources, so it holds once all of them do; they stop at that time.
-            validFromEpochMillis = MemoryValidTime.versionValidFrom(snapshot, sources) ?: generalized.validFromEpochMillis,
-        )
-        val spill = MemoryRewrite.spillFor(version, fitted.dropped)
-        return batch.copy(
-            nodesToAdd = listOfNotNull(version, spill?.first),
-            edgesToAdd = batch.edgesToAdd + listOfNotNull(spill?.second),
-        )
-    }
-
-    /**
-     * Edges only the engine writes for a condensation:
-     *
-     * - `Supersedes` from the generalized memory to every source: consolidation rewrites. The members
-     *   are the same memory (similar, never contrasting: a contrasting cluster is never offered), so the
-     *   generalized memory is the new current version and the sources become history, kept and
-     *   reachable through `CondensedFrom`, faded from default recall. Each edge records when its source
-     *   stopped being valid ([MEMORY_VALID_UNTIL]): the version's valid-from.
-     * - The sources' divergence markers and variant attestations, carried over to the generalized
-     *   memory (its sources agree, so it states what they state), so recalling it still brings the
-     *   contrasting partners.
-     */
-    private fun condensationEngineEdges(
-        snapshot: MemorySnapshot,
-        stage: MemoryConsolidationStage,
-        plan: PacketPlan,
-        batch: MemoryMutationBatch,
-    ): List<MemoryEdge> {
-        if (stage != MemoryConsolidationStage.Condensation) return emptyList()
-        val generalized = batch.nodesToAdd.singleOrNull() ?: return emptyList()
-        val sourceIds = plan.packet.items.mapTo(hashSetOf()) { MemoryNodeId(it.id) }
-        val validUntil = MemoryValidTime.versionValidFrom(snapshot, sourceIds) ?: generalized.validFromEpochMillis
-        val existing = snapshot.edges.mapTo(hashSetOf()) { it.id }
-        val inherited = linkedMapOf<MemoryEdgeId, MemoryEdge>()
-        snapshot.edges.forEach { edge ->
-            when (edge.relation) {
-                MemoryRelationKind.Diverges -> {
-                    val partner = when {
-                        edge.from in sourceIds && edge.to !in sourceIds -> edge.to
-                        edge.to in sourceIds && edge.from !in sourceIds -> edge.from
-                        else -> return@forEach
-                    }
-                    val (from, to) = if (generalized.id.value <= partner.value) generalized.id to partner else partner to generalized.id
-                    val id = MemoryEdgeId("diverges:${from.value}|${to.value}")
-                    if (id !in existing) {
-                        inherited[id] = edge.copy(id = id, from = from, to = to, createdAtEpochMillis = generalized.createdAtEpochMillis, metadata = edge.metadata + ("inheritedFrom" to edge.id.value))
-                    }
-                }
-                MemoryRelationKind.Attests -> if (edge.from in sourceIds) {
-                    val id = MemoryEdgeId("attests:${generalized.id.value}|${edge.to.value}")
-                    if (id !in existing) {
-                        inherited[id] = edge.copy(
-                            id = id,
-                            from = generalized.id,
-                            createdAtEpochMillis = generalized.createdAtEpochMillis,
-                            metadata = edge.metadata + mapOf(
-                                MemoryVariantRegister.RECORDED_AT to generalized.createdAtEpochMillis.toString(),
-                                "sourceEpisodeIds" to generalized.sourceEpisodeIds.joinToString(",") { it.value },
-                                "inheritedFrom" to edge.from.value,
-                            ),
-                        )
-                    }
-                }
-                else -> Unit
-            }
-        }
-        return inherited.values.toList() + plan.packet.items
-            .map { item ->
-                MemoryEdge(
-                    id = MemoryEdgeId("${generalized.id.value}:supersedes:${item.id}"),
-                    from = generalized.id,
-                    to = MemoryNodeId(item.id),
-                    relation = MemoryRelationKind.Supersedes,
-                    createdAtEpochMillis = generalized.createdAtEpochMillis,
-                    metadata = mapOf("basis" to "condensation", MEMORY_VALID_UNTIL to validUntil.toString()),
-                )
-            }
-    }
-
     private fun validateSemanticStage(
         batch: MemoryMutationBatch,
         allowedKinds: Set<MemoryNodeKind>,
@@ -1269,7 +1179,7 @@ private fun MemoryNode.asWorkItem() = MemoryWorkItem(
 /**
  * The memories of [kinds] that came from [episodeId] and are not superseded, in stage order. Read by key from [MemoryStore.nodesInEpisode] and
  * [MemoryStore.supersededAmong]: the episode's own memories and the links that replace them, never the bank
- * (docs/architecture/BOUNDED_MEMORY.md). The result is the one [MemorySnapshot.episodeNodesWhole] gives.
+ * (docs/architecture/BOUNDED_MEMORY.md).
  */
 internal suspend fun MemoryStore.episodeNodes(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> {
     val inEpisode = nodesInEpisode(episodeId, kinds)
@@ -1281,48 +1191,14 @@ internal suspend fun MemoryStore.episodeNodes(episodeId: MemoryEpisodeId, kinds:
 private fun List<MemoryNode>.inStageOrder(): List<MemoryNode> =
     sortedWith(compareBy<MemoryNode> { it.kind.ordinal }.thenBy { it.createdAtEpochMillis }.thenBy { it.id.value })
 
-/** The whole-bank form of [episodeNodes]: what the stage read before it read by key. Kept as the reference the keyed read is proved equal to. */
-internal fun MemorySnapshot.episodeNodesWhole(
-    episodeId: MemoryEpisodeId,
-    kinds: Set<MemoryNodeKind>,
-): List<MemoryNode> {
-    val superseded = edges
-        .filter { it.relation == MemoryRelationKind.Supersedes }
-        .mapTo(hashSetOf()) { it.to }
-    return nodes
-        .filter { episodeId in it.sourceEpisodeIds && it.kind in kinds && it.id !in superseded }
-        .inStageOrder()
-}
-
 private const val MAX_CACHED_TERMS = 200_000
 
 private class Neighbour(val node: MemoryNode, val sameKind: Boolean, val overlap: Int, val similarity: Float)
 
 /**
- * The neighbourhood of a packet over the whole bank: the reference [relatedNeighborhoodKeyed] is proved equal to (a clerk-made memory from another
- * episode, not superseded, that shares a word with the packet or is near it in meaning).
- */
-internal fun MemorySnapshot.relatedNeighborhood(
-    episodeId: MemoryEpisodeId,
-    needles: List<MemoryWorkItem>,
-    maxItems: Int,
-    maxChars: Int,
-    termsOf: (MemoryNode) -> Set<String> = { it.text.memoryTerms().toSet() },
-    similarity: Map<MemoryNodeId, Float> = emptyMap(),
-): List<MemoryWorkItem> {
-    val terms = needles.flatMap { it.text.memoryTerms() }.toSet()
-    if ((terms.isEmpty() && similarity.isEmpty()) || maxItems <= 0 || maxChars <= 0) return emptyList()
-    val superseded = edges
-        .filter { it.relation == MemoryRelationKind.Supersedes }
-        .mapTo(hashSetOf()) { it.to }
-    return neighborhoodOf(nodes.filter { it.kind.isClerkMemory }, superseded::contains, terms, episodeId, needles, maxItems, maxChars, termsOf, similarity)
-}
-
-/**
- * [relatedNeighborhood] read by key: the candidates are the clerk-made memories that hold one of the packet's words in the word index
+ * The neighbourhood of a packet, read by key: the candidates are the clerk-made memories that hold one of the packet's words in the word index
  * (`memory_term`, a superset of a memory's text words) or are in [similarity], in bank order, and which of them are superseded is asked of the store;
- * the same ranking then runs over them. A memory outside that list shares no text word with the packet and has no similarity, so the whole-bank pass
- * drops it too: the answer is equal, which Rust's frozen goldens prove on random banks.
+ * the same ranking then runs over them. A memory outside that list shares no text word with the packet and has no similarity, so it never ranks.
  */
 internal suspend fun MemoryStore.relatedNeighborhoodKeyed(
     episodeId: MemoryEpisodeId,
@@ -1385,159 +1261,6 @@ private fun neighborhoodOf(
             chars += bounded.text.length
         }
     }
-}
-
-/**
- * What [condensationClustersFrom] reads: the similarity links and the few facts about the memories they join. Made, by key, from the link rows and the memories they touch by [condensationClusters].
- */
-internal class CondensationInputs(
-    /** Every `SimilarTo` link at or above the policy's weight, oldest first. */
-    val similarLinks: List<MemoryEdge>,
-    /** At least the memories those links join; others are ignored. */
-    val nodes: Collection<MemoryNode>,
-    /** At least those of the linked memories that a `Supersedes` link replaces. */
-    val superseded: Set<MemoryNodeId>,
-    /** At least those of the linked memories already folded into a generalized one (`CondensedFrom` ends). */
-    val folded: Set<MemoryNodeId>,
-    /** For each linked memory, every memory a `Diverges` link joins it to. */
-    val divergent: Map<MemoryNodeId, Set<MemoryNodeId>>,
-    /** At least the episodes the linked memories came from. */
-    val episodesById: Map<MemoryEpisodeId, MemoryEpisode>,
-)
-
-private fun divergenceMap(links: List<MemoryEdge>): Map<MemoryNodeId, Set<MemoryNodeId>> = links
-    .flatMap { listOf(it.from to it.to, it.to to it.from) }
-    .groupBy({ it.first }, { it.second })
-    .mapValues { (_, partners) -> partners.toHashSet() }
-
-/**
- * Candidate clusters, largest first, read by key (docs/architecture/BOUNDED_MEMORY.md): the `SimilarTo` link rows, then, for only the memories they
- * join, the memories, the links that supersede, fold or diverge them, and their episodes. The pass is not scoped to an episode (it takes the largest
- * similar component anywhere in the bank), so its result is not windowed; it is the same as the whole-bank pass the Rust golden (`jvm_condense_parity.rs`) froze.
- */
-internal suspend fun MemoryStore.condensationClusters(
-    policy: MemoryConsolidationPolicy,
-    protectedEpisodeIds: Set<MemoryEpisodeId> = emptySet(),
-    projectId: String? = null,
-    newestSettles: Boolean = false,
-): Sequence<List<MemoryNode>> {
-    val similar = edgesOfRelation(MemoryRelationKind.SimilarTo, policy.minimumSimilarityWeight)
-    if (similar.isEmpty()) return emptySequence()
-    val ids = similar.flatMapTo(LinkedHashSet()) { listOf(it.from, it.to) }
-    val linked = nodesByIds(ids)
-    return condensationClustersFrom(
-        CondensationInputs(
-            similarLinks = similar,
-            nodes = linked,
-            superseded = supersededAmong(ids),
-            folded = edgesOfRelationTouching(MemoryRelationKind.CondensedFrom, ids).mapTo(hashSetOf()) { it.to },
-            divergent = divergenceMap(edgesOfRelationTouching(MemoryRelationKind.Diverges, ids)),
-            episodesById = episodesByIds(linked.flatMapTo(LinkedHashSet()) { it.sourceEpisodeIds }).associateBy(MemoryEpisode::id),
-        ),
-        policy, protectedEpisodeIds, projectId, newestSettles,
-    )
-}
-
-/**
- * Each cluster is trimmed to its largest group of members asserting the same values (`memoryClaimSignature`), strongest similarity first: members
- * that differ stay apart, and the rest can still condense.
- */
-private fun condensationClustersFrom(
-    inputs: CondensationInputs,
-    policy: MemoryConsolidationPolicy,
-    protectedEpisodeIds: Set<MemoryEpisodeId>,
-    projectId: String?,
-    /** Offer only clusters whose newest member settles its older members' differences (see [MemoryContrast.settles]), newest first. */
-    newestSettles: Boolean,
-): Sequence<List<MemoryNode>> {
-    val superseded = inputs.superseded
-    // A memory already folded into a generalized one is not offered again (it may stay active).
-    val folded = inputs.folded
-    val divergent = inputs.divergent
-    val episodesById = inputs.episodesById
-    val activeById = inputs.nodes
-        .filter { node ->
-            node.kind.isClerkMemory &&
-                node.id !in superseded &&
-                node.id !in folded &&
-                node.sourceEpisodeIds.none { it in protectedEpisodeIds } &&
-                node.sourceEpisodeIds.isNotEmpty() &&
-                node.sourceEpisodeIds.all { sourceEpisodeId ->
-                    episodesById[sourceEpisodeId]?.projectId == projectId
-                }
-        }
-        .associateBy(MemoryNode::id)
-    val similarEdges = inputs.similarLinks.filter {
-        it.relation == MemoryRelationKind.SimilarTo &&
-            it.weight >= policy.minimumSimilarityWeight &&
-            it.from in activeById &&
-            it.to in activeById &&
-            activeById[it.from]?.kind == activeById[it.to]?.kind
-    }
-    if (similarEdges.isEmpty()) return emptySequence()
-
-    val adjacency = mutableMapOf<MemoryNodeId, MutableSet<MemoryNodeId>>()
-    similarEdges.forEach { edge ->
-        adjacency.getOrPut(edge.from) { mutableSetOf() } += edge.to
-        adjacency.getOrPut(edge.to) { mutableSetOf() } += edge.from
-    }
-
-    val visited = mutableSetOf<MemoryNodeId>()
-    val qualifying = mutableListOf<List<MemoryNode>>()
-    adjacency.keys.forEach { start ->
-        if (!visited.add(start)) return@forEach
-        val component = mutableListOf<MemoryNodeId>()
-        val frontier = ArrayDeque<MemoryNodeId>()
-        frontier.addLast(start)
-        while (frontier.isNotEmpty()) {
-            val id = frontier.removeFirst()
-            component += id
-            adjacency[id].orEmpty().forEach { next ->
-                if (visited.add(next)) frontier.addLast(next)
-            }
-        }
-        val componentNodes = component.mapNotNull(activeById::get)
-        val kind = componentNodes.firstOrNull()?.kind ?: return@forEach
-        val threshold = policy.maxSimilarPerKind[kind] ?: Int.MAX_VALUE
-        if (componentNodes.size > threshold) qualifying += componentNodes
-    }
-
-    val weights = similarEdges
-        .flatMap { edge -> listOf(edge.from to edge.weight, edge.to to edge.weight) }
-        .groupBy({ it.first }, { it.second })
-        .mapValues { (_, values) -> values.sum() }
-    return qualifying
-        .sortedByDescending { it.size }
-        .asSequence()
-        .map { component ->
-            if (newestSettles) {
-                fun latest(node: MemoryNode) = node.sourceEpisodeIds.mapNotNull { episodesById[it]?.createdAtEpochMillis }.maxOrNull() ?: Long.MIN_VALUE
-                val newest = component.maxWith(compareBy<MemoryNode> { latest(it) }.thenBy { it.createdAtEpochMillis }.thenBy { it.id.value })
-                val settled = component.filter { it.id != newest.id && memoryClaimSignature(it.text) != memoryClaimSignature(newest.text) && MemoryContrast.settles(it.text, newest.text) }
-                    .sortedByDescending { weights[it.id] ?: 0f }
-                // Members that state what the newest states join it; this path exists for the settled ones.
-                val agreeing = component.filter { it.id != newest.id && memoryClaimSignature(it.text) == memoryClaimSignature(newest.text) && !MemoryContrast.contrasts(it.text, newest.text) }
-                    .sortedByDescending { weights[it.id] ?: 0f }
-                if (settled.isEmpty()) emptyList() else (listOf(newest) + settled + agreeing).take(policy.condensationBatchSize)
-            } else component
-                .groupBy { memoryClaimSignature(it.text) }
-                .values
-                .maxWith(compareBy<List<MemoryNode>> { it.size }.thenBy { group -> group.sumOf { (weights[it.id] ?: 0f).toDouble() } })
-                .sortedByDescending { weights[it.id] ?: 0f }
-                // Greedy: keep a member only if it neither carries a divergence marker to nor
-                // contrasts with (same frame, different filler) any member already kept.
-                .fold(mutableListOf<MemoryNode>()) { kept, node ->
-                    if (
-                        kept.size < policy.condensationBatchSize &&
-                        kept.none { other ->
-                            divergent[node.id]?.contains(other.id) == true || MemoryContrast.contrasts(node.text, other.text)
-                        }
-                    ) {
-                        kept += node
-                    }
-                    kept
-                }
-        }
 }
 
 private const val BRIDGE_INSTRUCTION: String =
