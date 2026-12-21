@@ -104,11 +104,9 @@ class WorkflowRuntimeCoordinator(
     private val deadlineSample: (TaskDefinition, TaskRun, Long) -> Unit = { _, _, _ -> },
     /** Whether a creature past its hard point is stopped ([HARD_DEADLINES_ENABLED]); tests set it. */
     private val enforceDeadlines: Boolean = HARD_DEADLINES_ENABLED,
-    /** Learns replayable habits from accepted runs and quarantines one that was turned back; null does neither. */
-    private val habitReplayObserver: HabitReplayObserver? = null,
     /**
      * The four habit observers behind one native call per event (docs/RUST-MEMORY-SWITCHOVER.md, slice 6). When set it is what reads every
-     * persisted run, in place of the Kotlin observers and [habitReplayObserver], which stay the parity oracle and the headless engine's.
+     * persisted run; when null (tests without the native core) only the Kotlin [HabitFlagObserver] runs.
      */
     private val nativeHabitObservers: NativeWorkflowHabitObservers? = null,
     /** Journals a new artifact version before its repository write; never replays a historical artifact. */
@@ -179,14 +177,6 @@ class WorkflowRuntimeCoordinator(
             }
             return
         }
-        // A reviewer's verdict on a system executor's work becomes a verification receipt, written
-        // through the same opt-in sink as the rest; it never affects the run.
-        try {
-            procedureVerifications.observe(project, definition, state.run)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-        }
         // A warning an agent wrote while handling a system executor's result becomes a flag on the
         // habit, in its own words, through the same sink; it never affects the run.
         try {
@@ -195,33 +185,12 @@ class WorkflowRuntimeCoordinator(
             throw cancellation
         } catch (_: Exception) {
         }
-        // A decision a model wrote about a habit becomes a Deliberation receipt, unless the task had
-        // untrusted content in front of it; it never affects the run.
-        try {
-            habitDecisions.observe(project, definition, state.run)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-        }
-        // Accepted text runs teach replay; a replayed result turned back quarantines its habit; it never affects the run.
-        observeHabitReplay(project, definition, state.run)
     }
 
     /** The executor-habit choices agents made that the observer accepted and nobody has acted on yet (see [HabitLiveFiring]). */
     suspend fun takeHabitChoices(): List<HabitChoice> =
-        habitReplayObserver?.takeChoices().orEmpty() + nativeHabitObservers?.takeChoices().orEmpty() + EventHabitCues.Shared.take()
+        nativeHabitObservers?.takeChoices().orEmpty() + EventHabitCues.Shared.take()
 
-    private suspend fun observeHabitReplay(project: Project, definition: WorkflowDefinition, run: WorkflowRun) {
-        try {
-            habitReplayObserver?.observe(project, definition, run)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-        }
-    }
-
-    private val procedureVerifications = ProcedureVerificationObserver { MemoryRuntimeBridge.procedureTraceSink }
-    private val habitDecisions = HabitDecisionObserver { MemoryRuntimeBridge.procedureTraceSink }
     private val habitFlags = HabitFlagObserver(clerk = { MemoryRuntimeBridge.cautionClerk }, sink = { MemoryRuntimeBridge.procedureTraceSink })
 
     suspend fun resume(workflowRunId: WorkflowRunId): WorkflowRuntimeState {

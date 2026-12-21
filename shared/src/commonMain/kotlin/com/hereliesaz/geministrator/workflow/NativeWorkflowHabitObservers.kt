@@ -18,15 +18,24 @@ import com.hereliesaz.geministrator.policy.PolicyEffect
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** An approved executor habit an agent chose, from a task that has finished; [HabitLiveFiring] decides whether it acts. */
+data class HabitChoice(
+    val runId: WorkflowRunId,
+    val taskId: TaskDefinitionId,
+    val roleId: String,
+    val ref: String,
+)
+
 /**
  * The four workflow habit observers (verification, decision, flag, replay) behind one call per event into Rust (docs/RUST-MEMORY-SWITCHOVER.md,
- * slice 6; `aive_memory::habits::observers`), in place of [ProcedureVerificationObserver], [HabitDecisionObserver], [HabitFlagObserver] and
- * [HabitReplayObserver], which stay the parity oracle (`NativeCoreParityTest`) and what a runtime built without the native core runs.
+ * slice 6; `aive_memory::habits::observers`). The Kotlin verification, decision and replay observers are gone; their coverage is the frozen Java
+ * goldens (`scripts/gen-jvm-habit-observers-fixture.java`, `rust/crates/aive-memory/tests/jvm_habit_observers_parity.rs`) and
+ * `NativeWorkflowHabitObserversTest`. [HabitFlagObserver] stays for the model-backed caution clerk.
  *
- * Rust records nothing: what comes back is written here exactly as the Kotlin observers write it. Receipts go to the opt-in
+ * Rust records nothing: what comes back is written here. Receipts go to the opt-in
  * [MemoryRuntimeBridge.procedureTraceSink] (a host with capture off writes nothing); the replay observer's notes become the run's story events;
  * an executor-habit choice is queued for [takeChoices]; the replay ledger's new text becomes the [ledger] ([HabitReplayLedger.adopt]), which
- * the keeper's screens read. With no ledger, or learning off, replay reads nothing, as with [HabitReplayObserver].
+ * the keeper's screens read. With no ledger, or learning off, replay reads nothing.
  *
  * The model-backed caution clerk stays Kotlin: while [MemoryRuntimeBridge.cautionClerk] is set, flags are the Kotlin [HabitFlagObserver]'s (it
  * asks the clerk) and the native flag receipts are dropped. A library that is missing or from another API version throws

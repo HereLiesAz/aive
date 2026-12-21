@@ -9,7 +9,7 @@ import uniffi.aive_ffi.NativeBank
 
 /**
  * One native call: the core must be present and answer, or [NativeCoreUnavailable]. A write the store's rules refuse is the
- * [IllegalArgumentException] [SqlMemoryStore] throws for it, and a record that cannot be decoded is its [MemoryStoreCorruptionException].
+ * [IllegalArgumentException] the store has always thrown for it, and a record that cannot be decoded is its [MemoryStoreCorruptionException].
  */
 private inline fun <T> bankCall(call: () -> T): T {
     NativeCore.require()
@@ -27,13 +27,13 @@ private inline fun <T> bankCall(call: () -> T): T {
 internal actual fun openNativeMemoryBank(path: String, allowExternalReferences: Boolean): ClosableMemoryStore? =
     RustMemoryBank(path, bankCall { NativeBank.open(path, allowExternalReferences) })
 
-/** The bodies Rust returns are the codec the file stores: the one [SqlMemoryStore] reads and writes with. */
+/** The bodies Rust returns are the codec the file stores: the one the bank file was always written with. */
 private val bodies = SettingsMemoryStore.defaultJson
 
-/** Vectors a page at a time, as [SqlMemoryStore] streams them. */
+/** Vectors a page at a time, as the old store streamed them. */
 private const val VECTOR_PAGE = 1_000
 
-/** [ClosableMemoryStore] over a bank Rust owns: every member is one crossing into [NativeBank], which is what [SqlMemoryStore] answers from SQLDelight. */
+/** [ClosableMemoryStore] over a bank Rust owns: every member is one crossing into [NativeBank], which Rust answers from SQL. */
 internal class RustMemoryBank(private val path: String, private val bank: NativeBank) : ClosableMemoryStore {
     override val bankFilePath: String get() = path
 

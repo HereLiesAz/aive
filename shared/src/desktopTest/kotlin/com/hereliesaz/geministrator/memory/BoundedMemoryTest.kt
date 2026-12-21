@@ -26,11 +26,11 @@ class BoundedMemoryTest {
     fun recallAndPairSummariesStayWithinTheHeapOnAFreshlyOpenedBank() = runBlocking {
         val nodes = System.getenv("AIVE_BOUNDED_NODES")?.toIntOrNull() ?: DEFAULT_NODES
         val linksPerNode = System.getenv("AIVE_BOUNDED_LINKS_PER_NODE")?.toIntOrNull() ?: 4
-        val file = File.createTempFile("aive-bounded-memory", ".db").apply { deleteOnExit() }
+        val file = File.createTempFile("aive-bounded-memory", ".db").apply { delete(); deleteOnExit() }
         writeBank(file, nodes, linksPerNode)
 
         val sampler = PeakHeapSampler().also { it.start() }
-        val store = desktopSqlMemoryStore(file)
+        val store = desktopMemoryBank(file)
         try {
             val snapshot = store.read()
             val tool = NativeBackedMemoryTool(store, MemoryConsolidationQueue(store))
@@ -60,7 +60,7 @@ class BoundedMemoryTest {
     }
 
     private suspend fun writeBank(file: File, nodes: Int, linksPerNode: Int) {
-        val store = desktopSqlMemoryStore(file)
+        val store = desktopMemoryBank(file)
         try {
             val random = Random(11)
             var from = 0

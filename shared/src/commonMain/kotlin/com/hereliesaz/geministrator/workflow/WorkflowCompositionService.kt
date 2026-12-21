@@ -108,7 +108,7 @@ class WorkflowCompositionService(
      * policy is untouched, but the engine honors that policy only for an agent's plan, so every added
      * step also gets its own human-approval task right before it, until the keeper has approved that habit's
      * continued use ([continuedUse], by the habit's operation): then its step is added without a fresh approval
-     * task. Completing that task is itself the keeper's approval of the habit's continued use (HabitReplayObserver
+     * task. Completing that task is itself the keeper's approval of the habit's continued use (the native replay observer
      * records it), so the keeper is asked each time until they approve. An approval given earlier does not reach
      * a step already saved into a workflow without its task.
      */

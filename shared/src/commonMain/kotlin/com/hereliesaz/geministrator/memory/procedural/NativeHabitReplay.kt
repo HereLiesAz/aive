@@ -7,7 +7,7 @@ package com.hereliesaz.geministrator.memory.procedural
  * from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback. The Kotlin ledger edits, generalizer, planner decision, catalogue and `/habit` reader were deleted with their oracle
  * (the Rust side keeps the frozen Java goldens, `scripts/gen-jvm-habits-fixture.java`). The app calls these:
  * [HabitReplayLedger] edits through [applyReplayLedgerNatively], [HabitReplayPlanner.decide] is [decideReplayNatively], `MemoryLayerController` asks
- * [eligibleHabitRefsNatively] and [habitCatalogueNatively], and `HabitReplayObserver` reads `/habit` lines with [habitInvokeRefsNatively]. [HabitStepReplay.plan] and [HabitStepReplay.planFor] build workflow tasks and stay Kotlin.
+ * [eligibleHabitRefsNatively] and [habitCatalogueNatively], and the native replay observer reads `/habit` lines with [habitInvokeRefsNatively]. [HabitStepReplay.plan] and [HabitStepReplay.planFor] build workflow tasks and stay Kotlin.
  *
  * A text habit replays with no approval; an effect habit needs the keeper's continued-use approval through the existing gates; a decline
  * restarts the count and never disqualifies for good; nothing is deleted.

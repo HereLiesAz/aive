@@ -3,11 +3,10 @@ package com.hereliesaz.geministrator.memory
 /*
  * Slice 4 of docs/RUST-MEMORY-SWITCHOVER.md: the Rust-owned store. On Android and the desktop Rust holds the one connection to a bank's SQLite file
  * (`aive_memory::bank::store::SqlMemoryStore`, through rust/crates/aive-ffi `NativeBank`) and Kotlin holds only the object: the bank's Kotlin driver
- * is not opened. The file is unchanged (the schema of Memory.sq, the JSON record bodies, the vector codec), so there is nothing to migrate: the file a
- * Kotlin store wrote is the file this opens, and the other way round. A library that is missing or from another API version throws
- * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback; an invalid write is the [IllegalArgumentException] the Kotlin store
- * throws, an unreadable record its [MemoryStoreCorruptionException]. A store with no file returns `null` and the
- * bank is the Kotlin store, which is also the oracle (`SqlMemoryStore`, compared in `NativeCoreParityTest`).
+ * is not opened. The file is unchanged (the schema of Memory.sq, the JSON record bodies, the vector codec), so there is nothing to migrate: the file the
+ * old Kotlin store wrote is the file this opens. A library that is missing or from another API version throws
+ * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback; an invalid write is an [IllegalArgumentException], an unreadable
+ * record a [MemoryStoreCorruptionException]. A store with no file returns `null` and the bank is the Kotlin in-memory store.
  */
 
 /**

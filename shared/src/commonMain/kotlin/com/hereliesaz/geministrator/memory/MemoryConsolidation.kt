@@ -1322,7 +1322,7 @@ internal fun MemorySnapshot.relatedNeighborhood(
  * [relatedNeighborhood] read by key: the candidates are the clerk-made memories that hold one of the packet's words in the word index
  * (`memory_term`, a superset of a memory's text words) or are in [similarity], in bank order, and which of them are superseded is asked of the store;
  * the same ranking then runs over them. A memory outside that list shares no text word with the packet and has no similarity, so the whole-bank pass
- * drops it too: the answer is equal, which `MemoryRelatedNeighborhoodKeyedEqualityTest` proves on random banks.
+ * drops it too: the answer is equal, which Rust's frozen goldens prove on random banks.
  */
 internal suspend fun MemoryStore.relatedNeighborhoodKeyed(
     episodeId: MemoryEpisodeId,
@@ -1388,8 +1388,7 @@ private fun neighborhoodOf(
 }
 
 /**
- * What [condensationClustersFrom] reads: the similarity links and the few facts about the memories they join. Made from the whole bank by
- * [condensationClustersWhole] and, by key, from the link rows and the memories they touch by [condensationClusters].
+ * What [condensationClustersFrom] reads: the similarity links and the few facts about the memories they join. Made, by key, from the link rows and the memories they touch by [condensationClusters].
  */
 internal class CondensationInputs(
     /** Every `SimilarTo` link at or above the policy's weight, oldest first. */
@@ -1406,24 +1405,6 @@ internal class CondensationInputs(
     val episodesById: Map<MemoryEpisodeId, MemoryEpisode>,
 )
 
-/** Candidate clusters from the whole bank: what the pass read before it read by key, kept as the reference [condensationClusters] is proved equal to. */
-internal fun MemorySnapshot.condensationClustersWhole(
-    policy: MemoryConsolidationPolicy,
-    protectedEpisodeIds: Set<MemoryEpisodeId> = emptySet(),
-    projectId: String? = null,
-    newestSettles: Boolean = false,
-): Sequence<List<MemoryNode>> = condensationClustersFrom(
-    CondensationInputs(
-        similarLinks = edges.filter { it.relation == MemoryRelationKind.SimilarTo && it.weight >= policy.minimumSimilarityWeight },
-        nodes = nodes,
-        superseded = edges.filter { it.relation == MemoryRelationKind.Supersedes }.mapTo(hashSetOf()) { it.to },
-        folded = edges.filter { it.relation == MemoryRelationKind.CondensedFrom }.mapTo(hashSetOf()) { it.to },
-        divergent = divergenceMap(edges.filter { it.relation == MemoryRelationKind.Diverges }),
-        episodesById = episodes.associateBy(MemoryEpisode::id),
-    ),
-    policy, protectedEpisodeIds, projectId, newestSettles,
-)
-
 private fun divergenceMap(links: List<MemoryEdge>): Map<MemoryNodeId, Set<MemoryNodeId>> = links
     .flatMap { listOf(it.from to it.to, it.to to it.from) }
     .groupBy({ it.first }, { it.second })
@@ -1432,7 +1413,7 @@ private fun divergenceMap(links: List<MemoryEdge>): Map<MemoryNodeId, Set<Memory
 /**
  * Candidate clusters, largest first, read by key (docs/architecture/BOUNDED_MEMORY.md): the `SimilarTo` link rows, then, for only the memories they
  * join, the memories, the links that supersede, fold or diverge them, and their episodes. The pass is not scoped to an episode (it takes the largest
- * similar component anywhere in the bank), so its result is not windowed; it is the same as [condensationClustersWhole]'s.
+ * similar component anywhere in the bank), so its result is not windowed; it is the same as the whole-bank pass the Rust golden (`jvm_condense_parity.rs`) froze.
  */
 internal suspend fun MemoryStore.condensationClusters(
     policy: MemoryConsolidationPolicy,

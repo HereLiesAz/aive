@@ -11,7 +11,7 @@ package com.hereliesaz.geministrator.memory.procedural
  * ~~~
  *
  * The native core reads the lines ([parseHabitDecisionsNatively]): text and nothing else. It does not decide whether a decision is
- * recorded; that is [com.hereliesaz.geministrator.workflow.HabitDecisionObserver]'s rule (never after untrusted content),
+ * recorded; that is the native decision observer's rule (never after untrusted content),
  * and the receipt's own bounds. A line that does not parse is ignored, not guessed at.
  */
 object HabitDecisions {

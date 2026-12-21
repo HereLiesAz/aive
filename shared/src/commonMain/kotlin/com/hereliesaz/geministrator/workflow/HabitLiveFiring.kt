@@ -14,7 +14,7 @@ import com.hereliesaz.geministrator.memory.procedural.HabitSequences
 import com.hereliesaz.geministrator.policy.PolicyEffect
 
 /**
- * Acts on a habit an agent chose with a `/habit <ref>` line that [HabitReplayObserver] accepted (docs/architecture/
+ * Acts on a habit an agent chose with a `/habit <ref>` line that the native replay observer ([NativeWorkflowHabitObservers]) accepted (docs/architecture/
  * PROCEDURAL_MEMORY.md, section 11). It adds the habit's step to the live run the way a programmatic firing does:
  * the proposal is the ordinary [HabitInvocation] task, added through [WorkflowCompositionService.addProposedTasks]
  * behind its own human-approval task, and the run takes it the way [ApplicationRuntime.extendRun] takes added steps

@@ -26,7 +26,7 @@ import uniffi.aive_ffi.ObservedFormation
 import uniffi.aive_ffi.ObservedTaskRun
 import uniffi.aive_ffi.ProcedureMutationRecord
 
-/** The JSON the file stores: the codec [SqlProcedureStore] writes with, which Rust's record bodies are proved equal to. */
+/** The JSON the file stores: the codec the Rust store reads and writes with, which Rust's record bodies are proved equal to. */
 private val bodies = Json { encodeDefaults = true; ignoreUnknownKeys = false }
 
 /** Runs [block] on the native core; a refusal is [NativeCoreUnavailable], except an invalid write, which is what [InMemoryProcedureStore] would throw. */
