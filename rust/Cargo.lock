@@ -45,7 +45,6 @@ version = "0.1.0"
 dependencies = [
  "aive-ascii",
  "aive-core",
- "aive-runtime",
  "crossterm",
 ]
 

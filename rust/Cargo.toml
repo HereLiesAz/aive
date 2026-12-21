@@ -28,7 +28,6 @@ all = { level = "warn", priority = -1 }
 aive-core = { path = "crates/aive-core" }
 aive-ascii = { path = "crates/aive-ascii" }
 aive-rules = { path = "crates/aive-rules" }
-aive-runtime = { path = "crates/aive-runtime" }
 
 [profile.release]
 opt-level = 3
