@@ -103,7 +103,7 @@ class CreatureCardTest {
         val bytes = ImageComposeScene(width = 440, height = 760, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
-                androidx.compose.foundation.layout.Column(Modifier.width(320.dp).background(GlassTintFlat).padding(22.dp)) {
+                androidx.compose.foundation.layout.Column(Modifier.width(320.dp).background(Color(0xD9061A1C)).padding(22.dp)) {
                     CreatureCardBody(card, HudCommands({}, {}, {}, {}, {}, {}, {}))
                 }
             }
@@ -134,7 +134,7 @@ class CreatureCardTest {
             LoadAzphaltFonts()
             androidx.compose.runtime.CompositionLocalProvider(LocalRoleEditor provides editor) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
-                    androidx.compose.foundation.layout.Column(Modifier.width(320.dp).background(GlassTintFlat).padding(22.dp)) {
+                    androidx.compose.foundation.layout.Column(Modifier.width(320.dp).background(Color(0xD9061A1C)).padding(22.dp)) {
                         CreatureCardBody(card, HudCommands({}, {}, {}, {}, {}, {}, {}), startOn = CardTab.Role)
                     }
                 }
@@ -182,7 +182,7 @@ class CreatureCardTest {
         val bytes = ImageComposeScene(width = 440, height = 420, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
-                androidx.compose.foundation.layout.Column(Modifier.width(320.dp).background(GlassTintFlat).padding(22.dp)) {
+                androidx.compose.foundation.layout.Column(Modifier.width(320.dp).background(Color(0xD9061A1C)).padding(22.dp)) {
                     CreatureCardBody(card, c, startOn = CardTab.Memory)
                 }
             }

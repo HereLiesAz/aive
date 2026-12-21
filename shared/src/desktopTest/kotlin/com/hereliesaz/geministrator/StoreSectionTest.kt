@@ -61,7 +61,7 @@ class StoreSectionTest {
         val bytes = ImageComposeScene(width = 440, height = 300, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
-                androidx.compose.foundation.layout.Column(Modifier.width(360.dp).background(GlassTintFlat).padding(16.dp)) {
+                androidx.compose.foundation.layout.Column(Modifier.width(360.dp).background(Color(0xD9061A1C)).padding(16.dp)) {
                     SettingsPanel(settings, onClose = {}, startOn = SettingsSection.Store)
                 }
             }
