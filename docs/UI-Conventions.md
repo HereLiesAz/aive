@@ -14,6 +14,17 @@ Items in a section page are drawn with `SectionItem` (12dp above and below, a fu
 
 The chat log (`WorldLogView`, `ChatSpacing`) keeps 16dp between the panel edge and the text on each side, 16dp above and below each message, and a 12dp gap between the paragraphs of one message (split at line breaks; blank pieces are not drawn). A line with no text is not drawn. Dialogs carry no handle (only the chat sheet keeps its own). The prompt box is anchored to the bottom: it and the dialog dock are inset by `promptsInsetPx` (keyboard when open, else the rail over the system bars) and the box keeps a fixed 16dp above it; chat and dialogs share only the room above the box.
 
+## Chat tree
+
+The chat (`ChatTreeView`, `ChatTree.kt`) is a tree over the same log lines, grouped as the world draws the swarm: the Queen at the top, each step under the step it builds on (its first dependency; a loop is cut), and every line under the step it is about (its link, else the one step its speaker names). Lines with no owner (yours, the Queen's, the app's, saved lines) stand under the Queen. Nothing is removed from the log and a line is in exactly one node (`ChatTreeTest`). The mailbox still lists every line flat.
+
+- One row per node, one line: status glyph (`○` waiting to start, `●` working, `?` waits on you, `✓` done, `✕` failed, `–` stopped), name, a short summary of what it last said while folded, and its time at the right (a folded parent shows the time of everything under it, from the attempt's own clock; no new data). The active node is bold; the node selected in the world is tinted.
+- A node opens in place to its lines, then its child nodes, with a thin guide line and 16dp of indent per depth. Three or more lines of the same quiet voice (thinking, reports) in a row fold under one row with a square count badge.
+- Folded by default, except the Queen, every node that waits on you, and the latest active node (the working step that spoke last), with the nodes above them.
+- Two-way focus: opening a row selects that creature in the world (`WorldLog.select`); selecting a creature in the world (`WorldLog.selectedId`) opens its node and scrolls to it. The Queen's row opens her card. The Hive crumb ("go to now") lets go of what was opened by hand (`WorldLog.goNow`) so the tree shows the live run again. A message tapped in the mailbox opens the nodes down to it.
+- Replaces narrowing the chat to a role (`LogFocus`): the tree shows the same lines in place instead of hiding the rest.
+- Spacing is `ChatSpacing`'s (16dp margin, entry and paragraph gaps); no handle, square corners, rows are `tappable`.
+
 ## Tappable controls
 
 - `tappable` modifier: 48dp minimum height, a tint while pressed, a heavy edge while focused, the click label for screen readers.
