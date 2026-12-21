@@ -246,7 +246,7 @@ internal fun WorldPrompts(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
         // With Settings open the keeper is not reading the log, and the panel needs the room.
-        if (!settingsInline && !folded) WorldLogView(log, Modifier.fillMaxWidth())
+        if (!settingsInline && !folded) WorldLogView(log, Modifier.fillMaxWidth(), presentation = liveWorkflow)
         // A message tapped in the mailbox opens the chat at its spot: a folded chat opens first; the asks are brought into view here.
         LaunchedEffect(mailbox?.jumpLine) { if (mailbox?.jumpLine != null && folded) detent = ChatDetents.DEFAULT }
         val cardsSpot = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }

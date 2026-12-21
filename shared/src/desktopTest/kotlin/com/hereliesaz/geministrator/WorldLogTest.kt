@@ -227,33 +227,3 @@ class WorldLogSourcesTest {
         assertEquals(LogVoice.Thought, saved.single().voice)
     }
 }
-
-class LogFocusTest {
-    private val painter = LogFocus(names = setOf("Painter"), taskIds = setOf("t-paint"))
-
-    @Test
-    fun aLineIsTheRolesWhenItSaidItWasToldItOrIsAboutItsCreature() {
-        assertTrue(painter.matches(LogLine(LogVoice.Agent, "painter", "Mixing the greys")))
-        assertTrue(painter.matches(LogLine(LogVoice.Thought, "Scout", "To Painter (inquiry): which palette?")))
-        assertTrue(painter.matches(LogLine(LogVoice.App, "Scout", "Failed: no answer", target = LogTarget.Creature("t-paint"))))
-        assertTrue(painter.matches(LogLine(LogVoice.Queen, "Queen", "The Painter has used most of its budget.")))
-    }
-
-    @Test
-    fun otherLinesAndNearMissesAreNot() {
-        assertFalse(painter.matches(LogLine(LogVoice.Agent, "Scout", "Measuring the brick")))
-        assertFalse(painter.matches(LogLine(LogVoice.Agent, "Scout", "Repainted the wall")))
-        assertFalse(painter.matches(LogLine(LogVoice.App, null, "A step moved", target = LogTarget.Creature("t-other"))))
-    }
-
-    @Test
-    fun theChatShowsOnlyTheFocusedLinesUntilTheFocusIsLetGo() {
-        val log = WorldLog()
-        log.add(LogVoice.Agent, "Mixing the greys", "Painter")
-        log.add(LogVoice.Agent, "Measuring the brick", "Scout")
-        log.focus = painter
-        assertEquals(listOf("Mixing the greys"), log.shown.map { it.text })
-        log.focus = null
-        assertEquals(2, log.shown.size)
-    }
-}

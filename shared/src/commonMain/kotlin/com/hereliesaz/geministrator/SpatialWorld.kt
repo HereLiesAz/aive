@@ -418,8 +418,9 @@ internal fun SpatialWorld(
         }
         // What happened to the run that a person needs (a retry, a failure, an approval asked, an escalation) is said where they read.
         LaunchedEffect(runEvents, liveWorkflow) { log.eventsSaid(runEvents, liveWorkflow) }
-        // Selecting a creature narrows the chat to its role; letting it go (or the chat's own link) shows everything again.
-        LaunchedEffect(selectedTaskId, liveWorkflow?.definition, liveWorkflow?.roles) { log.focus = logFocusFor(liveWorkflow, selectedTaskId) }
+        // The chat tree follows the world's selection (it opens and shows that creature's node), and selects a creature when one of its rows is opened.
+        LaunchedEffect(selectedTaskId) { log.selectedId = selectedTaskId }
+        androidx.compose.runtime.SideEffect { log.select = { id -> selectedTaskId = id } }
         // When the log is kept (Settings › Log) it is saved a moment after it changes; a newer change restarts the wait.
         androidx.compose.runtime.LaunchedEffect(log, logRestored) {
             if (!logRestored) return@LaunchedEffect
@@ -431,7 +432,7 @@ internal fun SpatialWorld(
         val mailbox = remember { WorldMailbox() }
         val refs = remember { RefNavigator() }
         refs.place = { placeState.open = it }
-        refs.home = { placeState.open = null }
+        refs.home = { placeState.open = null; log.goNow() }
         val queenSelection = remember { QueenSelection() }
         val prompts: @Composable (Modifier, Dp) -> Unit = { placed, chatWidth ->
             WorldPrompts(
