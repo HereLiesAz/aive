@@ -39,7 +39,12 @@ class ProviderCapabilityInvariantTest {
             if ("moyai-session" in spec.protocols) return@forEach
             // A provider that needs a browser, a local model file or a signed-in session cannot be built in a test; each is a TextLlmProvider
             // (one fixed capability set) when it can be, so a spec that is built stands for the kind.
-            val provider = runCatching { HostedLlmProviders.create(spec, ProviderCatalog.ANONYMOUS_CREDENTIAL) }.getOrNull() ?: return@forEach
+            val credential = when {
+                spec.accountScoped -> "test-account:test-token"
+                spec.keyOptional -> ProviderCatalog.ANONYMOUS_CREDENTIAL
+                else -> "test-key"
+            }
+            val provider = runCatching { HostedLlmProviders.create(spec, credential) }.getOrNull() ?: return@forEach
             val claimed = provider.capabilities().supported
             assertTrue(claimed.all { it in textSafe }, "${spec.id} claims ${claimed - textSafe}, which a text-only provider may not")
             assertTrue(claimed.none { it in mutating }, "${spec.id} claims a capability that changes things: ${claimed.filter { it in mutating }}")
@@ -53,13 +58,13 @@ class ProviderCapabilityInvariantTest {
         CliAgentSpecs.all.forEach { spec ->
             val claimed = spec.capabilities
             assertTrue(AgentCapability.PullRequestCreation !in claimed, "${spec.id} claims pull-request creation")
-            assertTrue(AgentCapability.Testing !in claimed, "${spec.id} claims testing")
             assertTrue(AgentCapability.RepositoryRead in claimed, "${spec.id} cannot even read the repository")
             assertTrue(AgentCapability.PlanGeneration in claimed && AgentCapability.PlanApproval in claimed, "${spec.id} has no plan gate")
             assertTrue(spec.sandboxNote.isNotBlank(), "${spec.id} does not say what its sandbox does")
         }
-        // Shell: Codex alone (its own OS sandbox confines it). Writing the repository: exactly these, so a new CLI that claims it is a decision.
+        // Shell and testing: Codex alone (its own OS sandbox confines it). Writing the repository: exactly these, so a new CLI that claims it is a decision.
         assertEquals(listOf("cli-codex"), CliAgentSpecs.all.filter { AgentCapability.ShellExecution in it.capabilities }.map { it.id })
+        assertEquals(listOf("cli-codex"), CliAgentSpecs.all.filter { AgentCapability.Testing in it.capabilities }.map { it.id })
         assertEquals(
             setOf("cli-claude", "cli-codex", "cli-gemini", "cli-qwen", "cli-grok", "cli-copilot", "cli-cursor", "cli-aider"),
             CliAgentSpecs.all.filter { AgentCapability.RepositoryWrite in it.capabilities }.map { it.id }.toSet(),

@@ -115,6 +115,7 @@ class SpatialSignalsTest {
         // Nothing banked: it does not wait, and bursts at its finish with no spores.
         assertEquals(ContextParse.Unbanked, contextParse(done, emptyList(), emptySet()))
         assertEquals(CompletionBurst(build, 9_000, emptySet()), completionBursts(run, finish, emptyList(), nodes).single())
+    }
 
     @Test
     fun aTaskIsReadAsWorkingCompletedOrIdleWithItsOwnProgressAndParse() {
