@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import com.hereliesaz.geministrator.resources.mailbox_close
 import com.hereliesaz.geministrator.resources.mailbox_messages
 import com.hereliesaz.geministrator.resources.mailbox_needs_you
@@ -114,7 +119,7 @@ internal fun MailboxDialog(log: WorldLog) {
     Box(Modifier.fillMaxSize().background(Color(0x99041416)).clickable(onClick = shut), contentAlignment = Alignment.Center) {
         // The card swallows taps so only the dimmed edge closes it.
         Column(
-            Modifier.padding(16.dp).widthIn(max = DialogWidths.Mailbox).heightIn(max = 640.dp).clickable(enabled = false) {},
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = hudBandBottom(false)).padding(16.dp).widthIn(max = DialogWidths.Mailbox).heightIn(max = 640.dp).clickable(enabled = false) {},
         ) {
             HudCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator.tour
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -268,7 +273,7 @@ private fun TourLayer(state: TourState, step: LessonPayload) {
         // On the top half the card hangs below the header, so the breadcrumb and the page title stay readable under it.
         val onTop = hole != null && hole.center.y > height / 2f
         // At the bottom it stands above the prompts and the rail (LocalHudBottomInset), never over the field or the places.
-        Box(Modifier.padding(top = if (onTop) 64.dp else 0.dp, bottom = if (onTop) 0.dp else LocalHudBottomInset.current)) { TourCard(state, step) }
+        Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = if (onTop) com.hereliesaz.geministrator.hudBandBottom(false) else 0.dp, bottom = if (onTop) 0.dp else LocalHudBottomInset.current)) { TourCard(state, step) }
     }
 }
 
