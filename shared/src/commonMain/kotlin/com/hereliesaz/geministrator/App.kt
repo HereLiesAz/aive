@@ -1529,5 +1529,7 @@ internal const val TUTORIAL_GOAL = "Show me how to use this app"
 
 /** Writes a failed result to the app log, with the kind of failure and its message (bounded), and passes the result on unchanged. */
 private fun <T> Result<T>.logFailure(tag: String, what: String): Result<T> = onFailure {
+    // Leaving the composition cancels the coroutine; that is not a failure to log or show, so it propagates.
+    if (it is CancellationException) throw it
     appLog(tag, "$what: ${it::class.simpleName}: ${it.message}".take(300))
 }
