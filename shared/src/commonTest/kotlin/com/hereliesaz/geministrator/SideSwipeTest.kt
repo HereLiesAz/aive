@@ -40,4 +40,33 @@ class SideSwipeTest {
         assertEquals(1f, SideSwipe.fade(0f, t))
         assertEquals(.4f, SideSwipe.fade(10_000f, t), absoluteTolerance = 1e-3f)
     }
+
+    @Test
+    fun `a fast flick short of the threshold counts, to either side alike`() {
+        assertEquals(SwipeSide.Left, SideSwipe.side(-40f, 0f, t, velocityX = -900f, flingVelocity = 500f))
+        assertEquals(SwipeSide.Right, SideSwipe.side(40f, 0f, t, velocityX = 900f, flingVelocity = 500f))
+    }
+
+    @Test
+    fun `a slow short drag, a tremor, or a flick that reversed is no swipe`() {
+        assertEquals(SwipeSide.None, SideSwipe.side(-40f, 0f, t, velocityX = -100f, flingVelocity = 500f))
+        assertEquals(SwipeSide.None, SideSwipe.side(40f, 0f, t, velocityX = 100f, flingVelocity = 500f))
+        assertEquals(SwipeSide.None, SideSwipe.side(-10f, 0f, t, velocityX = -9000f, flingVelocity = 500f), "too little travel")
+        assertEquals(SwipeSide.None, SideSwipe.side(10f, 0f, t, velocityX = 9000f, flingVelocity = 500f), "too little travel")
+        assertEquals(SwipeSide.None, SideSwipe.side(40f, 0f, t, velocityX = -900f, flingVelocity = 500f), "flung back the other way")
+        assertEquals(SwipeSide.None, SideSwipe.side(-40f, 0f, t, velocityX = 900f, flingVelocity = 500f), "flung back the other way")
+    }
+
+    @Test
+    fun `a steep flick is no swipe in either direction`() {
+        assertEquals(SwipeSide.None, SideSwipe.side(40f, 40f, t, velocityX = 900f, flingVelocity = 500f))
+        assertEquals(SwipeSide.None, SideSwipe.side(-40f, 40f, t, velocityX = -900f, flingVelocity = 500f))
+    }
+
+    @Test
+    fun `velocity blends symmetrically in sign`() {
+        assertEquals(500f, SideSwipe.blendVelocity(0f, 10f, 10L), absoluteTolerance = 1e-3f)
+        assertEquals(-500f, SideSwipe.blendVelocity(0f, -10f, 10L), absoluteTolerance = 1e-3f)
+        assertEquals(7f, SideSwipe.blendVelocity(7f, 10f, 0L))
+    }
 }

@@ -32,12 +32,27 @@ internal object SideSwipe {
     /** A swipe must be this much more sideways than up and down, so a diagonal scroll never closes a window. */
     const val SIDEWAYS_RATIO = 1.5f
 
-    /** The side [dx] and [dy] (pixels, summed over a gesture) sweep toward, or [SwipeSide.None] when short of [threshold] or too steep. */
-    fun side(dx: Float, dy: Float, threshold: Float): SwipeSide = when {
-        abs(dx) < threshold || abs(dx) < abs(dy) * SIDEWAYS_RATIO -> SwipeSide.None
-        dx < 0f -> SwipeSide.Left
-        else -> SwipeSide.Right
+    /** A flick faster than this, in dp per second, counts as a swipe even when it travelled less than [THRESHOLD_DP]. */
+    const val FLING_DP_PER_SECOND = 500f
+
+    /** A flick still has to travel this fraction of the threshold, so a tremor or a tap's jitter is never a swipe. */
+    const val FLING_MIN_TRAVEL = .25f
+
+    /**
+     * The side [dx] and [dy] (pixels, summed over a gesture) sweep toward, or [SwipeSide.None] when too steep or short of [threshold]. A flick
+     * also counts: [velocityX] (pixels per second at lift, signed like [dx]) of at least [flingVelocity] in the direction of [dx], over at
+     * least [FLING_MIN_TRAVEL] of the threshold. Left and right are judged alike, by magnitude; only the sign of [dx] picks the side.
+     */
+    fun side(dx: Float, dy: Float, threshold: Float, velocityX: Float = 0f, flingVelocity: Float = Float.POSITIVE_INFINITY): SwipeSide {
+        if (dx == 0f || abs(dx) < abs(dy) * SIDEWAYS_RATIO) return SwipeSide.None
+        val far = abs(dx) >= threshold
+        val flicked = abs(dx) >= threshold * FLING_MIN_TRAVEL && abs(velocityX) >= flingVelocity && (velocityX < 0f) == (dx < 0f)
+        return if (!far && !flicked) SwipeSide.None else if (dx < 0f) SwipeSide.Left else SwipeSide.Right
     }
+
+    /** The finger's running speed after a move of [dx] pixels over [dtMillis]: the new sample weighs half, so one jittery frame cannot decide. */
+    fun blendVelocity(previous: Float, dx: Float, dtMillis: Long): Float =
+        if (dtMillis <= 0L) previous else (previous + dx * 1000f / dtMillis) / 2f
 
     /**
      * What a swipe [side] does to a window: a swipe to the left dismisses it; a swipe to the right goes back to the window it was opened
@@ -62,17 +77,23 @@ internal object SideSwipe {
  */
 internal fun Modifier.sideSwipe(follow: Boolean = true, onSwipe: (SwipeSide) -> Unit): Modifier = composed {
     val threshold = with(LocalDensity.current) { SideSwipe.THRESHOLD_DP.dp.toPx() }
+    val fling = with(LocalDensity.current) { SideSwipe.FLING_DP_PER_SECOND.dp.toPx() }
     var travelled by remember { mutableFloatStateOf(0f) }
+    var velocity by remember { mutableFloatStateOf(0f) }
     val latest by rememberUpdatedState(onSwipe)
     this
         .graphicsLayer {
             if (follow) { translationX = SideSwipe.follow(travelled); alpha = SideSwipe.fade(travelled, threshold) }
         }
-        .pointerInput(threshold) {
+        .pointerInput(threshold, fling) {
             detectHorizontalDragGestures(
-                onDragEnd = { val side = SideSwipe.side(travelled, 0f, threshold); travelled = 0f; if (side != SwipeSide.None) latest(side) },
-                onDragCancel = { travelled = 0f },
-                onHorizontalDrag = { change, dx -> change.consume(); travelled += dx },
+                onDragStart = { velocity = 0f },
+                onDragEnd = { val side = SideSwipe.side(travelled, 0f, threshold, velocity, fling); travelled = 0f; velocity = 0f; if (side != SwipeSide.None) latest(side) },
+                onDragCancel = { travelled = 0f; velocity = 0f },
+                onHorizontalDrag = { change, dx ->
+                    change.consume(); travelled += dx
+                    velocity = SideSwipe.blendVelocity(velocity, dx, change.uptimeMillis - change.previousUptimeMillis)
+                },
             )
         }
 }
