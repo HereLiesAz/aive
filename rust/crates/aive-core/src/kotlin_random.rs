@@ -69,7 +69,7 @@ impl KotlinRandom {
     pub fn next_int_range(&mut self, from: i32, until: i32) -> i32 {
         assert!(from < until && until.checked_sub(from).is_some(), "a range");
         let n = until - from;
-        let rnd = if n & n.wrapping_neg() == n {
+        let rnd = if n.isolate_lowest_one() == n {
             self.next_bits(31 - n.leading_zeros())
         } else {
             loop {
