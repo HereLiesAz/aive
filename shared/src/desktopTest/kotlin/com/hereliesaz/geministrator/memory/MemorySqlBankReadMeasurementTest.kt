@@ -57,7 +57,7 @@ class MemorySqlBankReadMeasurementTest {
         banks = MemoryBanks.inMemory(stores), settingsStore = MemoryLayerSettingsStore(MapSettings()),
         engineProvider = object : MemoryEngineProvider {}, scope = CoroutineScope(Dispatchers.Unconfined),
         nowEpochMillis = { 1_000_000L }, pause = {}, secondStage = false,
-        recallIndexBudget = RecallIndexBudget(Long.MAX_VALUE),
+        snapshotBudget = BankSnapshotBudget(Long.MAX_VALUE),
     )
 
     private fun checksum(hits: List<MemoryRecallHit>): List<Pair<String, Int>> = hits.map { it.node.id.value to it.score.toBits() }

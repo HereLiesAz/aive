@@ -43,7 +43,7 @@ class MemoryAssociationStrengthTest {
             ),
         )
 
-        val hits = GraphMemoryTool(store).expand(seed.id, MemoryResolution.Summary, maxResults = 2)
+        val hits = NativeBackedMemoryTool(store).expand(seed.id, MemoryResolution.Summary, maxResults = 2)
 
         assertEquals(listOf(strong.id, weak.id), hits.map { it.node.id })
         assertTrue(hits[0].score > hits[1].score)
@@ -67,7 +67,7 @@ class MemoryAssociationStrengthTest {
             ),
         )
 
-        val hit = GraphMemoryTool(store)
+        val hit = NativeBackedMemoryTool(store)
             .expand(seed.id, MemoryResolution.Summary, maxResults = 1)
             .single()
 

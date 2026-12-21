@@ -33,7 +33,7 @@ class BoundedMemoryTest {
         val store = desktopSqlMemoryStore(file)
         try {
             val snapshot = store.read()
-            val tool = GraphMemoryTool(store, MemoryConsolidationQueue(store))
+            val tool = NativeBackedMemoryTool(store, MemoryConsolidationQueue(store))
             val hits = tool.grip(MemoryQuery(text = "alpha delta", maxResults = 12)).hits
             val pending = MemoryPairSummaries.pending(snapshot).size
             val written = MemoryPairSummaries.step(store, NOW, MemorySummarizerChain(), limit = 8)

@@ -149,7 +149,7 @@ class MemoryLayerTest {
                 ),
             ),
         )
-        val tool = GraphMemoryTool(store)
+        val tool = NativeBackedMemoryTool(store)
 
         val recalled = tool.grip(
             MemoryQuery(
@@ -224,7 +224,7 @@ class MemoryLayerTest {
             ),
         )
 
-        val recalled = GraphMemoryTool(store).grip(
+        val recalled = NativeBackedMemoryTool(store).grip(
             MemoryQuery(
                 text = "deployment workflow release pipeline",
                 resolution = MemoryResolution.Summary,

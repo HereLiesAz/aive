@@ -55,7 +55,7 @@ class MemoryAssociationIntegrationTest {
             ),
         )
 
-        val rebucketedHit = GraphMemoryTool(rebucketedStore)
+        val rebucketedHit = NativeBackedMemoryTool(rebucketedStore)
             .expand(seed.id, MemoryResolution.Summary, maxResults = 1)
             .single()
 
@@ -76,7 +76,7 @@ class MemoryAssociationIntegrationTest {
             ),
         )
 
-        val reinforcedHit = GraphMemoryTool(reinforcedStore)
+        val reinforcedHit = NativeBackedMemoryTool(reinforcedStore)
             .expand(seed.id, MemoryResolution.Summary, maxResults = 1)
             .single()
 
@@ -185,7 +185,7 @@ class MemoryAssociationIntegrationTest {
         assertClose(0.75f, accumulateAssociationStrength(inheritedShared.map { it.weight }))
         assertTrue(inheritedUnique.isEmpty())
 
-        val hits = GraphMemoryTool(store)
+        val hits = NativeBackedMemoryTool(store)
             .expand(generalized.id, MemoryResolution.Category, maxResults = 8)
             .associateBy { it.node.id }
         val sharedHit = checkNotNull(hits[sharedTarget.id])

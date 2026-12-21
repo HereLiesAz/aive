@@ -35,7 +35,7 @@ class MemoryBankSnapshotHeldOnceTest {
     fun aBanksReadIsHeldAndAdvancedByWhatWasWrittenSince() = runTest {
         val spy = Spy(InMemoryMemoryStore(allowExternalReferences = true))
         val banks = MemoryBanks({ spy })
-        val budget = RecallIndexBudget(Long.MAX_VALUE)
+        val budget = BankSnapshotBudget(Long.MAX_VALUE)
         banks.snapshotBudget = budget
         val bank = banks.store("a")
         assertTrue(bank.commit(0, MemoryStoreMutation(nodesToAdd = nodes("n", 4))))
@@ -65,7 +65,7 @@ class MemoryBankSnapshotHeldOnceTest {
     fun aBudgetKeepsTheNewestReadsAndDropsTheRestWithoutChangingWhatIsRead() = runTest {
         val stores = listOf("a", "b", "c").associateWith { InMemoryMemoryStore(MemorySnapshot(nodes = nodes("$it-", 4)), allowExternalReferences = true) }
         val banks = MemoryBanks.inMemory(stores)
-        val budget = RecallIndexBudget(5)
+        val budget = BankSnapshotBudget(5)
         banks.snapshotBudget = budget
         for (id in listOf("a", "b", "c", "a")) {
             val read = banks.store(id).read()

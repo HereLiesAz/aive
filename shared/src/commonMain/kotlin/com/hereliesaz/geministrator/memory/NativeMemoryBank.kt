@@ -15,3 +15,6 @@ package com.hereliesaz.geministrator.memory
  * records may cite its ancestors'. Closing the store releases the connection; the bank is reopened from its file.
  */
 internal expect fun openNativeMemoryBank(path: String, allowExternalReferences: Boolean): ClosableMemoryStore?
+
+/** A path for a bank file that does not exist yet, in the temporary directory, removed when the process ends (the mirror of a store that has no file, [NativeBankMirror]). */
+internal expect fun newTemporaryBankPath(): String

@@ -103,11 +103,11 @@ class MemoryLayerSettingsTest {
     fun storePersistsAndPublishes() {
         val settings = MapSettings()
         val store = MemoryLayerSettingsStore(settings)
-        store.update { it.copy(subgraphRecall = true).withEngine(MemoryMicroAgentRole.CategoryClassifier, MemoryStageEngine(MemoryEngineKind.LocalModel)) }
-        assertTrue(store.state.value.subgraphRecall)
+        store.update { it.copy(creaturesSortMemory = true).withEngine(MemoryMicroAgentRole.CategoryClassifier, MemoryStageEngine(MemoryEngineKind.LocalModel)) }
+        assertTrue(store.state.value.creaturesSortMemory)
         val reopened = MemoryLayerSettingsStore(settings).state.value
         assertEquals(MemoryEngineKind.LocalModel, reopened.engineFor(MemoryMicroAgentRole.CategoryClassifier).kind)
-        assertTrue(reopened.subgraphRecall)
+        assertTrue(reopened.creaturesSortMemory)
     }
 
     @Test
@@ -123,9 +123,9 @@ class MemoryLayerSettingsTest {
         assertEquals(stored, settings.getString(MemoryLayerSettingsStore.DEFAULT_KEY, ""))
 
         // The keeper's first explicit change replaces it, but what was there is kept.
-        store.update { it.copy(subgraphRecall = true) }
+        store.update { it.copy(creaturesSortMemory = true) }
         assertEquals(false, store.unreadable.value)
         assertEquals(stored, settings.getString(MemoryLayerSettingsStore.UNREADABLE_BACKUP_KEY, ""))
-        assertTrue(MemoryLayerSettingsStore(settings).state.value.subgraphRecall)
+        assertTrue(MemoryLayerSettingsStore(settings).state.value.creaturesSortMemory)
     }
 }

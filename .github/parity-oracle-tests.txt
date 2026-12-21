@@ -5,4 +5,3 @@
 # Remove an entry when its test is superseded and deleted together with the Kotlin code it pins. Never add an entry to hide
 # a test that is red for any other reason.
 ActionFoldTest
-MemoryIndexMeasurementTest.countsWhatEachRecallBuildsHoldsAndReads

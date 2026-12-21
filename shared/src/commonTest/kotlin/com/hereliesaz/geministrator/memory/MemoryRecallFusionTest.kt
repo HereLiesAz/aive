@@ -29,7 +29,7 @@ class MemoryRecallFusionTest {
 
     @Test
     fun scoresAreRelevanceOnlyAndSalienceOrdersOnlyAmongEquals() = runBlocking {
-        val tool = GraphMemoryTool(
+        val tool = NativeBackedMemoryTool(
             InMemoryMemoryStore(
                 MemorySnapshot(
                     nodes = listOf(
@@ -50,7 +50,7 @@ class MemoryRecallFusionTest {
     fun aSharedFeatureLinksEveryMemberThroughOneHubNotAChain() = runBlocking {
         val group = mapOf("basis" to "scope:session", EDGE_GROUP to "s1")
         val ids = listOf("a", "b", "c", "d", "e")
-        val tool = GraphMemoryTool(
+        val tool = NativeBackedMemoryTool(
             InMemoryMemoryStore(
                 MemorySnapshot(
                     nodes = ids.mapIndexed { i, id -> node(id, if (id == "a") "gradle cache" else "note $id", createdAt = i.toLong()) },
