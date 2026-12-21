@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -380,6 +383,7 @@ internal fun SpatialWorld(
         // What is asked of the keeper floats over the bottom of the world as frosted glass.
         val density = androidx.compose.ui.platform.LocalDensity.current
         var promptsHeight by remember { mutableStateOf(0.dp) }
+        var promptsContent by remember { mutableStateOf(0.dp) }
         val dialogs = remember { DialogManager() }
         val world: @Composable () -> Unit = {
             val planning = remember(planningStage) { planningStage?.let(::planningScene) }
@@ -442,7 +446,7 @@ internal fun SpatialWorld(
                 launchStatus = launchStatus,
                 dialogsApart = isDesktopApp(), chatMaxWidth = chatWidth,
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
-                modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+                modifier = placed.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             )
         }
         // The rail of places is there whenever there is somewhere else to go: always once a run is on, else when something else is on offer.
@@ -544,8 +548,12 @@ internal fun SpatialWorld(
                 // What is asked of the keeper stands on the rail of places, which is part of the height the HUD keeps clear of.
                 // The keyboard is counted once: the prompts lift by it (their safeDrawing padding), the rail is covered by it, and the HUD keeps clear of it
         // by its own safeDrawing, so the height the HUD is told about leaves the keyboard out.
-        val imeBottom = WindowInsets.ime.getBottom(density)
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { promptsHeight = with(density) { promptsHeightPx(it.height, imeBottom).toDp() } }.padding(bottom = if (railShown && imeBottom == 0) HUD_RAIL_HEIGHT else 0.dp)) {
+        // The prompts' bottom edge is one thing, read at layout time (never from a composition-time copy that lags the keyboard): the keyboard's top when it is
+        // open, else the rail of places over the system bars (promptsInsetPx). The box stands a fixed 16dp above it, whatever the chat or the dialogs measure; the
+        // chat and the dialogs flow above the box. The size reported is the content alone, with no inset in it, so the dock below uses the same inset and the same gap.
+        val railPad = if (railShown) HUD_RAIL_HEIGHT else 0.dp
+        val promptsInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).add(WindowInsets(bottom = railPad)).union(WindowInsets.ime).only(WindowInsetsSides.Bottom)
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(promptsInsets).onSizeChanged { promptsContent = with(density) { it.height.toDp() }; promptsHeight = promptsContent + railPad }) {
                     // On a desktop window the chat is the middle column alone: its width leaves the two side columns theirs (desktopColumnWidths).
                     if (isDesktopApp()) BoxWithConstraints(Modifier.fillMaxWidth()) { prompts(Modifier.align(Alignment.BottomCenter), desktopColumnWidths(maxWidth).chat) }
                     else prompts(Modifier.align(Alignment.BottomCenter), DESKTOP_CHAT_MAX)
@@ -561,7 +569,7 @@ internal fun SpatialWorld(
                 // The dock stands below the HUD's top bar (crumbs, mailbox): its reserve begins under the status bar and camera cutout, as the bar does.
                 if (!isDesktopApp()) DialogDock(
                     dialogs,
-                    Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(start = 16.dp, end = 16.dp, top = HUD_TOP_RESERVE, bottom = promptsHeight + 16.dp).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
+                    Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).windowInsetsPadding(promptsInsets).padding(start = 16.dp, end = 16.dp, top = HUD_TOP_RESERVE, bottom = promptsContent + 16.dp).widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
                 )
                 // The mailbox is a dialog over everything: what stood under it is put away rather than drawn through it.
                 androidx.compose.runtime.LaunchedEffect(mailbox.open) { if (mailbox.open) dialogs.closeAll() }
@@ -661,3 +669,13 @@ private fun EmptyHive(settingUp: Boolean, modifier: Modifier = Modifier) {
 
 /** The height the HUD keeps clear of for the prompts: what they measure less the keyboard, which the HUD's own safeDrawing already keeps clear of. */
 internal fun promptsHeightPx(measuredPx: Int, imePx: Int): Int = (measuredPx - imePx).coerceAtLeast(0)
+
+/**
+ * Where the prompts' bottom neighbour's top edge stands, measured up from the screen's bottom: the keyboard when it is open (it covers the bars and the rail),
+ * else the rail of places over the system bars. The prompt box and the dialog dock are both inset by this much, so the box's gap above its neighbour is the
+ * same 16dp with the keyboard closed or open and never depends on the chat, the detent or the dialogs.
+ */
+internal fun promptsInsetPx(imePx: Int, barsPx: Int, railPx: Int): Int = maxOf(imePx.coerceAtLeast(0), barsPx.coerceAtLeast(0) + railPx.coerceAtLeast(0))
+
+/** The room the dialogs and the chat share above the box: the screen less the top reserve, the inset ([promptsInsetPx]), the box's own content and its gap. */
+internal fun roomAboveBoxPx(screenPx: Int, topPx: Int, insetPx: Int, boxContentPx: Int, gapPx: Int): Int = (screenPx - topPx - insetPx - boxContentPx - gapPx).coerceAtLeast(0)
