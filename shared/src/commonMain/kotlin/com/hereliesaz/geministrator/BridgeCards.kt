@@ -13,6 +13,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -49,7 +52,8 @@ internal val LocalUiEventRecorder = androidx.compose.runtime.staticCompositionLo
  * [screenOf] gives the window fraction of a world point (null when it is behind the camera); [specialists] are the run's (id, label); [titleOf]
  * names a note; [synthesize] bridges a gap's two hubs, with the chosen specialist, and says whether it was done.
  * Every card emitted and every widget the keeper changes goes to [record] (the run journal's UI-event record: kind, JSON payload, x, y), and a card
- * that goes because its gap closed is recorded as gone.
+ * that goes because its gap closed is recorded as gone. While a pointer or finger is down on a card, or focus is in it, [onHeld] is given the ids of
+ * the cards held (so the world keeps the notes around them where they are: pin on touch).
  */
 @Composable
 internal fun BridgeCardLayer(
@@ -61,6 +65,7 @@ internal fun BridgeCardLayer(
     titleOf: (String) -> String,
     synthesize: suspend (gap: BridgeGap, owner: String?) -> Boolean,
     record: (kind: String, payloadJson: String, x: Double, y: Double) -> Unit,
+    onHeld: (Set<String>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var dismissed by remember { mutableStateOf(emptySet<String>()) }
@@ -68,6 +73,10 @@ internal fun BridgeCardLayer(
     val visible = visibleBridges(gaps, dismissed)
     var shown by remember { mutableStateOf(emptySet<String>()) }
     val lastAnchors = remember { HashMap<String, SpatialPoint>() }
+    var touching by remember { mutableStateOf(emptySet<String>()) }
+    var focused by remember { mutableStateOf(emptySet<String>()) }
+    val held = (touching + focused).filterTo(HashSet()) { id -> visible.any { it.id == id } }
+    LaunchedEffect(held) { onHeld(held) }
     LaunchedEffect(visible.map { it.id }) {
         val now = visible.mapTo(HashSet()) { it.id }
         // A card no longer shown because its gap closed (a dismissal was recorded as its own change) is recorded as gone, where it stood.
@@ -85,13 +94,25 @@ internal fun BridgeCardLayer(
         val (fx, fy) = screenOf(anchor) ?: return@forEach
         if (fx !in 0f..1f || fy !in 0f..1f) return@forEach
         Box(
-            modifier.offset {
-                val cardWidth = BRIDGE_CARD_WIDTH.roundToPx()
-                IntOffset(
-                    (fx * surface.width).roundToInt().minus(cardWidth / 2).coerceIn(0, (surface.width - cardWidth).coerceAtLeast(0)),
-                    (fy * surface.height).roundToInt().minus(40.dp.roundToPx()).coerceAtLeast(0),
-                )
-            },
+            modifier
+                .offset {
+                    val cardWidth = BRIDGE_CARD_WIDTH.roundToPx()
+                    IntOffset(
+                        (fx * surface.width).roundToInt().minus(cardWidth / 2).coerceIn(0, (surface.width - cardWidth).coerceAtLeast(0)),
+                        (fy * surface.height).roundToInt().minus(40.dp.roundToPx()).coerceAtLeast(0),
+                    )
+                }
+                // After the offset, so they cover the card where it stands. Watched before the card's own controls see the event, never consumed:
+                // the finger is down while any change of the event is pressed.
+                .pointerInput(gap.id) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val down = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                            touching = if (down) touching + gap.id else touching - gap.id
+                        }
+                    }
+                }
+                .onFocusChanged { focused = if (it.hasFocus) focused + gap.id else focused - gap.id },
         ) {
             BridgeCard(
                 gap, titleOf, bridgeOwnerChoices(gap, specialists),

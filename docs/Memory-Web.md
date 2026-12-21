@@ -37,6 +37,10 @@ Journal: every emitted card (kind `bridge.card.shown`: the gap with both sides' 
 
 Nothing yet supplies stalled-handoff signals: `webBridgesNatively` accepts them, and the hive passes none until the run's handoff records are read.
 
+## Pin on touch
+
+While a pointer or finger is down on a bridge card, focus is anywhere in it, or a note is ringed (the focus ring), the notes around it do not move: a new layout (a streamed card, the web growing) is applied to everything else, and the held notes keep where they stood on screen. The hold covers the card's two clusters with a margin, or, for a ringed note, the notes within 15% of the layout's radius of it. When the touch ends the held notes ease from where they stood to where the layout puts them over 400 ms (a smoothstep), and the one layout that was held back is applied after that. The arithmetic is Rust's and pure (`aive_memory::pin`: `hold`, `resolve`, `Pin::release`, `Pin::settled`; exported as `pin_hold` and `pin_resolve`, one call per layout, never per node); `SpatialPin.kt` keeps the state (`LayoutPin`) and `SpatialHiveField` applies it between the layout and the projection. Limits: the world surface reports a touch on a note only as a tap (it selects the note, which rings it, and that is what holds), and the ease is sampled when a layout is applied, not every frame, so a release with no layout waiting just lets go.
+
 ## Not built
 
 - **Titles and pair summaries.** A note's title is the head of its words: the first non-blank line without its list or heading mark, cut at its first sentence end, never blank (the kind when there is nothing). A pair summary is titled from its summary, not from its `A:` label or the "same question" header. The title is also the note's file name in the Obsidian export, so it stays file-safe and unique. A pair summary is *shown* without repeating itself: when side B says nothing side A has not (two identical memories, or one inside the other) the sentences appear once; when only some repeat, B keeps its own. Only the shown text changes (`pair_display` in `web.rs`); the stored summary and both memories are untouched.

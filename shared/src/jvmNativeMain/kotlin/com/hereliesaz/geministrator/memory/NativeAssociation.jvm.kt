@@ -7,6 +7,8 @@ import uniffi.aive_ffi.HandoffSignalRecord
 import uniffi.aive_ffi.BridgeSideRecord
 import uniffi.aive_ffi.LayoutEdge
 import uniffi.aive_ffi.LayoutNode
+import uniffi.aive_ffi.PinRecord
+import uniffi.aive_ffi.WebPointRecord
 import uniffi.aive_ffi.WebGraphRecord
 import uniffi.aive_ffi.WebHabitRecord
 import uniffi.aive_ffi.WebLinkRecord
@@ -15,6 +17,8 @@ import uniffi.aive_ffi.WebSequenceRecord
 import uniffi.aive_ffi.associateLexical
 import uniffi.aive_ffi.associateProgrammatic
 import uniffi.aive_ffi.webGraph
+import uniffi.aive_ffi.pinHold
+import uniffi.aive_ffi.pinResolve
 import uniffi.aive_ffi.webBridges
 import uniffi.aive_ffi.webHive
 import uniffi.aive_ffi.webNoteFiles
@@ -126,4 +130,18 @@ internal actual fun webBridgesNatively(graph: WebGraph, handoffs: List<HandoffSi
     webBridges(records, signals).map {
         BridgeGap(it.id, BridgeKind.valueOf(it.kind), it.a.side(), it.b.side(), it.onlyA, it.onlyB, it.shared, it.owners, it.linkWeight)
     }
+}
+
+private fun Map<String, WebPoint>.pinPoints() = map { (id, p) -> WebPointRecord(id, p.x, p.y) }
+
+private fun List<WebPointRecord>.pinMap(): Map<String, WebPoint> = LinkedHashMap<String, WebPoint>(size * 2).also { out -> forEach { out[it.id] = WebPoint(it.x, it.y) } }
+
+internal actual fun pinHoldNatively(centerX: Float, centerY: Float, radius: Float, settleMillis: Long, current: Map<String, WebPoint>): PinState = refusing {
+    val held = pinHold(centerX, centerY, radius, settleMillis, current.pinPoints())
+    PinState(held.frozen.pinMap(), held.releasedAt, held.settleMs)
+}
+
+internal actual fun pinResolveNatively(pin: PinState, incoming: Map<String, WebPoint>, nowEpochMillis: Long): PinOutcome = refusing {
+    val out = pinResolve(PinRecord(pin.frozen.pinPoints(), pin.releasedAtEpochMillis, pin.settleMillis), incoming.pinPoints(), nowEpochMillis)
+    PinOutcome(out.positions.pinMap(), out.moved, out.settled)
 }
