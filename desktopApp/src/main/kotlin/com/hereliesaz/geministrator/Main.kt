@@ -181,6 +181,11 @@ fun main() {
     val memoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + loggingExceptionHandler("DesktopMemory"))
     val memoryModelInstaller = DesktopMemoryModelInstaller(httpClient)
     val memorySessions = DesktopOrtMemorySessionManager()
+    // The Summary Synthesizer runs in Rust: the installed fp16 export on the app's own ONNX Runtime, loaded once.
+    val memorySummaryEngines = com.hereliesaz.geministrator.memory.NativeSummaryEngines(
+        installedDirectory = { memoryModelInstaller.installed(com.hereliesaz.geministrator.memory.MemoryMicroAgentRole.SummarySynthesizer)?.absolutePath },
+        ortLibrary = { DesktopOrtLibrary.path() },
+    )
     // Small text tasks on the memory clerks' installed instruct model, when the keeper turns it on.
     val liteRtLmInstaller = DesktopLiteRtLmModelInstaller(httpClient, com.hereliesaz.geministrator.inference.LiteRtLmModelCatalog.qwen25Instruct05b)
     val onDeviceResourceProbe = DesktopOnDeviceResourceProbe()
@@ -232,9 +237,9 @@ fun main() {
         settingsStore = MemoryLayerSettingsStore.createDefault(),
         lineage = memoryLineage,
         procedureCatalog = com.hereliesaz.geministrator.memory.procedural.desktopSqlProcedureCatalog(memoryLineage),
-        engineProvider = DesktopMemoryEngineProvider(memoryEngines, memoryModelInstaller, memorySessions),
+        engineProvider = DesktopMemoryEngineProvider(memoryEngines, memoryModelInstaller, memorySessions, memorySummaryEngines),
         scope = memoryScope,
-        localModels = DesktopMemoryLocalModels(memoryModelInstaller, liteRtLmInstaller, { liteRtLmGenerator.release() }, memoryScope, liteRtLmAdapterInstaller),
+        localModels = DesktopMemoryLocalModels(memoryModelInstaller, liteRtLmInstaller, { liteRtLmGenerator.release() }, memoryScope, memorySummaryEngines, liteRtLmAdapterInstaller),
     ).also { it.attach() }
     val entireRecorder = EntireRecorder()
     val desktopEntire = DesktopEntire()

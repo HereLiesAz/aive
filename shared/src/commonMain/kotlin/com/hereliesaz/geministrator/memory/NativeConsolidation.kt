@@ -37,7 +37,8 @@ internal expect fun consolidateContrastNatively(bankPath: String, episodeId: Mem
 /**
  * The summaries of the oldest [limit] links that lack one (`MemoryPairSummaries.step`), not yet written. [texts] and [vectors] are the
  * embeddings of the paragraphs the chain's centroid engine ranks ([pairSummaryTextsNatively] names them), index for index; both empty for a
- * chain with no embedder, which then answers with LexRank and Luhn.
+ * chain with no embedder, which then answers with LexRank and Luhn. [engine] is the summary model engine (the Summary Synthesizer, held by the
+ * native core) the chain asks first; null for a chain with no model, whose first engine is then the centroid.
  */
 internal expect fun consolidatePairSummariesNatively(
     bankPath: String,
@@ -45,6 +46,7 @@ internal expect fun consolidatePairSummariesNatively(
     limit: Int,
     texts: List<String>,
     vectors: List<List<Float>>,
+    engine: NativeSummaryEngine? = null,
 ): MemoryMutationBatch?
 
 /** The paragraphs the centroid engine would embed for the oldest [limit] links that lack a summary, each once, in the order it asks. */

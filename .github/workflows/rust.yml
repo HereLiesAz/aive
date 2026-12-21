@@ -102,6 +102,8 @@ jobs:
           unzip -q -o "$RUNNER_TEMP"/ort/*.whl 'onnxruntime/capi/libonnxruntime.so*' -d "$RUNNER_TEMP/ort/x"
           export ORT_DYLIB_PATH=$(ls "$RUNNER_TEMP"/ort/x/onnxruntime/capi/libonnxruntime.so.*)
           AIVE_SPECIALIST_DIR="$dir" cargo test -p aive-memory --features specialists --test specialist_run -- --nocapture
+          AIVE_SPECIALIST_DIR="$dir" cargo test -p aive-memory --features specialists --test epoch8_run -- --nocapture
+          AIVE_SPECIALIST_DIR="$dir" cargo test -p aive-ffi the_real_summary_synthesizer -- --nocapture
       - name: Bench (prints; the mycelium mesh at the world's budget, one Antagonist, one memory clerk, one queen, one agent of each model)
         run: cargo test --release -p aive-core --test mesh_bench -- --ignored --nocapture
       - name: Bench (prints; the workflow graph validator at 100, 1,000 and 5,000 tasks)

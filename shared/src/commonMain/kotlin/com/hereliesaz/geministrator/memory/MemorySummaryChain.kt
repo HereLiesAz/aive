@@ -134,6 +134,11 @@ class MemorySummarizerChain(
     private val model: MemoryAbstractiveSummarizer? = null,
     private val embedder: MemoryTextEmbedder? = null,
     val metrics: MemorySummaryMetrics = MemorySummaryMetrics(),
+    /**
+     * The summary model engine the native core runs (the Summary Synthesizer it holds): the first engine of a native pair-summary pass.
+     * The Kotlin chain itself never calls it; a chain with only this (no [model]) answers its own requests with the extractive engines.
+     */
+    val nativeEngine: NativeSummaryEngine? = null,
 ) {
     /** A model clerk is the first engine. */
     internal val hasModel: Boolean get() = model != null
