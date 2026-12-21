@@ -6,6 +6,10 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### Removed (Kotlin habit recall oracle; nothing was compiled)
+- `MemoryLayerController.habitRefsForInKotlin` and the two helpers only it called, `sequenceHabitRefs` and `slottedHabitRefs`, are deleted, with `EventCues.nativeMatches` (a wrapper only they used). The app's recall is `habitRefsFor`, which calls the native `habit_refs_recall` (`habitRefsRecallNatively`); no test called the oracle any more. Kept: `bodiesOf`, `slottedChain`, `slottedStandIn` and `HabitStepReplay.eligible`/`plan`/`planFor` (live: they build workflow tasks), `ActionBody.describe` (live in the approval text, no native caller yet), `ActionBody.address` (many commonTest callers and the sidecar's own digest), the Kotlin clerks, `relatedNeighborhoodKeyed`, `bridgeFolds`/`actionFolds`, `MemoryRewrite` (the packet builder, summary tree and chain still run in Kotlin), the lineage log, the bank registry, `MemoryWebSource` and the InMemory/Settings stores (the app and about 170 test sites still build them).
+- Verified by grep over `shared`, `androidApp`, `desktopApp`, `cliApp`, `docs`, `.github` and `scripts` that no removed name is referenced. No Gradle or cargo ran; Rust is unchanged.
+
 ### Fixed (CI's first real Kotlin compile of main; nothing here was compiled)
 Each fix below is from reading CI's errors and the source; no Gradle ran, CI is the compile.
 - `shared/src/jvmNativeMain/.../memory/NativeLexical.jvm.kt` and `NativeAssociation.jvm.kt`: removed their private copies of `refusing`, which clashed with the internal one in `NativeConsolidation.jvm.kt` (the cause of the `kind`/`value`/`weight` and "ambiguity" errors).
