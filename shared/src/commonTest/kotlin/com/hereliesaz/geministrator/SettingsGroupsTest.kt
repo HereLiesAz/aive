@@ -23,7 +23,13 @@ class SettingsGroupsTest {
 
     @Test
     fun memoryHasItsOwnAndTheColonyHasWhatTheHivesNeed() {
-        assertEquals(listOf(SettingsSection.Memory), inGroup(SettingsGroup.Memory))
+        assertEquals(
+            listOf(
+                SettingsSection.MemoryModels, SettingsSection.MemoryEngines, SettingsSection.MemoryPolicy, SettingsSection.MemoryHabits, SettingsSection.MemoryWrite,
+                SettingsSection.MemoryBanks, SettingsSection.MemoryBackup, SettingsSection.MemoryQueue, SettingsSection.MemoryAgents,
+            ),
+            inGroup(SettingsGroup.Memory),
+        )
         assertEquals(setOf(SettingsSection.Repositories, SettingsSection.Schedules, SettingsSection.Artifacts), inGroup(SettingsGroup.Colony).toSet())
     }
 

@@ -87,20 +87,15 @@ private val modelsTitle: TextStyle
 /** One line of feedback, kept as a resource and its arguments so it is worded when drawn. */
 private class Told(val res: StringResource, val args: List<Any> = emptyList())
 
+/** Settings > Memory > Models: the on-device models and whether each is installed. The page's own header names it. */
 @Composable
-internal fun MemoryModelsPanel(controller: MemoryLayerController, settings: MemoryLayerSettings) {
+internal fun MemoryModelsList(controller: MemoryLayerController) {
     val scope = rememberLoggedScope()
     val manager = controller.localModels
     val statuses by (manager?.models ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
-    val assembly by controller.engines.collectAsState()
     val rows = memoryModelRows(statuses)
     var told by remember { mutableStateOf<Told?>(null) }
-    var attention by remember { mutableStateOf(MemoryAttentionChoice.nearest(MemoryAttentionState().baselineLevel)) }
-    val embedderInstalled = rows.any { it.isEmbedder && it.state == MemoryModelState.Installed }
-
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // Models.
-        Text(stringResource(Res.string.memmodel_models_title), style = modelsTitle)
         Text(stringResource(Res.string.memmodel_models_lead), style = deviceDim)
         if (manager == null) {
             Text(stringResource(Res.string.memmodel_models_none), style = deviceDim)
@@ -128,9 +123,18 @@ internal fun MemoryModelsPanel(controller: MemoryLayerController, settings: Memo
             }
             told?.let { Text(stringResource(it.res, *it.args.toTypedArray()), style = deviceDim) }
         }
+    }
+}
 
-        // Engines.
-        Text(stringResource(Res.string.memmodel_engines_title), style = modelsTitle)
+/** Settings > Memory > Engines: which engine does each stage (plain code, an installed model, or a hosted model). */
+@Composable
+internal fun MemoryEnginesList(controller: MemoryLayerController, settings: MemoryLayerSettings) {
+    val scope = rememberLoggedScope()
+    val manager = controller.localModels
+    val statuses by (manager?.models ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
+    val assembly by controller.engines.collectAsState()
+    val embedderInstalled = memoryModelRows(statuses).any { it.isEmbedder && it.state == MemoryModelState.Installed }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.memmodel_engines_lead), style = deviceDim)
         configurableStages().forEach { role ->
             val chosen = settings.engineFor(role)
@@ -150,7 +154,15 @@ internal fun MemoryModelsPanel(controller: MemoryLayerController, settings: Memo
                 }, tag = "memory-engine-${role.name}-${kind.name}")
             }
         }
+    }
+}
 
+/** The consolidation settings and the default attention level, below the recall switches on the policy page. */
+@Composable
+internal fun MemoryPolicyControls(controller: MemoryLayerController, settings: MemoryLayerSettings) {
+    val scope = rememberLoggedScope()
+    var attention by remember { mutableStateOf(MemoryAttentionChoice.nearest(MemoryAttentionState().baselineLevel)) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // Consolidation policy.
         Text(stringResource(Res.string.memmodel_policy_title), style = modelsTitle)
         Text(stringResource(Res.string.memmodel_policy_lead), style = deviceDim)
