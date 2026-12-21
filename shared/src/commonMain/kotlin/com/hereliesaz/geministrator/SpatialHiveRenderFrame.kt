@@ -60,7 +60,9 @@ internal data class SpatialRenderCamera(val eye: SpatialPoint, val gaze: Spatial
 
 /** Input messages are requests for presentation changes only, never engine or memory operations. */
 @Serializable
-internal data class SpatialRenderInput(val type: String, val id: String = "", val x: Float = 0f, val y: Float = 0f, val z: Float = 0f)
+internal data class SpatialRenderInput(val type: String, val id: String = "", val x: Float = 0f, val y: Float = 0f, val z: Float = 0f,
+    /** A drag that takes hold of the world: "grabStart" is the touch-down at ([x], [y]); "grab" is the finger now at ([x2], [y2]) (x and y unused), in height units (see [spatialGrabPoint]). */
+    val x2: Float = 0f, val y2: Float = 0f)
 
 /** The radius a body is drawn with, by its form (the rule [spatialFramePartsInKotlin] and `aive_core::frame` share). */
 private fun SpatialCreature.renderRadius(): Float = when (form) {
@@ -169,6 +171,7 @@ internal fun SpatialRenderFrame.accepts(input: SpatialRenderInput): Boolean = wh
     "agent" -> bodies.any { it.id == input.id }
     "memory" -> spores.any { it.id == input.id }
     "orbit", "pan", "zoom" -> input.x.isFinite() && input.y.isFinite() && input.z.isFinite()
+    "grab", "grabStart" -> input.x.isFinite() && input.y.isFinite() && input.x2.isFinite() && input.y2.isFinite()
     "cycle" -> input.x.isFinite() && bodies.isNotEmpty()
     "empty", "error" -> true
     else -> false
