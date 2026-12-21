@@ -165,6 +165,7 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                         is RunInput.Drafted -> RunStepInput.Drafted(it.taskId.value, it.spentTokens?.toULong(), it.plan)
                         is RunInput.DraftFailed -> RunStepInput.DraftFailed(it.taskId.value, it.spentTokens?.toULong())
                         is RunInput.Started -> RunStepInput.Started(it.taskId.value, it.providerId, it.providerRunId)
+                        is RunInput.PrepareFailed -> RunStepInput.PrepareFailed(it.taskId.value)
                         is RunInput.Refused -> RunStepInput.Refused(it.taskId.value)
                         is RunInput.Keeper -> RunStepInput.Keeper(
                             when (val c = it.command) {

@@ -15432,6 +15432,21 @@ sealed class RunStepInput {
     }
     
     /**
+     * A `Prepare` cannot be answered with a provider (the task's role is missing or disabled): it fails before it starts.
+     */
+    data class PrepareFailed(
+        /**
+         * The task.
+         */
+        val `task`: kotlin.String) : RunStepInput()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
      * A `StartSession` was refused.
      */
     data class Refused(
@@ -15688,41 +15703,44 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
-            10 -> RunStepInput.Refused(
+            10 -> RunStepInput.PrepareFailed(
                 FfiConverterString.read(buf),
                 )
-            11 -> RunStepInput.Keeper(
+            11 -> RunStepInput.Refused(
+                FfiConverterString.read(buf),
+                )
+            12 -> RunStepInput.Keeper(
                 FfiConverterTypeRunCommand.read(buf),
                 )
-            12 -> RunStepInput.Reconcile(
+            13 -> RunStepInput.Reconcile(
                 FfiConverterTypeRunObservation.read(buf),
                 )
-            13 -> RunStepInput.RoleBudget(
+            14 -> RunStepInput.RoleBudget(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
                 )
-            14 -> RunStepInput.Stopped(
+            15 -> RunStepInput.Stopped(
                 FfiConverterString.read(buf),
                 FfiConverterOptionalULong.read(buf),
                 FfiConverterOptionalString.read(buf),
                 )
-            15 -> RunStepInput.Tick(
+            16 -> RunStepInput.Tick(
                 FfiConverterLong.read(buf),
                 )
-            16 -> RunStepInput.Undecided(
+            17 -> RunStepInput.Undecided(
                 FfiConverterString.read(buf),
                 )
-            17 -> RunStepInput.Decided(
+            18 -> RunStepInput.Decided(
                 FfiConverterString.read(buf),
                 )
-            18 -> RunStepInput.Observed(
+            19 -> RunStepInput.Observed(
                 FfiConverterString.read(buf),
                 FfiConverterTypeTaskRunStatusKind.read(buf),
                 )
-            19 -> RunStepInput.Release(
+            20 -> RunStepInput.Release(
                 FfiConverterString.read(buf),
                 )
-            20 -> RunStepInput.Veto(
+            21 -> RunStepInput.Veto(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
@@ -15815,6 +15833,13 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
                 + FfiConverterString.allocationSize(value.`task`)
                 + FfiConverterString.allocationSize(value.`provider`)
                 + FfiConverterString.allocationSize(value.`providerRun`)
+            )
+        }
+        is RunStepInput.PrepareFailed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`task`)
             )
         }
         is RunStepInput.Refused -> {
@@ -15971,62 +15996,67 @@ public object FfiConverterTypeRunStepInput : FfiConverterRustBuffer<RunStepInput
                 FfiConverterString.write(value.`providerRun`, buf)
                 Unit
             }
-            is RunStepInput.Refused -> {
+            is RunStepInput.PrepareFailed -> {
                 buf.putInt(10)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
-            is RunStepInput.Keeper -> {
+            is RunStepInput.Refused -> {
                 buf.putInt(11)
+                FfiConverterString.write(value.`task`, buf)
+                Unit
+            }
+            is RunStepInput.Keeper -> {
+                buf.putInt(12)
                 FfiConverterTypeRunCommand.write(value.`command`, buf)
                 Unit
             }
             is RunStepInput.Reconcile -> {
-                buf.putInt(12)
+                buf.putInt(13)
                 FfiConverterTypeRunObservation.write(value.`observation`, buf)
                 Unit
             }
             is RunStepInput.RoleBudget -> {
-                buf.putInt(13)
+                buf.putInt(14)
                 FfiConverterString.write(value.`role`, buf)
                 FfiConverterOptionalULong.write(value.`budget`, buf)
                 Unit
             }
             is RunStepInput.Stopped -> {
-                buf.putInt(14)
+                buf.putInt(15)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterOptionalULong.write(value.`tokens`, buf)
                 FfiConverterOptionalString.write(value.`refusal`, buf)
                 Unit
             }
             is RunStepInput.Tick -> {
-                buf.putInt(15)
+                buf.putInt(16)
                 FfiConverterLong.write(value.`now`, buf)
                 Unit
             }
             is RunStepInput.Undecided -> {
-                buf.putInt(16)
-                FfiConverterString.write(value.`task`, buf)
-                Unit
-            }
-            is RunStepInput.Decided -> {
                 buf.putInt(17)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
-            is RunStepInput.Observed -> {
+            is RunStepInput.Decided -> {
                 buf.putInt(18)
+                FfiConverterString.write(value.`task`, buf)
+                Unit
+            }
+            is RunStepInput.Observed -> {
+                buf.putInt(19)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterTypeTaskRunStatusKind.write(value.`status`, buf)
                 Unit
             }
             is RunStepInput.Release -> {
-                buf.putInt(19)
+                buf.putInt(20)
                 FfiConverterString.write(value.`task`, buf)
                 Unit
             }
             is RunStepInput.Veto -> {
-                buf.putInt(20)
+                buf.putInt(21)
                 FfiConverterString.write(value.`task`, buf)
                 FfiConverterString.write(value.`code`, buf)
                 FfiConverterString.write(value.`message`, buf)
