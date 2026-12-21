@@ -173,16 +173,16 @@ internal val TIMELINE_MIN_HEIGHT = 96.dp
  * breadcrumbs to the toolbar (the side columns' own bounds, [DESKTOP_COLUMN_TOP] and [desktopColumnBottom]), whatever the chat's height.
  * Immersive: it starts under the breadcrumbs and ends at the top of the chat sheet, [promptsInset] being where the prompts end from the screen's
  * bottom (`LocalHudBottomInset`: the bars or the keyboard, the rail, the box and the chat), and fades out over the last [TIMELINE_FADE] so it never
- * meets the chat or the prompt box.
+ * meets the chat or the prompt box. With the chat closed ([chatHidden]) [promptsInset] is the bars and the rail alone and the rail runs down to it.
  */
 internal data class TimelineBounds(val top: Dp, val bottom: Dp, val fade: Dp) {
     fun height(window: Dp): Dp = (window - top - bottom).coerceAtLeast(0.dp)
     fun shown(window: Dp): Boolean = height(window) >= TIMELINE_MIN_HEIGHT
 }
 
-internal fun timelineBounds(layout: TimelineLayout, railShown: Boolean, promptsInset: Dp): TimelineBounds = when (layout) {
+internal fun timelineBounds(layout: TimelineLayout, railShown: Boolean, promptsInset: Dp, chatHidden: Boolean = false): TimelineBounds = when (layout) {
     TimelineLayout.Desktop -> TimelineBounds(hudBandBottom(true), desktopColumnBottom(railShown), 0.dp)
-    TimelineLayout.Immersive -> TimelineBounds(TIMELINE_TOP_IMMERSIVE, promptsInset + ChatMargins.PANEL_GAP, TIMELINE_FADE)
+    TimelineLayout.Immersive -> TimelineBounds(TIMELINE_TOP_IMMERSIVE, promptsInset + (if (chatHidden) 0.dp else ChatMargins.PANEL_GAP), TIMELINE_FADE)
 }
 
 // ---- State -----------------------------------------------------------------------------------------------------------------

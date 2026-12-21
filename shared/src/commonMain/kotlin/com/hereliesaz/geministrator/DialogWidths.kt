@@ -22,14 +22,13 @@ internal object DialogWidths {
     val Fork: Dp = 472.dp
     val TourClosing: Dp = 528.dp
     val TourStep: Dp = 536.dp
-    val Mailbox: Dp = 568.dp
     val Chat: Dp = 640.dp
     val Rail: Dp = 648.dp
 
     /** Every width, for the distinctness check. */
     val all: List<Dp> = listOf(
         SideColumn, SideCard, DependencyWide, Startup, DependencyNarrow, Place, Queen, Note, Creature, View, Search, Fork,
-        TourClosing, TourStep, Mailbox, Chat, Rail,
+        TourClosing, TourStep, Chat, Rail,
     )
 
     /** The width of docked dialog [id]. */

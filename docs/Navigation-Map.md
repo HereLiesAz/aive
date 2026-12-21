@@ -17,7 +17,7 @@ The Aive is one screen, the 3D world. There are no screens, tabs, dialogs or pag
 | `world.asks` | MCP consent, MCP elicitation, the Android update and crash notices | a tool needs consent, or the platform has a notice |
 | `world.log` | What the hive said: the keeper's prompts, the agents' words, what the app reports | the hive speaks |
 
-The mailbox is not a node of its own: its badge counts what waits on the keeper (creatures, asks, the plan, the queen's cards), its dialog lists those and every message said, and a creature's name selects that creature. An agent's declarative question ([Agent-UI.md](Agent-UI.md)) makes its creature wait and is drawn as a card in the Asks stack (`AgentQuestionCards.kt`). The first-run offer is an Ask card (`tutorial-offer`), and the tutorial layer (`TourOverlayHost`, a ring round the real control and a card) is drawn over the world while a tutorial runs.
+The mailbox is not a node of its own: its badge counts what waits on the keeper (creatures, asks, the plan, the queen's cards), a tap on it opens the chat (if closed) filtered to what waits on the keeper, and a tap on the arrow at the chat's top left returns to the full chat. An agent's declarative question ([Agent-UI.md](Agent-UI.md)) makes its creature wait and is drawn as a card in the Asks stack (`AgentQuestionCards.kt`). The first-run offer is an Ask card (`tutorial-offer`), and the tutorial layer (`TourOverlayHost`, a ring round the real control and a card) is drawn over the world while a tutorial runs.
 
 A feature that joins the world gets a node, and a capability naming the symbol that declares it, in the same change.
 

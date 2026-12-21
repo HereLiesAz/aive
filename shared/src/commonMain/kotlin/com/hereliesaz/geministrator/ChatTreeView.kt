@@ -64,8 +64,9 @@ internal fun ChatTreeView(log: WorldLog, lines: List<LogLine>, presentation: Liv
     fun isOpen(key: String) = treeState.isOpen(key, defaults)
     var wholeOpen by remember { mutableStateOf<LogLine?>(null) }
     val spots = remember { mutableMapOf<String, BringIntoViewRequester>() }
-    val lineSpots = remember { mutableMapOf<LogLine, BringIntoViewRequester>() }
     val mailbox = LocalWorldMailbox.current
+    // The mailbox link filters the chat to what needs the keeper and the way to it; one tap on the chip, or on the link, brings the rest back.
+    val shown = if (mailbox?.filtering == true) chatFilter(tree) { it.asking } else tree
     val queenSelection = LocalQueenSelection.current
     val selected = log.selectedId
 
@@ -87,26 +88,12 @@ internal fun ChatTreeView(log: WorldLog, lines: List<LogLine>, presentation: Liv
         withFrameNanos { }
         spots[active]?.bringIntoView()
     }
-    // A message tapped in the mailbox opens the nodes down to it, and the chat brings it into view, then forgets it.
-    val wanted = mailbox?.jumpLine
-    if (wanted != null) {
-        LaunchedEffect(wanted) {
-            val path = tree.pathTo(wanted)
-            path?.forEach { chosen[it] = true }
-            path?.lastOrNull()?.let { id -> tree.find(id)?.entries?.forEachIndexed { n, e -> if (e is ChatEntry.Group && e.lines.any { it == wanted }) chosen["$id#$n"] = true } }
-            withFrameNanos { }
-            withFrameNanos { }
-            lineSpots[wanted]?.bringIntoView()
-            mailbox?.jumpLine = null
-        }
-    }
 
     @Composable
     fun EntryLine(line: LogLine, title: String) {
-        val spot = lineSpots.getOrPut(line) { BringIntoViewRequester() }
-        Column(Modifier.fillMaxWidth().bringIntoViewRequester(spot)) {
+        Column(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(vertical = ChatSpacing.ENTRY_PADDING)) {
-                LogLineContent(line, wholeOpen == line, { wholeOpen = if (wholeOpen == line) null else line }, follow, inChat = true, hideSpeaker = title)
+                LogLineContent(line, wholeOpen == line, { wholeOpen = if (wholeOpen == line) null else line }, follow, hideSpeaker = title)
             }
             SectionDivider()
         }
@@ -149,7 +136,7 @@ internal fun ChatTreeView(log: WorldLog, lines: List<LogLine>, presentation: Liv
         }
     }
 
-    Column(modifier) { Level(tree) }
+    Column(modifier) { Level(shown) }
 }
 
 /** The thin line down the left of a node's contents that joins what is under it to its row. */

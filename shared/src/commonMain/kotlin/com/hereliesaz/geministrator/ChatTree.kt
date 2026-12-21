@@ -155,6 +155,22 @@ internal fun chatAncestors(root: ChatNode, id: String): List<String> {
     return path(root)?.dropLast(1).orEmpty()
 }
 
+/**
+ * [root] cut down to the nodes [keep] picks and the nodes above them, so the way to each is still drawn. A kept node keeps its lines; a node that stays
+ * only as the way to one has none. The root always stands. The chat's "Needs you" filter is this with [ChatNode.asking].
+ */
+internal fun chatFilter(root: ChatNode, keep: (ChatNode) -> Boolean): ChatNode {
+    fun walk(n: ChatNode): ChatNode? {
+        val kids = n.children.mapNotNull(::walk)
+        val own = keep(n)
+        return if (own || kids.isNotEmpty()) n.copy(entries = if (own) n.entries else emptyList(), children = kids) else null
+    }
+    return walk(root) ?: root.copy(entries = emptyList(), children = emptyList())
+}
+
+/** The nodes that wait on the keeper: what the "Needs you" filter keeps, and with the chat's asks what the mailbox's badge counts. */
+internal fun chatNeedsYou(root: ChatNode): List<ChatNode> = (if (root.asking) listOf(root) else emptyList()) + root.children.flatMap(::chatNeedsYou)
+
 /** A time for a row: "<1s", "42s", "3m 05s", "1h 02m". */
 internal fun formatElapsed(millis: Long): String {
     val s = millis / 1000
@@ -202,7 +218,7 @@ internal fun chatStepsOf(presentation: LiveWorkflowPresentation?, now: Long): Li
         val run = presentation.run.taskRuns[task.id]
         val role = (run?.assignedRoleId ?: task.roleId)?.let(roles::get)
         val name = role?.keeperName() ?: task.name
-        val asking = run?.keeperQuestion != null
+        val asking = run?.let(::creatureNeedsYou) == true
         val clock = run?.clock
         val over = run?.status?.isTerminal() == true
         val millis = clock?.let { c ->

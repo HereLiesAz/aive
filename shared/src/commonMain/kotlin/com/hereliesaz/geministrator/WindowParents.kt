@@ -1,7 +1,7 @@
 package com.hereliesaz.geministrator
 
 /** The windows that can stand over the world, named for where they come from. */
-internal enum class WindowKind { Place, Queen, Note, Mailbox, CreatureCard, Settings, SettingsSection, SourcePage, StorePrepared, MemoryInspect, HiveEditor, RepositoryPicker }
+internal enum class WindowKind { Place, Queen, Note, CreatureCard, Settings, SettingsSection, SourcePage, StorePrepared, MemoryInspect, HiveEditor, RepositoryPicker }
 
 /** Where a window's back button goes: nowhere (a top-level window has none), to the world (it only puts itself away), or to another window. */
 internal sealed interface WindowParent {
@@ -14,7 +14,7 @@ internal sealed interface WindowParent {
 internal object WindowParents {
     fun of(kind: WindowKind): WindowParent = when (kind) {
         WindowKind.Place, WindowKind.Settings -> WindowParent.Top
-        WindowKind.Queen, WindowKind.Note, WindowKind.Mailbox, WindowKind.CreatureCard -> WindowParent.World
+        WindowKind.Queen, WindowKind.Note, WindowKind.CreatureCard -> WindowParent.World
         WindowKind.SettingsSection -> WindowParent.Window(WindowKind.Settings)
         WindowKind.SourcePage, WindowKind.StorePrepared, WindowKind.MemoryInspect -> WindowParent.Window(WindowKind.SettingsSection)
         WindowKind.HiveEditor -> WindowParent.Window(WindowKind.Place)

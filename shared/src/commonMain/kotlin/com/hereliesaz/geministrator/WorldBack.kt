@@ -14,12 +14,11 @@ internal enum class BackSurface {
     Place,
     Settings,
     Queen,
-    Mailbox,
     Creature,
 }
 
 /**
- * Which surface Back closes, from what is open now: a dialog in the dock, a place's panel, Settings, the queen's card, the mailbox, then
+ * Which surface Back closes, from what is open now: a dialog in the dock, a place's panel, Settings, the queen's card, then
  * the selected creature's card. Null when none is open, so the platform is left to handle Back itself (on Android, leave the app).
  */
 internal fun surfaceToClose(
@@ -27,14 +26,12 @@ internal fun surfaceToClose(
     place: Boolean,
     settings: Boolean,
     queen: Boolean,
-    mailbox: Boolean,
     creature: Boolean,
 ): BackSurface? = when {
     dockedDialog -> BackSurface.DockedDialog
     place -> BackSurface.Place
     settings -> BackSurface.Settings
     queen -> BackSurface.Queen
-    mailbox -> BackSurface.Mailbox
     creature -> BackSurface.Creature
     else -> null
 }
