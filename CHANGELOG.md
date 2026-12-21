@@ -7,6 +7,15 @@ All notable changes to **The Aive** are documented here from the current product
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
 - **`worktreeBranchLeavesTheCheckoutAlone` no longer fails on Windows.** The CI log's `ComparisonFailure` was at the README content assertion, not the path one: the runner's `core.autocrlf=true` checked the linked worktree out with CRLF. The test repository now sets `core.autocrlf=false`. Nothing was compiled or run locally (no Gradle by rule); verified by reading the CI log.
+### CI: the emulator smoke job is removed (2026-12-21)
+
+~~~
+.github/workflows/android-ci.yml
+scripts/android-emulator-smoke.sh
+docs/roadmap.md
+~~~
+
+At the owner's request the `emulator-smoke` job and `scripts/android-emulator-smoke.sh` are deleted, with the roadmap checkbox for it. `android-live-acceptance` (manual dispatch) stays, as does the rest of `android-ci.yml`. Nothing was run.
 - **CI fix: `NativeCoreParityTest` still failed to compile, and the Android host tests still could not load the native core, on f33d29d.** (1) My earlier qualification of `workflow.X` doubled the prefix where it was already written out (`com.hereliesaz.geministrator.com.hereliesaz.geministrator.workflow.…`, the `Unresolved reference 'com'` errors and everything inferred from them); the doubled prefix is removed. (2) The CI log of f33d29d shows `:shared:buildAiveFfiHost` ran but the library was still not found (`UnsatisfiedLinkError` at `Native.java:1126` in `androidApp`, at `NativeLibrary.java:325` in `:providers:llm:testAndroidHostTest`, so the JNA jar loads there and the `.so` does not). Staging it as a test resource did not reach the runtime classpath, so both modules now give the test task `jna.library.path` pointing at the staged host folder; `androidApp` also puts the host JNA jar (resolved on its own, since the AAR wins when both are declared) first on the unit-test classpath. Compiled/run: nothing (Gradle is not run locally); needs the next CI run.
 
 - **CI: the emulator smoke no longer fails on `uiautomator dump` (`scripts/android-emulator-smoke.sh`).** Main's `emulator-smoke` (job 156498790330) built the APK, booted the API 34 x86_64 emulator, installed, cold-started (`Status: ok`) and the app was alive and resumed (pid 3814, no FATAL EXCEPTION), then `SMOKE FAIL: no UI dump`: `uiautomator dump` waits for an idle window and never gets it from an always-animating surface. `check_window` still tries the dump (and checks the package when it works), else requires the app to hold window focus (`dumpsys window`) and a screenshot over 20 KB (not a blank frame). Compiled/run: `bash -n` only; the emulator job on this PR is the real run (Gradle not run).
