@@ -181,6 +181,8 @@ internal class MemoryActions(
     val dissent: DissentActions? = null,
     /** How long notes between agents are kept (SettingsPeerRetention.kt); null where no workflow runtime is at hand. */
     val peerRetention: PeerRetentionActions? = null,
+    /** The habits offered as a step in a hive, adopted or dismissed here (MemoryHabitOffers.kt); they are not listed in Evolve. */
+    val habitOffers: HabitOfferActions? = null,
 ) {
     /** The agents' page is offered when any of what it holds is at hand. */
     val hasAgentPages: Boolean get() = peers != null || claims != null || specialists != null || dissent != null || peerRetention != null

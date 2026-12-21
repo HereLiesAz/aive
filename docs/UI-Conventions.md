@@ -39,6 +39,10 @@ Inventory of everything that acts on or for the Queen, and where each now lives 
 
 Nothing was removed without another home. The mailbox's list of what waits on you is an index to the cards, not a second set of controls.
 
+## One home for memory, and no 'now'
+
+All memory controls, settings and statuses live in the Memory place's section list and nowhere else (see [Navigation-Map.md](Navigation-Map.md), "Sections and pages"); anything else that needs one links to its page with `Ref.MemorySection` or `WorldPlaceState.openMemory`, never a second copy. The word "now" does not appear in interface text (Run it, Later, Back up, Current: a name, not "Now: a name"). A string resource needs no backslash before an apostrophe: the resource reader prints it.
+
 ## The top band is reserved
 
 The wordmark, the breadcrumbs and the mailbox icon form a band at the top (`hudBandBottom`, `HudLayoutRules.kt`: `HUD_TOP_RESERVE` on a phone, `DESKTOP_COLUMN_TOP` on a wide window, both measured below the status bar and cutout). Nothing draws above its bottom edge: the dock, the side columns, the timeline rail, the creature card (`CreatureCardSheet` is capped by `sheetHeight`, which it was not, so a long card grew up over the band), the mailbox card, the tour card and the chat (its room takes the safe top off, `WorldPrompts`) all take their top from that one function. `HudLayoutRulesTest` states it.

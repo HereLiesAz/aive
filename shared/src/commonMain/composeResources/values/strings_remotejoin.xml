@@ -10,9 +10,9 @@
     <string name="remotejoin_turn_on">Turn it on</string>
     <string name="remotejoin_confirm_on">I understand: let computers on those addresses reach this one</string>
     <string name="remotejoin_confirm_public">I understand this includes addresses outside my own networks</string>
-    <string name="remotejoin_stop">Stop now</string>
+    <string name="remotejoin_stop">Stop</string>
     <string name="remotejoin_new_code">Make a new code</string>
-    <string name="remotejoin_on">It is on, port %1$d. Connections now: %2$d.</string>
+    <string name="remotejoin_on">It is on, port %1$d. Connections: %2$d.</string>
     <string name="remotejoin_code">Pairing code: %1$s (about %2$d seconds left; it works once)</string>
     <string name="remotejoin_no_code">There is no valid code. Make a new one.</string>
     <string name="remotejoin_fingerprint">Fingerprint to check on the other computer: %1$s</string>

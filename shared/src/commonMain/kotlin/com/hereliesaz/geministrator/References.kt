@@ -27,6 +27,9 @@ internal sealed interface Ref {
 
     /** A place on the rail (Swarm, Train, Memory, Evolve). */
     data class Place(val place: HudPlace) : Ref
+
+    /** One page of the Memory place (its models, engines, habits, write, banks, backup, queue or agents' notes): where every memory control lives, so a link to one goes here and never draws its own copy. */
+    data class MemorySection(val section: SettingsSection) : Ref
 }
 
 /** The words a screen reader says for a tap on [ref], with the name the text showed. */
@@ -34,6 +37,7 @@ internal fun Ref.clickLabel(name: String): String = when (this) {
     is Ref.Creature -> "Show $name"
     is Ref.Note -> "Open $name"
     is Ref.Place -> "Go to $name"
+    is Ref.MemorySection -> "Open $name in Memory"
     Ref.Hive -> "Go to $name"
 }
 
@@ -46,6 +50,7 @@ internal class RefNavigator {
     var creature: ((String) -> Unit)? = null
     var note: ((String) -> Unit)? = null
     var place: ((HudPlace) -> Unit)? = null
+    var memory: ((SettingsSection) -> Unit)? = null
     var home: (() -> Unit)? = null
 
     /** Follows [ref]; false when nothing is wired to take it. */
@@ -54,6 +59,7 @@ internal class RefNavigator {
             is Ref.Creature -> creature?.invoke(ref.id)
             is Ref.Note -> note?.invoke(ref.id)
             is Ref.Place -> place?.invoke(ref.place)
+            is Ref.MemorySection -> memory?.invoke(ref.section)
             Ref.Hive -> home?.invoke()
         } ?: return false
         return true

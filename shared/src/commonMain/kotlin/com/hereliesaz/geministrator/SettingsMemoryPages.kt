@@ -49,7 +49,10 @@ internal fun MemoryPage(section: SettingsSection, memory: MemoryActions) {
                 ) { on -> memory.update { it.copy(creaturesSortMemory = on) } }
                 keeper?.let { MemoryPolicyControls(it.controller, now) }
             }
-            SettingsSection.MemoryHabits -> keeper?.let { MemoryHabitsPanel(it) }
+            SettingsSection.MemoryHabits -> {
+                keeper?.let { MemoryHabitsPanel(it) }
+                memory.habitOffers?.let { HabitOffersPanel(it) }
+            }
             SettingsSection.MemoryWrite -> keeper?.let {
                 MemoryImportWriteControls(it)
                 MemoryImportPanel(it)

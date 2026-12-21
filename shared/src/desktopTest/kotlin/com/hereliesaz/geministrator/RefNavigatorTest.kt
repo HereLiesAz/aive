@@ -29,6 +29,26 @@ class RefNavigatorTest {
     }
 
     @Test
+    fun aMemoryLinkNamesThePageAndNothingElseDrawsItsControls() {
+        val went = mutableListOf<SettingsSection>()
+        val nav = RefNavigator().apply { memory = { went += it } }
+        assertTrue(nav.go(Ref.MemorySection(SettingsSection.MemoryHabits)))
+        assertEquals(listOf(SettingsSection.MemoryHabits), went)
+        assertFalse(RefNavigator().go(Ref.MemorySection(SettingsSection.MemoryWrite)))
+        assertEquals("Open Habits in Memory", Ref.MemorySection(SettingsSection.MemoryHabits).clickLabel("Habits"))
+    }
+
+    @Test
+    fun openingMemoryOnAPageOpensThePlaceOnIt() {
+        val state = WorldPlaceState()
+        state.openMemory(SettingsSection.MemoryBackup)
+        assertEquals(HudPlace.Memory, state.open)
+        assertEquals(SettingsSection.MemoryBackup, state.memorySection)
+        // Every page a link can name is in the Memory group.
+        SettingsSection.entries.filter { it.name.startsWith("Memory") }.forEach { assertEquals(SettingsGroup.Memory, it.group) }
+    }
+
+    @Test
     fun theHiveCrumbGoesHome() {
         var home = 0
         val nav = RefNavigator().apply { this.home = { home++ } }
