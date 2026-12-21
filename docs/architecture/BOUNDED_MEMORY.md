@@ -1,5 +1,7 @@
 # Bounded memory: no pass reads the whole bank
 
+> **2026-12-21:** the Kotlin recall indexes this paper describes (`GraphMemoryTool`, `BankRecall`, the subgraph path, the generations reach, `RecallIndexBudget`'s index half) were removed when recall became Rust's alone; `MemoryIndexMeasurementTest` and `MemoryComposedRecallEqualityTest` went with them. What remains is the one decoded copy of a bank under `BankSnapshotBudget`. The sections below are history for the Kotlin design.
+
 Status: **design, with the recall-index budget, the one-copy bank snapshot and the keyed lineage reads built** (see "Recall indexes" and "Fourth slice" below). Records what already holds, what does not, and the order the rest is built in.
 
 ## The rule

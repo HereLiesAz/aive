@@ -54,7 +54,6 @@ import com.hereliesaz.geministrator.memory.programmaticAssociationCandidates
 import com.hereliesaz.geministrator.memory.webGraphNatively
 import com.hereliesaz.geministrator.memory.webLayoutNatively
 import com.hereliesaz.geministrator.memory.procedural.formSlottedSequencesNatively
-import com.hereliesaz.geministrator.memory.GraphMemoryTool
 import com.hereliesaz.geministrator.memory.LineageMemoryStore
 import com.hereliesaz.geministrator.memory.MemoryEdge
 import com.hereliesaz.geministrator.memory.MemoryEdgeId
@@ -1278,64 +1277,6 @@ class NativeCoreParityTest {
         assertTrue(longest > 128, "no payload spanned more than two SHA-256 blocks ($longest chars)")
     }
 
-    /**
-     * Slice 1 of docs/RUST-MEMORY-SWITCHOVER.md. A bank file Kotlin wrote (the real [desktopSqlMemoryStore]) is recalled by the Kotlin
-     * [GraphMemoryTool] (the oracle, no embedder) and by Rust through [recallBankNatively] on the same path: the same memories in the same
-     * order, with the same scores, conflicts and valid-until. Not yet run: Gradle is not run for this change.
-     */
-    @Test
-    fun recallOverABankFileAgreesWithTheKotlinTool() = runBlocking {
-        NativeCore.require()
-        val file = java.io.File.createTempFile("aive-native-recall", ".db").apply { delete(); deleteOnExit() }
-        val store = desktopSqlMemoryStore(file)
-        val episode = MemoryEpisode(MemoryEpisodeId("ep-1"), "s", projectId = "p1", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1_000)
-        val texts = listOf(
-            "Gradle builds are slow because the daemon restarts on every change to the build script",
-            "The Gradle daemon keeps compiled classes warm so a second build is faster",
-            "Keeper preferences are stored per project and never leave the device",
-            "Compile times fall when the build cache is shared between agents",
-            "The old note said builds take an hour; it was wrong and is replaced",
-            "Builds take ten minutes on the reference machine with a warm cache",
-        )
-        val nodes = texts.mapIndexed { i, text ->
-            MemoryNode(
-                id = MemoryNodeId("ctx-$i"), kind = MemoryNodeKind.Context, text = text, sourceEpisodeIds = setOf(episode.id),
-                salience = 0.3f + 0.1f * i, confidence = 1f - 0.05f * i, createdAtEpochMillis = 2_000L + i,
-            )
-        }
-        val edges = listOf(
-            MemoryEdge(MemoryEdgeId("e-supersedes"), MemoryNodeId("ctx-5"), MemoryNodeId("ctx-4"), MemoryRelationKind.Supersedes, 1f, 3_000),
-        )
-        assertTrue(store.commit(0, MemoryStoreMutation(episodesToAdd = listOf(episode), nodesToAdd = nodes, edgesToAdd = edges)))
-        val tool = GraphMemoryTool(store)
-        var compared = 0
-        for (query in listOf(
-            MemoryQuery("gradle build slow", resolution = MemoryResolution.Context),
-            MemoryQuery("build cache", resolution = MemoryResolution.Context, maxResults = 2),
-            MemoryQuery("builds take", resolution = MemoryResolution.Context, includeConflicts = false),
-            MemoryQuery("daemon", resolution = MemoryResolution.Context, projectId = "p1"),
-            MemoryQuery("daemon", resolution = MemoryResolution.Context, projectId = "other"),
-            MemoryQuery("nothing matches this at all", resolution = MemoryResolution.Context),
-        )) {
-            val kotlin = tool.grip(query).hits
-            val rust = assertNotNull(recallBankNatively(file.absolutePath, query))
-            assertEquals(kotlin.map { it.node.id.value }, rust.map { it.nodeId }, "Rust and Kotlin disagree on the hits for $query")
-            kotlin.zip(rust).forEach { (k, r) ->
-                assertEquals(k.score, r.score, 1e-6f, "score of ${r.nodeId} for $query")
-                assertEquals(k.node.text, r.text)
-                assertEquals(k.node.kind, r.kind)
-                assertEquals(k.conflicts.map { it.id.value }, r.conflictIds)
-                assertEquals(k.deliberations.map { it.id.value }, r.deliberationIds)
-                assertEquals(k.pairSummaries.map { it.edgeId.value }, r.pairEdgeIds)
-                assertEquals(k.validUntilEpochMillis, r.validUntilEpochMillis)
-            }
-            compared += kotlin.size
-        }
-        assertTrue(compared >= 4, "only $compared hits were compared")
-        assertFailsWith<NativeCoreUnavailable> { recallBankNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, MemoryQuery("x")) }
-        store.close()
-    }
-
     // ---------------------------------------------------------------------------------------------------------------------------------
     // Slice 6 of docs/RUST-MEMORY-SWITCHOVER.md: the native procedure store and one call per workflow observer event. Not yet run: Gradle is
     // not run for this change.
@@ -1442,104 +1383,6 @@ class NativeCoreParityTest {
         // Without a ledger replay learns nothing.
         assertTrue(assertNotNull(nativeHabitObserver()).observe(project, definition, declined, null, true) { false }.replay.isEmpty())
     }
-
-    /**
-     * Slice 2 of docs/RUST-MEMORY-SWITCHOVER.md. A lineage of two bank files (a child with its ancestor, a link across them that supersedes one of the
-     * ancestor's memories) is recalled by the Kotlin [GraphMemoryTool] (the oracle) and by the [NativeBackedMemoryTool] the app's layer is handed, over
-     * the same store: free text (lexical, then with the hashing embedder), tag-addressed, expand and term frequency come back the same, memory for memory.
-     * Not yet run: Gradle is not run for this change.
-     */
-    @Test
-    fun theNativeToolAgreesWithTheKotlinToolOverALineageOfBankFiles() = runBlocking {
-        NativeCore.require()
-        fun bankFile() = java.io.File.createTempFile("aive-native-lineage", ".db").apply { delete(); deleteOnExit() }
-        val parentStore = desktopSqlMemoryStore(bankFile(), allowExternalReferences = true)
-        val childStore = desktopSqlMemoryStore(bankFile(), allowExternalReferences = true)
-        val parentEpisode = MemoryEpisode(MemoryEpisodeId("ep-parent"), "s1", projectId = "p1", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1_000)
-        val childEpisode = MemoryEpisode(MemoryEpisodeId("ep-child"), "s2", projectId = "p1", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 5_000)
-        fun context(id: String, text: String, episode: MemoryEpisode, at: Long) = MemoryNode(
-            id = MemoryNodeId(id), kind = MemoryNodeKind.Context, text = text, sourceEpisodeIds = setOf(episode.id),
-            salience = 0.4f + (at % 5) * 0.1f, confidence = 0.9f, createdAtEpochMillis = at,
-        )
-        val parentNodes = listOf(
-            context("p-0", "Gradle builds are slow because the daemon restarts on every change to the build script", parentEpisode, 2_000),
-            context("p-1", "The Gradle daemon keeps compiled classes warm so a second build is faster", parentEpisode, 2_001),
-            context("p-2", "Keeper preferences are stored per project and never leave the device", parentEpisode, 2_002),
-            context("p-3", "Compile times fall when the build cache is shared between agents", parentEpisode, 2_003),
-            context("p-4", "The old note said builds take an hour; it was wrong and is replaced", parentEpisode, 2_004),
-            context("p-5", "gradleBuildCacheSharedBetweenAgents", parentEpisode, 2_005),
-        )
-        val parentTags = listOf("gradle", "daemon").map { word ->
-            MemoryNode(MemoryNodeId("tag-$word"), MemoryNodeKind.NounTag, word, sourceEpisodeIds = setOf(parentEpisode.id), createdAtEpochMillis = 2_100)
-        }
-        val parentEdges = parentTags.flatMap { tag ->
-            parentNodes.take(2).mapIndexed { i, node ->
-                MemoryEdge(MemoryEdgeId("idx-${tag.id.value}-$i"), tag.id, node.id, MemoryRelationKind.Indexes, 1f, 2_200)
-            }
-        }
-        check(parentStore.commit(0, MemoryStoreMutation(episodesToAdd = listOf(parentEpisode), nodesToAdd = parentNodes + parentTags, edgesToAdd = parentEdges)))
-        val childNodes = listOf(
-            context("c-0", "Builds take ten minutes on the reference machine with a warm cache", childEpisode, 6_000),
-            context("c-1", "Gradle daemon reuse is the first thing to check when a build is slow", childEpisode, 6_001),
-        )
-        val supersedes = MemoryEdge(MemoryEdgeId("sup-p4"), MemoryNodeId("c-0"), MemoryNodeId("p-4"), MemoryRelationKind.Supersedes, 1f, 6_100)
-        check(childStore.commit(0, MemoryStoreMutation(episodesToAdd = listOf(childEpisode), nodesToAdd = childNodes, edgesToAdd = listOf(supersedes))))
-        val lineage = LineageMemoryStore("child", childStore) { listOf(parentStore) }
-
-        fun assertSame(label: String, kotlin: List<MemoryRecallHit>, rust: List<MemoryRecallHit>) {
-            assertEquals(kotlin.map { it.node.id }, rust.map { it.node.id }, "hits of $label")
-            kotlin.zip(rust).forEach { (k, r) ->
-                assertEquals(k.score, r.score, 1e-5f, "score of ${r.node.id.value} for $label")
-                assertEquals(k.node, r.node)
-                assertEquals(k.conflicts.map { it.id }, r.conflicts.map { it.id }, "conflicts of ${r.node.id.value} for $label")
-                assertEquals(k.deliberations.map { it.id }, r.deliberations.map { it.id })
-                assertEquals(k.outline.map { it.id }, r.outline.map { it.id })
-                assertEquals(k.pairSummaries.map { it.edgeId to it.summary.id }, r.pairSummaries.map { it.edgeId to it.summary.id })
-                assertEquals(k.validUntilEpochMillis, r.validUntilEpochMillis)
-            }
-        }
-        var compared = 0
-        for (embedder in listOf<com.hereliesaz.geministrator.vector.TextEmbedder?>(null, MemoryVectorEmbedder())) {
-            val graph = GraphMemoryTool(lineage, embedder = embedder)
-            val native = NativeBackedMemoryTool(graph, lineage, embedder = embedder)
-            val tag = if (embedder == null) "lexical" else "hashing"
-            for (query in listOf(
-                MemoryQuery("gradle build slow", resolution = MemoryResolution.Context),
-                MemoryQuery("build cache shared between agents", resolution = MemoryResolution.Context, maxResults = 3),
-                MemoryQuery("builds take", resolution = MemoryResolution.Context, includeConflicts = false),
-                MemoryQuery("daemon", resolution = MemoryResolution.Tag),
-                MemoryQuery("daemon", resolution = MemoryResolution.Context, projectId = "other"),
-                MemoryQuery("gradle build cache shared between agents", resolution = MemoryResolution.Context, validAtEpochMillis = 5_500),
-                MemoryQuery("nothing matches this at all", resolution = MemoryResolution.Context),
-            )) {
-                val kotlin = graph.grip(query).hits
-                val rust = native.grip(query).hits
-                assertSame("$tag ${query.text}", kotlin, rust)
-                compared += kotlin.size
-            }
-            val tagQuery = MemoryTagQuery(listOf("gradle", "daemon"), resolution = MemoryResolution.Tag)
-            assertSame("$tag tags", graph.grip(tagQuery).hits, native.grip(tagQuery).hits)
-            for (node in listOf("tag-gradle", "p-1")) {
-                for (resolution in listOf(MemoryResolution.Context, MemoryResolution.Tag)) {
-                    assertSame("$tag expand $node $resolution", graph.expand(MemoryNodeId(node), resolution), native.expand(MemoryNodeId(node), resolution))
-                }
-            }
-            for (term in listOf("gradle", "daemon", "nothing")) {
-                assertEquals(graph.termFrequency(term), native.termFrequency(term), "frequency of $term ($tag)")
-            }
-        }
-        assertTrue(compared >= 8, "only $compared hits were compared")
-        assertFailsWith<com.hereliesaz.geministrator.NativeCoreUnavailable> {
-            recallLineageNatively(listOf(java.io.File(parentStore.bankFilePath!!).parentFile.resolve("no-such-bank.db").absolutePath), MemoryQuery("x"), NativeRecallOptions())
-        }
-        parentStore.close()
-        childStore.close()
-    }
-
-    // ---------------------------------------------------------------------------------------------------------------------------------
-    // Slice 5 of docs/RUST-MEMORY-SWITCHOVER.md: the consolidation entry points. Each runs the Rust pass and its Kotlin oracle over the same
-    // data and compares what they would add. Not yet run: Gradle is not run for this change.
-    // ---------------------------------------------------------------------------------------------------------------------------------
 
     /** Two batches add the same records: the same sections, memories and links (order aside), floats within 1e-6. */
     private fun assertBatchesAgree(label: String, kotlin: MemoryMutationBatch, rust: MemoryMutationBatch) {
@@ -2074,7 +1917,6 @@ class NativeCoreParityTest {
         assertEquals(kotlin.memoryCount(), rust.memoryCount())
         for (term in listOf("gradle", "daemon", "nothing")) assertEquals(kotlin.termMemoryCount(term), rust.termMemoryCount(term), "term $term")
         assertEquals(kotlin.recentClerkNodes(3, 1), rust.recentClerkNodes(3, 1))
-        assertEquals(kotlin.supportsKeyedRecall, rust.supportsKeyedRecall)
 
         // The vectors: saved, listed, fetched and counted as missing the same.
         val space = "toy@1/3"

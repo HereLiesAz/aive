@@ -41,7 +41,7 @@ class MemoryBanks(
      * read decodes the bank, as a bare store does). A bank's [WorkflowBankStore.read] returns the held copy advanced by the rows written since.
      */
     @kotlin.concurrent.Volatile
-    internal var snapshotBudget: RecallIndexBudget? = null
+    internal var snapshotBudget: BankSnapshotBudget? = null
 
     /** How many writes each bank has taken through [store] since this start; see [stamp]. */
     private val writes = HashMap<String, Long>()
@@ -147,7 +147,6 @@ class MemoryBanks(
         override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> = withBank(key) { it.edgesOfRelationTouching(relation, ids) }
 
         // A leased bank is a database bank: it answers keyed reads from its indexes.
-        override val supportsKeyedRecall: Boolean get() = true
 
         override suspend fun memoryCount(): Int = withBank(key) { it.memoryCount() }
 
@@ -230,7 +229,7 @@ class WorkflowBankStore(
     val workflowId: String,
     private val delegate: MemoryStore,
     /** The budget that holds this bank's decoded copy, or null for none (every read then decodes the bank). */
-    private val snapshotBudget: () -> RecallIndexBudget? = { null },
+    private val snapshotBudget: () -> BankSnapshotBudget? = { null },
 ) : MemoryStore {
     /**
      * The one decoded copy of this bank: the one held under the budget advanced by the rows written since, else read whole. The same object is
@@ -278,8 +277,6 @@ class WorkflowBankStore(
     override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = delegate.supersededAmong(ids)
     override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = delegate.edgesOfRelation(relation, minWeight)
     override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> = delegate.edgesOfRelationTouching(relation, ids)
-
-    override val supportsKeyedRecall: Boolean get() = delegate.supportsKeyedRecall
 
     override suspend fun memoryCount(): Int = delegate.memoryCount()
 

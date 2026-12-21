@@ -67,18 +67,15 @@ internal object NativeVectorsEpoch {
  * through rust/crates/aive-ffi). [bankPaths] are the banks' SQLite files, the workflow's own first. Kotlin keeps writing the files; Rust opens its
  * own read-only connection on each. On Android and the desktop a library that is missing or from another API version throws
  * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback; a bank Rust cannot read does too. A store with no
- * bank file returns `null` and the caller uses [GraphMemoryTool], which is also
- * the oracle (`NativeCoreParityTest`).
+ * bank file is recalled through a Rust-owned mirror of it ([NativeBankMirror]).
  */
-internal expect val nativeRecallSupported: Boolean
-
-/** `GraphMemoryTool.grip(MemoryQuery)` over [bankPaths]. */
+/** Free-text recall over [bankPaths]. */
 internal expect fun recallLineageNatively(bankPaths: List<String>, query: MemoryQuery, options: NativeRecallOptions): List<NativeRecallHit>?
 
-/** `GraphMemoryTool.grip(MemoryTagQuery)` over [bankPaths]. */
+/** Tag recall over [bankPaths]. */
 internal expect fun recallLineageTagsNatively(bankPaths: List<String>, query: MemoryTagQuery, options: NativeRecallOptions): List<NativeRecallHit>?
 
-/** `GraphMemoryTool.expand` over [bankPaths]. */
+/** Expand over [bankPaths]. */
 internal expect fun expandNatively(
     bankPaths: List<String>,
     nodeId: MemoryNodeId,
@@ -88,12 +85,12 @@ internal expect fun expandNatively(
     options: NativeRecallOptions,
 ): List<NativeRecallHit>?
 
-/** `GraphMemoryTool.termFrequency` over [bankPaths]. */
+/** Term frequency over [bankPaths]. */
 internal expect fun termFrequencyNatively(bankPaths: List<String>, term: String, options: NativeRecallOptions): MemoryTermFrequency?
 
 /** Hands Rust the gzip'd WordNet resource (`aive-wordnet-v1.txt.gz`), once per process; a second call changes nothing. */
 internal expect fun loadNativeWordNet(gz: ByteArray)
 
-/** Slice 1's entry point, kept as the lineage of one bank with no embedder and no WordNet: `NativeCoreParityTest` compares it with [GraphMemoryTool]. */
+/** Slice 1's entry point, kept as the lineage of one bank with no embedder and no WordNet. */
 internal fun recallBankNatively(bankPath: String, query: MemoryQuery): List<NativeRecallHit>? =
     recallLineageNatively(listOf(bankPath), query, NativeRecallOptions())

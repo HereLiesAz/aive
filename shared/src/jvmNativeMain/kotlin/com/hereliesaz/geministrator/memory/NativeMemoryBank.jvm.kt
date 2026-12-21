@@ -37,8 +37,6 @@ private const val VECTOR_PAGE = 1_000
 internal class RustMemoryBank(private val path: String, private val bank: NativeBank) : ClosableMemoryStore {
     override val bankFilePath: String get() = path
 
-    override val supportsKeyedRecall: Boolean get() = true
-
     private fun <T> List<String>.decoded(serializer: kotlinx.serialization.KSerializer<T>): List<T> = map { decodeBankRecord(bodies, serializer, it) }
 
     private fun nodes(found: List<String>) = found.decoded(MemoryNode.serializer())
@@ -180,4 +178,13 @@ internal class RustMemoryBank(private val path: String, private val bank: Native
 
     /** Releases the connection (when no other reference holds the object); the bank is reopened from its file, not reused. */
     override fun close() = bank.close()
+}
+
+internal actual fun newTemporaryBankPath(): String {
+    val directory = java.nio.file.Files.createTempDirectory("aive-bank-mirror").toFile().apply { deleteOnExit() }
+    val file = java.io.File(directory, "bank.db").apply { deleteOnExit() }
+    // SQLite creates the database and its journal files beside it; they are removed with the directory's contents at exit.
+    java.io.File(directory, "bank.db-wal").deleteOnExit()
+    java.io.File(directory, "bank.db-shm").deleteOnExit()
+    return file.absolutePath
 }

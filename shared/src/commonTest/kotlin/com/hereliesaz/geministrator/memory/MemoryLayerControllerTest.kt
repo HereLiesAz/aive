@@ -78,8 +78,6 @@ class MemoryLayerControllerTest {
         MemoryRuntimeBridge.replayLedger = ledger
         try {
             val controller = controller()
-            controller.updateSettings { it.copy(subgraphRecall = true) }
-            controller.updateSettings { it.copy(subgraphRecall = false) }
             assertEquals(before, ledger.state.value)
             assertTrue(ledger.isContinuedUseApproved("deployment:staging"))
         } finally {

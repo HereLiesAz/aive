@@ -49,7 +49,7 @@ class MemoryBackendHardeningTest {
             ),
         )
 
-        val recalled = GraphMemoryTool(store).grip(
+        val recalled = NativeBackedMemoryTool(store).grip(
             MemoryTagQuery(
                 tags = listOf("build verification"),
                 scope = MemoryBankScope(

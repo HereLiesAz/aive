@@ -7,53 +7,60 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 /**
- * Slice 2 of docs/RUST-MEMORY-SWITCHOVER.md: the [MemoryTool] the app's memory layer is handed on Android and the desktop. Recall (free text, tags,
- * expand, term frequency) is Rust's, read-only over the banks' SQLite files in one crossing; Kotlin still writes the banks, banks deposits through
- * the queue and writes a missing pair summary, as [GraphMemoryTool] does ([graph] is both its fallback and the oracle `NativeCoreParityTest` compares).
+ * The [MemoryTool] the app's memory layer is handed on Android and the desktop, and the only one (docs/RUST-MEMORY-SWITCHOVER.md, slice 7). Recall
+ * (free text, tags, expand, term frequency) is Rust's, read-only over the banks' SQLite files in one crossing; Kotlin still writes the banks, banks
+ * deposits through [queue] and writes a missing pair summary.
  *
- * A store with no file behind it (in memory, in settings) uses [graph]. A library that is missing or
- * from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback for that.
+ * A bank with no file of its own (an in-memory store, a store in settings) is recalled through a Rust-owned temporary mirror of it
+ * ([NativeBankMirror]), brought up to date before each call. A library that is missing or from another API version throws
+ * [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback for that.
  *
  * Defaults (overrulable, docs/RUST-MEMORY-SWITCHOVER.md): the hashing embedder is Rust's; a model's vector for the query is made here and the
- * memories' vectors are made and saved here (Rust makes none); keyed subgraph recall is not ported, so the setting is ignored here; the recall
- * budget is Rust's own, process-wide.
+ * memories' vectors are made and saved here (Rust makes none); the recall budget is Rust's own, process-wide.
  */
 @OptIn(ExperimentalTime::class)
 internal class NativeBackedMemoryTool(
-    private val graph: GraphMemoryTool,
-    /** The store [graph] recalls over: its [MemoryStore.physicalBanks] are the files Rust reads. */
+    /** The store recalled over: its [MemoryStore.physicalBanks] are the banks Rust reads. */
     private val store: MemoryStore,
+    private val queue: MemoryConsolidationQueue = MemoryConsolidationQueue(store),
     private val summarizer: MemorySummarizerChain = MemorySummarizerChain(),
     private val embedder: TextEmbedder? = null,
     private val secondEmbedder: suspend () -> TextEmbedder? = { null },
     private val nowEpochMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
-) : MemoryTool by graph {
+) : MemoryTool {
 
-    /** The files of the banks recall reads, own first, or null when any bank has none. */
-    private suspend fun nativeBanks(): List<PhysicalBank>? {
-        if (!nativeRecallSupported) return null
-        val banks = store.physicalBanks()
-        return banks.takeIf { list -> list.isNotEmpty() && list.all { it.store.bankFilePath != null } }
+    /** A mirror per bank that has no file, by the bank's identity. */
+    private val mirrors = HashMap<Any, NativeBankMirror>()
+
+    private suspend fun banks(): List<PhysicalBank> = store.physicalBanks()
+
+    /** The files of the banks recall reads, own first: a bank's own file, or its mirror's, brought up to date. */
+    private suspend fun List<PhysicalBank>.paths(): List<String> = map { bank ->
+        bank.store.bankFilePath ?: mirrorOf(bank).path()
     }
 
-    private fun List<PhysicalBank>.paths(): List<String> = map { it.store.bankFilePath!! }
+    private fun mirrorOf(bank: PhysicalBank): NativeBankMirror = synchronized(mirrors) { mirrors.getOrPut(bank.identity) { NativeBankMirror(bank.store) } }
+
+    override suspend fun bank(request: MemoryBankRequest): MemoryQueueEntry = queue.enqueueBank(request)
 
     override suspend fun grip(query: MemoryQuery): MemoryRecallBundle {
-        val banks = nativeBanks() ?: return graph.grip(query)
+        val banks = banks()
+        val paths = banks.paths()
         val options = options(banks, query.text)
-        val hits = recallLineageNatively(banks.paths(), query, options) ?: return graph.grip(query)
-        return MemoryRecallBundle(query, deliver(hits))
+        return MemoryRecallBundle(query, deliver(recallLineageNatively(paths, query, options).orEmpty()))
     }
 
     override suspend fun grip(query: MemoryTagQuery): MemoryRecallBundle {
-        val banks = nativeBanks() ?: return graph.grip(query)
-        val hits = recallLineageTagsNatively(banks.paths(), query, options(banks, null)) ?: return graph.grip(query)
+        val banks = banks()
+        val paths = banks.paths()
+        val hits = recallLineageTagsNatively(paths, query, options(banks, null)).orEmpty()
         return MemoryRecallBundle(query.asMemoryQuery(), deliver(hits))
     }
 
     override suspend fun termFrequency(term: String): MemoryTermFrequency {
-        val banks = nativeBanks() ?: return graph.termFrequency(term)
-        return termFrequencyNatively(banks.paths(), term, options(banks, null)) ?: graph.termFrequency(term)
+        val banks = banks()
+        val paths = banks.paths()
+        return termFrequencyNatively(paths, term, options(banks, null)) ?: MemoryTermFrequency(0, 0)
     }
 
     override suspend fun expand(
@@ -62,10 +69,10 @@ internal class NativeBackedMemoryTool(
         maxResults: Int,
         includeConflicts: Boolean,
     ): List<MemoryRecallHit> {
-        val banks = nativeBanks() ?: return graph.expand(nodeId, resolution, maxResults, includeConflicts)
         require(maxResults > 0)
-        val hits = expandNatively(banks.paths(), nodeId, resolution, maxResults, includeConflicts, options(banks, null))
-            ?: return graph.expand(nodeId, resolution, maxResults, includeConflicts)
+        val banks = banks()
+        val paths = banks.paths()
+        val hits = expandNatively(paths, nodeId, resolution, maxResults, includeConflicts, options(banks, null)).orEmpty()
         return deliver(hits)
     }
 
@@ -124,6 +131,7 @@ internal class NativeBackedMemoryTool(
                 }
                 NativeVectorsEpoch.saved()
             }
+            if (bank.store.bankFilePath == null && mirrorOf(bank).syncVectors(space)) NativeVectorsEpoch.saved()
         }
     }
 
@@ -131,7 +139,7 @@ internal class NativeBackedMemoryTool(
 
     /**
      * Rust returned ids; the nodes are read from the store by key, once for the whole answer. A link whose pair summary the bank lacks gets one written
-     * now (a counted violation) or, where the bank cannot take it, computed for this recall: the safety net [GraphMemoryTool] has always had.
+     * now (a counted violation) or, where the bank cannot take it, computed for this recall: the safety net recall has always had.
      */
     private suspend fun deliver(hits: List<NativeRecallHit>): List<MemoryRecallHit> {
         if (hits.isEmpty()) return emptyList()
