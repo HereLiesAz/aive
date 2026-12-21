@@ -218,18 +218,9 @@ class HabitReplayPlanner(
 object HabitStepReplay {
     const val MIN_VERIFIED_USES = 3
 
+    /** Whether the ledger [state] lets a task propose [habit] as a step (the native core's rule, [habitValuesEligibleNatively]). */
     fun eligible(habit: FormedHabit, state: ReplayLedgerState): Boolean =
-        habit.offered &&
-            // Counted since the last decline: a turned-back use or a declined approval restarts the count and never
-            // disqualifies for good, so there is no standing "rejected" condition here.
-            // An agent's own tool calls have no reviewing task to verify them: their completed uses since the last decline count.
-            (if (ActionHabits.isAction(habit.operation)) habit.usesSinceDecline >= MIN_VERIFIED_USES else habit.verifiedUses >= MIN_VERIFIED_USES) &&
-            habit.recentFailedUses == 0 &&
-            habit.openContrasts.isEmpty() &&
-            habit.activeOverride == null &&
-            habit.executorKind != "Distributed" &&
-            // An executor operation has outside effects, so it counts as Mutating against the Keeper's bounds.
-            (state.operationBounds[habit.operation]?.permits(ProcedureSideEffect.Mutating, habit.executorKind) ?: true) 
+        habitValuesEligibleNatively(listOf(habit), HabitReplayLedger.json.encodeToString(ReplayLedgerState.serializer(), state)).single()
 
     /**
      * The one task for the habit [ref] an agent chose (`proc:<operation>@<version>`), or why not. It applies the
