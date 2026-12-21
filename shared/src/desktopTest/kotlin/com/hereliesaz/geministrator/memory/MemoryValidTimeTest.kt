@@ -52,7 +52,7 @@ class MemoryValidTimeTest {
 
     @Test
     fun extractionTakesTheSourceTimeWhenTheSourceCarriesOne() = runBlocking {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val entry = MemoryConsolidationQueue(store).enqueueBank(
             MemoryBankRequest(
                 sourceSessionId = "commit-hook",
@@ -84,7 +84,7 @@ class MemoryValidTimeTest {
         val nodes = listOf(100L, 200L, 300L).mapIndexed { offset, validFrom ->
             context("c-${offset + 1}", text, source.id, createdAt = offset + 1L, validFrom = validFrom)
         }
-        val store = InMemoryMemoryStore().apply {
+        val store = rustMemoryStore().apply {
             commit(
                 0,
                 MemoryStoreMutation(

@@ -358,7 +358,7 @@ class MemoryBridgeFoldTest {
     )
 
     /** Memories each from their own episode, all similar to each other and to [similarTo], queued at the condensation stage. */
-    private suspend fun bankMore(store: InMemoryMemoryStore, specs: List<Spec>, similarTo: List<String> = emptyList(), weight: Float? = 0.95f) {
+    private suspend fun bankMore(store: MemoryStore, specs: List<Spec>, similarTo: List<String> = emptyList(), weight: Float? = 0.95f) {
         val snapshot = store.read()
         val nodes = specs.map(::node)
         val everyone = similarTo.map(::MemoryNodeId) + nodes.map { it.id }
@@ -383,7 +383,7 @@ class MemoryBridgeFoldTest {
         )
     }
 
-    private suspend fun bank(vararg specs: Spec, weight: Float? = 0.95f): InMemoryMemoryStore = InMemoryMemoryStore().also { bankMore(it, specs.toList(), weight = weight) }
+    private suspend fun bank(vararg specs: Spec, weight: Float? = 0.95f): MemoryStore = rustMemoryStore().also { bankMore(it, specs.toList(), weight = weight) }
 
     /** The Context memories nothing supersedes. */
     private fun MemorySnapshot.currentContext(): List<MemoryNode> {

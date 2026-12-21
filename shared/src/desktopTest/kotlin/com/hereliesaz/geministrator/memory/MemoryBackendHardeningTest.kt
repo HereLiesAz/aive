@@ -38,7 +38,7 @@ class MemoryBackendHardeningTest {
                 createdAtEpochMillis = 2L,
             )
         }
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         assertTrue(
             store.commit(
                 0,
@@ -113,7 +113,7 @@ class MemoryBackendHardeningTest {
 
     @Test
     fun identicalSameMillisecondBanksRemainDistinctEvents() = runBlocking {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val queue = MemoryConsolidationQueue(store)
         val first = queue.enqueueBank(
             MemoryBankRequest(
@@ -166,7 +166,7 @@ class MemoryBackendHardeningTest {
             priority = MemoryQueuePriority.Next,
             createdAtEpochMillis = 20L,
         )
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         assertTrue(
             store.commit(
                 0,
@@ -249,7 +249,7 @@ class MemoryBackendHardeningTest {
             stage = MemoryConsolidationStage.Associations,
             createdAtEpochMillis = 2L,
         )
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         assertTrue(
             store.commit(
                 0,

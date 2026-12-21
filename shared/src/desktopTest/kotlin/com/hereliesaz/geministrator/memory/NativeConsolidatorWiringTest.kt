@@ -71,7 +71,7 @@ class NativeConsolidatorWiringTest {
         try {
             assertTrue(rustBank.bankFilePath != null, "a Rust-owned bank is a file")
             val native = consolidate(rustBank).shape()
-            val mirrored = consolidate(InMemoryMemoryStore()).shape()
+            val mirrored = consolidate(rustMemoryStore()).shape()
             assertTrue(native.first.any { it.first.startsWith("bridge:") }, "the bridge fold was made")
             assertEquals(mirrored, native)
         } finally {

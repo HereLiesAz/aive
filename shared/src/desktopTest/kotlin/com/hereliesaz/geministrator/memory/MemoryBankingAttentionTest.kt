@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 class MemoryBankingAttentionTest {
     @Test
     fun deliberateBankJumpsAheadOfOrdinaryBacklog() = runBlocking {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val queue = MemoryConsolidationQueue(store)
         val first = queue.enqueueSession(session("ordinary-one", 100L))
         queue.enqueueSession(session("ordinary-two", 200L))
@@ -39,7 +39,7 @@ class MemoryBankingAttentionTest {
 
     @Test
     fun memoryToolBanksIntoSamePriorityQueue() = runBlocking {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val queue = MemoryConsolidationQueue(store)
         val tool = NativeBackedMemoryTool(store, queue)
 
@@ -100,7 +100,7 @@ class MemoryBankingAttentionTest {
             sourceEpisodeIds = setOf(episode.id),
             createdAtEpochMillis = 3L,
         )
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         assertTrue(
             store.commit(
                 0,

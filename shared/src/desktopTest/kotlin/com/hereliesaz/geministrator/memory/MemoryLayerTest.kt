@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 class MemoryLayerTest {
     @Test
     fun consolidationProcessesOneBoundedSessionAtATime() = runBlocking {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val queue = MemoryConsolidationQueue(store, maxChunkChars = 18)
         val first = queue.enqueueSession(
             MemorySessionEnvelope(
@@ -138,7 +138,7 @@ class MemoryLayerTest {
             MemoryEdge(MemoryEdgeId("e3"), category.id, summary.id, MemoryRelationKind.Categorizes, createdAtEpochMillis = 5),
             MemoryEdge(MemoryEdgeId("e4"), summary.id, conflicting.id, MemoryRelationKind.Diverges, createdAtEpochMillis = 6),
         )
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         assertTrue(
             store.commit(
                 0,
@@ -213,7 +213,7 @@ class MemoryLayerTest {
             confidence = 0.8f,
             createdAtEpochMillis = 5,
         )
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         assertTrue(
             store.commit(
                 0,
@@ -243,7 +243,7 @@ class MemoryLayerTest {
 
     @Test
     fun staleStoreRevisionCannotOverwriteNewMemory() = runBlocking {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val first = MemoryEpisode(
             id = MemoryEpisodeId("first"),
             sourceSessionId = "one",

@@ -18,7 +18,7 @@ class MemoryConsolidationRecoveryTest {
     fun permanentFailureParksAfterMaxAttemptsAndUnblocksTheQueue() = runBlocking {
         val broken = episode("broken", chunk = "always fails")
         val healthy = episode("healthy", chunk = "fine")
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         store.commit(
             0,
             MemoryStoreMutation(
@@ -195,7 +195,7 @@ class MemoryConsolidationRecoveryTest {
         val current = episode("current")
         fun node(id: String, kind: MemoryNodeKind, text: String, episode: MemoryEpisode) =
             MemoryNode(MemoryNodeId(id), kind, text, sourceEpisodeIds = setOf(episode.id), createdAtEpochMillis = 1L)
-        val store = InMemoryMemoryStore().apply {
+        val store = rustMemoryStore().apply {
             commit(
                 0,
                 MemoryStoreMutation(
@@ -230,7 +230,7 @@ class MemoryConsolidationRecoveryTest {
         fun node(id: String, text: String, episode: MemoryEpisode) =
             MemoryNode(MemoryNodeId(id), MemoryNodeKind.Context, text, sourceEpisodeIds = setOf(episode.id), createdAtEpochMillis = 1L)
         // Each run consumes the association entry, so each gets its own store.
-        suspend fun store() = InMemoryMemoryStore().apply {
+        suspend fun store() = rustMemoryStore().apply {
             commit(
                 0,
                 MemoryStoreMutation(
@@ -270,7 +270,7 @@ class MemoryConsolidationRecoveryTest {
 
     private suspend fun condensationStore(
         texts: List<String> = listOf("a", "b", "c").map { "The connection pool is shared, note $it." },
-    ): InMemoryMemoryStore {
+    ): MemoryStore {
         val source = episode("source")
         val nodes = texts.mapIndexed { offset, text ->
             val index = offset + 1
@@ -292,7 +292,7 @@ class MemoryConsolidationRecoveryTest {
                 createdAtEpochMillis = 5L,
             )
         }
-        return InMemoryMemoryStore().apply {
+        return rustMemoryStore().apply {
             commit(
                 0,
                 MemoryStoreMutation(

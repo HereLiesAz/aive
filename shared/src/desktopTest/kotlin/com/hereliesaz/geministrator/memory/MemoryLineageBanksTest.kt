@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
  */
 class MemoryLineageBanksTest {
     private inner class World {
-        val banks = MemoryBanks.inMemory()
+        val banks = rustMemoryBanks()
         val lineage = MemoryLineage()
         val memory = MemoryLayerController(
             banks = banks,

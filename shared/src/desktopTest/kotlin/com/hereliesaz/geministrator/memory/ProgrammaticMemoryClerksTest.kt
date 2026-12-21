@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 class ProgrammaticMemoryClerksTest {
     @Test
     fun wholePipelineRunsWithoutAModelAndRecallFindsIt() = runBlocking {
-        val store = InMemoryMemoryStore()
+        val store = rustMemoryStore()
         val layer = AgentMemoryLayer.createWithMicroAgents(store, ProgrammaticMemoryClerks.all { 1_000L })
         layer.queue.enqueueSession(
             MemorySessionEnvelope(

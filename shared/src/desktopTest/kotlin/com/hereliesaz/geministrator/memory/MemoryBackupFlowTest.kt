@@ -48,10 +48,10 @@ class MemoryBackupFlowTest {
 
     @Test
     fun aBackupIsSealedAndRestoresEverySwarm() = runBlocking {
-        val a = InMemoryMemoryStore(allowExternalReferences = true)
-        val b = InMemoryMemoryStore(allowExternalReferences = true)
+        val a = rustMemoryStore(allowExternalReferences = true)
+        val b = rustMemoryStore(allowExternalReferences = true)
         val memory = MemoryLayerController(
-            banks = MemoryBanks.inMemory(mapOf("wf-a" to a, "wf-b" to b)),
+            banks = rustMemoryBanks(mapOf("wf-a" to a, "wf-b" to b)),
             settingsStore = MemoryLayerSettingsStore(MapSettings()),
             engineProvider = object : MemoryEngineProvider {},
             scope = CoroutineScope(Dispatchers.Unconfined),
@@ -91,7 +91,7 @@ class MemoryBackupFlowTest {
     @Test
     fun cancellingThePickerSavesAndReadsNothing() = runBlocking {
         val memory = MemoryLayerController(
-            banks = MemoryBanks.inMemory(),
+            banks = rustMemoryBanks(),
             settingsStore = MemoryLayerSettingsStore(MapSettings()),
             engineProvider = object : MemoryEngineProvider {},
             scope = CoroutineScope(Dispatchers.Unconfined),
@@ -108,7 +108,7 @@ class MemoryBackupFlowTest {
     @Test
     fun aFileThatIsNotABackupChangesNothing() = runBlocking {
         val memory = MemoryLayerController(
-            banks = MemoryBanks.inMemory(),
+            banks = rustMemoryBanks(),
             settingsStore = MemoryLayerSettingsStore(MapSettings()),
             engineProvider = object : MemoryEngineProvider {},
             scope = CoroutineScope(Dispatchers.Unconfined),
