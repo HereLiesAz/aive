@@ -80,7 +80,7 @@ class MemoryFlightsTest {
 /** A change in which clerks there are rewrites only the buffer's tail; the world is sent again only when it changes. */
 class SpatialMeshUploadTest {
     private val frame = SpatialRenderFrame(emptyList(), emptyList(), emptyList())
-    private val world = FloatArray(32) { it.toFloat() }
+    private val world = SpatialWorldMesh.of(FloatArray(32) { it.toFloat() })
 
     @Test
     fun onlyTheMoversChangingIsATailWriteAndAnythingElseIsAFullUpload() {
@@ -89,7 +89,7 @@ class SpatialMeshUploadTest {
         assertTrue(moversOnlyChanged(first, changed), "the same world, other movers")
         assertFalse(moversOnlyChanged(null, first), "nothing uploaded yet")
         // A new world (even equal in content) is a different array: the world is sent again.
-        assertFalse(moversOnlyChanged(first, SpatialMeshSnapshot(frame, world.copyOf(), FloatArray(16), intArrayOf(1))))
+        assertFalse(moversOnlyChanged(first, SpatialMeshSnapshot(frame, SpatialWorldMesh.of(world.vertices.copyOf()), FloatArray(16), intArrayOf(1))))
         // Movers that no longer fit the room kept for them are a full upload, with a buffer sized for them.
         val many = SpatialMeshSnapshot(frame, world, FloatArray(MOVER_RESERVE_FLOATS + 16), intArrayOf(1))
         assertFalse(moversOnlyChanged(first, many))
