@@ -2,6 +2,7 @@
 //! `net/RetryAfter.kt` and `workflow/ProviderFailover.kt`. Pure functions. Per-source pacing is in [`pacing`].
 
 pub mod generation;
+pub mod injection;
 pub mod pacing;
 pub mod reasoning;
 

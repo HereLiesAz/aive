@@ -877,6 +877,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_habit_values_stats(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_scan_for_injection(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_lexical_keyphrase_importance(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_lexical_keyphrases(
@@ -1329,6 +1331,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_habit_values_stats(`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_scan_for_injection(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_lexical_keyphrase_importance(`text`: RustBuffer.ByValue,`sections`: RustBuffer.ByValue,`sectionCount`: Int,uniffi_out_err: Pointer, 
     ): Double
     external fun uniffi_aive_ffi_fn_func_lexical_keyphrases(`text`: RustBuffer.ByValue,`max`: Int,uniffi_out_err: Pointer, 
@@ -1695,6 +1699,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_habit_values_stats() and 0xFFFF) != 6275) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_scan_for_injection() and 0xFFFF) != 61534) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_lexical_keyphrase_importance() and 0xFFFF) != 35251) {
@@ -9303,6 +9310,61 @@ public object FfiConverterTypeHabitStatsRecord: FfiConverterRustBuffer<HabitStat
 
 
 /**
+ * The result of one scan.
+ */
+data class InjectionScan (
+    /**
+     * The verdict.
+     */
+    var `verdict`: InjectionVerdict
+    , 
+    /**
+     * The names of the rules that fired, once each (`aive_rules::injection::Rule::name`).
+     */
+    var `rules`: List<kotlin.String>
+    , 
+    /**
+     * True when the text was longer than the scan limit and the rest was not read.
+     */
+    var `truncated`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInjectionScan: FfiConverterRustBuffer<InjectionScan> {
+    override fun read(buf: ByteBuffer): InjectionScan {
+        return InjectionScan(
+            FfiConverterTypeInjectionVerdict.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InjectionScan) = (
+            FfiConverterTypeInjectionVerdict.allocationSize(value.`verdict`) +
+            FfiConverterSequenceString.allocationSize(value.`rules`) +
+            FfiConverterBoolean.allocationSize(value.`truncated`)
+    )
+
+    override fun write(value: InjectionScan, buf: ByteBuffer) {
+            FfiConverterTypeInjectionVerdict.write(value.`verdict`, buf)
+            FfiConverterSequenceString.write(value.`rules`, buf)
+            FfiConverterBoolean.write(value.`truncated`, buf)
+    }
+}
+
+
+
+/**
  * One input a step takes: its port and the task it is bound to, or none for a literal.
  */
 data class InputBindingRecord (
@@ -15546,6 +15608,53 @@ public object FfiConverterTypeGraphFindingKind: FfiConverterRustBuffer<GraphFind
     override fun allocationSize(value: GraphFindingKind) = 4UL
 
     override fun write(value: GraphFindingKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What the scan makes of a text, in Kotlin's `InjectionVerdict` order.
+ */
+
+enum class InjectionVerdict {
+    
+    /**
+     * No rule fired. Not a promise that the text is safe.
+     */
+    CLEAN,
+    /**
+     * A weak rule fired.
+     */
+    SUSPICIOUS,
+    /**
+     * A strong rule fired, or several weak ones.
+     */
+    HOSTILE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInjectionVerdict: FfiConverterRustBuffer<InjectionVerdict> {
+    override fun read(buf: ByteBuffer) = try {
+        InjectionVerdict.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: InjectionVerdict) = 4UL
+
+    override fun write(value: InjectionVerdict, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -22252,6 +22361,20 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterSequenceTypeFormedHabitRecord.lower(`habits`),
         FfiConverterSequenceTypeFormedSequenceRecord.lower(`sequences`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Scans `text` for phrases that try to instruct the model. Labels only: the text is not changed. Pure.
+         */ fun `scanForInjection`(`text`: kotlin.String): InjectionScan {
+            return FfiConverterTypeInjectionScan.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_scan_for_injection(
+    
+        
+        FfiConverterString.lower(`text`),_status)
 }
     )
     }

@@ -91,7 +91,7 @@ Rulings that bound all of it: nothing is deleted or deduplicated, the whole chat
 ### 6. Security and the threat model
 
 Items from [`THREAT_MODEL.md`](THREAT_MODEL.md) and "Security open items" below:
-- OPEN: prompt-injection scanning of artifact content before it is provider context.
+- DONE (Rust `aive_rules::injection`, ABI 51, called by `ProviderTaskRequestFactory` through `ArtifactRef.scannedForInjection`; Kotlin written, not yet compiled): prompt-injection scanning of artifact content before it is provider context; it labels and warns, it does not gate. OPEN, owner's call: whether a `hostile` verdict should also hold a task at the taint gate (it would only add a gate), scanning MCP tool results and web-session replies the same way, and a keeper switch to turn it off.
 - OPEN: cryptographic signing of exported run bundles.
 - OPEN: per-session provider response hashing against replay.
 - OPEN, then OWNER-ONLY to run: distributed compute end-to-end sealing is built and never run (`COMPUTE_RELAY_E2E.md`); it needs a two-device test. Keep computeRelay out of 1.0 (the Play build hides it). Still OPEN: signed approvals so a worker can verify a gate, and an enrolment step the shared token alone cannot pass.
@@ -340,7 +340,7 @@ Shell and process execution (CLI agent specs, the npm Install button, local git 
 
 Moved from the threat model's Open Items. The accepted risks stay in [THREAT_MODEL.md](THREAT_MODEL.md#accepted-risks).
 
-- Automated prompt-injection scanning of artifact content before use as provider context.
+- Prompt-injection scanning is built (see group 6); what remains is the owner's: gating on a hostile verdict, scanning tool results, a keeper switch.
 - Cryptographic signing of exported run bundles.
 - Per-session provider response content hashing to detect replay.
 - Distributed compute: end-to-end envelope encryption (built, not run; `wss://` is already enforced in `RelayDistributedComputeClient` and `ComputeNodeIdentity`), signed approvals so workers can verify gates rather than trust the submitted run, and an enrolment step that the shared token alone cannot pass (for example, approval of new nodes by an enrolled one).
