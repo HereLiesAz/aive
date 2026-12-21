@@ -579,14 +579,21 @@ fun main() {
                         }
                     },
                 )
-                // A linked GitHub account lets agents retrieve relevant files from the project's repository.
+                // A linked GitHub or GitLab account lets agents retrieve relevant files from the project's repository.
                 val contextChunkSources = remember(repositoryCredentials) {
-                    // Local Git folders always; GitHub repositories once an account is linked.
+                    // Local Git folders always; GitHub and GitLab repositories once an account is linked.
                     listOf(com.hereliesaz.geministrator.retrieval.LocalRepositoryChunkSource(com.hereliesaz.geministrator.retrieval.GitCliRepositoryReader)) +
                         repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID)?.let { token ->
                             listOf(
                                 com.hereliesaz.geministrator.retrieval.GitHubRepositoryChunkSource(
                                     GitHubTokenProvider { token },
+                                    httpClient,
+                                ),
+                            )
+                        }.orEmpty() + repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITLAB_ID)?.let { token ->
+                            listOf(
+                                com.hereliesaz.geministrator.retrieval.GitLabRepositoryChunkSource(
+                                    com.hereliesaz.geministrator.workflow.RepositoryServiceTokenProvider { token },
                                     httpClient,
                                 ),
                             )

@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **GitLab repository retrieval.** `GitLabRepositoryChunkSource` sits beside the GitHub and local chunk sources and is wired on Android and desktop for a linked GitLab account (gitlab.com only); relevant files are fetched through the REST API, cached by blob id, and fed to the context packer. NOT run: Gradle.
+
 - **Scripts and test commands can have a habit operation.** `TaskExecutor.Script`, `TaskExecutor.TestRunner` and a role's script source take an optional host-supplied `operationName`; receipts name them `script:<name>` / `test:<name>`, the source and command are still never read, and such a habit cannot be rebuilt into a task. No screen sets the name. NOT run: Gradle.
 
 - **Associative strength is part of importance at delivery.** At the deepest recall level a memory's shown length (`recallChars`) now weighs its `SimilarTo` and `AssociatedWith` links, read by key from the bank view it was recalled through (`associativeStrength`); it was 0 there. NOT run: Gradle.

@@ -546,9 +546,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val executorIntegrations = computeSession?.executorIntegrations ?: baseExecutorIntegrations
-                // A linked GitHub account lets agents retrieve relevant files from the project's repository.
+                // A linked GitHub or GitLab account lets agents retrieve relevant files from the project's repository.
                 val contextChunkSources = remember(repositoryCredentials) {
-                    // Imported local folders always; GitHub repositories once an account is linked.
+                    // Imported local folders always; GitHub and GitLab repositories once an account is linked.
                     listOf(
                         com.hereliesaz.geministrator.retrieval.LocalRepositoryChunkSource(
                             com.hereliesaz.geministrator.retrieval.JGitRepositoryReader,
@@ -557,6 +557,13 @@ class MainActivity : ComponentActivity() {
                         listOf(
                             com.hereliesaz.geministrator.retrieval.GitHubRepositoryChunkSource(
                                 GitHubTokenProvider { token },
+                                repositoryHttpClient,
+                            ),
+                        )
+                    }.orEmpty() + repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITLAB_ID)?.let { token ->
+                        listOf(
+                            com.hereliesaz.geministrator.retrieval.GitLabRepositoryChunkSource(
+                                com.hereliesaz.geministrator.workflow.RepositoryServiceTokenProvider { token },
                                 repositoryHttpClient,
                             ),
                         )
