@@ -10,9 +10,11 @@ use fancy_regex::Regex;
 
 use super::kt::{is_whitespace, trim, units};
 
-/// Java's `\b` (ASCII word boundary), as lookarounds.
+/// Java's `\b` (ASCII word boundary), as lookarounds, for the patterns that need `fancy-regex` for other reasons.
 pub(crate) const WB: &str =
     r"(?:(?<=[A-Za-z0-9_])(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])(?=[A-Za-z0-9_]))";
+/// The ASCII word boundary for the `regex` crate: `\b` with Unicode off, so a word is `[A-Za-z0-9_]`.
+pub(crate) const AWB: &str = r"(?-u:\b)";
 /// Java's `\s` inside a class.
 pub(crate) const WS: &str = r" \t\n\x0B\f\r";
 

@@ -7,10 +7,10 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
-use fancy_regex::Regex;
+use regex::Regex;
 
 use super::kt::{len16, lowercase, trim, units};
-use super::sentences::{WB, WS};
+use super::sentences::{AWB, WS};
 
 /// The score and the parts it is the sum of.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,40 +27,40 @@ fn re(pattern: String) -> Regex {
 
 static SPECIFIC: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"https?://[^{WS}]+|(?:[{W}.-]+/)+[{W}.-]+|{WB}[a-z]+[A-Z][{W}]*{WB}|{WB}[{W}]+_[{W}]+{WB}|`[^`]+`|{WB}[0-9]+(?:\.[0-9]+)*{WB}"
+        r"https?://[^{WS}]+|(?:[{W}.-]+/)+[{W}.-]+|{AWB}[a-z]+[A-Z][{W}]*{AWB}|{AWB}[{W}]+_[{W}]+{AWB}|`[^`]+`|{AWB}[0-9]+(?:\.[0-9]+)*{AWB}"
     ))
 });
 static TIMESTAMP: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"[0-9]{{4}}-[0-9][0-9]-[0-9][0-9][T ][0-9][0-9]:[0-9][0-9](?::[0-9][0-9](?:[.,][0-9]+)?)?(?:Z|[+-][0-9][0-9]:?[0-9][0-9])?|{WB}[0-9][0-9]:[0-9][0-9]:[0-9][0-9](?:[.,][0-9]+)?"
+        r"[0-9]{{4}}-[0-9][0-9]-[0-9][0-9][T ][0-9][0-9]:[0-9][0-9](?::[0-9][0-9](?:[.,][0-9]+)?)?(?:Z|[+-][0-9][0-9]:?[0-9][0-9])?|{AWB}[0-9][0-9]:[0-9][0-9]:[0-9][0-9](?:[.,][0-9]+)?"
     ))
 });
 static QUOTED: LazyLock<Regex> = LazyLock::new(|| re(r#""[^"]*"|'[^']*'"#.to_string()));
 static PATHISH: LazyLock<Regex> = LazyLock::new(|| re(format!(r"(?:[{W}.@-]+/)+[{W}.@-]+")));
 static HEX: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"{WB}(?:0x)?[0-9a-fA-F]{{6,}}{WB}|{WB}[0-9a-f]{{8}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{12}}{WB}"
+        r"{AWB}(?:0x)?[0-9a-fA-F]{{6,}}{AWB}|{AWB}[0-9a-f]{{8}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{12}}{AWB}"
     ))
 });
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| re(r"[0-9]+(?:\.[0-9]+)?".to_string()));
 static TOOL_NOISE: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i)^[{WS}]*> Task :[^{WS}]+ (?:UP-TO-DATE|NO-SOURCE|SKIPPED|FROM-CACHE)[{WS}]*$|^[{WS}]*(?:Downloading|Download|Downloaded|Resolving|Fetching|Progress){WB}.*[0-9]+[{WS}]*%|^[{WS}]*\[[=#>\-. ]{{5,}}\]|^[{WS}]*[0-9]+%[{WS}]*[|\[]"
+        r"(?i)^[{WS}]*> Task :[^{WS}]+ (?:UP-TO-DATE|NO-SOURCE|SKIPPED|FROM-CACHE)[{WS}]*$|^[{WS}]*(?:Downloading|Download|Downloaded|Resolving|Fetching|Progress){AWB}.*[0-9]+[{WS}]*%|^[{WS}]*\[[=#>\-. ]{{5,}}\]|^[{WS}]*[0-9]+%[{WS}]*[|\[]"
     ))
 });
 static DECISION: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){WB}(?:decid[{W}]*|chose|choose|prefer[{W}]*|must|never|always|should|instead|because|agreed|requirement|will use|going with){WB}"
+        r"(?i){AWB}(?:decid[{W}]*|chose|choose|prefer[{W}]*|must|never|always|should|instead|because|agreed|requirement|will use|going with){AWB}"
     ))
 });
 static ERROR: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){WB}(?:error|exception|fail[{W}]*|crash[{W}]*|bug|FAIL){WB}|error:"
+        r"(?i){AWB}(?:error|exception|fail[{W}]*|crash[{W}]*|bug|FAIL){AWB}|error:"
     ))
 });
 static ACTION_ITEM: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){WB}(?:TODO|FIXME|next step|follow[- ]up|need(?:s)? to|remaining|blocked on){WB}"
+        r"(?i){AWB}(?:TODO|FIXME|next step|follow[- ]up|need(?:s)? to|remaining|blocked on){AWB}"
     ))
 });
 static TERM: LazyLock<Regex> = LazyLock::new(|| re(r"[a-z][a-z0-9_]+".to_string()));
@@ -72,12 +72,12 @@ static TECHNICAL_PATH: LazyLock<Regex> = LazyLock::new(|| {
 });
 static TECHNICAL_IDENTIFIER: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"{WB}(?:[a-z]+[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+){WB}"
+        r"{AWB}(?:[a-z]+[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+){AWB}"
     ))
 });
 static TECHNICAL_COMMAND: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){WB}(?:git|gradle|gradlew|mvn|npm|pnpm|yarn|cargo|pytest|GET|POST|PUT|PATCH|DELETE){WB}"
+        r"(?i){AWB}(?:git|gradle|gradlew|mvn|npm|pnpm|yarn|cargo|pytest|GET|POST|PUT|PATCH|DELETE){AWB}"
     ))
 });
 
@@ -90,7 +90,7 @@ const STOPWORDS: &[&str] = &[
 ];
 
 fn is_match(re: &Regex, text: &str) -> bool {
-    re.is_match(text).unwrap_or(false)
+    re.is_match(text)
 }
 
 /// `String.looksStronglyTechnical` (`MemoryLexicalSemantics.kt`).
@@ -108,7 +108,6 @@ pub fn looks_strongly_technical(text: &str) -> bool {
 /// `MemorySalienceFeatures.terms`: lowercase words of three or more characters, stop words out.
 pub fn terms(text: &str) -> Vec<String> {
     TERM.find_iter(&lowercase(text))
-        .flatten()
         .map(|m| m.as_str().to_string())
         .filter(|t| len16(t) > 2 && !STOPWORDS.contains(&t.as_str()))
         .collect()
@@ -157,7 +156,7 @@ fn specificity(text: &str) -> f32 {
     if text.is_empty() {
         return 0.0;
     }
-    let count = SPECIFIC.find_iter(text).flatten().count();
+    let count = SPECIFIC.find_iter(text).count();
     1.0f32.min(count as f32 * 100.0 / len16(text) as f32 / 3.0)
 }
 

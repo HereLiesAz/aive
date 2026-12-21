@@ -82,6 +82,7 @@ dependencies = [
  "half",
  "indexmap",
  "ort",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",

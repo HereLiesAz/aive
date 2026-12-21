@@ -5,8 +5,8 @@
 //! back to the thing that was done.
 
 use super::hit;
+use super::kotlin::replace_all;
 use super::kotlin::KotlinStr;
-use super::kotlin::{replace_all, split_regex};
 use super::redact::scrub;
 use std::collections::HashSet;
 
@@ -15,36 +15,64 @@ pub const MAX_SENTENCE_CHARS: usize = 200;
 pub const MAX_CANDIDATES: usize = 6;
 const MIN_SENTENCE_CHARS: usize = 12;
 
-fn strong() -> &'static fancy_regex::Regex {
+fn strong() -> &'static regex::Regex {
     find!(
         r"(?i)\b(unexpected(ly)?|failed|fails|failing|failure|error|errors|warning|careful|caution|assum(e|es|ed|ing)|had to|needed to|have to|workaround|flaky|broken|missing|not working|(does(n't| not)|did(n't| not)) work|unfortunately|watch out|beware|timed out|timeout|retried|reran|re-ran|stale|only works)\b"
     )
 }
 
-fn weak() -> &'static fancy_regex::Regex {
+fn weak() -> &'static regex::Regex {
     find!(r"(?i)\b(but|however|turned out|although|except)\b")
 }
 
 /// Phrases that name a calm outcome; they are set aside so "no errors" is not an error.
-fn calm() -> &'static fancy_regex::Regex {
+fn calm() -> &'static regex::Regex {
     find!(
         r"(?i)\b(no (errors?|failures?|problems?|issues?|warnings?)|without (any )?(errors?|issues?|problems?|warnings?)|all (green|passed|tests passed)|passed|succeeded|successful(ly)?)\b"
     )
 }
 
 /// Plain nouns for the thing that was done.
-fn referent() -> &'static fancy_regex::Regex {
+fn referent() -> &'static regex::Regex {
     find!(
         r"(?i)\b(build|builds|run|runs|job|jobs|deploy|deployment|workflow|test|tests|step|steps|pipeline|check|checks|merge|release|action|script|command|result|results|output)\b"
     )
 }
 
-fn sentence_break() -> &'static fancy_regex::Regex {
-    find!(r"(?<=[.!?])[ \t\n\x0B\f\r]+|\n+")
+/// `text` cut where white space follows `.`, `!` or `?`, and at every run of line feeds: the pieces between, empty ones kept.
+fn split_sentences(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut last = 0;
+    let mut prev: Option<char> = None;
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        let after_stop = prev.is_some_and(|p| matches!(p, '.' | '!' | '?'));
+        let run: fn(char) -> bool = if after_stop && c.is_whitespace() {
+            char::is_whitespace
+        } else if c == '\n' {
+            |c| c == '\n'
+        } else {
+            prev = Some(c);
+            continue;
+        };
+        let mut end = i + c.len_utf8();
+        while let Some(&(j, n)) = chars.peek() {
+            if !run(n) {
+                break;
+            }
+            end = j + n.len_utf8();
+            chars.next();
+        }
+        out.push(&text[last..i]);
+        last = end;
+        prev = text[..end].chars().next_back();
+    }
+    out.push(&text[last..]);
+    out
 }
 
 fn sentences(text: &str) -> Vec<String> {
-    split_regex(sentence_break(), text)
+    split_sentences(text)
         .into_iter()
         .map(|s| s.ktrim().to_string())
         .filter(|s| {

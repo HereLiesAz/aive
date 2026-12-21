@@ -11,13 +11,13 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use fancy_regex::Regex;
+use regex::Regex;
 use std::sync::LazyLock;
 
 use super::kt::{cmp_f32, cmp_utf16, is_blank, java_f32_string, take, trim};
 use super::lexical_assoc::Bounds;
 use super::model::{Edge, Node, NodeKind, Relation};
-use super::sentences::{WB, WS};
+use super::sentences::{AWB, WS};
 use super::strength::{
     accumulate_association_evidence, accumulate_association_strength, is_associative_evidence,
 };
@@ -92,14 +92,14 @@ pub fn rec_of(node: &Node) -> Rec {
 static URL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"(?i)https?://[^{WS})\]}}>,]+")).unwrap());
 static COMMIT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!(r"{WB}[0-9a-fA-F]{{7,40}}{WB}")).unwrap());
-static REVIEW: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"#[0-9]+{WB}")).unwrap());
+    LazyLock::new(|| Regex::new(&format!(r"{AWB}[0-9a-fA-F]{{7,40}}{AWB}")).unwrap());
+static REVIEW: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"#[0-9]+{AWB}")).unwrap());
 static PATH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+").unwrap());
 static CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"`([^`\n]{2,120})`").unwrap());
 static ERROR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"{WB}[A-Za-z_][A-Za-z0-9_.]*(?:Exception|Error){WB}"
+        r"{AWB}[A-Za-z_][A-Za-z0-9_.]*(?:Exception|Error){AWB}"
     ))
     .unwrap()
 });
@@ -107,10 +107,7 @@ static TASK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"(?:^|[{WS}])(:[A-Za-z0-9_.:-]+)")).unwrap());
 
 fn matches_of<'a>(re: &Regex, text: &'a str) -> Vec<&'a str> {
-    re.find_iter(text)
-        .filter_map(|m| m.ok())
-        .map(|m| m.as_str())
-        .collect()
+    re.find_iter(text).map(|m| m.as_str()).collect()
 }
 
 /// `String.exactMemoryIdentifiers`: a linked set, in the order the seven rules find them.
@@ -141,7 +138,7 @@ fn exact_identifiers(text: &str) -> Vec<(IdentifierScope, String)> {
             put(IdentifierScope::Project, format!("path:{m}"));
         }
     }
-    for caps in CODE.captures_iter(text).filter_map(|c| c.ok()) {
+    for caps in CODE.captures_iter(text) {
         if let Some(g) = caps.get(1) {
             let value = trim(g.as_str());
             if !value.is_empty() {
@@ -152,7 +149,7 @@ fn exact_identifiers(text: &str) -> Vec<(IdentifierScope, String)> {
     for m in matches_of(&ERROR, text) {
         put(IdentifierScope::Global, format!("error:{m}"));
     }
-    for caps in TASK.captures_iter(text).filter_map(|c| c.ok()) {
+    for caps in TASK.captures_iter(text) {
         if let Some(g) = caps.get(1) {
             put(IdentifierScope::Project, format!("task:{}", g.as_str()));
         }
@@ -224,7 +221,7 @@ const TAXONOMY: &[(&str, &str)] = &[
 static TAXONOMY_RE: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
     TAXONOMY
         .iter()
-        .map(|(c, p)| (*c, Regex::new(&format!("(?i){WB}{p}{WB}")).unwrap()))
+        .map(|(c, p)| (*c, Regex::new(&format!("(?i){AWB}{p}{AWB}")).unwrap()))
         .collect()
 });
 
@@ -232,7 +229,7 @@ static TAXONOMY_RE: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
 pub fn categories_of(text: &str) -> Vec<String> {
     TAXONOMY_RE
         .iter()
-        .filter(|(_, re)| re.is_match(text).unwrap_or(false))
+        .filter(|(_, re)| re.is_match(text))
         .map(|(c, _)| c.to_string())
         .collect()
 }

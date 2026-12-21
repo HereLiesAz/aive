@@ -23,11 +23,11 @@ pub const INSTRUCTION: &str = "To record a decision about a habit, write one lin
 pub const MAX_PER_TEXT: usize = 3;
 
 pub fn parse(text: &str) -> Vec<Decision> {
-    let re = find!(r"(?i)^[^A-Za-z0-9_]*habit[-_ ]?decision[ \t\n\x0B\f\r]*:[ \t\n\x0B\f\r]*(.+)$");
+    let re = find!(r"(?i)^[^A-Za-z0-9_]*habit[-_ ]?decision\s*:\s*(.+)$");
     lines(text)
         .into_iter()
         .filter_map(|raw| {
-            let caps = re.captures(raw.ktrim()).ok().flatten()?;
+            let caps = re.captures(raw.ktrim())?;
             decision_of(caps.get(1)?.as_str())
         })
         .take(MAX_PER_TEXT)

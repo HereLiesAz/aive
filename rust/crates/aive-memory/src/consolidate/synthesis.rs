@@ -13,13 +13,13 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
-use fancy_regex::Regex;
+use regex::Regex;
 
 use super::claim::claim_signature;
 use super::kt::{self, len16, lowercase, trim, units};
 use super::rewrite::kt_double_to_string;
 use super::salience;
-use super::sentences::{memory_sentences, WB, WS};
+use super::sentences::{memory_sentences, AWB, WS};
 
 /// `String.memorySemanticKey`: trimmed, lowercased, runs of whitespace as one space.
 pub fn memory_semantic_key(text: &str) -> String {
@@ -71,7 +71,7 @@ const SUMMARY_STOPWORDS: &[&str] = &[
 
 static OUTCOME: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){WB}(?:fail[A-Za-z0-9_]*|error|exception|crash[A-Za-z0-9_]*|pass(?:ed|es)?|succeed[A-Za-z0-9_]*|fixed|resolved|BUILD (?:FAILED|SUCCESSFUL)|decided|chose){WB}"
+        r"(?i){AWB}(?:fail[A-Za-z0-9_]*|error|exception|crash[A-Za-z0-9_]*|pass(?:ed|es)?|succeed[A-Za-z0-9_]*|fixed|resolved|BUILD (?:FAILED|SUCCESSFUL)|decided|chose){AWB}"
     ))
 });
 static PARENTHETICAL: LazyLock<Regex> = LazyLock::new(|| {
@@ -85,17 +85,17 @@ static DISCOURSE_MARKER: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 static RELATIVE_CLAUSE: LazyLock<Regex> =
-    LazyLock::new(|| re(format!(r",[{WS}]+(?:which|where|who){WB}[^,.;]*[,]?")));
+    LazyLock::new(|| re(format!(r",[{WS}]+(?:which|where|who){AWB}[^,.;]*[,]?")));
 static SPACES: LazyLock<Regex> = LazyLock::new(|| re(format!(r"[{WS}]{{2,}}")));
 
 fn replace_all(pattern: &Regex, text: &str, with: &str) -> String {
     pattern
-        .replace_all(text, fancy_regex::NoExpand(with))
+        .replace_all(text, regex::NoExpand(with))
         .into_owned()
 }
 
 fn is_outcome(text: &str) -> bool {
-    OUTCOME.is_match(text).unwrap_or(false)
+    OUTCOME.is_match(text)
 }
 
 /// `contentWords`: the sentence's lowercase `[a-z][a-z0-9_]+` words, a trailing `s` removed, over two letters and not a stop word;
