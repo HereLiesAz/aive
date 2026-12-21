@@ -164,7 +164,6 @@ import com.hereliesaz.geministrator.net.backoffMillisInKotlin
 import com.hereliesaz.geministrator.net.parseRetryAfterMillis
 import com.hereliesaz.geministrator.net.parseRetryAfterMillisInKotlin
 import com.hereliesaz.geministrator.workflow.ProviderFailover
-import com.hereliesaz.geministrator.memory.MemoryConsolidationPolicy
 import com.hereliesaz.geministrator.memory.MemoryConsolidationStage
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
 import com.hereliesaz.geministrator.memory.MemoryMutationBatch
@@ -177,7 +176,6 @@ import com.hereliesaz.geministrator.memory.MemoryWorkPacket
 import com.hereliesaz.geministrator.memory.NativeFoldKind
 import com.hereliesaz.geministrator.memory.ProgrammaticMemoryClerks
 import com.hereliesaz.geministrator.memory.SUMMARY_MILLIS
-import com.hereliesaz.geministrator.memory.condensationClustersWhole
 import com.hereliesaz.geministrator.memory.consolidateClerkNatively
 import com.hereliesaz.geministrator.memory.consolidateCondensationClustersNatively
 import com.hereliesaz.geministrator.memory.consolidateCondensationPlansNatively
@@ -1521,18 +1519,11 @@ class NativeCoreParityTest {
             MemoryMutationBatch(nodesToAdd = rustPairs.nodesToAdd.map { it.untimed() }),
         )
 
-        // Condensation: the ordinary cluster the Kotlin search offers is the one Rust offers.
-        val policy = MemoryConsolidationPolicy()
-        val kotlinClusters = snapshot.condensationClustersWhole(policy, emptySet(), "p").map { c -> c.map { it.id } }.toList()
+        // Condensation: the cluster search is Rust's (the Java golden `jvm_condense_parity.rs` froze the Kotlin search it replaced).
         val plans = assertNotNull(consolidateCondensationPlansNatively(path, MemoryEpisodeId("e1"), emptySet(), "p", 700))
         val rustClusters = plans.filter { it.kind == NativeFoldKind.Cluster }.map { it.memberIds }
-        assertTrue(kotlinClusters.isNotEmpty(), "nine similar memories should offer a cluster")
-        assertEquals(kotlinClusters, rustClusters)
-        assertEquals(kotlinClusters, assertNotNull(consolidateCondensationClustersNatively(path, emptySet(), "p", false)))
-        assertEquals(
-            snapshot.condensationClustersWhole(policy, emptySet(), "p", newestSettles = true).map { c -> c.map { it.id } }.toList(),
-            assertNotNull(consolidateCondensationClustersNatively(path, emptySet(), "p", true)),
-        )
+        assertTrue(rustClusters.isNotEmpty(), "nine similar memories should offer a cluster")
+        assertEquals(rustClusters, assertNotNull(consolidateCondensationClustersNatively(path, emptySet(), "p", false)))
 
         // The size-budget fold: a version too long for its sources is fitted by the same rule.
         val sources = rustClusters.first()
