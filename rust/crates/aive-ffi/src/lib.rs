@@ -26,6 +26,7 @@ pub mod habits_formation;
 pub mod habits_macros;
 pub mod habits_replay;
 pub mod habits_values;
+pub mod lexical;
 pub mod memory;
 pub mod run_machine;
 pub mod runtime;

@@ -123,7 +123,6 @@ class AgentMemoryLayer private constructor(
             manager: MemoryManagerAgent? = null,
             policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
             maxChunkChars: Int = 6_000,
-            lexicon: MemoryLexicon = RuleBasedMemoryLexicon,
             summarizer: MemorySummarizerChain = MemorySummarizerChain(),
             /** Semantic recall; `null` keeps recall lexical (docs/architecture/VECTOR_STORES.md). */
             embedder: com.hereliesaz.geministrator.vector.TextEmbedder? = MemoryVectorEmbedder(),
@@ -142,7 +141,7 @@ class AgentMemoryLayer private constructor(
             val recallTool: MemoryTool = NativeBackedMemoryTool(recallStore, queue, summarizer, embedder = laneEmbedder, secondEmbedder = secondEmbedder)
             return AgentMemoryLayer(
                 store = store,
-                tool = LexicalMemoryTool(recallTool, lexicon),
+                tool = LexicalMemoryTool(recallTool),
                 queue = queue,
                 sessionObserver = QueuedMemorySessionObserver(queue),
                 consolidator = manager?.let { MemoryConsolidator(store, it, policy, summarizer, laneEmbedder) },
@@ -163,7 +162,6 @@ class AgentMemoryLayer private constructor(
             agents: Collection<MemoryMicroAgent>,
             policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
             maxChunkChars: Int = 6_000,
-            lexicon: MemoryLexicon = RuleBasedMemoryLexicon,
             programmaticSemanticFastPaths: Boolean = true,
             summarizer: MemorySummarizerChain = summarizerChainFor(agents),
             embedder: com.hereliesaz.geministrator.vector.TextEmbedder? = embedderFor(agents),
@@ -182,7 +180,6 @@ class AgentMemoryLayer private constructor(
                 manager = router,
                 policy = constrainedPolicy,
                 maxChunkChars = minOf(maxChunkChars, constrainedPolicy.maxPacketChars),
-                lexicon = lexicon,
                 summarizer = summarizer,
                 embedder = embedder,
                 recallStore = recallStore,
@@ -216,24 +213,20 @@ class AgentMemoryLayer private constructor(
         fun createDefault(
             manager: MemoryManagerAgent? = null,
             policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
-            lexicon: MemoryLexicon = RuleBasedMemoryLexicon,
         ): AgentMemoryLayer = create(
             store = SettingsMemoryStore.createDefault(),
             manager = manager,
             policy = policy,
-            lexicon = lexicon,
         )
 
         fun createDefaultWithMicroAgents(
             agents: Collection<MemoryMicroAgent>,
             policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
-            lexicon: MemoryLexicon = RuleBasedMemoryLexicon,
             programmaticSemanticFastPaths: Boolean = true,
         ): AgentMemoryLayer = createWithMicroAgents(
             store = SettingsMemoryStore.createDefault(),
             agents = agents,
             policy = policy,
-            lexicon = lexicon,
             programmaticSemanticFastPaths = programmaticSemanticFastPaths,
         )
     }

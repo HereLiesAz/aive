@@ -873,6 +873,18 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_habit_values_stats(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_lexical_keyphrase_importance(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_lexical_keyphrases(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_lexical_noun_tags(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_lexical_pair_evidence(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_lexical_terms_of(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_lexical_verb_tags(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_build_spatial_lights(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_expand_lineage_node(
@@ -1265,6 +1277,18 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_habit_values_stats(`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_lexical_keyphrase_importance(`text`: RustBuffer.ByValue,`sections`: RustBuffer.ByValue,`sectionCount`: Int,uniffi_out_err: Pointer, 
+    ): Double
+    external fun uniffi_aive_ffi_fn_func_lexical_keyphrases(`text`: RustBuffer.ByValue,`max`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_lexical_noun_tags(`text`: RustBuffer.ByValue,`maxKeyphrases`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_lexical_pair_evidence(`left`: RustBuffer.ByValue,`right`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_lexical_terms_of(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_lexical_verb_tags(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_spatial_lights(`nowMillis`: Long,`bodies`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`uses`: RustBuffer.ByValue,`pulses`: RustBuffer.ByValue,`rates`: RustBuffer.ByValue,`phases`: RustBuffer.ByValue,`pulseRates`: RustBuffer.ByValue,`bursts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_expand_lineage_node(`paths`: RustBuffer.ByValue,`nodeId`: RustBuffer.ByValue,`resolution`: RustBuffer.ByValue,`maxResults`: Int,`includeConflicts`: Byte,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1601,6 +1625,24 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_habit_values_stats() and 0xFFFF) != 6275) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_lexical_keyphrase_importance() and 0xFFFF) != 35251) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_lexical_keyphrases() and 0xFFFF) != 20388) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_lexical_noun_tags() and 0xFFFF) != 21983) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_lexical_pair_evidence() and 0xFFFF) != 49948) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_lexical_terms_of() and 0xFFFF) != 46653) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_lexical_verb_tags() and 0xFFFF) != 40115) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_spatial_lights() and 0xFFFF) != 22022) {
@@ -8656,6 +8698,55 @@ public object FfiConverterTypeLayoutNode: FfiConverterRustBuffer<LayoutNode> {
     override fun write(value: LayoutNode, buf: ByteBuffer) {
             FfiConverterString.write(value.`id`, buf)
             FfiConverterFloat.write(value.`size`, buf)
+    }
+}
+
+
+
+/**
+ * The strongest decisive feature two texts share.
+ */
+data class LexicalPairEvidence (
+    /**
+     * `MemoryLexicalFeatureKind`'s name.
+     */
+    var `kind`: kotlin.String
+    , 
+    var `value`: kotlin.String
+    , 
+    var `weight`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLexicalPairEvidence: FfiConverterRustBuffer<LexicalPairEvidence> {
+    override fun read(buf: ByteBuffer): LexicalPairEvidence {
+        return LexicalPairEvidence(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LexicalPairEvidence) = (
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`value`) +
+            FfiConverterFloat.allocationSize(value.`weight`)
+    )
+
+    override fun write(value: LexicalPairEvidence, buf: ByteBuffer) {
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterString.write(value.`value`, buf)
+            FfiConverterFloat.write(value.`weight`, buf)
     }
 }
 
@@ -16769,6 +16860,38 @@ public object FfiConverterOptionalTypeHabitOverrideRecord: FfiConverterRustBuffe
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeLexicalPairEvidence: FfiConverterRustBuffer<LexicalPairEvidence?> {
+    override fun read(buf: ByteBuffer): LexicalPairEvidence? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeLexicalPairEvidence.read(buf)
+    }
+
+    override fun allocationSize(value: LexicalPairEvidence?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeLexicalPairEvidence.allocationSize(value)
+        }
+    }
+
+    override fun write(value: LexicalPairEvidence?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeLexicalPairEvidence.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeObservedExecutor: FfiConverterRustBuffer<ObservedExecutor?> {
     override fun read(buf: ByteBuffer): ObservedExecutor? {
         if (buf.get().toInt() == 0) {
@@ -20376,6 +20499,95 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterSequenceTypeFormedHabitRecord.lower(`habits`),
         FfiConverterSequenceTypeFormedSequenceRecord.lower(`sequences`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `keyphraseImportance(text, sections, sectionCount)`.
+         */ fun `lexicalKeyphraseImportance`(`text`: kotlin.String, `sections`: List<kotlin.Int>, `sectionCount`: kotlin.UInt): kotlin.Double {
+            return FfiConverterDouble.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_lexical_keyphrase_importance(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterSequenceInt.lower(`sections`),
+        FfiConverterUInt.lower(`sectionCount`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `String.keyphrases(max)`.
+         */ fun `lexicalKeyphrases`(`text`: kotlin.String, `max`: kotlin.UInt): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_lexical_keyphrases(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterUInt.lower(`max`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `String.nounTags(maxKeyphrases)`.
+         */ fun `lexicalNounTags`(`text`: kotlin.String, `maxKeyphrases`: kotlin.UInt): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_lexical_noun_tags(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterUInt.lower(`maxKeyphrases`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `strongestMemoryLexicalPairEvidence(left, right)` under the rule-based lexicon.
+         */ fun `lexicalPairEvidence`(`left`: kotlin.String, `right`: kotlin.String): LexicalPairEvidence? {
+            return FfiConverterOptionalTypeLexicalPairEvidence.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_lexical_pair_evidence(
+    
+        
+        FfiConverterString.lower(`left`),
+        FfiConverterString.lower(`right`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `memoryLexicalTerms`: the lemmas, code entities and code actions of `text`, each once, in feature order.
+         */ fun `lexicalTermsOf`(`text`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_lexical_terms_of(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `String.verbTags()`.
+         */ fun `lexicalVerbTags`(`text`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_lexical_verb_tags(
+    
+        
+        FfiConverterString.lower(`text`),_status)
 }
     )
     }

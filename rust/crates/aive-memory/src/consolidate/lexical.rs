@@ -434,3 +434,87 @@ pub fn lexical_features_with(text: &str, lexicon: &dyn Lexicon) -> Vec<Feature> 
     }
     features
 }
+
+/// `String.memoryLexicalTerms()`: the lemmas, code entities and code actions of `text`, each once, in feature order.
+pub fn lexical_terms(text: &str) -> Vec<String> {
+    let mut terms: Vec<String> = Vec::new();
+    for f in lexical_features(text) {
+        if matches!(
+            f.kind,
+            FeatureKind::NounLemma
+                | FeatureKind::VerbLemma
+                | FeatureKind::CodeEntity
+                | FeatureKind::CodeAction
+        ) && !terms.contains(&f.value)
+        {
+            terms.push(f.value);
+        }
+    }
+    terms
+}
+
+/// `MemoryLexicalPairEvidence`: the strongest decisive feature two texts share.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PairEvidence {
+    pub kind: FeatureKind,
+    pub value: String,
+    pub weight: f32,
+}
+
+const MIN_STRONG_PAIR_WEIGHT: f32 = 0.72;
+
+fn is_decisive_code_entity(value: &str) -> bool {
+    value.encode_utf16().count() >= 6
+        || value
+            .chars()
+            .any(|c| matches!(c, '.' | '/' | '_' | ':' | '#' | '('))
+}
+
+fn can_suppress_embedding(f: &Feature) -> bool {
+    match f.kind {
+        FeatureKind::CodeEntity => is_decisive_code_entity(&f.value),
+        FeatureKind::NounSense
+        | FeatureKind::VerbSense
+        | FeatureKind::SubjectVerbObject
+        | FeatureKind::VerbObject => true,
+        _ => false,
+    }
+}
+
+/// `strongestMemoryLexicalPairEvidence(left, right, lexicon)`: of the left text's decisive features the right one also has, the heaviest (the
+/// first of equals), `base weight * min(confidences)` at least `0.72`.
+pub fn strongest_pair_evidence(
+    left: &str,
+    right: &str,
+    lexicon: &dyn Lexicon,
+) -> Option<PairEvidence> {
+    let left_features = lexical_features_with(left, lexicon);
+    let mut right_by_key: std::collections::HashMap<(FeatureKind, String), f32> =
+        std::collections::HashMap::new();
+    for f in lexical_features_with(right, lexicon) {
+        right_by_key.insert((f.kind, f.value), f.confidence);
+    }
+    let mut best: Option<PairEvidence> = None;
+    for f in left_features.iter().filter(|f| can_suppress_embedding(f)) {
+        let Some(&other) = right_by_key.get(&(f.kind, f.value.clone())) else {
+            continue;
+        };
+        let confidence = if f.confidence <= other {
+            f.confidence
+        } else {
+            other
+        };
+        let weight = (f.kind.base_weight() * confidence).clamp(0.0, 1.0);
+        if weight < MIN_STRONG_PAIR_WEIGHT {
+            continue;
+        }
+        if best.as_ref().is_none_or(|b| weight > b.weight) {
+            best = Some(PairEvidence {
+                kind: f.kind,
+                value: f.value.clone(),
+                weight,
+            });
+        }
+    }
+    best
+}
