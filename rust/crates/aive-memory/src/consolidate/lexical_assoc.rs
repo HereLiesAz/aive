@@ -10,7 +10,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::kt::{cmp_f32, cmp_utf16, is_blank, take, units};
-use super::lexical::lexical_features;
+use super::lexical::{lexical_features_with, Lexicon, RuleBased};
 use super::model::{Edge, Node, Relation};
 use super::text_clerks::is_letter_or_digit;
 
@@ -38,7 +38,12 @@ pub struct Entry {
 
 /// The entry for `node`: its features that weigh at least `0.50`.
 pub fn entry_of(node: &Node) -> Entry {
-    let signals = lexical_features(&node.text)
+    entry_of_with(node, &RuleBased)
+}
+
+/// [`entry_of`] under any lexicon.
+pub fn entry_of_with(node: &Node, lexicon: &dyn Lexicon) -> Entry {
+    let signals = lexical_features_with(&node.text, lexicon)
         .into_iter()
         .filter_map(|f| {
             let weight = (f.kind.base_weight() * f.confidence).clamp(0.0, 1.0);
@@ -283,6 +288,17 @@ pub fn lexical_association_candidates(
     now: i64,
     limit: usize,
 ) -> Vec<Edge> {
+    lexical_association_candidates_with(nodes, edges, now, limit, &RuleBased)
+}
+
+/// [`lexical_association_candidates`] under any lexicon.
+pub fn lexical_association_candidates_with(
+    nodes: &[Node],
+    edges: &[Edge],
+    now: i64,
+    limit: usize,
+    lexicon: &dyn Lexicon,
+) -> Vec<Edge> {
     if limit == 0 || nodes.len() < 2 {
         return Vec::new();
     }
@@ -300,7 +316,7 @@ pub fn lexical_association_candidates(
     }
     let mut index = LexicalIndex::new();
     for node in &active {
-        index.insert(entry_of(node));
+        index.insert(entry_of_with(node, lexicon));
     }
     let focus: HashSet<String> = active.iter().map(|n| n.id.clone()).collect();
     let existing: HashSet<String> = edges.iter().map(|e| e.id.clone()).collect();
