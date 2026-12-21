@@ -763,8 +763,13 @@ fun App(
         val creative = com.hereliesaz.geministrator.workflow.CreativeWorkflowSuite.definitions().filter { hive ->
             hive.tasks.all { task -> val executor = task.executor; executor !is com.hereliesaz.geministrator.domain.TaskExecutor.ExternalService || executorIntegrations.isAvailable(executor) }
         }
-        val builtIn = com.hereliesaz.geministrator.workflow.CodingWorkflowSuite.definitions() + creative
-        val saved = activeRuntime.persistence.definitions.all().filter { s -> builtIn.none { it.id == s.id } }
+        val stored = activeRuntime.persistence.definitions.all()
+        val builtIn = preferAuthored(
+            com.hereliesaz.geministrator.workflow.CodingWorkflowSuite.definitions() + creative,
+            stored,
+            com.hereliesaz.geministrator.azphalt.SettingsAuthoredWorkflowStore().all(),
+        )
+        val saved = stored.filter { s -> builtIn.none { it.id == s.id } }
         return builtIn + saved.sortedBy { it.name.lowercase() }
     }
 
@@ -1469,6 +1474,7 @@ fun App(
                                 scheduleStore,
                                 hives = { startableHives(activeRuntime).map { HiveChoice(it.id.value, it.name, it.description.orEmpty()) } },
                                 vet = { id -> vetScheduledHive(activeRuntime, id) },
+                                addCodingSuite = { libraryHost.installCodingSuite(scheduleStore, currentEpochMillis()) },
                             )
                         },
                         store = azphaltStoreService?.let { StoreActions(it, pendingImport = azphaltPackageImportRequest, importHandled = onAzphaltPackageImportHandled) },

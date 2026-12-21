@@ -135,7 +135,7 @@ The collective-cognition lines, the Working list, the 1.0 readiness blockers and
 Open in some document or in the code, and missing above. Found by search and targeted reads; nothing was built or run. New controls need the keeper's OK.
 
 **World and UI**
-- [ ] The coding suite cannot be installed (`installCodingSuite` has no caller outside tests).
+- [x] The coding suite can be added: Schedules (Swarm dialog) has **Add the coding suite's schedules**, which calls `installCodingSuite` (the hives saved as the keeper's own, the seven suggested schedules off), and Orchestrate and the ticker start the keeper's copy of a suite hive over the built-in one. Written, not yet compiled.
 - [ ] No control for: schedule offsets and web-call or mail triggers; the control-API switch and a new token; septic quarantine (`holdOutput` unenforced); Keeper Review and Detach/Hold output; the Hall Monitor pause; trace-export settings; OpenRouter and device-code sign-in; project export; workflow composition; `AddonScreen`; the Agent Directory.
 - [ ] Not drawn or not wired: breed bodies; roaming ride memory (`rememberRides`); stalled-handoff bridge cards; `trophic.prune`; the message, connect, bud, fork and release verbs.
 - [ ] Not back since the old UI: Entire Clone and card; artifact Save / Save all; A2A `input-required` box and suggested agents; the 2D memory map and notes list.

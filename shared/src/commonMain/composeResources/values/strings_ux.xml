@@ -177,6 +177,7 @@
     <string name="schedules_remove">Remove</string>
     <string name="schedules_nothing_is_scheduled">Nothing is scheduled.</string>
     <string name="schedules_schedule_a_hive">Schedule a hive</string>
+    <string name="schedules_add_coding_suite">Add the coding suite's schedules</string>
     <string name="schedules_new_schedule">New schedule</string>
     <string name="schedules_make_it">Make it</string>
     <string name="schedules_not_now">Later</string>

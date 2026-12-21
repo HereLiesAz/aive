@@ -12,6 +12,7 @@ import com.hereliesaz.geministrator.resources.schedules_thursday
 import com.hereliesaz.geministrator.resources.schedules_tuesday
 import com.hereliesaz.geministrator.resources.schedules_wednesday
 import com.hereliesaz.geministrator.resources.schedules_weekday_at
+import com.hereliesaz.geministrator.resources.schedules_add_coding_suite
 import com.hereliesaz.geministrator.resources.schedules_at
 import com.hereliesaz.geministrator.resources.schedules_daily
 import com.hereliesaz.geministrator.resources.schedules_every
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.workflow.CodingWorkflowSuite
 import com.hereliesaz.geministrator.workflow.schedule.HiveVetting
 import com.hereliesaz.geministrator.workflow.schedule.ScheduleCadence
 import com.hereliesaz.geministrator.workflow.schedule.WorkflowSchedule
@@ -74,7 +76,18 @@ internal class SchedulesActions(
     /** What the host says about a hive as it is now, or null when it is gone. */
     val vet: suspend (hiveId: String) -> HiveVetting?,
     val now: () -> Long = ::currentEpochMillis,
+    /** Puts the coding suite on this device with its suggested schedules, all off (`WorkflowLibraryHost.installCodingSuite`); null where it cannot be. */
+    val addCodingSuite: (suspend () -> Unit)? = null,
 )
+
+/**
+ * Whether any schedule the coding suite suggests is missing from [schedules], so adding the suite would
+ * list something new. A schedule the keeper removed counts as missing: adding the suite lists it again, off.
+ */
+internal fun codingSuiteSchedulesMissing(schedules: List<WorkflowSchedule>): Boolean {
+    val present = schedules.mapTo(mutableSetOf()) { it.id }
+    return CodingWorkflowSuite.all().any { it.schedule != null && "schedule-${it.definition.id.value}" !in present }
+}
 
 private val WEEKDAYS = listOf(
     Res.string.schedules_monday, Res.string.schedules_tuesday, Res.string.schedules_wednesday, Res.string.schedules_thursday,
@@ -144,6 +157,10 @@ internal fun SchedulesSection(actions: SchedulesActions) {
         }
         if (schedules.isEmpty() && !unreadable) Text(stringResource(Res.string.schedules_nothing_is_scheduled), style = deviceDim)
         said?.let { Text(it, style = deviceDim) }
+        val add = actions.addCodingSuite
+        if (add != null && !unreadable && codingSuiteSchedulesMissing(schedules)) {
+            HudAction(stringResource(Res.string.schedules_add_coding_suite), { scope.launch { add(); reload++ } }, tag = "schedules-add-coding-suite")
+        }
         NewSchedule(actions) { reload++ }
     }
 }
