@@ -193,32 +193,6 @@ class WorkflowEngine(
     }
 
     /**
-     * Releases tasks parked for a spent role budget once that role has budget again (the keeper
-     * raised or cleared it). A released task is Ready; one that was stopped mid-run was already
-     * moved to a fresh attempt when it was parked.
-     */
-    fun releaseRoleBudgetHolds(run: WorkflowRun, nowEpochMillis: Long): WorkflowRun {
-        if (run.taskRuns.values.none { it.isHeldForRoleBudget() }) return run
-        var changed = false
-        val released = run.taskRuns.mapValues { (_, taskRun) ->
-            if (!taskRun.isHeldForRoleBudget() || roleBudgetSpent(run, taskRun.assignedRoleId)) {
-                taskRun
-            } else {
-                changed = true
-                TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Ready)
-                taskRun.copy(status = TaskRunStatus.Ready, blockingReason = null, progressMessage = null)
-            }
-        }
-        if (!changed) return run
-        val status = if (run.status == WorkflowRunStatus.AwaitingHuman || run.status.isTerminal()) {
-            run.status
-        } else {
-            WorkflowRunStatus.Running
-        }
-        return run.copy(status = status, taskRuns = released, updatedAtEpochMillis = nowEpochMillis)
-    }
-
-    /**
      * [WorkflowRunFactory.refreshReadiness] that records each non-allow policy decision it makes
      * (a repository mutation cancelled without a granted approval) on this engine's event sink.
      */
