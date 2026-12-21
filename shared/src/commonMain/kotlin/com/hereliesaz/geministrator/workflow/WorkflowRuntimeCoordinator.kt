@@ -292,7 +292,7 @@ class WorkflowRuntimeCoordinator(
             return terminate(project, definition, nextRun, state.handles, nowEpochMillis)
         }
         // A role whose budget the keeper raised (or cleared) takes work again.
-        nextRun = engine.releaseRoleBudgetHolds(nextRun, nowEpochMillis)
+        nextRun = RunMachineDriver.releaseBudgetHolds(engine, definition, nextRun, nowEpochMillis)
 
         nextRun = recoverAvailableSystemExecutors(project, definition, nextRun, nowEpochMillis)
         nextRun = reconcileRemoteCompute(project, definition, nextRun, nowEpochMillis)
