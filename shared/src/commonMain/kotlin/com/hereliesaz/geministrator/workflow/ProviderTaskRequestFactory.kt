@@ -86,7 +86,7 @@ internal fun buildProviderTaskRequest(
         objective = objective,
         roleInstructions = roleInstructions,
         acceptanceCriteria = task.acceptanceCriteria,
-        contextArtifacts = dependencyArtifacts,
+        contextArtifacts = dependencyArtifacts.map { it.scannedForInjection() },
         requiredArtifacts = task.requiredArtifacts,
         repository = task.providerRepositoryFor(project.repository),
         resources = task.resources,
