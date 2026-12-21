@@ -54,6 +54,8 @@ import com.hereliesaz.geministrator.memory.webNoteFilesNatively
 import com.hereliesaz.geministrator.memory.webLayoutNatively
 import com.hereliesaz.geministrator.memory.procedural.formSlottedSequencesNatively
 import com.hereliesaz.geministrator.memory.LineageMemoryStore
+import com.hereliesaz.geministrator.memory.loadNativeWordNet
+import com.hereliesaz.geministrator.memory.MemoryLanguageResources
 import com.hereliesaz.geministrator.memory.MemoryEdge
 import com.hereliesaz.geministrator.memory.MemoryEdgeId
 import com.hereliesaz.geministrator.memory.MemoryEpisode
@@ -566,7 +568,8 @@ class NativeCoreParityTest {
 
     @Test
     fun theGraphValidatorAgreesWithKotlinOnRandomDefinitions() {
-        val ids = (0 until 10).map { TaskDefinitionId("t$it") }
+        // One id for each task a case can have (nextInt(0, 12) is up to 11 of them).
+        val ids = (0 until 12).map { TaskDefinitionId("t$it") }
         val operations = listOf("push", "status", "commit", "fetch")
         var cases = 0
         var withErrors = 0
@@ -902,10 +905,13 @@ class NativeCoreParityTest {
             val machine = com.hereliesaz.geministrator.workflow.openRunMachine(definitionOf(tasks), run, undecided)
             machine.use {
                 assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(run, undecided), it.snapshot(), "Rust and Kotlin snapshot seed $seed differently")
+                // The first tick settles the run (releases what is Blocked, asks for what is Ready, derives the status);
+                // a second at the same time is the idle one.
+                it.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(5_000L + seed)))
                 val answer = it.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(5_000L + seed)))
                 assertTrue(!answer.persist && answer.changes.isEmpty() && answer.entries.isEmpty() && answer.effects.isEmpty() && answer.runStatus == null, "an idle tick answered something for seed $seed")
             }
-            assertEquals(3L, com.hereliesaz.geministrator.workflow.RunMachineCrossings.count - before, "open, snapshot and step are three crossings")
+            assertEquals(4L, com.hereliesaz.geministrator.workflow.RunMachineCrossings.count - before, "open, snapshot and two steps are four crossings")
         }
         assertTrue(withReasons > 100, "only $withReasons tasks had a blocking reason")
     }
@@ -965,7 +971,8 @@ class NativeCoreParityTest {
             released += expected.taskRuns.count { (id, r) -> r.status == TaskRunStatus.Ready && run.taskRuns[id]?.status == TaskRunStatus.Blocked }
             skipped += expected.taskRuns.count { (id, r) -> r.status == TaskRunStatus.Cancelled && run.taskRuns[id]?.status == TaskRunStatus.Blocked }
             com.hereliesaz.geministrator.workflow.openRunMachine(definition, run, undecided).use { machine ->
-                val answer = machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(2_000L + seed)))
+                // The settle pass alone, as RunMachineDriver.settle runs it: the other passes also start clocks and ask for sessions.
+                val answer = machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(2_000L + seed)), com.hereliesaz.geministrator.workflow.RunPasses.SETTLE)
                 assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(expected, undecided), machine.snapshot(), "Rust and Kotlin settle seed $seed differently")
                 assertEquals(expected != run, answer.persist, "persist for seed $seed")
             }
@@ -1076,7 +1083,8 @@ class NativeCoreParityTest {
                 com.hereliesaz.geministrator.workflow.RunRestoreTask(it.taskDefinitionId, it.status, it.blockingReason?.code.orEmpty(), it.blockingReason?.message.orEmpty(), it.resumeAsRetry)
             }
             com.hereliesaz.geministrator.workflow.openRunMachine(definitionOf(tasks), stopped, spendStopped = true).use { machine ->
-                machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Keeper(com.hereliesaz.geministrator.workflow.RunCommand.LiftSpend(restores))))
+                // The command with no pass: Kotlin's lift neither starts clocks nor dispatches, which the passes would.
+                machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Keeper(com.hereliesaz.geministrator.workflow.RunCommand.LiftSpend(restores))), 0)
                 assertEquals(com.hereliesaz.geministrator.workflow.runSnapshotInKotlin(expected).substringAfter(' '), machine.snapshot().substringAfter(' '), "seed $seed")
             }
             lifted++
@@ -1362,6 +1370,9 @@ class NativeCoreParityTest {
     @Test
     fun theNativeClerksWriteWhatTheKotlinClerksWrite() = runBlocking {
         NativeCore.require()
+        // The Kotlin category clerk loads the WordNet itself; Rust is handed the same one, as the memory tool hands it.
+        MemoryLanguageResources.get()
+        loadNativeWordNet(MemoryLanguageResources.wordNetGzipped())
         val now = 9L
         val texts = listOf(
             "Gradle builds are slow because the daemon restarts on every change to the build script. Keeper preferences are stored per project.",
@@ -1688,7 +1699,8 @@ class NativeCoreParityTest {
         val runs = replayTickets.map { (n, issue) -> replayRun(n, issue) }
         assertTrue(generalizeReplayNatively(runs, 3, 0.4) is ReplayGeneralization.Made, "the runs should make a template")
         assertEquals(ReplayRejectionReason.TooFewRuns, assertIs<ReplayGeneralization.Rejected>(generalizeReplayNatively(runs.take(2), 3, 0.4)).reason)
-        assertIs<ReplayGeneralization.Rejected>(generalizeReplayNatively(runs, 3, 0.95))
+        // The three outputs differ only in the ticket id, so about 97% of each is common: the bar has to be above that.
+        assertEquals(ReplayRejectionReason.SkeletonTooSmall, assertIs<ReplayGeneralization.Rejected>(generalizeReplayNatively(runs, 3, 0.99)).reason)
     }
 
     /**
@@ -2065,8 +2077,9 @@ class NativeCoreParityTest {
         val traces = mutableListOf<ProcedureTrace>()
         val frames = mutableMapOf<String, String>()
         for ((i, run) in listOf("m0", "m1", "m2").withIndex()) {
-            val find = "mcp:search/find@$i"
-            val open = "mcp:issues/open@$i"
+            // Operation names a receipt accepts (ProcedureTrace.OPERATION).
+            val find = "mcp:search/find-$i"
+            val open = "mcp:issues/open-$i"
             traces += habitReceipt(run, 300L + 10 * i, operation = find, taskRun = "$run-a")
             traces += habitReceipt(run, 301L + 10 * i, operation = open, taskRun = "$run-b")
             frames[find] = "find"

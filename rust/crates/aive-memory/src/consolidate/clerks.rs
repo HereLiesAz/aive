@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use super::kt::{self, is_blank, len16, trim};
+use super::language::WordNetLexicon;
 use super::model::{Edge, Node, NodeKind, Relation};
 use super::synthesis::{
     category_order, condensation_would_adjudicate, condense, memory_semantic_key, summarize,
@@ -498,9 +499,13 @@ type Hit<'a> = (&'a WorkItem, f64, Vec<String>);
 
 /// `ProgrammaticCategoryClassifier.process`: a fixed, inspectable taxonomy scored by a weighted lexicon; every label records the terms
 /// that earned it.
-pub fn classify_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, ClerkError> {
+pub fn classify_packet(
+    packet: &WorkPacket,
+    now: i64,
+    word_net: Option<&dyn WordNetLexicon>,
+) -> Result<MutationBatch, ClerkError> {
     let role = Role::CategoryClassifier;
-    let lexicon = CategoryLexicon::new();
+    let lexicon = CategoryLexicon::new(word_net);
     let mut members: Vec<(&'static str, Vec<Hit<'_>>)> = Vec::new();
     for summary in &packet.items {
         for hit in lexicon.classify(&summary.text) {

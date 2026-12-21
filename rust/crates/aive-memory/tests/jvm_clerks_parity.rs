@@ -192,7 +192,7 @@ fn run(case: &str, input: &str, expected: &str) -> Result<(), String> {
         }
         "TRIM" => encode_str(&trim_summary(&dec(w[2]), w[1].parse().unwrap())),
         "CAT" => {
-            let hits = CategoryLexicon::new().classify(&dec(w[1]));
+            let hits = CategoryLexicon::new(None).classify(&dec(w[1]));
             if hits.is_empty() {
                 "-".into()
             } else {
@@ -264,7 +264,7 @@ fn run(case: &str, input: &str, expected: &str) -> Result<(), String> {
             let now: i64 = w[6].parse().unwrap();
             let result = match w[1] {
                 "SummarySynthesizer" => summarize_packet(&packet, now),
-                "CategoryClassifier" => classify_packet(&packet, now),
+                "CategoryClassifier" => classify_packet(&packet, now, None),
                 "CondensationRewriter" => condense_packet(&packet, now, None),
                 other => panic!("unknown role {other}"),
             };
