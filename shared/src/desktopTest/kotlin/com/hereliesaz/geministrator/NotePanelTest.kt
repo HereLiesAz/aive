@@ -26,7 +26,7 @@ class NotePanelTest {
     @Test
     fun aNoteIsDrawnInTheHudLanguage() {
         val note = WebNote(
-            WebNode("n", WebGroup.Summary, "PairSummary", "Where the goal is entered", "The goal goes in the field at the bottom of the colony. " + "It is read once, then the queen splits it. ".repeat(12), 1f, 1L, listOf("episode-1 (run/2)")),
+            WebNode("n", WebGroup.Summary, "PairSummary", "Where the goal is entered", "The goal goes in the field at the bottom of the swarm. " + "It is read once, then the queen splits it. ".repeat(12), 1f, 1L, listOf("episode-1 (run/2)")),
             outgoing = listOf(WebLink("a", "The feed button", "feeds", .6f)), backlinks = listOf(WebLink("b", "Hive pause", "about", .4f)),
         )
         val bytes = ImageComposeScene(width = 460, height = 640, density = Density(1f)) {

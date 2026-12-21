@@ -25,7 +25,7 @@ internal sealed interface Ref {
     /** The hive itself, the top breadcrumb: shuts whatever place panel is open so the world shows. */
     data object Hive : Ref
 
-    /** A place on the rail (Colony, Train, Memory, Evolve). */
+    /** A place on the rail (Swarm, Train, Memory, Evolve). */
     data class Place(val place: HudPlace) : Ref
 }
 

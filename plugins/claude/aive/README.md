@@ -19,7 +19,7 @@ Or try it without installing: `claude --plugin-dir plugins/claude/aive`. Check w
 
 ## Skills
 
-- `aive-colony-status`: Look at the colony
+- `aive-colony-status`: Look at the swarm
 - `aive-author-hive`: Author a hive
 - `aive-run-and-watch`: Run a hive and watch it
 - `aive-approvals`: See what waits for the keeper

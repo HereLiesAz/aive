@@ -657,7 +657,7 @@
     <string name="more_cli_allow_config">Allow neighborhood settings</string>
     <string name="more_cli_allow_config_detail">A repository that tracks this agent's own settings can make it run commands.</string>
     <string name="more_artifacts_saved_into">Saved into %1$s, one folder per swarm.</string>
-    <string name="places_more_colony">Colony</string>
+    <string name="places_more_swarm">Swarm</string>
     <string name="places_more_memory">Memory</string>
     <string name="places_ways_in">Ways in</string>
     <string name="places_blocker_hint">Something this hive still needs</string>
@@ -908,7 +908,7 @@
     <string name="repo_service_github_id_credential">GitHub personal access token</string>
     <string name="repo_service_gitlab_id_credential">GitLab personal access token</string>
     <string name="hatch_join">%1$s and %2$s</string>
-    <string name="hatch_the_colony">the colony</string>
+    <string name="hatch_the_swarm">the swarm</string>
     <string name="hatch_a_breed">a %1$s</string>
     <string name="hatch_new_kind">a new kind of creature</string>
     <string name="hatch_nothing">nothing</string>
