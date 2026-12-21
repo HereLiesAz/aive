@@ -3,7 +3,6 @@ package com.hereliesaz.geministrator
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,56 +40,69 @@ class SpatialArcballTest {
         return eye + ray * (along - kotlin.math.sqrt(r * r - (c.x * c.x + c.y * c.y + c.z * c.z)))
     }
 
+    private fun grab(x: Float, y: Float) = assertNotNull(spatialGrabAt(pose, tan, x, y))
+
     @Test
-    fun theGrabbedPointStaysUnderTheFinger() {
-        val held = globeAt(pose, .02f, -.03f)
-        val turn = assertNotNull(spatialGrabTurn(pose, tan, .02f, -.03f, .12f, .05f))
-        val (x, y) = screenOf(turned(pose, turn), held)
-        assertEquals(.12f, x, 2e-3f); assertEquals(.05f, y, 2e-3f)
+    fun anywhereOnTheNearHalfTheGrabbedPointStaysUnderTheFinger() {
+        // Centre, mid-way and near the rim: each is grabbed exactly, and follows the finger 1:1 wherever it goes.
+        for ((fx, fy) in listOf(0f to 0f, .1f to -.05f, -.18f to .12f, .22f to .02f)) {
+            val held = grab(fx, fy)
+            assertTrue(held.dotWith(globeAt(pose, fx, fy)) > 0f && abs(held.length() - pose.distance * SPATIAL_GLOBE_FRACTION) < 1e-3f)
+            val turn = assertNotNull(spatialGrabTurn(pose, tan, held, fx + .05f, fy - .03f))
+            val (x, y) = screenOf(turned(pose, turn), held)
+            assertEquals(fx + .05f, x, 2e-3f); assertEquals(fy - .03f, y, 2e-3f)
+        }
+    }
+
+    @Test
+    fun theGrabbedPointFacesTheCamera() {
+        val back = SpatialPoint(sin(pose.azimuth * PI.toFloat() / 180f) * cos(pose.elevation * PI.toFloat() / 180f),
+            sin(pose.elevation * PI.toFloat() / 180f), cos(pose.azimuth * PI.toFloat() / 180f) * cos(pose.elevation * PI.toFloat() / 180f))
+        for ((fx, fy) in listOf(0f to 0f, .15f to .1f, -.2f to -.1f)) assertTrue(grab(fx, fy).dotWith(back) > 0f)
+    }
+
+    @Test
+    fun aTouchOutsideTheSilhouetteGrabsTheNearestRimPointAndStillDrags() {
+        val held = grab(1.5f, 0f)
+        val radius = pose.distance * SPATIAL_GLOBE_FRACTION
+        assertEquals(radius, held.length(), 1e-3f)
+        val turn = assertNotNull(spatialGrabTurn(pose, tan, held, 1.4f, .1f))
+        assertTrue(turn.azimuth.isFinite() && turn.elevation.isFinite() && abs(turn.azimuth) < 180f)
     }
 
     @Test
     fun nearTheCentreTheSurfaceMovesTheFingersOwnDistance() {
-        val heightPx = 1000f
-        val dx = 12f / (heightPx / 2f)
-        val held = globeAt(pose, 0f, 0f)
-        val turn = assertNotNull(spatialGrabTurn(pose, tan, 0f, 0f, dx, 0f))
-        val (x, y) = screenOf(turned(pose, turn), held)
-        assertEquals(dx, x, dx * .03f)
-        assertEquals(0f, y, 1e-3f)
+        val dx = 12f / 500f
+        val held = grab(0f, 0f)
+        val (x, y) = screenOf(turned(pose, assertNotNull(spatialGrabTurn(pose, tan, held, dx, 0f))), held)
+        assertEquals(dx, x, dx * .03f); assertEquals(0f, y, 1e-3f)
     }
 
     @Test
     fun theSurfaceFollowsTheFingersDirection() {
-        val right = assertNotNull(spatialGrabTurn(pose, tan, 0f, 0f, .1f, 0f))
-        val held = globeAt(pose, 0f, 0f)
-        assertTrue(screenOf(turned(pose, right), held).first > 0f)
-        val up = assertNotNull(spatialGrabTurn(pose, tan, 0f, 0f, 0f, .1f))
+        val held = grab(0f, 0f)
+        val right = assertNotNull(spatialGrabTurn(pose, tan, held, .1f, 0f))
+        assertTrue(screenOf(turned(pose, right), held).first > 0f && right.azimuth < 0f)
+        val up = assertNotNull(spatialGrabTurn(pose, tan, held, 0f, .1f))
         assertTrue(screenOf(turned(pose, up), held).second > 0f)
-        // Surface to the right means the camera went round the other way: azimuth falls.
-        assertTrue(right.azimuth < 0f)
     }
 
     @Test
     fun draggingThereAndBackReturnsToStart() {
-        val away = turned(pose, assertNotNull(spatialGrabTurn(pose, tan, -.1f, .05f, .2f, -.1f)))
-        val back = turned(away, assertNotNull(spatialGrabTurn(away, tan, .2f, -.1f, -.1f, .05f)))
-        assertEquals(pose.azimuth, back.azimuth, 1e-2f)
-        assertEquals(pose.elevation, back.elevation, 1e-2f)
+        val held = grab(-.1f, .05f)
+        val away = turned(pose, assertNotNull(spatialGrabTurn(pose, tan, held, .2f, -.1f)))
+        val back = turned(away, assertNotNull(spatialGrabTurn(away, tan, held, -.1f, .05f)))
+        assertEquals(pose.azimuth, back.azimuth, 1e-2f); assertEquals(pose.elevation, back.elevation, 1e-2f)
     }
 
     @Test
-    fun aFingerOffTheGlobeStillTurnsItAndNeverReturnsNonsense() {
-        val turn = assertNotNull(spatialGrabTurn(pose, tan, 0f, 0f, 1.5f, 0f))
-        assertTrue(turn.azimuth.isFinite() && turn.elevation.isFinite() && abs(turn.azimuth) < 180f)
-        assertNull(spatialGrabTurn(pose, tan, Float.NaN, 0f, 0f, 0f))
-        assertNull(spatialGrabTurn(pose, 0f, 0f, 0f, .1f, 0f))
+    fun badInputIsNoTurnAndNoMovementIsNone() {
+        assertNull(spatialGrabAt(pose, tan, Float.NaN, 0f))
+        assertNull(spatialGrabAt(pose, 0f, 0f, 0f))
+        val held = grab(.3f, -.2f)
+        val still = assertNotNull(spatialGrabTurn(pose, tan, held, .3f, -.2f))
+        assertEquals(0f, still.azimuth, 1e-3f); assertEquals(0f, still.elevation, 1e-3f)
     }
 
-    @Test
-    fun noMovementIsNoTurn() {
-        val turn = assertNotNull(spatialGrabTurn(pose, tan, .3f, -.2f, .3f, -.2f))
-        assertEquals(0f, turn.azimuth, 1e-3f); assertEquals(0f, turn.elevation, 1e-3f)
-        assertEquals(0f, hypot(turn.azimuth, turn.elevation), 1e-3f)
-    }
+    private fun SpatialPoint.dotWith(o: SpatialPoint) = x * o.x + y * o.y + z * o.z
 }

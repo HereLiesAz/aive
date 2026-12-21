@@ -58,17 +58,22 @@ private fun nearestAngle(c: Float, offset: Float, near: Float): Float {
     return if (abs(wrapped(one - near)) <= abs(wrapped(two - near))) near + wrapped(one - near) else near + wrapped(two - near)
 }
 
+/** The point of the globe's camera-facing half under a touch at ([x], [y]), as a world vector from the centre; a touch outside the silhouette takes the nearest rim point. */
+internal fun spatialGrabAt(pose: SpatialCameraPose, tanHalf: Float, x: Float, y: Float): SpatialPoint? {
+    if (!(x.isFinite() && y.isFinite() && tanHalf.isFinite() && tanHalf > 0f && pose.distance > 0f)) return null
+    return GrabFrame(pose.azimuth, pose.elevation).globePoint(x, y, tanHalf, pose.distance, pose.distance * SPATIAL_GLOBE_FRACTION)
+}
+
 /**
- * The turn that carries the globe's point under [from] to under [to] ([pose] being the camera now, [tanHalf] its lens). The camera only turns about
- * the vertical and tilts (no roll), so where the pair cannot be matched exactly the elevation is held at its limit. Null if nothing finite comes of it.
+ * The turn that puts the grabbed point [held] (from [spatialGrabAt] at touch-down, kept for the whole drag) under the finger at ([toX], [toY]), [pose]
+ * being the camera now. The camera only turns about the vertical and tilts (no roll), so the elevation is held at its limit where it cannot match.
+ * Null if nothing finite comes of it.
  */
-internal fun spatialGrabTurn(pose: SpatialCameraPose, tanHalf: Float, fromX: Float, fromY: Float, toX: Float, toY: Float): SpatialGrabTurn? {
-    if (!(fromX.isFinite() && fromY.isFinite() && toX.isFinite() && toY.isFinite() && tanHalf.isFinite() && tanHalf > 0f && pose.distance > 0f)) return null
+internal fun spatialGrabTurn(pose: SpatialCameraPose, tanHalf: Float, held: SpatialPoint, toX: Float, toY: Float): SpatialGrabTurn? {
+    if (!(held.finite() && toX.isFinite() && toY.isFinite() && tanHalf.isFinite() && tanHalf > 0f && pose.distance > 0f)) return null
     val radius = pose.distance * SPATIAL_GLOBE_FRACTION
     val now = GrabFrame(pose.azimuth, pose.elevation)
-    val held = now.globePoint(fromX, fromY, tanHalf, pose.distance, radius)
     val want = now.coords(now.globePoint(toX, toY, tanHalf, pose.distance, radius))
-    // The new azimuth a puts held·right(a) = want.x, and the new elevation e puts held·up(a, e) = want.y.
     val flat = hypot(held.x, held.z)
     val azimuth = if (flat < 1e-4f) pose.azimuth * DEG
         else nearestAngle(want.x / flat, atan2(held.z, held.x), pose.azimuth * DEG)

@@ -76,6 +76,8 @@ internal fun Modifier.spatialControls(
                             focus.requestFocus()
                             pressed = true; dragging = false
                             start = change.position; last = change.position
+                            latestSize.let { sz -> if (sz.width > 0 && sz.height > 0) spatialGrabPoint(change.position.x, change.position.y, sz.width.toFloat(), sz.height.toFloat())
+                                .let { latestInput(SpatialRenderInput("grabStart", x = it.first, y = it.second)) } }
                             panning = event.buttons.isSecondaryPressed || event.buttons.isTertiaryPressed || event.keyboardModifiers.isPointerShiftPressed
                         }
                         PointerEventType.Move -> if (pressed) {
@@ -85,9 +87,8 @@ internal fun Modifier.spatialControls(
                                 val size = latestSize
                                 if (!panning && size.width > 0 && size.height > 0) {
                                     // Taking hold of the globe: the point under the finger stays under it (spatialGrabTurn).
-                                    val from = spatialGrabPoint(last.x, last.y, size.width.toFloat(), size.height.toFloat())
                                     val to = spatialGrabPoint(change.position.x, change.position.y, size.width.toFloat(), size.height.toFloat())
-                                    latestInput(SpatialRenderInput("grab", x = from.first, y = from.second, x2 = to.first, y2 = to.second))
+                                    latestInput(SpatialRenderInput("grab", x2 = to.first, y2 = to.second))
                                 } else if (panning) latestCamera().basis().let { view ->
                                     val delta = view.right * (-dx * .012f) + view.up * (dy * .012f)
                                     latestInput(SpatialRenderInput("pan", x = delta.x, y = delta.y, z = delta.z))

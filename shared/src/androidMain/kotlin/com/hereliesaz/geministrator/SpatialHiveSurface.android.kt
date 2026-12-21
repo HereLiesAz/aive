@@ -128,6 +128,8 @@ private class SpatialGlView(context: Context) : GLSurfaceView(context) {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 downX = event.x; downY = event.y; lastX = event.x; lastY = event.y
                 moved = false; multi = false
+                if (width > 0 && height > 0) spatialGrabPoint(event.x, event.y, width.toFloat(), height.toFloat())
+                    .let { input(SpatialRenderInput("grabStart", x = it.first, y = it.second)) }
             }
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
                 multi = true; moved = true
@@ -150,9 +152,8 @@ private class SpatialGlView(context: Context) : GLSurfaceView(context) {
                 if (abs(x-downX)+abs(y-downY) > android.view.ViewConfiguration.get(context).scaledTouchSlop) moved = true
                 // A finger takes hold of the globe: the point under it stays under it as it moves (spatialGrabTurn), at the finger's own speed.
                 if (moved && !multi && width > 0 && height > 0) {
-                    val from = spatialGrabPoint(lastX, lastY, width.toFloat(), height.toFloat())
                     val to = spatialGrabPoint(x, y, width.toFloat(), height.toFloat())
-                    input(SpatialRenderInput("grab", x = from.first, y = from.second, x2 = to.first, y2 = to.second))
+                    input(SpatialRenderInput("grab", x2 = to.first, y2 = to.second))
                 }
                 lastX = x; lastY = y
             }
