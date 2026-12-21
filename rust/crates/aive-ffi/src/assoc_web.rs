@@ -25,6 +25,7 @@ use aive_memory::consolidate::model::Edge;
 use aive_memory::consolidate::programmatic_assoc::{
     programmatic_association_candidates, EpisodeScope,
 };
+use aive_memory::pin;
 use aive_memory::web::{self, WebHabit, WebProcedure, WebSequence, WebSource};
 use aive_memory::web_layout;
 use std::collections::HashSet;
@@ -598,6 +599,79 @@ pub fn web_layout(
     }
 }
 
+/// A hold on the notes around a touched node or card (`aive_memory::pin::Pin`): where they were frozen, when it was released, how long the ease takes.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct PinRecord {
+    pub frozen: Vec<WebPointRecord>,
+    pub released_at: Option<i64>,
+    pub settle_ms: i64,
+}
+
+/// What a pin makes of a new layout at one moment: every note's place, whether the pin changed any (a re-layout is owed once it is over), and
+/// whether it is over.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct PinResolveRecord {
+    pub positions: Vec<WebPointRecord>,
+    pub moved: bool,
+    pub settled: bool,
+}
+
+fn pin_points(points: Vec<WebPointRecord>) -> Vec<pin::PinPoint> {
+    points
+        .into_iter()
+        .map(|p| pin::PinPoint {
+            id: p.id,
+            x: p.x,
+            y: p.y,
+        })
+        .collect()
+}
+
+fn point_records(points: Vec<pin::PinPoint>) -> Vec<WebPointRecord> {
+    points
+        .into_iter()
+        .map(|p| WebPointRecord {
+            id: p.id,
+            x: p.x,
+            y: p.y,
+        })
+        .collect()
+}
+
+/// Begins a hold: freezes the notes of `current` within `radius` of (`center_x`, `center_y`). Pure (`aive_memory::pin::hold`).
+#[uniffi::export]
+pub fn pin_hold(
+    center_x: f32,
+    center_y: f32,
+    radius: f32,
+    settle_ms: i64,
+    current: Vec<WebPointRecord>,
+) -> PinRecord {
+    let held = pin::hold(center_x, center_y, radius, settle_ms, &pin_points(current));
+    PinRecord {
+        frozen: point_records(held.frozen),
+        released_at: None,
+        settle_ms: held.settle_ms,
+    }
+}
+
+/// Where the notes of a new layout stand at `now_ms` under `pin`: one call per layout, never per node (`aive_memory::pin::resolve`).
+#[uniffi::export]
+pub fn pin_resolve(pin: PinRecord, incoming: Vec<WebPointRecord>, now_ms: i64) -> PinResolveRecord {
+    let state = pin::Pin {
+        frozen: pin_points(pin.frozen),
+        released_at: pin.released_at,
+        settle_ms: pin.settle_ms,
+    };
+    let incoming = pin_points(incoming);
+    let settled = state.settled(now_ms);
+    PinResolveRecord {
+        moved: !settled && state.moves_anything(&incoming),
+        positions: point_records(pin::resolve(&state, &incoming, now_ms)),
+        settled,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -715,6 +789,31 @@ mod tests {
         assert_eq!(gaps.len(), 1);
         assert_eq!(gaps[0].kind, "ClusterGap");
         assert_eq!(gaps[0].a.node_ids.len(), 5);
+    }
+
+    #[test]
+    fn a_pin_holds_the_frozen_notes_and_lets_go_after_its_settle() {
+        let at = |id: &str, x: f32, y: f32| WebPointRecord {
+            id: id.into(),
+            x,
+            y,
+        };
+        let mut held = pin_hold(
+            0.0,
+            0.0,
+            5.0,
+            100,
+            vec![at("a", 1.0, 0.0), at("b", 50.0, 0.0)],
+        );
+        assert_eq!(held.frozen, vec![at("a", 1.0, 0.0)]);
+        let layout = vec![at("a", 9.0, 0.0), at("b", 51.0, 0.0)];
+        let now = pin_resolve(held.clone(), layout.clone(), 10);
+        assert_eq!(now.positions, vec![at("a", 1.0, 0.0), at("b", 51.0, 0.0)]);
+        assert!(now.moved && !now.settled);
+        held.released_at = Some(10);
+        let over = pin_resolve(held, layout.clone(), 110);
+        assert_eq!(over.positions, layout);
+        assert!(over.settled && !over.moved);
     }
 
     #[test]

@@ -107,7 +107,10 @@ internal fun SpatialHiveField(
     val controller = LocalSpatialHiveMemory.current.takeUnless { editingCopy }
     key(run.id, controller) {
         val revision = controller?.webRevision?.collectAsState()?.value ?: 0L
-        val memory by produceState<SpatialMemoryRead?>(null, controller, revision) {
+        // Pin on touch (docs/Memory-Web.md): the hold on the notes around a touched note or bridge card, and the one extra layout owed after it.
+        val layoutPin = remember { LayoutPin() }
+        var settleBump by remember { mutableStateOf(0) }
+        val memory by produceState<SpatialMemoryRead?>(null, controller, revision, settleBump) {
             val source = controller ?: return@produceState
             try {
                 // Opening the bank reads the store (SQLite), and this runs at every change of the web's revision: off the main thread, with the rest.
@@ -125,7 +128,7 @@ internal fun SpatialHiveField(
                                 .also { source.saveMycelialLayout(run.id.value, it) }
                         }
                     SpatialMemoryRead(
-                        projectSpatialMemory(prepared, finished), web.notes,
+                        projectSpatialMemory(prepared, finished?.let { layoutPin.apply(it, currentEpochMillis()) }), web.notes,
                         bank.snapshot.episodes, web.graph.nodes, bank.snapshot.queue.mapTo(mutableSetOf()) { it.episodeId.value },
                         webBridgesNatively(prepared, emptyList()),
                     )
@@ -489,6 +492,26 @@ internal fun SpatialHiveField(
             // run (not a draft). Each holds just that gap's controls and goes when the gap closes or the keeper dismisses it.
             val uiRecorder = LocalUiEventRecorder.current
             val recordScope = rememberCoroutineScope()
+            // While a pointer, finger or focus ring is on a bridge card, or a note is ringed, the notes around it keep their places when a new layout
+            // arrives, and ease to it a moment after the release (aive_memory::pin).
+            var heldCards by remember { mutableStateOf(emptySet<String>()) }
+            val pinIds: List<String>? = (heldCards.takeIf { camera.mode == SpatialCameraMode.Memory }?.firstOrNull()
+                ?.let { id -> memory?.bridges?.firstOrNull { it.id == id }?.let { it.a.nodeIds + it.b.nodeIds } })
+                ?: memoryId?.let { listOf(it) }
+            val pinKey = pinIds?.joinToString("|")
+            androidx.compose.runtime.DisposableEffect(pinKey) {
+                val target = pinIds?.let { ids -> layoutPin.onScreen()?.let { layout -> pinCenterAndRadius(layout, ids) } }
+                if (target != null) layoutPin.hold(target.first, target.second, target.third)
+                onDispose {
+                    if (target != null) {
+                        layoutPin.release(currentEpochMillis())
+                        recordScope.launch {
+                            kotlinx.coroutines.delay(PIN_SETTLE_MILLIS + 50)
+                            if (layoutPin.finish(currentEpochMillis())) settleBump++
+                        }
+                    }
+                }
+            }
             if (camera.mode == SpatialCameraMode.Memory && controller != null && !editingCopy && memory?.bridges?.isNotEmpty() == true && surfaceSize.height > 0) {
                 val aspect = surfaceSize.width.toFloat() / surfaceSize.height
                 val sporePositions = remember(memory) { memory?.geometry?.spores.orEmpty().associate { it.id to it.position } }
@@ -499,6 +522,7 @@ internal fun SpatialHiveField(
                     screenOf = { point -> renderCamera.screenOf(point, aspect) },
                     specialists = scene.creatures.map { it.id to it.label },
                     titleOf = { id -> memory?.notes?.get(id)?.node?.title ?: id },
+                    onHeld = { heldCards = it },
                     synthesize = { gap, owner -> controller.synthesizeBridge(run.id.value, gap.a.hub, gap.b.hub, gap.linkWeight, owner) },
                     record = { kind, payload, x, y ->
                         if (uiRecorder != null) recordScope.launch {

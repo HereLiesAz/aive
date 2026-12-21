@@ -771,6 +771,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_associate_programmatic(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_pin_hold(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_pin_resolve(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_web_bridges(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_web_graph(
@@ -1235,6 +1239,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_associate_programmatic(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,`overlapOnly`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_pin_hold(`centerX`: Float,`centerY`: Float,`radius`: Float,`settleMs`: Long,`current`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_pin_resolve(`pin`: RustBuffer.ByValue,`incoming`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_web_bridges(`graph`: RustBuffer.ByValue,`handoffs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_web_graph(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1560,6 +1568,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_associate_programmatic() and 0xFFFF) != 25183) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_pin_hold() and 0xFFFF) != 36820) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_pin_resolve() and 0xFFFF) != 27574) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_web_bridges() and 0xFFFF) != 48937) {
@@ -11242,6 +11256,99 @@ public object FfiConverterTypeOperationFrame: FfiConverterRustBuffer<OperationFr
     override fun write(value: OperationFrame, buf: ByteBuffer) {
             FfiConverterString.write(value.`operation`, buf)
             FfiConverterString.write(value.`frame`, buf)
+    }
+}
+
+
+
+/**
+ * A hold on the notes around a touched node or card (`aive_memory::pin::Pin`): where they were frozen, when it was released, how long the ease takes.
+ */
+data class PinRecord (
+    var `frozen`: List<WebPointRecord>
+    , 
+    var `releasedAt`: kotlin.Long?
+    , 
+    var `settleMs`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePinRecord: FfiConverterRustBuffer<PinRecord> {
+    override fun read(buf: ByteBuffer): PinRecord {
+        return PinRecord(
+            FfiConverterSequenceTypeWebPointRecord.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PinRecord) = (
+            FfiConverterSequenceTypeWebPointRecord.allocationSize(value.`frozen`) +
+            FfiConverterOptionalLong.allocationSize(value.`releasedAt`) +
+            FfiConverterLong.allocationSize(value.`settleMs`)
+    )
+
+    override fun write(value: PinRecord, buf: ByteBuffer) {
+            FfiConverterSequenceTypeWebPointRecord.write(value.`frozen`, buf)
+            FfiConverterOptionalLong.write(value.`releasedAt`, buf)
+            FfiConverterLong.write(value.`settleMs`, buf)
+    }
+}
+
+
+
+/**
+ * What a pin makes of a new layout at one moment: every note's place, whether the pin changed any (a re-layout is owed once it is over), and
+ * whether it is over.
+ */
+data class PinResolveRecord (
+    var `positions`: List<WebPointRecord>
+    , 
+    var `moved`: kotlin.Boolean
+    , 
+    var `settled`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePinResolveRecord: FfiConverterRustBuffer<PinResolveRecord> {
+    override fun read(buf: ByteBuffer): PinResolveRecord {
+        return PinResolveRecord(
+            FfiConverterSequenceTypeWebPointRecord.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PinResolveRecord) = (
+            FfiConverterSequenceTypeWebPointRecord.allocationSize(value.`positions`) +
+            FfiConverterBoolean.allocationSize(value.`moved`) +
+            FfiConverterBoolean.allocationSize(value.`settled`)
+    )
+
+    override fun write(value: PinResolveRecord, buf: ByteBuffer) {
+            FfiConverterSequenceTypeWebPointRecord.write(value.`positions`, buf)
+            FfiConverterBoolean.write(value.`moved`, buf)
+            FfiConverterBoolean.write(value.`settled`, buf)
     }
 }
 
@@ -22276,6 +22383,40 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterLong.lower(`now`),
         FfiConverterUInt.lower(`limit`),
         FfiConverterBoolean.lower(`overlapOnly`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Begins a hold: freezes the notes of `current` within `radius` of (`center_x`, `center_y`). Pure (`aive_memory::pin::hold`).
+         */ fun `pinHold`(`centerX`: kotlin.Float, `centerY`: kotlin.Float, `radius`: kotlin.Float, `settleMs`: kotlin.Long, `current`: List<WebPointRecord>): PinRecord {
+            return FfiConverterTypePinRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_pin_hold(
+    
+        
+        FfiConverterFloat.lower(`centerX`),
+        FfiConverterFloat.lower(`centerY`),
+        FfiConverterFloat.lower(`radius`),
+        FfiConverterLong.lower(`settleMs`),
+        FfiConverterSequenceTypeWebPointRecord.lower(`current`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Where the notes of a new layout stand at `now_ms` under `pin`: one call per layout, never per node (`aive_memory::pin::resolve`).
+         */ fun `pinResolve`(`pin`: PinRecord, `incoming`: List<WebPointRecord>, `nowMs`: kotlin.Long): PinResolveRecord {
+            return FfiConverterTypePinResolveRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_pin_resolve(
+    
+        
+        FfiConverterTypePinRecord.lower(`pin`),
+        FfiConverterSequenceTypeWebPointRecord.lower(`incoming`),
+        FfiConverterLong.lower(`nowMs`),_status)
 }
     )
     }
