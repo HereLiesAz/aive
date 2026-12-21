@@ -6,6 +6,10 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+### Added (Rust: per-source pacing in `aive-rules`)
+- `rust/crates/aive-rules/src/pacing.rs`: `keyless_rate_limit` (Kilo 200 an hour, OVHcloud 2 a minute, LLM7 1 a second), `KeylessPacer` (`has_room`, `record`, `wait_millis`, clock passed in) and `pace_turn`, ported from `KeylessPacer`, `paceTurn` and `ProviderCatalog.keylessRateLimit`. Kotlin stays the behaviour of record; nothing in Kotlin or the FFI calls it yet (no ABI change).
+- Ran: `cargo fmt`, `cargo clippy -p aive-rules --all-targets -- -D warnings`, `cargo test -p aive-rules` (15 passed, 5 new). No Gradle.
+
 ### Fixed (CI's first real Kotlin compile of main; nothing here was compiled)
 Each fix below is from reading CI's errors and the source; no Gradle ran, CI is the compile.
 - `shared/src/jvmNativeMain/.../memory/NativeLexical.jvm.kt` and `NativeAssociation.jvm.kt`: removed their private copies of `refusing`, which clashed with the internal one in `NativeConsolidation.jvm.kt` (the cause of the `kind`/`value`/`weight` and "ambiguity" errors).

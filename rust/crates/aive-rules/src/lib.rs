@@ -1,5 +1,7 @@
 //! Failure rules ported from Kotlin: `UserFacingError.kt` (`classifyError`),
-//! `net/RetryAfter.kt` and `workflow/ProviderFailover.kt`. Pure functions.
+//! `net/RetryAfter.kt` and `workflow/ProviderFailover.kt`. Pure functions. Per-source pacing is in [`pacing`].
+
+pub mod pacing;
 
 /// Coarse cause of a failure. `UserFacingError.kt:31`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
