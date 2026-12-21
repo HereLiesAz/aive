@@ -304,9 +304,9 @@ object MemoryDatasetGenerator {
                 }
             }
         }
-        // A fresh SQLite store per block keeps the graph, and each commit, bounded.
+        // A fresh Rust-owned SQLite bank per block keeps the graph, and each commit, bounded.
         blocks.forEachIndexed { block, chunk ->
-            val file = File.createTempFile("aive-memory-dataset", ".db").apply { deleteOnExit() }
+            val file = File.createTempFile("aive-memory-dataset", ".db").apply { delete(); deleteOnExit() }
             // The summary tree and pair summaries send the Summary Synthesizer clerk every request
             // the extractive engines answer here (verbatim ones never reach a model).
             val chain = MemorySummarizerChain().apply {
@@ -314,7 +314,7 @@ object MemoryDatasetGenerator {
                     if (summary.engine != MemorySummarizerChain.ENGINE_VERBATIM) summaries += ChainRecord(request, summary, split)
                 }
             }
-            val layer = AgentMemoryLayer.createWithMicroAgents(desktopSqlMemoryStore(file), agents, POLICY, summarizer = chain)
+            val layer = AgentMemoryLayer.createWithMicroAgents(desktopMemoryBank(file), agents, POLICY, summarizer = chain)
             chunk.forEachIndexed { offset, session ->
                 split = session.split
                 layer.queue.enqueueSession(session.envelope)

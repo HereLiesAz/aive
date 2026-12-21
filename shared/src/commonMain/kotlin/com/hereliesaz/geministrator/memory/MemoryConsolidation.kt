@@ -1322,7 +1322,7 @@ internal fun MemorySnapshot.relatedNeighborhood(
  * [relatedNeighborhood] read by key: the candidates are the clerk-made memories that hold one of the packet's words in the word index
  * (`memory_term`, a superset of a memory's text words) or are in [similarity], in bank order, and which of them are superseded is asked of the store;
  * the same ranking then runs over them. A memory outside that list shares no text word with the packet and has no similarity, so the whole-bank pass
- * drops it too: the answer is equal, which `MemoryRelatedNeighborhoodKeyedEqualityTest` proves on random banks.
+ * drops it too: the answer is equal, which Rust's frozen goldens prove on random banks.
  */
 internal suspend fun MemoryStore.relatedNeighborhoodKeyed(
     episodeId: MemoryEpisodeId,
