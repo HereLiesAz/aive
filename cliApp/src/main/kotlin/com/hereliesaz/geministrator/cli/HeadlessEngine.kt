@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.cli
 
 import com.hereliesaz.geministrator.ApplicationRuntime
 import com.hereliesaz.geministrator.ProviderCatalog
+import com.hereliesaz.geministrator.ProviderEnablement
 import com.hereliesaz.geministrator.RepositoryServiceCatalog
 import com.hereliesaz.geministrator.azphalt.SettingsAuthoredWorkflowStore
 import com.hereliesaz.geministrator.control.ControlDraftOutcome
@@ -293,10 +294,15 @@ internal object HeadlessCredentials {
         }.toMap()
 }
 
-private fun headlessProviders(
+/**
+ * The providers the headless engine runs with, less the Sources the keeper switched off (`aive sources disable`, or the desktop app's
+ * Settings > Sources: one durable set, [ProviderEnablement]). Read when the engine starts, so a switch flipped later applies at the next start.
+ */
+internal fun headlessProviders(
     credentials: Map<String, String>,
     repositories: Map<String, String>,
     client: HttpClient,
+    enabled: (String) -> Boolean = ProviderEnablement::isEnabled,
 ): List<AgentProvider> = buildList {
     addAll(HostedLlmProviders.configured(credentials))
     credentials[ProviderCatalog.OPENAI_ID]?.let { key -> add(OpenAiProvider(LlmApiKeyProvider { key })) }
@@ -308,7 +314,7 @@ private fun headlessProviders(
     repositories[RepositoryServiceCatalog.GITHUB_ID]?.let { token ->
         add(OpenCodeActionsAgentProvider(GitHubRestOpenCodeRunnerClient(GitHubTokenProvider { token }, client)))
     }
-}
+}.filter { enabled(it.id.value) }
 
 private fun headlessExecutors(
     repositories: Map<String, String>,

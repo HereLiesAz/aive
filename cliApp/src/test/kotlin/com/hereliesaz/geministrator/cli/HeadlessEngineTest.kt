@@ -183,4 +183,13 @@ class HeadlessEngineTest {
             directory.deleteRecursively()
         }
     }
+
+    @Test fun aSwitchedOffSourceIsNotBuiltIntoAHeadlessProvider() {
+        io.ktor.client.HttpClient(io.ktor.client.engine.cio.CIO).use { client ->
+            val built = headlessProviders(mapOf("openai" to "k", "anthropic" to "k"), emptyMap(), client) { it != "openai" }
+                .map { it.id.value }
+            assertTrue("openai" !in built, "switched off: $built")
+            assertTrue("anthropic" in built, "left on: $built")
+        }
+    }
 }

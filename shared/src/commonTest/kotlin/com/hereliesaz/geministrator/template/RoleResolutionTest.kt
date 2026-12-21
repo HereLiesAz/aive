@@ -1,6 +1,14 @@
 package com.hereliesaz.geministrator.template
 
 import com.hereliesaz.geministrator.domain.BuiltInRoles
+import kotlin.test.assertTrue
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import com.hereliesaz.geministrator.queen.DisputeModelSource
+import com.hereliesaz.geministrator.persistence.InMemoryWorkflowPersistence
+import com.hereliesaz.geministrator.domain.RoleDefinition
+import com.hereliesaz.geministrator.ApplicationRuntime
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -66,5 +74,25 @@ class RoleResolutionTest {
         assertEquals("Plan in five steps.", LaunchRoles.resolve(listOf(planner)).single().instructions)
         DeviceTemplates.store = InMemoryTemplateStore()
         assertEquals(listOf(planner), LaunchRoles.resolve(listOf(planner)))
+    }
+
+    @Test
+    fun theQueensOwnCallsSpeakAsTheSelectedGenerationAndTheStoreIsNotRewritten() = runTest {
+        val store = InMemoryTemplateStore()
+        store.adopt(revision(planner, 2, "Plan in five steps."))
+        DeviceTemplates.store = store
+        val scope = CoroutineScope(SupervisorJob())
+        val persistence = InMemoryWorkflowPersistence()
+        val runtime = ApplicationRuntime.create(providers = emptyList(), scope = scope, persistence = persistence)
+        try {
+            var heard: List<RoleDefinition> = emptyList()
+            runtime.disputeModelSource = DisputeModelSource { roles -> heard = roles; null }
+            runtime.trainingModels()
+            assertEquals("Plan in five steps.", heard.single { it.id == planner.id }.instructions)
+            assertTrue(persistence.roles.all().none { it.instructions == "Plan in five steps." })
+        } finally {
+            runtime.close()
+            scope.cancel()
+        }
     }
 }

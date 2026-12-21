@@ -142,11 +142,10 @@ Open in some document or in the code, and missing above. Found by search and tar
 
 **Engine**
 - [ ] Run-machine slice 8: `cycleLocked`, its counters and measurements; the Antagonist's ceiling is invisible to the machine; parallel forked runs.
-- [ ] `PortTypes.accepts` unused by the validator; blockers part-wired; role revisions not reaching the Role tab; the chunker unwired; the ladder validator is not a gate.
-- [ ] `aive serve` ignores Source switches; `aive-cli` does not link `aive-runtime`; no Rust MCP server.
+- [ ] blockers part-wired; the chunker unwired (no source has a known per-message limit to cut to; [Chunked prompts](Chunked-Prompts.md)); the ladder validator is not a gate.
+- [ ] `aive-cli` does not link `aive-runtime`; no Rust MCP server.
 - [ ] MCP: Android sandbox and stdio, async scripts, durable tasks, per-role servers, Responses tools, a live acceptance test.
 - [ ] No app builds a mesh transport; the CLI daemon cannot join a pool.
-- [ ] `embedBatch` is read by nothing; Windows reports no device conditions.
 - [ ] Genealogy findings trigger nothing. BITCOS kernels and tokenizer. Orchestration prompts 12 to 18.
 
 **Memory**

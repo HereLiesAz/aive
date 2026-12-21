@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.DeviceResources
+import com.hereliesaz.geministrator.ResourceLevers
+import com.hereliesaz.geministrator.ResourcePolicy
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.vector.TextEmbedder
 import com.hereliesaz.geministrator.vector.space
@@ -27,6 +30,8 @@ internal class NativeBackedMemoryTool(
     private val embedder: TextEmbedder? = null,
     private val secondEmbedder: suspend () -> TextEmbedder? = { null },
     private val nowEpochMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /** What the device can bear now; read at each recall for the embedding batch (docs/architecture/ADAPTIVE_RESOURCES.md). */
+    private val levers: () -> ResourceLevers = { DeviceResources.levers },
 ) : MemoryTool {
 
     /** A mirror per bank that has no file, by the bank's identity. */
@@ -114,14 +119,18 @@ internal class NativeBackedMemoryTool(
     /**
      * Rust cannot run the model, so the vector of every memory without one in the model's space is made and saved here before the recall (a bank
      * with nowhere to save them, a shared bank, has none and recalls by words). Stops when the model fails over to another space.
+     * On a strained device ([ResourceLevers.embedBatch] below full) one recall embeds no more than that many, over all the banks; the rest
+     * recall by words until a later recall reaches them.
      */
     private suspend fun saveMissingVectors(banks: List<PhysicalBank>, embedder: TextEmbedder) {
         val space = embedder.space
+        val batch = levers().embedBatch.coerceAtLeast(1)
+        var budget = if (batch < ResourcePolicy.EMBED_BATCH_FULL) batch else Int.MAX_VALUE
         for (bank in banks) {
             val saved = bank.store.vectors ?: continue
             val tried = HashSet<MemoryNodeId>()
-            while (true) {
-                val fresh = runCatchingCancellable { bank.store.clerkNodesWithoutVectors(space, EMBED_BATCH) }.getOrDefault(emptyList())
+            while (budget > 0) {
+                val fresh = runCatchingCancellable { bank.store.clerkNodesWithoutVectors(space, minOf(batch, budget)) }.getOrDefault(emptyList())
                     .filter { tried.add(it.id) }
                 if (fresh.isEmpty()) break
                 val embedded = embedder.embed(fresh.map { it.text })
@@ -130,6 +139,7 @@ internal class NativeBackedMemoryTool(
                     saved.save(space, fresh.mapIndexed { i, node -> StoredVector(node.id.value, node.text.hashCode(), embedded[i]) })
                 }
                 NativeVectorsEpoch.saved()
+                if (budget != Int.MAX_VALUE) budget -= fresh.size
             }
             if (bank.store.bankFilePath == null && mirrorOf(bank).syncVectors(space)) NativeVectorsEpoch.saved()
         }
@@ -193,7 +203,6 @@ internal class NativeBackedMemoryTool(
     private companion object {
         const val HASHING_ID = "builtin-hash"
         const val HASHING_WORDNET_ID = "builtin-hash-wordnet"
-        const val EMBED_BATCH = 256
     }
 }
 

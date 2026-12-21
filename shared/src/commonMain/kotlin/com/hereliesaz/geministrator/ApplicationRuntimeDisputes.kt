@@ -59,7 +59,7 @@ internal suspend fun ApplicationRuntime.raiseDispute(
         captureWorkflowId = sourceRun?.id?.value,
     )
     return try {
-        val roles = activeRoles(resolveRoleCollection(persistence.roles.all()))
+        val roles = rolesInEffect()
         val conversationId = "dispute:$caseKey"
         val queenWithMemory = queenModel?.let {
             memory.configuredVoice(it, BuiltInRoles.Orchestrator.id.value, conversationId, roles)
