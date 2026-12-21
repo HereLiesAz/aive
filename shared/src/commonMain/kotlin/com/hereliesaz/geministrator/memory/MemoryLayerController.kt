@@ -89,7 +89,7 @@ interface MemoryLocalModelManager {
  * Every workflow run has its own memory bank ([MemoryBanks]); its lineage bank reads through its
  * ancestors' ([LineageMemoryStore], [MemoryLineage]). A session banks into its workflow's bank and
  * recalls from that workflow's lineage first, then, read-only and labelled, from the other workflows
- * of its project. Each workflow has its own complete memory layer over its lineage bank (queue,
+ * of its project and then of its repository ([MemoryLineage.heredityOf]). Each workflow has its own complete memory layer over its lineage bank (queue,
  * clerks, consolidation, associations, register). The screen's data operations act on the workflow
  * selected with [selectBank].
  *
@@ -757,23 +757,33 @@ class MemoryLayerController(
     /**
      * Records [workflowId] (in [projectId]) and its [parents]: one parent continues a lineage, several
      * marry lineages. Add-only. When a workflow gains a second (or further) parent, the contrasts
-     * between the married lineages are marked in its bank; nothing is resolved.
+     * between the married lineages are marked in its bank; nothing is resolved. [repositoryId] is the
+     * repository the project is linked to ([memoryRepositoryKey]), which puts it in that collective.
      */
-    suspend fun registerWorkflow(workflowId: String, projectId: String?, parents: List<String> = emptyList()) {
-        val change = lineage.registerWorkflow(workflowId, projectId, parents, nowEpochMillis())
+    suspend fun registerWorkflow(
+        workflowId: String,
+        projectId: String?,
+        parents: List<String> = emptyList(),
+        repositoryId: String? = null,
+    ) {
+        val change = lineage.registerWorkflow(workflowId, projectId, parents, nowEpochMillis(), repositoryId)
         banks.store(workflowId)
         if (change.newParents.isNotEmpty() && lineage.isMerge(workflowId)) markMergeContrasts(workflowId)
     }
 
     /**
-     * Banks one finished session whole, as a single episode, into its workflow's own bank: the workflow (and its project and parents) is
+     * Banks one finished session whole, as a single episode, into its workflow's own bank: the workflow (and its project, repository and parents) is
      * recorded, then the envelope goes through the same [MemoryConsolidationQueue.enqueueSession] a live session's last send uses. Nothing is
      * consolidated here; [drain] does that. For a host that holds a finished chat rather than a live provider session (the headless engine,
      * docs/architecture/HEADLESS_MEMORY_ENGINE.md). The app's own paths do not call it.
      */
-    suspend fun bankFinishedSession(envelope: MemorySessionEnvelope, parents: List<String> = emptyList()): MemoryQueueEntry {
+    suspend fun bankFinishedSession(
+        envelope: MemorySessionEnvelope,
+        parents: List<String> = emptyList(),
+        repositoryId: String? = null,
+    ): MemoryQueueEntry {
         val workflow = requireNotNull(memoryBankKey(envelope.workflowRunId)) { "A finished session belongs to a workflow run" }
-        registerWorkflow(workflow, envelope.projectId, parents)
+        registerWorkflow(workflow, envelope.projectId, parents, repositoryId)
         return layerFor(workflow).queue.enqueueSession(envelope)
     }
 
@@ -817,10 +827,15 @@ class MemoryLayerController(
      * Every retained physical bank belongs to one collective associative memory.
      * Exclude roots and ancestors already read through a lineage view only to avoid duplicate
      * work, never because of their project, role, conversation, or registration age.
+     * The order is the walk above the lineage: the roots' project banks, then their repository banks
+     * ([MemoryLineage.heredityOf]), then every other bank. Equal relevance keeps that order.
      */
     private suspend fun sharedRecallBanks(roots: List<String>): List<String> {
         val covered = roots.flatMap { lineage.ancestorsOf(it) }.toSet() + roots
-        return banks.known().filterNot { it in covered }
+        val known = banks.known().toList()
+        val held = known.toHashSet()
+        val inherited = roots.flatMap { lineage.heredityOf(it) }.filter { it in held }
+        return (inherited + known).distinct().filterNot { it in covered }
     }
 
     /** Refuse writes from recall, including the recall tool's missing-pair-summary repair fallback. */
@@ -1522,6 +1537,7 @@ class MemoryLayerController(
                 workflow,
                 request.orchestrationContext.projectId?.value,
                 request.orchestrationContext.parentWorkflowRunIds.map { it.value },
+                request.orchestrationContext.repositoryId,
             )
             val id = handle.taskRunId.value
             val binding = managedBinding(handle, request, workflow)

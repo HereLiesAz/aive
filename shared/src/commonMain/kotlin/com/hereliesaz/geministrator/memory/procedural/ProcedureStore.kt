@@ -127,7 +127,7 @@ class InMemoryProcedureStore(
 
 /**
  * A workflow may inspect its own candidates and those of its ancestors, but never write through
- * the lineage view. Neighbouring project workflows and unrelated projects are not discoverable.
+ * the lineage view. Neighbouring project and repository workflows and unrelated projects are not discoverable as candidates.
  * Shared names do not collapse distinct workflow-scoped versions.
  */
 class ProcedureBankCatalog(
@@ -191,7 +191,7 @@ class ProcedureBankCatalog(
     /**
      * Every named operation [workflowId]'s habits can form from, with the number of receipts stored for it
      * across the banks in reach: its own, its ancestors', and, read-only, those of the other workflows of its
-     * project (the reach of memory recall). A bank that cannot be read adds nothing. Receipts are kept forever
+     * project and of its repository ([MemoryLineage.readOnlyNeighboursOf]). A bank that cannot be read adds nothing. Receipts are kept forever
      * and every one counts; the count is read from the bank's index, not by loading its receipts.
      */
     suspend fun habitOperations(workflowId: String): Map<String, Int> {

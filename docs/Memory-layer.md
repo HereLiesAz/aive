@@ -363,12 +363,21 @@ Memory is organised like version-control history.
 - **Project.** A project is the set of workflow runs regarding it. A project can expand at any time to
   incorporate another project and all its workflows (`MemoryLineage.expandProject`: an append-only
   record of who, why and when; never removed).
+- **Repository.** Projects linked to the same repository share its collective memory
+  (`memoryRepositoryKey`: the forge and `owner/name`, or a local folder). Like a project, it is a set
+  of runs read through, not a copy. The link is recorded when a session of the project starts
+  (`MemoryLineage.linkRepository`) and is never removed: a project whose repository is changed
+  belongs to both.
+- **The walk.** Recall reads the run (its lineage bank), then the banks of its project, then those of
+  its repository (`MemoryLineage.heredityOf`), then every other bank. Relevance still ranks; the walk
+  orders equal hits. Nothing is deduplicated between banks. Habits read, read-only, the newest 12
+  banks of the project and the newest 12 of the repository (`readOnlyNeighboursOf`).
 - **Access.** The Aive has one associative memory. Every retained physical bank participates in
   recall, regardless of project, workflow, role or conversation. Provenance remains visible and
   physical source banks remain read-only to other writers. Lineage still controls consolidation and
   write ownership, not which memories may surface. Explicit messaging and execution permissions
   remain independent.
-- **Add-only.** Workflows, parent links and project expansions are appended (`MemoryLineage`) and
+- **Add-only.** Workflows, parent links, project expansions and repository links are appended (`MemoryLineage`) and
   never removed and never cut to a limit: heredity is not truncated, however many records there are
   (storage is never the concern). A parent link that would make the graph cyclic is refused.
 
@@ -414,7 +423,7 @@ flowchart LR
   M -. "lineage bank: M + B + C + A" .-> M
   S -. "read-only, labelled" .-> M
   X -. "read-only, labelled" .-> M
-  Z -. "never accessible" .-x M
+  Z -. "read-only, labelled, after the project and repository" .-> M
 ~~~
 
 ### Provenance

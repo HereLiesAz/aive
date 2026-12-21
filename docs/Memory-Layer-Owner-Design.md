@@ -64,5 +64,6 @@ layer (the clerks' searching of the chat's ongoing text) is not banked.
 
 - Whether "no memory wipe" also covers restoring a bank from a file and importing one swarm's memory from a
   file (both replace a bank's contents): not yet decided by the owner.
-- Where `Memory-layer.md` disagrees with this page, notably that it describes a project as a set of runs and does not describe a repository-level collective, the
-  two need reconciling, with this page governing.
+- Where `Memory-layer.md` disagrees with this page, the two need reconciling, with this page governing. The repository-level
+  collective is now described there and built. It still says every bank participates in recall, where this page says banks
+  are available by heredity: not yet reconciled.

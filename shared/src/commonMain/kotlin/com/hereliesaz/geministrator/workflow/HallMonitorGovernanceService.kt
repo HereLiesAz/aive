@@ -18,6 +18,7 @@ import com.hereliesaz.geministrator.domain.WorkflowGlobalPauseKind
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.domain.isTerminal
+import com.hereliesaz.geministrator.memory.memoryRepositoryKey
 import com.hereliesaz.geministrator.persistence.RepositoryWorkflowEventSink
 import com.hereliesaz.geministrator.persistence.WorkflowPersistence
 import com.hereliesaz.geministrator.providers.AgentOrchestrationContext
@@ -296,6 +297,7 @@ class HallMonitorGovernanceService(
                 workflowDefinitionId = run.workflowDefinitionId,
                 roleId = role.id,
                 parentWorkflowRunIds = run.parentWorkflowRunIds,
+                repositoryId = memoryRepositoryKey(project.repository),
             ),
         )
 

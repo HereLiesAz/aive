@@ -117,6 +117,7 @@ By rule the pull requests from #1676 on were written without Gradle. The last Bu
 
 Each was derived from the owner's documents and built; none is the owner's word until said.
 - **Fold rulings** ([`HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md) section 10): the five (frame, slot threshold of two values, same values ok against error stays a `Diverges`, slot tokens in the fold text, per-step folds), and the slotted body's choices (one identifier-like token or whole number per slot, at most one slot of each kind, the event must say every constant word, never a secret-looking call).
+- **Repository collective:** a repository is the forge and `owner/name` (or a local folder, not unified with its remote); a project moved to another repository belongs to both; habits read the newest 12 banks of the repository besides the project's 12; a project joins when one of its agent sessions starts ([`Memory-layer.md`](Memory-layer.md)).
 - **Vector index:** one similarity index per lineage view, no vector written into an ancestor ([`BOUNDED_MEMORY.md`](architecture/BOUNDED_MEMORY.md)).
 - **Hermes-style skills and the specialist profiles:** satisfied by the macro maker, `ProcedureLifecycle` and the Habits panel (Revoke, Reinstate); no version-history viewer or bound editor, because they would repeat gates that exist (decided 2026-12-20). The specialist profiles' worktrees are BLOCKED technically (a real checkout and a provider started in a directory), not by the interface.
 - **Keyless on Play:** keyless gateways stay on and Data safety says "Shared".
@@ -149,8 +150,9 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] Genealogy findings trigger nothing. BITCOS kernels and tokenizer. Orchestration prompts 12 to 18.
 
 **Memory**
-- [ ] No repository-level collective memory, which the owner design requires.
 - [ ] The association index is not saved; the richer lexicon; role-instruction follow-ons; the `Diverges` edge; scheduling covers memory only; `bridgeFolds` and `actionFolds` stay Kotlin; headless git transport and encryption.
+- [x] Repository-level collective memory, which the owner design requires: projects linked to the same repository share it, and recall walks run, project, repository (`MemoryLineage.linkRepository`/`heredityOf`, `bank::lineage`; [`Memory-layer.md`](Memory-layer.md), "Workflow banks and lineage"). Built 2026-12-21; the Kotlin tests wait for CI.
+- [ ] Recall still reads every retained bank after the walk, where [`Memory-Layer-Owner-Design.md`](Memory-Layer-Owner-Design.md) says banks are available by heredity: not reconciled, and the owner's to rule on.
 - [ ] [`model-research.md`](model-research.md): int8 base fix, grammar decoding, model A/B, phone benchmark.
 - [ ] Refinement training: no notebook family and no capture control.
 

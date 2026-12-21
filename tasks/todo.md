@@ -65,9 +65,9 @@ The roadmap is the one list; this is its short checklist. DONE has evidence in t
 
 ## Plan: roadmap group 10 (started 2026-12-21)
 No Gradle; cargo is fine. One commit per item. No workflow edits.
-- [ ] World and UI wiring: coding suite install, septic `holdOutput`, ride memory, stalled handoffs, Hall Monitor pause, project export
-- [ ] Engine: `PortTypes.accepts`, role revisions on the Role tab, chunker, `aive serve` Source switches, `embedBatch`, Windows device conditions
-- [ ] Memory: repository-level collective memory
+- [x] World and UI wiring: coding suite, held output, creature walk, project export (stalled handoffs, quarantine: owner)
+- [x] Engine: port types, role revisions, `aive serve` switches, embed batch, Windows battery (chunker: no source)
+- [x] Memory: repository-level collective memory (recall reach beyond heredity: owner)
 - [x] Memory: resumed-session cues, strength in importance, script and test habit operations, GitLab retrieval (`Diverges` edge open)
 - [ ] Fixes: `AndroidWorkflowLifecycleSmokeTest`, orchestration training `six`, `@azphalt/azp` manifests, DJL README
 - [ ] Stale documents

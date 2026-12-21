@@ -27,7 +27,7 @@ Banks a finished chat as **one episode** of the run, then consolidates until idl
 
 - **Shards.** Each `--input` file (or stdin, when there is none) is one shard: a contiguous slice of one session's chat; the next starts where the last ended. All shards are assembled in order and processed once, at the end, as a single episode, the way the live observer's final send does (`sendLocked`: earlier shards first, then the tail, one `enqueueSession`). The whole chat is banked unscrubbed and uncapped.
 - **Staging across calls.** `--stage` stores this shard as the next numbered file in `<dir>/shards/<bank-stem>/` and processes nothing. The next `bank` call without `--stage` includes every staged shard, in order, before its own input. Staged files are kept; a shard file is never overwritten.
-- **Run, project, repository, parents.** `--run` is the workflow run whose bank this is. Each `--parent` is added to the lineage (add-only; one parent continues a lineage, several marry them; a parent that would make the lineage cyclic is refused). `--project` is the run's project. `--repository` names the repository collective: the project joins it by an add-only `expandProject` record (a repository with no `--project` is used as the project).
+- **Run, project, repository, parents.** `--run` is the workflow run whose bank this is. Each `--parent` is added to the lineage (add-only; one parent continues a lineage, several marry them; a parent that would make the lineage cyclic is refused). `--project` is the run's project. `--repository` names the repository collective: the project is linked to it by an add-only record (a repository with no `--project` is used as the project), and `cues` walks run, project, repository.
 - **Session.** `--session` is the episode's source id (default: the run id). A run banked once under a session id is not banked again under it (exit 5); nothing is overwritten or deleted.
 - **Prompt.** The episode's user prompt is the first `UserPrompt` line of the first shard (it is not repeated in the parts, as in the app), or `--prompt` (then every `UserPrompt` line is an ordinary part). With neither, exit 3.
 - **`--closed-at`** is the envelope's close time (epoch ms; default now). With the session id it fixes the episode id, so it is the hook for reproducible fixtures.
@@ -37,7 +37,7 @@ Banks a finished chat as **one episode** of the run, then consolidates until idl
 ### `aive memory cues`
 
 ```
-aive memory cues --bank-dir <dir> --run <id> [--parent <id> ...] [--project <id>] [--attention <0..1>] [--text-file <file>] [--json]
+aive memory cues --bank-dir <dir> --run <id> [--parent <id> ...] [--project <id>] [--repository <id>] [--attention <0..1>] [--text-file <file>] [--json]
 ```
 
 Reads text on stdin (or `--text-file`) and prints the cue cloud the app would add to that message: `⟦memory⟧ #tag #tag ...` and then key phrases as `- ` lines (`cueCloudText`). Nothing is printed when nothing surfaces. It goes through the app's own path: a cue session is bound with `MemoryLayerController.observer.onSessionStarted` and the cloud is what `annotateUserMessage` appends, so the cue words, keyword triggers, common-word filter, attention gate, phrases and lineage reading are the app's. The run's lineage is searched, and so is every other retained bank in the directory, read-only, with recall participation exactly as today (`sharedRecallBanks`: every physical bank not in the reader's lineage). `--attention` sets the dial (the app's baseline when absent). **No note about how to treat the text is added.**

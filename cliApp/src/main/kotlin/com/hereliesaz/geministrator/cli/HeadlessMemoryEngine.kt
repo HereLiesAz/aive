@@ -95,11 +95,6 @@ class HeadlessMemoryEngine(
         closedAtEpochMillis: Long,
     ): Int {
         check(!readOnly) { "A read-only engine cannot bank" }
-        // A repository is the collective above its projects: a project joins it by an add-only expansion record (a project that incorporates another).
-        if (repository != null && project != null && repository != project) {
-            val known = lineage.log().expansions.any { it.projectId == repository && it.incorporatesProjectId == project }
-            if (!known) lineage.expandProject(repository, project, by = "aive memory", reason = "repository collective", atEpochMillis = closedAtEpochMillis)
-        }
         val envelope = MemorySessionEnvelope(
             sourceSessionId = sessionId,
             projectId = project ?: repository,
@@ -108,7 +103,8 @@ class HeadlessMemoryEngine(
             parts = parts,
             closedAtEpochMillis = closedAtEpochMillis,
         )
-        controller.bankFinishedSession(envelope, parents)
+        // A repository is the collective above its projects; a repository with no project is used as the project.
+        controller.bankFinishedSession(envelope, parents, repository)
         return banks.store(run).episodeIds().size
     }
 
@@ -139,13 +135,14 @@ class HeadlessMemoryEngine(
      * What the app would add to a user's message in [run]'s lineage: the `⟦memory⟧` cue cloud (tags, then key phrases as `- ` lines), or null
      * when nothing surfaces. The run and [parents] are recorded for this process only when the engine is read-only.
      */
-    suspend fun cues(run: String, parents: List<String>, project: String?, text: String, attention: Float?): String? {
+    suspend fun cues(run: String, parents: List<String>, project: String?, text: String, attention: Float?, repository: String? = null): String? {
         if (attention != null) controller.setDefaultAttentionLevel(attention)
         val handle = ManagedSessionHandle(TaskRunId("cues-$run"), AgentProviderId("aive-cli"), ProviderRunId("cues-$run"))
         val request = AgentTaskRequest(
             TaskRunId("cues-$run"), "cues", "", emptyList(),
             orchestrationContext = AgentOrchestrationContext(
-                projectId = project?.let(::ProjectId),
+                projectId = (project ?: repository)?.let(::ProjectId),
+                repositoryId = repository,
                 workflowRunId = WorkflowRunId(run),
                 parentWorkflowRunIds = parents.map(::WorkflowRunId),
             ),

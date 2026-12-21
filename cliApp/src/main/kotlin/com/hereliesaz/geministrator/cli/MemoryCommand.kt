@@ -45,7 +45,7 @@ object MemoryCommand {
                    [--input <file> ...] [--stage] [--session <id>] [--prompt <text>] [--closed-at <epoch-ms>] [--no-drain] [--json]
     Bank a finished chat (JSON lines on stdin or in the --input files, one shard each, in order) as ONE episode of the run, then consolidate.
     --stage only stores this shard under <dir>/shards/ for a later bank call to include; nothing is processed.
-aive memory cues  --bank-dir <dir> --run <id> [--parent <id> ...] [--project <id>] [--attention <0..1>] [--text-file <file>] [--json]
+aive memory cues  --bank-dir <dir> --run <id> [--parent <id> ...] [--project <id>] [--repository <id>] [--attention <0..1>] [--text-file <file>] [--json]
     Read text on stdin and print the cue cloud the app would supply for it, read-only.
 aive memory drain --bank-dir <dir> [--json]
     Consolidate any queued work in every bank of the directory.
@@ -220,7 +220,7 @@ Exit: 0 ok, 2 usage, 3 bad input line, 4 directory busy, 5 run already banked, 6
             ?: stdin.readBytes().toString(Charsets.UTF_8)
         if (!o.bankDir.isDirectory) throw MemoryUsageError("No such bank directory: ${o.bankDir}")
         HeadlessMemoryEngine(o.bankDir, readOnly = true, nowEpochMillis = nowMillis).use { engine ->
-            val cloud = engine.cues(run, o.parents, o.project, text, o.attention)
+            val cloud = engine.cues(run, o.parents, o.project, text, o.attention, o.repository)
             val lines = cloud?.lines().orEmpty()
             val tags = lines.firstOrNull()?.split(' ')?.filter { it.startsWith("#") }.orEmpty()
             val phrases = lines.drop(1).filter { it.startsWith("- ") }.map { it.removePrefix("- ") }

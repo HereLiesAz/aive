@@ -13,6 +13,7 @@ import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.memory.memoryRepositoryKey
 import com.hereliesaz.geministrator.orchestration.CapabilityAssessment
 import com.hereliesaz.geministrator.orchestration.CompletionInput
 import com.hereliesaz.geministrator.orchestration.CriterionEvidence
@@ -156,6 +157,7 @@ internal fun buildProviderTaskRequest(
             roleId = role.id,
             parentWorkflowRunIds = run.parentWorkflowRunIds,
             taskName = if (redaction.redactObjective) null else task.name,
+            repositoryId = memoryRepositoryKey(project.repository),
         ),
     )
 }
