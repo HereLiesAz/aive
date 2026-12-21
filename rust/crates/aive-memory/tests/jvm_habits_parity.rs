@@ -20,6 +20,9 @@ use aive_memory::habits::replay::{
 };
 
 const FIXTURE: &str = include_str!("data/jvm_habits_fixture.txt");
+/// The cases whose output de-Java'ing the regexes changed on purpose (docs/RUST-DE-JAVA.md): `kind`, input, new output, and a
+/// comment saying what the JVM gave. Each replaces its line of the fixture.
+const DE_JAVAD: &str = include_str!("data/jvm_habits_dejava.txt");
 
 fn unhex(h: &str) -> String {
     let bytes: Vec<u8> = (0..h.len())
@@ -29,10 +32,9 @@ fn unhex(h: &str) -> String {
     String::from_utf8(bytes).unwrap()
 }
 
-fn cases() -> Vec<(String, String, String)> {
-    FIXTURE
-        .lines()
-        .filter(|l| !l.is_empty())
+fn parse_lines(text: &str) -> Vec<(String, String, String)> {
+    text.lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .map(|l| {
             let mut p = l.split('\t');
             (
@@ -42,6 +44,30 @@ fn cases() -> Vec<(String, String, String)> {
             )
         })
         .collect()
+}
+
+fn cases() -> Vec<(String, String, String)> {
+    let changed = parse_lines(DE_JAVAD);
+    let mut used = 0;
+    let all: Vec<_> = parse_lines(FIXTURE)
+        .into_iter()
+        .map(|(kind, input, want)| {
+            match changed.iter().find(|(k, i, _)| *k == kind && *i == input) {
+                Some((_, _, new)) => {
+                    assert_ne!(*new, want, "{kind} {input:?} is no longer a changed case");
+                    used += 1;
+                    (kind, input, new.clone())
+                }
+                None => (kind, input, want),
+            }
+        })
+        .collect();
+    assert_eq!(
+        used,
+        changed.len(),
+        "a de-Java'd case is not in the fixture"
+    );
+    all
 }
 
 fn expected(kind: &str, input: &str) -> String {

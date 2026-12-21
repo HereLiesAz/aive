@@ -226,12 +226,8 @@ pub mod frame_text {
     /// Reads `text` as an action, or none when it is not exactly the canonical form. Never guesses.
     pub fn parse(text: &str) -> Option<Parsed> {
         let header_end = text.find('\n').unwrap_or(text.len());
-        let caps = find!(
-            r"^ACTION ([^ \t\n\x0B\f\r]+) (ok|error) gate=([A-Za-z0-9_]+) effect=(true|false)$"
-        )
-        .captures(&text[..header_end])
-        .ok()
-        .flatten()?;
+        let caps = full!(r"ACTION (\S+) (ok|error) gate=([A-Za-z0-9_]+) effect=(true|false)")
+            .captures(&text[..header_end])?;
         let gate = ActionGate::from_name(cap(&caps, 3))?;
         let mut args: Vec<(String, Jv)> = Vec::new();
         let mut cursor = header_end;

@@ -99,14 +99,33 @@ pub fn string_of(element: &Jv, name: &str) -> Option<String> {
     }
 }
 
-/// The distinct lowercase content words of `text`.
+/// The distinct lowercase content words of `text`: runs of `a-z`, digits, `_` and `-` that start with a letter and are three
+/// characters or more.
 pub fn words_of(text: &str) -> HashSet<String> {
     let lower = text.to_lowercase();
-    find!(r"[a-z][a-z0-9_-]{2,}")
-        .find_iter(&lower)
-        .flatten()
-        .map(|m| m.as_str().to_string())
-        .collect()
+    let bytes = lower.as_bytes();
+    let mut words = HashSet::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if !bytes[i].is_ascii_lowercase() {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < bytes.len()
+            && (bytes[j].is_ascii_lowercase()
+                || bytes[j].is_ascii_digit()
+                || bytes[j] == b'_'
+                || bytes[j] == b'-')
+        {
+            j += 1;
+        }
+        if j - i >= 3 {
+            words.insert(lower[i..j].to_string());
+        }
+        i = j;
+    }
+    words
 }
 
 /// The words an action's body can be recalled by: the words of its string arguments. Empty when the call

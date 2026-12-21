@@ -245,12 +245,10 @@ impl ReplayBinder {
                 .and_then(|c| criterion_tokens(c).get(*token).cloned()),
             Self::ContextField { label, key } => {
                 let item = inputs.context.iter().find(|c| c.label == *label)?;
-                let re = fancy_regex::Regex::new(&super::java_pattern(&format!(
-                    r"(?im)^\s*{}\s*:\s*(.+)$",
-                    fancy_regex::escape(key)
-                )))
-                .ok()?;
-                let caps = re.captures(&item.text).ok().flatten()?;
+                let re =
+                    regex::Regex::new(&format!(r"(?imR)^\s*{}\s*:\s*(.+)$", regex::escape(key)))
+                        .ok()?;
+                let caps = re.captures(&item.text)?;
                 Some(caps.get(1)?.as_str().ktrim().to_string())
             }
             Self::Literal { value } => Some(value.clone()),
@@ -274,7 +272,6 @@ pub(crate) fn context_field_keys(text: &str) -> Vec<String> {
     let re = find!(r"(?m)^\s*([A-Za-z][A-Za-z0-9 _-]{0,30}?)\s*:\s*\S");
     let mut seen = HashSet::new();
     re.captures_iter(text)
-        .flatten()
         .filter_map(|c| c.get(1).map(|m| m.as_str().ktrim().to_string()))
         .filter(|k| seen.insert(k.clone()))
         .collect()
@@ -409,31 +406,39 @@ pub mod guards {
         let prompted = find!(concat!(
             r"(?m)^\s*(?:[-*>]\s+)?(?:[$]\s+|`)(?:",
             heads!(),
-            r")\b"
+            r")(?-u:\b)"
         ));
         let bare = find!(concat!(
             r"(?m)^\s*(?:[-*>]\s+)?(?:",
             heads!(),
             r")\s+(?:-{1,2}[A-Za-z]\S*|\./\S+|/\S+|\S*://\S+)"
         ));
-        let chained = find!(r"&&|\|\|\s*\S|\|\s*(?:sh|bash|zsh)\b|[$]\(");
+        let chained = find!(r"&&|\|\|\s*\S|\|\s*(?:sh|bash|zsh)(?-u:\b)|[$]\(");
         if hit(prompted, text) || hit(bare, text) || hit(chained, text) {
             return Some((CodeOrCommand, "command-like text".into()));
         }
         if scrub(text) != text || hit(find!(r"[A-Za-z0-9+/_=-]{40,}"), text) {
             return Some((SecretLooking, "secret-looking text".into()));
         }
-        let url = find!(r"(?i)\b(?:https?|ftp)://[^\s)>\]]+|\bwww\.[^\s)>\]]+");
-        for m in url.find_iter(text).flatten() {
+        let url = find!(r"(?i)(?-u:\b)(?:https?|ftp)://[^\s)>\]]+|(?-u:\b)www\.[^\s)>\]]+");
+        for m in url.find_iter(text) {
             let named = m.as_str().trim_end_matches(['.', ',', ';', ':', '!', '?']);
             if !task.contains(named) {
                 return Some((UrlNotNamed, named.to_string()));
             }
         }
-        let slash = find!(r"(?:^|\s)/([A-Za-z][A-Za-z0-9_-]*)(?=[\s.,;:!?]|$)");
-        for caps in slash.captures_iter(text).flatten() {
-            let name = caps.get(1).map_or("", |m| m.as_str());
-            if name != "remindme" {
+        let slash = find!(r"(?:^|\s)/([A-Za-z][A-Za-z0-9_-]*)");
+        for caps in slash.captures_iter(text) {
+            let (Some(whole), Some(name)) = (caps.get(0), caps.get(1)) else {
+                continue;
+            };
+            // A command name ends at a space, punctuation or the end of the text.
+            let ends = text[whole.end()..]
+                .chars()
+                .next()
+                .is_none_or(|c| c.is_whitespace() || ".,;:!?".contains(c));
+            let name = name.as_str();
+            if ends && name != "remindme" {
                 return Some((SlashCommand, format!("/{name}")));
             }
         }
@@ -749,9 +754,9 @@ pub mod criteria {
 
     pub fn check(criteria: &[String], text: &str) -> CriteriaResult {
         let max_words = find!(
-            r"(?i)\b(no more than|at most|maximum of|maximum|max|under|fewer than|less than|up to|within)\s+(\d+)\s+words?\b"
+            r"(?i)\b(no more than|at most|maximum of|maximum|max|under|fewer than|less than|up to|within)\s+([0-9]+)\s+words?\b"
         );
-        let words_or_fewer = find!(r"(?i)\b(\d+)\s+words?\s+or\s+(?:fewer|less)\b");
+        let words_or_fewer = find!(r"(?i)\b([0-9]+)\s+words?\s+or\s+(?:fewer|less)\b");
         let must_not = find!(
             r#"(?i)\b(?:must not|should not|do not|don't|never|without)\s+(?:to\s+)?(?:include|mention|contain|use|say)\s+["“]([^"”]+)["”]"#
         );
@@ -764,7 +769,7 @@ pub mod criteria {
         let lower = text.to_lowercase();
         let number = |s: &str| s.parse::<i64>().unwrap_or(i64::MAX);
         for criterion in criteria.iter().map(String::as_str) {
-            for caps in max_words.captures_iter(criterion).flatten() {
+            for caps in max_words.captures_iter(criterion) {
                 let limit = number(cap(&caps, 2));
                 let strict = matches!(
                     cap(&caps, 1).to_lowercase().as_str(),
@@ -781,20 +786,17 @@ pub mod criteria {
                     ));
                 }
             }
-            for caps in words_or_fewer.captures_iter(criterion).flatten() {
+            for caps in words_or_fewer.captures_iter(criterion) {
                 if words > number(cap(&caps, 1)) {
                     failures.push(format!("more than {} words", cap(&caps, 1)));
                 }
             }
-            for caps in must_not.captures_iter(criterion).flatten() {
+            for caps in must_not.captures_iter(criterion) {
                 if lower.contains(&cap(&caps, 1).to_lowercase()) {
                     failures.push(format!("includes \"{}\"", cap(&caps, 1)));
                 }
             }
-            for caps in must_include
-                .captures_iter(replace_all(must_not, criterion, " ").as_str())
-                .flatten()
-            {
+            for caps in must_include.captures_iter(replace_all(must_not, criterion, " ").as_str()) {
                 if !lower.contains(&cap(&caps, 1).to_lowercase()) {
                     failures.push(format!("lacks \"{}\"", cap(&caps, 1)));
                 }
@@ -1398,10 +1400,9 @@ pub mod invoke_command {
     /// The distinct references written as the command, at most [`MAX`]. Anything that is not exactly the
     /// grammar is ignored.
     pub fn refs_in(text: &str) -> Vec<String> {
-        let re = find!(r"(?m)^[ \t]*/habit[ \t]+(proc:[A-Za-z0-9._:/-]+@[0-9]+)[ \t]*\r?$");
+        let re = find!(r"(?mR)^[ \t]*/habit[ \t]+(proc:[A-Za-z0-9._:/-]+@[0-9]+)[ \t]*$");
         let mut seen = HashSet::new();
         re.captures_iter(text)
-            .flatten()
             .filter_map(|c| c.get(1).map(|m| m.as_str().to_string()))
             .filter(|r| seen.insert(r.clone()))
             .take(MAX)

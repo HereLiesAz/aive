@@ -219,7 +219,7 @@ pub mod verdicts {
         let text = artifact.text_content.as_deref()?;
         let first = lines(text).into_iter().find(|l| !l.kblank())?;
         let re = find!(r"(?i)^\W*verdict\W*[:=]\W*([A-Za-z]+)");
-        let caps = re.captures(first).ok().flatten()?;
+        let caps = re.captures(first)?;
         parse(caps.get(1)?.as_str())
     }
 }
