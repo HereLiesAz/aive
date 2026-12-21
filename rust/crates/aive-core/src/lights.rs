@@ -233,6 +233,35 @@ pub fn point_along(points: &[P3], fraction: f32) -> P3 {
     points[points.len() - 1]
 }
 
+/// `blueSpores`: the blue mix of each spore the frame holds that a use has lit at `now_millis`, the strongest of its uses, in the order each
+/// was first used. A spore the frame does not hold, and a mix of 0, are left out.
+pub fn blue_mixes<'a>(
+    now_millis: i64,
+    uses: &'a [UseIn],
+    spores: &HashMap<&str, &SporeIn>,
+) -> Vec<(&'a str, f32)> {
+    let mut order: Vec<&str> = Vec::new();
+    let mut strongest: HashMap<&str, f32> = HashMap::new();
+    for used in uses {
+        let id = used.spore.as_str();
+        if !spores.contains_key(id) {
+            continue;
+        }
+        let glow = blue_glow(now_millis, used.at_millis);
+        if glow.is_nan() || glow <= 0.0 {
+            continue;
+        }
+        match strongest.get_mut(id) {
+            Some(best) => *best = best.max(glow),
+            None => {
+                order.push(id);
+                strongest.insert(id, glow);
+            }
+        }
+    }
+    order.into_iter().map(|id| (id, strongest[id])).collect()
+}
+
 /// Works out the frame's lights: spores in use flip blue, beating creatures glow, pulses travel, bursts flash, marks glow; strongest first,
 /// at most [`MAX_LIGHTS`].
 pub fn build_lights(input: &LightsIn) -> Vec<Light> {
@@ -259,26 +288,7 @@ pub fn build_lights(input: &LightsIn) -> Vec<Light> {
 
     // A used memory flips from its warm glow to blue, and only that memory: the spores in the frame, the strongest use of each, in the order
     // each was first used (`blueSpores` groups into a map that keeps it).
-    let mut order: Vec<&str> = Vec::new();
-    let mut strongest: HashMap<&str, f32> = HashMap::new();
-    for used in &input.uses {
-        let id = used.spore.as_str();
-        if !spores.contains_key(id) {
-            continue;
-        }
-        let glow = blue_glow(now, used.at_millis);
-        if glow.is_nan() || glow <= 0.0 {
-            continue;
-        }
-        match strongest.get_mut(id) {
-            Some(best) => *best = best.max(glow),
-            None => {
-                order.push(id);
-                strongest.insert(id, glow);
-            }
-        }
-    }
-    for id in order {
+    for (id, mix) in blue_mixes(now, &input.uses, &spores) {
         let spore = spores[id];
         let reach = spore.radius * 2.4;
         lights.push(Light {
@@ -290,7 +300,7 @@ pub fn build_lights(input: &LightsIn) -> Vec<Light> {
                 reach.max(0.2)
             },
             color: [0.25, 0.55, 1.0],
-            strength: 1.7 * strongest[id],
+            strength: 1.7 * mix,
         });
     }
 
@@ -386,4 +396,174 @@ pub fn build_lights(input: &LightsIn) -> Vec<Light> {
     lights.sort_by(|a, b| compare(b.strength, a.strength));
     lights.truncate(MAX_LIGHTS);
     lights
+}
+
+/// Tests ported from Kotlin's `SpatialSignalsTest` and `SpatialLightsTest` (the behaviour of the light), which the Kotlin oracle used to hold.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn body(id: &str, x: f32, radius: f32) -> BodyIn {
+        BodyIn {
+            id: id.into(),
+            position: [x, 0.0, 0.0],
+            radius,
+            queen: false,
+            insane: false,
+            surface: false,
+        }
+    }
+
+    fn spore(id: &str, x: f32) -> SporeIn {
+        SporeIn {
+            id: id.into(),
+            position: [x, 3.0, 0.0],
+            radius: 0.1,
+        }
+    }
+
+    fn input(now_millis: i64) -> LightsIn {
+        LightsIn {
+            now_millis,
+            bodies: vec![body("a", 0.0, 0.5), body("b", 4.0, 0.5)],
+            spores: vec![spore("node:1", 0.0), spore("node:2", 1.0)],
+            ..LightsIn::default()
+        }
+    }
+
+    fn used(spore: &str, at: i64) -> UseIn {
+        UseIn {
+            spore: spore.into(),
+            at_millis: at,
+        }
+    }
+
+    #[test]
+    fn a_memory_flips_from_warm_to_blue_holds_and_returns() {
+        assert_eq!(blue_glow(1_000, 1_000), 0.0);
+        assert_eq!(blue_glow(1_150, 1_000), 1.0);
+        assert_eq!(blue_glow(2_000, 1_000), 1.0);
+        assert!((0.01..0.99).contains(&blue_glow(2_800, 1_000)));
+        assert_eq!(blue_glow(1_000 + BLUE_GLOW_MILLIS, 1_000), 0.0);
+        assert_eq!(blue_glow(500, 1_000), 0.0);
+    }
+
+    #[test]
+    fn only_the_used_memory_the_frame_holds_flips_blue_and_only_for_a_while() {
+        let mut frame = input(1_300);
+        frame.uses = vec![used("node:1", 1_000)];
+        let lit = build_lights(&frame);
+        assert_eq!(lit.len(), 1);
+        assert_eq!(lit[0].at, [0.0, 3.0, 0.0]);
+        assert!(lit[0].color[2] > lit[0].color[0] && lit[0].strength > 0.0);
+        frame.now_millis = 1_000 + BLUE_GLOW_MILLIS;
+        assert!(build_lights(&frame).is_empty());
+        frame.now_millis = 900;
+        assert!(build_lights(&frame).is_empty());
+        frame.now_millis = 1_300;
+        frame.uses = vec![used("node:9", 1_000)];
+        assert!(build_lights(&frame).is_empty());
+    }
+
+    #[test]
+    fn a_creature_beats_only_while_it_has_a_rate_and_eases_out_between_beats() {
+        let mut frame = input(0);
+        frame.rates = vec![("a".into(), 1.0)];
+        frame.phases = vec![("a".into(), 0.0)];
+        let bright = build_lights(&frame);
+        assert_eq!(bright.len(), 1);
+        assert_eq!(bright[0].at, [0.0, 0.0, 0.0]);
+        frame.phases = vec![("a".into(), 0.6)];
+        assert!(build_lights(&frame)[0].strength < bright[0].strength);
+        frame.phases = vec![("a".into(), 0.95)];
+        assert!(build_lights(&frame).is_empty(), "dark just before the next");
+        frame.rates.clear();
+        frame.phases = vec![("a".into(), 0.0)];
+        assert!(build_lights(&frame).is_empty());
+        assert_eq!(beat_light(0.0), 1.0);
+        assert!(beat_light(0.9) < beat_light(0.1));
+    }
+
+    #[test]
+    fn a_pulse_travels_a_real_connection_from_the_sender_at_its_rate() {
+        let pulse = PulseIn {
+            from: "a".into(),
+            to: "b".into(),
+            at_millis: 1_000,
+        };
+        let mut frame = input(1_600);
+        frame.pulses = vec![pulse];
+        frame.connections = vec![("a".into(), "b".into())];
+        frame.pulse_rates = vec![("a".into(), 1.0)];
+        let halfway = build_lights(&frame);
+        assert_eq!(halfway.len(), 1);
+        assert!(
+            (0.5..3.5).contains(&halfway[0].at[0]),
+            "{:?}",
+            halfway[0].at
+        );
+        let mut none = frame.clone();
+        none.connections.clear();
+        assert!(build_lights(&none).is_empty(), "no connection");
+        let mut none = frame.clone();
+        none.pulse_rates.clear();
+        assert!(build_lights(&none).is_empty(), "no sender rate");
+        let mut none = frame.clone();
+        none.now_millis = 900;
+        assert!(build_lights(&none).is_empty(), "before the delivery");
+    }
+
+    #[test]
+    fn pulses_leave_on_the_senders_beats_and_travel_toward_the_receiver() {
+        assert!(pulses_in_flight(9_999, 10_000, 2.0).is_empty());
+        assert_eq!(pulses_in_flight(10_000, 10_000, 2.0), vec![0.0]);
+        let mid = pulses_in_flight(10_700, 10_000, 2.0);
+        // 2 a second: a pulse every 500 ms, each in flight for 1.2 s, nearest the receiver first.
+        assert_eq!(mid.len(), 2);
+        assert!(mid[0] > mid[1] && mid.iter().all(|f| (0.0..=1.0).contains(f)));
+        let gone = 10_000 + PULSE_WINDOW_MILLIS + PULSE_TRAVEL_MILLIS + 600;
+        assert!(pulses_in_flight(gone, 10_000, 2.0).is_empty());
+        assert!(pulses_in_flight(10_100, 10_000, 0.0).is_empty());
+        assert!(
+            pulses_in_flight(10_700, 10_000, 3.0).len()
+                > pulses_in_flight(10_700, 10_000, 0.5).len()
+        );
+    }
+
+    #[test]
+    fn a_burst_rises_fast_falls_slowly_and_is_bounded_with_the_frame() {
+        assert_eq!(burst_light(999, 1_000), 0.0);
+        assert_eq!(burst_light(1_000, 1_000), 0.0);
+        assert_eq!(burst_light(1_150, 1_000), 1.0);
+        assert!((0.01..0.99).contains(&burst_light(2_000, 1_000)));
+        assert_eq!(burst_light(1_000 + BURST_MILLIS, 1_000), 0.0);
+        let mut frame = input(5_300);
+        frame.bursts = vec![BurstIn {
+            task: "b".into(),
+            at_millis: 5_000,
+        }];
+        assert_eq!(build_lights(&frame)[0].at, [4.0, 0.0, 0.0]);
+        frame.now_millis = 5_000 + BURST_MILLIS;
+        assert!(build_lights(&frame).is_empty());
+        // However many things glow, a frame carries at most the shader's lights, strongest first.
+        let mut many = input(1_300);
+        many.spores = (0..100).map(|i| spore(&format!("node:{i}"), 0.0)).collect();
+        many.uses = (0..100)
+            .map(|i| used(&format!("node:{i}"), 1_000))
+            .collect();
+        let capped = build_lights(&many);
+        assert_eq!(capped.len(), MAX_LIGHTS);
+        assert!(capped.windows(2).all(|w| w[0].strength >= w[1].strength));
+    }
+
+    #[test]
+    fn a_point_along_a_line_is_by_length() {
+        let line = [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]];
+        assert_eq!(point_along(&line, 0.5), [2.0, 0.0, 0.0]);
+        assert_eq!(point_along(&line, 9.0), [4.0, 0.0, 0.0]);
+        let bent = [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 6.0, 0.0]];
+        assert_eq!(point_along(&bent, 0.5), [2.0, 2.0, 0.0]);
+        assert_eq!(point_along(&[[1.0, 1.0, 1.0]], 0.5), [1.0, 1.0, 1.0]);
+        assert_eq!(point_along(&[], 0.5), [0.0, 0.0, 0.0]);
+    }
 }
