@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.domain.ContextProvenance
+import com.hereliesaz.geministrator.domain.HallMonitorRole
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.RepositoryRef
@@ -15,11 +16,50 @@ import com.hereliesaz.geministrator.orchestration.PlanDecision
 import com.hereliesaz.geministrator.orchestration.PlanReviewer
 import com.hereliesaz.geministrator.orchestration.ReviewedPlanStore
 import com.hereliesaz.geministrator.persistence.RepositoryWorkflowEventSink
+import com.hereliesaz.geministrator.share.ShareSources
 import com.hereliesaz.geministrator.workflow.WorkflowDefinitionPreparer
 import com.hereliesaz.geministrator.workflow.WorkflowLaunchService
+import com.hereliesaz.geministrator.workflow.improvement.ImprovementState
+import com.hereliesaz.geministrator.workflow.improvement.RecallEvidence
+import com.hereliesaz.geministrator.workflow.improvement.SelfImprovementLoop
+import com.hereliesaz.geministrator.workflow.improvement.SwarmEvidence
 import com.hereliesaz.geministrator.workflow.uniqueLaunchStamp
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * The improvement loop's objective: [objective] followed by the swarm's evidence (docs/architecture/SELF_IMPROVEMENT.md §2),
+ * read as this device holds it now. The memory counts come from the memory layer while it is the app's memory.
+ */
+private suspend fun ApplicationRuntime.withSwarmEvidence(definition: WorkflowDefinition, objective: String, nowEpochMillis: Long): String {
+    val roles = resolveRoleCollection(persistence.roles.all())
+    val window = SwarmEvidence.DEFAULT_WINDOW_MILLIS
+    // Every delivery record is decoded to count them: not on the caller's thread.
+    val recall = ShareSources.recall?.let { source ->
+        runCatchingCancellable {
+            withContext(Dispatchers.Default) {
+                RecallEvidence(
+                    now = source.recallCounts(nowEpochMillis - window, nowEpochMillis),
+                    before = source.recallCounts(nowEpochMillis - 2 * window, nowEpochMillis - window),
+                )
+            }
+        }.getOrNull()
+    }
+    val evidence = SwarmEvidence.of(
+        runs = loadRunHistory().flatMap { it.second },
+        roles = roles,
+        state = queenLedger?.state() ?: ImprovementState(),
+        nowEpochMillis = nowEpochMillis,
+        loopDescription = SelfImprovementLoop.describe(
+            definition = definition,
+            hallMonitor = roles.firstOrNull { it.id == HallMonitorRole.id } ?: HallMonitorRole.definition,
+        ),
+        recall = recall,
+    )
+    return objective.trim() + "\n\n" + evidence
+}
 
 @OptIn(ExperimentalTime::class)
 suspend fun ApplicationRuntime.launchSavedWorkflow(
@@ -43,11 +83,20 @@ suspend fun ApplicationRuntime.launchSavedWorkflow(
     /** Where [objective] came from; a remote agent's or a model-fed schedule's objective is not the keeper's own typing. */
     objectiveProvenance: ContextProvenance = ContextProvenance.KeeperWritten,
 ) {
+    // The improvement loop starts with the swarm's evidence however it is started. The evidence quotes earlier model text,
+    // so a run that carries it is external content to the context-taint rule, whoever typed the rest.
+    val isLoop = definition.id.value == SelfImprovementLoop.HIVE_ID
+    val runObjective = if (isLoop && objective.isNotBlank()) {
+        withSwarmEvidence(definition, objective, Clock.System.now().toEpochMilliseconds())
+    } else {
+        objective
+    }
+    val provenance = if (isLoop) ContextProvenance.ExternalContent else objectiveProvenance
     if (planner != null && planReviewer != null && confirmPlan != null) {
         val planned = launchPlannedSavedWorkflow(
             definition = definition,
             projectName = projectName,
-            objective = objective,
+            objective = runObjective,
             repository = repository,
             existingProject = existingProject,
             supplementalRoles = supplementalRoles.toList(),
@@ -56,13 +105,13 @@ suspend fun ApplicationRuntime.launchSavedWorkflow(
             planReviewer = planReviewer,
             confirmPlan = confirmPlan,
             planStore = planStore,
-            objectiveProvenance = objectiveProvenance,
+            objectiveProvenance = provenance,
         )
         if (planned) return
     }
     val parents = requireKnownParentRuns(continuesWorkflowRunIds)
     val cleanProjectName = projectName.trim()
-    val cleanObjective = objective.trim()
+    val cleanObjective = runObjective.trim()
     require(cleanProjectName.isNotEmpty()) { "Project name is required" }
     require(cleanObjective.isNotEmpty()) { "Objective is required" }
 
@@ -101,7 +150,7 @@ suspend fun ApplicationRuntime.launchSavedWorkflow(
         nowEpochMillis = now,
         taskRunIdFactory = { id -> TaskRunId("run-$stamp-${id.value}") },
         parentWorkflowRunIds = parents,
-        objectiveProvenance = objectiveProvenance,
+        objectiveProvenance = provenance,
     )
     rememberMissing("run-$stamp", staffingMissing(com.hereliesaz.geministrator.queen.staffQueen(launchRoles), providerRegistry.linkedSourceIds()))
     loadLatest()
