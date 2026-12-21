@@ -102,8 +102,6 @@ class WorkflowRuntimeCoordinator(
      * its stop point), so the queen's Auto allowance can learn from it ([DeadlineHistory]). Does nothing by default.
      */
     private val deadlineSample: (TaskDefinition, TaskRun, Long) -> Unit = { _, _, _ -> },
-    /** Whether a creature past its hard point is stopped ([HARD_DEADLINES_ENABLED]); tests set it. */
-    private val enforceDeadlines: Boolean = HARD_DEADLINES_ENABLED,
     /**
      * The four habit observers behind one native call per event (docs/RUST-MEMORY-SWITCHOVER.md, slice 6). When set it is what reads every
      * persisted run; when null (tests without the native core) only the Kotlin [HabitFlagObserver] runs.
@@ -328,12 +326,11 @@ class WorkflowRuntimeCoordinator(
         nextRun = reconcileSystemExecutors(project, definition, nextRun, nowEpochMillis)
         val beforeDeadlines = nextRun
         val progress = progressSeen(state.handles, nowEpochMillis)
-        val deadlines = DeadlineReducer.reduce(
-            definition, nextRun, nowEpochMillis, progressAt = { progress[it] }, autoFor = deadlineAllowance,
-            enforceHard = enforceDeadlines,
+        val deadlines = RunMachineDriver.deadlines(
+            definition, nextRun, nowEpochMillis, progressAt = { progress[it] }, allowance = deadlineAllowance,
         )
         nextRun = deadlines.run
-        val hardStopped = deadlines.hardStops.keys
+        val hardStopped = deadlines.hardStopped
         if (hardStopped.isNotEmpty()) {
             nextRun = stopForDeadlines(project, definition, beforeDeadlines, nextRun, state.handles, hardStopped, nowEpochMillis)
         }
