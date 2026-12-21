@@ -135,4 +135,15 @@ class ProcedureTraceOperationTest {
         assertEquals(ProcedureTraceVerification.Unknown, decoded.verification)
         assertEquals("w:r:1:Dispatch:Completed", decoded.receiptKey)
     }
+
+    /** Scripts and test runs are named by the host's descriptor alone, never by their source or command. */
+    @Test
+    fun aHostNamedScriptOrTestRunHasAnOperationAndItsTextDoesNotEnterIt() {
+        val of = ProcedureTraceRedactor::operationOf
+        assertEquals("script:lint-docs", of(TaskExecutor.Script(ScriptLanguage.Python, "print(1)", ScriptRunner.LocalSandbox, "lint-docs")))
+        assertEquals("test:unit", of(TaskExecutor.TestRunner("run the suite now", operationName = "unit")))
+        assertNull(of(TaskExecutor.TestRunner("run the suite now", operationName = "not a plain name")))
+        assertNull(of(TaskExecutor.Script(ScriptLanguage.JavaScript, "console.log(1)", ScriptRunner.LocalSandbox)))
+    }
+
 }

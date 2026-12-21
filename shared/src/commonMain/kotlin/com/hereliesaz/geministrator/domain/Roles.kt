@@ -70,6 +70,8 @@ sealed interface RoleExecutionSource {
         val language: ScriptLanguage,
         val source: String,
         val runner: ScriptRunner,
+        /** Passed on to the task's executor ([TaskExecutor.Script.operationName]). */
+        val operationName: String? = null,
     ) : RoleExecutionSource
 }
 

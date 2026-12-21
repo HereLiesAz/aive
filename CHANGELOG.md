@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **Scripts and test commands can have a habit operation.** `TaskExecutor.Script`, `TaskExecutor.TestRunner` and a role's script source take an optional host-supplied `operationName`; receipts name them `script:<name>` / `test:<name>`, the source and command are still never read, and such a habit cannot be rebuilt into a task. No screen sets the name. NOT run: Gradle.
+
 - **Associative strength is part of importance at delivery.** At the deepest recall level a memory's shown length (`recallChars`) now weighs its `SimilarTo` and `AssociatedWith` links, read by key from the bank view it was recalled through (`associativeStrength`); it was 0 there. NOT run: Gradle.
 
 - **A resumed session whose task or role is gone still gets memory cues.** `WorkflowRuntimeCoordinator.resume` no longer fails on it, and both reconnect paths hand the memory layer what the run still knows (project, run, task run, role id) through the new `ManagedSessionGateway.reconnectWithMemoryContext`; the provider is given nothing, later messages carry cues and what the session says is banked. NOT run: Gradle.
