@@ -687,6 +687,15 @@ impl NativeRunMachine {
 
     /// Advances the run by `inputs`: one crossing per cycle. A refused input leaves the machine as it was.
     pub fn step(&self, inputs: Vec<RunStepInput>) -> Result<RunStepOutput, FfiError> {
+        self.step_passes(inputs, aive_core::workflow::run::passes::ALL)
+    }
+
+    /// [`step`](Self::step) running only the passes in the `passes` mask (`aive_core::workflow::run::passes`).
+    pub fn step_passes(
+        &self,
+        inputs: Vec<RunStepInput>,
+        passes: u32,
+    ) -> Result<RunStepOutput, FfiError> {
         let inputs: Vec<Input> = inputs
             .into_iter()
             .map(|i| match i {
@@ -871,7 +880,7 @@ impl NativeRunMachine {
             .machine
             .lock()
             .map_err(|_| refused("the run machine's lock was poisoned"))?
-            .step(&inputs)
+            .step_passes(&inputs, passes)
             .map_err(run_error)?;
         Ok(output(out))
     }

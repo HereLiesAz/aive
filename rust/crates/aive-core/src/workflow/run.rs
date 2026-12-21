@@ -12,6 +12,26 @@ use super::status::{self, TaskFact, WorkflowStatus};
 use super::transitions::can_transition;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The passes of a step, as a mask for [`RunMachine::step_passes`]. A step runs them in this order.
+pub mod passes {
+    /// `releaseRoleBudgetHolds`.
+    pub const BUDGET_HOLDS: u32 = 1;
+    /// `stopRolesOverBudget` and `stopStepsOverAllowance`.
+    pub const STOPS: u32 = 2;
+    /// `DeadlineReducer.reduce`.
+    pub const DEADLINES: u32 = 4;
+    /// The spend breakers.
+    pub const SPEND: u32 = 8;
+    /// Readiness settling.
+    pub const SETTLE: u32 = 16;
+    /// Executor dispatch and poll.
+    pub const SYSTEM: u32 = 32;
+    /// `dispatchReadyTasks`' asks.
+    pub const DISPATCH: u32 = 64;
+    /// Every pass: what [`super::RunMachine::step`] runs.
+    pub const ALL: u32 = 127;
+}
+
 /// What executes a task, as far as dispatch reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Executor {
@@ -750,11 +770,18 @@ impl RunMachine {
     /// A step whose inputs are all facts about a task that exists (the clock, spend, flags, a role's budget, availability) cannot
     /// be refused, so it works in place; only a step that can be refused works on a copy.
     pub fn step(&mut self, inputs: &[Input]) -> Result<StepOutput, RunError> {
+        self.step_passes(inputs, passes::ALL)
+    }
+
+    /// [`step`](Self::step) running only the passes in `selected` (a mask of [`passes`] bits). The inputs are always applied
+    /// and the run's status is always derived; what is left out is left to a later step, so Kotlin can move its own loop onto
+    /// the machine one pass at a time (docs/RUST-ENGINE-RUNLOOP.md, default 48).
+    pub fn step_passes(&mut self, inputs: &[Input], selected: u32) -> Result<StepOutput, RunError> {
         if inputs.iter().all(|input| self.is_fact(input)) {
-            return self.advance(inputs);
+            return self.advance(inputs, selected);
         }
         let mut next = self.clone();
-        let out = next.advance(inputs)?;
+        let out = next.advance(inputs, selected)?;
         *self = next;
         Ok(out)
     }
@@ -773,7 +800,8 @@ impl RunMachine {
         }
     }
 
-    fn advance(&mut self, inputs: &[Input]) -> Result<StepOutput, RunError> {
+    fn advance(&mut self, inputs: &[Input], selected: u32) -> Result<StepOutput, RunError> {
+        let on = |pass: u32| selected & pass != 0;
         self.events.clear();
         self.asked.clear();
         self.fresh_failed.clear();
@@ -782,13 +810,17 @@ impl RunMachine {
             self.apply(input, live)?;
         }
         let mut effects = std::mem::take(&mut self.asked);
-        if live {
+        if live && on(passes::BUDGET_HOLDS) {
             self.release_budget_holds();
         }
-        self.stop_over_budget(&mut effects);
-        self.stop_over_allowance(&mut effects);
-        if live {
+        if on(passes::STOPS) {
+            self.stop_over_budget(&mut effects);
+            self.stop_over_allowance(&mut effects);
+        }
+        if live && on(passes::DEADLINES) {
             self.deadlines(&mut effects);
+        }
+        if live && on(passes::SPEND) {
             self.spend_breaker(&mut effects);
         }
         for id in std::mem::take(&mut self.fresh_failed) {
@@ -798,11 +830,13 @@ impl RunMachine {
                 }
             }
         }
-        self.settle(&mut effects);
-        if live {
+        if on(passes::SETTLE) {
+            self.settle(&mut effects);
+        }
+        if live && on(passes::SYSTEM) {
             self.system_executors(&mut effects);
         }
-        if live && !self.config.paused && !self.config.spend_stopped {
+        if live && on(passes::DISPATCH) && !self.config.paused && !self.config.spend_stopped {
             self.dispatch(&mut effects);
         }
         let mut facts = std::mem::take(&mut self.facts);
@@ -2512,5 +2546,47 @@ mod tests {
         assert!(m
             .step(&[Input::PrepareFailed { task: "a".into() }])
             .is_err());
+    }
+
+    #[test]
+    fn a_step_runs_only_the_passes_it_is_given() {
+        let open = || {
+            let mut m = RunMachine::open(
+                WorkflowStatus::Running,
+                vec![agent("a", RunStatus::Ready, "")],
+            );
+            m.config.max_concurrent = 4;
+            m
+        };
+        // Dispatch left out: nothing is asked about; the same tick with it asks.
+        let out = open()
+            .step_passes(&[Input::Tick { now: 1 }], passes::ALL & !passes::DISPATCH)
+            .unwrap();
+        assert!(out.effects.is_empty());
+        let out = open()
+            .step_passes(&[Input::Tick { now: 1 }], passes::ALL)
+            .unwrap();
+        assert_eq!(out.effects[0].kind, "Prepare");
+        // Only deadlines: a creature past its hard point fails, and nothing else runs.
+        let mut e = entry("w", RunStatus::Running);
+        e.spec.time_limit = TimeLimit::Minutes(1);
+        let mut m = RunMachine::open(WorkflowStatus::Running, vec![e]);
+        let mut stop = None;
+        for minute in 0..=12 {
+            let out = m
+                .step_passes(
+                    &[Input::Tick {
+                        now: minute * 60_000,
+                    }],
+                    passes::DEADLINES,
+                )
+                .unwrap();
+            if let Some(effect) = out.effects.into_iter().find(|e| e.kind == "CancelSession") {
+                stop = Some(effect);
+                break;
+            }
+        }
+        let stop = stop.expect("a creature that works past its hard point is stopped");
+        assert_eq!(stop.cause, "deadline");
     }
 }
