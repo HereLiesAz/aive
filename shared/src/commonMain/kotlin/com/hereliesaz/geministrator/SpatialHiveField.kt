@@ -175,6 +175,8 @@ internal fun SpatialHiveField(
         var normalQuality by remember { mutableStateOf(defaultSpatialQuality()) }
         var quality by remember { mutableStateOf(normalQuality) }
         var hudDrag by remember { mutableStateOf(HudDrag.Orbit) }
+        var grabbed by remember { mutableStateOf<SpatialPoint?>(null) }
+        var grabbedFrom by remember { mutableStateOf(0f to 0f) }
         var memoryId by remember { mutableStateOf<String?>(null) }
         // A selected note, not a creature, is what is marked while one is open.
         val marked = if (memoryId != null) null else (listOf(scene.nucleus) + scene.creatures).firstOrNull { it.id == colonyFocusId }
@@ -333,6 +335,15 @@ internal fun SpatialHiveField(
                         val move = view.right * (-input.x * .035f) + view.up * (input.y * .035f)
                         camera = camera.pan(move)
                     } else camera = camera.orbit(input.x, input.y)
+                    "grabStart" -> { grabbed = spatialGrabAt(camera.pose, renderCamera.tanHalf, input.x, input.y); grabbedFrom = input.x to input.y }
+                    "grab" -> if (hudDrag == HudDrag.Pan) {
+                        // The toolbar's pan, the same grab: the plane through the centre follows the finger.
+                        val view = renderCamera.basis()
+                        val k = renderCamera.tanHalf * camera.pose.distance
+                        camera = camera.pan(view.right * (-(input.x2 - grabbedFrom.first) * k) + view.up * (-(input.y2 - grabbedFrom.second) * k))
+                        grabbedFrom = input.x2 to input.y2
+                    } else grabbed?.let { held -> spatialGrabTurn(camera.pose, renderCamera.tanHalf, held, input.x2, input.y2)
+                        ?.let { camera = camera.orbit(it.azimuth, it.elevation) } }
                     "pan" -> camera = camera.pan(SpatialPoint(input.x, input.y, input.z))
                     "zoom" -> camera = camera.zoom(input.x, zoomAllowed)
                     "error" -> onFailure()
