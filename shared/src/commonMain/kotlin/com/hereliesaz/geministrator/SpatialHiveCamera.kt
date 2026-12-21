@@ -9,7 +9,7 @@ import kotlin.math.sin
 /** Camera context changes within the same world, not a destination or a new application screen. */
 internal enum class SpatialCameraMode { Colony, Memory }
 
-/** Y is north. Orbit center and gaze are deliberately independent. */
+/** Y is north. Orbit center and gaze are independent only while nothing is selected: a selected creature is both (the globe's core). */
 internal data class SpatialCameraPose(
     val azimuth: Float = 0f,
     val elevation: Float = 7f,
@@ -41,6 +41,8 @@ internal data class SpatialCameraState(
     val home: Float = pose.distance,
     /** How far back the surface needs the camera to hold the world (zero when unknown). A narrow surface needs more than a wide one. */
     val fit: Float = 0f,
+    /** Where the orbit centre and gaze rest with nothing selected: the nucleus in the colony, the bed of notes in memory. */
+    val rest: SpatialPoint = SpatialPoint.Origin,
 ) {
     /** The distance the camera is heading for: the keeper's own once they have taken the camera, otherwise at least as far back as the surface needs. */
     val reach: Float get() = if (manual || fit <= home) home else fit
@@ -51,11 +53,15 @@ internal data class SpatialCameraState(
     /** A keeper's selection takes precedence over ambient interaction focus. */
     fun focus(point: SpatialPoint, explicit: Boolean): SpatialCameraState {
         if (!point.finite() || (!explicit && (manual || selected || mode == SpatialCameraMode.Memory))) return this
-        return copy(target = target.copy(gaze = point), manual = false, selected = explicit)
+        // A selection becomes the core of the globe: the orbit centre is the creature, so the camera orbits it and looks straight at it.
+        val aimed = if (explicit) target.copy(center = point, gaze = point) else target.copy(gaze = point)
+        return copy(target = aimed, manual = false, selected = explicit)
     }
 
-    /** Release explicit focus without changing camera position. */
-    fun clearFocus(): SpatialCameraState = copy(target = target.copy(gaze = target.center), selected = false)
+    /** Let go of a selection: the centre and gaze ease back to where they rest. With nothing selected, only the gaze returns to the centre. */
+    fun clearFocus(): SpatialCameraState =
+        if (selected) copy(target = target.copy(center = rest, gaze = rest), selected = false)
+        else copy(target = target.copy(gaze = target.center), selected = false)
 
     /** Swing above the north pole, widening to fit actual spore positions. */
     fun memory(spores: List<SpatialPoint>): SpatialCameraState {
@@ -67,8 +73,8 @@ internal data class SpatialCameraState(
         return copy(
             mode = SpatialCameraMode.Memory,
             colonyReturn = pose,
-            target = SpatialCameraPose(pose.azimuth, 87f, maxOf(13f, extent * 2.8f + 3f), SpatialPoint.Origin, bed),
-            manual = false, selected = false, home = maxOf(13f, extent * 2.8f + 3f),
+            target = SpatialCameraPose(pose.azimuth, 87f, maxOf(13f, extent * 2.8f + 3f), bed, bed),
+            manual = false, selected = false, home = maxOf(13f, extent * 2.8f + 3f), rest = bed,
         )
     }
 
@@ -76,7 +82,7 @@ internal data class SpatialCameraState(
     fun colony(): SpatialCameraState {
         if (mode == SpatialCameraMode.Colony) return this
         return copy(mode = SpatialCameraMode.Colony, target = colonyReturn ?: SpatialCameraPose(),
-            colonyReturn = null, manual = false, selected = false, home = (colonyReturn ?: SpatialCameraPose()).distance)
+            colonyReturn = null, manual = false, selected = false, home = (colonyReturn ?: SpatialCameraPose()).distance, rest = SpatialPoint.Origin)
     }
 
     /** Direct input is applied to the current pose, not to an unfinished transition target. */

@@ -10,7 +10,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Drag-to-orbit as grabbing a globe. The orbit is a sphere about the camera's centre; the finger takes hold of the point of it nearest the camera under
+ * Drag-to-orbit as grabbing a globe. The orbit is a sphere about the camera's centre; a selected creature is that centre and the gaze (SpatialCameraState.focus), so the globe's core is the creature and the grab is exact; the finger takes hold of the point of it nearest the camera under
  * the touch, and as the finger moves that point stays under it, so the surface travels the finger's own way at the finger's own speed.
  *
  * Screen positions are in "height units": the window's height spans -1 (bottom) to 1 (top), x grows right and is zero at the middle (it reaches
