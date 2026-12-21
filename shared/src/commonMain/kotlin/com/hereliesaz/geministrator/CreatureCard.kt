@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.graphics.RectangleShape
 import com.hereliesaz.geministrator.resources.card_artifact_many
 import com.hereliesaz.geministrator.resources.card_artifact_one
 import com.hereliesaz.geministrator.resources.card_fact_attempt
@@ -300,7 +301,7 @@ internal const val MAX_ASSIGN_CHARS = 4_000
 @Composable
 internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier = Modifier, body: @Composable () -> Unit) {
     var expanded by remember(card.id) { mutableStateOf(card.actions.isNotEmpty()) }
-    Column(modifier.fillMaxWidth().frosted(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))) {
+    Column(modifier.fillMaxWidth().frosted(RectangleShape)) {
         val sheetName = stringResource(Res.string.hud_cd_card_sheet)
         val openLabel = stringResource(Res.string.card_open_sheet)
         val shutLabel = stringResource(Res.string.card_shut_sheet)
@@ -316,7 +317,7 @@ internal fun CreatureCardSheet(card: HudCard, c: HudCommands, modifier: Modifier
                     )
                 },
             contentAlignment = Alignment.Center,
-        ) { Box(Modifier.width(40.dp).height(4.dp).background(HudDim.copy(alpha = .6f), androidx.compose.foundation.shape.RoundedCornerShape(2.dp))) }
+        ) { Box(Modifier.width(40.dp).height(4.dp).background(HudDim.copy(alpha = .6f), RectangleShape)) }
         if (expanded) {
             Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).scrollWithArrows().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { body() }
         } else {

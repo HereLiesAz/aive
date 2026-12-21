@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.graphics.RectangleShape
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.settings_back
 import org.jetbrains.compose.resources.stringResource
@@ -17,8 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -58,7 +57,7 @@ internal val LocalSourcesOpener = compositionLocalOf<(() -> Unit)?> { null }
 /** A frosted panel with a hairline edge, over the world. */
 @Composable
 internal fun HudCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RectangleShape
     Column(
         modifier.fillMaxWidth().keepWheelFromWorld().frosted(shape).border(1.dp, HudLine, shape).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -118,10 +117,10 @@ internal fun HudSwitch(on: Boolean, onChange: (Boolean) -> Unit, description: St
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(width = 34.dp, height = 18.dp).border(1.dp, HudInk.copy(alpha = if (on) .8f else .45f), RoundedCornerShape(9.dp)))
+        Box(Modifier.size(width = 34.dp, height = 18.dp).border(1.dp, HudInk.copy(alpha = if (on) .8f else .45f), RectangleShape))
         Box(
             Modifier.offset(x = if (on) 8.dp else (-8).dp).size(10.dp)
-                .then(if (on) Modifier.background(HudInk, CircleShape) else Modifier.border(1.dp, HudInk.copy(alpha = .6f), CircleShape)),
+                .then(if (on) Modifier.background(HudInk, RectangleShape) else Modifier.border(1.dp, HudInk.copy(alpha = .6f), RectangleShape)),
         )
     }
 }

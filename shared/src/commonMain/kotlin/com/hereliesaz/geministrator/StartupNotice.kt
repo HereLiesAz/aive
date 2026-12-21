@@ -70,7 +70,7 @@ internal fun StartupNoticeCard(
     val notice = startupNoticeOf(state) ?: return
     var confirming by remember(notice) { mutableStateOf(false) }
     Box(modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-        HudCard(Modifier.widthIn(max = 440.dp)) {
+        HudCard(Modifier.widthIn(max = DialogWidths.Startup)) {
             when (notice) {
                 StartupNotice.Opening -> {
                     HudCaption(stringResource(Res.string.startup_please_wait))

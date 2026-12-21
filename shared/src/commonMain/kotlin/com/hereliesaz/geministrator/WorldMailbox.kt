@@ -114,7 +114,7 @@ internal fun MailboxDialog(log: WorldLog) {
     Box(Modifier.fillMaxSize().background(Color(0x99041416)).clickable(onClick = shut), contentAlignment = Alignment.Center) {
         // The card swallows taps so only the dimmed edge closes it.
         Column(
-            Modifier.padding(16.dp).widthIn(max = 560.dp).heightIn(max = 640.dp).clickable(enabled = false) {},
+            Modifier.padding(16.dp).widthIn(max = DialogWidths.Mailbox).heightIn(max = 640.dp).clickable(enabled = false) {},
         ) {
             HudCard {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
