@@ -106,8 +106,10 @@ import com.hereliesaz.geministrator.queen.queenSuggestionNotes
 import com.hereliesaz.geministrator.workflow.liftSpendPause
 import com.hereliesaz.geministrator.workflow.StarterWorkflowFactory
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegrationRegistry
+import com.hereliesaz.geministrator.workflow.ForkRequest
 import com.hereliesaz.geministrator.workflow.TaskRerunPlanner
 import com.hereliesaz.geministrator.workflow.TaskRerunRequest
+import com.hereliesaz.geministrator.workflow.TimelineFork
 import com.hereliesaz.geministrator.workflow.WorkflowApprovalService
 import com.hereliesaz.geministrator.workflow.isHeldAtEnginePlanGate
 import com.hereliesaz.geministrator.workflow.contextTaintGateId
@@ -1193,39 +1195,86 @@ class ApplicationRuntime private constructor(
                 taskRunIdFactory = { id -> TaskRunId("run-$stamp-${id.value}") },
                 editedDefinitionId = WorkflowDefinitionId("workflow-$stamp"),
             )
-            val project = storedProject.copy(updatedAtEpochMillis = now)
-            persistence.projects.put(project)
-            if (fork.definition.id != definition.id) persistence.definitions.put(fork.definition)
-            persistence.runs.put(fork.run)
-            fork.run.taskRuns.values.flatMap(TaskRun::artifacts).forEach { persistence.artifacts.put(it) }
-            val eventSink = RepositoryWorkflowEventSink(persistence.events)
-            eventSink.append(
-                WorkflowCreated(
-                    workflowRunId = fork.run.id,
-                    projectId = fork.run.projectId,
-                    workflowDefinitionId = fork.run.workflowDefinitionId,
-                    objective = fork.run.objective,
-                    occurredAtEpochMillis = now,
-                ),
-            )
-            eventSink.append(fork.event)
-
-            // As with a launch, one run is active at a time: a live one being replaced is cancelled,
-            // best effort, rather than left Running with its sessions still open.
-            current?.takeUnless { cancelledLive || it.state.run.status.isTerminal() }?.let { previous ->
-                try {
-                    coordinator.cancel(previous.project, previous.definition, previous.state, now)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Exception) {
-                    // The rerun still starts; the old run stays as persisted.
-                }
-            }
-            val runProject = project.copy(repository = fork.run.repositorySnapshot ?: project.repository)
-            replaceCurrent(Current(runProject, fork.definition, WorkflowRuntimeState(fork.run)))
-            publishCurrent()
-            startCycling()
+            installBranch(storedProject, definition, fork.definition, fork.run, fork.event, now, cancelledLive)
         }
+    }
+
+    /**
+     * Runs a run again from one tick of its journal with changed constraints ([TimelineFork]): a new run in the same project
+     * continues [sourceRunId]; what had completed by [ForkRequest.parentTick] keeps its result, the rest starts fresh under the
+     * new budgets, allowance and objective. The source run and its journal stay as they were; as with a rerun, the branch becomes
+     * the active run and a live run it replaces is cancelled.
+     */
+    suspend fun forkFromTick(sourceRunId: WorkflowRunId, request: ForkRequest) {
+        runtimeMutex.withLock {
+            val live = current?.takeIf { it.state.run.id == sourceRunId && !it.state.run.status.isTerminal() }
+            val source = persistence.runs.get(sourceRunId)
+                ?: error("Run ${sourceRunId.value} was not found")
+            val storedProject = persistence.projects.get(source.projectId)
+                ?: error("Project ${source.projectId.value} was not found")
+            val definition = live?.definition
+                ?: persistence.definitions.get(source.workflowDefinitionId)
+                ?: error("Workflow definition ${source.workflowDefinitionId.value} was not found")
+            val events = persistence.events.forRun(sourceRunId)
+            val now = nowEpochMillis()
+            val stamp = persistence.uniqueLaunchStamp(now, newProject = false)
+            val fork = TimelineFork.fork(
+                definition = definition,
+                source = source,
+                sourceEvents = events,
+                request = request,
+                workflowRunId = WorkflowRunId("run-$stamp"),
+                nowEpochMillis = now,
+                taskRunIdFactory = { id -> TaskRunId("run-$stamp-${id.value}") },
+                forkedDefinitionId = WorkflowDefinitionId("workflow-$stamp"),
+            )
+            // Refused requests threw above and left the live run running; a live source is now replaced like any other active run.
+            installBranch(storedProject, definition, fork.definition, fork.run, fork.event, now, cancelledLive = false)
+        }
+    }
+
+    /** Stores a rerun or fork, opens its journal with [event], and makes it the active run. The caller holds [runtimeMutex]. */
+    private suspend fun installBranch(
+        storedProject: Project,
+        definition: WorkflowDefinition,
+        branchDefinition: WorkflowDefinition,
+        branchRun: WorkflowRun,
+        event: WorkflowEvent,
+        now: Long,
+        cancelledLive: Boolean,
+    ) {
+        val project = storedProject.copy(updatedAtEpochMillis = now)
+        persistence.projects.put(project)
+        if (branchDefinition.id != definition.id) persistence.definitions.put(branchDefinition)
+        persistence.runs.put(branchRun)
+        branchRun.taskRuns.values.flatMap(TaskRun::artifacts).forEach { persistence.artifacts.put(it) }
+        val eventSink = RepositoryWorkflowEventSink(persistence.events)
+        eventSink.append(
+            WorkflowCreated(
+                workflowRunId = branchRun.id,
+                projectId = branchRun.projectId,
+                workflowDefinitionId = branchRun.workflowDefinitionId,
+                objective = branchRun.objective,
+                occurredAtEpochMillis = now,
+            ),
+        )
+        eventSink.append(event)
+
+        // As with a launch, one run is active at a time: a live one being replaced is cancelled,
+        // best effort, rather than left Running with its sessions still open.
+        current?.takeUnless { cancelledLive || it.state.run.status.isTerminal() }?.let { previous ->
+            try {
+                coordinator.cancel(previous.project, previous.definition, previous.state, now)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // The rerun still starts; the old run stays as persisted.
+            }
+        }
+        val runProject = project.copy(repository = branchRun.repositorySnapshot ?: project.repository)
+        replaceCurrent(Current(runProject, branchDefinition, WorkflowRuntimeState(branchRun)))
+        publishCurrent()
+        startCycling()
     }
 
     suspend fun approveTask(taskDefinitionId: TaskDefinitionId) {

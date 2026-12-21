@@ -8,6 +8,7 @@ use aive_core::workflow::cancel;
 use aive_core::workflow::chain;
 use aive_core::workflow::downstream::{self, Node};
 use aive_core::workflow::failure;
+use aive_core::workflow::fork;
 use aive_core::workflow::graph::{self, Condition, GraphError, InputBinding, TaskNode};
 use aive_core::workflow::readiness::{
     self, Definition, RunState, RunStatus, RunTask, Settlement, Why,
@@ -1057,6 +1058,38 @@ pub fn run_activity(events: Vec<ReplayEventView>, buckets: u32) -> Vec<u64> {
     timeline::activity(&events, buckets as usize)
 }
 
+/// A new token budget for one role in a fork.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ForkRoleBudget {
+    /// The role id.
+    pub role: String,
+    /// Its budget in tokens.
+    pub tokens: u64,
+}
+
+/// Whether a fork of a run is well formed (`aive_core::workflow::fork::check`): `journal_len` is the parent's run events,
+/// `tick` where it branches, the rest what changes. Refused with the reason in the keeper's words. Pure.
+#[uniffi::export]
+pub fn check_fork(
+    journal_len: u64,
+    tick: u64,
+    role_budgets: Vec<ForkRoleBudget>,
+    step_allowance: Option<u64>,
+    objective: Option<String>,
+) -> Result<(), FfiError> {
+    let constraints = fork::ForkConstraints {
+        role_budgets: role_budgets
+            .into_iter()
+            .map(|b| (b.role, b.tokens))
+            .collect(),
+        step_allowance,
+        objective,
+    };
+    fork::check(&constraints, tick, journal_len).map_err(|e| FfiError::Run {
+        reason: e.to_string(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1342,5 +1375,13 @@ mod tests {
         };
         assert!(replay_run_at(events.clone(), vec![gap], 0).is_err());
         assert_eq!(run_activity(events, 2), vec![1, 1]);
+    }
+
+    #[test]
+    fn a_fork_is_checked_across_the_boundary() {
+        assert!(check_fork(5, 3, Vec::new(), None, Some("new aim".into())).is_ok());
+        let err = check_fork(5, 9, Vec::new(), Some(10), None).unwrap_err();
+        assert!(err.to_string().contains("past the end"));
+        assert!(check_fork(5, 1, Vec::new(), None, None).is_err());
     }
 }

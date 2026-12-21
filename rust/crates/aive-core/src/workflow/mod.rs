@@ -11,6 +11,7 @@ pub mod cancel;
 pub mod chain;
 pub mod downstream;
 pub mod failure;
+pub mod fork;
 pub mod graph;
 pub mod readiness;
 pub mod run;
