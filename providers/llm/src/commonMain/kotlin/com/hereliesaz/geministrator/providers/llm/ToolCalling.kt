@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.providers.llm
 
+import com.hereliesaz.geministrator.BilledTokens
 import io.ktor.http.HttpHeaders
 import com.hereliesaz.geministrator.net.parseRetryAfterMillis
 import com.hereliesaz.geministrator.net.boundedTextOrTruncated
@@ -121,17 +122,15 @@ class McpToolLoop(
     ): Outcome {
         val rounds = mutableListOf<ToolRound>()
         val outcomes = mutableListOf<McpToolOutcome>()
-        var inputTokens: Long? = null
-        var outputTokens: Long? = null
+        var spent = BilledTokens.None
         fun spend(input: Long?, output: Long?) {
-            input?.let { inputTokens = (inputTokens ?: 0L) + it }
-            output?.let { outputTokens = (outputTokens ?: 0L) + it }
+            spent = spent.plus(input, output)
         }
         try {
             while (true) {
                 currentCoroutineContext().ensureActive()
                 if (isCancelled()) throw Cancelled()
-                val allowTools = rounds.size < maxRounds && (inputTokens ?: 0L) + (outputTokens ?: 0L) < maxTotalTokens
+                val allowTools = rounds.size < maxRounds && (spent.inputTokens ?: 0L) + (spent.outputTokens ?: 0L) < maxTotalTokens
                 val turn = if (rounds.isEmpty()) {
                     try {
                         api.converse(prompt, toolbox.offers, rounds, allowTools)
@@ -147,7 +146,7 @@ class McpToolLoop(
                 spend(turn.inputTokens, turn.outputTokens)
                 if (turn.calls.isEmpty()) {
                     if (turn.text.isBlank()) error("The model ended its tool use without an answer")
-                    return Outcome(TextGenerationResult(turn.text.trim(), inputTokens, outputTokens), outcomes)
+                    return Outcome(TextGenerationResult(turn.text.trim(), spent.inputTokens, spent.outputTokens), outcomes)
                 }
                 if (!allowTools) error("The model kept calling tools after ${rounds.size} rounds (the limit is $maxRounds rounds or $maxTotalTokens tokens)")
                 val results = turn.calls.mapIndexed { index, call ->
@@ -176,10 +175,10 @@ class McpToolLoop(
             // What this round's own failure carries (a truncated reply) joins what the earlier rounds spent.
             val own = failure.spentTokens()
             spend(own?.spentInputTokens, own?.spentOutputTokens)
-            if (inputTokens == null && outputTokens == null) throw failure
+            if (!spent.isOwed()) throw failure
             throw SpentGenerationFailure(
                 failure.message ?: failure::class.simpleName.orEmpty(), failure,
-                inputTokens, outputTokens,
+                spent.inputTokens, spent.outputTokens,
             )
         }
     }
