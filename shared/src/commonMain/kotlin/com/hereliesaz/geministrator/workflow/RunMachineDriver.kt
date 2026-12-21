@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.domain.BlockingReason
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRun
@@ -7,6 +8,8 @@ import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.policy.PolicyDecision
+import com.hereliesaz.geministrator.policy.PolicyRequest
 
 /**
  * Drives the run machine for the passes `cycleLocked` has moved onto it (docs/RUST-ENGINE-RUNLOOP.md, default 48). One machine is
@@ -79,4 +82,67 @@ internal object RunMachineDriver {
         val status = if (run.status == WorkflowRunStatus.AwaitingHuman || run.status.isTerminal()) run.status else WorkflowRunStatus.Running
         return run.copy(status = status, taskRuns = next, updatedAtEpochMillis = nowEpochMillis)
     }
+
+    /**
+     * `WorkflowRunFactory.refreshReadiness` as machine steps: the blocked tasks their dependencies release or can never release are
+     * settled to a fixed point inside the machine (`SETTLE`); a task Kotlin may veto (`CheckRelease`) is answered with [releaseVeto]'s
+     * verdict (`Release` or `Veto`), and the machine settles what that opens. Each non-allow policy decision goes to [onPolicyDecision].
+     * [undecidedFailures] are failures whose policy has not run: for what waits on them they still count as working.
+     */
+    fun settle(
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+        nowEpochMillis: Long,
+        undecidedFailures: Set<TaskDefinitionId>,
+        onPolicyDecision: (PolicyRequest, PolicyDecision) -> Unit,
+    ): WorkflowRun {
+        if (run.taskRuns.values.none { it.status == TaskRunStatus.Blocked }) return run
+        val tasks = definition.tasks.associateBy { it.id }
+        val changes = LinkedHashMap<TaskDefinitionId, RunTaskChange>()
+        openRunMachine(definition, run, undecidedFailures = undecidedFailures).use { machine ->
+            var inputs = listOf<RunInput>(RunInput.Tick(nowEpochMillis))
+            while (true) {
+                val result = machine.step(inputs, RunPasses.SETTLE)
+                for (change in result.changes) {
+                    changes[change.taskId] = changes[change.taskId]?.merge(change) ?: change
+                }
+                val asked = result.effects.filter { it.kind == "CheckRelease" || it.kind == "CheckReleaseGranted" }
+                if (asked.isEmpty()) break
+                inputs = asked.map { effect ->
+                    val id = TaskDefinitionId(effect.taskId)
+                    val task = tasks[id]
+                    val veto = task?.let {
+                        WorkflowRunFactory.releaseVeto(definition, run, it, effect.kind == "CheckReleaseGranted", onPolicyDecision)
+                    }
+                    if (veto == null) RunInput.Release(id) else RunInput.Veto(id, veto.code, veto.message, veto.cancel)
+                }
+            }
+        }
+        if (changes.isEmpty()) return run
+        val next = run.taskRuns.toMutableMap()
+        for ((id, change) in changes) {
+            val before = next[id] ?: continue
+            val code = change.code
+            val reason = when {
+                code == null -> before.blockingReason
+                code.isEmpty() -> null
+                else -> BlockingReason(
+                    code,
+                    change.message?.takeIf { it.isNotEmpty() }
+                        ?: if (code == WorkflowRunFactory.CONDITION_NOT_MET) WorkflowRunFactory.CONDITION_NOT_MET_MESSAGE else "",
+                )
+            }
+            val after = before.copy(status = change.status ?: before.status, blockingReason = reason)
+            if (after != before) next[id] = after
+        }
+        if (next == run.taskRuns) return run
+        return run.copy(taskRuns = next, updatedAtEpochMillis = nowEpochMillis)
+    }
 }
+
+/** [other] over this change: a field it sets replaces the one here. */
+private fun RunTaskChange.merge(other: RunTaskChange): RunTaskChange = copy(
+    status = other.status ?: status,
+    code = other.code ?: code,
+    message = other.message ?: message,
+)

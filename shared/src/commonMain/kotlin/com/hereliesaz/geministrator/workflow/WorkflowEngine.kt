@@ -203,12 +203,7 @@ class WorkflowEngine(
         undecidedFailures: Set<TaskDefinitionId> = emptySet(),
     ): WorkflowRun {
         val decisions = mutableListOf<Pair<PolicyRequest, PolicyDecision>>()
-        val refreshed = WorkflowRunFactory.refreshReadiness(
-            definition,
-            run,
-            nowEpochMillis,
-            undecidedFailures,
-        ) { request, decision ->
+        val refreshed = RunMachineDriver.settle(definition, run, nowEpochMillis, undecidedFailures) { request, decision ->
             decisions += request to decision
         }
         decisions.forEach { (request, decision) -> eventSink.recordPolicyDecision(request, decision, nowEpochMillis) }
