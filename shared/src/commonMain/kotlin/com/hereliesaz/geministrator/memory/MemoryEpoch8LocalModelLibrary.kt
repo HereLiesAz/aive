@@ -115,7 +115,8 @@ object MemoryEpoch8LocalModelLibrary {
 
     fun productionArtifactFor(role: MemoryMicroAgentRole): LocalModelArtifactDescriptor {
         val specialist = specialistFor(role)
-        return specialist.mergedVariants.firstOrNull { it.precision == "int8" }
+        // The merged int8 exports do not load in ONNX Runtime (DequantizeLinear with a float16 scale); the fp16 ones do.
+        return specialist.mergedVariants.firstOrNull { it.precision == "fp16" }
             ?: specialist.standalone
             ?: error("Epoch-8 specialist ${role.name} has no production artifact")
     }
