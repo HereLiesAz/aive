@@ -104,10 +104,6 @@ kotlin {
         getByName("commonMain").kotlin.srcDir(tasks.named("generateResourceAccessorsForCommonMain"))
         // The version the build was given (CI substitutes the BUILD part), so the Keeper's room can show it.
         getByName("commonMain").kotlin.srcDir(generateAppVersion)
-        // The bisociation engine (com.hereliesaz.otherwise) is compiled from the external/otherwise submodule's common sources, so every
-        // target builds it with this build's Kotlin. Engine code only: its -data package (SWOW, CC BY-NC-ND 3.0,
-        // non-commercial) is not on any path, so no word-association data ships in the app.
-        getByName("commonMain").kotlin.srcDir(rootProject.layout.projectDirectory.dir("external/otherwise/kotlin/src/commonMain/kotlin"))
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)
@@ -117,6 +113,12 @@ kotlin {
             implementation(compose.components.resources)
             // CI checks out the same release tag from the version catalog for composite builds.
             implementation(libs.conveyance.h2g2)
+            // The bisociation engine (com.hereliesaz.otherwise), published on JitPack. The root module carries common metadata and redirects to
+            // -jvm for the Android and desktop targets (no android variant). The engine needs nothing from -data (SWOW, CC BY-NC-ND 3.0,
+            // non-commercial) and no class references it, so it is excluded: no word-association data ships in the app.
+            implementation(libs.otherwise) {
+                exclude(group = "com.github.HereLiesAz.otherwise", module = "otherwise-data")
+            }
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.multiplatform.settings.no.arg)
