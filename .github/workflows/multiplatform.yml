@@ -1,7 +1,7 @@
 name: Build and Deploy
 
-# Target-local CI under HereLiesAz/workflows policy: the build and installer jobs end with
-# the central ci-report action, which registers this workflow `local`, `ci: true`.
+# Build and Deploy is the release pipeline, not CI: it is not registered with HereLiesAz/workflows as CI
+# (no ci-report step). CI is android-ci.yml and rust.yml.
 # Version and tag/grouping policy come from the central actions (four-part-version,
 # minor-grouped-release); this file keeps only aive-specific build, verification and
 # packaging steps. The sideloaded GitHub APK is built and signed here (android-keystore action);
@@ -16,8 +16,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
-# Least privilege: each job below declares what it needs. id-token is only for the central
-# ci-report action (and Pages deploy); pages: write is only for deploy-pages.
+# Least privilege: each job below declares what it needs. id-token is only for Pages deploy;
+# pages: write is only for deploy-pages.
 permissions:
   contents: read
 
@@ -461,12 +461,6 @@ jobs:
           path: fastlane/metadata/android/en-US/changelogs/
           if-no-files-found: error
 
-      # Declares this as target-local CI to HereLiesAz/workflows; never fails the run.
-      - name: Report CI
-        if: always()
-        uses: HereLiesAz/workflows/.github/actions/ci-report@main
-        with:
-          summary: "Kotlin parity-oracle tests (informational, not gating): ${{ steps.parity.outcome }}"
 
   connector-tests:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
@@ -635,10 +629,6 @@ jobs:
           path: ${{ matrix.path }}
           if-no-files-found: error
 
-      # Declares this as target-local CI to HereLiesAz/workflows; never fails the run.
-      - name: Report CI
-        if: always()
-        uses: HereLiesAz/workflows/.github/actions/ci-report@main
 
   release:
     name: Publish patch-grouped release
