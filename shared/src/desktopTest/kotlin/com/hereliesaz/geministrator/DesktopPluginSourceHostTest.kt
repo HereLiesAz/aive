@@ -39,7 +39,7 @@ class DesktopPluginSourceHostTest {
         h.inspect("https://example.com/r.git", sha, "")
         assertTrue(h.preview().single().contains("aive-plug-tools-review"))
         h.install()
-        assertEquals(listOf(".claude/skills/aive-plug-tools-review/SKILL.md"), home.walkTopDown().filter { it.isFile && ".aive" !in it.path }.map { it.relativeTo(home).path }.toList())
+        assertEquals(listOf(".claude/skills/aive-plug-tools-review/SKILL.md"), home.walkTopDown().filter { it.isFile && ".aive" !in it.path }.map { it.relativeTo(home).invariantSeparatorsPath }.toList())
         assertEquals(listOf("tools"), h.installed().map { it.label })
         assertTrue(h.check("plug-tools").single().endsWith(": ok"))
         h.remove("plug-tools")

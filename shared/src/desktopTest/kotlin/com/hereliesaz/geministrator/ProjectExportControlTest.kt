@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 
-/** Settings, Setup file, **Export this project**: what is saved, and what the keeper is told. */
+/** Settings, Setup file, **Export this neighborhood**: what is saved, and what the keeper is told. */
 class ProjectExportControlTest {
     private class Files(private val cancel: Boolean = false) : ProjectFileService {
         var saved: Pair<String, String>? = null
@@ -31,7 +31,7 @@ class ProjectExportControlTest {
     @Test
     fun nothingIsSavedWithoutAProjectOrWhenTheKeeperCancels() = runBlocking {
         val files = Files()
-        assertEquals("No project is open.", saveProjectExport(files, null))
+        assertEquals("No neighborhood is open.", saveProjectExport(files, null))
         assertEquals(null, files.saved)
         assertEquals("Nothing was saved.", saveProjectExport(Files(cancel = true), export))
     }

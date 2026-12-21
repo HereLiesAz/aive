@@ -26,7 +26,9 @@ class SpatialHivePersistenceAndCameraTest {
         val swarm = SpatialCameraState().orbit(32f, 5f)
         val memory = swarm.memory(listOf(SpatialPoint(0f, -2f, 0f))).advance(1f, true)
         assertEquals(SpatialCameraMode.Memory, memory.mode)
-        assertTrue(memory.pose.eye().y > 12f)
+        // Memory orbits the bed of notes, so its height is measured from the bed, not from the swarm's nucleus.
+        assertEquals(SpatialPoint(0f, -2f, 0f), memory.pose.center)
+        assertTrue(memory.pose.eye().y - memory.pose.center.y > 12f)
         assertTrue(memory.pose.distance > swarm.pose.distance)
         assertEquals(SpatialPoint(0f, -2f, 0f), memory.pose.gaze)
         assertEquals(swarm.pose, memory.swarm().advance(1f, true).pose)

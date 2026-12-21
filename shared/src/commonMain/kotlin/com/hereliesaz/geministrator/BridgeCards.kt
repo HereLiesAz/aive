@@ -182,7 +182,11 @@ internal fun BridgeCard(
                 },
                 enabled = !working, tag = "bridge-synthesize",
             )
-            HudAction(stringResource(Res.string.bridge_dismiss), onClick = { record(BridgeWidget.Dismiss, "dismissed"); onDismiss() }, tag = "bridge-dismiss")
+            val dismiss = {
+                record(BridgeWidget.Dismiss, "dismissed")
+                onDismiss()
+            }
+            HudAction(stringResource(Res.string.bridge_dismiss), onClick = dismiss, tag = "bridge-dismiss")
         }
     }
 }

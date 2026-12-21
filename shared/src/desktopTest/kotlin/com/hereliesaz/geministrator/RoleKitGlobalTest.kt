@@ -25,7 +25,7 @@ class RoleKitGlobalTest {
                 ".claude/skills/aive-code-reviewer/SKILL.md", ".claude/agents/aive-code-reviewer.md", ".codex/AGENTS.md",
                 ".gemini/GEMINI.md", ".config/goose/.goosehints", ".qwen/QWEN.md",
             ).sorted(),
-            t.map { it.file.relativeTo(h.canonicalFile).path }.sorted(),
+            t.map { it.file.relativeTo(h.canonicalFile).invariantSeparatorsPath }.sorted(),
         )
         assertTrue(e.describe(t).all { it.contains(h.canonicalPath) || it.contains(h.path) })
         assertEquals(emptyList(), h.walkTopDown().filter { it.isFile }.toList(), "describing writes nothing")

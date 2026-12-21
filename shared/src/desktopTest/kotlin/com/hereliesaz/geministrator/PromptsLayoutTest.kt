@@ -74,8 +74,13 @@ class PromptsLayoutTest {
             val closed = loop(0, want).last(); val open = loop(800, want).last()
             assertEquals(closed.boxBottomPx + closed.contentPx, closed.topEdgePx)
             assertEquals(open.boxBottomPx + open.contentPx, open.topEdgePx)
-            // Same content: opening the keyboard lifts the edge by the keyboard's height less the bars and rail it covers, not by that and the rail again.
-            assertEquals(800 - (bars + rail), open.topEdgePx - closed.topEdgePx)
+            if (open.chatPx == closed.chatPx) {
+                // Same content: opening the keyboard lifts the edge by the keyboard's height less the bars and rail it covers, not by that and the rail again.
+                assertEquals(800 - (bars + rail), open.topEdgePx - closed.topEdgePx)
+            } else {
+                // A chat too tall for the room the keyboard leaves is cut to it: the edge stops exactly at the top reserve.
+                assertEquals(screen - top, open.topEdgePx)
+            }
         }
     }
 }

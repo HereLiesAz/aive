@@ -491,7 +491,7 @@ internal fun Paragraphs(text: String, style: TextStyle) {
 /** The tallest the log stands; what the keeper must decide is never pushed off the screen by what was said. */
 private val LOG_MAX_HEIGHT = 200.dp
 
-internal val readable = Shadow(Color(0xF2000000), Offset(0f, 1f), 12f)
+internal val readable = Shadow(TextShadowInk, Offset(0f, 1f), 12f)
 
 @Composable
 private fun lineStyle(voice: LogVoice): TextStyle = when (voice) {

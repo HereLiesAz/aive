@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="timeline_rail">Run timeline. Drag to look at an earlier step of the run.</string>
+    <string name="timeline_rail">Story of this swarm. Drag to look at an earlier step.</string>
     <string name="timeline_viewing">viewing tick %1$d of %2$d</string>
     <string name="timeline_focus_tick">Tick %1$d</string>
     <string name="timeline_file_mark">File %1$s</string>
     <string name="timeline_fork_here">Fork here</string>
     <string name="timeline_fork_title">Fork from tick %1$d</string>
-    <string name="timeline_fork_intro">A new run that keeps what had finished by this tick and runs the rest again with what you change below. The run you are looking at is left as it is.</string>
+    <string name="timeline_fork_intro">A new swarm that keeps what had finished by this tick and does the rest again with what you change below. The swarm you are looking at is left as it is.</string>
     <string name="timeline_fork_objective">Objective</string>
     <string name="timeline_fork_objective_hint">Empty keeps the objective</string>
     <string name="timeline_fork_allowance">Step allowance in tokens</string>
