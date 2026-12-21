@@ -17,6 +17,7 @@ use regex::Regex;
 
 use super::claim::claim_signature;
 use super::kt::{self, len16, lowercase, trim, units};
+use super::language::{Pos, WordNetLexicon};
 use super::rewrite::kt_double_to_string;
 use super::salience;
 use super::sentences::{memory_sentences, AWB, WS};
@@ -336,23 +337,34 @@ fn category_index(category: &str) -> usize {
         .unwrap_or(usize::MAX)
 }
 
-/// `MemoryCategoryLexicon` without WordNet.
-#[derive(Debug)]
-pub struct CategoryLexicon {
+/// `MemoryCategoryLexicon`: with the WordNet, words are reduced to their base forms and each strong single-word term also brings its
+/// computing synonyms; without it, the plural rules alone.
+pub struct CategoryLexicon<'a> {
+    word_net: Option<&'a dyn WordNetLexicon>,
     terms: HashMap<String, Vec<(&'static str, f64)>>,
 }
 
-impl Default for CategoryLexicon {
-    fn default() -> Self {
-        Self::new()
+impl std::fmt::Debug for CategoryLexicon<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CategoryLexicon").finish_non_exhaustive()
     }
 }
 
-impl CategoryLexicon {
-    pub fn new() -> Self {
+impl Default for CategoryLexicon<'_> {
+    fn default() -> Self {
+        Self::new(None)
+    }
+}
+
+impl<'a> CategoryLexicon<'a> {
+    pub fn new(word_net: Option<&'a dyn WordNetLexicon>) -> Self {
         let mut terms: HashMap<String, Vec<(&'static str, f64)>> = HashMap::new();
         let mut add = |term: &str, category: &'static str, weight: f64| {
-            let key = term.split(' ').map(lemma).collect::<Vec<_>>().join(" ");
+            let key = term
+                .split(' ')
+                .map(|w| lemma(word_net, w))
+                .collect::<Vec<_>>()
+                .join(" ");
             let list = terms.entry(key).or_default();
             if !list.iter().any(|(c, _)| *c == category) {
                 list.push((category, weight));
@@ -369,15 +381,34 @@ impl CategoryLexicon {
                 }
             }
         }
+        // WordNet synonyms of strong single-word terms, computing senses only, at half weight.
+        if let Some(wn) = word_net {
+            for (category, tiers) in LEXICON {
+                for seed in tiers[0].split(',').map(trim).filter(|s| !s.contains(' ')) {
+                    for pos in [Pos::Noun, Pos::Verb] {
+                        let computing = wn
+                            .senses(&seed, pos)
+                            .into_iter()
+                            .take(6)
+                            .find(|&s| wn.is_computing(s));
+                        for synonym in computing.into_iter().flat_map(|s| wn.lemmas(s)) {
+                            if synonym != seed && !synonym.contains(' ') {
+                                add(&synonym, category, 1.5);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         for (phrase, category) in REDIRECTS {
             add(phrase, category, 3.0);
         }
-        CategoryLexicon { terms }
+        CategoryLexicon { word_net, terms }
     }
 
     /// `classify`: the categories a text belongs to, in taxonomy order, each with the terms that earned it.
     pub fn classify(&self, text: &str) -> Vec<CategoryHit> {
-        let tokens = tokens(text);
+        let tokens = tokens(self.word_net, text);
         // Sorted by gram: the order the sums and the evidence run in is the gram's text, not a hash table's.
         let mut grams: BTreeMap<String, i64> = BTreeMap::new();
         for n in 1..=3 {
@@ -453,7 +484,7 @@ fn format_weight(weight: f64) -> String {
 }
 
 /// The lexicon's tokens: identifiers (`[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]` or one letter), each also split at case humps and `_ - .`.
-fn tokens(text: &str) -> Vec<String> {
+fn tokens(word_net: Option<&dyn WordNetLexicon>, text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
     let in_run = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-');
     let mut out = Vec::new();
@@ -477,7 +508,7 @@ fn tokens(text: &str) -> Vec<String> {
             out.push(raw.to_lowercase());
         }
         for part in parts {
-            out.push(lemma(&part.to_lowercase()));
+            out.push(lemma(word_net, &part.to_lowercase()));
         }
         i = end;
     }
@@ -515,8 +546,16 @@ fn identifier_parts(chars: &[char]) -> Vec<String> {
     parts
 }
 
-/// `lemma` without WordNet: the plural rules.
-fn lemma(word: &str) -> String {
+/// `lemma`: the WordNet's noun base form, else its verb base form, else (and without it) the plural rules.
+fn lemma(word_net: Option<&dyn WordNetLexicon>, word: &str) -> String {
+    if let Some(wn) = word_net {
+        let base = [Pos::Noun, Pos::Verb]
+            .into_iter()
+            .find_map(|pos| wn.base_forms(word, pos).into_iter().next());
+        if let Some(base) = base {
+            return base;
+        }
+    }
     let len = len16(word);
     if len > 4 && word.ends_with("ies") {
         return format!("{}y", &word[..word.len() - 3]);

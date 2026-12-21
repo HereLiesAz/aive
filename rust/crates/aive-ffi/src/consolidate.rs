@@ -33,6 +33,7 @@ use aive_memory::consolidate::condense::{
     bridge_batch, bridge_folds, cluster_key, condensation_clusters, Batch, CondensationInputs,
 };
 use aive_memory::consolidate::contrast::ContrastLexicon;
+use aive_memory::consolidate::language::WordNetLexicon;
 use aive_memory::consolidate::model::Policy;
 use aive_memory::consolidate::pair_summary;
 use aive_memory::consolidate::rewrite::{condensation_engine_edges, fit_condensation, weigher};
@@ -231,7 +232,11 @@ pub fn consolidate_clerk(
         ClerkRole::VerbTagger => clerk(tag_packet(&packet, Role::VerbTagger, now, None))?,
         ClerkRole::PhraseSynthesizer => clerk(synthesize_phrases(&packet, now))?,
         ClerkRole::SummarySynthesizer => clerk(summarize_packet(&packet, now))?,
-        ClerkRole::CategoryClassifier => clerk(classify_packet(&packet, now))?,
+        ClerkRole::CategoryClassifier => {
+            let word_net = loaded_word_net();
+            let lexicon = word_net.as_deref().map(|w| w as &dyn WordNetLexicon);
+            clerk(classify_packet(&packet, now, lexicon))?
+        }
         ClerkRole::AssociationLinker => clerk(link_packet(&packet, now))?,
         ClerkRole::CondensationRewriter => {
             let word_net = loaded_word_net();
@@ -708,7 +713,7 @@ mod tests {
                 ClerkRole::VerbTagger => tag_packet(&packet, Role::VerbTagger, 9, None).unwrap(),
                 ClerkRole::PhraseSynthesizer => synthesize_phrases(&packet, 9).unwrap(),
                 ClerkRole::SummarySynthesizer => summarize_packet(&packet, 9).unwrap(),
-                ClerkRole::CategoryClassifier => classify_packet(&packet, 9).unwrap(),
+                ClerkRole::CategoryClassifier => classify_packet(&packet, 9, None).unwrap(),
                 ClerkRole::AssociationLinker => link_packet(&packet, 9).unwrap(),
                 ClerkRole::CondensationRewriter => condense_packet(&packet, 9, None).unwrap(),
             };

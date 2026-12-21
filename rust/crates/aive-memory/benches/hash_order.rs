@@ -54,7 +54,7 @@ fn median_ns(rounds: usize, mut f: impl FnMut()) -> f64 {
 
 fn main() {
     let embedder = BuiltInTextEmbedder::new(256);
-    let lexicon = CategoryLexicon::new();
+    let lexicon = CategoryLexicon::new(None);
     for words in [12usize, 120] {
         let texts: Vec<String> = (0..20).map(|s| text(words, s)).collect();
         let ns = median_ns(101, || {
