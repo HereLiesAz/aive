@@ -155,7 +155,8 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] Genealogy findings trigger nothing. BITCOS kernels and tokenizer. Orchestration prompts 12 to 18.
 
 **Memory**
-- [ ] The association index is not saved; the richer lexicon; role-instruction follow-ons; scheduling covers memory only; `bridgeFolds` and `actionFolds` stay Kotlin; headless git transport and encryption. (`Diverges` edge is implemented in Rust `aive-memory`: `bank/model.rs`, `consolidate/*`, `recall/index.rs`.)
+- [x] The association index's vectors are saved in the bank and read back after a restart (the index itself is rebuilt from them). Written, not yet compiled or run.
+- [ ] The richer lexicon; role-instruction follow-ons; scheduling covers memory only; `bridgeFolds` and `actionFolds` stay Kotlin; headless git transport and encryption. (`Diverges` edge is implemented in Rust `aive-memory`: `bank/model.rs`, `consolidate/*`, `recall/index.rs`.)
 - [x] Repository-level collective memory, which the owner design requires: projects linked to the same repository share it, and recall walks run, project, repository (`MemoryLineage.linkRepository`/`heredityOf`, `bank::lineage`; [`Memory-layer.md`](Memory-layer.md), "Workflow banks and lineage"). Built 2026-12-21; the Kotlin tests wait for CI.
 - [ ] Recall still reads every retained bank after the walk, where [`Memory-Layer-Owner-Design.md`](Memory-Layer-Owner-Design.md) says banks are available by heredity: not reconciled, and the owner's to rule on.
 - [ ] [`model-research.md`](model-research.md): int8 base fix, grammar decoding, model A/B, phone benchmark.

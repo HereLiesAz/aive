@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
 import com.hereliesaz.geministrator.net.retryAfterHintMillis
+import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.vector.FlatVectorIndex
 import com.hereliesaz.geministrator.vector.HnswVectorIndex
 import com.hereliesaz.geministrator.vector.TextEmbedder
@@ -230,7 +231,10 @@ class MemoryConsolidator(
     /** Node text is immutable, so each node is tokenized once for neighborhood search. */
     private val neighborhoodTerms = hashMapOf<MemoryNodeId, Set<String>>()
 
-    /** Whole-bank similarity index over memory text; node text is immutable, so each is embedded once. */
+    /**
+     * Whole-bank similarity index over memory text; node text is immutable, so each is embedded once. The index is held here;
+     * a model's vectors under it are saved in the bank ([neighborhoodVectors]), so a restart rebuilds it without embedding again.
+     */
     private var neighborhoodIndex: VectorIndex? = null
 
     /** The embedding space [neighborhoodIndex] holds. */
@@ -765,13 +769,13 @@ class MemoryConsolidator(
         val fresh = if (current == null) memories else memories.filter { it.id.value !in current }
         if (fresh.isEmpty()) return current
         val spaceBefore = embedder.space
-        val vectors = embedder.embed(fresh.map { it.text })
+        val vectors = neighborhoodVectors(embedder, fresh)
         val index = if (current != null && embedder.space == spaceBefore &&
             !(current is FlatVectorIndex && current.size + fresh.size > HNSW_THRESHOLD)
         ) {
             current.also { vectors.forEachIndexed { i, v -> it.upsert(fresh[i].id.value, v) } }
         } else {
-            val all = if (current == null && embedder.space == spaceBefore) vectors else embedder.embed(memories.map { it.text })
+            val all = if (current == null && embedder.space == spaceBefore) vectors else neighborhoodVectors(embedder, memories)
             val rebuilt: VectorIndex = if (memories.size > HNSW_THRESHOLD) HnswVectorIndex(embedder.dimension) else FlatVectorIndex(embedder.dimension)
             all.forEachIndexed { i, v -> rebuilt.upsert(memories[i].id.value, v) }
             rebuilt
@@ -779,6 +783,39 @@ class MemoryConsolidator(
         neighborhoodIndex = index
         neighborhoodSpace = embedder.space
         return index
+    }
+
+    /**
+     * The vectors of [memories] in [embedder]'s space, in order. A model's vector is read from the bank where one was saved
+     * for the same text, and is made and saved where none was; the table is the one recall fills, so each uses the other's.
+     * The built-in hashing embedder is cheap and is never saved. If the space changes part way (a model falling back),
+     * everything is embedded again and nothing further is saved: the caller compares the space before and after.
+     */
+    private suspend fun neighborhoodVectors(embedder: TextEmbedder, memories: List<MemoryNode>): List<FloatArray> {
+        val cache = store.vectors
+        if (cache == null || embedder.id.startsWith(NativeBackedMemoryTool.HASHING_ID)) return embedder.embed(memories.map { it.text })
+        val space = embedder.space
+        val result = ArrayList<FloatArray>(memories.size)
+        for (chunk in memories.chunked(SAVED_VECTOR_CHUNK)) {
+            val saved = runCatchingCancellable { cache.fetchHashed(space, chunk.map { it.id.value }) }.getOrDefault(emptyMap())
+            val usable = HashMap<MemoryNodeId, FloatArray>()
+            chunk.forEach { node ->
+                val stored = saved[node.id.value] ?: return@forEach
+                if (stored.textHash == node.text.hashCode() && stored.vector.size == embedder.dimension) usable[node.id] = stored.vector
+            }
+            val missing = chunk.filter { it.id !in usable }
+            if (missing.isNotEmpty()) {
+                val made = embedder.embed(missing.map { it.text })
+                if (embedder.space != space) return embedder.embed(memories.map { it.text })
+                missing.forEachIndexed { i, node -> usable[node.id] = made[i] }
+                // A cache of work: a bank that cannot take it (a shared, read-only one) only costs the next start.
+                runCatchingCancellable {
+                    cache.save(space, missing.mapIndexed { i, node -> StoredVector(node.id.value, node.text.hashCode(), made[i]) })
+                }.onSuccess { NativeVectorsEpoch.saved() }
+            }
+            chunk.forEach { result += usable.getValue(it.id) }
+        }
+        return result
     }
 
     private fun validateBatch(
@@ -1192,6 +1229,9 @@ private fun List<MemoryNode>.inStageOrder(): List<MemoryNode> =
     sortedWith(compareBy<MemoryNode> { it.kind.ordinal }.thenBy { it.createdAtEpochMillis }.thenBy { it.id.value })
 
 private const val MAX_CACHED_TERMS = 200_000
+
+/** Memories whose saved vectors are read, made and saved together. */
+private const val SAVED_VECTOR_CHUNK = 1_000
 
 private class Neighbour(val node: MemoryNode, val sameKind: Boolean, val overlap: Int, val similarity: Float)
 
