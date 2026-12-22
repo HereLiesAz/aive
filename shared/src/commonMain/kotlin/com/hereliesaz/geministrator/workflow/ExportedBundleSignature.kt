@@ -75,3 +75,44 @@ object ExportedBundleSignature {
         return diff == 0
     }
 }
+
+/**
+ * Persistent device-local HMAC-SHA256 signing key for exported run/project bundles.
+ * Stored in [com.hereliesaz.geministrator.persistence.PrivateSettings], outside `.aivesetup` exports.
+ */
+class BundleSigningKeyStore(
+    settings: com.russhwolf.settings.Settings? = null,
+    private val key: String = DEFAULT_KEY,
+) {
+    private val backing: com.russhwolf.settings.Settings by lazy {
+        settings ?: com.hereliesaz.geministrator.persistence.PrivateSettings.forKeys(key)
+    }
+
+    fun keyHex(): String {
+        val existing = backing.getStringOrNull(key)?.trim()?.lowercase()
+        if (existing != null && existing.length == KEY_HEX_LENGTH && existing.all(::isHexChar)) return existing
+        return rotateKey()
+    }
+
+    fun keyBytes(): ByteArray = hexToBytes(keyHex())
+
+    /** Generates, persists, and returns a fresh 32-byte signing key as lowercase hex. */
+    fun rotateKey(): String {
+        val bytes = kotlin.random.Random.nextBytes(KEY_BYTES)
+        val hex = bytes.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+        backing.putString(key, hex)
+        return hex
+    }
+
+    private fun isHexChar(c: Char): Boolean = c in '0'..'9' || c in 'a'..'f'
+
+    private fun hexToBytes(hex: String): ByteArray = ByteArray(hex.length / 2) { i ->
+        hex.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+    }
+
+    companion object {
+        const val DEFAULT_KEY = "aive.export-bundle.signing-key.v1"
+        private const val KEY_BYTES = 32
+        private const val KEY_HEX_LENGTH = KEY_BYTES * 2
+    }
+}

@@ -5,6 +5,8 @@ import com.hereliesaz.geministrator.share.ShareRows
 import com.hereliesaz.geministrator.resources.device_adapter_installed
 import com.hereliesaz.geministrator.resources.device_agent_server
 import com.hereliesaz.geministrator.resources.device_agent_server_detail
+import com.hereliesaz.geministrator.resources.device_control_api
+import com.hereliesaz.geministrator.resources.device_control_api_detail
 import com.hereliesaz.geministrator.resources.device_crash_detail
 import com.hereliesaz.geministrator.resources.device_crash_send
 import com.hereliesaz.geministrator.resources.device_crash_waiting
@@ -111,12 +113,21 @@ internal class DeviceActions(
     val localCrashLog: LocalCrashLogSetting? = null,
     /** Opt-in sharing of delivery counts and typed notes with the maintainer (docs/PRIVACY.md). */
     val share: MaintainerShare? = null,
+    /** Desktop loopback control API switch and token rotation (docs/MCP.md); null where unavailable. */
+    val controlApi: ControlApiSetting? = null,
 ) {
     /** There is something here to show. */
     val offered: Boolean
         get() = planner != null || specialists != null || smallTasks?.modelInstalled == true || agentServer != null || remote != null ||
-            crash != null || limits.remote != null || limits.localAgents != null || motion || textSize || localCrashLog != null || share != null
+            crash != null || limits.remote != null || limits.localAgents != null || motion || textSize || localCrashLog != null || share != null || controlApi != null
 }
+
+internal class ControlApiSetting(
+    val enabled: Boolean,
+    val address: String? = null,
+    val onEnabledChange: (Boolean) -> Unit,
+    val onRotateToken: () -> Unit,
+)
 
 internal val deviceDim: TextStyle
     @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
@@ -136,6 +147,7 @@ internal fun DeviceSection(device: DeviceActions) {
             )
         }
         device.agentServer?.let { AgentServerRows(it) }
+        device.controlApi?.let { ControlApiRows(it) }
         device.remote?.let { RemoteRows(it) }
         device.limits.remote?.let { Text(platformLimitText(it, remote = true), style = deviceDim) }
         device.limits.localAgents?.let { Text(platformLimitLocalAgentsText(it), style = deviceDim) }
@@ -330,4 +342,19 @@ private fun RemoteRows(remote: RemoteAccessSetting) {
         }
     }
     remote.statusDetails?.let { Text(it, style = deviceDim) }
+}
+
+@Composable
+private fun ControlApiRows(controlApi: ControlApiSetting) {
+    DeviceSwitch(
+        stringResource(Res.string.device_control_api),
+        controlApi.enabled,
+        "device-control-api",
+        detail = stringResource(Res.string.device_control_api_detail),
+        onChange = controlApi.onEnabledChange,
+    )
+    if (controlApi.enabled) {
+        controlApi.address?.let { Text(it, style = deviceDim) }
+        HudAction(stringResource(Res.string.device_token_new), controlApi.onRotateToken, tag = "device-control-api-token-reset")
+    }
 }

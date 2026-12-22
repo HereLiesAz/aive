@@ -30,6 +30,19 @@ data class MemoryStageEngine(
 )
 
 /**
+ * How far recall searches before a prompt (docs/architecture/REWARD_LEARNING.md §"Recall reach").
+ * Default preserves current behavior; [HeredityOnlyBeforePrompt] lets the owner try the proposed rule.
+ */
+@Serializable
+enum class RecallReachPolicy {
+    /** Walk run, project and repository banks first, then every other retained bank. */
+    HeredityThenAll,
+
+    /** Search only run, project and repository banks before a prompt; leave unrelated banks for sleep. */
+    HeredityOnlyBeforePrompt,
+}
+
+/**
  * The user's memory-layer setup. Missing stages default to [MemoryEngineKind.Programmatic], so a
  * fresh install works with nothing downloaded.
  */
@@ -37,6 +50,8 @@ data class MemoryStageEngine(
 data class MemoryLayerSettings(
     /** Idle creatures weight memories from their own role's view only (MemorySortPlanner). Off until the keeper switches it on; it spends tokens under the spend gate. */
     val creaturesSortMemory: Boolean = false,
+    /** How far recall walks before a prompt (owner-overruleable default). */
+    val recallReachPolicy: RecallReachPolicy = RecallReachPolicy.HeredityThenAll,
     /** How a text habit forms: the minimum of accepted runs, the skeleton share and the runs a template is built from. Defaults are the long-standing rules. */
     val habitFormation: com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings = com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings(),
     val engines: Map<MemoryMicroAgentRole, MemoryStageEngine> = emptyMap(),
