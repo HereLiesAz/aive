@@ -123,6 +123,7 @@ class ProviderBackedManagedSessionGateway(
     private val mutex = Mutex()
     private val snapshots = mutableMapOf<ManagedSessionHandle, SessionSnapshot>()
     private val observedEventKeys = mutableMapOf<ManagedSessionHandle, MutableSet<String>>()
+    private val responseDigests = mutableMapOf<ManagedSessionHandle, ResponseDigestChain>()
     private val progressCounts = mutableMapOf<ManagedSessionHandle, Long>()
     private val consultationContexts = mutableMapOf<ManagedSessionHandle, PeerConsultationContext>()
     private val consultationCounts = mutableMapOf<ManagedSessionHandle, Int>()
@@ -680,6 +681,7 @@ class ProviderBackedManagedSessionGateway(
         val observer = mutex.withLock {
             snapshots.remove(handle)
             observedEventKeys.remove(handle)
+            responseDigests.remove(handle)
             progressCounts.remove(handle)
             consultationContexts.remove(handle)
             consultationCounts.remove(handle)
@@ -690,6 +692,10 @@ class ProviderBackedManagedSessionGateway(
         }
         observer?.cancel()
     }
+
+    /** Current SHA-256 chain head of provider responses observed for [handle], or null if none recorded. */
+    internal suspend fun responseDigestHead(handle: ManagedSessionHandle): String? =
+        mutex.withLock { responseDigests[handle]?.headDigest }
 
     override suspend fun usageReport(handle: ManagedSessionHandle): ManagedSessionUsage? =
         mutex.withLock {
@@ -940,20 +946,29 @@ class ProviderBackedManagedSessionGateway(
                     ),
                 )
                 // A message that asks the keeper something becomes the session's open question.
-                is AgentEvent.Message -> if (AgentUi.isRequest(effectiveEvent.content)) {
-                    current.copy(
-                        keeperQuestion = effectiveEvent.content.take(AgentUi.MAX_MESSAGE_CHARS + 1),
-                        questionKnown = true,
-                    )
-                } else {
-                    current
+                is AgentEvent.Message -> {
+                    responseDigests.getOrPut(handle) { ResponseDigestChain(handle.providerRunId.value) }
+                        .record("msg|${effectiveEvent.content}")
+                    if (AgentUi.isRequest(effectiveEvent.content)) {
+                        current.copy(
+                            keeperQuestion = effectiveEvent.content.take(AgentUi.MAX_MESSAGE_CHARS + 1),
+                            questionKnown = true,
+                        )
+                    } else {
+                        current
+                    }
                 }
                 is AgentEvent.Thinking -> current
                 // An action is memory's, not the session's state: the progress line that announced the call already moved the status.
                 is AgentEvent.ActionPerformed -> current
-                is AgentEvent.ArtifactProduced -> current.copy(
-                    artifacts = current.artifacts.upsertArtifact(effectiveEvent.artifact),
-                )
+                is AgentEvent.ArtifactProduced -> {
+                    val artifact = effectiveEvent.artifact
+                    responseDigests.getOrPut(handle) { ResponseDigestChain(handle.providerRunId.value) }
+                        .record("artifact|${artifact.label}|${artifact.uri.orEmpty()}|${artifact.textContent.orEmpty()}")
+                    current.copy(
+                        artifacts = current.artifacts.upsertArtifact(artifact),
+                    )
+                }
                 is AgentEvent.Completed -> current.copy(
                     keeperQuestion = null,
                     status = ManagedSessionStatus.Completed,
