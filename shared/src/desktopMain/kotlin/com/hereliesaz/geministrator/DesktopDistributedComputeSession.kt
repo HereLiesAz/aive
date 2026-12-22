@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.distributed.ComputeNodeDescriptor
+import com.hereliesaz.geministrator.distributed.ComputeNodeEnrolmentLedger
 import com.hereliesaz.geministrator.distributed.DistributedComputeConfiguration
 import com.hereliesaz.geministrator.distributed.DistributedComputeExecutorIntegration
 import com.hereliesaz.geministrator.distributed.DistributedComputeWorker
@@ -11,10 +12,9 @@ import com.hereliesaz.geministrator.distributed.SystemExecutorDistributedWorkloa
 import com.hereliesaz.geministrator.distributed.computeWorkDecision
 import com.hereliesaz.geministrator.domain.ComputeAccelerator
 import com.hereliesaz.geministrator.domain.ComputePlatform
+import com.hereliesaz.geministrator.domain.RepositoryRef
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegrationRegistry
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
-import io.ktor.client.plugins.websocket.WebSockets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,20 +23,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-internal class DesktopDistributedComputeSession(
+/**
+ * One desktop-JVM node in a compute pool: the desktop app's, or `aive serve`'s when the keeper switched it on (docs/CLI.md, "Compute pool").
+ * The caller supplies [httpClient] (with the WebSockets plugin), which [close] closes.
+ */
+class DesktopDistributedComputeSession(
     private val configuration: DistributedComputeConfiguration,
     token: String,
     baseIntegrations: TaskExecutorIntegrationRegistry,
     private val supportedExecutorKinds: Set<String>,
     /** This device's identity; the pool token only enrols it. */
     signer: DesktopComputeNodeSigner,
+    private val httpClient: HttpClient,
+    /** The repositories of this device's own projects: pool leases may use its repository credentials for these only. */
+    trustedRepositories: suspend () -> Collection<RepositoryRef>,
     /** The pool owner's token, when the keeper set one: lets this device revoke others and re-enrol itself. */
     ownerToken: String? = null,
+    enrolmentLedger: ComputeNodeEnrolmentLedger = SettingsComputeNodeEnrolmentLedger(),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + loggingExceptionHandler("DesktopCompute"))
-    private val httpClient = HttpClient(CIO) {
-        install(WebSockets)
-    }
 
     @Volatile
     private var currentNode: ComputeNodeDescriptor = desktopComputeNode(configuration, supportedExecutorKinds)
@@ -50,7 +55,7 @@ internal class DesktopDistributedComputeSession(
         bearerToken = token,
         initialNode = currentNode,
         signer = signer,
-        enrolmentLedger = SettingsComputeNodeEnrolmentLedger(),
+        enrolmentLedger = enrolmentLedger,
         ownerToken = ownerToken,
         // Tasks are sealed for the nodes the keeper allowed, when this identity has the key for it (docs/architecture/COMPUTE_RELAY_E2E.md).
         sealing = signer.encryption?.let { agreement ->
@@ -75,9 +80,7 @@ internal class DesktopDistributedComputeSession(
                 integrations = baseIntegrations,
                 nowEpochMillis = System::currentTimeMillis,
                 // Pool leases may use this device's repository credentials only for its own projects.
-                trustedRepositories = {
-                    com.hereliesaz.geministrator.persistence.WorkflowPersistenceFactory.durable.projects.all().mapNotNull { it.repository }
-                },
+                trustedRepositories = trustedRepositories,
             ),
         ),
         scope = scope,
@@ -112,7 +115,7 @@ internal class DesktopDistributedComputeSession(
 /** How often a computer that needs external power looks at its power source again. */
 private const val POWER_RECHECK_MILLIS = 60_000L
 
-internal fun desktopComputeNode(
+fun desktopComputeNode(
     configuration: DistributedComputeConfiguration,
     supportedExecutorKinds: Set<String>,
     /** Null when the computer cannot tell (or the keeper does not require external power, so nobody asked). */
@@ -146,3 +149,6 @@ internal fun desktopComputeNode(
         onExternalPower = onExternalPower,
     )
 }
+
+/** Whether a relay address is one the pool token may be sent to: wss/https, or ws/http to this computer only. */
+fun isUsableRelayUrl(url: String): Boolean = com.hereliesaz.geministrator.distributed.isSecureRelayUrl(url)

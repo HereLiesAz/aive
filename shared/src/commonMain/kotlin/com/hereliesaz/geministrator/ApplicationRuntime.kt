@@ -188,7 +188,7 @@ class ApplicationRuntime private constructor(
     /** How much the queen tells the keeper in Messages; read at each publish, so a change applies at the next cycle. */
     private val queenLevel: () -> com.hereliesaz.geministrator.queen.QueenLevel = { com.hereliesaz.geministrator.queen.QueenLevel.Quiet },
     /** Where her suggestions are kept (the one improvement ledger); null means she makes none. */
-    private val queenLedger: com.hereliesaz.geministrator.workflow.improvement.ImprovementStore? = null,
+    internal val queenLedger: com.hereliesaz.geministrator.workflow.improvement.ImprovementStore? = null,
     /** The keeper's allowances, so she can say a run is close to its own. */
     private val queenCaps: () -> SpendCaps = { SpendCaps() },
     /** Shared by this runtime and all its child coordinators: one mutex for the durable evidence book. */

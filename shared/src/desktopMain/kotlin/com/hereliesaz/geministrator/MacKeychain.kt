@@ -6,7 +6,7 @@ package com.hereliesaz.geministrator
  * any local process can read with `ps`; the interactive mode (`security -i`) takes the command
  * from standard input instead.
  */
-internal object MacKeychain {
+object MacKeychain {
     /** True when the item was stored. The caller deletes any existing item first. */
     fun addGenericPassword(service: String, account: String, secret: String): Boolean {
         // The interactive parser is line based, so a line break would end the command early.

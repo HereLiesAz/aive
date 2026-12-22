@@ -5,6 +5,10 @@ import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.share.RecallCount
+
+/** What memory delivered to models in the window and in the one before it: aggregate counts, no memory text or ids. */
+data class RecallEvidence(val now: List<RecallCount>, val before: List<RecallCount>)
 
 /**
  * The Hall Monitor's evidence (docs/architecture/SELF_IMPROVEMENT.md §2): counts computed from the run
@@ -19,6 +23,7 @@ object SwarmEvidence {
     private const val MAX_CHARS = 9_000
     private const val MAX_LOOP_CHARS = 3_000
     private const val MAX_META_CHARS = 500
+    private const val MAX_RECALL_ROWS = 15
 
     private data class Tally(
         var steps: Int = 0,
@@ -115,6 +120,26 @@ object SwarmEvidence {
             agentText(reason, MAX_META_CHARS) + counted + "\n"
     }
 
+    /**
+     * The per-delivery memory records, added up (memory/MemoryDeliveryLedger.kt). A measurement the loop may read: nothing
+     * here reaches recall, so no memory is ranked, gated or hidden by it. Null [recall] means the records could not be read,
+     * which is said rather than shown as no deliveries.
+     */
+    private fun StringBuilder.appendRecall(recall: RecallEvidence?) {
+        appendLine("Memory delivered to models (counts only: where it came from, how much of it, whether it was taken up, how the session ended). Unknown does not mean unused or failed:")
+        if (recall == null) {
+            appendLine("- The delivery records were not available; this is not a count of zero.")
+            return
+        }
+        val rows = recall.now.sortedWith(
+            compareByDescending<RecallCount> { it.count }.thenBy { it.origin }.thenBy { it.sizeLevel }.thenBy { it.uptake }.thenBy { it.outcome },
+        )
+        appendLine("- ${rows.sumOf { it.count }} deliveries in this window, ${recall.before.sumOf { it.count }} in the window before.")
+        rows.take(MAX_RECALL_ROWS).forEach { appendLine("- origin ${it.origin}, size ${it.sizeLevel}, uptake ${it.uptake}, outcome ${it.outcome}: ${it.count}") }
+        val rest = rows.drop(MAX_RECALL_ROWS)
+        if (rest.isNotEmpty()) appendLine("- ${rest.sumOf { it.count }} more in ${rest.size} smaller rows.")
+    }
+
     fun of(
         runs: List<WorkflowRun>,
         roles: Collection<RoleDefinition>,
@@ -122,6 +147,7 @@ object SwarmEvidence {
         nowEpochMillis: Long,
         loopDescription: String,
         windowMillis: Long = DEFAULT_WINDOW_MILLIS,
+        recall: RecallEvidence? = null,
     ): String {
         val names = roles.associate { it.id.value to it.name }
         val roleName: (String) -> String = { id -> names[id]?.let { "$it ($id)" } ?: id }
@@ -148,6 +174,8 @@ object SwarmEvidence {
             appendLine("By provider:")
             val providerBefore = byProvider(before)
             byProvider(now).entries.sortedByDescending { it.value.steps }.take(MAX_ROWS).forEach { (p, t) -> appendLine(row(p, t, providerBefore[p]) { it }) }
+            appendLine()
+            appendRecall(recall)
             appendLine()
             appendLine("Adopted since the last cycle, and what happened after (a role's fail rate over the window before the adoption and over the time since):")
             val lastCycle = state.cycles.maxOfOrNull { it.atEpochMillis } ?: 0L

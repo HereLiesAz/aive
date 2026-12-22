@@ -55,7 +55,7 @@ The gateway keeps an agent's latest question for its session; the engine copies 
 
 ## The answer
 
-The keeper's answer goes back through the session's ordinary messaging (`ApplicationRuntime.answerKeeperQuestion`), as an A2UI `userAction`. Nothing in the world calls it yet; tests do.
+The keeper's answer goes back through the session's ordinary messaging (`ApplicationRuntime.answerKeeperQuestion`), as an A2UI `userAction`. The card's **Send** calls it.
 
 ~~~text
 The user answered your question (A2UI userAction):

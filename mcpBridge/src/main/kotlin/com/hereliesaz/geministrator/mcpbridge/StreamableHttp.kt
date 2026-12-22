@@ -126,14 +126,20 @@ class StreamableHttpServer(
 
         /** Makes a token and keeps it in [file] (owner-only where the platform allows), or reads the one already there. */
         fun tokenFrom(file: File): String {
-            runCatching { file.readText().trim() }.getOrNull()?.takeIf { it.length >= 16 }?.let { return it }
+            val ownerOnly = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")
+            // Best effort: a file system without POSIX permissions keeps its own rules.
+            fun restrict() = runCatching { java.nio.file.Files.setPosixFilePermissions(file.toPath(), ownerOnly) }
+            runCatching { file.readText().trim() }.getOrNull()?.takeIf { it.length >= 16 }?.let {
+                restrict()
+                return it
+            }
             val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
             val token = raw.joinToString("") { "%02x".format(it) }
             file.parentFile?.mkdirs()
+            // Created and restricted while still empty, so the token is never in a file another account can read.
+            runCatching { file.createNewFile() }
+            restrict()
             file.writeText(token)
-            runCatching {
-                java.nio.file.Files.setPosixFilePermissions(file.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"))
-            }
             return token
         }
     }

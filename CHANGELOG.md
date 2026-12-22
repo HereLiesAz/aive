@@ -6,6 +6,17 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **A broken improvement loop is not started unattended again.** A scheduled or remote start of a Self-improvement cycle that no longer keeps its own rules is refused with the reasons; you can still start it yourself.
+- **The improvement loop sees its evidence again.** Every start of the Self-improvement cycle (by hand or on its schedule) puts the swarm's counts, and the loop as it is, into the run's objective, marked as outside content; `SwarmEvidence` had no caller since the world-only interface. It now includes what memory delivered to models, as counts by origin, size, uptake and outcome. Nothing in recall reads it. Kotlin not compiled here (CI).
+- **`aive serve` can join a compute pool.** Off unless `AIVE_COMPUTE=1` with a relay and pool (`docs/CLI.md`, "Compute pool"); it
+  takes work only with `AIVE_COMPUTE_SHARE=1`, and only read-only repository operations on repositories linked in the headless
+  store (no CLI command links one yet). The desktop session, node key, credential store and power probe moved to
+  `shared/src/desktopMain` for both to use. Not compiled or run.
+- **The run machine counts the Antagonist's takeover ceiling (ABI 58).** Taken-over work is budgeted, parked, released and
+  stopped under the ceiling inside the machine, including what the host spends in the same step; Kotlin's separate check is gone.
+  A task parked for the host's spent budget now passes to the Antagonist if it has budget. Run: `cargo test` (`aive-core`,
+  `aive-ffi`), clippy and the bindings check; the Kotlin is not compiled here.
+- **Security hardening from the unaudited list.** Redaction now catches a Telegram bot token inside an API address and a password written into an address. The desktop crash log is owner-only and a crash still prints to the console. The MCP bridge's HTTP token file is restricted before the token is written, and a malformed control token is no longer quoted in an error. The disabled desktop planner installer asked for `aive-` files while the release holds `haive-` ones, so it could not install; it now asks for the right names and checks the archive against a SHA-256 pinned in the app. Run: `npm test` in `relay/` and `connector/`. NOT run: Gradle (no Kotlin here was compiled or tested).
 - **Review findings:** selecting a shared or walking creature highlights it again; a project's first session recalls by its repository; stored reports expire although new ones keep arriving; one report cannot be sent twice.
 - **Build fix:** `MaintainerShare`'s improvement-count source is a suspending function; the app did not compile since report sharing was merged.
 - **Recall delivery is measured.** Each memory delivered to a model is recorded with where it came from (lineage, project,

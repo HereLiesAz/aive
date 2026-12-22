@@ -46,7 +46,27 @@ aive runs stop <run-id> --yes
 
 When the *daemon itself* has a real terminal, its in-process keeper console supports `status`, `approvals`, `approve <task-id>`, `quit`. Human approval requires an exact second confirmation after showing the task details. No approval decision can be sent via the HTTP control API, MCP, or remote commands. A service without a terminal leaves gates pending; stop it and use `aive resume` in a keeper terminal.
 
-`aive serve` does not host or join a compute pool, run the A2A server or hold a Remote access link: those live in the desktop app and the Android GitHub build. See [Platform parity](Platform-Parity.md).
+`aive serve` does not host a compute relay, run the A2A server or hold a Remote access link. See [Platform parity](Platform-Parity.md).
+
+## Compute pool
+
+`aive serve` can join a [distributed compute](architecture/DISTRIBUTED_COMPUTE.md) pool. It is off unless the environment switches it on; the desktop app's own pool settings are not read, and `aive run` and `aive resume` never join.
+
+| Variable | Meaning |
+|---|---|
+| `AIVE_COMPUTE=1` | Join a pool. Without it every variable below is ignored. |
+| `AIVE_COMPUTE_RELAY_URL` | The relay (`wss://` or `https://`; `ws://` only to localhost). Required. |
+| `AIVE_COMPUTE_POOL` | The pool ID. Required. |
+| `AIVE_RELAY_TOKEN` | The pool token. If unset, the token the desktop app saved in the system store is read. |
+| `AIVE_RELAY_OWNER_TOKEN` | The owner token, when this device should revoke others or re-enrol itself. |
+| `AIVE_COMPUTE_DEVICE_NAME` | The name other devices see (default `Aive headless`). |
+| `AIVE_COMPUTE_SHARE=1` | Take work from the pool. Off by default. |
+| `AIVE_COMPUTE_REQUIRE_EXTERNAL_POWER=1` | Take work only while plugged in. |
+| `AIVE_COMPUTE_ALLOWED_NODES` | Comma-separated node IDs that may receive this engine's distributed steps. None by default. |
+
+The engine is its own node: its node ID is kept in `compute.json` in the headless state directory and its signing key in the system store, apart from the desktop app's. With no system store (no `secret-tool`, for example) it refuses to join unless `AIVE_ALLOW_PLAINTEXT_SECRETS=1`, because a key lost at exit would have the relay refuse the next start.
+
+It takes only read-only repository operations (`status`, `fetch`), needs `GITHUB_TOKEN` or `GITLAB_TOKEN`, and runs them only for repositories linked to a project in the headless store. **No CLI command links a repository today**, so an engine whose store has none says so and takes no work.
 
 ## Local-only management of Sources and CLI agents
 

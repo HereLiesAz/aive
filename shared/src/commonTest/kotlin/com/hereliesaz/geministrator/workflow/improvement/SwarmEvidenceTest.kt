@@ -13,6 +13,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.share.RecallCount
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -160,5 +161,28 @@ class SwarmEvidenceTest {
         val thin = state.copy(cycles = listOf(CycleRecord("c1", now - 7 * day, 0, 0, metaNoChange = "fine")))
         assertTrue("too short, or cited no figure" in SwarmEvidence.of(runs, listOf(qa), thin, now, loopText))
         assertTrue("THE LAST CYCLE SAID" !in SwarmEvidence.of(runs, listOf(qa), ImprovementState(cycles = listOf(CycleRecord("c1", now, 1, 1))), now, loopText))
+    }
+
+    @Test
+    fun memoryDeliveriesAreAddedUpByOriginSizeUptakeAndOutcome() {
+        val recall = RecallEvidence(
+            now = listOf(RecallCount("outside", "tag", "unknown", "failed", 2), RecallCount("lineage", "phrase", "followed", "completed", 5)),
+            before = listOf(RecallCount("lineage", "tag", "confirmed", "completed", 4)),
+        )
+        val text = SwarmEvidence.of(runs, listOf(qa), ImprovementState(), now, loopText, recall = recall)
+
+        assertTrue("7 deliveries in this window, 4 in the window before." in text, text)
+        assertTrue("origin lineage, size phrase, uptake followed, outcome completed: 5" in text, text)
+        assertTrue(text.indexOf("origin lineage, size phrase") < text.indexOf("origin outside, size tag"), "largest first: $text")
+    }
+
+    @Test
+    fun manyRecallRowsAreBoundedAndMissingRecordsAreNotShownAsZero() {
+        val rows = (1L..40L).map { RecallCount("origin$it", "tag", "unknown", "unknown", it) }
+        val text = SwarmEvidence.of(runs, listOf(qa), ImprovementState(), now, loopText, recall = RecallEvidence(rows, emptyList()))
+
+        assertTrue("325 more in 25 smaller rows." in text, text)
+        assertTrue("origin origin40," in text && "origin origin25," !in text, text)
+        assertTrue("this is not a count of zero" in SwarmEvidence.of(runs, listOf(qa), ImprovementState(), now, loopText), "no records given")
     }
 }

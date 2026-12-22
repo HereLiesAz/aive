@@ -1,7 +1,10 @@
 package com.hereliesaz.geministrator
 
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.PrintStream
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,6 +21,29 @@ class DesktopCrashLogTest {
         DesktopCrashLog.record(file, "worker-1", IllegalStateException("the store broke"), Instant.parse("2026-12-15T00:00:00Z"))
         val text = file.readText()
         assertTrue("thread=worker-1" in text && "the store broke" in text && "IllegalStateException" in text)
+    }
+
+    @Test
+    fun withNoEarlierHandlerTheStackStillReachesTheConsole() {
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        try {
+            Thread.setDefaultUncaughtExceptionHandler(null)
+            val bytes = ByteArrayOutputStream()
+            DesktopCrashLog.install(file(), PrintStream(bytes, true))
+            Thread.getDefaultUncaughtExceptionHandler()!!.uncaughtException(Thread.currentThread(), IllegalStateException("the store broke"))
+            val printed = bytes.toString()
+            assertTrue("Exception in thread" in printed && "the store broke" in printed, printed)
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before)
+        }
+    }
+
+    @Test
+    fun theLogIsReadableByItsOwnerAlone() {
+        val file = file()
+        DesktopCrashLog.record(file, "t", RuntimeException("boom"))
+        if ("posix" !in file.toPath().fileSystem.supportedFileAttributeViews()) return
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file.toPath())))
     }
 
     @Test

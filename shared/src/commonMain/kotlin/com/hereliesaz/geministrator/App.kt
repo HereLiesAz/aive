@@ -775,6 +775,7 @@ fun App(
             planReviewer = planReviewer,
             confirmPlan = askKeeper,
             planStore = planStore,
+            startedByKeeper = true,
         )
     }
 

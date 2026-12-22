@@ -30,7 +30,13 @@ internal object DesktopPlannerModel {
     const val ENABLED = false
 
     const val RELEASE_API_URL = "https://api.github.com/repos/HereLiesAz/aive/releases/tags/orchestration-layer-epoch8"
-    const val ARCHIVE_NAME = "aive-orch_planner-int8-epoch8.tar.gz"
+    const val ARCHIVE_NAME = "haive-orch_planner-int8-epoch8.tar.gz"
+
+    /**
+     * The whole archive's SHA-256, as the release's `.sha256` file held it. Pinned here because that file and the parts' digests come from
+     * the same release as the parts, so they cannot show that a part was replaced.
+     */
+    const val ARCHIVE_SHA256 = "a285d9b4e69d42aad413e1ace46774b8023dc005038efabddf4bedec824e3d2a"
 
     const val RUNTIME_ARTIFACT_ID = "orchestration:epoch8:planner:int8"
     const val QUANTIZATION = "int8"
@@ -105,13 +111,11 @@ internal class DesktopPlannerModelInstaller(
                 partFiles.forEach { part -> BufferedInputStream(FileInputStream(part)).use { it.copyTo(output) } }
             }
 
-            val checksumAsset = assets.singleOrNull { it.name == "$archiveName.sha256" }
-                ?: error("Missing archive checksum for $archiveName")
-            val expectedSha = downloadText(checksumAsset.downloadUrl).trim().substringBefore(' ').lowercase()
-            check(expectedSha.matches(SHA256_REGEX)) { "Invalid archive checksum" }
             progress("Verifying archive…")
             val actualSha = sha256(archive)
-            check(actualSha == expectedSha) { "Archive checksum mismatch: expected $expectedSha, got $actualSha" }
+            check(actualSha == DesktopPlannerModel.ARCHIVE_SHA256) {
+                "The joined archive does not match the checksum pinned in this app: expected ${DesktopPlannerModel.ARCHIVE_SHA256}, got $actualSha"
+            }
 
             progress("Unpacking…")
             val extracted = File(staging, "extracted").apply {
@@ -176,12 +180,6 @@ internal class DesktopPlannerModelInstaller(
             expectedSize = asset.size,
             onProgress = onProgress,
         )
-    }
-
-    private suspend fun downloadText(url: String): String {
-        val response = httpClient.get(url)
-        check(response.status.isSuccess()) { "Download failed: ${response.status}" }
-        return response.boundedBodyText()
     }
 
     private fun sha256(file: File): String {

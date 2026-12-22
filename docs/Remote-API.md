@@ -71,6 +71,8 @@ Not part of the Android service above. The desktop app's A2A server (docs/A2A.md
 
 `relay/` holds a Cloudflare Worker for reaching The Aive from IDEaz on another device. The Aive (the host) creates a pairing, keeps a WebSocket open to the relay while the user has **Remote access** on, and answers sealed messages from IDEaz (the client). The relay is deployed at `https://aive-relay.hereliesaz.workers.dev` by the central Cloudflare Worker Deploy workflow; this section is the contract both apps follow.
 
+The same Worker also takes the reports people chose to share with the maintainer (`POST /v1/reports`, read back only with the owner's `REPORTS_OWNER_TOKEN`). That is separate from rooms and pairing: see [`relay/README.md`](../relay/README.md#shared-reports) and [`PRIVACY.md`](PRIVACY.md#sharing-with-the-maintainer).
+
 ### Pairing
 
 The Aive creates the pairing. It generates:
@@ -157,7 +159,7 @@ The messages mean the same as the Messenger ones above, and run through the same
 
 ### Opt-in and the foreground service
 
-> **Availability.** The Android GitHub build has it: `REMOTE_ACCESS_AVAILABLE` is `true` in `androidApp/src/github`, whose manifest declares `AiveRelayHostService`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` and `POST_NOTIFICATIONS`. The Google Play build has it off (`false` in `androidApp/src/play`), declares none of those, and shows a plain one-line reason under Settings › This device instead of the switch; it needs the Play Console declaration below first. The default relay (`https://aive-relay.hereliesaz.workers.dev`) only works once the Worker in `relay/` is deployed; until then a keeper can enter their own relay in the **Relay address** field. The desktop app offers no Remote access. See [Platform parity](Platform-Parity.md).
+> **Availability.** The Android GitHub build has it: `REMOTE_ACCESS_AVAILABLE` is `true` in `androidApp/src/github`, whose manifest declares `AiveRelayHostService`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` and `POST_NOTIFICATIONS`. The Google Play build has it off (`false` in `androidApp/src/play`), declares none of those, and shows a plain one-line reason under Settings › This device instead of the switch; it needs the Play Console declaration below first. The default relay (`https://aive-relay.hereliesaz.workers.dev`) is the deployed Worker in `relay/`; a keeper can enter their own in the **Relay address** field. The desktop app offers no Remote access. See [Platform parity](Platform-Parity.md).
 
 Remote access is off by default, in both Android flavors. **Settings › This device › Remote access** turns it on, with a **Relay address** field (HTTPS only; plain HTTP is accepted only for loopback) that can be edited while it is off. Turning it on creates the pairing, stores it (host token included) encrypted under the Android Keystore (`aive.remote-relay.pairing`, excluded from backup), shows the pairing code with **Copy**, **Share** and **Pair again**, and starts `AiveRelayHostService`. The pairing code works like a password: anyone holding it can run prompts on the user's linked AI providers and start workflows.
 

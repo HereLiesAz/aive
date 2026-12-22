@@ -2,8 +2,11 @@ package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.control.ControlRedaction
 import java.io.File
+import java.io.PrintStream
 import java.io.PrintWriter
 import java.io.StringWriter
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 import java.time.Instant
 
 /**
@@ -18,12 +21,20 @@ internal object DesktopCrashLog {
     /** `~/.aive/crash.log`. */
     fun defaultFile(): File = File(System.getProperty("user.home"), ".aive/crash.log")
 
-    /** Routes every uncaught failure through [record], then to whatever handler there was before. */
-    fun install(file: File = defaultFile()) {
+    /**
+     * Routes every uncaught failure through [record], then to whatever handler there was before. With none before, the stack goes to [console]:
+     * setting a default handler stops the JVM printing it, so a crash would otherwise vanish from the terminal the app was started in.
+     */
+    fun install(file: File = defaultFile(), console: PrintStream = System.err) {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, failure ->
             runCatching { record(file, thread.name, failure) }
-            previous?.uncaughtException(thread, failure)
+            if (previous != null) {
+                previous.uncaughtException(thread, failure)
+            } else {
+                console.print("Exception in thread \"${thread.name}\" ")
+                failure.printStackTrace(console)
+            }
         }
     }
 
@@ -31,6 +42,11 @@ internal object DesktopCrashLog {
         val trace = StringWriter().also { failure.printStackTrace(PrintWriter(it)) }.toString()
         val entry = "${now} thread=$threadName\n" + redactPaths(ControlRedaction.scrub(trace)).take(MAX_ENTRY_CHARS).trimEnd() + "\n\n"
         file.parentFile?.mkdirs()
+        // Owner-only before anything is written: a stack can name the keeper's files. Best effort where there are no POSIX permissions.
+        runCatching {
+            file.createNewFile()
+            Files.setPosixFilePermissions(file.toPath(), PosixFilePermissions.fromString("rw-------"))
+        }
         file.appendText(entry)
         if (file.length() > MAX_BYTES) {
             // Keep the newest half, from the start of an entry.

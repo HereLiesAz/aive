@@ -16,7 +16,8 @@ fun main(args: Array<String>) {
     val exitCode = try {
         when (args.firstOrNull()) {
             "serve" -> if (args.size == 2 && args[1] in setOf("--help", "-h")) {
-                println("aive serve: start the independent headless engine and authenticated loopback API")
+                println("aive serve: start the independent headless engine and authenticated loopback API\n" +
+                    "  AIVE_COMPUTE=1 with AIVE_COMPUTE_RELAY_URL, AIVE_COMPUTE_POOL and AIVE_RELAY_TOKEN joins a compute pool (docs/CLI.md)")
                 0
             } else {
                 require(args.size == 1) { "Usage: aive serve" }
@@ -120,12 +121,13 @@ private suspend fun resume(): Int = HeadlessEngine.open().use { engine ->
     HeadlessForeground(engine, keeperConsole(), System.out).follow()
 }
 
-private suspend fun serve(): Int = HeadlessEngine.open().use { engine ->
+private suspend fun serve(): Int = HeadlessEngine.open(poolSettings = HeadlessPoolSettings.fromEnvironment(System.getenv())).use { engine ->
     HeadlessControlServer.start(engine).use { server ->
         println("The Aive headless engine listening at ${server.address}. State is independent of the desktop application.")
         println("Requests from other programs (Claude Code, Codex, Gemini) wait for a keeper desk: run 'aive desk' in a terminal on this computer to answer them.")
         // Saved schedules start while this engine runs; a start still waits at every approval for a person.
         engine.startSchedules()
+        engine.reportPool(::println)
         // Telegram and Discord bots, only when the environment switches them on (docs/Chat-Bots.md). They cannot approve.
         HeadlessChatBots.startIfEnabled(engine).use {
             val terminal = System.console()

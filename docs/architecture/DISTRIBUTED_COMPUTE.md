@@ -6,7 +6,7 @@ Code: `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/distributed/` (
 
 ## Availability
 
-The Android Play build does not offer distributed compute for 1.0: no relay session starts (`DISTRIBUTED_COMPUTE_AVAILABLE` in `androidApp/src/play`) and Settings > Other devices shows a one-line platform limit instead of the pool form. This is a 1.0 release decision by the owner, not a rule of the platform and not a security gap: per-node identity (below) did not change it. The Android GitHub release build and desktop have it. The command-line daemon does not join a pool yet. See [Platform parity](../Platform-Parity.md).
+The Android Play build does not offer distributed compute for 1.0: no relay session starts (`DISTRIBUTED_COMPUTE_AVAILABLE` in `androidApp/src/play`) and Settings > Other devices shows a one-line platform limit instead of the pool form. This is a 1.0 release decision by the owner, not a rule of the platform and not a security gap: per-node identity (below) did not change it. The Android GitHub release build and desktop have it. The command-line daemon (`aive serve`) joins one only when its environment switches it on ([CLI](../CLI.md#compute-pool)); it shares the desktop session (`DesktopDistributedComputeSession`, in `shared/src/desktopMain`) with a node ID and key of its own. See [Platform parity](../Platform-Parity.md).
 
 ## Gating
 

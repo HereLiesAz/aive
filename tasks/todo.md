@@ -71,3 +71,14 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [x] Memory: resumed-session cues, strength in importance, script and test habit operations, GitLab retrieval (`Diverges` edge open)
 - [ ] Fixes: azp manifests and DJL README done; smoke test unproven; `six` is a change in HereLiesAz/workflows
 - [ ] Stale documents
+
+## Review: open items pass (2026-12-21, PR #1950, not compiled)
+- [x] Reward-learning design recorded.
+- [x] Improvement loop: evidence and unattended-start check wired.
+- [x] First-session repository recall test.
+- [x] `aive serve` can join a compute pool.
+- [x] Run machine counts the takeover ceiling (ABI 58).
+- [x] Security fixes and audit.
+- [x] Documents brought up to date.
+- [ ] CI green, then merge.
+- [ ] Owner: headless trusted repositories; mesh build or retire; web-call/mail triggers.

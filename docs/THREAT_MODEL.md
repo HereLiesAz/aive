@@ -378,6 +378,7 @@ Every platform runs `NestedWorkflow` nodes through `WorkflowRunNestedWorkflowCli
 - The relay can be reached over plain `ws://`.
 
 **Mitigations in place**
+- The headless engine (`aive serve`) joins a pool only with `AIVE_COMPUTE=1`, takes work only with `AIVE_COMPUTE_SHARE=1`, advertises read-only repository operations only, and does not read the desktop app's pool configuration (its token, saved in the system store, is read when `AIVE_RELAY_TOKEN` is unset).
 - Distributed compute has no default relay and is off until configured. Accepting new work also requires `sharingEnabled`, and can additionally require an unmetered network and external power. Android re-evaluates and republishes those conditions when network/power state changes, and its worker checks each offer against the same live descriptor.
 - A node advertises only the executor kinds its credentials support. The relay offers leases only to nodes that satisfy the lease's requirements. The worker re-checks those requirements and a per-node parallel-lease cap.
 - Per-node identity. The shared token (`Authorization: Bearer`, compared in constant time) only enrols a node's P-256 public key, with proof of possession. Every session opens with a request signed by that key: node ID, timestamp within 5 minutes, and a nonce the relay refuses to see twice. The session is bound to the signing node, and `register` must name it. Keys are generated in the Android Keystore (not exportable) or kept in the desktop OS credential store.

@@ -1,8 +1,17 @@
 # Bounded memory: no pass reads the whole bank
 
-> **2026-12-21:** the Kotlin recall indexes this paper describes (`GraphMemoryTool`, `BankRecall`, the subgraph path, the generations reach, `RecallIndexBudget`'s index half) were removed when recall became Rust's alone; `MemoryIndexMeasurementTest` and `MemoryComposedRecallEqualityTest` went with them. What remains is the one decoded copy of a bank under `BankSnapshotBudget`. The sections below are history for the Kotlin design.
+**Status: current for "What bounds RAM now"; the rest is the design record of the Kotlin layer that was replaced.**
 
-Status: **design, with the recall-index budget, the one-copy bank snapshot and the keyed lineage reads built** (see "Recall indexes" and "Fourth slice" below). Records what already holds, what does not, and the order the rest is built in.
+## What bounds RAM now
+
+Every app bank is a Rust-owned SQLite file (`aive_memory::bank::store::SqlMemoryStore`, held by Kotlin as `RustMemoryBank`). The Kotlin `SqlMemoryStore` and `Memory.sq` are removed, and so are the Kotlin recall indexes (`GraphMemoryTool`, `MemoryRecallIndex`, `BankRecall`, the subgraph path, the generations reach, `RecallIndexBudget`'s index half) with the tests that only measured or compared them.
+
+- **The decoded copy of a bank in Kotlin** (what the consolidators and the screen read) is held once per physical bank under `BankSnapshotBudget` (60,000 memories by default), advanced by the rows added since (`MemoryStore.readSince`) and dropped least recently used first. `MemoryBankSnapshotHeldOnceTest` covers it.
+- **Recall in Rust** holds one snapshot per bank under `BankBudget` (250,000 memories by default, `rust/crates/aive-memory/src/bank/budget.rs`) and keeps the derived indexes of at most 16 lineage and option combinations (`MAX_LINEAGES`, `rust/crates/aive-ffi/src/memory.rs`).
+- **Keyed reads** are used where this paper says (history, episode nodes, condensation clusters, related candidates, revision and episode ids).
+- Still whole: a merge's contrast marking, bisociation and the planner's pairs, the screen's snapshot, and export and restore.
+
+Dropping a held copy or index deletes nothing. Everything below is history where it names the removed Kotlin classes or tests; its figures were measured on them.
 
 ## The rule
 
@@ -46,7 +55,6 @@ Add-only storage makes this safe: a row, once written, never changes, so a cache
 
 ## Entry points: where recall starts without reading the bank
 
-The vector index is already one: a similarity search needs no scan. The word index is the other: `memory_term(term, node_id)` is filled as clerk-made memories are written, and `MemoryStore.candidatesByTerms` answers "which memories hold most of these words". From a candidate, the graph is reached by key: `nodesByIds`, `edgesTouching`, `episodesByIds`. Recall can then work on a small subgraph (the candidates and their neighbourhood) instead of an index over every memory. **Built:** the word index, the keyed reads and the store methods, on every wrapper and on the lineage view (each bank asked in turn, never merged). **Built behind a flag (off by default, `MemoryLayerSettings.subgraphRecall`):** `GraphMemoryTool.grip(MemoryQuery)` and `termFrequency` start from the vector index and `candidatesByTerms`, read the entries' links, neighbours, episodes and pair summaries by key, and run the existing scoring on that subgraph (`subgraphIndex`); the similarity index is made from the saved vectors and topped up a batch per recall (`subgraphSemantic`), and the term frequency comes from `memory_term`. The flag needs a store that answers keyed reads (`supportsKeyedRecall`). Differences from the whole-bank path, by design: BM25's word rarity is measured over the subgraph, not the bank; tag recall (`grip(MemoryTagQuery)`), `expand` and as-of-a-time recall still build the whole-snapshot index. Not yet tried on a device.
 The vector index is already one: a similarity search needs no scan. The word index is the other: `memory_term(term, node_id)` is filled as clerk-made memories are written, and `MemoryStore.candidatesByTerms` answers "which memories hold most of these words". From a candidate, the graph is reached by key: `nodesByIds`, `edgesTouching`, `episodesByIds`. Recall can then work on a small subgraph (the candidates and their neighbourhood) instead of an index over every memory. **Built:** the word index, the keyed reads and the store methods, on every wrapper and on the lineage view (each bank asked in turn, never merged). **Not built:** switching `GraphMemoryTool` from whole-snapshot indexes (`MemoryRecallIndex`: `nodesById`, `bm25`, the supersession set, links, conflicts) to a subgraph built from these entry points. That switch comes after a build has run the new schema.
 
 ## Narrow reads built since
@@ -143,7 +151,7 @@ The previous work stopped on three questions the owner's rulings answer; these a
 1. Revision token and incremental derived indexes (replaces `snapshot ===`). **Token built (fourth slice); incremental index update not.**
 2. Bounded associator candidates. **Built in Rust and called by the app** (`associate_lexical`, `associate_programmatic`): `aive_memory::consolidate::{lexical_assoc, programmatic_assoc}` keep a keyed index of light records and read only a focus's groups, with a per-memory bound; Java-driven parity with the Kotlin passes. The Kotlin associators remain the oracle and run for a store with no file.
 3. Memory Web top-K before layout. **Built in Rust and called by sleep's spatial graph and every layout** (`web_graph`, `web_layout`): `aive_memory::web::graph(source, Some(limit))` reads every item's id and size, keeps the largest, and builds only those and the edges among them; `web_layout::layout` is the force layout, bit equal to Kotlin on the fixture. A limited web's titles are unique among its own nodes.
-4. Indexed `SqlMemoryStore` reads behind the new methods; `loadUnlocked` kept for export and restore. **The store's copy is gone and `readSince` is built; the passes that still want the whole bank are the rest of this step.**
+4. Indexed reads in the store behind the new methods, with the whole read kept for export and restore. **Built in the Rust store; the Kotlin store is removed. The passes that still want the whole bank are the rest of this step.**
 5. Lineage reads through the same methods.
 
 Each step ships with a test that runs the pass against a bank larger than the pass's window and checks the work done, not only the result (the `MemoryStepScanSavingsTest` pattern), and the desktop heap test (`desktopBoundedMemoryTest`) is the ratchet.

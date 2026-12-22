@@ -34,6 +34,8 @@ class HttpControlTransport(
         val secret = token() ?: throw ControlUnreachable(
             "No control token found. Start The Aive with AIVE_CONTROL_API=on, or set AIVE_CONTROL_TOKEN_FILE.",
         )
+        // The JDK quotes a header value it refuses in its exception, which would put the token in the client's error output.
+        if (secret.any { it < ' ' || it > '~' }) throw ControlUnreachable("The control token file does not hold a usable token.")
         val publisher = if (body == null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(body)
         val builder = HttpRequest.newBuilder(URI.create(baseUrl.trimEnd('/') + "/control/v1" + path))
             .timeout(Duration.ofMinutes(5)) // a draft asks a provider

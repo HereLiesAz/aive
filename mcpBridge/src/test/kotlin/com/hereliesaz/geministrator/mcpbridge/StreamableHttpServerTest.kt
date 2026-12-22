@@ -105,6 +105,27 @@ class StreamableHttpServerTest {
     }
 
     @Test
+    fun theTokenFileIsReadableByItsOwnerAloneAndKeptBetweenReads() {
+        val file = java.io.File(java.nio.file.Files.createTempDirectory("aive-token").toFile(), "http.token")
+        val made = StreamableHttpServer.tokenFrom(file)
+        val posix = "posix" in file.toPath().fileSystem.supportedFileAttributeViews()
+        fun permissions() = java.nio.file.attribute.PosixFilePermissions.toString(java.nio.file.Files.getPosixFilePermissions(file.toPath()))
+        if (posix) assertEquals("rw-------", permissions())
+        // A file left readable by others is tightened the next time it is read, and keeps its token.
+        if (posix) java.nio.file.Files.setPosixFilePermissions(file.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"))
+        assertEquals(made, StreamableHttpServer.tokenFrom(file))
+        if (posix) assertEquals("rw-------", permissions())
+        file.parentFile.deleteRecursively()
+    }
+
+    @Test
+    fun aTokenTheHttpHeaderCannotCarryIsNotQuotedInTheFailure() {
+        val bad = "0123456789abcdef\nsecond-line"
+        val failure = assertFailsWith<ControlUnreachable> { HttpControlTransport("http://127.0.0.1:1", token = { bad }).send("GET", "/status", null) }
+        assertTrue("0123456789abcdef" !in failure.message.orEmpty())
+    }
+
+    @Test
     fun theHttpFlagAndPortAreReadFromArgumentsOrEnvironment() {
         assertEquals(null, httpPortFrom(emptyArray(), emptyMap()))
         assertEquals(41245, httpPortFrom(arrayOf("--http"), emptyMap()))
