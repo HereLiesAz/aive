@@ -94,7 +94,7 @@ Rulings that bound all of it: nothing is deleted or deduplicated, the whole chat
 
 Items from [`THREAT_MODEL.md`](THREAT_MODEL.md) and "Security open items" below:
 - DONE (Rust `aive_rules::injection`, ABI 51, called by `ProviderTaskRequestFactory` through `ArtifactRef.scannedForInjection`; Kotlin written, not yet compiled): prompt-injection scanning of artifact content before it is provider context; it labels and warns, it does not gate. OPEN, owner's call: whether a `hostile` verdict should also hold a task at the taint gate (it would only add a gate), scanning MCP tool results and web-session replies the same way, and a keeper switch to turn it off.
-- OPEN: cryptographic signing of exported run bundles.
+- [~] cryptographic signing of exported run bundles: `ExportedBundleSignature` (pure Kotlin RFC 2104 HMAC-SHA256 + constant-time verify) and RFC 4231 unit tests added (`workflow/ExportedBundleSignature.kt`, uncompiled until CI); still OPEN: wiring into export/import flows.
 - [~] per-session provider response hashing against replay: `ResponseDigestChain` is now wired into `ProviderBackedManagedSessionGateway` for `AgentEvent.Message` and `AgentEvent.ArtifactProduced`, with `responseDigestHead(handle)` exposed (uncompiled until CI).
 - OPEN, then OWNER-ONLY to run: distributed compute end-to-end sealing is built and never run (`COMPUTE_RELAY_E2E.md`); it needs a two-device test. Keep computeRelay out of 1.0 (the Play build hides it). Still OPEN: signed approvals so a worker can verify a gate, and an enrolment step the shared token alone cannot pass.
 - OPEN: deciding plan approvals and failure escalations inside nested child runs from the parent node.
@@ -168,7 +168,7 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] Terms of Service review; swarm card import; seven Azphalt role ids with two instruction sets; whether exit codes raise `StalledExecution`; the new hygiene rules; the weights choice in `model-research.md`; chat bots and CLI agents run live.
 
 **Learning** ([`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md), [`architecture/SELF_IMPROVEMENT.md`](architecture/SELF_IMPROVEMENT.md))
-- [~] Score ledger (early + end-of-run): `QueenScoreLedger`, `ChoiceOutcomeLedger`, `SettingsQueenScoreStore`, `InMemoryQueenScoreStore` and `QueenScoringPolicy` (`recordTaskOutcome`, `recordRunEnd`) added with tests; suggestion accept/dismiss and `planAndDecide` wired (**compiled clean in CI runs 50972831170 / 50972831064**); still OPEN: task/plea/run-end call sites and breakdown view.
+- [~] Score ledger (early + end-of-run): `QueenScoreLedger`, `ChoiceOutcomeLedger`, `SettingsQueenScoreStore`, `InMemoryQueenScoreStore` and `QueenScoringPolicy` added with tests; suggestion accept/dismiss, `planAndDecide`, and run-end/task-outcome (`carryNannyFindings`, skipping `Cancelled`) are all wired (uncompiled for the run-end/task call sites until CI); still OPEN: Antagonist plea ruling call site and breakdown UI view.
 - [ ] App-side choice ledger & tuning: `ChoiceOutcomeLedger` ranking added (uncompiled); still OPEN: wiring into router/dispatch and local model training on accepted vs. rejected work.
 - [~] Queen planning memory: `MemoryRuntimeBridge.heredityBanks` now feeds project and repository banks into `DirectChatMemory` in `planAndDecide` (uncompiled until CI).
 - [ ] Recall reach (OWNER-ONLY): decide from delivery records' outside-heredity counts whether to stop recall at heredity before a prompt (and search unrelated banks only during sleep).

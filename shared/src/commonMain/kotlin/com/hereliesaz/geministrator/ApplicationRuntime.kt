@@ -2517,6 +2517,35 @@ class ApplicationRuntime private constructor(
                     state.copy(proposals = state.proposals + carried.filter { c -> state.proposals.none { it.id == c.id } })
                 }
             }
+            val scoreStore = queenScoreStore
+            if (scoreStore != null && run.status != WorkflowRunStatus.Cancelled) {
+                var totalRetries = 0
+                for ((taskDefId, taskRun) in run.taskRuns) {
+                    val succeeded = taskRun.status == TaskRunStatus.Completed
+                    val failed = taskRun.status == TaskRunStatus.Failed
+                    if (succeeded || failed) {
+                        totalRetries += (taskRun.attempt - 1).coerceAtLeast(0)
+                        com.hereliesaz.geministrator.workflow.improvement.QueenScoringPolicy.recordTaskOutcome(
+                            store = scoreStore,
+                            runId = run.id.value,
+                            taskId = taskDefId.value,
+                            roleId = taskRun.assignedRoleId?.value,
+                            providerId = taskRun.assignedProviderId?.value,
+                            succeeded = succeeded,
+                            attempts = taskRun.attempt,
+                            costUsd = taskRun.usage?.costUsd,
+                            atEpochMillis = now,
+                        )
+                    }
+                }
+                com.hereliesaz.geministrator.workflow.improvement.QueenScoringPolicy.recordRunEnd(
+                    store = scoreStore,
+                    runId = run.id.value,
+                    completed = run.status == WorkflowRunStatus.Completed,
+                    totalRetries = totalRetries,
+                    atEpochMillis = now,
+                )
+            }
             nannyCarried += run.id.value
         } catch (cancellation: CancellationException) {
             throw cancellation
