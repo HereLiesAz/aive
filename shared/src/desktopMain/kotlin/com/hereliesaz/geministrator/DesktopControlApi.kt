@@ -112,10 +112,23 @@ class DesktopControlApi(
     private fun loadOrCreateToken(tokenFile: File): String {
         secureDir()
         runCatching { tokenFile.readText().trim() }.getOrNull()?.takeIf { it.length >= 32 }?.let { return it }
+        return createAndWriteToken(tokenFile)
+    }
+
+    private fun createAndWriteToken(target: File): String {
         val fresh = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
             ByteArray(32).also { java.security.SecureRandom().nextBytes(it) },
         )
-        writePrivate(tokenFile, fresh)
+        writePrivate(target, fresh)
+        return fresh
+    }
+
+    /** Generates a fresh control-API token, persists it privately, and activates it immediately. */
+    @Synchronized
+    fun rotateToken(): String {
+        secureDir()
+        val fresh = createAndWriteToken(tokenFile)
+        token.set(fresh)
         return fresh
     }
 
