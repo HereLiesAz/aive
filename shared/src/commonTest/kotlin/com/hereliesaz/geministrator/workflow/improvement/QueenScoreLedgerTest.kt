@@ -46,5 +46,8 @@ class QueenScoreLedgerTest {
         assertEquals(0.0, ledger.successRate("bad"))
         assertNull(ledger.successRate("unseen"))
         assertEquals(listOf("good", "unseen", "bad"), ledger.rankedCandidates(listOf("bad", "unseen", "good")))
+        assertEquals("good", ledger.selectCandidate(listOf("bad", "unseen", "good"), exploreRoll = 0.5))
+        assertEquals("unseen", ledger.selectCandidate(listOf("bad", "unseen", "good"), exploreRoll = 0.05))
+        assertEquals(null, ledger.selectCandidate(emptyList(), exploreRoll = 0.0))
     }
 }

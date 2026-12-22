@@ -208,8 +208,25 @@ class ChoiceOutcomeLedger(initial: List<ChoiceOutcomeRecord> = emptyList()) {
             .sortedByDescending { (_, key) -> successRate(key) ?: UNKNOWN_PRIOR }
             .map { it.value }
 
+    /**
+     * Picks the best-ranked candidate when [exploreRoll] >= [epsilon]; otherwise picks an alternative
+     * (preferring an unseen candidate if one exists) so new choices get tried.
+     */
+    fun selectCandidate(
+        candidates: List<String>,
+        exploreRoll: Double,
+        epsilon: Double = DEFAULT_EPSILON,
+    ): String? {
+        val ranked = rankedCandidates(candidates)
+        if (ranked.isEmpty()) return null
+        if (ranked.size == 1 || exploreRoll >= epsilon) return ranked.first()
+        val alternatives = ranked.drop(1)
+        return alternatives.firstOrNull { successRate(it) == null } ?: alternatives.first()
+    }
+
     companion object {
         private const val UNKNOWN_PRIOR: Double = 0.5
+        const val DEFAULT_EPSILON: Double = 0.15
     }
 }
 

@@ -148,6 +148,8 @@ internal class WorldPlaceActions(
     val revise: (suspend (String) -> String?)? = null,
     /** The newest observed peer-note events (read about every few seconds for the creature card); empty where none are served. */
     val peerEvents: suspend () -> List<com.hereliesaz.geministrator.workflow.CognitiveEvent> = { emptyList() },
+    /** Formatted summary of the Queen's append-only score breakdown for Evolve; null when no scores exist yet. */
+    val queenScoreSummary: suspend () -> String? = { null },
 )
 
 /** What a hatching says, as its parts: which generation, who it came of, what hatched (a breed by name, or a new kind), and a stranger if one came. */
@@ -582,6 +584,15 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
             emptyList()
         }
     }
+    val scoreSummary by produceState<String?>(null, reload) {
+        value = try {
+            actions.queenScoreSummary()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
     var said by remember { mutableStateOf<String?>(null) }
     val couldNotDecide = stringResource(Res.string.places_not_decided)
     val scope = rememberLoggedScope()
@@ -591,6 +602,9 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
     PlaceCard(modifier, stringResource(Res.string.hud_place_evolve), onClose) {
         // The ways into a model come first, always in view; what the swarm hatched and learned follows.
         extra()
+        scoreSummary?.let { summary ->
+            Text(summary, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 13.sp, lineHeight = 18.sp, color = HudDim), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+        }
         // The first creature: one breed the keeper keeps, free and without limit; every agent wears it until given another.
         if (stableActions != null && choosingStarter) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             Text(stringResource(Res.string.places_choose_your_first_creature), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
