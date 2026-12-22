@@ -70,7 +70,7 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [x] Memory: repository-level collective memory (recall reach beyond heredity: owner)
 - [x] Memory: resumed-session cues, strength in importance, script and test habit operations, GitLab retrieval (`Diverges` edge open)
 - [ ] Fixes: azp manifests and DJL README done; smoke test unproven; `six` is a change in HereLiesAz/workflows
-- [ ] Stale documents
+- [x] Stale documents (13 listed docs updated in PR #1950)
 
 ## Review: open items pass (2026-12-21, PR #1950, not compiled)
 - [x] Reward-learning design recorded.
@@ -82,3 +82,11 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [x] Documents brought up to date.
 - [ ] CI green, then merge.
 - [ ] Owner: headless trusted repositories; mesh build or retire; web-call/mail triggers.
+
+## Reward learning & self-improvement (`docs/architecture/REWARD_LEARNING.md`, `SELF_IMPROVEMENT.md`)
+- [~] Score ledger (early + end-of-run): `QueenScoreLedger`, `ChoiceOutcomeLedger`, `SettingsQueenScoreStore` added and wired into `ApplicationRuntime`/`App.kt` for suggestion accept/dismiss scoring (uncompiled until CI); plan/task/plea/run-end call sites and breakdown view still open.
+- [ ] App-side choice ledger & tuning: join choices to outcomes, pick by results, train local models on accepted vs. rejected work.
+- [ ] Queen planning memory: pass project and repository banks when planning.
+- [ ] Recall reach (OWNER-ONLY): decide from outside-heredity delivery counts whether to stop recall at heredity before a prompt.
+- [ ] Self-improvement UI gaps: role-instruction and habit proposal adoption wiring in Evolve; Hall Monitor review pause button.
+- [ ] Self-improvement open decisions (`SELF_IMPROVEMENT.md` §6, OWNER-ONLY).

@@ -219,6 +219,7 @@ fun App(
     val queenLevelStore = remember { QueenLevelStore(com.russhwolf.settings.Settings()) }
     // The one improvement ledger: the queen's suggestions are rows of it, decided in Messages.
     val improvementStore = remember { SettingsImprovementStore() }
+    val queenScoreStore = remember { com.hereliesaz.geministrator.workflow.improvement.SettingsQueenScoreStore() }
     // Off until the person turns it on (Settings > This device); while on it sends at most once a day.
     val maintainerShare = remember {
         com.hereliesaz.geministrator.share.MaintainerShare(
@@ -306,6 +307,7 @@ fun App(
                 spendCaps = { spendCapStore.caps },
                 queenLevel = { queenLevelStore.level },
                 queenLedger = improvementStore,
+                queenScoreStore = queenScoreStore,
                 deadlineHistory = deadlineHistory,
                 traceExport = com.hereliesaz.geministrator.telemetry.WorkflowTraceExport.durable,
                 delegations = delegations,

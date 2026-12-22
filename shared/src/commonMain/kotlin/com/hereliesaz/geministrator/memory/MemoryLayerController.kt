@@ -1018,6 +1018,7 @@ class MemoryLayerController(
         val upkeepSince = LinkedHashMap<String, Long>()
         // Banks whose layout this drain already built: a layout that cannot be read back (no vector store, a refused save) must not be rebuilt for ever.
         val meshed = HashSet<String>()
+        val longTermDone = HashSet<String>()
         val heldFor = HashSet<String>()
         val coolingUntil = HashMap<String, Long>()
         val failures = HashMap<String, Int>()
@@ -1089,6 +1090,7 @@ class MemoryLayerController(
                     // Idle: the second embedding stage gets the time, a batch at a time, and stops the moment a packet is waiting.
                     if (reembedWhileIdle()) continue
                     if (mutableSleep.value.allowsHeavyLong && buildMycelium(meshed)) continue
+                    if (mutableSleep.value.allowsLongTerm && runLongTermWhileDeepRem(longTermDone)) continue
                     if (runResponsibilityWhileIdle()) continue
                     if (waiting.isEmpty()) break
                     pause((waiting.values.min() - now).coerceAtLeast(MINIMUM_PAUSE_MILLIS))
@@ -1397,6 +1399,24 @@ class MemoryLayerController(
         publish()
         // A pair-summary pass is bounded and more may be pending, and a pass that stopped for a packet is not at its end.
         return !packetHint && result == MemoryConsolidationResult.Idle
+    }
+
+    /**
+     * Deep REM long-term pass: runs upkeep once per non-empty bank when [SleepState.allowsLongTerm] holds,
+     * stopping between banks so any arriving packet still goes first.
+     */
+    private suspend fun runLongTermWhileDeepRem(done: MutableSet<String>): Boolean {
+        if (!mutableSleep.value.allowsLongTerm) return false
+        for (workflow in banks.known()) {
+            if (workflow in done || isEmptyBank(workflow)) continue
+            done += workflow
+            runCatchingCancellable { upkeepOf(workflow) }.getOrElse { failure ->
+                journal.record(workflow, "Deep REM upkeep stopped: ${failure.message ?: failure::class.simpleName}".take(500))
+                true
+            }
+            return true
+        }
+        return false
     }
 
     // ---- queue ----------------------------------------------------------------------------------
