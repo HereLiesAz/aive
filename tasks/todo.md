@@ -84,7 +84,7 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [ ] Owner: headless trusted repositories; mesh build or retire; web-call/mail triggers.
 
 ## Reward learning & self-improvement (`docs/architecture/REWARD_LEARNING.md`, `SELF_IMPROVEMENT.md`)
-- [~] Score ledger (early + end-of-run): `QueenScoreLedger`, `ChoiceOutcomeLedger`, `SettingsQueenScoreStore` added with tests (uncompiled until CI); runtime call sites and breakdown view still open.
+- [~] Score ledger (early + end-of-run): `QueenScoreLedger`, `ChoiceOutcomeLedger`, `SettingsQueenScoreStore` added and wired into `ApplicationRuntime`/`App.kt` for suggestion accept/dismiss scoring (uncompiled until CI); plan/task/plea/run-end call sites and breakdown view still open.
 - [ ] App-side choice ledger & tuning: join choices to outcomes, pick by results, train local models on accepted vs. rejected work.
 - [ ] Queen planning memory: pass project and repository banks when planning.
 - [ ] Recall reach (OWNER-ONLY): decide from outside-heredity delivery counts whether to stop recall at heredity before a prompt.

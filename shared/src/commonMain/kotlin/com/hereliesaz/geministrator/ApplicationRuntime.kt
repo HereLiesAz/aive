@@ -193,6 +193,8 @@ class ApplicationRuntime private constructor(
     private val queenCaps: () -> SpendCaps = { SpendCaps() },
     /** Shared by this runtime and all its child coordinators: one mutex for the durable evidence book. */
     internal val collectiveEvidence: com.hereliesaz.geministrator.queen.CollectiveEvidenceLedger,
+    /** Append-only reward score and choice-outcome ledger for the Queen and app (docs/architecture/REWARD_LEARNING.md). */
+    internal val queenScoreStore: com.hereliesaz.geministrator.workflow.improvement.QueenScoreStore? = null,
 ) {
     private data class QueenReview(
         val runId: String,
@@ -2717,18 +2719,41 @@ class ApplicationRuntime private constructor(
             return@withLock QueenAccept.NothingChanged
         }
         refreshQueenProposals()
+        queenScoreStore?.recordScore(
+            runId = proposal.cycleRunId,
+            area = com.hereliesaz.geministrator.workflow.improvement.ScoreArea.Suggestion,
+            signal = com.hereliesaz.geministrator.workflow.improvement.ScoreSignalSource.SuggestionDecision,
+            points = 1,
+            atEpochMillis = now,
+            choiceRef = proposal.id,
+            reason = "Suggestion accepted: ${action.name}",
+        )
         QueenAccept.Applied
     }
 
     /** The keeper says no thanks. The same step and action are not offered again for two weeks. */
     internal suspend fun dismissQueenSuggestion(proposalId: String): Boolean = queenDecisionMutex.withLock {
         val ledger = queenLedger ?: return@withLock false
+        val proposal = ledger.state().proposals.firstOrNull {
+            it.id == proposalId && it.source == ImprovementSource.Queen
+        }
         val now = nowEpochMillis()
         val changed = ledger.decide(proposalId) {
             it.copy(
                 status = ProposalStatus.Dismissed,
                 decidedAtEpochMillis = now,
                 note = "You dismissed it.",
+            )
+        }
+        if (changed && proposal != null) {
+            queenScoreStore?.recordScore(
+                runId = proposal.cycleRunId,
+                area = com.hereliesaz.geministrator.workflow.improvement.ScoreArea.Suggestion,
+                signal = com.hereliesaz.geministrator.workflow.improvement.ScoreSignalSource.SuggestionDecision,
+                points = -1,
+                atEpochMillis = now,
+                choiceRef = proposal.id,
+                reason = "Suggestion dismissed: ${proposal.action ?: "unknown"}",
             )
         }
         refreshQueenProposals()
@@ -3372,6 +3397,8 @@ class ApplicationRuntime private constructor(
             queenLevel: () -> com.hereliesaz.geministrator.queen.QueenLevel = { com.hereliesaz.geministrator.queen.QueenLevel.Quiet },
             /** Where the queen's suggestions are kept and decided (the improvement ledger); none unless provided. */
             queenLedger: com.hereliesaz.geministrator.workflow.improvement.ImprovementStore? = null,
+            /** Append-only reward score and choice-outcome ledger for the Queen and app. */
+            queenScoreStore: com.hereliesaz.geministrator.workflow.improvement.QueenScoreStore? = null,
             /** What this device's steps have taken, so the queen's Auto time allowance learns (Time allowed); keeps nothing unless provided. */
             deadlineHistory: com.hereliesaz.geministrator.workflow.DeadlineHistory =
                 com.hereliesaz.geministrator.workflow.DeadlineHistory.None,
@@ -3527,6 +3554,7 @@ class ApplicationRuntime private constructor(
                     queenLedger,
                     spendCaps,
                     collectiveEvidence,
+                    queenScoreStore,
                 ).also { builtRuntime = it }
             }
 
