@@ -1066,4 +1066,6 @@
     <string name="role_release_engineer_description">Owns final integration and release gates.</string>
     <string name="role_hall_monitor_name">Nanny</string>
     <string name="role_hall_monitor_description">Monitors model and swarm efficiency, detects plateaus, audits orchestration and memory behavior, and proposes governed structural changes.</string>
+    <string name="device_control_api">Control API</string>
+    <string name="device_control_api_detail">Lets the MCP bridge connect on this device only. Approvals stay here.</string>
 </resources>

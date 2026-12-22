@@ -37,4 +37,19 @@ class ExportedBundleSignatureTest {
         assertTrue(com.hereliesaz.geministrator.IveProjectExport.verifySigned(envelope, key))
         assertFalse(com.hereliesaz.geministrator.IveProjectExport.verifySigned(envelope, "other".encodeToByteArray()))
     }
+
+    @Test
+    fun bundleSigningKeyStorePersistsAndRotatesKey() {
+        val settings = com.russhwolf.settings.MapSettings()
+        val store = BundleSigningKeyStore(settings)
+        val first = store.keyHex()
+        assertEquals(64, first.length)
+        assertEquals(first, BundleSigningKeyStore(settings).keyHex())
+
+        val rotated = store.rotateKey()
+        assertEquals(64, rotated.length)
+        assertTrue(rotated != first)
+        assertEquals(rotated, BundleSigningKeyStore(settings).keyHex())
+        assertEquals(32, store.keyBytes().size)
+    }
 }
