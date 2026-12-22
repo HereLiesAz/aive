@@ -775,6 +775,14 @@ fun main() {
                         queenModelFor = queenModelFor,
                         localPlannerSetting = localPlannerSetting.takeIf { DesktopPlannerModel.ENABLED },
                         a2aServerSetting = a2aServerSetting,
+                        controlApiSetting = remember { mutableStateOf(controlApi.running) }.let { state ->
+                            ControlApiSetting(
+                                enabled = state.value,
+                                address = controlApi.baseUrl.takeIf { state.value },
+                                onEnabledChange = { next -> state.value = controlApi.setEnabled(next) },
+                                onRotateToken = { controlApi.rotateToken() },
+                            )
+                        },
                         localCrashLogSetting = LocalCrashLogSetting(read = { DesktopCrashLog.read() }, clear = { DesktopCrashLog.clear() }),
                         externalWorkflowLaunchRequests = a2aPendingLaunches,
                         onExternalWorkflowLaunchHandled = { requestId, failure ->

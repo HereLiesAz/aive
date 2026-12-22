@@ -122,7 +122,7 @@ internal class DeviceActions(
             crash != null || limits.remote != null || limits.localAgents != null || motion || textSize || localCrashLog != null || share != null || controlApi != null
 }
 
-internal class ControlApiSetting(
+data class ControlApiSetting(
     val enabled: Boolean,
     val address: String? = null,
     val onEnabledChange: (Boolean) -> Unit,

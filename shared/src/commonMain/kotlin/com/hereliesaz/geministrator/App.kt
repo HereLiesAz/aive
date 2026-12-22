@@ -170,6 +170,8 @@ fun App(
     platformLimits: PlatformLimits = PlatformLimits(),
     /** The desktop's A2A server switch (docs/A2A.md); null where there is none. */
     a2aServerSetting: A2aServerSetting? = null,
+    /** The desktop's loopback control API switch and token rotation (docs/MCP.md); null where there is none. */
+    controlApiSetting: ControlApiSetting? = null,
     localPlannerSetting: LocalPlannerSetting? = null,
     localOrchestrationSpecialistSetting: LocalOrchestrationSpecialistSetting? = null,
     onDeviceSmallTaskSetting: OnDeviceSmallTaskSetting? = null,
@@ -1520,6 +1522,7 @@ fun App(
                             textSize = true,
                             localCrashLog = localCrashLogSetting,
                             share = maintainerShare,
+                            controlApi = controlApiSetting,
                         ),
                         repositories = onSaveRepositoryCredential?.let {
                             RepositoryActions(availableRepositorySources, connectedRepositoryServiceIds, it, onDisconnectRepositoryService)

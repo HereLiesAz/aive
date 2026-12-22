@@ -87,6 +87,6 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [~] Score ledger (early + end-of-run): all 5 `ScoreArea` call sites wired and overall summary rendered in `EvolvePanel` (uncompiled until CI).
 - [~] App-side choice ledger & tuning: `ChoiceOutcomeLedger.rankedCandidates` and `selectCandidate` added with tests (uncompiled until CI); router/dispatch wiring and local model training still open.
 - [~] Queen planning memory: `MemoryRuntimeBridge.heredityBanks` feeds project/repository banks into `planAndDecide` (uncompiled until CI).
-- [~] Recall reach: overruleable `RecallReachPolicy` added to `MemoryLayerSettings` (uncompiled until CI); recall enforcement still open.
+- [~] Recall reach: overruleable `RecallReachPolicy` wired into `MemoryLayerController.sharedRecallBanks` (uncompiled until CI).
 - [~] Self-improvement UI gaps: habit proposals wired via `HabitOffersPanel` and `RoleHistory` shown in `EvolvePanel`; manual Hall Monitor review pause button still open.
 - [ ] Self-improvement open decisions (`SELF_IMPROVEMENT.md` §6, OWNER-ONLY).
