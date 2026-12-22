@@ -24,7 +24,7 @@ The roadmap is the one list; this is its short checklist. DONE has evidence in t
 - [ ] Run-record readers of `SpatialSignals.kt`; thin snapshot consumers; delete duplicated state in `shared`
 - [ ] Run-machine slice 8 (`cycleLocked`)
 - [ ] Kotlin calls `aive-runtime`; measure Kotlin against Rust
-- [ ] De-Java leftovers: look-arounds and UTF-16
+- [~] De-Java leftovers: 5 files (`minhash.rs`, `pair_summary.rs`, `tagging.rs`, `recall/embedder.rs`, `web.rs`) switched from `fancy_regex` to linear-time `regex`; look-arounds in `sentences`, `analyzer`, `section`, `text_clerks` and UTF-16 leftovers remain.
 - [x] Creature builders, mycelium instancing, render frame, live snapshot
 
 ## Memory layer
@@ -88,5 +88,5 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [~] App-side choice ledger & tuning: `ChoiceOutcomeLedger.rankedCandidates` and `selectCandidate` added with tests (uncompiled until CI); router/dispatch wiring and local model training still open.
 - [~] Queen planning memory: `MemoryRuntimeBridge.heredityBanks` feeds project/repository banks into `planAndDecide` (uncompiled until CI).
 - [ ] Recall reach (OWNER-ONLY): decide from outside-heredity delivery counts whether to stop recall at heredity before a prompt.
-- [ ] Self-improvement UI gaps: role-instruction and habit proposal adoption wiring in Evolve; Hall Monitor review pause button.
+- [~] Self-improvement UI gaps: habit proposals wired via `HabitOffersPanel` and `RoleHistory` shown in `EvolvePanel`; manual Hall Monitor review pause button still open.
 - [ ] Self-improvement open decisions (`SELF_IMPROVEMENT.md` §6, OWNER-ONLY).

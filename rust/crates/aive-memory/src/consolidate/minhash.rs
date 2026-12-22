@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use fancy_regex::Regex;
+use regex::Regex;
 use std::sync::LazyLock;
 
 use super::kt::trim;

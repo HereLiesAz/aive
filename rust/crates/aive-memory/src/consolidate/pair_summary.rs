@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use fancy_regex::Regex;
+use regex::Regex;
 
 use super::contrast::{self, ContrastLexicon};
 use super::kt::{cmp_utf16, len16, memory_join, trim};

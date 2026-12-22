@@ -14,7 +14,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
-use fancy_regex::Regex;
+use regex::Regex;
 
 use crate::bank::model::{MemoryEpisode, MemoryNodeKind, MemoryRelationKind, MemorySnapshot};
 use crate::consolidate::kt::{cmp_f32, cmp_utf16, is_blank, lowercase, take, trim};
