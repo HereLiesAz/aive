@@ -11,7 +11,7 @@ A grey unknown badge means no recorded outcome. No logs are stored in this READM
 
 | Workflow | Execution | Outcome |
 | --- | --- | --- |
-| Android CI | Local | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fandroid-ci.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fandroid-ci.yml&view=run) |
+| Android CI | Central | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fandroid-ci.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fandroid-ci.yml&view=run) |
 | Android Play Release | Central | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fandroid-play-release.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fandroid-play-release.yml&view=run) |
 | BITCOS Engine | Local | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fbitcos-engine.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fbitcos-engine.yml&view=run) |
 | Deploy Aive Connector | Central | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fconnector-deploy.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fconnector-deploy.yml&view=run) |
@@ -20,7 +20,7 @@ A grey unknown badge means no recorded outcome. No logs are stored in this READM
 | Build and Deploy | Local | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fmultiplatform.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fmultiplatform.yml&view=run) |
 | Orchestration Specialist Training | Central | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Forchestration-specialist-training.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Forchestration-specialist-training.yml&view=run) |
 | Deploy Aive Relay | Central | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Frelay-deploy.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Frelay-deploy.yml&view=run) |
-| Rust workspace | Local | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Frust.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Frust.yml&view=run) |
+| Rust workspace | Central | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Frust.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Frust.yml&view=run) |
 | Termux proot watch | Local | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Ftermux-proot-watch.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Ftermux-proot-watch.yml&view=run) |
 
 <!-- central-workflow-outcomes:end -->
