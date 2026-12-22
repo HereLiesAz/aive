@@ -1170,6 +1170,7 @@ fun App(
                         runtime?.let { active ->
                             WorldPlaceActions(
                                 runs = { active.loadRunHistory() },
+                                queenScoreSummary = { queenScoreStore.overallBreakdown().takeIf { it.entries.isNotEmpty() }?.formatSummary() },
                                 openRun = { id -> scope.launch { active.switchToRun(id) } },
                                 train = { roleId, domain -> active.startTrainingFromActive(roleId, domain) },
                                 hives = { startableHives(active).map { HiveChoice(it.id.value, it.name, it.description.orEmpty()) } },

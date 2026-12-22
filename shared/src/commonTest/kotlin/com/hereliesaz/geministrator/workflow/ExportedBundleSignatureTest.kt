@@ -28,4 +28,13 @@ class ExportedBundleSignatureTest {
         assertFalse(ExportedBundleSignature.verify(envelope.copy(signatureHex = "0".repeat(64)), key))
         assertFalse(ExportedBundleSignature.verify(envelope.copy(algorithm = "none"), key))
     }
+
+    @Test
+    fun signsAndVerifiesIveProjectExport() {
+        val key = "export-key".encodeToByteArray()
+        val export = com.hereliesaz.geministrator.IveProjectExport("p1", "Demo", "demo.ive", """{"project":"p1"}""")
+        val envelope = export.signedWith(key)
+        assertTrue(com.hereliesaz.geministrator.IveProjectExport.verifySigned(envelope, key))
+        assertFalse(com.hereliesaz.geministrator.IveProjectExport.verifySigned(envelope, "other".encodeToByteArray()))
+    }
 }
