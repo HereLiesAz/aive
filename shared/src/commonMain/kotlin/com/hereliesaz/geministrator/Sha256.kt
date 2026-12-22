@@ -21,7 +21,7 @@ internal object Sha256 {
         (byte.toInt() and 0xff).toString(16).padStart(2, '0')
     }
 
-    private fun digest(input: ByteArray): ByteArray {
+    fun digest(input: ByteArray): ByteArray {
         val bitLength = input.size.toLong() * 8L
         val paddedSize = ((input.size + 9 + 63) / 64) * 64
         val data = ByteArray(paddedSize)
