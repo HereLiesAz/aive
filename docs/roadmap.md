@@ -72,7 +72,7 @@ Rulings that bound all of it: nothing is deleted or deduplicated, the whole chat
 - OPEN: the `HabitDecisions.INSTRUCTION` default and "must a model have been offered the habit" (section 10, last bullet).
 
 **Responsibilities and sleep** ([`SLEEP.md`](architecture/SLEEP.md)). DONE: the scheduler, `habit-review`, `memory-recollection-link`, `memory-sort`, `procedure-review`, `semantic-associator` (#1703), the drain's gates, Deep REM on Android (`DeepRemWorker`) and the desktop tray.
-- OPEN: the long-term passes only Deep REM may run (condensation across old and new, pair summaries and associators over the whole lineage): `SleepState.allowsLongTerm` is defined and nothing reads it.
+- [~] Long-term passes in Deep REM: `SleepState.allowsLongTerm` is now gated in `MemoryLayerController.runLongTermWhileDeepRem` (uncompiled until CI; runs upkeep once per non-empty bank per drain); condensation across old and new / full-lineage pair summaries remain OPEN.
 - OPEN, device: run the idle responsibilities on a phone with the second embedder installed; no device run of Deep REM or the mycelial layout is recorded.
 - OPEN: `Receipts kept forever` dedup-like rules the owner has not ruled on: `receiptKey` dedup in `procedureTraceSink`, one flag per run, one decision per run, episode-id idempotence for crash recovery (group 8).
 - BLOCKED on the owner: [`MEMORY_GIT_BANKS.md`](architecture/MEMORY_GIT_BANKS.md) (the LLM plugin's banks as encrypted commits): where the key lives, scrub or not, forget and retention, the commit cursor, workflow registration. Nothing built; the plugin's own work is on branch `claude/aive-memory-plugin`.
@@ -153,7 +153,7 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] Genealogy findings trigger nothing. BITCOS kernels and tokenizer. Orchestration prompts 12 to 18.
 
 **Memory**
-- [ ] The association index is not saved; the richer lexicon; role-instruction follow-ons; the `Diverges` edge; scheduling covers memory only; `bridgeFolds` and `actionFolds` stay Kotlin; headless git transport and encryption.
+- [ ] The association index is not saved; the richer lexicon; role-instruction follow-ons; scheduling covers memory only; `bridgeFolds` and `actionFolds` stay Kotlin; headless git transport and encryption. (`Diverges` edge is implemented in Rust `aive-memory`: `bank/model.rs`, `consolidate/*`, `recall/index.rs`.)
 - [x] Repository-level collective memory, which the owner design requires: projects linked to the same repository share it, and recall walks run, project, repository (`MemoryLineage.linkRepository`/`heredityOf`, `bank::lineage`; [`Memory-layer.md`](Memory-layer.md), "Workflow banks and lineage"). Built 2026-12-21; the Kotlin tests wait for CI.
 - [ ] Recall still reads every retained bank after the walk, where [`Memory-Layer-Owner-Design.md`](Memory-Layer-Owner-Design.md) says banks are available by heredity: not reconciled, and the owner's to rule on.
 - [ ] [`model-research.md`](model-research.md): int8 base fix, grammar decoding, model A/B, phone benchmark.
@@ -167,9 +167,13 @@ Open in some document or in the code, and missing above. Found by search and tar
 **Owner**
 - [ ] Terms of Service review; swarm card import; seven Azphalt role ids with two instruction sets; whether exit codes raise `StalledExecution`; the new hygiene rules; the weights choice in `model-research.md`; chat bots and CLI agents run live.
 
-**Learning** ([`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md))
-- [ ] Score ledger: early and end-of-run scores, broken down for the Queen; the app's choice ledger.
-- [ ] Recall reach: decide from the delivery records whether to stop at heredity.
+**Learning** ([`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md), [`architecture/SELF_IMPROVEMENT.md`](architecture/SELF_IMPROVEMENT.md))
+- [~] Score ledger (early + end-of-run): `QueenScoreLedger` & `ChoiceOutcomeLedger` added with append-only correction lines, breakdowns and unit tests (`workflow/improvement/QueenScoreLedger.kt`, uncompiled until CI); still OPEN: persistent store, runtime call sites and breakdown view.
+- [ ] App-side choice ledger & tuning: `ChoiceOutcomeLedger` ranking added (uncompiled); still OPEN: wiring into router/dispatch and local model training on accepted vs. rejected work.
+- [ ] Queen planning memory: pass the project's and repository's banks when the Queen plans.
+- [ ] Recall reach (OWNER-ONLY): decide from delivery records' outside-heredity counts whether to stop recall at heredity before a prompt (and search unrelated banks only during sleep).
+- [ ] Self-improvement UI gaps: role-instruction and habit proposal adoption wiring in Evolve; Hall Monitor's review pause (`HallMonitorGovernanceService`) button.
+- [ ] Self-improvement open decisions (`SELF_IMPROVEMENT.md` §6, OWNER-ONLY): quality vs. count-only evidence, weekly window sample size, applying non-instruction/non-step proposal kinds, global role scope, shallow `META-NO-CHANGE` check.
 
 **Documents still behind the code**
 - [x] `NATIVE-LIBRARIES.md`, `HABITS_AS_MEMORY.md`, `Memory-layer.md`, `BOUNDED_MEMORY.md`, `Keepers-Room.md`, `Remote-API.md`, `MCP.md`, `Chat-Bots.md`, `Agent-UI.md`, `ADDONS.md`, `Platform-Parity.md`, `rust/crates/aive-memory/README.md`, and this file's Working list and `SqlMemoryStore` mentions.
