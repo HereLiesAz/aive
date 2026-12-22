@@ -77,6 +77,13 @@ class DesktopControlApi(
             return runCatching { preferences.getBoolean(ENABLED_KEY, false) }.getOrDefault(false)
         }
 
+    /** Persists the control-API switch and starts or stops the loopback server immediately; returns whether it is running. */
+    @Synchronized
+    fun setEnabled(value: Boolean): Boolean {
+        runCatching { preferences.putBoolean(ENABLED_KEY, value) }
+        return if (value) runCatching { start(); true }.getOrElse { false } else { stop(); false }
+    }
+
     /** Starts listening; false when it is off or the port is taken. Never throws. */
     @Synchronized
     fun startIfEnabled(): Boolean {
