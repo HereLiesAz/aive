@@ -165,7 +165,8 @@ Open in some document or in the code, and missing above. Found by search and tar
 **Security and dependencies**
 - [ ] One shared relay token; Azphalt trust keys come from the repository's own index.
 - [ ] Downloads the app cannot check against a pin (audited 2026-12-21). `npm install -g` of a CLI agent takes the latest version, checked only by the npm registry's own integrity field; Termux `apt-get install` rests on apt's repository signing (not verified here); the `entire` binary is installed by the user and only located by the app, so there is nothing to compare it with. No digest source we control exists for these. Checked: the model catalogs, the Termux bootstrap and the proot packages are pinned by SHA-256 in this repository; Azphalt package members carry checksums from the signed manifest; the update check only notifies. The desktop planner (disabled) now pins its archive digest. The Azphalt verifier's own code was not reviewed in this pass, nor was what `.github/workflows/rust.yml` downloads.
-- [ ] The `tokenizers` 1.0 and Rust 2024 ports (`native/djl-tokenizer`).
+- [x] `native/djl-tokenizer` is on Rust 2024 (host build only; the Android build waits for CI).
+- [ ] `tokenizers` 1.0 in `native/djl-tokenizer`: blocked. 1.0.0 has no offsets, word or sequence ids, special-token mask or overflows, and its loaded tokenizer is read-only; DJL's JNI surface needs all of them ([audit](DEPENDENCY-AUDIT-OTHER.md)). Recheck when upstream adds offsets.
 
 **Owner**
 - [ ] Terms of Service review; swarm card import; seven Azphalt role ids with two instruction sets; whether exit codes raise `StalledExecution`; the new hygiene rules; the weights choice in `model-research.md`; chat bots and CLI agents run live.

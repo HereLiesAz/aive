@@ -43,8 +43,8 @@ Pinning style is unchanged: a full commit SHA with a version comment wherever th
 | --- | --- | --- | --- | --- |
 | `jni` | 0.22.4 | 0.22.5 | Moved (both crates) | Patch release; tests and builds pass. |
 | `serde`, `serde_json` and all transitive crates | locked | newest compatible | `cargo update` in both crates | Lockfiles only. |
-| `tokenizers` (djl-tokenizer) | 0.23.2 | 1.0.0 | Stays | 1.0.0 is a redesign: 30 compile errors in `src/lib.rs` (`tk::tokenizer`, `InputSequence`, `with_padding`, `with_truncation`, `encode_char_offsets`, `Tokenizer::from_file` and more are gone or private). The crate mirrors DJL's JNI contract and has no tests, so a port could not be checked here. This is open work. |
-| Rust edition | 2021 | 2024 | Stays | 2024 makes `#[no_mangle]` an `unsafe` attribute and the JNI exports use it; changing the exported symbols cannot be checked without a device. Open work. |
+| `tokenizers` (djl-tokenizer) | 0.23.2 | 1.0.0 | Stays | Rechecked 2026-12-22 against the published 1.0.0 (`tk-encode` 0.1.0): an `Encoding` holds only ids, type ids and the attention mask, and the crate's own documentation says offsets are missing and a `Tokenizer` is read-only once loaded. DJL's JNI surface asks for token strings, word ids, sequence ids, character spans, the special-token mask and overflows, and sets padding and truncation on the loaded tokenizer. A port would have to drop or reimplement these, so it waits for upstream. |
+| Rust edition | 2021 | 2024 | Moved 2026-12-22 | `cargo fix --edition`: the 32 `#[no_mangle]` became `#[unsafe(no_mangle)]` and imports were reordered. A host release build exports the same 32 `Java_` symbols; the Android build and a device were not run. |
 | `rust/` workspace | | | Not touched, except `aive-ffi` | Another change owns it; it is now covered by Dependabot. `aive-ffi` added `uniffi` 0.33.0, the latest stable on crates.io (read 2026-12-20), and its lockfile entries; its CI uses `cargo-ndk` 4.1.2 through the pinned `taiki-e/install-action`. |
 
 ## Python and other tooling
