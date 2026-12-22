@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
-use fancy_regex::Regex;
+use regex::Regex;
 
 use super::code_semantics::extract_code_semantic_hints;
 use super::kt::{is_upper, len16, lowercase, trim, units};
@@ -141,7 +141,7 @@ pub fn noun_tags(text: &str, max_keyphrases: usize) -> Vec<String> {
 /// `String.verbTags`: code actions, then every word the rule lexicon or the general verbs know, lowercased and distinct.
 pub fn verb_tags(text: &str) -> Vec<String> {
     let mut all = extract_code_semantic_hints(text).verb_candidates;
-    for m in WORD.find_iter(text).flatten() {
+    for m in WORD.find_iter(text) {
         if let Some(lemma) = resolve_verb(m.as_str()).or_else(|| general_verb_lemma(m.as_str())) {
             all.push(lemma);
         }
@@ -158,14 +158,14 @@ pub fn keyphrases(text: &str, max: usize) -> Vec<String> {
     let mut phrases: Vec<Vec<String>> = Vec::new();
     let mut fragments: Vec<&str> = Vec::new();
     let mut from = 0;
-    for m in PHRASE_BOUNDARY.find_iter(text).flatten() {
+    for m in PHRASE_BOUNDARY.find_iter(text) {
         fragments.push(&text[from..m.start()]);
         from = m.end();
     }
     fragments.push(&text[from..]);
     for fragment in fragments {
         let mut run: Vec<String> = Vec::new();
-        for m in WORD.find_iter(fragment).flatten() {
+        for m in WORD.find_iter(fragment) {
             let word = m.as_str();
             let lower = lowercase(word);
             let boundary = STOPWORDS.contains(&lower.as_str())

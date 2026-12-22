@@ -12,7 +12,7 @@
 
 use super::vectors::TextEmbedder;
 use crate::bank::codec::normalized;
-use fancy_regex::Regex;
+use regex::Regex;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -192,7 +192,6 @@ pub fn tokens(text: &str) -> Vec<String> {
     let spaced = camel_two().replace_all(first.as_ref(), "$1 $2");
     word_run()
         .find_iter(spaced.as_ref())
-        .filter_map(|m| m.ok())
         .map(|m| m.as_str().to_lowercase())
         .filter(|w| w.chars().nth(1).is_some() && !STOP_WORDS.contains(&w.as_str()))
         .collect()
