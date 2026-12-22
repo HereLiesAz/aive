@@ -168,7 +168,7 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] Terms of Service review; swarm card import; seven Azphalt role ids with two instruction sets; whether exit codes raise `StalledExecution`; the new hygiene rules; the weights choice in `model-research.md`; chat bots and CLI agents run live.
 
 **Learning** ([`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md), [`architecture/SELF_IMPROVEMENT.md`](architecture/SELF_IMPROVEMENT.md))
-- [~] Score ledger (early + end-of-run): `QueenScoreLedger`, `ChoiceOutcomeLedger`, `SettingsQueenScoreStore`, `InMemoryQueenScoreStore` and `QueenScoringPolicy` added with tests; suggestion accept/dismiss, `planAndDecide`, and run-end/task-outcome (`carryNannyFindings`, skipping `Cancelled`) are all wired (uncompiled for the run-end/task call sites until CI); still OPEN: Antagonist plea ruling call site and breakdown UI view.
+- [~] Score ledger (early + end-of-run): all 5 `ScoreArea` call sites wired (`Plan`, `WorkerChoice`, `AntagonistPlea`, `Suggestion`, `RunEnd`) via `QueenScoreLedger`, `SettingsQueenScoreStore` and `QueenScoringPolicy` with unit tests (uncompiled for the latest call sites until CI); still OPEN: breakdown UI view.
 - [ ] App-side choice ledger & tuning: `ChoiceOutcomeLedger` ranking added (uncompiled); still OPEN: wiring into router/dispatch and local model training on accepted vs. rejected work.
 - [~] Queen planning memory: `MemoryRuntimeBridge.heredityBanks` now feeds project and repository banks into `DirectChatMemory` in `planAndDecide` (uncompiled until CI).
 - [ ] Recall reach (OWNER-ONLY): decide from delivery records' outside-heredity counts whether to stop recall at heredity before a prompt (and search unrelated banks only during sleep).

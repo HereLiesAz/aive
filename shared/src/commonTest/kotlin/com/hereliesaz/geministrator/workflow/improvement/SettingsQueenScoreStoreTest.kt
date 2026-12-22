@@ -54,5 +54,11 @@ class SettingsQueenScoreStoreTest {
         val rescuedEnd = QueenScoringPolicy.recordRunEnd(store, "r-retried", completed = true, totalRetries = 2, keeperApproved = true, atEpochMillis = 21L)
         assertEquals(9, cleanEnd.points)
         assertEquals(7, rescuedEnd.points)
+
+        val approvedPlea = QueenScoringPolicy.recordAntagonistRuling(store, "r-clean", "takeover:r-clean", approved = true, atEpochMillis = 30L)
+        val declinedPlea = QueenScoringPolicy.recordAntagonistRuling(store, "r-retried", "takeover:r-retried", approved = false, atEpochMillis = 31L)
+        assertEquals(2, approvedPlea.points)
+        assertEquals(-2, declinedPlea.points)
+        assertEquals(ScoreArea.AntagonistPlea, approvedPlea.area)
     }
 }
