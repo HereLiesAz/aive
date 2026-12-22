@@ -186,6 +186,8 @@ object MemoryRuntimeBridge {
 
     /** The body of an action habit by its sidecar address, for the run's workflow; null while memory is not attached or there is none. */
     var actionBodyReader: (suspend (workflowId: String, address: String) -> com.hereliesaz.geministrator.memory.procedural.ActionBody?)? = null
+    /** Project and repository bank ids above [workflowId] (or [projectId] when planning a new run); empty while memory is not attached. */
+    var heredityBanks: suspend (workflowId: String, projectId: String?) -> List<String> = { _, _ -> emptyList() }
     /**
      * Whether the habit [operation] (an action habit) needs an approval task when it is added to a run: true when any earlier use
      * needed consent or declared an effect. Null while memory is not attached or no habit by that name has formed.

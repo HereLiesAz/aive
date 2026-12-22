@@ -168,9 +168,9 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] Terms of Service review; swarm card import; seven Azphalt role ids with two instruction sets; whether exit codes raise `StalledExecution`; the new hygiene rules; the weights choice in `model-research.md`; chat bots and CLI agents run live.
 
 **Learning** ([`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md), [`architecture/SELF_IMPROVEMENT.md`](architecture/SELF_IMPROVEMENT.md))
-- [~] Score ledger (early + end-of-run): `QueenScoreLedger`, `ChoiceOutcomeLedger`, `SettingsQueenScoreStore` & `InMemoryQueenScoreStore` added with tests and wired into `ApplicationRuntime` / `App.kt` for suggestion accept (+1) and dismiss (-1) scoring (uncompiled until CI); still OPEN: plan/task/plea/run-end call sites and breakdown view.
+- [~] Score ledger (early + end-of-run): `QueenScoreLedger`, `ChoiceOutcomeLedger`, `SettingsQueenScoreStore` & `InMemoryQueenScoreStore` added with tests and wired into `ApplicationRuntime` / `App.kt` for suggestion accept (+1) / dismiss (-1) and `planAndDecide` for plan accept (+3 clean / +1 reviewed) / decline (-2) scoring (uncompiled until CI); still OPEN: task/plea/run-end call sites and breakdown view.
 - [ ] App-side choice ledger & tuning: `ChoiceOutcomeLedger` ranking added (uncompiled); still OPEN: wiring into router/dispatch and local model training on accepted vs. rejected work.
-- [ ] Queen planning memory: pass the project's and repository's banks when the Queen plans.
+- [~] Queen planning memory: `MemoryRuntimeBridge.heredityBanks` now feeds project and repository banks into `DirectChatMemory` in `planAndDecide` (uncompiled until CI).
 - [ ] Recall reach (OWNER-ONLY): decide from delivery records' outside-heredity counts whether to stop recall at heredity before a prompt (and search unrelated banks only during sleep).
 - [ ] Self-improvement UI gaps: role-instruction and habit proposal adoption wiring in Evolve; Hall Monitor's review pause (`HallMonitorGovernanceService`) button.
 - [ ] Self-improvement open decisions (`SELF_IMPROVEMENT.md` §6, OWNER-ONLY): quality vs. count-only evidence, weekly window sample size, applying non-instruction/non-step proposal kinds, global role scope, shallow `META-NO-CHANGE` check.
