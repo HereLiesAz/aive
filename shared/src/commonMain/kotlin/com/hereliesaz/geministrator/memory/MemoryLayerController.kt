@@ -3309,6 +3309,10 @@ class MemoryLayerController(
         com.hereliesaz.geministrator.share.ShareSources.recall = recallCountSource
         MemoryRuntimeBridge.observer = observer
         MemoryRuntimeBridge.promptContextProvider = promptContextProvider
+        MemoryRuntimeBridge.heredityBanks = { workflowId, projectId ->
+            val (project, repository) = lineage.heredityLevelsOf(workflowId, projectId)
+            project + repository
+        }
         MemoryRuntimeBridge.procedureTraceSink = procedureTraceSink
         MemoryRuntimeBridge.procedureTraceReader = procedureTraceReader
         MemoryRuntimeBridge.memoryAuthors = { runId ->

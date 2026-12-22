@@ -470,7 +470,19 @@ private suspend fun ApplicationRuntime.planAndDecide(
     confirmPlan: (suspend (PlanDecision) -> Boolean)?,
     planStore: ReviewedPlanStore?,
 ): ChosenPlan? {
-    val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(inputs.parentRunIds.map { it.value }, captureStandalone = true)
+    val parentIds = inputs.parentRunIds.map { it.value }
+    val collectiveBanks = try {
+        com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.heredityBanks(
+            parentIds.firstOrNull().orEmpty(),
+            inputs.existingProject?.id?.value,
+        )
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptyList()
+    }
+    val planningBanks = (parentIds + collectiveBanks).distinct()
+    val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(planningBanks, captureStandalone = true)
     try {
         val orchestrationRuntime = memory.planner(rawRuntime, (inputs.staffing?.staff?.planner ?: BuiltInRoles.Planner).id.value)
         val review = rawReview?.let { (model, role) -> memory.reviewer(model, role.id.value) to role }
@@ -579,9 +591,28 @@ private suspend fun ApplicationRuntime.planAndDecide(
                 continue
             }
             if (!start) {
+                queenScoreStore?.recordScore(
+                    runId = inputs.existingProject?.id?.value ?: inputs.projectName,
+                    area = com.hereliesaz.geministrator.workflow.improvement.ScoreArea.Plan,
+                    signal = com.hereliesaz.geministrator.workflow.improvement.ScoreSignalSource.PlanDecision,
+                    points = -2,
+                    atEpochMillis = Clock.System.now().toEpochMilliseconds(),
+                    choiceRef = inputs.fingerprint(role),
+                    reason = "Plan declined by keeper",
+                )
                 reportLaunchProgress("The plan was not started")
                 return null
             }
+            val cleanStart = overrideTo == null && outcome.rounds.size <= 1
+            queenScoreStore?.recordScore(
+                runId = inputs.existingProject?.id?.value ?: inputs.projectName,
+                area = com.hereliesaz.geministrator.workflow.improvement.ScoreArea.Plan,
+                signal = com.hereliesaz.geministrator.workflow.improvement.ScoreSignalSource.PlanDecision,
+                points = if (cleanStart) 3 else 1,
+                atEpochMillis = Clock.System.now().toEpochMilliseconds(),
+                choiceRef = inputs.fingerprint(role),
+                reason = if (cleanStart) "Plan started as written" else "Plan started after review/resize (${outcome.rounds.size} rounds)",
+            )
             reportPlanningStage(planningStage(inputs, PlanningPhase.Started, plan, outcome.rounds.size, role))
             return ChosenPlan(plan, notes)
         }

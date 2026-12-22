@@ -56,7 +56,7 @@ One person's runs give few outcomes, so learning is slow; shared reports help on
 - Nothing tunes itself from these records or from task outcomes yet (`QueenScoreLedger` and `ChoiceOutcomeLedger` foundations added in `workflow/improvement/QueenScoreLedger.kt`, uncompiled until CI).
 - `SwarmEvidence.of` is now wired into `launchSavedWorkflow` (`ApplicationRuntimeWorkflowLibrary.kt`, `LoopEvidenceLaunchTest.kt`).
 - No persistent score store, runtime call sites, or breakdown UI view yet.
-- The Queen's planning packet carries no memory ([`../Memory-for-agents.md`](../Memory-for-agents.md)). *Proposed:* give her the project's and repository's banks when she plans.
+- The Queen's planning packet now receives project and repository banks via `MemoryRuntimeBridge.heredityBanks` in `planAndDecide` (uncompiled until CI).
 
 ## Recall reach (open)
 
