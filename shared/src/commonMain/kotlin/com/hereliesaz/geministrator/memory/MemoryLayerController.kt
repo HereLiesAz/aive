@@ -918,7 +918,12 @@ class MemoryLayerController(
         val known = banks.known().toList()
         val held = known.toHashSet()
         val inherited = roots.flatMap { lineage.heredityOf(it) }.filter { it in held }
-        return (inherited + known).distinct().filterNot { it in covered }
+        val candidates = if (settings.value.recallReachPolicy == RecallReachPolicy.HeredityOnlyBeforePrompt) {
+            inherited
+        } else {
+            inherited + known
+        }
+        return candidates.distinct().filterNot { it in covered }
     }
 
     /** Refuse writes from recall, including the recall tool's missing-pair-summary repair fallback. */
