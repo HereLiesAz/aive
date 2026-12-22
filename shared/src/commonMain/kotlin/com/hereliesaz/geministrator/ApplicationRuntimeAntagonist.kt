@@ -258,5 +258,18 @@ internal class TakeoverGates(
 @OptIn(ExperimentalTime::class)
 internal suspend fun ApplicationRuntime.decideAntagonistTakeover(runId: String, approved: Boolean): Boolean {
     val run = persistence.runs.get(com.hereliesaz.geministrator.domain.WorkflowRunId(runId)) ?: return false
-    return TakeoverGates(persistence, antagonistWatch).decide(run, approved, Clock.System.now().toEpochMilliseconds())
+    val now = Clock.System.now().toEpochMilliseconds()
+    val decided = TakeoverGates(persistence, antagonistWatch).decide(run, approved, now)
+    if (decided) {
+        queenScoreStore?.let { store ->
+            com.hereliesaz.geministrator.workflow.improvement.QueenScoringPolicy.recordAntagonistRuling(
+                store = store,
+                runId = runId,
+                pleaRef = "takeover:$runId",
+                approved = approved,
+                atEpochMillis = now,
+            )
+        }
+    }
+    return decided
 }

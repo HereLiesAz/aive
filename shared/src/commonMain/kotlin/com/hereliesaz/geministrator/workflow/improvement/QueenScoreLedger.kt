@@ -302,4 +302,20 @@ object QueenScoringPolicy {
             reason = reason,
         )
     }
+
+    suspend fun recordAntagonistRuling(
+        store: QueenScoreStore,
+        runId: String,
+        pleaRef: String,
+        approved: Boolean,
+        atEpochMillis: Long,
+    ): QueenScoreEntry = store.recordScore(
+        runId = runId,
+        area = ScoreArea.AntagonistPlea,
+        signal = ScoreSignalSource.AntagonistRulingOutcome,
+        points = if (approved) 2 else -2,
+        atEpochMillis = atEpochMillis,
+        choiceRef = pleaRef,
+        reason = if (approved) "Antagonist takeover plea approved" else "Antagonist takeover plea declined",
+    )
 }
