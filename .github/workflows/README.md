@@ -11,7 +11,7 @@ A grey unknown badge means no recorded outcome. No logs are stored in this READM
 
 | Workflow | Execution | Outcome |
 | --- | --- | --- |
-| Android CI | Central | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fandroid-ci.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fandroid-ci.yml&view=run) |
+| Android CI | Local | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fandroid-ci.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fandroid-ci.yml&view=run) |
 | Android Play Release | Central | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fandroid-play-release.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fandroid-play-release.yml&view=run) |
 | BITCOS Engine | Local | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fbitcos-engine.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fbitcos-engine.yml&view=run) |
 | Deploy Aive Connector | Central | [![Latest outcome](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fconnector-deploy.yml)](https://workflows.hereliesaz.workers.dev/outcome/1031039591?workflow=.github%2Fworkflows%2Fconnector-deploy.yml&view=run) |

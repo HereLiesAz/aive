@@ -1,5 +1,9 @@
+# centralized-by: HereLiesAz/workflows
+# central-source-path: .github/workflows/rust.yml
+# central-source-sha256: f4ed700f778e0dc83a7cfe0dc1e7eecfca57ad8303e170de95d1f6c9cb66f1bc
+# This file intentionally contains no repository secrets.
+# central-run-tracker: HereLiesAz/workflows
 name: Rust workspace
-
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -17,177 +21,16 @@ on:
       - 'shared/src/jvmNativeMain/**'
       - 'scripts/generate-ffi-bindings.sh'
 
-permissions:
-  contents: read
-
-concurrency:
-  # Pull-request runs share a group per ref and a newer push cancels the older run; a push to the default branch gets a group per
-  # commit so no run is cancelled or replaced while pending.
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: false
-
+permissions: {}
 jobs:
-  rust:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+  central:
+    name: Hand-off
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    defaults:
-      run:
-        working-directory: rust
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: rust
-      - run: cargo fmt --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
-      - name: The MiniLM embedder (ort, tokenizers; ONNX Runtime is loaded at run time, so no runtime is needed here)
-        run: |
-          cargo clippy -p aive-memory --all-targets --features minilm -- -D warnings
-          cargo test -p aive-memory --features minilm
-      - name: MiniLM model files (the published release asset, cached by its SHA-256)
-        uses: actions/cache@v4
-        with:
-          path: ~/.aive/models/memory
-          key: minilm-memory-layer-epoch8-8b348793dcee8201c4519cd846944b460c47aa85cadb5d434bb84bb088e11273
-      - name: "The MiniLM embedder against the real weights (optional: a failed download or runtime does not fail the build)"
-        continue-on-error: true
-        run: |
-          set -e
-          sha=8b348793dcee8201c4519cd846944b460c47aa85cadb5d434bb84bb088e11273
-          dir=~/.aive/models/memory/memory-layer-epoch8/associationlinker
-          if [ "$(cat $dir/.installed-sha256 2>/dev/null)" != "$sha" ]; then
-            curl -fsSL -o "$RUNNER_TEMP/minilm.tar.gz" https://github.com/HereLiesAz/aive/releases/download/memory-layer-epoch8/haive-specialist_08_association_linker-onnx-epoch8.tar.gz
-            echo "$sha  $RUNNER_TEMP/minilm.tar.gz" | sha256sum -c -
-            mkdir -p "$dir" && tar -xzf "$RUNNER_TEMP/minilm.tar.gz" -C "$dir"
-            echo "$sha" > "$dir/.installed-sha256"
-          fi
-          # ort 2.0.0-rc.15 needs ONNX Runtime >= 1.31; the wheel carries the official shared library.
-          pip download onnxruntime==1.32.0 --no-deps -d "$RUNNER_TEMP/ort" -q
-          unzip -q -o "$RUNNER_TEMP"/ort/*.whl 'onnxruntime/capi/libonnxruntime.so*' -d "$RUNNER_TEMP/ort/x"
-          export ORT_DYLIB_PATH=$(ls "$RUNNER_TEMP"/ort/x/onnxruntime/capi/libonnxruntime.so.*)
-          cargo test -p aive-memory --features minilm --test minilm_install -- --nocapture
-      - name: The generative specialists (ort, tokenizers, half; ONNX Runtime is loaded at run time, so no runtime is needed here)
-        run: |
-          cargo clippy -p aive-memory --all-targets --features specialists -- -D warnings
-          cargo test -p aive-memory --features specialists
-      - name: Specialist model files (the epoch-8 Summary Synthesizer, merged fp16, cached by its SHA-256)
-        uses: actions/cache@v4
-        with:
-          path: ~/.aive/specialists/summary_synthesizer
-          key: specialist-06-fp16-epoch8-a2e42c5320462b38f719aef430902ff5d55ff0a4393fca48c2fcde757b7e76ca
-      - name: "The generative engine against the real weights (optional: a failed download or runtime does not fail the build)"
-        continue-on-error: true
-        run: |
-          set -e
-          sha=a2e42c5320462b38f719aef430902ff5d55ff0a4393fca48c2fcde757b7e76ca
-          dir=~/.aive/specialists/summary_synthesizer
-          if [ "$(cat $dir/.installed-sha256 2>/dev/null)" != "$sha" ]; then
-            curl -fsSL -o "$RUNNER_TEMP/specialist.tar.gz" https://github.com/HereLiesAz/aive/releases/download/memory-layer-epoch8/haive-specialist_06_summary_synthesizer-fp16-epoch8.tar.gz
-            echo "$sha  $RUNNER_TEMP/specialist.tar.gz" | sha256sum -c -
-            mkdir -p "$dir" && tar -xzf "$RUNNER_TEMP/specialist.tar.gz" -C "$dir"
-            echo "$sha" > "$dir/.installed-sha256"
-          fi
-          pip download onnxruntime==1.32.0 --no-deps -d "$RUNNER_TEMP/ort" -q
-          unzip -q -o "$RUNNER_TEMP"/ort/*.whl 'onnxruntime/capi/libonnxruntime.so*' -d "$RUNNER_TEMP/ort/x"
-          export ORT_DYLIB_PATH=$(ls "$RUNNER_TEMP"/ort/x/onnxruntime/capi/libonnxruntime.so.*)
-          AIVE_SPECIALIST_DIR="$dir" cargo test -p aive-memory --features specialists --test specialist_run -- --nocapture
-          AIVE_SPECIALIST_DIR="$dir" cargo test -p aive-memory --features specialists --test epoch8_run -- --nocapture
-          AIVE_SPECIALIST_DIR="$dir" cargo test -p aive-ffi the_real_summary_synthesizer -- --nocapture
-      - name: Bench (prints; the mycelium mesh at the world's budget, one Antagonist, one memory clerk, one queen, one agent of each model)
-        run: cargo test --release -p aive-core --test mesh_bench -- --ignored --nocapture
-      - name: Bench (prints; the workflow graph validator at 100, 1,000 and 5,000 tasks)
-        run: cargo test --release -p aive-core --test graph_bench -- --ignored --nocapture
-      - name: Kotlin bindings of aive-ffi are current
-        # The generated Kotlin lives in shared/src/jvmNativeMain; a changed Rust signature must come with its regenerated bindings.
-        run: ../scripts/generate-ffi-bindings.sh --check
-      - name: No OpenSSL or native-tls (rustls only)
-        run: '! cargo tree --workspace -e normal --all-features | grep -E "(^|[^a-z])(openssl|openssl-sys|native-tls) v[0-9]"'
-
-
-  android-check:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    # `check` does not link, but the bundled SQLite (libsqlite3-sys) compiles C, so the NDK's clang is needed (via cargo-ndk).
-    # Linking a binary or cdylib is exercised by android-ffi.
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    defaults:
-      run:
-        working-directory: rust
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: rust
-      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
-        with:
-          tool: cargo-ndk
-      # rusqlite's bundled SQLite compiles C, so even `check` needs the NDK's clang for the target; cargo-ndk puts it in place.
-      - run: cargo ndk -t arm64-v8a check -p aive-core -p aive-ascii -p aive-cli -p aive-rules -p aive-runtime -p aive-ffi
-
-
-  android-ffi:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    # The real thing: link aive-ffi for both shipped ABIs with the NDK, as androidApp does (buildAndroidAiveFfiNative).
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    defaults:
-      run:
-        working-directory: rust
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,x86_64-linux-android
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: rust
-      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
-        with:
-          tool: cargo-ndk
-      - name: Build aive-ffi for arm64-v8a and x86_64
+      - name: Point to central result
         env:
-          RUSTFLAGS: -C link-arg=-Wl,-z,max-page-size=16384
-        run: cargo ndk -t arm64-v8a -t x86_64 -o "$RUNNER_TEMP/jniLibs" build --release --locked -p aive-ffi
-      - name: 16 KB alignment of the 64-bit libraries
-        run: |
-          for lib in "$RUNNER_TEMP"/jniLibs/*/libaive_ffi.so; do
-            test -f "$lib"
-            for align in $(readelf -lW "$lib" | awk '/LOAD/ {print $NF}' | sort -u); do
-              test $((align)) -ge 16384 || { echo "::error::$lib has a LOAD segment aligned to $align"; exit 1; }
-            done
-          done
-
-
-  windows-check:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    # `check` only: the supervisor tests use sh and run on Unix. A real Windows
-    # test run (job-object kill) is not covered yet.
-    runs-on: windows-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    defaults:
-      run:
-        working-directory: rust
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: rust
-      - run: cargo check --workspace --all-targets
-
+          STATUS_CONTEXT: .github/workflows/rust.yml
+          TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: "set -euo pipefail\n# The build runs in HereLiesAz/workflows. Its result is reported on this commit as the\n# commit status named below: pending when the central run starts, then success or\n# failure. This job only points there and ends, so it never holds a runner while the\n# central run waits for one. (Trackers that followed the central run job-by-job held a\n# runner each for the whole build; under the account's concurrent-job limit they\n# starved the very runs they were waiting on: 2026-10-01, illumera waited 3h to start.)\n# No status at all means the gateway intentionally skipped this event.\n{\n  echo \"### Runs in HereLiesAz/workflows\"\n  echo\n  echo \"Result: commit status \\`$STATUS_CONTEXT\\` on \\`$TARGET_SHA\\`.\"\n  echo \"Central runs: $GITHUB_SERVER_URL/HereLiesAz/workflows/actions\"\n} >> \"$GITHUB_STEP_SUMMARY\"\necho \"Result is reported as commit status '$STATUS_CONTEXT' on $TARGET_SHA.\"\n"
