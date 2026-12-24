@@ -1,10 +1,7 @@
 name: Android CI
-
-# Runs unit tests on every pull request and on a merge to main; the release lint runs on main only.
 # Signed Android releases (Play and GitHub) are built and published only by the central
 # HereLiesAz/workflows runs; Build and Deploy publishes the desktop installers. This workflow publishes nothing.
 # Dependency-graph submission lives only in dependency-submission.yml (path-filtered, single-flight).
-# CI runs locally in this repository; central dispatch is reserved for main-branch release/deploy work.
 
 on:
   push:
@@ -121,8 +118,6 @@ jobs:
           path: shared/build/hive-screens/
           if-no-files-found: ignore
           retention-days: 14
-
-      # Declares this as target-local CI to HereLiesAz/workflows; never fails the run.
 
 
   # The provider-neutral live runtime acceptance (docs/architecture/LIVE_RUNTIME_ACCEPTANCE.md) on an Android emulator, with the keyless
@@ -267,6 +262,4 @@ jobs:
               body: `The main-branch release lint failed.\n\n**Log (last 4000 characters):**\n\`\`\`\n${logTail}\n\`\`\``,
               labels: ['bug']
             });
-
-      # Declares this as target-local CI to HereLiesAz/workflows; never fails the run.
 
