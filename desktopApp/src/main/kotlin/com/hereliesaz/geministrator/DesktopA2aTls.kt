@@ -45,15 +45,28 @@ internal class DesktopA2aTls(
         keystoreFile.delete()
         val password = DesktopA2aServer.newToken()
         val san = (listOf("dns:localhost", "ip:127.0.0.1") + addresses.map { "ip:$it" }).joinToString(",")
-        val process = ProcessBuilder(
-            keytool.absolutePath, "-genkeypair", "-alias", ALIAS,
-            "-keyalg", "EC", "-groupname", "secp256r1", "-sigalg", "SHA256withECDSA",
-            "-validity", "3650", "-dname", "CN=aive-a2a", "-ext", "san=$san",
-            "-keystore", keystoreFile.absolutePath, "-storetype", "PKCS12",
-            "-storepass:env", PASSWORD_ENV, "-keypass:env", PASSWORD_ENV,
-        ).redirectErrorStream(true).apply { environment()[PASSWORD_ENV] = password }.start()
-        val output = process.inputStream.bufferedReader().readText()
-        check(process.waitFor() == 0) { "keytool failed: ${output.take(200)}" }
+        // Drain keytool output to a file instead of a pipe: readText() before waitFor() can block forever
+        // if keytool prompts or stalls on a platform runner, bypassing the intended process timeout.
+        val outputFile = Files.createTempFile(directory.toPath(), "a2a-keytool-", ".log").toFile()
+        try {
+            val process = ProcessBuilder(
+                keytool.absolutePath, "-genkeypair", "-alias", ALIAS,
+                "-keyalg", "EC", "-groupname", "secp256r1", "-sigalg", "SHA256withECDSA",
+                "-validity", "3650", "-dname", "CN=aive-a2a", "-ext", "san=$san",
+                "-keystore", keystoreFile.absolutePath, "-storetype", "PKCS12",
+                "-storepass:env", PASSWORD_ENV, "-keypass:env", PASSWORD_ENV,
+            ).redirectErrorStream(true).redirectOutput(outputFile).apply { environment()[PASSWORD_ENV] = password }.start()
+            process.outputStream.close()
+            if (!process.waitFor(60, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                process.waitFor()
+                throw IllegalStateException("Making the A2A certificate took too long")
+            }
+            val output = outputFile.readText()
+            check(process.exitValue() == 0) { "keytool failed: ${output.take(200)}" }
+        } finally {
+            outputFile.delete()
+        }
         // Owner only where the file system has permissions.
         runCatching { Files.setPosixFilePermissions(keystoreFile.toPath(), PosixFilePermissions.fromString("rw-------")) }
         passwordStore.write(password)
