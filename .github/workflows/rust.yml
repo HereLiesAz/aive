@@ -1,7 +1,5 @@
 name: Rust workspace
 
-# CI runs locally in this repository; central dispatch is reserved for main-branch release/deploy work.
-
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
