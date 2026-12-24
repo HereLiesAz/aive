@@ -84,10 +84,24 @@ object JoinCertificates {
             "-validity", "825", "-dname", "CN=The Aive host join", "-ext", "san=$san", "-keystore", store.absolutePath, "-storetype", "PKCS12",
             "-storepass:file", passFile.absolutePath, "-keypass:file", passFile.absolutePath,
         )
-        val process = ProcessBuilder(command).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText()
-        if (!process.waitFor(60, TimeUnit.SECONDS)) { process.destroyForcibly(); throw IllegalStateException("Making the certificate took too long") }
-        if (process.exitValue() != 0 || !store.isFile) throw IllegalStateException("Could not make a certificate (the JDK's keytool said: ${output.trim().take(200)}). You can supply your own certificate file instead.")
+        // Never drain a child-process pipe before waiting: readText() can wait forever when keytool
+        // prompts or stalls, making the timeout below unreachable on affected platforms.
+        val outputFile = Files.createTempFile(dir.toPath(), "join-keytool-", ".log").toFile()
+        try {
+            val process = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(outputFile).start()
+            process.outputStream.close()
+            if (!process.waitFor(60, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                process.waitFor()
+                throw IllegalStateException("Making the certificate took too long")
+            }
+            val output = outputFile.readText()
+            if (process.exitValue() != 0 || !store.isFile) {
+                throw IllegalStateException("Could not make a certificate (the JDK's keytool said: ${output.trim().take(200)}). You can supply your own certificate file instead.")
+            }
+        } finally {
+            outputFile.delete()
+        }
         runCatching { Files.setPosixFilePermissions(store.toPath(), PosixFilePermissions.fromString("rw-------")) }
         return fromKeystore(store, password.toCharArray(), true)
     }
