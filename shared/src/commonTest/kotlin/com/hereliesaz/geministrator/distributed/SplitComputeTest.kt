@@ -41,7 +41,10 @@ class SplitComputeTest {
         val submitted = mutableListOf<DistributedTaskEnvelope>()
         val cancelled = mutableListOf<String>()
         val states = mutableMapOf<String, DistributedLeaseState>()
+        /** Set once the relay has replayed what it holds: from then on a lease with no state is gone. */
+        var replayed = false
         override val localNodeId = "origin"
+        override fun isLeaseGone(leaseId: String) = replayed && leaseId !in states
         override fun isAvailable() = true
         override fun leaseState(leaseId: String) = states[leaseId]
         override suspend fun submit(envelope: DistributedTaskEnvelope) {
@@ -171,6 +174,37 @@ class SplitComputeTest {
 
         assertNull(gateway.submitted.single().slice)
         assertTrue(local.slices.isEmpty())
+    }
+
+    @Test
+    fun aSliceTheRelayNoLongerHoldsRunsHereAfterARestart() = runBlocking<Unit> {
+        // Slice 1 was taken over from a device that left, so its lease was cancelled; then the app restarted.
+        val gateway = FakeGateway(emptyList())
+        val local = SliceScript()
+        val restarted = integration(gateway, local)
+        val resumed = context(slices = 2).withExternalRunId("split:2:L:distributed:abc")
+
+        val waiting = restarted.reconcile(resumed)
+        assertEquals(TaskRunStatus.Running, waiting.status)
+        assertEquals(listOf<WorkSlice?>(WorkSlice(0, 2)), local.slices)
+
+        gateway.replayed = true
+        val done = restarted.reconcile(resumed)
+
+        assertEquals(TaskRunStatus.Completed, done.status)
+        assertEquals(listOf<WorkSlice?>(WorkSlice(0, 2), WorkSlice(1, 2)), local.slices)
+        assertTrue(gateway.cancelled.isEmpty())
+    }
+
+    @Test
+    fun aGoneSliceFailsTheTaskWhereThisDeviceCannotRunIt() = runBlocking<Unit> {
+        val gateway = FakeGateway(emptyList()).apply { replayed = true }
+        val integration = DistributedComputeExecutorIntegration(gateway)
+
+        val failed = integration.reconcile(context(slices = 2).withExternalRunId("split:2:R:distributed:abc"))
+
+        assertEquals(TaskRunStatus.Failed, failed.status)
+        assertContains(failed.progressMessage.orEmpty(), "no longer holds this slice")
     }
 
     @Test

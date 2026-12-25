@@ -367,7 +367,7 @@ Every platform runs `NestedWorkflow` nodes through `WorkflowRunNestedWorkflowCli
 
 ### Distributed compute relay and executor
 
-`TaskExecutor.Distributed` wraps another executor and sends it as a lease through a self-hosted relay (`computeRelay/`, protocol version 3) to a paired device in the same pool, sealed end to end ([COMPUTE_RELAY_E2E](architecture/COMPUTE_RELAY_E2E.md)). Workers run only system executors (GitHub Actions, script, repository operation, and similar), using their own local integrations and credentials.
+`TaskExecutor.Distributed` wraps another executor and sends it as a lease through a self-hosted relay (`computeRelay/`, protocol version 4) to a paired device in the same pool, sealed end to end ([COMPUTE_RELAY_E2E](architecture/COMPUTE_RELAY_E2E.md)). Workers run only system executors (GitHub Actions, script, repository operation, and similar), using their own local integrations and credentials.
 
 **Threats**
 - Anyone holding the pool's shared token can enrol a new node and join the pool. An envelope carries the project, definition, run, task, and role.
