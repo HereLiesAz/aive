@@ -39,7 +39,8 @@ import kotlin.test.assertTrue
  * every step the two snapshots are compared field by field and the first difference is reported with the script, step, task and field.
  *
  * What it covers: sessions reporting (status, usage, artifacts), the settling that follows, failures left undecided and then decided,
- * the clock a working creature starts, and the run's status. What it leaves out, on purpose: dispatch (Kotlin's `dispatchReadyTasks`
+ * the clock a working creature starts, and the run's status. A run that ended is not cycled again, as
+ * `WorkflowRuntimeCoordinator` does not cycle one, so a script stops there. What it leaves out, on purpose: dispatch (Kotlin's `dispatchReadyTasks`
  * builds requests and creates sessions; the machine only asks), the failure policy (`handleFailure`, run by the coordinator after the
  * reconcile, has its own parity test, slice 1), and the wording of a blocking message the machine clears for Kotlin to write
  * (default 23), which is not compared.
@@ -126,6 +127,8 @@ private class ScriptedGateway : ManagedSessionGateway {
         List(answer(handle).artifacts) { ProviderArtifact(kind = ArtifactKind.Research, label = "result $it", textContent = "${handle.providerRunId.value} $it") }
 }
 
+private val endedStatuses = setOf(WorkflowRunStatus.Completed, WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled)
+
 private val activeStatuses = setOf(TaskRunStatus.Planning, TaskRunStatus.AwaitingApproval, TaskRunStatus.Running, TaskRunStatus.Verifying)
 
 /** Compares two snapshots; null when they agree, once the words Kotlin writes are set aside. */
@@ -150,7 +153,11 @@ internal fun oracleCompare(script: String, step: Int, kotlin: String, machine: S
  * Replays [script] through the engine's reconcile and through a native machine; the first divergence, or null. [skipReport] drops
  * one task's report from the machine's inputs (used to prove the driver sees a difference when there is one).
  */
-internal fun replayOracle(script: OracleScript, skipReport: String? = null): OracleDivergence? = runBlocking {
+internal fun replayOracle(
+    script: OracleScript,
+    skipReport: String? = null,
+    onStep: (OracleStep) -> Unit = {},
+): OracleDivergence? = runBlocking {
     val gateway = ScriptedGateway()
     val engine = WorkflowEngine(gateway, BuiltInRoles.all)
     val definition = script.definition
@@ -163,7 +170,9 @@ internal fun replayOracle(script: OracleScript, skipReport: String? = null): Ora
     machine.use {
         oracleCompare(script.name, 0, runSnapshotInKotlin(kotlinRun), it.snapshot())?.let { first -> return@runBlocking first }
         var undecided = emptySet<TaskDefinitionId>()
-        script.steps.forEachIndexed { index, step ->
+        for ((index, step) in script.steps.withIndex()) {
+            if (kotlinRun.status in endedStatuses) break
+            onStep(step)
             gateway.answers = step.sessions
             val before = kotlinRun
             val handles = before.taskRuns
@@ -215,6 +224,9 @@ internal fun oracleScripts(): List<OracleScript> {
             oracleTask("any", setOf("a"), TaskCondition.OnAnyOutcome(TaskDefinitionId("a"))),
         ),
     )
+    // A step waiting on the keeper keeps the run live past a failure, so the cycle that follows the decision happens.
+    val heldHandler = oracleDefinition(handler.tasks + oracleTask("held"))
+    val waiting = ManagedSessionStatus.AwaitingApproval
     return listOf(
         OracleScript("chain", chain, listOf(
             OracleStep(1_000, mapOf("a" to session(running, 100))),
@@ -226,9 +238,9 @@ internal fun oracleScripts(): List<OracleScript> {
             OracleStep(2_000, mapOf("r2" to session(done, 20), "r3" to session(ManagedSessionStatus.Unknown))),
             OracleStep(3_000, mapOf("r3" to session(done, artifacts = 1))),
         )),
-        OracleScript("failure releases the handler only once decided", handler, listOf(
-            OracleStep(1_000, mapOf("a" to session(failed, 5))),
-            OracleStep(2_000, emptyMap()),
+        OracleScript("failure releases the handler only once decided", heldHandler, listOf(
+            OracleStep(1_000, mapOf("a" to session(failed, 5), "held" to session(waiting))),
+            OracleStep(2_000, mapOf("held" to session(waiting))),
         )),
         OracleScript("success skips the handler", handler, listOf(
             OracleStep(1_000, mapOf("a" to session(done, 5, 1))),
@@ -290,9 +302,11 @@ class RunOracleTest {
         var completions = 0
         for (seed in 1..300) {
             val script = randomOracleScript(seed)
-            assertNull(replayOracle(script), "seed $seed")
-            failures += script.steps.count { step -> step.sessions.values.any { it.status == ManagedSessionStatus.Failed } }
-            completions += script.steps.count { step -> step.sessions.values.any { it.status == ManagedSessionStatus.Completed } }
+            val divergence = replayOracle(script) { step ->
+                if (step.sessions.values.any { it.status == ManagedSessionStatus.Failed }) failures++
+                if (step.sessions.values.any { it.status == ManagedSessionStatus.Completed }) completions++
+            }
+            assertNull(divergence, "seed $seed")
         }
         assertTrue(failures > 100 && completions > 100, "the corpus must exercise failures ($failures) and completions ($completions)")
     }
