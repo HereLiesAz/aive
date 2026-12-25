@@ -160,6 +160,8 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [x] Repository-level collective memory, which the owner design requires: projects linked to the same repository share it, and recall walks run, project, repository (`MemoryLineage.linkRepository`/`heredityOf`, `bank::lineage`; [`Memory-layer.md`](Memory-layer.md), "Workflow banks and lineage"). Built 2026-12-21; the Kotlin tests wait for CI.
 - [ ] Recall still reads every retained bank after the walk, where [`Memory-Layer-Owner-Design.md`](Memory-Layer-Owner-Design.md) says banks are available by heredity: not reconciled, and the owner's to rule on.
 - [ ] [`model-research.md`](model-research.md): int8 base fix, grammar decoding, model A/B, phone benchmark.
+  - int8 base: the training notebooks (`tools/memory_training`) already export fp32 and quantise the weights only, and the published `memory-base-v1` base ran in `specialist_run` (CHANGELOG). The merged epoch-8 INT8 file that does not load is not built by any code here; a new one takes a training or export run with weights.
+  - Grammar decoding: not started. It needs a new dependency (llguidance, licence and Android size unverified), and `model-research.md` section 5 holds code changes until the owner picks.
 - [ ] Refinement training: no notebook family and no capture control.
 
 **Security and dependencies**
