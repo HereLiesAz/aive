@@ -107,6 +107,8 @@ data class RetryScheduled(
     override val occurredAtEpochMillis: Long,
     /** How long the retry waits before it starts (a provider failure backs off); 0 for an immediate retry. */
     val delayMillis: Long = 0L,
+    /** A failover: the provider's own fault, not the step's (the score ledger leaves it unscored). */
+    val providerFault: Boolean = false,
 ) : WorkflowEvent
 
 @Serializable

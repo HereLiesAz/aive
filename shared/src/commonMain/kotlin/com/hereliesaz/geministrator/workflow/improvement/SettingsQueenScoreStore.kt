@@ -19,8 +19,35 @@ data class QueenScoreState(
     val choices: List<ChoiceOutcomeRecord> = emptyList(),
 )
 
+/** What one look at a run adds: the queen's lines (their ids are given by the store) and the app's choice records. */
+data class QueenScoreBatch(
+    val scores: List<QueenScoreEntry> = emptyList(),
+    val choices: List<ChoiceOutcomeRecord> = emptyList(),
+)
+
+/** [this] with [batch] appended; a line whose key is there already, and a choice record that is, are left out. */
+private fun QueenScoreState.plus(batch: QueenScoreBatch): QueenScoreState {
+    val keys = scores.mapNotNullTo(mutableSetOf()) { it.key }
+    val fresh = batch.scores.filter { entry -> entry.key?.let(keys::add) ?: true }
+    return QueenScoreState(
+        scores = scores + fresh.mapIndexed { index, entry ->
+            entry.copy(id = "qs-${scores.size + index + 1}", reason = entry.reason.take(QueenScoreLedger.MAX_REASON_CHARS))
+        },
+        // The same outcome read again is the same record, even if the cost known for it has since grown.
+        choices = choices + batch.choices.filterNot { new ->
+            choices.any {
+                it.runId == new.runId && it.taskId == new.taskId &&
+                    it.atEpochMillis == new.atEpochMillis && it.succeeded == new.succeeded
+            }
+        },
+    )
+}
+
 interface QueenScoreStore {
     suspend fun state(): QueenScoreState
+
+    /** Appends what [make] returns, given what is there, in one step. Returns the lines added. */
+    suspend fun append(make: (QueenScoreState) -> QueenScoreBatch): List<QueenScoreEntry>
 
     suspend fun recordScore(
         runId: String,
@@ -58,6 +85,13 @@ class SettingsQueenScoreStore(
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     override suspend fun state(): QueenScoreState = mutex.withLock { read() }
+
+    override suspend fun append(make: (QueenScoreState) -> QueenScoreBatch): List<QueenScoreEntry> = mutex.withLock {
+        val now = read()
+        val next = now.plus(make(now))
+        if (next != now) write(next)
+        next.scores.drop(now.scores.size)
+    }
 
     override suspend fun recordScore(
         runId: String,
@@ -112,6 +146,12 @@ class InMemoryQueenScoreStore : QueenScoreStore {
     private var current = QueenScoreState()
 
     override suspend fun state(): QueenScoreState = mutex.withLock { current }
+
+    override suspend fun append(make: (QueenScoreState) -> QueenScoreBatch): List<QueenScoreEntry> = mutex.withLock {
+        val before = current
+        current = before.plus(make(before))
+        current.scores.drop(before.scores.size)
+    }
 
     override suspend fun recordScore(
         runId: String,

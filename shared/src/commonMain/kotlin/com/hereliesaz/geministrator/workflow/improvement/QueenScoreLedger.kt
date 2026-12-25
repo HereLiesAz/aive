@@ -57,6 +57,8 @@ data class QueenScoreEntry(
     val correctsId: String? = null,
     /** Optional worker key (role/provider) scored separately for the app's own learning; never reduces the Queen's score. */
     val workerRef: String? = null,
+    /** What makes this line one of a kind, so scoring the same thing again appends nothing. */
+    val key: String? = null,
 )
 
 /** Breakdown of a run's (or the Queen's overall) score, showing how and where it was earned. */
@@ -228,111 +230,4 @@ class ChoiceOutcomeLedger(initial: List<ChoiceOutcomeRecord> = emptyList()) {
         private const val UNKNOWN_PRIOR: Double = 0.5
         const val DEFAULT_EPSILON: Double = 0.15
     }
-}
-
-/**
- * Default point rules matching docs/architecture/REWARD_LEARNING.md:
- * clean work outscores rescued work, retries and failures cost points, and the keeper's verdict weighs most.
- */
-object QueenScoringPolicy {
-    suspend fun recordTaskOutcome(
-        store: QueenScoreStore,
-        runId: String,
-        taskId: String,
-        roleId: String?,
-        providerId: String?,
-        succeeded: Boolean,
-        attempts: Int,
-        costUsd: Double? = null,
-        atEpochMillis: Long,
-    ): QueenScoreEntry {
-        val retries = (attempts - 1).coerceAtLeast(0)
-        val workerKey = listOfNotNull(
-            roleId?.let { "role:$it" },
-            providerId?.let { "provider:$it" },
-        ).joinToString("|").ifEmpty { "worker:unknown" }
-        val points = when {
-            succeeded && retries == 0 -> 2
-            succeeded -> (2 - retries).coerceAtLeast(0)
-            else -> -2 - retries
-        }
-        val reason = when {
-            succeeded && retries == 0 -> "Step passed on first attempt"
-            succeeded -> "Step passed after $retries retr${if (retries == 1) "y" else "ies"}"
-            else -> "Step failed after $attempts attempt${if (attempts == 1) "" else "s"}"
-        }
-        store.recordChoice(
-            ChoiceOutcomeRecord(
-                choiceKey = workerKey,
-                runId = runId,
-                taskId = taskId,
-                succeeded = succeeded,
-                retries = retries,
-                costUsd = costUsd,
-                atEpochMillis = atEpochMillis,
-            ),
-        )
-        return store.recordScore(
-            runId = runId,
-            area = ScoreArea.WorkerChoice,
-            signal = ScoreSignalSource.TaskOutcome,
-            points = points,
-            atEpochMillis = atEpochMillis,
-            choiceRef = taskId,
-            reason = reason,
-            workerRef = workerKey,
-        )
-    }
-
-    suspend fun recordRunEnd(
-        store: QueenScoreStore,
-        runId: String,
-        completed: Boolean,
-        totalRetries: Int,
-        keeperApproved: Boolean? = null,
-        atEpochMillis: Long,
-    ): QueenScoreEntry {
-        val base = if (completed) 5 else -5
-        val retryPenalty = totalRetries.coerceAtLeast(0)
-        val verdictBonus = when (keeperApproved) {
-            true -> 4
-            false -> -4
-            null -> 0
-        }
-        val points = base - retryPenalty + verdictBonus
-        val reason = buildString {
-            append(if (completed) "Run completed" else "Run did not complete")
-            if (retryPenalty > 0) append("; $retryPenalty retr${if (retryPenalty == 1) "y" else "ies"}")
-            when (keeperApproved) {
-                true -> append("; keeper approved")
-                false -> append("; keeper rejected")
-                null -> Unit
-            }
-        }
-        return store.recordScore(
-            runId = runId,
-            area = ScoreArea.RunEnd,
-            signal = if (keeperApproved != null) ScoreSignalSource.KeeperVerdict else ScoreSignalSource.RunOutcome,
-            points = points,
-            atEpochMillis = atEpochMillis,
-            choiceRef = runId,
-            reason = reason,
-        )
-    }
-
-    suspend fun recordAntagonistRuling(
-        store: QueenScoreStore,
-        runId: String,
-        pleaRef: String,
-        approved: Boolean,
-        atEpochMillis: Long,
-    ): QueenScoreEntry = store.recordScore(
-        runId = runId,
-        area = ScoreArea.AntagonistPlea,
-        signal = ScoreSignalSource.AntagonistRulingOutcome,
-        points = if (approved) 2 else -2,
-        atEpochMillis = atEpochMillis,
-        choiceRef = pleaRef,
-        reason = if (approved) "Antagonist takeover plea approved" else "Antagonist takeover plea declined",
-    )
 }

@@ -39,26 +39,11 @@ class SettingsQueenScoreStoreTest {
     }
 
     @Test
-    fun policyScoresCleanWorkAboveRescuedWork() = runTest {
-        val store = InMemoryQueenScoreStore()
-        val cleanTask = QueenScoringPolicy.recordTaskOutcome(store, "r-clean", "t1", "coder", "p1", succeeded = true, attempts = 1, atEpochMillis = 10L)
-        val retriedTask = QueenScoringPolicy.recordTaskOutcome(store, "r-retried", "t1", "coder", "p1", succeeded = true, attempts = 3, atEpochMillis = 11L)
-        val failedTask = QueenScoringPolicy.recordTaskOutcome(store, "r-failed", "t1", "coder", "p1", succeeded = false, attempts = 2, atEpochMillis = 12L)
-
-        assertEquals(2, cleanTask.points)
-        assertEquals(0, retriedTask.points)
-        assertEquals(-3, failedTask.points)
-        assertEquals(3, store.state().choices.size)
-
-        val cleanEnd = QueenScoringPolicy.recordRunEnd(store, "r-clean", completed = true, totalRetries = 0, keeperApproved = true, atEpochMillis = 20L)
-        val rescuedEnd = QueenScoringPolicy.recordRunEnd(store, "r-retried", completed = true, totalRetries = 2, keeperApproved = true, atEpochMillis = 21L)
-        assertEquals(9, cleanEnd.points)
-        assertEquals(7, rescuedEnd.points)
-
-        val approvedPlea = QueenScoringPolicy.recordAntagonistRuling(store, "r-clean", "takeover:r-clean", approved = true, atEpochMillis = 30L)
-        val declinedPlea = QueenScoringPolicy.recordAntagonistRuling(store, "r-retried", "takeover:r-retried", approved = false, atEpochMillis = 31L)
-        assertEquals(2, approvedPlea.points)
-        assertEquals(-2, declinedPlea.points)
-        assertEquals(ScoreArea.AntagonistPlea, approvedPlea.area)
+    fun aKeyedLineIsAppendedOnceAndSurvivesAReload() = runTest {
+        val settings = MapSettings()
+        val line = suggestionScoreEntry("p1", "r1", "Rest", "run", taken = true, atEpochMillis = 1L)
+        assertEquals(1, SettingsQueenScoreStore(settings).append { QueenScoreBatch(listOf(line)) }.size)
+        assertEquals(0, SettingsQueenScoreStore(settings).append { QueenScoreBatch(listOf(line)) }.size)
+        assertEquals("qs-1", SettingsQueenScoreStore(settings).state().scores.single().id)
     }
 }
