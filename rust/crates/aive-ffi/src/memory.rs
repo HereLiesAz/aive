@@ -372,7 +372,6 @@ fn stamp(path: &str) -> Result<(u64, u64), FfiError> {
 struct Lineage {
     recall: GraphRecall,
     stores: Vec<Arc<SqlMemoryStore>>,
-    stamps: Vec<(u64, u64)>,
     query: Option<Arc<QueryVectorEmbedder>>,
     second: Option<Arc<QueryVectorEmbedder>>,
     /// The banks' revisions and Kotlin's vectors epoch at the last call that read saved vectors.
@@ -394,23 +393,24 @@ fn key_of(paths: &[String], o: &RecallOptions) -> String {
     format!("{}|{embedder}|{second}|{}", paths.join("\u{0}"), o.word_net)
 }
 
-fn open(paths: &[String], o: &RecallOptions) -> Result<Lineage, FfiError> {
+fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Lineage, FfiError> {
     if paths.is_empty() {
         return Err(invalid("a recall reads at least one bank"));
     }
     let mut stores = Vec::with_capacity(paths.len());
-    let mut stamps = Vec::with_capacity(paths.len());
     for p in paths {
-        stamps.push(stamp(p)?);
         stores.push(Arc::new(
             SqlMemoryStore::open_read_only(Path::new(p), true).map_err(refused)?,
         ));
     }
+    // The file's stamp is part of the bank's identity, so a replaced file never reads the snapshot the budget holds of
+    // the one before it, even while a call on the old lineage is still running.
     let banks = paths
         .iter()
         .zip(&stores)
-        .map(|(p, s)| RecallBank {
-            identity: p.clone(),
+        .zip(stamps)
+        .map(|((p, s), (dev, ino))| RecallBank {
+            identity: format!("{p}\0{dev}:{ino}"),
             store: s.clone(),
         })
         .collect();
@@ -456,17 +456,28 @@ fn open(paths: &[String], o: &RecallOptions) -> Result<Lineage, FfiError> {
     Ok(Lineage {
         recall,
         stores,
-        stamps,
         query,
         second,
         seen: None,
     })
 }
 
-type Held = Vec<(String, Arc<Mutex<Lineage>>)>;
+impl Drop for Lineage {
+    /// Gives back what the budget holds for this lineage once its last call has ended.
+    fn drop(&mut self) {
+        self.recall.drop_indexes();
+    }
+}
 
-fn held() -> &'static Mutex<Held> {
-    static HELD: OnceLock<Mutex<Held>> = OnceLock::new();
+/// A held lineage. Its stamps are kept beside its mutex, not inside it: looking one up must never wait for a recall.
+struct Held {
+    key: String,
+    stamps: Vec<(u64, u64)>,
+    lineage: Arc<Mutex<Lineage>>,
+}
+
+fn held() -> &'static Mutex<Vec<Held>> {
+    static HELD: OnceLock<Mutex<Vec<Held>>> = OnceLock::new();
     HELD.get_or_init(|| Mutex::new(Vec::new()))
 }
 
@@ -484,30 +495,22 @@ fn with_lineage<T>(
         .collect::<Result<Vec<_>, _>>()?;
     let entry = {
         let mut held = held().lock().unwrap_or_else(|p| p.into_inner());
-        let at = held.iter().position(|(k, _)| *k == key);
-        let current = at.map(|i| held.remove(i));
-        let entry = match current {
-            Some((k, e)) if e.lock().unwrap_or_else(|p| p.into_inner()).stamps == stamps => (k, e),
-            stale => {
-                if let Some((_, old)) = stale {
-                    old.lock()
-                        .unwrap_or_else(|p| p.into_inner())
-                        .recall
-                        .drop_indexes();
-                }
-                (key, Arc::new(Mutex::new(open(paths, o)?)))
-            }
+        let at = held.iter().position(|h| h.key == key);
+        let current = match at.map(|i| held.remove(i)) {
+            Some(h) if h.stamps == stamps => h,
+            // Stale or not held. A stale one is let go of when its last call ends (`Drop`).
+            _ => Held {
+                lineage: Arc::new(Mutex::new(open(paths, &stamps, o)?)),
+                key,
+                stamps,
+            },
         };
-        held.push((entry.0.clone(), entry.1.clone()));
+        let entry = current.lineage.clone();
+        held.push(current);
         while held.len() > MAX_LINEAGES {
-            let (_, dropped) = held.remove(0);
-            dropped
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .recall
-                .drop_indexes();
+            held.remove(0);
         }
-        entry.1
+        entry
     };
     // Calls on one lineage go one at a time: the query vector is set on the embedder for the call.
     let mut lineage = entry.lock().unwrap_or_else(|p| p.into_inner());
@@ -956,6 +959,42 @@ mod tests {
             again.iter().map(|h| h.node_id.as_str()).collect::<Vec<_>>(),
             ["y"]
         );
+    }
+
+    #[test]
+    fn a_lineage_busy_in_one_call_does_not_hold_up_another_bank() {
+        let dir = tempfile::tempdir().unwrap();
+        let bank = |name: &str| {
+            let file = dir.path().join(name);
+            write(&file, corpus(), vec![]);
+            vec![file.to_string_lossy().into_owned()]
+        };
+        let (busy, free) = (bank("busy.db"), bank("free.db"));
+        let q = query("zebra crossing");
+        recall_lineage(busy.clone(), q.clone(), none()).unwrap();
+        let key = key_of(&busy, &none());
+        let lineage = held()
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|h| h.key == key)
+            .unwrap()
+            .lineage
+            .clone();
+        // A recall on the busy lineage is under way; a second one on it waits.
+        let slow = lineage.lock().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let waiting = {
+            let (busy, q) = (busy.clone(), q.clone());
+            std::thread::spawn(move || recall_lineage(busy, q, none()).map(|_| ()))
+        };
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let other = std::thread::spawn(move || tx.send(recall_lineage(free, q, none()).is_ok()));
+        let answered = rx.recv_timeout(std::time::Duration::from_secs(30));
+        drop(slow);
+        waiting.join().unwrap().unwrap();
+        other.join().unwrap().unwrap();
+        assert_eq!(answered, Ok(true));
     }
 
     /// Saves a vector for every memory of the bank in the hashing embedder's space, as Kotlin does for a model's.
