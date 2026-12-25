@@ -59,7 +59,7 @@ class CliGuardTest {
             val lines = mutableListOf<String>()
             val result = runBlocking {
                 withTimeout(25_000) {
-                    ProcessCliRunner().run(listOf("sh", "-c", "echo hi; sleep 40 & exit 0"), directory, System.getenv(), null, 60_000) { lines += it }
+                    ProcessCliRunner.run(listOf("sh", "-c", "echo hi; sleep 40 & exit 0"), directory, System.getenv(), null, 60_000) { lines += it }
                 }
             }
             assertEquals(0, result.exitCode)
