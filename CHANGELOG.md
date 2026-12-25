@@ -33,6 +33,7 @@ has not been compiled or tested on the machine that wrote it; CI is the check.
   nested child sessions; the pre-edit hook runs outside Windows.
 - **After the merge.** On Windows the worktree guard took a rooted link target (`\etc\hosts`) for one inside the worktree;
   it is followed from the drive's root now. The macOS installer job takes its JDK from Zulu.
+  `tokenizers` is back on 0.23.2: the DJL port does not compile against 1.0.0, which stopped the Android release.
 
 ## 0.91 to 0.105 — from 2026-11-19
 
