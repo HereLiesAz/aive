@@ -21,6 +21,7 @@ import io.ktor.client.engine.mock.respond
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -31,6 +32,10 @@ import kotlinx.coroutines.withTimeout
 
 /** Two clients and a worker joined by an in-memory relay: a lease the worker claims must run on the worker. */
 class DistributedLeaseClaimTest {
+    private companion object {
+        const val SIGNING_KEY = "UFVCTElDLUtFWQ=="
+    }
+
     private val opened = mutableListOf<HttpClient>()
 
     @AfterTest
@@ -39,7 +44,7 @@ class DistributedLeaseClaimTest {
         opened.clear()
     }
 
-    private fun client(nodeId: String): RelayDistributedComputeClient {
+    private fun client(nodeId: String, vararg paired: String = arrayOf("origin", "worker")): RelayDistributedComputeClient {
         val http = HttpClient(MockEngine { respond("") }).also { opened += it }
         return RelayDistributedComputeClient(
             httpClient = http,
@@ -48,9 +53,10 @@ class DistributedLeaseClaimTest {
             bearerToken = "pool-token",
             initialNode = node(nodeId),
             signer = object : ComputeNodeSigner {
-                override val publicKey: String = "UFVCTElDLUtFWQ=="
+                override val publicKey: String = SIGNING_KEY
                 override fun sign(message: ByteArray): ByteArray = message
             },
+            sealing = fakeSealing(nodeId, SIGNING_KEY, *paired),
             nowEpochMillis = { 1_000L },
         )
     }
@@ -72,10 +78,13 @@ class DistributedLeaseClaimTest {
         suspend fun join() {
             origin.handle(ComputeRelayServerMessage.Registered(nodeId = "origin", onlineNodes = emptyList()))
             worker.handle(ComputeRelayServerMessage.Registered(nodeId = "worker", onlineNodes = emptyList()))
+            val enrolled = ComputeRelayServerMessage.EnrolledNodes(listOf(fakeEnrolled("origin", SIGNING_KEY), fakeEnrolled("worker", SIGNING_KEY)))
+            origin.handle(enrolled)
+            worker.handle(enrolled)
             origin.outbound = { message ->
-                if (message is ComputeRelayClientMessage.PublishLease) {
-                    origin.handle(ComputeRelayServerMessage.LeaseAccepted(message.envelope.leaseId))
-                    worker.handle(ComputeRelayServerMessage.LeaseOffered(message.envelope))
+                if (message is ComputeRelayClientMessage.PublishSealedLease) {
+                    origin.handle(ComputeRelayServerMessage.LeaseAccepted(message.routing.leaseId))
+                    worker.handle(ComputeRelayServerMessage.SealedLeaseOffered(message.routing, message.sealed))
                 }
             }
             worker.outbound = { message ->
@@ -89,13 +98,11 @@ class DistributedLeaseClaimTest {
                             worker.handle(claimed)
                         }
                     }
-                    is ComputeRelayClientMessage.LeaseProgress -> {
-                        val progress = ComputeRelayServerMessage.LeaseProgress(message.leaseId, "worker", message.progress)
-                        origin.handle(progress)
-                        worker.handle(progress)
+                    is ComputeRelayClientMessage.SealedLeaseProgress -> {
+                        origin.handle(ComputeRelayServerMessage.SealedLeaseProgress(message.leaseId, "worker", message.sealed))
                     }
-                    is ComputeRelayClientMessage.CompleteLease -> {
-                        val done = ComputeRelayServerMessage.LeaseCompleted(message.leaseId, "worker", message.result)
+                    is ComputeRelayClientMessage.CompleteSealedLease -> {
+                        val done = ComputeRelayServerMessage.SealedLeaseCompleted(message.leaseId, "worker", message.status, message.sealed)
                         origin.handle(done)
                         worker.handle(done)
                     }
@@ -166,6 +173,43 @@ class DistributedLeaseClaimTest {
         val workerClient = client("worker")
         workerClient.handle(ComputeRelayServerMessage.LeaseClaimed("stranger", "worker", 1L))
         assertNull(workerClient.leaseStates.value["stranger"])
+    }
+
+    @Test
+    fun nothingIsPublishedUntilADeviceIsPaired() = runTest {
+        val origin = client("origin", paired = emptyArray())
+        val relay = InMemoryRelay(origin, client("worker"))
+        relay.join()
+
+        val refused = assertFailsWith<ComputeNodeEnrolmentException> { origin.publish(envelope("lease-unpaired")) }
+        assertEquals("no-paired-nodes", refused.code)
+    }
+
+    @Test
+    fun aKeyTheRelaySwappedIsNeverSealedTo() = runTest {
+        val origin = client("origin")
+        origin.handle(ComputeRelayServerMessage.EnrolledNodes(listOf(fakeEnrolled("worker", SIGNING_KEY, encryptionKey = "enc-relay"))))
+        var sent = 0
+        origin.outbound = { sent++ }
+
+        assertFailsWith<ComputeNodeEnrolmentException> { origin.publish(envelope("lease-swapped")) }
+        assertEquals(0, sent)
+    }
+
+    @Test
+    fun aWorkerTakesNoOfferFromADeviceItHasNotPairedWith() = runTest {
+        val origin = client("origin")
+        val workerClient = client("worker", paired = emptyArray())
+        InMemoryRelay(origin, workerClient).join()
+        val runner = RecordingRunner()
+        val worker = DistributedComputeWorker(workerClient, { node("worker") }, listOf(runner), backgroundScope)
+        worker.startOffers()
+        runCurrent()
+
+        origin.publish(envelope("lease-stranger"))
+        runCurrent()
+
+        assertTrue(runner.ran.isEmpty())
     }
 
     private fun envelope(leaseId: String): DistributedTaskEnvelope {

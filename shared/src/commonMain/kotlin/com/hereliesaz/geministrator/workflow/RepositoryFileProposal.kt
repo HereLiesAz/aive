@@ -4,7 +4,6 @@ import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.ApprovalPolicy
 import com.hereliesaz.geministrator.domain.CompoundInferencePolicy
-import com.hereliesaz.geministrator.domain.ComputePlacementPolicy
 import com.hereliesaz.geministrator.domain.EnvironmentPlanningPolicy
 import com.hereliesaz.geministrator.domain.ProviderConstraints
 import com.hereliesaz.geministrator.domain.RepositoryRef
@@ -242,7 +241,6 @@ internal fun expandHostFileSteps(
                 com.hereliesaz.geministrator.template.StepInstantiation.missingInputs(contract).isNotEmpty() ||
                 task.condition !is TaskCondition.Always || task.optional ||
                 task.providerConstraints != ProviderConstraints.None || role == null || role.preferredProviderId != null ||
-                task.computePlacement != ComputePlacementPolicy.LocalOnly ||
                 task.compoundInferencePolicy != CompoundInferencePolicy.Single ||
                 task.effectiveExecutor(role) !is TaskExecutor.RoleAgent || (!exactPaths && !discoverRead) ||
                 contract.inputs["target"].orEmpty().isNotBlank()) {

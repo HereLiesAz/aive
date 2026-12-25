@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.domain.promptInstructions
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRun
+import com.hereliesaz.geministrator.domain.WorkSlice
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import kotlinx.serialization.Serializable
@@ -71,6 +72,8 @@ data class TaskExecutorContext(
     val executor: TaskExecutor,
     val nowEpochMillis: Long,
     val role: RoleDefinition? = null,
+    /** Set when this execution is one piece of a split task. */
+    val slice: WorkSlice? = null,
 )
 
 @Serializable
@@ -140,6 +143,8 @@ data class AiveTaskEnvelope(
     val attempt: Int,
     val dependencyArtifacts: List<AiveExecutorArtifactEnvelope> = emptyList(),
     val surfaces: List<AiveRoleSurfaceEnvelope> = emptyList(),
+    /** `{index, count}` when the script is one piece of a split task and must do only that piece; null for the whole task. */
+    val slice: WorkSlice? = null,
 )
 
 fun TaskExecutorContext.toAiveTaskEnvelope(
@@ -161,6 +166,7 @@ fun TaskExecutorContext.toAiveTaskEnvelope(
             )
         }
     return AiveTaskEnvelope(
+        slice = slice,
         projectId = project.id.value,
         projectName = project.name,
         repository = project.repository?.let { repository ->

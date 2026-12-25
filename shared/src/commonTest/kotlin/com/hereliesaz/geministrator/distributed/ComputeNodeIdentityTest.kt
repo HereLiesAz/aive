@@ -83,7 +83,7 @@ class ComputeNodeIdentityTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
-        val enroller = ComputeNodeEnroller(trackedClient(engine), "wss://relay.example/", "pool", "pool-token", FakeSigner, { 99L })
+        val enroller = ComputeNodeEnroller(trackedClient(engine), "wss://relay.example/", "pool", "pool-token", FakeSigner, { 99L }, FakeKeyAgreement("desk"))
 
         val response = enroller.enrol("desk", "Desk")
 
@@ -94,7 +94,7 @@ class ComputeNodeIdentityTest {
         assertEquals(FakeSigner.publicKey, request.publicKey)
         assertEquals(99L, request.timestampEpochMillis)
         assertEquals(
-            "signed:" + ComputeNodeAuth.enrolmentMessage("pool", "desk", "Desk", FakeSigner.publicKey, 99L).decodeToString(),
+            "signed:" + ComputeNodeAuth.enrolmentMessage("pool", "desk", "Desk", FakeSigner.publicKey, 99L, "enc-desk").decodeToString(),
             Base64.Default.decode(request.signature).decodeToString(),
         )
     }
@@ -138,7 +138,7 @@ class ComputeNodeIdentityTest {
 
         assertEquals(ComputeNodeAuth.ERROR_NODE_REVOKED, refused.code)
         assertTrue(client.revoked.value)
-        assertFalse(ledger.isEnrolled(ComputeNodeEnrolmentLedger.fingerprint("wss://relay.example", "pool", "desk", FakeSigner.publicKey)))
+        assertFalse(ledger.isEnrolled(ComputeNodeEnrolmentLedger.fingerprint("wss://relay.example", "pool", "desk", FakeSigner.publicKey, encryptionPublicKey = "enc-desk")))
     }
 
     @Test
@@ -175,6 +175,7 @@ class ComputeNodeIdentityTest {
             memoryMiB = 8_192,
         ),
         signer = FakeSigner,
+        sealing = fakeSealing("desk", FakeSigner.publicKey),
         enrolmentLedger = ledger,
         nowEpochMillis = { 1_000L },
     )

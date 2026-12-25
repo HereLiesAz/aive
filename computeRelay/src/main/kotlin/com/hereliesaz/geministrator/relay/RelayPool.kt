@@ -7,9 +7,7 @@ import com.hereliesaz.geministrator.distributed.ComputeNodeEnrolmentRequest
 import com.hereliesaz.geministrator.distributed.ComputeRelayServerMessage
 import com.hereliesaz.geministrator.distributed.DISTRIBUTED_COMPUTE_PROTOCOL_VERSION
 import com.hereliesaz.geministrator.distributed.DistributedLeaseRouting
-import com.hereliesaz.geministrator.distributed.DistributedTaskEnvelope
 import com.hereliesaz.geministrator.distributed.SealedPayload
-import com.hereliesaz.geministrator.distributed.routing
 import com.hereliesaz.geministrator.distributed.EnrolledComputeNode
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import java.security.PublicKey
@@ -48,18 +46,16 @@ class RelayPool(
     )
 
     private data class LeaseRecord(
-        /** What the relay routes by: read from a plain envelope, or sent in the clear beside a sealed one. */
+        /** What the relay routes by, sent in the clear beside the payload. */
         val routing: DistributedLeaseRouting,
-        /** A plain lease (a node that predates sealed leases). */
-        val envelope: DistributedTaskEnvelope? = null,
-        /** A sealed lease: the relay stores and forwards it and cannot read it. */
-        val sealed: SealedPayload? = null,
-        val sealedResult: SealedPayload? = null,
+        /** The lease itself: the relay stores and forwards it and cannot read it. */
+        val sealed: SealedPayload,
         val originNodeId: String,
         val workerNodeId: String? = null,
         val expiresAtEpochMillis: Long? = null,
-        val progress: com.hereliesaz.geministrator.distributed.DistributedExecutionProgress? = null,
-        val result: com.hereliesaz.geministrator.distributed.DistributedExecutionResult? = null,
+        /** The outcome, in the clear so the relay can count it; null while the lease is unfinished. */
+        val resultStatus: TaskRunStatus? = null,
+        val sealedResult: SealedPayload? = null,
         val completedAtEpochMillis: Long? = null,
         /** Relay clock, not the origin's: an unfinished lease is dropped [MAX_UNFINISHED_LEASE_AGE_MILLIS] after it. */
         val acceptedAtEpochMillis: Long,
@@ -103,28 +99,26 @@ class RelayPool(
     private val leases = linkedMapOf<String, LeaseRecord>().apply {
         restoredLeases
             .filterNot { persisted ->
-                persisted.result != null &&
+                persisted.resultStatus != null &&
                     persisted.completedAtEpochMillis?.let { completedAt ->
                         completedAt <= nowEpochMillis() - RESUME_RETENTION_MILLIS
                     } == true
             }
             .forEach { persisted ->
                 put(
-                    persisted.routing().leaseId,
+                    persisted.routing.leaseId,
                     LeaseRecord(
-                        routing = persisted.routing(),
-                        envelope = persisted.envelope,
+                        routing = persisted.routing,
                         sealed = persisted.sealed,
-                        sealedResult = persisted.sealedResult,
                         originNodeId = persisted.originNodeId,
                         // A relay restart severs every worker socket. Unfinished work must return to
                         // pending rather than pretending the dead process still owns a claim.
-                        workerNodeId = persisted.workerNodeId.takeIf { persisted.result != null },
+                        workerNodeId = persisted.workerNodeId.takeIf { persisted.resultStatus != null },
                         expiresAtEpochMillis = null,
-                        progress = persisted.progress.takeIf { persisted.result != null },
-                        result = persisted.result,
+                        resultStatus = persisted.resultStatus,
+                        sealedResult = persisted.sealedResult,
                         completedAtEpochMillis = persisted.completedAtEpochMillis,
-                        acceptedAtEpochMillis = persisted.acceptedAtEpochMillis ?: nowEpochMillis(),
+                        acceptedAtEpochMillis = persisted.acceptedAtEpochMillis,
                     ),
                 )
             }
@@ -141,8 +135,10 @@ class RelayPool(
      * same node ID: node IDs are self-asserted, so letting a newcomer displace a live connection
      * would let any token holder take over a node, receive its replayed leases and cancel its work.
      * A node that reconnects is accepted once the relay has noticed its old connection close.
+     * With [offerPending] false the caller calls [offerPendingLeases] itself, once the newcomer has been told who is enrolled (it needs
+     * the sender's key to open an offer).
      */
-    suspend fun register(node: ComputeNodeDescriptor, peer: RelayPeer): List<ComputeNodeDescriptor> {
+    suspend fun register(node: ComputeNodeDescriptor, peer: RelayPeer, offerPending: Boolean = true): List<ComputeNodeDescriptor> {
         val outbound = mutableListOf<Pair<RelayPeer, ComputeRelayServerMessage>>()
         val online = mutex.withLock {
             // Revocation can land between a node's signed request being checked and its registration.
@@ -161,7 +157,7 @@ class RelayPool(
             nodes.values.map(NodeSession::descriptor)
         }
         sendAll(outbound)
-        offerPendingLeases()
+        if (offerPending) offerPendingLeases()
         return online
     }
 
@@ -201,7 +197,7 @@ class RelayPool(
                     encryptionPublicKey = request.encryptionPublicKey,
                 )
             }.getOrNull() ?: throw NodeEnrolmentException(ComputeNodeAuth.ERROR_BAD_REQUEST, "Invalid enrolment request")
-            if (request.encryptionPublicKey?.let { NodeSignatures.decodePublicKey(it) == null } == true) {
+            if (NodeSignatures.decodePublicKey(request.encryptionPublicKey) == null) {
                 throw NodeEnrolmentException(ComputeNodeAuth.ERROR_BAD_REQUEST, "The encryption key must be a P-256 SubjectPublicKeyInfo")
             }
             if (!NodeSignatures.verify(key, message, request.signature)) {
@@ -242,7 +238,7 @@ class RelayPool(
                 )
                 else -> existing.record.copy(
                     displayName = request.displayName,
-                    encryptionPublicKey = request.encryptionPublicKey ?: existing.record.encryptionPublicKey,
+                    encryptionPublicKey = request.encryptionPublicKey,
                 )
             }
             enrolments[request.nodeId] = Enrolment(record, key)
@@ -324,7 +320,7 @@ class RelayPool(
             )
             persistNodesLocked()
 
-            val published = leases.values.filter { it.originNodeId == targetNodeId && it.result == null }
+            val published = leases.values.filter { it.originNodeId == targetNodeId && it.resultStatus == null }
             if (published.isNotEmpty()) {
                 mutatePersistedLocked { published.forEach { leases.remove(it.routing.leaseId) } }
             }
@@ -337,7 +333,7 @@ class RelayPool(
                 }
             }
             leases.values
-                .filter { it.workerNodeId == targetNodeId && it.result == null }
+                .filter { it.workerNodeId == targetNodeId && it.resultStatus == null }
                 .forEach { lease ->
                     leases[lease.routing.leaseId] = lease.copy(workerNodeId = null, expiresAtEpochMillis = null)
                     nodes[lease.originNodeId]?.let { origin ->
@@ -393,7 +389,7 @@ class RelayPool(
             // Origin-owned leases intentionally survive origin disconnects. Their worker keeps
             // running, and terminal state is retained so the same logical node can resume later.
             val workerLeases = leases.values.filter {
-                it.workerNodeId == removed.descriptor.nodeId && it.result == null
+                it.workerNodeId == removed.descriptor.nodeId && it.resultStatus == null
             }
             workerLeases.forEach { lease ->
                 leases[lease.routing.leaseId] = lease.copy(
@@ -428,26 +424,12 @@ class RelayPool(
         sendAll(replay)
     }
 
-    suspend fun publish(originNodeId: String, envelope: DistributedTaskEnvelope) {
-        require(envelope.originNodeId == originNodeId) { "Lease origin does not match connected node" }
-        publishRecord(originNodeId, envelope.routing(), envelope = envelope, sealed = null)
-    }
-
-    /** A lease the relay cannot read: [routing] in the clear, the rest sealed for the nodes the origin allows. */
+    /** A lease the relay cannot read: [routing] in the clear, the rest sealed for the devices the origin paired with. */
     suspend fun publishSealed(originNodeId: String, routing: DistributedLeaseRouting, sealed: SealedPayload) {
         require(routing.originNodeId == originNodeId) { "Lease origin does not match connected node" }
         require(sealed.senderNodeId == originNodeId) { "A sealed lease must be sealed by the node that publishes it" }
         require(sealed.subject == routing.leaseId) { "A sealed lease must be sealed for its own lease ID" }
         require(sealed.keys.isNotEmpty() && sealed.keys.size <= MAX_ENROLLED_NODES_PER_POOL) { "A sealed lease needs recipients" }
-        publishRecord(originNodeId, routing, envelope = null, sealed = sealed)
-    }
-
-    private suspend fun publishRecord(
-        originNodeId: String,
-        routing: DistributedLeaseRouting,
-        envelope: DistributedTaskEnvelope?,
-        sealed: SealedPayload?,
-    ) {
         val outbound = mutableListOf<Pair<RelayPeer, ComputeRelayServerMessage>>()
         mutex.withLock {
             val origin = nodes[originNodeId]
@@ -463,14 +445,13 @@ class RelayPool(
             require(routing.leaseDurationMillis <= MAX_LEASE_DURATION_MILLIS) {
                 "leaseDurationMillis must be at most $MAX_LEASE_DURATION_MILLIS"
             }
-            check(leases.values.count { it.originNodeId == originNodeId && it.result == null } < MAX_UNFINISHED_LEASES_PER_ORIGIN) {
+            check(leases.values.count { it.originNodeId == originNodeId && it.resultStatus == null } < MAX_UNFINISHED_LEASES_PER_ORIGIN) {
                 "This node already has $MAX_UNFINISHED_LEASES_PER_ORIGIN unfinished leases"
             }
             check(leases.size < MAX_LEASES_PER_POOL) { "This pool already holds $MAX_LEASES_PER_POOL leases" }
             mutatePersistedLocked {
                 leases[routing.leaseId] = LeaseRecord(
                     routing = routing,
-                    envelope = envelope,
                     sealed = sealed,
                     originNodeId = originNodeId,
                     acceptedAtEpochMillis = nowEpochMillis(),
@@ -487,7 +468,7 @@ class RelayPool(
         mutex.withLock {
             val worker = nodes[workerNodeId] ?: return
             val lease = leases[leaseId] ?: return
-            if (lease.result != null) {
+            if (lease.resultStatus != null) {
                 outbound += worker.peer to ComputeRelayServerMessage.Error(
                     code = "lease-terminal",
                     message = "Lease is already complete",
@@ -506,7 +487,7 @@ class RelayPool(
             if (workerNodeId == lease.originNodeId ||
                 !worker.descriptor.canRun(lease.routing.requirements, lease.routing.executorKind) ||
                 // A sealed lease is for the nodes it was sealed for: another could claim it and never be able to read it.
-                lease.sealed?.keys?.none { it.recipientNodeId == workerNodeId } == true
+                lease.sealed.keys.none { it.recipientNodeId == workerNodeId }
             ) {
                 outbound += worker.peer to ComputeRelayServerMessage.Error(
                     code = "worker-ineligible",
@@ -515,7 +496,7 @@ class RelayPool(
                 )
                 return@withLock
             }
-            val activeCount = leases.values.count { it.result == null && it.workerNodeId == workerNodeId }
+            val activeCount = leases.values.count { it.resultStatus == null && it.workerNodeId == workerNodeId }
             if (activeCount >= worker.descriptor.maxParallelLeases) {
                 outbound += worker.peer to ComputeRelayServerMessage.Error(
                     code = "worker-capacity",
@@ -541,32 +522,11 @@ class RelayPool(
     suspend fun heartbeat(workerNodeId: String, leaseId: String) {
         mutex.withLock {
             val lease = leases[leaseId] ?: return
-            if (lease.result != null || lease.workerNodeId != workerNodeId) return
+            if (lease.resultStatus != null || lease.workerNodeId != workerNodeId) return
             leases[leaseId] = lease.copy(
                 expiresAtEpochMillis = nowEpochMillis() + lease.routing.leaseDurationMillis,
             )
         }
-    }
-
-    suspend fun progress(
-        workerNodeId: String,
-        leaseId: String,
-        progress: com.hereliesaz.geministrator.distributed.DistributedExecutionProgress,
-    ) {
-        val outbound = mutableListOf<Pair<RelayPeer, ComputeRelayServerMessage>>()
-        mutex.withLock {
-            val lease = leases[leaseId] ?: return
-            if (lease.result != null || lease.workerNodeId != workerNodeId) return
-            leases[leaseId] = lease.copy(progress = progress)
-            nodes[lease.originNodeId]?.let { origin ->
-                outbound += origin.peer to ComputeRelayServerMessage.LeaseProgress(
-                    leaseId = leaseId,
-                    workerNodeId = workerNodeId,
-                    progress = progress,
-                )
-            }
-        }
-        sendAll(outbound)
     }
 
     /** A worker's sealed progress: forwarded to the origin as it is, never read or stored. */
@@ -574,7 +534,7 @@ class RelayPool(
         val outbound = mutableListOf<Pair<RelayPeer, ComputeRelayServerMessage>>()
         mutex.withLock {
             val lease = leases[leaseId] ?: return
-            if (lease.sealed == null || lease.result != null || lease.workerNodeId != workerNodeId) return
+            if (lease.resultStatus != null || lease.workerNodeId != workerNodeId) return
             require(sealed.senderNodeId == workerNodeId && sealed.subject.startsWith("$leaseId#")) { "Sealed progress must be sealed by the worker for this lease" }
             nodes[lease.originNodeId]?.let { origin ->
                 outbound += origin.peer to ComputeRelayServerMessage.SealedLeaseProgress(leaseId, workerNodeId, sealed)
@@ -587,28 +547,15 @@ class RelayPool(
     suspend fun completeSealed(workerNodeId: String, leaseId: String, status: TaskRunStatus, sealed: SealedPayload) {
         require(status == TaskRunStatus.Completed || status == TaskRunStatus.Failed) { "A result is Completed or Failed" }
         require(sealed.senderNodeId == workerNodeId && sealed.subject.startsWith("$leaseId#")) { "A sealed result must be sealed by the worker for this lease" }
-        val stub = com.hereliesaz.geministrator.distributed.DistributedExecutionResult(
-            status = status,
-            failureMessage = "sealed".takeIf { status == TaskRunStatus.Failed },
-        )
-        complete(workerNodeId, leaseId, stub, sealed)
-    }
-
-    suspend fun complete(
-        workerNodeId: String,
-        leaseId: String,
-        result: com.hereliesaz.geministrator.distributed.DistributedExecutionResult,
-        sealedResult: SealedPayload? = null,
-    ) {
         val outbound = mutableListOf<Pair<RelayPeer, ComputeRelayServerMessage>>()
         mutex.withLock {
             val lease = leases[leaseId] ?: return
-            if (lease.result != null || lease.workerNodeId != workerNodeId) return
+            if (lease.resultStatus != null || lease.workerNodeId != workerNodeId) return
             mutatePersistedLocked {
                 leases[leaseId] = lease.copy(
                     expiresAtEpochMillis = null,
-                    result = result,
-                    sealedResult = sealedResult,
+                    resultStatus = status,
+                    sealedResult = sealed,
                     completedAtEpochMillis = nowEpochMillis(),
                 )
             }
@@ -617,7 +564,7 @@ class RelayPool(
             enrolments[workerNodeId]?.let { enrolment ->
                 val record = enrolment.record
                 enrolments[workerNodeId] = enrolment.copy(
-                    record = if (result.status == TaskRunStatus.Completed) {
+                    record = if (status == TaskRunStatus.Completed) {
                         record.copy(leasesCompleted = record.leasesCompleted + 1)
                     } else {
                         record.copy(leasesFailed = record.leasesFailed + 1)
@@ -627,11 +574,7 @@ class RelayPool(
                 val list = enrolledNodesLocked()
                 nodes.values.forEach { outbound += it.peer to ComputeRelayServerMessage.EnrolledNodes(list) }
             }
-            val completed = if (sealedResult != null) {
-                ComputeRelayServerMessage.SealedLeaseCompleted(leaseId, workerNodeId, result.status, sealedResult)
-            } else {
-                ComputeRelayServerMessage.LeaseCompleted(leaseId = leaseId, workerNodeId = workerNodeId, result = result)
-            }
+            val completed = ComputeRelayServerMessage.SealedLeaseCompleted(leaseId, workerNodeId, status, sealed)
             nodes[lease.originNodeId]?.let { origin -> outbound += origin.peer to completed }
             nodes[workerNodeId]?.let { worker -> outbound += worker.peer to completed }
         }
@@ -662,7 +605,7 @@ class RelayPool(
         mutex.withLock {
             val expiredTerminalIds = leases.values
                 .filter { lease ->
-                    lease.result != null &&
+                    lease.resultStatus != null &&
                         lease.completedAtEpochMillis?.let { completedAt ->
                             completedAt <= now - RESUME_RETENTION_MILLIS
                         } == true
@@ -671,7 +614,7 @@ class RelayPool(
             // Unfinished work does not live forever either: nothing else bounds a lease no worker
             // can run, or one whose origin never comes back to cancel it.
             val abandoned = leases.values.filter { lease ->
-                lease.result == null && lease.acceptedAtEpochMillis <= now - MAX_UNFINISHED_LEASE_AGE_MILLIS
+                lease.resultStatus == null && lease.acceptedAtEpochMillis <= now - MAX_UNFINISHED_LEASE_AGE_MILLIS
             }
             if (expiredTerminalIds.isNotEmpty() || abandoned.isNotEmpty()) {
                 mutatePersistedLocked {
@@ -689,7 +632,7 @@ class RelayPool(
             }
             leases.values
                 .filter {
-                    it.result == null &&
+                    it.resultStatus == null &&
                         it.workerNodeId != null &&
                         (it.expiresAtEpochMillis ?: Long.MAX_VALUE) <= now
                 }
@@ -718,17 +661,18 @@ class RelayPool(
         reoffer.forEach { offerLease(it) }
     }
 
-    suspend fun pendingLeaseCount(): Int = mutex.withLock { leases.values.count { it.result == null } }
+    suspend fun pendingLeaseCount(): Int = mutex.withLock { leases.values.count { it.resultStatus == null } }
 
     /** The attribution a terminal lease keeps: the node that ran it, or null while it is unfinished. */
     suspend fun completedBy(leaseId: String): String? = mutex.withLock {
-        leases[leaseId]?.takeIf { it.result != null }?.workerNodeId
+        leases[leaseId]?.takeIf { it.resultStatus != null }?.workerNodeId
     }
 
     /** A pool with enrolled nodes is never empty: dropping it would forget their keys and revocations. */
     suspend fun isEmpty(): Boolean = mutex.withLock { nodes.isEmpty() && leases.isEmpty() && enrolments.isEmpty() }
 
-    private suspend fun offerPendingLeases() {
+    /** Offers every unclaimed lease to the nodes that may take it. */
+    suspend fun offerPendingLeases() {
         val ids = mutex.withLock {
             leases.values.filter { it.workerNodeId == null }.map { it.routing.leaseId }
         }
@@ -739,16 +683,16 @@ class RelayPool(
         val outbound = mutableListOf<Pair<RelayPeer, ComputeRelayServerMessage>>()
         mutex.withLock {
             val lease = leases[leaseId] ?: return
-            if (lease.result != null || lease.workerNodeId != null) return
+            if (lease.resultStatus != null || lease.workerNodeId != null) return
             val activeByNode = leases.values
-                .filter { it.result == null }
+                .filter { it.resultStatus == null }
                 .mapNotNull(LeaseRecord::workerNodeId)
                 .groupingBy { it }
                 .eachCount()
             nodes.values
                 .asSequence()
                 .filter { it.descriptor.nodeId != lease.originNodeId }
-                .filter { node -> lease.sealed?.keys?.any { it.recipientNodeId == node.descriptor.nodeId } ?: true }
+                .filter { node -> lease.sealed.keys.any { it.recipientNodeId == node.descriptor.nodeId } }
                 .filter {
                     it.descriptor.canRun(
                         lease.routing.requirements,
@@ -766,15 +710,14 @@ class RelayPool(
         sendAll(outbound)
     }
 
-    /** What a worker is offered: the plain envelope, or the sealed payload with its routing. */
+    /** What a worker is offered: the sealed payload with its routing. */
     private fun offerMessage(lease: LeaseRecord): ComputeRelayServerMessage =
-        lease.sealed?.let { ComputeRelayServerMessage.SealedLeaseOffered(lease.routing, it) }
-            ?: ComputeRelayServerMessage.LeaseOffered(checkNotNull(lease.envelope) { "A lease has an envelope or a sealed payload" })
+        ComputeRelayServerMessage.SealedLeaseOffered(lease.routing, lease.sealed)
 
     private fun replayMessages(lease: LeaseRecord): List<ComputeRelayServerMessage> = buildList {
         add(ComputeRelayServerMessage.LeaseAccepted(lease.routing.leaseId))
         val workerNodeId = lease.workerNodeId
-        if (workerNodeId != null && lease.result == null) {
+        if (workerNodeId != null && lease.resultStatus == null) {
             add(
                 ComputeRelayServerMessage.LeaseClaimed(
                     leaseId = lease.routing.leaseId,
@@ -782,26 +725,11 @@ class RelayPool(
                     expiresAtEpochMillis = lease.expiresAtEpochMillis ?: nowEpochMillis(),
                 ),
             )
-            lease.progress?.let { progress ->
-                add(
-                    ComputeRelayServerMessage.LeaseProgress(
-                        leaseId = lease.routing.leaseId,
-                        workerNodeId = workerNodeId,
-                        progress = progress,
-                    ),
-                )
-            }
         }
-        lease.result?.let { result ->
-            add(
-                lease.sealedResult?.let {
-                    ComputeRelayServerMessage.SealedLeaseCompleted(lease.routing.leaseId, workerNodeId ?: "remote-node", result.status, it)
-                } ?: ComputeRelayServerMessage.LeaseCompleted(
-                    leaseId = lease.routing.leaseId,
-                    workerNodeId = workerNodeId ?: "remote-node",
-                    result = result,
-                ),
-            )
+        val status = lease.resultStatus
+        val result = lease.sealedResult
+        if (status != null && result != null) {
+            add(ComputeRelayServerMessage.SealedLeaseCompleted(lease.routing.leaseId, workerNodeId ?: "remote-node", status, result))
         }
     }
 
@@ -819,16 +747,13 @@ class RelayPool(
 
     private fun persistLocked() {
         val persisted = leases.values.map { lease ->
-            val terminal = lease.result != null
             PersistedRelayLease(
-                envelope = lease.envelope,
                 routing = lease.routing,
                 sealed = lease.sealed,
-                sealedResult = lease.sealedResult,
                 originNodeId = lease.originNodeId,
-                workerNodeId = lease.workerNodeId.takeIf { terminal },
-                progress = lease.progress.takeIf { terminal },
-                result = lease.result,
+                workerNodeId = lease.workerNodeId.takeIf { lease.resultStatus != null },
+                resultStatus = lease.resultStatus,
+                sealedResult = lease.sealedResult,
                 completedAtEpochMillis = lease.completedAtEpochMillis,
                 acceptedAtEpochMillis = lease.acceptedAtEpochMillis,
             )

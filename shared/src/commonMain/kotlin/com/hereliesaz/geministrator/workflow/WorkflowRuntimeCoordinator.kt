@@ -85,7 +85,6 @@ class WorkflowRuntimeCoordinator(
     private val engine: WorkflowEngine,
     private val sessionGateway: ManagedSessionGateway,
     private val executorIntegrations: TaskExecutorIntegrationRegistry = TaskExecutorIntegrationRegistry.Empty,
-    private val remoteComputeCoordinator: RemoteComputeCoordinator? = null,
     private val orchestrationUtilities: LocalOrchestrationUtilityFamily =
         DeterministicLocalOrchestrationUtilities,
     private val surfaceRuntime: RoleSurfaceRuntimeRegistry = RoleSurfaceRuntimeRegistry.Empty,
@@ -271,7 +270,6 @@ class WorkflowRuntimeCoordinator(
         nextRun = RunMachineDriver.releaseBudgetHolds(engine, definition, nextRun, nowEpochMillis)
 
         nextRun = recoverAvailableSystemExecutors(project, definition, nextRun, nowEpochMillis)
-        nextRun = reconcileRemoteCompute(project, definition, nextRun, nowEpochMillis)
         ensureMissingFailureEscalationGates(nextRun, nowEpochMillis)
         ensurePlanApprovalGates(definition, nextRun, nowEpochMillis)
 
@@ -460,7 +458,6 @@ class WorkflowRuntimeCoordinator(
 
         // The keeper's pause: what already runs is reconciled above and finishes; nothing new starts.
         val keeperPaused = nextRun.keeperPause != null
-        if (!keeperPaused) nextRun = dispatchRemoteCompute(project, definition, nextRun, nowEpochMillis)
         nextRun = blockUnavailableSystemExecutors(project, definition, nextRun, nowEpochMillis)
         ensurePlanApprovalGates(definition, nextRun, nowEpochMillis)
 
@@ -676,8 +673,6 @@ class WorkflowRuntimeCoordinator(
         val task: TaskDefinition,
         val taskRun: TaskRun,
         val executor: TaskExecutor,
-        /** The work is leased on the compute mesh, which cancels it, not an executor integration. */
-        val onMesh: Boolean = false,
     )
 
     /** Unfinished system-executor tasks that hold a remote handle, read before the run is cancelled. */
@@ -691,8 +686,6 @@ class WorkflowRuntimeCoordinator(
             if (taskRun.status in TERMINAL_TASK_STATUSES) return@mapNotNull null
             val task = tasks[id] ?: return@mapNotNull null
             val executor = taskRun.executor ?: task.effectiveExecutor()
-            // The compute mesh owns these handles, not an executor integration: it is asked to stop them.
-            if (remoteComputeCoordinator?.owns(taskRun) == true) return@mapNotNull ExternalRunToCancel(task, taskRun, executor, onMesh = true)
             if (!executor.isSystemExecutor()) return@mapNotNull null
             ExternalRunToCancel(task, taskRun, executor)
         }
@@ -708,13 +701,10 @@ class WorkflowRuntimeCoordinator(
     ) {
         if (remote.isEmpty()) return
         withContext(NonCancellable) {
-            for ((task, taskRun, executor, onMesh) in remote) {
+            for ((task, taskRun, executor) in remote) {
                 val externalRunId = taskRun.externalRunId ?: continue
                 val failure: Throwable? = try {
-                    if (onMesh) {
-                        remoteComputeCoordinator?.cancel(taskRun)?.let { refusal -> throw IllegalStateException(refusal) }
-                        null
-                    } else executorIntegrations.integrationFor(executor, project)?.cancel(
+                    executorIntegrations.integrationFor(executor, project)?.cancel(
                         TaskExecutorContext(
                             project = project,
                             definition = definition,
@@ -1599,7 +1589,6 @@ class WorkflowRuntimeCoordinator(
             if (taskRun.status != TaskRunStatus.Running && taskRun.status != TaskRunStatus.Verifying) {
                 continue
             }
-            if (remoteComputeCoordinator?.owns(taskRun) == true) continue
             val task = tasks[id] ?: continue
             val executor = taskRun.executor ?: task.effectiveExecutor()
             if (!executor.isSystemExecutor()) continue
@@ -1622,7 +1611,7 @@ class WorkflowRuntimeCoordinator(
                     ),
                 ),
             )
-            next = applyExecution(next, id, taskRun, executor, execution, now)
+            next = applyExecution(next, id, taskRun, executor, heldToContract(task, executor, execution), now)
             // Only the asynchronous local runner's correlated terminal poll carries an observation.
             // Historical run data and agent reports cannot manufacture one.
             val receipt = execution.localTestReceipt
@@ -1681,167 +1670,15 @@ class WorkflowRuntimeCoordinator(
         }
     }
 
-    private suspend fun dispatchRemoteCompute(
-        project: Project,
-        definition: WorkflowDefinition,
-        run: WorkflowRun,
-        now: Long,
-    ): WorkflowRun {
-        val coordinator = remoteComputeCoordinator
-        val tasks = definition.tasks.associateBy { it.id }
-        var next = run
-
-        for ((id, original) in run.taskRuns) {
-            val task = tasks[id] ?: continue
-            val taskRun = next.taskRuns[id] ?: original
-            if (task.computePlacement == com.hereliesaz.geministrator.domain.ComputePlacementPolicy.LocalOnly) continue
-            if (taskRun.status != TaskRunStatus.Ready && taskRun.status != TaskRunStatus.Retrying) continue
-            if (taskRun.externalRunId != null) continue
-            // An engine-approved plan is executed by the provider that drafted it, locally.
-            if (taskRun.approvedEnginePlan() != null) continue
-
-            if (coordinator == null) {
-                if (task.computePlacement.allowsLocalFallback()) continue
-                TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Blocked)
-                next = next.copy(
-                    taskRuns = next.taskRuns + (
-                        id to taskRun.copy(
-                            status = TaskRunStatus.Blocked,
-                            blockingReason = BlockingReason(
-                                REMOTE_COMPUTE_UNAVAILABLE,
-                                "Remote compute is required but no compute mesh is configured.",
-                            ),
-                            progress = null,
-                            progressMessage = null,
-                        )
-                    ),
-                    updatedAtEpochMillis = now,
-                )
-                continue
-            }
-
-            when (
-                val decision = coordinator.dispatch(
-                    RemoteComputeContext(
-                        project = project,
-                        definition = definition,
-                        run = next,
-                        task = task,
-                        taskRun = taskRun,
-                        nowEpochMillis = now,
-                    ),
-                )
-            ) {
-                RemoteComputeDispatch.Local -> Unit
-                is RemoteComputeDispatch.Blocked -> {
-                    TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Blocked)
-                    next = next.copy(
-                        taskRuns = next.taskRuns + (
-                            id to taskRun.copy(
-                                status = TaskRunStatus.Blocked,
-                                blockingReason = BlockingReason(
-                                    REMOTE_COMPUTE_UNAVAILABLE,
-                                    decision.reason,
-                                ),
-                                progress = null,
-                                progressMessage = null,
-                            )
-                        ),
-                        updatedAtEpochMillis = now,
-                    )
-                }
-                is RemoteComputeDispatch.Started -> {
-                    TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Running)
-                    next = next.copy(
-                        status = if (next.status == WorkflowRunStatus.AwaitingHuman) {
-                            next.status
-                        } else {
-                            WorkflowRunStatus.Running
-                        },
-                        taskRuns = next.taskRuns + (
-                            id to taskRun.copy(
-                                status = TaskRunStatus.Running,
-                                assignedProviderId = null,
-                                providerRunId = null,
-                                externalRunId = decision.externalRunId,
-                                blockingReason = null,
-                                progress = null,
-                                progressMessage = decision.progressMessage,
-                            )
-                        ),
-                        updatedAtEpochMillis = now,
-                    )
-                }
-            }
-        }
-        return next
+    /**
+     * What came back from other devices is held to the step's contract and compiled check on this one before anything waits on it
+     * ([WorkflowEngine.outputRejection]).
+     */
+    private fun heldToContract(task: TaskDefinition, executor: TaskExecutor, execution: TaskExecutorExecution): TaskExecutorExecution {
+        if (executor !is TaskExecutor.Distributed || execution.status != TaskRunStatus.Completed) return execution
+        val rejection = engine.outputRejection(task, execution.artifacts) ?: return execution
+        return execution.copy(status = TaskRunStatus.Failed, progressMessage = rejection.message)
     }
-
-    private suspend fun reconcileRemoteCompute(
-        project: Project,
-        definition: WorkflowDefinition,
-        run: WorkflowRun,
-        now: Long,
-    ): WorkflowRun {
-        val coordinator = remoteComputeCoordinator ?: return run
-        val tasks = definition.tasks.associateBy { it.id }
-        var next = run
-
-        for ((id, original) in run.taskRuns) {
-            val taskRun = next.taskRuns[id] ?: original
-            if (!coordinator.owns(taskRun)) continue
-            if (taskRun.status != TaskRunStatus.Running && taskRun.status != TaskRunStatus.Verifying) continue
-            val task = tasks[id] ?: continue
-            val update = coordinator.reconcile(
-                RemoteComputeContext(
-                    project = project,
-                    definition = definition,
-                    run = next,
-                    task = task,
-                    taskRun = taskRun,
-                    nowEpochMillis = now,
-                ),
-            ) ?: continue
-
-            if (update.status != taskRun.status) {
-                TaskRunTransitions.requireAllowed(taskRun.status, update.status)
-            }
-            val mergedArtifacts = if (update.artifacts.isEmpty()) {
-                taskRun.artifacts
-            } else {
-                // Self-attested by whichever pool member ran it: external, whatever it claims.
-                val received = definition.labelTaskOutputs(next, task, ContextProvenance.ExternalContent, update.artifacts)
-                (taskRun.artifacts + received).distinctBy { it.id }
-            }
-            // What came back from the pool is held to the step's contract and compiled check before anything waits on it.
-            val rejection = if (update.status == TaskRunStatus.Completed) engine.outputRejection(task, mergedArtifacts) else null
-            val settledStatus = if (rejection != null) TaskRunStatus.Failed else update.status
-            if (settledStatus != update.status && !TaskRunTransitions.canTransition(taskRun.status, settledStatus)) continue
-            next = next.copy(
-                taskRuns = next.taskRuns + (
-                    id to taskRun.copy(
-                        status = settledStatus,
-                        artifacts = mergedArtifacts,
-                        blockingReason = rejection,
-                        progress = update.progress
-                            ?: if (update.status == TaskRunStatus.Completed) 1f else taskRun.progress,
-                        progressMessage = update.progressMessage ?: taskRun.progressMessage,
-                    )
-                ),
-                updatedAtEpochMillis = now,
-            )
-        }
-        return engine.refreshReadiness(definition, next, now)
-    }
-
-    private fun com.hereliesaz.geministrator.domain.ComputePlacementPolicy.allowsLocalFallback(): Boolean =
-        when (this) {
-            com.hereliesaz.geministrator.domain.ComputePlacementPolicy.LocalOnly -> true
-            is com.hereliesaz.geministrator.domain.ComputePlacementPolicy.RemoteAllowed -> allowLocalFallback
-            is com.hereliesaz.geministrator.domain.ComputePlacementPolicy.PreferredDevice -> allowLocalFallback
-            is com.hereliesaz.geministrator.domain.ComputePlacementPolicy.Distributed ->
-                allowSingleDeviceFallback && allowLocalParticipant
-        }
 
     private fun applyExecution(
         run: WorkflowRun,
@@ -1951,7 +1788,6 @@ class WorkflowRuntimeCoordinator(
             )
             if (
                 !blockable ||
-                remoteComputeCoordinator?.owns(taskRun) == true ||
                 executor == null ||
                 !executor.isSystemExecutor() ||
                 executorIntegrations.isAvailable(executor, project)
@@ -2001,7 +1837,6 @@ class WorkflowRuntimeCoordinator(
     }
 
     private companion object {
-        const val REMOTE_COMPUTE_UNAVAILABLE: String = REMOTE_COMPUTE_UNAVAILABLE_CODE
         val TERMINAL_TASK_STATUSES: Set<TaskRunStatus> = setOf(
             TaskRunStatus.Completed,
             TaskRunStatus.Failed,

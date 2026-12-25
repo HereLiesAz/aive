@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.distributed.ComputeNodeAuth
 import com.hereliesaz.geministrator.distributed.ComputeNodeDescriptor
 import com.hereliesaz.geministrator.distributed.ComputeNodeEnrolmentRequest
 import com.hereliesaz.geministrator.distributed.ComputeNodeEnrolmentResponse
+import com.hereliesaz.geministrator.distributed.SoftwareLeaseKeyAgreement
 import com.hereliesaz.geministrator.distributed.ComputeRelayClientMessage
 import com.hereliesaz.geministrator.distributed.ComputeRelayHttpError
 import com.hereliesaz.geministrator.distributed.ComputeRelayServerMessage
@@ -154,7 +155,7 @@ class ComputeRelayRouteTest {
 
     private fun enrolmentBody(signer: TestSigner, nodeId: String): String = json.encodeToString(
         ComputeNodeEnrolmentRequest.serializer(),
-        ComputeNodeAuth.enrolmentRequest(signer, "pool-a", nodeId, nodeId, System.currentTimeMillis()),
+        ComputeNodeAuth.enrolmentRequest(signer, "pool-a", nodeId, nodeId, System.currentTimeMillis(), SoftwareLeaseKeyAgreement()),
     )
 
     private fun decode(frame: Frame): ComputeRelayServerMessage =

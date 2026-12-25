@@ -732,6 +732,7 @@ class MainActivity : ComponentActivity() {
                             onlineNodes = computeOnlineNodes,
                             lastError = computeError,
                             enrolledNodes = computeEnrolledNodes,
+                            ownPairingCode = computeSession?.ownPairingCode,
                             revoked = computeRevoked,
                             ownerTokenSettable = true,
                             ownerTokenConfigured = relayOwnerToken != null,

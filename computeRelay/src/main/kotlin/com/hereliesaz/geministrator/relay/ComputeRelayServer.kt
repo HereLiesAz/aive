@@ -312,7 +312,7 @@ fun Application.computeRelayModule(
                 closeSession = { reason -> close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, reason)) },
             )
             val online = try {
-                pool.register(registration.node, peer)
+                pool.register(registration.node, peer, offerPending = false)
             } catch (inUse: NodeIdInUseException) {
                 peer.send(ComputeRelayServerMessage.Error(code = "node-id-in-use", message = inUse.message ?: "Node ID in use"))
                 close(CloseReason(CloseReason.Codes.TRY_AGAIN_LATER, "Node ID in use"))
@@ -337,6 +337,8 @@ fun Application.computeRelayModule(
                 )
                 peer.send(ComputeRelayServerMessage.EnrolledNodes(pool.enrolledNodes()))
                 pool.replayOriginLeases(nodeId, peer)
+                // Only now: opening an offer needs the sender's keys from the enrolled list above.
+                pool.offerPendingLeases()
 
                 for (frame in incoming) {
                     if (frame !is Frame.Text) continue
@@ -372,19 +374,12 @@ fun Application.computeRelayModule(
                                 )
                             }
                             is ComputeRelayClientMessage.UpdateNode -> pool.updateNode(nodeId, message.node)
-                            is ComputeRelayClientMessage.PublishLease -> pool.publish(nodeId, message.envelope)
                             is ComputeRelayClientMessage.PublishSealedLease -> pool.publishSealed(nodeId, message.routing, message.sealed)
                             is ComputeRelayClientMessage.SealedLeaseProgress -> pool.progressSealed(nodeId, message.leaseId, message.sealed)
                             is ComputeRelayClientMessage.CompleteSealedLease ->
                                 pool.completeSealed(nodeId, message.leaseId, message.status, message.sealed)
                             is ComputeRelayClientMessage.ClaimLease -> pool.claim(nodeId, message.leaseId)
                             is ComputeRelayClientMessage.LeaseHeartbeat -> pool.heartbeat(nodeId, message.leaseId)
-                            is ComputeRelayClientMessage.LeaseProgress -> {
-                                pool.progress(nodeId, message.leaseId, message.progress)
-                            }
-                            is ComputeRelayClientMessage.CompleteLease -> {
-                                pool.complete(nodeId, message.leaseId, message.result)
-                            }
                             is ComputeRelayClientMessage.CancelLease -> {
                                 pool.cancel(nodeId, message.leaseId, message.reason)
                             }

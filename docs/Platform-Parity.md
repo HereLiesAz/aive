@@ -13,6 +13,7 @@ Builds: **Play** is the Android Google Play build; **GitHub** is the Android Git
 | Join a pool as a worker | decision | yes (`script`, `github-action`, `repository-operation`) | yes (`repository-operation`, `github-action`) | `aive serve`, off unless `AIVE_COMPUTE=1` (`repository-operation`; see [CLI](CLI.md#compute-pool)) |
 | Offload a step to a pool | decision | yes | yes | wired for a saved hive with a distributed step; the CLI cannot make one |
 | Relay URL, pool, device name | decision | yes (Other devices) | yes | environment variables |
+| Pair devices (tasks travel sealed, between paired devices only) | decision | yes (Other devices; Android 12 and up) | yes | `AIVE_COMPUTE_PAIRED_NODES` |
 | Pool token | decision | yes (Keystore) | yes (OS store, or `AIVE_RELAY_TOKEN`) | `AIVE_RELAY_TOKEN`, or the OS store |
 | Pool owner token (revoke others, re-enrol) | decision | yes (Keystore, in-app field) | yes (OS store, in-app field; `AIVE_RELAY_OWNER_TOKEN` still works) | `AIVE_RELAY_OWNER_TOKEN` |
 | Per-device identity and enrolment | decision | yes (Android Keystore key) | yes (OS store key) | yes (OS store key, its own account) |
@@ -44,7 +45,6 @@ Notes.
 
 - **Relay Worker.** The default relay `https://aive-relay.hereliesaz.workers.dev` is deployed (`relay/`, by the central Cloudflare Worker Deploy workflow); a keeper can enter their own in the **Relay address** field.
 - **Workflows over the relay** run on the runtime tied to the app's UI, so a `launch` is queued in memory and starts when the app is next opened on that device (Remote API, "Limitation"). Prompts run at once.
-- **Mesh primitives.** `shared/.../mesh/` (pairing invitation, AES-GCM cipher, scheduler) compiles for every target, but no platform builds a mesh transport from it yet; it is not part of any flow above.
 
 ## Local CLI agents
 

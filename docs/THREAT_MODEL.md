@@ -24,7 +24,7 @@ This document identifies the trust boundaries, threat actors, attack surfaces, a
 | Device ↔ GitLab API | Repository tree/file reads, workspace-agent commits, repository operations | Both |
 | GitHub runner ↔ Agent/script | Prompt or script source, repository checkout, job token (runner only) | Inside the user's repository's Actions |
 | Device ↔ Local Git (desktop) | Snapshot reads, isolated worktrees, commits, bounded Git commands | Both (local) |
-| Device ↔ Compute relay ↔ Pool devices | Node descriptors, task lease envelopes, progress, results | Both |
+| Device ↔ Compute relay ↔ Pool devices | Node descriptors and routing in the clear; task lease envelopes, progress, results sealed end to end | Both |
 | Device ↔ Crash relay (Android GitHub flavor; opt-in) | Crash/ANR reports → public GitHub issues | Outbound |
 | Device ↔ OTLP collector (opt-in; off until the keeper gives an address under Settings, Traces) | Run traces: structure, timing, ids, tokens, cost; content only with a second opt-in | Outbound |
 | Device ↔ Gemini app (Android GitHub flavor, opt-in) | Prompt typed into Gemini, reply read from screen/clipboard | Both (on-device) |
@@ -367,10 +367,11 @@ Every platform runs `NestedWorkflow` nodes through `WorkflowRunNestedWorkflowCli
 
 ### Distributed compute relay and executor
 
-`TaskExecutor.Distributed` wraps another executor and sends it as a lease through a self-hosted relay (`computeRelay/`, protocol version 2) to a device in the same pool. Workers run only system executors (GitHub Actions, script, repository operation, and similar), using their own local integrations and credentials.
+`TaskExecutor.Distributed` wraps another executor and sends it as a lease through a self-hosted relay (`computeRelay/`, protocol version 3) to a paired device in the same pool, sealed end to end ([COMPUTE_RELAY_E2E](architecture/COMPUTE_RELAY_E2E.md)). Workers run only system executors (GitHub Actions, script, repository operation, and similar), using their own local integrations and credentials.
 
 **Threats**
-- Anyone holding the pool's shared token can enrol a new node, join the pool and read every lease envelope. An envelope carries the project, definition, run, task, and role.
+- Anyone holding the pool's shared token can enrol a new node and join the pool. An envelope carries the project, definition, run, task, and role.
+- The relay (or whoever breaches it) tries to read envelopes and results, or hands out its own keys to do so.
 - A rogue member can publish leases that try to make sharing devices run repository operations or dispatch GitHub Actions with those devices' credentials.
 - A rogue member can try to act as another node (receive its replayed leases, cancel its leases, take credit for work).
 - Any enrolled member can revoke other members.
@@ -385,6 +386,8 @@ Every platform runs `NestedWorkflow` nodes through `WorkflowRunNestedWorkflowCli
 - An enrolled node ID cannot be taken over with another key, and a node ID held by a live connection cannot be registered again until that connection closes.
 - Any enrolled node can revoke another (Settings › Other devices, Remove). Revocation closes its session, cancels the leases it published, requeues the leases it held, and refuses its key and node ID from then on.
 - Lease attribution comes from the authenticated session: progress, completion and the per-node work counts name the node that really ran the lease.
+- Envelopes, progress and results are sealed (AES-256-GCM content key, wrapped per recipient by ephemeral ECDH P-256 and HKDF-SHA-256, signed ES256) with no plaintext path. A device seals to and accepts from a device only after the user has confirmed its pairing code on screen, so a key substituted by the relay, or a new node enrolled with a leaked token, gets and gives nothing.
+- A split task gives each slice to one paired device, with the artifacts of the task's released dependencies; a worker refuses a slice count above what the workflow declares. A paired device can return a wrong slice, like any worker result.
 - The relay rejects mismatched protocol versions and caps frames at 8 MiB and enrolment bodies at 64 KiB.
 - Lease duration (10 minutes), unfinished leases per origin (64) and leases per pool (512) are capped, and an unfinished lease is dropped 24 hours after the relay accepted it.
 - Only a lease's origin can cancel it. Only the claiming worker can report its progress or completion. Expired claims are requeued. Workers continuously watch relay ownership while executing; cancellation, requeue/reassignment, or relay disconnect cancels the running coroutine rather than allowing stale work to continue.
@@ -397,7 +400,7 @@ Every platform runs `NestedWorkflow` nodes through `WorkflowRunNestedWorkflowCli
 - There is still a single shared enrolment token per relay. Any holder can enrol a new node and join; revocation stops a key and node ID, not the token, so a revoked device that may still know the token has to be shut out by rotating it. Any enrolled node can revoke others (a rogue member can disrupt, and honest members can revoke it back). Without `AIVE_RELAY_STATE_DIR`, enrolments and revocations are lost when the relay restarts. Desktop keys fall back to plaintext preferences when no OS credential store works. The same token also derives the optional persisted-state encryption key, so token rotation requires draining/clearing or explicitly migrating saved relay state (an unreadable node record starts the pool with no enrolments; nodes enrol again under the new token).
 - Signed requests authenticate the session, not each frame; frames inside the session rely on the transport (see `wss://` below).
 - The Play build hides distributed compute as a store-policy choice; it is not a mitigation and per-node identity does not change it.
-- Envelopes are not end-to-end encrypted in transit through the relay, so the relay operator sees them while processing. Optional process-restart persistence encrypts lease files at rest with AES-256-GCM and opaque pool filenames, but the relay process itself necessarily holds plaintext while routing work.
+- The relay still sees routing metadata (node names, who sent and ran what, when, sizes, requirements, executor kind, outcome). It can drop or delay messages, forge a cancellation or requeue, and re-offer a sealed lease to a device that already ran it. A device paired in error (codes not compared) is trusted like any other.
 - A pool member can forge a run that claims its approval gate completed. Without signed approvals the worker cannot verify that, so remote workers run only read-only repository operations (`status`, `fetch`); a mutation placed on another device fails there and has to run on the origin device.
 - Transport security depends on the relay URL. The client refuses a relay URL that is not `wss://` or `https://` (plain `ws://` and `http://` only to this device's loopback address), and enrolment sends the pool token only over those; the bundled server has no TLS of its own, so it needs a TLS-terminating proxy in front.
 

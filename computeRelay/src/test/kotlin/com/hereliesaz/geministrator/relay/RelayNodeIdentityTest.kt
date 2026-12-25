@@ -6,7 +6,9 @@ import com.hereliesaz.geministrator.distributed.ComputeNodeEnrolmentRequest
 import com.hereliesaz.geministrator.distributed.ComputeNodeSigner
 import com.hereliesaz.geministrator.distributed.ComputeRelayServerMessage
 import com.hereliesaz.geministrator.distributed.DistributedExecutionResult
+import com.hereliesaz.geministrator.distributed.LeaseKeyAgreement
 import com.hereliesaz.geministrator.distributed.DistributedTaskEnvelope
+import com.hereliesaz.geministrator.distributed.SoftwareLeaseKeyAgreement
 import com.hereliesaz.geministrator.domain.ComputePlatform
 import com.hereliesaz.geministrator.domain.DistributedComputeRequirements
 import com.hereliesaz.geministrator.domain.Project
@@ -75,6 +77,21 @@ class RelayNodeIdentityTest {
         val refused = assertFailsWith<NodeEnrolmentException> { relay.enrol(forged) }
         assertEquals(ComputeNodeAuth.ERROR_BAD_SIGNATURE, refused.code)
         assertTrue(relay.enrolledNodes().isEmpty())
+    }
+
+    @Test
+    fun aNodeWithoutAUsableEncryptionKeyIsNotEnrolled(): Unit = runBlocking {
+        val relay = RelayPool(pool, nowEpochMillis = { now })
+        val signer = TestSigner()
+        val notAKey = object : LeaseKeyAgreement {
+            override val publicKey: String = "bm90LWEta2V5"
+            override fun agree(peerPublicKey: String): ByteArray = ByteArray(0)
+        }
+        val request = ComputeNodeAuth.enrolmentRequest(signer, pool, "desk", "desk", now, notAKey)
+
+        val refused = assertFailsWith<NodeEnrolmentException> { relay.enrol(request) }
+
+        assertEquals(ComputeNodeAuth.ERROR_BAD_REQUEST, refused.code)
     }
 
     @Test
@@ -212,7 +229,7 @@ class RelayNodeIdentityTest {
         assertEquals("worker", relay.completedBy(first.leaseId))
         assertEquals(
             "worker",
-            origin.messages.filterIsInstance<ComputeRelayServerMessage.LeaseCompleted>().first { it.leaseId == "first" }.workerNodeId,
+            origin.messages.filterIsInstance<ComputeRelayServerMessage.SealedLeaseCompleted>().first { it.leaseId == "first" }.workerNodeId,
         )
         val record = relay.enrolledNodes().single { it.nodeId == "worker" }
         assertEquals(1, record.leasesCompleted)
@@ -258,7 +275,7 @@ class RelayNodeIdentityTest {
         nodeId: String,
         displayName: String = nodeId,
         at: Long = now,
-    ): ComputeNodeEnrolmentRequest = ComputeNodeAuth.enrolmentRequest(signer, pool, nodeId, displayName, at)
+    ): ComputeNodeEnrolmentRequest = ComputeNodeAuth.enrolmentRequest(signer, pool, nodeId, displayName, at, SoftwareLeaseKeyAgreement())
 
     private fun node(id: String) = ComputeNodeDescriptor(
         nodeId = id,

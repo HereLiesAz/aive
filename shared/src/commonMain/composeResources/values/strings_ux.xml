@@ -148,8 +148,11 @@
     <string name="bisociate_copy_prompt">Copy the prompt</string>
     <string name="bisociate_from_here">Bisociate</string>
     <string name="bisociate_none">No unlinked pairs touch this.</string>
-    <string name="compute_send_tasks_here">Send my tasks here</string>
-    <string name="compute_cannot_receive_sealed">Cannot receive sealed tasks</string>
+    <string name="compute_own_code">This device: %1$s, pairing code %2$s</string>
+    <string name="compute_pairing_lead">Tasks travel only between paired devices, sealed so the relay cannot read them. Pair on both devices, and only when the code shown here matches the one that device shows for itself.</string>
+    <string name="compute_device_code">%1$s, pairing code %2$s</string>
+    <string name="compute_keys_changed">Its keys changed since you paired it. Compare the new code before pairing again.</string>
+    <string name="compute_paired">Paired: the codes match</string>
     <string name="compute_leave_the_pool">Leave the pool</string>
     <string name="compute_this_device_forgets_the_pool">This device forgets the pool token and stops taking work.</string>
     <string name="compute_leave">Leave</string>

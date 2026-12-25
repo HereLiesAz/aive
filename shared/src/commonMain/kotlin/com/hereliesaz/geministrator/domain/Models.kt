@@ -74,11 +74,31 @@ sealed interface TaskExecutor {
         val delegate: TaskExecutor,
         val requirements: DistributedComputeRequirements = DistributedComputeRequirements(),
         val label: String? = null,
+        /**
+         * How many pieces to divide the work into, across this device and paired ones. Only a JavaScript script in the local
+         * sandbox can be divided: it reads its piece from `aive.slice` ([WorkSlice]). 1 sends the task whole.
+         */
+        val slices: Int = 1,
     ) : TaskExecutor {
         init {
             require(delegate !is Distributed) { "Distributed executors may not wrap another Distributed executor" }
             require(label == null || label.isNotBlank()) { "Distributed executor label must not be blank" }
+            require(slices in 1..MAX_WORK_SLICES) { "A task is split into 1 to $MAX_WORK_SLICES slices" }
+            require(
+                slices == 1 ||
+                    (delegate is Script && delegate.language == ScriptLanguage.JavaScript && delegate.runner == ScriptRunner.LocalSandbox),
+            ) { "Only a local-sandbox JavaScript script can be split into slices" }
         }
+    }
+}
+
+const val MAX_WORK_SLICES = 8
+
+/** One piece of a split task: piece [index] (from 0) of [count]. */
+@Serializable
+data class WorkSlice(val index: Int, val count: Int) {
+    init {
+        require(count in 2..MAX_WORK_SLICES && index in 0 until count) { "Slice $index of $count is out of range" }
     }
 }
 
@@ -159,7 +179,6 @@ data class TaskDefinition(
     val providerConstraints: ProviderConstraints = ProviderConstraints.None,
     val environmentPlanningPolicy: EnvironmentPlanningPolicy = EnvironmentPlanningPolicy.WhenProviderRequires,
     val compoundInferencePolicy: CompoundInferencePolicy = CompoundInferencePolicy.Single,
-    val computePlacement: ComputePlacementPolicy = ComputePlacementPolicy.LocalOnly,
     val executor: TaskExecutor? = null,
     /** Hold output (docs/Swarm-OS.md, keeper tools): its artifacts are withheld from every consumer. */
     val holdOutput: Boolean = false,

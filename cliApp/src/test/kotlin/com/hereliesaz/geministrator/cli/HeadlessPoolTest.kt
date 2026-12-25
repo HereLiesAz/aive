@@ -22,7 +22,14 @@ class HeadlessPoolTest {
         assertNull(HeadlessPoolSettings.fromEnvironment(on - "AIVE_COMPUTE" + ("AIVE_RELAY_TOKEN" to "t") + ("AIVE_COMPUTE_SHARE" to "1")))
         val settings = assertNotNull(HeadlessPoolSettings.fromEnvironment(on))
         assertFalse(settings.shareWork)
-        assertTrue(settings.allowedNodeIds.isEmpty())
+        assertTrue(settings.pairedNodes.isEmpty())
+    }
+
+    @Test
+    fun pairedDevicesAreNamedWithTheirCodes() {
+        val settings = assertNotNull(HeadlessPoolSettings.fromEnvironment(on + ("AIVE_COMPUTE_PAIRED_NODES" to "desk=ab12-cd34, phone=EF56")))
+        assertEquals(mapOf("desk" to "AB12-CD34", "phone" to "EF56"), settings.pairedNodes)
+        assertFailsWith<IllegalArgumentException> { HeadlessPoolSettings.fromEnvironment(on + ("AIVE_COMPUTE_PAIRED_NODES" to "desk")) }
     }
 
     @Test

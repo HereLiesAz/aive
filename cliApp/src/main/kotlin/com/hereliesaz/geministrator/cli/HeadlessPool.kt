@@ -25,7 +25,8 @@ data class HeadlessPoolSettings(
     val deviceName: String,
     val shareWork: Boolean,
     val requireExternalPower: Boolean,
-    val allowedNodeIds: Set<String>,
+    /** Node id to pairing code: the devices this engine sends tasks to and takes them from. */
+    val pairedNodes: Map<String, String>,
 ) {
     companion object {
         /** Null when the keeper has not switched distributed compute on; refuses a half-given or unsafe configuration. */
@@ -40,8 +41,13 @@ data class HeadlessPoolSettings(
                 deviceName = value("AIVE_COMPUTE_DEVICE_NAME") ?: "Aive headless",
                 shareWork = value("AIVE_COMPUTE_SHARE") == "1",
                 requireExternalPower = value("AIVE_COMPUTE_REQUIRE_EXTERNAL_POWER") == "1",
-                allowedNodeIds = value("AIVE_COMPUTE_ALLOWED_NODES")
-                    ?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.toSet().orEmpty(),
+                pairedNodes = value("AIVE_COMPUTE_PAIRED_NODES")
+                    ?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.associate { entry ->
+                        val nodeId = entry.substringBeforeLast('=', "").trim()
+                        val code = entry.substringAfterLast('=').trim().uppercase()
+                        require(nodeId.isNotEmpty() && code.isNotEmpty()) { "AIVE_COMPUTE_PAIRED_NODES needs nodeId=code entries, separated by commas" }
+                        nodeId to code
+                    }.orEmpty(),
             )
         }
     }
@@ -92,7 +98,7 @@ class HeadlessPoolMember(
                 displayName = settings.deviceName,
                 sharingEnabled = settings.shareWork && kinds.isNotEmpty(),
                 requireExternalPower = settings.requireExternalPower,
-                allowedNodeIds = settings.allowedNodeIds,
+                pairedNodes = settings.pairedNodes,
             )
             val identity = signer()
             val session = DesktopDistributedComputeSession(
