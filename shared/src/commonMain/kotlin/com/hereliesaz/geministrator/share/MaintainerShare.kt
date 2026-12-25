@@ -37,12 +37,17 @@ private data class ShareState(
     val notes: List<String> = emptyList(),
     /** The moment the last accepted report was built, so the same one is never posted twice. */
     val sentThroughEpochMillis: Long? = null,
+    /** Whether the report also goes on its own each day; a switch of its own, off until turned on. */
+    val daily: Boolean = false,
+    /** When the daily switch was last turned on, or last tried to send: the next try is a day after this. */
+    val dailyMarkEpochMillis: Long = 0,
 )
 
 /**
- * Opt-in sharing with the maintainer: off until turned on. While on, a report is sent when the person presses Send, and on its own at most
- * once a day ([sendIfDue]). Nothing from before it was turned on is counted. Turning it off cancels a send in progress and drops every
- * note and mark that was kept.
+ * Opt-in sharing with the maintainer: off until turned on. While on, a report is sent when the person presses Send. Sending on its own is a
+ * second switch ([setDaily]), also off until turned on: then [sendIfDue] sends the same report a manual send would, at most once a day.
+ * Nothing from before sharing was turned on is counted. Turning sharing off cancels a send in progress and drops every note and mark that
+ * was kept, the daily switch with them.
  */
 class MaintainerShare(
     private val appVersion: String,
@@ -66,6 +71,16 @@ class MaintainerShare(
     val enabled: Boolean get() = load().enabled
 
     val notes: List<String> get() = load().notes
+
+    /** Whether the report also goes on its own each day. Only ever true while sharing is on. */
+    val daily: Boolean get() = load().let { it.enabled && it.daily }
+
+    /** Turns sending on its own on or off; ignored while sharing is off. The first such send is a day after it is turned on. */
+    fun setDaily(on: Boolean) {
+        val state = load()
+        if (!state.enabled || state.daily == on) return
+        save(state.copy(daily = on, dailyMarkEpochMillis = if (on) now() else 0))
+    }
 
     fun setEnabled(on: Boolean) {
         if (on) {
@@ -142,11 +157,20 @@ class MaintainerShare(
         ShareOutcome.Sent
     }
 
-    /** Sends what has gathered when sharing is on and a day has passed since it was turned on or since the last report. */
+    /**
+     * The daily send: does what pressing Send now on a fresh [preview] does, when both switches are on and a day has passed since the daily
+     * switch was turned on, the last daily try and the last report that arrived. The try is written down before anything is built or posted,
+     * so a failure (or the app closing part way) waits for the next day. Null when nothing was due or there was nothing to report.
+     */
     suspend fun sendIfDue(): ShareOutcome? {
         val state = load()
-        if (!state.enabled || now() - state.sinceEpochMillis < DAY_MILLIS) return null
-        return preview()?.let { send(it) }
+        val at = now()
+        if (!state.enabled || !state.daily || at - maxOf(state.sinceEpochMillis, state.dailyMarkEpochMillis) < DAY_MILLIS) return null
+        save(state.copy(dailyMarkEpochMillis = at))
+        val pending = preview() ?: return null
+        // Switched off while the report was being built.
+        if (!daily) return null
+        return send(pending)
     }
 
     companion object {

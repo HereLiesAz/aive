@@ -11,6 +11,10 @@ The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries be
   its own secret token; they no longer go through the A2A server. A mail sender no longer appears outside the outside-content
   markers, and a run of `=` can no longer spell a marker. Kotlin not compiled here; CI.
 - **The keeper can say how a run went, and the app tunes the point values** (Kotlin not compiled here; CI). A finished or failed run of the Queen's shows **Good result** / **Poor result** in the chat; the verdict is scored once. The values start where they were and then move one at a time, within 1 to 10 with fixed signs, kept only if runs finish better, with fewer retries or better verdicts; points already given do not change. `QueenScorePoints` is replaced by `ScoreValues`.
+- **Daily sending of the shared report is its own switch, off by default.** Before, turning on **Share with the maintainer** also sent
+  about once a day. Now **Settings › This device › Send every day**, beside **Send now**, is what allows that; it sends what Send now
+  would, at most once a day, and a failed try waits for the next day (also across restarts) where it was retried every hour. Tests
+  with a fake clock added; Kotlin not compiled or run here (CI).
 - Overlapping memory publishes no longer reopen idle banks: a bank stays open while it is totalled, one at a time.
 - Desktop tests log each test as it starts and print assertion messages in full, to find the test that runs past the 30-minute CI limit.
 - Score ledger rewired to the owner's table (Kotlin not compiled here; CI). Scored as it happens, once, from the keeper's decisions, the engine's journal and test or CI steps; the Queen is given a per-run breakdown when she plans. It no longer scores the keeper's own takeover ruling as hers. The point values are unchanged and still unruled, now in `QueenScorePoints` (which replaces `QueenScoringPolicy`); a provider failover no longer counts against a step.

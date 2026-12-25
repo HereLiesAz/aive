@@ -20,6 +20,8 @@ import com.hereliesaz.geministrator.rememberLoggedScope
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.share_add_note
 import com.hereliesaz.geministrator.resources.share_clear_notes
+import com.hereliesaz.geministrator.resources.share_daily_detail
+import com.hereliesaz.geministrator.resources.share_daily_label
 import com.hereliesaz.geministrator.resources.share_detail
 import com.hereliesaz.geministrator.resources.share_failed
 import com.hereliesaz.geministrator.resources.share_hide
@@ -34,7 +36,10 @@ import com.hereliesaz.geministrator.resources.share_waiting
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/** Settings > This device: the switch for sharing with the maintainer and, while it is on, the note field and the report itself. */
+/**
+ * Settings > This device: the switch for sharing with the maintainer and, while it is on, the note field, the report itself and, beside
+ * Send now, the switch that sends it each day.
+ */
 @Composable
 internal fun ShareRows(share: MaintainerShare) {
     var revision by remember { mutableStateOf(0) }
@@ -44,6 +49,7 @@ internal fun ShareRows(share: MaintainerShare) {
     val scope = rememberLoggedScope()
     val on = remember(revision) { share.enabled }
     val waiting = remember(revision) { share.notes.size }
+    val daily = remember(revision) { share.daily }
     Column(Modifier.fillMaxWidth()) {
         DeviceSwitch(stringResource(Res.string.share_label), on, "device-share", detail = stringResource(Res.string.share_detail)) { next ->
             share.setEnabled(next)
@@ -83,6 +89,10 @@ internal fun ShareRows(share: MaintainerShare) {
                     }
                 }, tag = "device-share-send")
             }
+        }
+        DeviceSwitch(stringResource(Res.string.share_daily_label), daily, "device-share-daily", detail = stringResource(Res.string.share_daily_detail)) { next ->
+            share.setDaily(next)
+            revision++
         }
         when (outcome) {
             ShareOutcome.Sent -> Text(stringResource(Res.string.share_sent), style = deviceDim)
