@@ -190,3 +190,11 @@ tasks.matching { it.name == "packageMsi" }.configureEach {
     enabled = false
     dependsOn(packageMsiReinstallable)
 }
+
+// Name each test as it starts, so a run that hangs past the CI step limit says which test it was in; assertion messages in full.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging {
+        events("started", "failed", "skipped")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}

@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- Overlapping memory publishes no longer reopen idle banks: a bank stays open while it is totalled, one at a time.
+- Desktop tests log each test as it starts and print assertion messages in full, to find the test that runs past the 30-minute CI limit.
 - **A broken improvement loop is not started unattended again.** A scheduled or remote start of a Self-improvement cycle that no longer keeps its own rules is refused with the reasons; you can still start it yourself.
 - **The improvement loop sees its evidence again.** Every start of the Self-improvement cycle (by hand or on its schedule) puts the swarm's counts, and the loop as it is, into the run's objective, marked as outside content; `SwarmEvidence` had no caller since the world-only interface. It now includes what memory delivered to models, as counts by origin, size, uptake and outcome. Nothing in recall reads it. Kotlin not compiled here (CI).
 - **`aive serve` can join a compute pool.** Off unless `AIVE_COMPUTE=1` with a relay and pool (`docs/CLI.md`, "Compute pool"); it

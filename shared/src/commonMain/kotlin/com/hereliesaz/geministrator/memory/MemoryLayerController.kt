@@ -194,6 +194,9 @@ class MemoryLayerController(
     private val bankSummaries = HashMap<String, BankSummary>()
     private val summaryMutex = Mutex()
 
+    /** One bank is totalled at a time: overlapping publishes would otherwise each total it, reopening it under one another. */
+    private val summarizeMutex = Mutex()
+
     private fun markBank(bank: String, readable: Boolean) {
         mutableUnreadableBanks.value = if (readable) mutableUnreadableBanks.value - bank else mutableUnreadableBanks.value + bank
     }
@@ -204,19 +207,21 @@ class MemoryLayerController(
      */
     private suspend fun summaryOf(bank: String): BankSummary? {
         try {
-            val stamp = banks.stamp(bank)
-            // The revision half is -1 while the bank is closed, which says nothing: it only counts as a change when
-            // both sides saw the open store. Otherwise a bank would be re-read each time it was opened or closed.
-            summaryMutex.withLock { bankSummaries[bank] }?.takeIf {
-                it.stamp.first == stamp.first && (it.stamp.second == -1L || stamp.second == -1L || it.stamp.second == stamp.second)
-            }?.let {
+            return summarizeMutex.withLock {
+                val stamp = banks.stamp(bank)
+                // The revision half is -1 while the bank is closed, which says nothing: it only counts as a change when
+                // both sides saw the open store. Otherwise a bank would be re-read each time it was opened or closed.
+                summaryMutex.withLock { bankSummaries[bank] }?.takeIf {
+                    it.stamp.first == stamp.first && (it.stamp.second == -1L || stamp.second == -1L || it.stamp.second == stamp.second)
+                }?.let {
+                    markBank(bank, readable = true)
+                    return@withLock it
+                }
+                val summary = banks.holding(bank) { summarize(banks.store(bank), stamp, summaryMutex.withLock { bankSummaries[bank] }) }
+                summaryMutex.withLock { bankSummaries[bank] = summary }
                 markBank(bank, readable = true)
-                return it
+                summary
             }
-            val summary = summarize(banks.store(bank), stamp, summaryMutex.withLock { bankSummaries[bank] })
-            summaryMutex.withLock { bankSummaries[bank] = summary }
-            markBank(bank, readable = true)
-            return summary
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
