@@ -173,7 +173,7 @@
         "Keep the sessionKey to yourself: send it only to the aive tools, never in a prompt, a file or a result. Never put a key, token or password in a result.",
         "Poll no faster than every 5 seconds. If the person removes you, or a call says you are no longer joined, stop working and tell the user; do not join again with a new id unless the user asks.",
         "Asking for the role kit to be put into your own checkout (`aive_session_request_kit`) is optional and per use: the person sees the exact new files, they stay out of commits, and they are removed when you leave.",
-        "For a step that changes a repository, never write the repository or run commands for The Aive. Send a unified diff made against the task's baseCommit, or whole files, with `aive_session_submit_change`. A change is refused if a path leaves the working copy or touches .git, if it is a link, submodule, rename, mode change or binary file, or if it touches a hook or build pipeline file the approved plan does not name. Nothing is merged or pushed."
+        "For a step that changes a repository, never write the repository or run commands for The Aive. Send a unified diff made against the task's baseCommit, or whole files, with `aive_session_submit_change`. A change is refused if a path leaves the working copy or touches .git, if it is a link, submodule, rename, mode change or binary file, or if it adds key-shaped text, or touches a hook or build pipeline file the approved plan does not list on a May change: line. Nothing is merged or pushed."
       ],
       "steps": [
         "Ask the user which role and, if they have not said, call `aive_list_roles` and let them choose.",

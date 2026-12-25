@@ -95,11 +95,11 @@ Rulings that bound all of it: nothing is deleted or deduplicated, the whole chat
 Items from [`THREAT_MODEL.md`](THREAT_MODEL.md) and "Security open items" below:
 - DONE (Rust `aive_rules::injection`, ABI 51, called by `ProviderTaskRequestFactory` through `ArtifactRef.scannedForInjection`; Kotlin written, not yet compiled): prompt-injection scanning of artifact content before it is provider context; it labels and warns, it does not gate. OPEN, owner's call: whether a `hostile` verdict should also hold a task at the taint gate (it would only add a gate), scanning MCP tool results and web-session replies the same way, and a keeper switch to turn it off.
 - [~] cryptographic signing of exported run bundles: `ExportedBundleSignature`, `IveProjectExport.signedWith`/`verifySigned`, and `BundleSigningKeyStore` (`PrivateSettings`-backed 32-byte key with rotation) added with tests (uncompiled until CI); still OPEN: export/import dialog UX.
-- [~] per-session provider response hashing against replay: `ResponseDigestChain` is now wired into `ProviderBackedManagedSessionGateway` for `AgentEvent.Message` and `AgentEvent.ArtifactProduced`, with `responseDigestHead(handle)` exposed (uncompiled until CI).
+- OPEN: per-session provider response checking against replay. `ProviderBackedManagedSessionGateway` computes a `ResponseDigestChain` over messages and artifacts, but **nothing checks the digests**: a repeated or altered response is accepted, `responseDigestHead` has no caller and the chain is held in memory only. Rejecting an exact repeat would not be a correct check (a provider may legitimately say the same thing twice); a real one needs something to compare with, a persisted chain or responses the provider signs.
 - OPEN, then OWNER-ONLY to run: distributed compute end-to-end sealing with device pairing is built and never run (`COMPUTE_RELAY_E2E.md`); it needs a two-device test. Keep computeRelay out of 1.0 (the Play build hides it). Still OPEN: signed approvals so a worker can verify a gate, and an enrolment step the shared token alone cannot pass.
-- OPEN: deciding plan approvals and failure escalations inside nested child runs from the parent node.
+- DONE (written, not yet compiled): plan approvals, external-input gates and failure escalations inside nested child runs are offered on the parent and reach the child.
 - OPEN (a watch): `rustls-graviola` unaudited; the swap is confined to `build_client` in `rust/crates/aive-runtime/src/llm/client.rs`.
-- OPEN: not audited yet: shell and process execution (CLI agent specs, the npm Install button, local git argv), mcpBridge auth, secrets in logs, constant-time token compare in the relay, the Play build steps in HereLiesAz/workflows, the `github` flavour's accessibility service, the desktop crash path.
+- OPEN: not audited yet: the Play build steps in HereLiesAz/workflows and the `github` flavour's accessibility service. The rest of the old list was audited on 2026-12-21 ("Audited" below).
 - DONE (written, not yet compiled): `ProviderCapabilityInvariantTest` walks every built-in text provider's and every CLI spec's capabilities (invariant 4's test gap; the paths themselves are closed). Not covered: the GitLab workspace agent and the Moyai session, which claim effects by design and have their own tests.
 - OPEN: pin workflows and vendored checkouts to SHAs. Accepted by the owner for `HereLiesAz/workflows` at `@main`; not an item to fix.
 
@@ -396,7 +396,7 @@ Accessibility and UX
 - Desktop crash path: fixed: installing the crash log stopped the stack reaching the console, and the log file took the default permissions.
 
 ### Not audited (do next)
-Play build steps in `HereLiesAz/workflows`; the `github` flavor's accessibility service; the Azphalt package verifier. (Whether PRIVACY.md matches what is sent was checked against the code on 2026-12-02 and corrected.)
+Play build steps in `HereLiesAz/workflows`; the `github` flavor's accessibility service; the Azphalt package verifier.
 
 ### Order
 1. The keeper's decisions and secrets above.
@@ -412,9 +412,8 @@ Moved from the threat model's Open Items. The accepted risks stay in [THREAT_MOD
 
 - Prompt-injection scanning is built (see group 6); what remains is the owner's: gating on a hostile verdict, scanning tool results, a keeper switch.
 - Cryptographic signing of exported run bundles.
-- Per-session provider response content hashing to detect replay.
+- Checking per-session provider responses for replay (digests are computed; nothing checks them: group 6).
 - Distributed compute: end-to-end envelope encryption and device pairing (built, not run; `wss://` is already enforced in `RelayDistributedComputeClient` and `ComputeNodeIdentity`), signed approvals so workers can verify gates rather than trust the submitted run, and an enrolment step that the shared token alone cannot pass (for example, approval of new nodes by an enrolled one).
 - Rust runtime TLS provider: `rustls-graviola` 0.4.6 is pinned and self-described as unaudited (decision 2026-12-19, docs/RUST-RUNTIME-DESIGN.md section 3a). Revisit when it publishes an audit or a stable release changes the picture; the swap is confined to `build_client` in `rust/crates/aive-runtime/src/llm/client.rs`.
-- Deciding plan approvals and failure escalations inside nested child runs from the parent node.
 - Role kits, remaining scope (docs/Local-CLI-Agents.md, "Role kits"): the Android runtime's home for the global install and plugins (desktop only today); a verified user-level place for Copilot CLI and Crush; a first-class Azphalt package kind for role kits (today an `asset` of type `skill-kit`) and per-run use of a Store kit; browsing a vendor marketplace's `marketplace.json` in the app, per-item approval of a plugin's hooks and MCP servers (denied outright today), plugin commands, other CLIs' plugin formats, and per-run use of a plugin.
 - Attaching a vendor session that is already running to a role (design note in docs/Local-CLI-Agents.md, "Design note: attaching a vendor session"): owner decisions needed on project-scoped writes into the keeper's own checkout and on returning results; no code.

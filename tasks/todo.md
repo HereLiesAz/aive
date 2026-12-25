@@ -30,7 +30,7 @@ The roadmap is the one list; this is its short checklist. DONE has evidence in t
 ## Memory layer
 - [ ] RAM: bounded associator candidates, Memory Web top-K before layout, derived tables whole, subgraph recall on a device, record CI counts in `BOUNDED_MEMORY.md`
 - [ ] Macro maker: owner decisions on secret-looking arguments and operation naming
-- [ ] Responsibilities: Deep-REM long-term passes (`allowsLongTerm` unread); device runs of the idle responsibilities
+- [ ] Responsibilities: device runs of the idle responsibilities
 - [x] Macro capture, fold, replay, launch, cues, slots, CLI actions, sequences (#1677, #1678, #1692, #1707, #1710, #1714, #1716, #1719)
 - [x] Bounded memory slices (#1671, #1681, #1694, #1699, #1706, #1709, #1711, #1715, #1717)
 - [x] Responsibilities: `habit-review`, `memory-recollection-link`, `memory-sort`, `procedure-review`, `semantic-associator`
@@ -105,11 +105,23 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 
 ## Audit of 2026-12-25 (PR #1985): fix everything, including each report's unverified items
 - [ ] CI, build, release: CI-1 to CI-16
-- [ ] Orchestration and workflows: ORC-1 to ORC-17
-- [ ] Network and security: SEC-1 to SEC-16
-- [ ] CLI agents and platform shells: SH-1 to SH-16
-- [ ] Memory, retrieval, providers: MEM-1 to MEM-15
-- [ ] UI and app state: UI-1 to UI-15
-- [ ] Rust and native bridge: RS-1 to RS-11
+- [x] Orchestration and workflows: ORC-1 to ORC-17
+- [x] Network and security: SEC-1 to SEC-16
+- [x] CLI agents and platform shells: SH-1 to SH-16
+- [x] Memory, retrieval, providers: MEM-1 to MEM-15
+- [x] UI and app state: UI-1 to UI-15
+- [x] Rust and native bridge: RS-1 to RS-11
 - [ ] Tests: T-1 to T-13
-- [ ] Docs and claims: DOC-1 to DOC-20
+- [x] Docs and claims: DOC-1 to DOC-20
+
+### Review (2026-12-25, PR #1986)
+
+- Fixed: every code and doc finding in the sections ticked above, the Hall Monitor freeze gap, the hook, and 15 older failing tests. Gradle was not run; CI is the check.
+- [ ] CI-2 (owner): branch protection on `main`, require `unit-tests` and `build`.
+- [ ] CI-4: confirm an installer release once tests are green.
+- [ ] CI-5 (controller): aive's Play profile needs a test command, or publish only after CI succeeds.
+- [ ] CI-11 (controller): register or move BITCOS, dependency submission, Termux watch.
+- [ ] CI-15: `gradle/verification-metadata.xml` (needs a Gradle run).
+- [ ] T-4: Android service classes still untested (needs Robolectric or a device).
+- [ ] T unverified: Rust parity fixtures are transcribed in Java, not generated from the Kotlin.
+- [ ] DOC-6: response digests are recorded and never checked (stated in the docs).

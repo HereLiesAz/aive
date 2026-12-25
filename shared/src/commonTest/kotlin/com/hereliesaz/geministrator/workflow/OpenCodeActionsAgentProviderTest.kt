@@ -117,6 +117,30 @@ class OpenCodeActionsAgentProviderTest {
     }
 
     @Test
+    fun anApprovedPlanThatOnlyMentionsTheWorkflowFileDoesNotApproveChangingIt() = runBlocking<Unit> {
+        val client = FakeRunnerClient(installed = "template-v1")
+        val provider = provider(client)
+        val approved = request().let {
+            it.copy(
+                promptContext = it.promptContext.copy(
+                    dynamicContext = it.promptContext.dynamicContext +
+                        PromptContextBlock(APPROVED_PLAN_CONTEXT_LABEL, "Fix add. Do not touch ${OpenCodeAgentWorkflow.PATH}"),
+                ),
+            )
+        }
+        val runId = provider.start(approved).providerRunId
+
+        val observed = async { provider.observe(runId).toList() }
+        repeat(20) { yield() }
+        assertEquals(null, client.written)
+        assertEquals(null, client.dispatchedTask)
+
+        provider.approvePlan(runId)
+        assertIs<AgentEvent.PlanGenerated>(observed.await().first())
+        assertEquals("template-v2", client.written)
+    }
+
+    @Test
     fun reconnectFollowsAnAlreadyDispatchedRunWithoutRedispatching() = runBlocking<Unit> {
         val client = FakeRunnerClient(installed = "template-v2")
         val provider = provider(client)
@@ -172,7 +196,8 @@ class OpenCodeActionsAgentProviderTest {
             request = request,
             planGenerated = true,
             planApproved = true,
-            planPreview = "Approving this will install ${OpenCodeAgentWorkflow.PATH} by committing it directly to main.",
+            planPreview = "Approving this will install ${OpenCodeAgentWorkflow.PATH} by committing it directly to main.\n" +
+                "May change: ${OpenCodeAgentWorkflow.PATH}",
         )
         val resumedEvents = restartedProvider.observe(runId).toList()
 

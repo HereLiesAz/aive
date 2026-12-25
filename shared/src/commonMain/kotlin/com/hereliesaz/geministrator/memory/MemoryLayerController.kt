@@ -1475,10 +1475,12 @@ class MemoryLayerController(
 
     /**
      * Every swarm's own records as one JSON document ([MemoryBackupPayload]), unsealed: the keeper's plain export, and what a sealed
-     * backup is made from. A bank that cannot be read is left out.
+     * backup is made from. A bank that cannot be read is left out, and named in [MemoryExport.unreadable] so the keeper hears that the
+     * document is not whole.
      */
-    suspend fun exportEverythingJson(): String {
+    suspend fun exportEverything(): MemoryExport {
         val held = linkedMapOf<String, MemorySnapshot>()
+        val unreadable = mutableListOf<String>()
         for (bank in banks.known()) {
             val snapshot = try {
                 banks.store(bank).read()
@@ -1486,17 +1488,19 @@ class MemoryLayerController(
                 throw cancelled
             } catch (failure: Exception) {
                 markBank(bank, readable = false)
+                unreadable += bank
                 continue
             }
             held[bank] = snapshot
         }
-        return MemoryBackupPayloadJson.encodePayload(MemoryBackupPayload(banks = held))
+        return MemoryExport(MemoryBackupPayloadJson.encodePayload(MemoryBackupPayload(banks = held)), held.size, unreadable)
     }
 
     /**
-     * Adds the swarms' memory of an [exportEverythingJson] document to what each swarm named in it already holds; nothing held is replaced,
-     * overwritten or removed, and bringing the same document in again holds it twice. The whole document is checked first (every note must
-     * come from an episode held in the document, and carry no other swarm's mark) and nothing is written if it does not hold together.
+     * Adds the swarms' memory of an [exportEverything] document to what each swarm named in it already holds; nothing held is replaced,
+     * overwritten or removed, and bringing the same document in again holds it twice. The whole document is checked first (every episode must
+     * belong to the swarm it is listed under, every note must come from an episode held in the document, and carry no other swarm's mark) and
+     * nothing is written if it does not hold together.
      * Returns how many swarms' memory was added to.
      */
     suspend fun restoreEverythingJson(json: String): Int {
@@ -1504,6 +1508,8 @@ class MemoryLayerController(
         require(payload.formatVersion == 1) { "Memory backup payload version ${payload.formatVersion} is not supported" }
         for ((bank, snapshot) in payload.banks) {
             requireNotNull(memoryBankKey(bank)) { "A memory bank belongs to a swarm" }
+            // The bank refuses a foreign episode when it commits; finding that here keeps the restore from stopping halfway.
+            require(snapshot.episodes.all { it.workflowRunId == bank }) { "A memory bank holds episodes of its own swarm only: $bank" }
             val others = payload.banks.filterKeys { it != bank }.values
             snapshot.requireConsistentGraph(
                 MemoryIdIndex(

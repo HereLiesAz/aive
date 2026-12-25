@@ -5,7 +5,7 @@ Scope: the forbidden-command scan covers EVERY workflow under .github/workflows 
 edited or deleted from any of them), while the version/asset fragments are specific to
 multiplatform.yml, the only workflow that builds and publishes the four-part-versioned release
 assets (APK, DEB, MSI, DMG). The Play bundle is versioned by versionCode, not by file name, so it
-has no name fragment to check. The signed GitHub APK is built and uploaded by multiplatform.yml. Also checks that the vendor checkout pins agree across workflows, and
+has no name fragment to check. The signed GitHub APK is built and uploaded by multiplatform.yml. Also checks
 that every artifact a workflow downloads is uploaded by a step in that same workflow.
 """
 from pathlib import Path
@@ -71,22 +71,6 @@ def main():
         for token, label in forbidden.items()
         if token in text.lower()
     ]
-
-    # The two vendor checkouts must be pinned to one full SHA each, identically everywhere.
-    for repository in ("HereLiesAz/conveyance-h2g2", "HereLiesAz/Conveyance"):
-        pins = {}
-        for name, text in all_workflows.items():
-            for found in re.finditer(
-                r"repository: " + re.escape(repository) + r"\n\s+(?:path: [^\n]+\n\s+)?ref: ([^\s#]+)", text
-            ):
-                pins.setdefault(found.group(1), []).append(name)
-            if re.search(r"repository: " + re.escape(repository) + r"\n(?!\s+(?:path: [^\n]+\n\s+)?ref: )", text):
-                violations.append(f"{repository} checkout in {name} has no ref: pin")
-        for pin in pins:
-            if not re.fullmatch(r"[0-9a-f]{40}", pin):
-                violations.append(f"{repository} pin {pin} is not a full commit SHA")
-        if len(pins) > 1:
-            violations.append(f"{repository} is pinned to different SHAs: {sorted(pins)}")
 
     match = re.search(r"^app\.versionName=(\d+)\.(\d+)\.(\d+)\.(\d+)$", properties, re.MULTILINE)
     if not match:

@@ -161,6 +161,19 @@ class CliAgentProviderTest {
         forSpec: com.hereliesaz.geministrator.providers.cli.CliAgentSpec = spec,
     ) = CliAgentProvider(forSpec, settings, locate = { File("/usr/bin/${forSpec.binaries.first()}") }, runner = cli, environment = { env }, tempRoot = tmp)
 
+    @Test
+    fun aRunReconnectedAfterARestartIsNotRunAgain() = withRepo { root, tmp ->
+        val cli = FakeCli()
+        val provider = provider(cli, tmp = tmp)
+        val runId = com.hereliesaz.geministrator.domain.ProviderRunId("cli-claude/tr-1/before-restart")
+        val events = runBlocking {
+            provider.reconnect(runId, request(root), planGenerated = true, planApproved = true)
+            provider.observe(runId).toList()
+        }
+        assertIs<AgentEvent.Failed>(events.single())
+        assertTrue(cli.command.isEmpty())
+    }
+
     /** Adds [files] (path to content) to the repository's committed HEAD. */
     private fun commitFiles(root: File, files: Map<String, String>) {
         files.forEach { (path, text) -> File(root, path).apply { parentFile.mkdirs(); writeText(text) } }

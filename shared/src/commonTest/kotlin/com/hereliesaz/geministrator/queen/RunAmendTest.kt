@@ -36,6 +36,18 @@ class RunAmendTest {
     }
 
     @Test
+    fun aReadyStepThatIsGivenMoreToWaitForWaitsForIt() {
+        val assigned = assertIs<BlockerAssignment.Assigned>(withBlocker("sheet-table", byKeeper = false))
+        val stepId = TaskDefinitionId(assigned.blocker.stepId.orEmpty())
+        val tasks = assigned.definition.tasks.map { if (it.id.value == "a") it.copy(dependsOn = it.dependsOn + stepId) else it }
+        val ready = qRun(qTaskRun("a", TaskRunStatus.Ready), qTaskRun("b", TaskRunStatus.Blocked))
+
+        val result = assertIs<RunAmendment.Amended>(RunAmend.amend(definition, ready, tasks, emptyList(), 10L))
+
+        assertEquals(TaskRunStatus.Blocked, result.run.taskRuns.getValue(TaskDefinitionId("a")).status)
+    }
+
+    @Test
     fun aStartedOrFinishedRunIsNotChangedAndNothingIsTakenAway() {
         val assigned = assertIs<BlockerAssignment.Assigned>(withBlocker("sheet-table", byKeeper = false))
         val tasks = assigned.definition.tasks

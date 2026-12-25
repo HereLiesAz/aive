@@ -338,6 +338,26 @@ class HostBridgeEngineTest {
         assertEquals(ControlErrorCode.Conflict, codeOf { e.sessionKitAttach("sess-1", buildJsonObject { put("sessionKey", key); put("checkout", "/work/repo") }) })
     }
 
+    @Test
+    fun theKitFolderIsAskedAboutResolvedAndWholeOrNotAtAll() = runTest {
+        val e = HostBridgeEngine(
+            HostServices(
+                roles = { listOf(role()) },
+                canonicalCheckout = { if (it == "/work/link") "/home/me/real" else it },
+                previewAttach = { _, _, _ -> listOf("Will create a file") },
+                attachKit = { _, _, _, _ -> HostKitAttachResult(emptyList(), emptyList()) },
+            ),
+            { t }, { "id${++n}" }, { "key-${++n}-0123456789abcdefghijklmnop" },
+        )
+        val key = joinAndAllow(e)
+        fun ask(path: String) = buildJsonObject { put("sessionKey", key); put("checkout", path) }
+        for (path in listOf("/w/" + "a".repeat(300), "/w/x\ny", "/w/\u202Ex")) {
+            assertEquals(ControlErrorCode.InvalidArgument, codeOf { e.sessionKitAttach("sess-1", ask(path)) }, path)
+        }
+        e.sessionKitAttach("sess-1", ask("/work/link"))
+        assertTrue("/home/me/real" in e.waiting().single().lines)
+    }
+
     // ---- The engine's side: the provider adapter -------------------------------------------
 
     @Test

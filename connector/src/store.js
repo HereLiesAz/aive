@@ -17,6 +17,8 @@ export const TXN_TTL_MS = 10 * 60 * 1000;
 const MAX_FAMILIES = 10;
 const MAX_ATTEMPTS = 5;
 const REFRESH_REUSE_GRACE_MS = 60 * 1000;
+/** The length of [randomToken](32), which opens every refresh secret of a family. */
+const FAMILY_KEY_CHARS = 43;
 const CLIENT_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
 /** Runs one handler at a time per object, so read-modify-write cannot interleave across awaits. */
@@ -177,18 +179,23 @@ export class Account {
         if (!rec) return fail("invalid_grant");
         const family = rec.families[input.familyId];
         if (!family || family.clientId !== input.clientId) return fail("invalid_grant");
-        const hash = await sha256B64url(String(input.secret));
-        if (family.prevRefreshHash && timingSafeEqual(hash, family.prevRefreshHash)) {
-          // An already-rotated refresh token came back. Soon after rotation it is probably a
-          // racing retry; later it is probably theft, so the whole family is revoked.
-          if (now - family.rotatedAt > REFRESH_REUSE_GRACE_MS) {
+        const secret = String(input.secret);
+        const hash = await sha256B64url(secret);
+        const key = secret.slice(0, FAMILY_KEY_CHARS);
+        if (timingSafeEqual(hash, family.refreshHash)) {
+          if (family.refreshExp < now) return fail("invalid_grant");
+          return this.rotate(rec, input.familyId, family, now, key);
+        }
+        if (timingSafeEqual(await sha256B64url(key), family.keyHash)) {
+          // An already-rotated refresh token came back, however many rotations old. The one just replaced, soon after, is
+          // probably a racing retry; anything else is probably theft, so the whole family is revoked.
+          const racing = family.prevRefreshHash && timingSafeEqual(hash, family.prevRefreshHash) && now - family.rotatedAt <= REFRESH_REUSE_GRACE_MS;
+          if (!racing) {
             delete rec.families[input.familyId];
             await this.save(rec);
           }
-          return fail("invalid_grant");
         }
-        if (!timingSafeEqual(hash, family.refreshHash) || family.refreshExp < now) return fail("invalid_grant");
-        return this.rotate(rec, input.familyId, family, now);
+        return fail("invalid_grant");
       }
       case "/use": {
         if (!rec || !rec.pairing) return fail("invalid_token", 401);
@@ -230,13 +237,15 @@ export class Account {
       delete rec.families[ids[0]];
     }
     rec.families[familyId] = family;
-    return this.rotate(rec, familyId, family, now, true);
+    const key = randomToken(32);
+    family.keyHash = await sha256B64url(key);
+    return this.rotate(rec, familyId, family, now, key);
   }
 
-  async rotate(rec, familyId, family, now, first = false) {
+  async rotate(rec, familyId, family, now, familyKey) {
     const access = randomToken(32);
-    const refresh = randomToken(32);
-    if (!first) {
+    const refresh = familyKey + randomToken(32);
+    if (family.refreshHash) {
       family.prevRefreshHash = family.refreshHash;
       family.rotatedAt = now;
     }
@@ -378,6 +387,14 @@ export class Registry {
         return fail("unknown_client", 404);
       }
       return client ? json({ ok: true, client }) : fail("unknown_client", 404);
+    }
+    if (op === "/touch") {
+      const client = await this.state.storage.get(`c:${input.id}`);
+      // One write a day at most: a connection refreshes every hour.
+      if (client && client.exp > now && client.exp < now + CLIENT_TTL_MS - SWEEP_MS) {
+        await this.state.storage.put(`c:${input.id}`, { ...client, exp: now + CLIENT_TTL_MS });
+      }
+      return json({ ok: true });
     }
     return fail("not_found", 404);
   }

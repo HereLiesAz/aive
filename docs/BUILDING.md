@@ -1,6 +1,6 @@
 # Building and releasing
 
-How to build The Aive, where things live in the repository, and how a release is signed. For the commands to get started see the [README](../README.md).
+How to build The Aive, where things live in the repository, and how a release is signed. The commands are under [Building and testing](#building-and-testing).
 
 ## Repository map
 
@@ -29,6 +29,15 @@ How to build The Aive, where things live in the repository, and how a release is
 ## Building and testing
 
 Requirements: JDK 21, the Android SDK (the project reads `local.properties` or `ANDROID_HOME`), and for the Android and desktop builds a Rust toolchain with `cargo-ndk` (Android targets `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android`) because `native/` is compiled during the build.
+
+~~~sh
+./gradlew :androidApp:assembleGithubDebug :androidApp:assemblePlayDebug   # Android APKs
+./gradlew :desktopApp:run                                                 # run the desktop app
+./gradlew :cliApp:installDist                                             # the `aive` command line
+./gradlew :mcpBridge:installDist                                          # the MCP bridge
+./gradlew :shared:desktopTest :providers:llm:desktopTest                  # multiplatform tests
+./gradlew :desktopApp:test :cliApp:test :mcpBridge:test :computeRelay:test
+~~~
 
 Documentation links are checked with `python3 scripts/check_doc_links.py` (every relative link in `README.md` and `docs/**/*.md` must resolve). The Pages site's generator is tested with `python3 -m unittest discover -s site -p "test_*.py"`; `site/stage.sh OUT` stages the site locally.
 

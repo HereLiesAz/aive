@@ -4,4 +4,6 @@
 # (simple class name, no package). Blank lines and lines starting with # are ignored.
 # Remove an entry when its test is superseded and deleted together with the Kotlin code it pins. Never add an entry to hide
 # a test that is red for any other reason.
-ActionFoldTest
+ActionFoldTest.repeatedActionsWithVaryingArgumentsFoldIntoOneMemoryWhoseVaryingArgumentsAreSlots
+ActionFoldTest.repeatsWeighAndNothingIsDeduplicatedOrForgotten
+ActionFoldTest.theGateAndTheDeclaredEffectAreFactsThatBecomeSlotsNotPartOfTheFrame

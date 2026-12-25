@@ -96,7 +96,7 @@ class HabitReplayLedger(
             if (update.ledger != null) {
                 // Read back from the stored text, so two edits that land together leave the state of the later text.
                 text.value?.let { mutable.value = json.decodeFromString(ReplayLedgerState.serializer(), it) }
-                runCatching { save(update.ledger) }
+                persist(update.ledger)
             }
             return update.accepted
         }
@@ -161,7 +161,21 @@ class HabitReplayLedger(
     internal fun adopt(newText: String) {
         text.value = newText
         runCatching { mutable.value = json.decodeFromString(ReplayLedgerState.serializer(), newText) }
-        runCatching { save(newText) }
+        persist(newText)
+    }
+
+    /**
+     * Saves [edited]. Two edits' saves can finish in the reverse of the order the edits landed, so each save looks again
+     * once it is written: whichever finishes last leaves the newest text stored.
+     */
+    private fun persist(edited: String) {
+        var written = edited
+        while (true) {
+            runCatching { save(written) }
+            val current = text.value ?: return
+            if (current == written) return
+            written = current
+        }
     }
 
     fun isContinuedUseApproved(operation: String): Boolean = mutable.value.continuedUseApproved(operation)

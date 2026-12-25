@@ -137,6 +137,20 @@ class HabitReplayRoutingTest {
     }
 
     @Test
+    fun aTextOtherThanTheApprovedPlanIsNeverDelivered(): Unit = runBlocking {
+        val provider = HabitReplayAgentProvider(HabitReplayPlanner(learnedLedger()))
+        val approved = request().copy(
+            promptContext = com.hereliesaz.geministrator.providers.PromptContext(
+                dynamicContext = listOf(
+                    com.hereliesaz.geministrator.providers.PromptContextBlock(APPROVED_PLAN_CONTEXT_LABEL, "an earlier wording"),
+                ),
+            ),
+        )
+        val events = provider.observe(provider.start(approved).providerRunId).toList()
+        assertTrue(events.single() is AgentEvent.Failed)
+    }
+
+    @Test
     fun anUnapprovedTextHabitReplaysEvenWithUntrustedContentAndANonResearchCapability(): Unit = runBlocking {
         val ledger = learnedLedger(approve = false)
         val provider = HabitReplayAgentProvider(HabitReplayPlanner(ledger))

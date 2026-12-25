@@ -2,15 +2,18 @@ package com.hereliesaz.geministrator
 
 import java.util.prefs.Preferences
 
-internal class DesktopRepositoryCredentialStore {
+internal class DesktopRepositoryCredentialStore(
     // Preferences hold only Windows DPAPI ciphertext.
-    private val fallback = Preferences.userRoot().node(PREFERENCES_NODE)
+    private val fallback: Preferences = Preferences.userRoot().node(PREFERENCES_NODE),
+    /** The platform's protected store, as parameters so a test never touches a real keychain. */
+    private val readProtected: (String) -> String? = { readFromKeychain(it) ?: readWindowsDpapi(it) },
+    private val writeProtected: (String, String) -> Boolean = { id, secret -> writeSecure(id, secret) },
+    private val deleteProtected: (String) -> Unit = { deleteFromKeychain(it) },
+) {
 
     fun read(serviceId: String): String? {
         if (!CredentialTool.isSafeAccountId(serviceId)) return null
-        val secure = readFromKeychain(serviceId)
-            ?: readWindowsDpapi(serviceId)
-        return secure
+        return readProtected(serviceId)
     }
 
     fun readAll(): Map<String, String> = buildMap {
@@ -24,7 +27,7 @@ internal class DesktopRepositoryCredentialStore {
         require(CredentialTool.isSafeAccountId(serviceId)) { "Unsupported repository service id $serviceId" }
         val clean = credential.trim()
         require(clean.isNotEmpty()) { "Repository credential is required" }
-        require(writeSecure(serviceId, clean)) {
+        require(writeProtected(serviceId, clean)) {
             "No protected credential backend is available for this desktop platform"
         }
         fallback.remove(serviceId)
@@ -33,7 +36,7 @@ internal class DesktopRepositoryCredentialStore {
 
     fun clear(serviceId: String) {
         // An id that could not have been stored is never handed to a credential tool.
-        if (CredentialTool.isSafeAccountId(serviceId)) deleteFromKeychain(serviceId)
+        if (CredentialTool.isSafeAccountId(serviceId)) deleteProtected(serviceId)
         if (os.contains("win")) fallback.remove(windowsDpapiKey(serviceId))
         fallback.remove(serviceId)
         fallback.flush()

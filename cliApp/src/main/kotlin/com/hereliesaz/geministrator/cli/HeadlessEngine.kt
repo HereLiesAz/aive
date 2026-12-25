@@ -136,7 +136,11 @@ class HeadlessEngine private constructor(
         return builtIn + saved.sortedBy { it.name.lowercase() }
     }
 
+    private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Safe to call twice: `aive serve` closes from its shutdown hook as well as on its way out. */
     override fun close() {
+        if (!closed.compareAndSet(false, true)) return
         // Sessions are ended and any role kit or worktree a host left is taken out before the runtime goes.
         runCatching { kotlinx.coroutines.runBlocking { hostBridge.shutDown() } }
         runtime.close()

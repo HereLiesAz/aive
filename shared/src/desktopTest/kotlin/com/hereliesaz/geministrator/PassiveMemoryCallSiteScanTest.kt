@@ -35,7 +35,9 @@ class PassiveMemoryCallSiteScanTest {
         val lines = code(sources().single { it.name == gatewayName })
         lines.forEachIndexed { i, line ->
             if (!Regex("""\.sendMessage\(""").containsMatchIn(line)) return@forEachIndexed
-            val adapted = "withIncomingMemory(" in line || line.contains(", outgoing)")
+            // `outgoing` counts only when the nearest declaration of it just above was built by the cue adapter.
+            val adapted = "withIncomingMemory(" in line || (line.contains(", outgoing)") &&
+                lines.subList(maxOf(0, i - 8), i).lastOrNull { "val outgoing =" in it }.orEmpty().contains("= withIncomingMemory("))
             val memoryOwn = lines.subList(maxOf(0, i - 4), i).any { "fun sendMemoryMessage" in it }
             assertTrue(adapted || memoryOwn, "unadapted provider message: ${line.trim()}")
         }
@@ -51,7 +53,7 @@ class PassiveMemoryCallSiteScanTest {
         val found = sources().filter { !it.path.contains("/providers/") }
             .associate { it.name to ask.findAll(code(it).joinToString("\n")).count() }.filterValues { it > 0 }
         val known = mapOf(
-            "ApplicationRuntime.kt" to 3, "QueenCallContext.kt" to 1, "CollectiveAnswer.kt" to 1, "DisputeWiring.kt" to 2, "Disputes.kt" to 2,
+            "ApplicationRuntime.kt" to 4, "QueenCallContext.kt" to 1, "CollectiveAnswer.kt" to 1, "DisputeWiring.kt" to 2, "Disputes.kt" to 2,
             "QueenWording.kt" to 1, "ResearchInvestigation.kt" to 1, "OrchestrationDecisions.kt" to 1, "TutorialDirector.kt" to 3, "DirectChatMemory.kt" to 1,
         )
         assertEquals(known, found, "a model answer call site changed; wrap it in the scoped cue adapter or add it to the audit")

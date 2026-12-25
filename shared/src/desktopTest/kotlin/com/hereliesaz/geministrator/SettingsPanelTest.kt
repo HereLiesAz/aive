@@ -8,6 +8,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -100,13 +103,21 @@ class SettingsPanelTest {
     fun repositoryServicesAreDrawn() {
         val repos = RepositoryActions(setOf(RepositorySource.GitHub, RepositorySource.GitLab), setOf("gitlab"), { _, _ -> }, {})
         draw("settings-repositories", SettingsActions(repositories = repos), SettingsSection.Repositories, 760)
+        assertShows(SettingsActions(repositories = repos), SettingsSection.Repositories, "repo-token-github", "repo-disconnect-gitlab")
+    }
+
+    /** A picture only shows that something was drawn; these say the section's own controls are in it. */
+    @OptIn(ExperimentalTestApi::class)
+    private fun assertShows(settings: SettingsActions, open: SettingsSection, vararg tags: String) = runComposeUiTest {
+        setContent { LoadAzphaltFonts(); HudCard { SectionMenu("Settings", settings, open.group, onClose = {}, startOn = open) } }
+        tags.forEach { onNodeWithTag(it).assertExists() }
     }
 
     private fun draw(name: String, settings: SettingsActions, open: SettingsSection, height: Int = 640): ByteArray {
         val bytes = ImageComposeScene(width = 720, height = height, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(16.dp), contentAlignment = Alignment.BottomCenter) {
-                HudCard { SettingsPanel(settings, onClose = {}, startOn = open) }
+                HudCard { SectionMenu("Settings", settings, open.group, onClose = {}, startOn = open) }
             }
         }.use { scene ->
             scene.render(0L)
@@ -121,22 +132,24 @@ class SettingsPanelTest {
     @Test
     fun thisDeviceAndTheComputePoolAreDrawn() {
         draw("settings-device", SettingsActions(device = device()), SettingsSection.Device, 760)
+        assertShows(SettingsActions(device = device()), SettingsSection.Device, "device-token-copy", "device-token-reset")
         val compute = ComputeActions(
             DistributedComputeUiState(DistributedComputeConfiguration(relayUrl = "https://relay.example", poolId = "studio", nodeId = "desk", displayName = "Desk", sharingEnabled = true), tokenConfigured = true, connected = true),
             limit = null, onSave = { _, _ -> }, onDisconnect = {}, onRevoke = {},
         )
         draw("settings-compute", SettingsActions(compute = compute), SettingsSection.Compute, 760)
+        assertShows(SettingsActions(compute = compute), SettingsSection.Compute, "compute-leave")
         draw("settings-compute-limit", SettingsActions(compute = ComputeActions(DistributedComputeUiState(), PlatformLimit.PlayStore, { _, _ -> }, {}, {})), SettingsSection.Compute, 400)
     }
 
     @Test
     fun theToolsSectionIsDrawnWithItsServers() {
         val mcp = host()
-        runBlocking { mcp.addHttpServer("Notes", "https://notes.example/mcp", bearerToken = null) }
+        val server = runBlocking { mcp.addHttpServer("Notes", "https://notes.example/mcp", bearerToken = null) }
         val bytes = ImageComposeScene(width = 720, height = 640, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(16.dp), contentAlignment = Alignment.BottomCenter) {
-                HudCard { SettingsPanel(SettingsActions(tools = ToolsActions(mcp)), onClose = {}, startOn = SettingsSection.Tools) }
+                HudCard { SectionMenu("Settings", SettingsActions(tools = ToolsActions(mcp)), SettingsSection.Tools.group, onClose = {}, startOn = SettingsSection.Tools) }
             }
         }.use { scene ->
             scene.render(0L)
@@ -144,6 +157,7 @@ class SettingsPanelTest {
             requireNotNull(scene.render(200_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
         }
         ScreenshotChecks.check("settings tools", bytes, 720, 640)
+        assertShows(SettingsActions(tools = ToolsActions(mcp)), SettingsSection.Tools, "mcp-check-${server.id}", "mcp-remove-${server.id}", "mcp-add-open")
         System.getenv("AIVE_SHOTS")?.let { File(it, "settings-tools.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
     }
 }

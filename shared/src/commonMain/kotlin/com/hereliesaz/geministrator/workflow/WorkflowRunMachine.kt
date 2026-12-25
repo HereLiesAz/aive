@@ -10,10 +10,9 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 
 /*
- * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md, slices 0 to 7): one machine per live run, fed inputs, answering with
- * changes, journal entries and effects. The machine is Rust (`aive_core::workflow::run`, `rust/crates/aive-ffi/src/run_machine.rs`);
- * the Kotlin engine and coordinator stay as the oracle it is tested against. Nothing in the app's loop calls it yet: it
- * switches in at slice 8, and until then `NativeCoreParityTest` is its only caller.
+ * The run machine, Kotlin side (docs/RUST-ENGINE-RUNLOOP.md): a machine opened over one run, fed inputs, answering with
+ * changes, journal entries and effects. The machine is Rust (`aive_core::workflow::run`, `rust/crates/aive-ffi/src/run_machine.rs`).
+ * The app's loop uses it through `WorkflowEngine` and [RunMachineDriver]; `NativeCoreParityTest` checks it against Kotlin's rules.
  */
 
 /** An input to one step. */
@@ -193,6 +192,8 @@ internal data class RunTaskChange(
     val externalRunId: String? = null,
     /** The creature's clock, when it changed; Kotlin writes it to `TaskRun.clock`. */
     val clock: TaskClock? = null,
+    /** The creature's clock was taken away: Kotlin sets `TaskRun.clock` to null. */
+    val clockCleared: Boolean = false,
     /** The artifact ids now, in order, when they changed; Kotlin keeps the bodies and merges by id. */
     val artifactIds: List<String>? = null,
 )

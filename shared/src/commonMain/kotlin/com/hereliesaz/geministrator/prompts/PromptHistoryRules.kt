@@ -51,6 +51,8 @@ internal object PromptHistoryRules {
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = ListSerializer(PromptEntry.serializer())
     private val whitespace = Regex("\\s+")
+    private val bearerToken = Regex("""(?i)\bbearer\s+[A-Za-z0-9._~+/=\-]{16,}""")
+
     private val urlUserInfo = Regex("""[A-Za-z][A-Za-z0-9+.\-]*://[^/\s?#]*@""")
 
     /** [text] trimmed, with every run of white space made one space. */
@@ -65,6 +67,8 @@ internal object PromptHistoryRules {
         val clean = normalize(text)
         return clean.length in MIN_ENTRY_CHARS..MAX_ENTRY_CHARS &&
             scrub(clean) == clean &&
+            // The redactor leaves an all-letter word after `Bearer` alone, so code survives; remembered text is stricter.
+            !bearerToken.containsMatchIn(clean) &&
             !urlUserInfo.containsMatchIn(clean)
     }
 

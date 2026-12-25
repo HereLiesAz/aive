@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.TaskUsage
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import kotlinx.coroutines.CancellationException
 
@@ -173,6 +174,16 @@ interface NestedWorkflowClient {
 
     suspend fun getRun(project: Project, runId: String): ExternalExecutionRun
 
+    /** Poll with the parent task context, so a client can carry the parent run's pause and resume into the child. */
+    suspend fun getRun(context: TaskExecutorContext, runId: String): ExternalExecutionRun =
+        getRun(context.project, runId)
+
+    /** Stops child run [runId] for a spend cap its parent reached; returns the child's usage so far. */
+    suspend fun holdForSpendStop(project: Project, runId: String, trip: SpendCapTrip): TaskUsage? = null
+
+    /** Stops the sessions of child run [runId] while its parent is frozen; returns the child's usage so far. */
+    suspend fun holdForFreeze(project: Project, runId: String): TaskUsage? = null
+
     /**
      * Cancel child run [runId] and, through it, everything it still runs (provider sessions,
      * external runs and its own nested children). Best effort and idempotent: a finished or
@@ -208,11 +219,21 @@ class NestedWorkflowExecutorIntegration(
         val runId = requireNotNull(context.taskRun.externalRunId) {
             "Nested workflow task ${context.task.id.value} is missing its external run ID"
         }
-        return client.getRun(context.project, runId).toTaskExecution()
+        return client.getRun(context, runId).toTaskExecution()
     }
 
     override suspend fun cancel(context: TaskExecutorContext) {
         val runId = context.taskRun.externalRunId ?: return
         client.cancel(context.project, runId)
+    }
+
+    override suspend fun holdForSpendStop(context: TaskExecutorContext, trip: SpendCapTrip): TaskUsage? {
+        val runId = context.taskRun.externalRunId ?: return null
+        return client.holdForSpendStop(context.project, runId, trip)
+    }
+
+    override suspend fun holdForFreeze(context: TaskExecutorContext): TaskUsage? {
+        val runId = context.taskRun.externalRunId ?: return null
+        return client.holdForFreeze(context.project, runId)
     }
 }

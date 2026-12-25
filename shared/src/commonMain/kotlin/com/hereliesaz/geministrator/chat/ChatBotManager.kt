@@ -163,10 +163,14 @@ class ChatBotManager internal constructor(
             running.value = running.value + (p to service)
             service.start(scope)
         } else if (!want && current != null) {
-            current.stop()
-            running.value = running.value - p
+            stopService(p)
         }
         publish(p)
+    }
+
+    private fun stopService(p: ChatPlatform) {
+        running.value[p]?.stop()
+        running.value = running.value - p
     }
 
     private fun publish(p: ChatPlatform) {
@@ -197,6 +201,8 @@ class ChatBotManager internal constructor(
         tokens.value = tokens.value + (platform to clean)
         // A new key may be a different bot: whoever was paired to the old one is not the keeper of this one.
         unpair(platform)
+        // A running bot keeps the old key's connection and update position: it is replaced, not left to go on.
+        stopService(platform)
         reconcile(platform)
         return true
     }

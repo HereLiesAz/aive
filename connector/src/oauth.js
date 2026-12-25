@@ -37,6 +37,18 @@ async function limited(env, key, max, windowMs) {
   return r.allowed === false ? r.retryAfter || 60 : 0;
 }
 const ipKey = async (request, what) => `${what}:${(await sha256Hex(clientIp(request))).slice(0, 32)}`;
+/** Claude's connector requests to /register, /token and /revoke all leave from these (docs of the Claude API, "IP addresses"). */
+const CLAUDE_EGRESS = [["160.79.104.0", 21], ["153.61.208.0", 20]];
+const ipv4 = (text) => {
+  const parts = String(text).split(".");
+  if (parts.length !== 4 || !parts.every((p) => /^[0-9]{1,3}$/.test(p) && Number(p) < 256)) return null;
+  return parts.reduce((n, p) => n * 256 + Number(p), 0);
+};
+/** Everyone's Claude shares those addresses, so a per-address allowance made for one person would be shared by all of them. */
+const perAddress = (request, one, shared) => {
+  const ip = ipv4(clientIp(request));
+  return ip !== null && CLAUDE_EGRESS.some(([base, bits]) => Math.floor(ip / 2 ** (32 - bits)) === Math.floor(ipv4(base) / 2 ** (32 - bits))) ? shared : one;
+};
 const tooMany = (retryAfter) =>
   json({ error: "rate_limited", error_description: "Too many attempts. Wait a few minutes and try again." }, 429, { "retry-after": String(retryAfter) });
 
@@ -111,7 +123,7 @@ function redirectMatches(registered, given) {
 // ---- registration -------------------------------------------------------------------------
 
 export async function register(request, env) {
-  const retry = await limited(env, await ipKey(request, "reg"), 20, 60 * 60 * 1000);
+  const retry = await limited(env, await ipKey(request, "reg"), perAddress(request, 20, 200), 60 * 60 * 1000);
   if (retry) return tooMany(retry);
   const text = await readCapped(request, MAX_FORM_BYTES);
   let data;
@@ -188,7 +200,7 @@ export async function authorizeStart(request, env) {
   const nonce = randomToken(16);
   await call(nameOf(env.TXNS, txnId), "/create", {
     rec: {
-      request: { clientId: client.id || q.get("client_id"), redirectUri, state: req.state, challenge },
+      request: { clientId: client.id || q.get("client_id"), clientName: client.client_name, redirectUri, state: req.state, challenge },
       browserHash: await sha256B64url(browserSecret),
       stateHash: await sha256B64url(stateSecret),
       googleVerifier,
@@ -246,7 +258,19 @@ export async function googleCallback(request, env, deps) {
   if (!known.ok) return errorPage("The connector could not save your sign-in. Try again.", 500);
   const csrf = randomToken(16);
   await call(txn, "/identify", { sub: identity.sub, email: identity.email, acct, csrfHash: await sha256B64url(csrf) });
-  return known.hasPairing ? confirmPage({ email: identity.email, csrf }) : pairingPage({ email: identity.email, csrf });
+  return consentPage(t.request, { email: identity.email, csrf }, known.hasPairing);
+}
+
+/** What the consent page says about who is asking. */
+const askedBy = (req) => ({ name: req.clientName, redirectUri: req.redirectUri, local: isLoopback(new URL(req.redirectUri)) });
+
+/**
+ * A stored pairing is reused with one click only toward Claude. Any program on the person's computer can register a loopback
+ * address, so for one of those the pairing code is asked again: it is what proves the person means it.
+ */
+function consentPage(req, fields, hasPairing) {
+  const client = askedBy(req);
+  return hasPairing && !client.local ? confirmPage({ ...fields, client }) : pairingPage({ ...fields, client });
 }
 
 async function readForm(request) {
@@ -280,19 +304,19 @@ export async function authorizeSubmit(request, env, deps) {
   if (decision === "repair") {
     const n = await newCsrf();
     await call(txn, "/rotate", { csrfHash: n.csrfHash });
-    return pairingPage({ email, csrf: n.csrf });
+    return pairingPage({ email, csrf: n.csrf, client: askedBy(req) });
   }
   if (decision !== "allow") return errorPage("Choose Allow or Cancel.", 400);
 
   const code = (form.get("code") || "").trim();
   const status = await call(account, "/identify", { acct, sub: checked.sub, email });
-  if (!code && status.hasPairing) return finishGrant(env, txn, account, req);
+  if (!code && status.hasPairing && !askedBy(req).local) return finishGrant(env, txn, account, req);
 
   const again = async (error, status) => {
     const n = await newCsrf();
     const r = await call(txn, "/failed", { csrfHash: n.csrfHash });
     if (!r.ok) return errorPage("Too many wrong pairing codes. Start again from Claude.", 429);
-    return pairingPage({ email, csrf: n.csrf, error, status });
+    return pairingPage({ email, csrf: n.csrf, error, status, client: askedBy(req) });
   };
   if (!code) return again("Paste your pairing code to continue.", 400);
 
@@ -345,12 +369,14 @@ function splitToken(token, parts) {
 }
 
 export async function token(request, env) {
-  const retry = await limited(env, await ipKey(request, "tok"), 120, 10 * 60 * 1000);
+  const retry = await limited(env, await ipKey(request, "tok"), perAddress(request, 120, 3000), 10 * 60 * 1000);
   if (retry) return tooMany(retry);
   const form = await readForm(request);
   if (!form) return oauthError("invalid_request", "Send application/x-www-form-urlencoded.");
   const client = await getClient(env, form.get("client_id"));
   if (!client) return oauthError("invalid_client", "Unknown client_id.", 401);
+  const clientRetry = await limited(env, `tokc:${form.get("client_id")}`, 60, 10 * 60 * 1000);
+  if (clientRetry) return tooMany(clientRetry);
   const grantType = form.get("grant_type");
   let result;
   if (grantType === "authorization_code") {
@@ -370,12 +396,14 @@ export async function token(request, env) {
     return oauthError("unsupported_grant_type", "Use authorization_code or refresh_token.");
   }
   if (!result.ok) return oauthError(result.error === "server_misconfigured" ? "server_error" : "invalid_grant", "The code or token is not valid, or it was already used.", result.status >= 500 ? 500 : 400);
+  // A registration lives as long as it is used, not a fixed time from the day it was made.
+  await call(nameOf(env.REGISTRY, "registry"), "/touch", { id: form.get("client_id") });
   return json({ access_token: result.access_token, token_type: "Bearer", expires_in: result.expires_in, refresh_token: result.refresh_token, scope: SCOPE }, 200, { pragma: "no-cache" });
 }
 
 /** RFC 7009: always 200. A valid access or refresh token ends the connection and deletes the pairing. */
 export async function revoke(request, env) {
-  const retry = await limited(env, await ipKey(request, "rev"), 60, 10 * 60 * 1000);
+  const retry = await limited(env, await ipKey(request, "rev"), perAddress(request, 60, 1000), 10 * 60 * 1000);
   if (retry) return tooMany(retry);
   const form = await readForm(request);
   const parts = form && splitToken(form.get("token"), 3);

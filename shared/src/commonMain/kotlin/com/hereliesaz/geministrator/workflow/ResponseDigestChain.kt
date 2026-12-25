@@ -5,8 +5,8 @@ import kotlinx.serialization.Serializable
 
 /**
  * One hashed entry in a session's provider-response chain (docs/THREAT_MODEL.md).
- * Each entry commits to the previous digest, session id, sequence number and response payload,
- * so a replayed, reordered or altered provider response is detectable.
+ * Each entry commits to the previous digest, session id, sequence number and response payload.
+ * The app records these and checks none of them (docs/roadmap.md, group 6).
  */
 @Serializable
 data class ResponseDigestEntry(
@@ -18,7 +18,8 @@ data class ResponseDigestEntry(
 )
 
 /**
- * Tracks a per-session hash chain of provider responses to detect replays, omissions or edits.
+ * A per-session hash chain of provider responses. [verify] can tell an edited or reordered list of entries from the
+ * one recorded; no caller in the app keeps a list to verify.
  */
 class ResponseDigestChain(
     val sessionId: String,

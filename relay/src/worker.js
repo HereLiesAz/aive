@@ -35,7 +35,7 @@ import {
   timingSafeEqual,
   utf8Length,
 } from "./protocol.js";
-import { MAX_REPORTS_PER_WINDOW, REPORT_ID, REPORT_WINDOW_MILLIS, handleReports } from "./reports.js";
+import { DAY_MILLIS, MAX_REPORTS_PER_SOURCE_PER_DAY, MAX_REPORTS_PER_WINDOW, REPORT_ID, REPORT_WINDOW_MILLIS, handleReports } from "./reports.js";
 
 export { ReportStore } from "./reports.js";
 
@@ -68,7 +68,7 @@ export default {
   },
 };
 
-/** One instance per client address and use: counts room creations, or shared reports, in a fixed window. */
+/** One instance per source and use: counts room creations in a fixed window, or shared reports per window and per day. */
 export class CreateLimiter {
   constructor(state) {
     this.state = state;
@@ -78,10 +78,22 @@ export class CreateLimiter {
     const report = String(request?.url ?? request).endsWith("/report");
     const span = report ? REPORT_WINDOW_MILLIS : CREATE_WINDOW_MILLIS;
     const max = report ? MAX_REPORTS_PER_WINDOW : undefined;
-    const { window, allowed } = countCreate(await this.state.storage.get("window"), Date.now(), max, span);
+    const now = Date.now();
+    const counted = countCreate(await this.state.storage.get("window"), now, max, span);
+    const { window } = counted;
+    let { allowed } = counted;
     await this.state.storage.put("window", window);
-    // The counter is worthless once its window is over; the alarm removes the object.
-    await this.state.storage.setAlarm(window.start + span + 1000);
+    let end = window.start + span;
+    if (report) {
+      let day = await this.state.storage.get("day");
+      if (allowed) ({ window: day, allowed } = countCreate(day, now, MAX_REPORTS_PER_SOURCE_PER_DAY, DAY_MILLIS));
+      if (day) {
+        await this.state.storage.put("day", day);
+        end = Math.max(end, day.start + DAY_MILLIS);
+      }
+    }
+    // The counters are worthless once their windows are over; the alarm removes the object.
+    await this.state.storage.setAlarm(end + 1000);
     return new Response(null, { status: allowed ? 204 : 429 });
   }
 

@@ -2,7 +2,11 @@ package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ProviderRunId
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRunId
+import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.events.ProviderUsageRecorded
+import com.hereliesaz.geministrator.persistence.WorkflowPersistence
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.ProviderActionResult
 import com.hereliesaz.geministrator.providers.ProviderArtifact
@@ -314,3 +318,49 @@ internal suspend fun ManagedSessionGateway.cancelFailure(handle: ManagedSessionH
         // Including a CancellationException the provider itself threw: callers run this NonCancellable.
         failure.message?.takeIf(String::isNotBlank) ?: "The cancellation failed"
     }
+
+/**
+ * What [handle]'s session reported since it was last read, recorded as a [ProviderUsageRecorded] event
+ * (the hourly cap reads those); null when it reported nothing. The caller adds it to the run it keeps.
+ */
+internal suspend fun recordSessionUsage(
+    persistence: WorkflowPersistence,
+    sessionGateway: ManagedSessionGateway,
+    workflowRunId: WorkflowRunId,
+    taskDefinitionId: TaskDefinitionId,
+    handle: ManagedSessionHandle,
+    nowEpochMillis: Long,
+): ManagedSessionUsage? {
+    val usage = try {
+        sessionGateway.usageReport(handle)?.sanitized()
+    } catch (_: Exception) {
+        null
+    } ?: return null
+    try {
+        persistence.events.append(
+            ProviderUsageRecorded(
+                workflowRunId = workflowRunId,
+                taskDefinitionId = taskDefinitionId,
+                providerId = handle.providerId,
+                providerRunId = handle.providerRunId,
+                inputTokens = usage.inputTokens,
+                outputTokens = usage.outputTokens,
+                costUsd = usage.costUsd,
+                cacheHitFraction = usage.cacheHitFraction,
+                latencyMillis = usage.latencyMillis,
+                costUnknown = usage.costUnknown,
+                model = usage.model,
+                modelConsistent = usage.modelConsistent,
+                deliveredArtifactIds = usage.deliveredArtifactIds,
+                deliveredMemoryAddresses = usage.deliveredMemoryAddresses,
+                requestSha256 = usage.requestSha256,
+                requestChars = usage.requestChars,
+                occurredAtEpochMillis = nowEpochMillis,
+            ),
+        )
+    } catch (_: Throwable) {
+        // The event is telemetry for the hourly cap; the run's own total still counts it.
+    }
+    return usage
+}
+

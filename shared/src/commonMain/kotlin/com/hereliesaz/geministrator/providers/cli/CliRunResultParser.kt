@@ -17,6 +17,10 @@ data class CliRunResult(
     /** `git diff` of the commit against the base; empty when nothing changed. */
     val patch: String,
     val patchTruncated: Boolean,
+    /** The CLI printed more than one result block brings back: [answer] is a part of what it said. */
+    val answerTruncated: Boolean = false,
+    /** The tokens and cost the CLI reported for the run, or null when it reported none. */
+    val usage: CliEvent.Usage? = null,
 )
 
 /** What a probe found for each program name (`null`: not found) and whether the script ran at all. */
@@ -32,6 +36,7 @@ data class CliInstallOutcome(val ok: Boolean, val summary: String)
  */
 object CliRunResultParser {
     private const val MAX_ANSWER_CHARS = 60_000
+    private const val MAX_CUT_ANSWER_CHARS = 19_000
     private const val MAX_STDERR_CHARS = 4_000
     private const val MAX_PATCH_CHARS = 100_000
     private const val MAX_FIELD_CHARS = 300
@@ -83,21 +88,40 @@ object CliRunResultParser {
         val exit = fields["exit"]?.trim()?.toIntOrNull() ?: -1
         val stdout = section("ANSWER").takeLast(MAX_ANSWER_CHARS)
         val reader = CliOutputReader(format)
-        stdout.split('\n').forEach { reader.read(it) }
+        val events = stdout.split('\n').flatMap { reader.read(it) }
         val final = reader.finish(if (status == CliRunStatus.Ok) 0 else exit)
+        val patch = section("PATCH").take(MAX_PATCH_CHARS)
+        val truncated = fields["answer-truncated"] == "1"
+        // A JSON answer cut with no whole line left that carries it: there is nothing to show, and saying nothing would read as success.
+        val lost = truncated && format != CliOutputFormat.PlainText && final.text.isBlank()
+        val answer = when {
+            lost -> "The answer was too long to bring back from the phone."
+            truncated && format == CliOutputFormat.PlainText -> "[Only the end of a longer answer is shown.]\n" + final.text.takeLast(MAX_CUT_ANSWER_CHARS)
+            else -> final.text
+        }
+        val usages = events.filterIsInstance<CliEvent.Usage>()
         return CliRunResult(
             status = status,
             exitCode = exit,
             reason = oneLine(fields["reason"].orEmpty()),
             branch = fields["branch"].orEmpty().filter { it.isLetterOrDigit() || it in "/._-" }.take(120),
             commit = fields["commit"].orEmpty().filter { it in "0123456789abcdef" }.take(64),
-            answer = final.text,
-            answerIsError = final.isError,
+            answer = answer,
+            // A change that came back is still worth keeping; with none, the lost answer was all the run had to give.
+            answerIsError = final.isError || (lost && patch.isBlank()),
             stderrTail = section("STDERR").takeLast(MAX_STDERR_CHARS),
-            patch = section("PATCH").take(MAX_PATCH_CHARS),
+            patch = patch,
             patchTruncated = fields["patch-truncated"] == "1",
+            answerTruncated = truncated,
+            usage = if (usages.isEmpty()) null else CliEvent.Usage(
+                inputTokens = sumOrNull(usages.map { it.inputTokens }),
+                outputTokens = sumOrNull(usages.map { it.outputTokens }),
+                costUsd = usages.mapNotNull { it.costUsd }.takeIf { it.isNotEmpty() }?.sum(),
+            ),
         )
     }
+
+    private fun sumOrNull(values: List<Long?>): Long? = values.filterNotNull().takeIf { it.isNotEmpty() }?.sum()
 
     /** Which programs a probe script found. A probe that did not print its ready line (bash did not run it) is not ready. */
     fun parseProbe(output: String?, nonce: String): CliProbe {

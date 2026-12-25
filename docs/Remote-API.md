@@ -128,6 +128,8 @@ The host token is not in the code; The Aive keeps it. IDEaz connects with `clien
 - `seq`: the same decimal as the prefix, strictly increasing per `sid`, starting at 1;
 - `ts`: the sender's clock in epoch milliseconds.
 
+Every host to client object also carries `re`: the `sid` of the client it is sent to. A client must drop a reply whose `re` is not its own `sid`; otherwise whoever carries the frames could answer a new connection with replies recorded from an old one.
+
 A receiver silently drops (no reply) a frame whose tag or associated data does not verify, whose `seq` differs from its prefix, whose `seq` is not greater than the last one it accepted for that `sid`, or whose `ts` is more than 10 minutes from its own clock. The host remembers the last `seq` for at most 256 `sid`s (least recently used are forgotten), so a client must pick a new `sid` for each connection and keep its clock roughly right.
 
 **Client to host** (`t` selects the message; `id` is the client's request id, echoed back):

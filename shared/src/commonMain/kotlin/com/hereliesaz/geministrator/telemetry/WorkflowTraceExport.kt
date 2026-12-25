@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.telemetry
 
+import com.hereliesaz.geministrator.appLog
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.persistence.WorkflowEventRepository
@@ -28,20 +29,28 @@ class WorkflowTraceExport(
     private val exporter: OtlpTraceExporter by lazy { exporterFactory(store::load) }
     private var worker: Job? = null
     private val guard = Mutex()
-    private val inFlight = mutableSetOf<String>()
-    private val runByTrace = mutableMapOf<String, String>()
+    private val inFlight = mutableMapOf<String, PendingTrace>()
+
+    /** One run's trace on its way out: how many of its spans no batch has accounted for, and whether any were lost. */
+    private class PendingTrace(val runId: String, var outstanding: Int = 0, var lost: Boolean = false)
 
     /**
-     * Marks the runs in a delivered batch as exported. A batch the collector refused for good
-     * is not retried either; one that gave up or never started frees its runs to be sent again.
+     * Accounts for a delivered batch. A run is marked exported once every span of its trace was delivered or refused for good
+     * (a refusal is not retried); if any gave up, never started or was dropped, the run is freed to be sent again.
      */
     internal suspend fun batchFinished(spans: List<OtelSpan>, outcome: OtlpExportOutcome) {
+        account(spans, lost = outcome != OtlpExportOutcome.Sent && outcome != OtlpExportOutcome.Rejected)
+    }
+
+    private suspend fun account(spans: List<OtelSpan>, lost: Boolean) {
         guard.withLock {
-            spans.map(OtelSpan::traceId).distinct().forEach { traceId ->
-                val runId = runByTrace[traceId] ?: return@forEach
-                if (outcome == OtlpExportOutcome.Sent || outcome == OtlpExportOutcome.Rejected) store.markExported(runId)
-                inFlight -= runId
-                runByTrace.remove(traceId)
+            spans.groupingBy(OtelSpan::traceId).eachCount().forEach { (traceId, count) ->
+                val pending = inFlight[traceId] ?: return@forEach
+                pending.outstanding -= count
+                if (lost) pending.lost = true
+                if (pending.outstanding > 0) return@forEach
+                if (!pending.lost) store.markExported(pending.runId)
+                inFlight -= traceId
             }
         }
     }
@@ -72,7 +81,17 @@ class WorkflowTraceExport(
         val spans = spansIfDue(run, events) ?: return false
         exporter.onBatchFinished = ::batchFinished
         if (worker?.isActive != true) worker = scope.launch { exporter.run() }
-        exporter.enqueue(spans)
+        // A trace longer than the whole queue can never go out whole: its newest spans are sent and the run then counts as done.
+        val fitting = spans.takeLast(exporter.maxQueuedSpans)
+        if (fitting.size < spans.size) {
+            appLog("TraceExport", "${spans.size - fitting.size} spans of run ${run.id.value} left out: more than the queue holds")
+            account(spans.take(spans.size - fitting.size), lost = false)
+        }
+        val dropped = exporter.enqueue(fitting)
+        if (dropped.isNotEmpty()) {
+            appLog("TraceExport", "${dropped.size} queued spans dropped to make room; their runs will be sent again")
+            account(dropped, lost = true)
+        }
         return true
     }
 
@@ -86,12 +105,19 @@ class WorkflowTraceExport(
         val runId = run.id.value
         if (store.isExported(runId)) return null
         // Recorded as exported only once a batch carrying it was delivered (see batchFinished).
+        val traceId = traceIdFor(runId)
+        val pending = PendingTrace(runId)
         val claimed = guard.withLock {
-            if (runId in inFlight) false else { inFlight += runId; runByTrace[traceIdFor(runId)] = runId; true }
+            if (traceId in inFlight) false else { inFlight[traceId] = pending; true }
         }
         if (!claimed) return null
-        return WorkflowTraceBuilder.build(events.forRun(run.id), settings.contentPolicy)
-            .takeIf { it.isNotEmpty() }
+        var spans = emptyList<OtelSpan>()
+        try {
+            spans = WorkflowTraceBuilder.build(events.forRun(run.id), settings.contentPolicy)
+        } finally {
+            guard.withLock { if (spans.isEmpty()) inFlight -= traceId else pending.outstanding = spans.size }
+        }
+        return spans.takeIf { it.isNotEmpty() }
     }
 
     companion object {

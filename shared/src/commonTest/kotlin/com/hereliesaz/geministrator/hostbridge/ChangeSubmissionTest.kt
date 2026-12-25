@@ -36,7 +36,6 @@ class ChangeSubmissionTest {
         assertEquals(listOf("src/A.kt", "docs/readme.md"), f.paths)
         val p = patch(simple)
         assertEquals(listOf("src/A.kt"), p.paths)
-        assertFalse(p.scrubbed)
     }
 
     @Test
@@ -56,12 +55,15 @@ class ChangeSubmissionTest {
     }
 
     @Test
-    fun hooksAndBuildPipelinesNeedThePlanToNameThem() {
+    fun hooksAndBuildPipelinesNeedThePlanToListThem() {
         val hooks = listOf(".github/workflows/ci.yml", ".githooks/pre-commit", ".husky/pre-push", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/config.yml", ".pre-commit-config.yaml")
         for (path in hooks) {
             assertTrue("hook or build pipeline" in refused { files(path to "x") }, path)
             assertTrue("hook or build pipeline" in refused { files(path to "x", plan = "Edit src/A.kt only") }, path)
-            assertEquals(listOf(path), files(path to "x", plan = "Step 2: change $path to run the tests").paths)
+            for (prose in listOf("Step 2: change $path to run the tests", "Do not touch $path", "May change: sub/$path", "May change: $path.bak")) {
+                assertTrue("hook or build pipeline" in refused { files(path to "x", plan = prose) }, prose)
+            }
+            assertEquals(listOf(path), files(path to "x", plan = "Step 2: run the tests\n- May change: src/A.kt, `$path`").paths)
         }
     }
 
@@ -120,14 +122,15 @@ class ChangeSubmissionTest {
     }
 
     @Test
-    fun keyShapedTextIsReplacedBeforeAnythingIsApplied() {
-        val f = files("config.txt" to "token = sk-abcdefghijklmnopqrstuvwxyz0123456789\nname = fine\n")
-        assertTrue(f.scrubbed)
-        assertFalse("sk-abcdefghijklmnop" in f.files.single().content)
-        assertTrue("name = fine" in f.files.single().content)
-        val p = patch("--- a/c.txt\n+++ b/c.txt\n@@ -1 +1 @@\n-x\n+key ghp_abcdefghijklmnopqrstuvwxyz0123456789\n")
-        assertTrue(p.scrubbed)
-        assertFalse("ghp_abcdefghijklmnop" in p.patch!!)
+    fun aKeyInSubmittedCodeIsRefusedAndOrdinaryCodeIsNeverRewritten() {
+        refused { files("config.txt" to "token = sk-abcdefghijklmnopqrstuvwxyz0123456789\n") }
+        refused { files("a.env" to "PASSWORD=x\npassword=hunter2hunter2\n") }
+        refused { patch("--- a/c.txt\n+++ b/c.txt\n@@ -1 +1 @@\n-x\n+key ghp_abcdefghijklmnopqrstuvwxyz0123456789\n") }
+        val code = "val token = request.header(name)\nval key = env(\"API_TOKEN\")\nthis.token = token\nfun f(password: String) = 1\n"
+        assertEquals(code, files("A.kt" to code).files.single().content)
+        // A key already in the file is context, not something this change adds.
+        val kept = "--- a/c.txt\n+++ b/c.txt\n@@ -1,2 +1,2 @@\n token = ghp_abcdefghijklmnopqrstuvwxyz0123456789\n-a\n+b\n"
+        assertEquals(kept, patch(kept).patch)
     }
 
     @Test

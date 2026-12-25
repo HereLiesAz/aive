@@ -2,8 +2,10 @@ package com.hereliesaz.geministrator.azphalt
 
 import com.hereliesaz.geministrator.Sha256
 import com.russhwolf.settings.Settings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -91,10 +93,11 @@ class AzphaltPackageVerifier(
     private val publisherPins: AzphaltPublisherPinStore,
     private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true },
 ) {
+    /** Unzips, hashes and checks a whole package: work for a background thread, wherever it is asked from. */
     suspend fun verify(
         bytes: ByteArray,
         trustedRepositoryKeys: Collection<AzphaltSigningKey> = emptyList(),
-    ): AzphaltPackageVerification {
+    ): AzphaltPackageVerification = withContext(Dispatchers.Default) {
         require(bytes.isNotEmpty()) { "Azphalt package is empty" }
         val entries = archiveReader.read(bytes)
         require(entries.isNotEmpty()) { "Azphalt package contains no entries" }
@@ -147,7 +150,7 @@ class AzphaltPackageVerifier(
 
         val pinnedKey = publisherPins.keyFor(manifest.id)
         val publisherChanged = pinnedKey != null && signerKey != pinnedKey
-        return AzphaltPackageVerification(
+        AzphaltPackageVerification(
             packageContents = VerifiedAzphaltPackage(
                 manifest = manifest,
                 payload = payload,

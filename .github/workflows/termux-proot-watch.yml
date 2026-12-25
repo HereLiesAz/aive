@@ -3,7 +3,7 @@ name: Termux proot watch
 # The Linux runtime for CLI agents on Android fetches proot from Termux's package repository, pinned by version and SHA-256 in
 # androidApp/build.gradle.kts (`fetchAndroidProotRuntime`). Termux keeps only the newest version of each package, so a pin goes stale the day a newer
 # one is published. This compares the pins with Termux's own index and opens one issue when anything moved, was rebuilt or is gone
-# (tools/termux_proot_watch.py; docs/Local-CLI-Agents.md, "On a phone"). It runs whenever aive is released, and by hand.
+# (tools/termux_proot_watch.py; docs/Local-CLI-Agents.md, "On a phone"). It runs daily, whenever aive is released, and by hand.
 #
 # Stays in this repository: HereLiesAz/workflows rejects a new target-repository workflow that is not already registered there, except target CI.
 # This is target-local CI under that policy (docs/WORKFLOW_POLICY.md, "Exception: CI"): its job ends with the central ci-report action, which registers
@@ -11,6 +11,8 @@ name: Termux proot watch
 #
 # Releases made with the workflow token do not start other workflows, so it also follows the release build ("Build and Deploy") to its end.
 on:
+  schedule:
+    - cron: '23 5 * * *'
   release:
     types: [published, prereleased]
   workflow_run:

@@ -134,8 +134,13 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
                 val folder = exportFolder(keeper) ?: return@launchWork Said(Res.string.memctl_export_no_folder)
                 val service = keeper.folders ?: return@launchWork Said(Res.string.memctl_export_unavailable)
                 val stamp = MemoryWebExport.stampOf(keeper.now())
-                val name = service.write(folder.ref, MemoryWebExport.subfolderFor(stamp), "memory.json", keeper.controller.exportEverythingJson())
-                if (name == null) Said(Res.string.memctl_failed) else Said(Res.string.memctl_export_json_done, listOf(folder.displayName))
+                val export = keeper.controller.exportEverything()
+                val name = service.write(folder.ref, MemoryWebExport.subfolderFor(stamp), "memory.json", export.json)
+                when {
+                    name == null -> Said(Res.string.memctl_failed)
+                    export.unreadable.isEmpty() -> Said(Res.string.memctl_export_json_done, listOf(folder.displayName))
+                    else -> Said(Res.string.memctl_export_json_partial, listOf(folder.displayName, export.unreadable.size))
+                }
             }
         }, enabled = !busy, tag = "memory-export-json")
         }
@@ -230,7 +235,9 @@ private fun DeliveredMemoryCounts(keeper: MemoryKeeperActions) {
 
 private fun MemoryBackupOutcome.said(): Said = when (this) {
     MemoryBackupOutcome.Cancelled -> Said(Res.string.memctl_backup_cancelled)
-    is MemoryBackupOutcome.Saved -> Said(Res.string.memctl_backup_saved, listOf(where, banks))
+    is MemoryBackupOutcome.Saved ->
+        if (unreadable == 0) Said(Res.string.memctl_backup_saved, listOf(where, banks))
+        else Said(Res.string.memctl_backup_saved_partial, listOf(where, banks, unreadable))
     is MemoryBackupOutcome.Restored -> Said(Res.string.memctl_restore_done, listOf(banks))
     is MemoryBackupOutcome.Failed -> Said(
         when (failure) {

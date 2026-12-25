@@ -6,7 +6,7 @@ import kotlinx.coroutines.sync.withLock
 /**
  * A Rust-owned bank in a temporary file that follows a [MemoryStore] which has no file of its own (an in-memory store, a store in settings): the
  * file Rust recalls over for it. Recall is Rust's everywhere (docs/RUST-MEMORY-SWITCHOVER.md, slice 7), so a store with nothing for Rust to open is
- * copied into one. The source is add-only, so each [path] call appends the rows added since the last; a source that no longer starts as it did
+ * copied into one. The source is add-only, so each [path] call appends the rows added since the last; a source that no longer holds everything copied
  * (a restore replaced it) is copied again into a fresh file. Vectors the source holds are copied by [syncVectors].
  */
 internal class NativeBankMirror(private val source: MemoryStore) {
@@ -21,19 +21,25 @@ internal class NativeBankMirror(private val source: MemoryStore) {
     suspend fun path(): String = lock.withLock {
         val snapshot = source.read()
         val current = bank
-        if (current != null && snapshot.revision == copiedRevision) return@withLock checkNotNull(path)
-        if (current != null && !startsAs(snapshot)) {
+        // A lineage view's revision is its own bank's alone, so an ancestor's additions are seen by the counts (banks only add).
+        if (current != null && snapshot.revision == copiedRevision && sameCounts(snapshot)) return@withLock checkNotNull(path)
+        if (current != null && !holdsAll(snapshot)) {
             current.close()
             bank = null
             copiedVectors.clear()
             copied = MemorySnapshot()
         }
         val target = bank ?: open().also { bank = it }
+        // By id, not by position: a lineage view lists its own bank before its ancestors', so what is new need not be last.
+        val episodes = copied.episodes.mapTo(HashSet()) { it.id }
+        val sections = copied.sections.mapTo(HashSet()) { it.id }
+        val nodes = copied.nodes.mapTo(HashSet()) { it.id }
+        val edges = copied.edges.mapTo(HashSet()) { it.id }
         val mutation = MemoryStoreMutation(
-            episodesToAdd = snapshot.episodes.drop(copied.episodes.size),
-            sectionsToAdd = snapshot.sections.drop(copied.sections.size),
-            nodesToAdd = snapshot.nodes.drop(copied.nodes.size),
-            edgesToAdd = snapshot.edges.drop(copied.edges.size),
+            episodesToAdd = snapshot.episodes.filterNot { it.id in episodes },
+            sectionsToAdd = snapshot.sections.filterNot { it.id in sections },
+            nodesToAdd = snapshot.nodes.filterNot { it.id in nodes },
+            edgesToAdd = snapshot.edges.filterNot { it.id in edges },
         )
         val empty = mutation.episodesToAdd.isEmpty() && mutation.sectionsToAdd.isEmpty() && mutation.nodesToAdd.isEmpty() && mutation.edgesToAdd.isEmpty()
         if (!empty) check(target.commit(target.revision(), mutation)) { "The mirror of a memory bank was changed under it" }
@@ -54,14 +60,15 @@ internal class NativeBankMirror(private val source: MemoryStore) {
         true
     }
 
-    private fun startsAs(next: MemorySnapshot): Boolean {
-        val old = copied
-        if (next.nodes.size < old.nodes.size || next.edges.size < old.edges.size || next.episodes.size < old.episodes.size || next.sections.size < old.sections.size) return false
-        if (old.nodes.isNotEmpty() && next.nodes[old.nodes.size - 1].id != old.nodes.last().id) return false
-        if (old.edges.isNotEmpty() && next.edges[old.edges.size - 1].id != old.edges.last().id) return false
-        if (old.episodes.isNotEmpty() && next.episodes[old.episodes.size - 1].id != old.episodes.last().id) return false
-        return true
-    }
+    private fun sameCounts(next: MemorySnapshot): Boolean = next.nodes.size == copied.nodes.size && next.edges.size == copied.edges.size &&
+        next.episodes.size == copied.episodes.size && next.sections.size == copied.sections.size
+
+    /** Whether [next] still holds everything copied; a source that lost something is mirrored afresh. */
+    private fun holdsAll(next: MemorySnapshot): Boolean =
+        next.nodes.mapTo(HashSet()) { it.id }.let { ids -> copied.nodes.all { it.id in ids } } &&
+            next.edges.mapTo(HashSet()) { it.id }.let { ids -> copied.edges.all { it.id in ids } } &&
+            next.episodes.mapTo(HashSet()) { it.id }.let { ids -> copied.episodes.all { it.id in ids } } &&
+            next.sections.mapTo(HashSet()) { it.id }.let { ids -> copied.sections.all { it.id in ids } }
 
     private fun open(): ClosableMemoryStore {
         val file = newTemporaryBankPath()

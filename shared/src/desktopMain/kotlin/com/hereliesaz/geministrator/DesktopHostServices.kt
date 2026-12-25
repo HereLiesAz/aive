@@ -63,6 +63,7 @@ object DesktopHostServices {
             repositories = RuntimeHostServices.repositories(runtime),
             repositoryStatus = RuntimeHostServices.repositoryStatus(runtime) { path -> localRepositoryStatus(File(path)) },
             kitFiles = { roleId, hostKind -> kit(roleId, hostKind).map { HostKitFile(it.relativePath, it.content, it.kind == KitFileKind.Whole) } },
+            canonicalCheckout = { checkout -> runCatching { File(checkout).canonicalPath }.getOrNull() },
             previewAttach = { roleId, hostKind, checkout ->
                 val files = if (hostKind in setOf("claude", "codex", "gemini")) kit(roleId, hostKind) else emptyList()
                 if (files.isEmpty()) listOf("This kind of host has no file format The Aive has checked, so nothing can be written for it.")

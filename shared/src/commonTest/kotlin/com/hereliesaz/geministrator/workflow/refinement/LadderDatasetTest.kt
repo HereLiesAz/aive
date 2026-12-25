@@ -20,11 +20,13 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.persistence.PersistenceCorruptionException
 import com.hereliesaz.geministrator.workflow.RefinementLadderExpander
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -181,7 +183,7 @@ class LadderDatasetTest {
     }
 
     @Test
-    fun storesDropTheOldestPastCapacityAndReadCorruptionAsEmpty(): Unit = runBlocking {
+    fun storesDropTheOldestPastCapacityAndNeverOverwriteCorruption(): Unit = runBlocking {
         val store = InMemoryLadderDatasetStore(capacity = 2)
         fun record(id: String) =
             LadderDatasetRecord(id = id, kind = "level", ladder = "l", taskId = "t", capturedAtEpochMillis = 1L)
@@ -192,8 +194,11 @@ class LadderDatasetTest {
         val settings = MapSettings().apply { putString(SettingsLadderDatasetStore.KEY, "{not json") }
         val durable = SettingsLadderDatasetStore(settings)
         assertTrue(durable.all().isEmpty())
+        assertFailsWith<PersistenceCorruptionException> { durable.append(listOf(record("x"))) }
+        assertEquals("{not json", settings.getStringOrNull(SettingsLadderDatasetStore.KEY))
+        assertNotNull(settings.getStringOrNull(SettingsLadderDatasetStore.KEY + ".corrupt"))
+        durable.clear()
         assertEquals(1, durable.append(listOf(record("x"))))
         assertEquals(listOf("x"), durable.all().map { it.id })
-        assertNotNull(settings.getStringOrNull(SettingsLadderDatasetStore.KEY))
     }
 }

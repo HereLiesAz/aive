@@ -48,6 +48,12 @@ class WorkflowEventCuesToAgentTest {
 
     private fun handle(agent: String) = ManagedSessionHandle(TaskRunId(agent), AgentProviderId("p"), ProviderRunId("run-$agent"))
 
+    /**
+     * A turn in which the agent says nothing: what is delivered with it is only what events drew. A progress line would cue on its
+     * own words (its event type and text are cue words), whatever run the event under test belongs to.
+     */
+    private fun silent(h: ManagedSessionHandle) = AgentEvent.Message(h.providerRunId, "")
+
     private fun request(agent: String, workflow: String) = AgentTaskRequest(
         TaskRunId(agent), "Release", "", emptyList(),
         orchestrationContext = AgentOrchestrationContext(workflowRunId = WorkflowRunId(workflow)),
@@ -61,10 +67,10 @@ class WorkflowEventCuesToAgentTest {
         controller.cueAgentsOfRun(TaskFailed(WorkflowRunId("wf-keys"), TaskDefinitionId("sign"), "keystore signing failed", 5L))
         val sent = mutableListOf<String>()
         val reply: suspend (String) -> ProviderActionResult = { sent += it; ProviderActionResult.Accepted }
-        controller.observer.onSessionEvent(h, AgentEvent.Progress(h.providerRunId, "working"), reply)
+        controller.observer.onSessionEvent(h, silent(h), reply)
         assertTrue(sent.any { "#keystore" in it }, sent.toString())
         val before = sent.size
-        controller.observer.onSessionEvent(h, AgentEvent.Progress(h.providerRunId, "still working"), reply)
+        controller.observer.onSessionEvent(h, silent(h), reply)
         assertEquals(before, sent.size, "a cloud the event drew is sent once")
     }
 
@@ -75,8 +81,8 @@ class WorkflowEventCuesToAgentTest {
         controller.observer.onSessionStarted(h, request("agent-2", "wf-keys"))
         controller.cueAgentsOfRun(TaskFailed(WorkflowRunId("wf-other"), TaskDefinitionId("sign"), "keystore signing failed", 5L))
         val sent = mutableListOf<String>()
-        controller.observer.onSessionEvent(h, AgentEvent.Progress(h.providerRunId, "working"), { sent += it; ProviderActionResult.Accepted })
-        assertTrue(sent.none { "#keystore" in it }, sent.toString())
+        controller.observer.onSessionEvent(h, silent(h), { sent += it; ProviderActionResult.Accepted })
+        assertTrue(sent.isEmpty(), sent.toString())
     }
 
     @Test

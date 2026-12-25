@@ -55,6 +55,11 @@ internal class RelayHostRouter(
     private val sendLock = Mutex()
     private var nextSeq = 1L
     private val watchers = LinkedHashSet<String>()
+
+    /** Each relay client's session id, echoed as `re` so it can tell a reply made for it from a recorded one. */
+    private val peers = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>): Boolean = size > MAX_PEERS
+    }
     private val promptsRunning = AtomicInteger(0)
 
     /** Clients watching run events and how far each has got; guarded by [eventLock]. */
@@ -93,6 +98,7 @@ internal class RelayHostRouter(
     /** Handles one relay frame from [clientId]; never throws for a bad frame. */
     suspend fun onFrame(clientId: String, data: String) {
         val message = authenticate(data) ?: return
+        message.text("sid")?.let { sid -> synchronized(peers) { peers[clientId] = sid } }
         val id = message.number("id") ?: 0L
         when (message.text("t")) {
             "ping" -> deliver(clientId) {
@@ -284,6 +290,7 @@ internal class RelayHostRouter(
                 put("sid", sessionId)
                 put("seq", seq)
                 put("ts", clock())
+                synchronized(peers) { peers[clientId] }?.let { put("re", it) }
                 fill()
             }.toString().encodeToByteArray()
             if (plaintext.size > RelayProtocol.MAX_PLAINTEXT_BYTES) return@withLock false
@@ -309,6 +316,7 @@ internal class RelayHostRouter(
 
     private companion object {
         const val MAX_WATCHERS = 16
+        const val MAX_PEERS = 256
         const val MAX_CONCURRENT_PROMPTS = 4
 
         /** A `run_events` batch stays well under [RelayProtocol.MAX_PLAINTEXT_BYTES]. */

@@ -34,13 +34,10 @@ env:
 jobs:
   version:
     name: Resolve four-part version
-    # Secrets are withheld from fork and Dependabot pull requests; this job needs GH_TOKEN, so those wait for a trusted push.
+    # Fork and Dependabot pull requests are checked by Android CI; this release pipeline waits for a trusted push.
     if: (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      # PAT for the central HereLiesAz/workflows actions this job calls; other jobs do not get it.
-      GH_TOKEN: ${{ secrets.GH_TOKEN }}
     permissions:
       contents: read
       id-token: write
@@ -60,13 +57,13 @@ jobs:
           prerelease-major-max: "0"
 
   build:
-    # Secrets are withheld from fork and Dependabot pull requests; this job needs GH_TOKEN, so those wait for a trusted push.
+    # Fork and Dependabot pull requests are checked by Android CI; this release pipeline waits for a trusted push.
     if: (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      # PAT for the central HereLiesAz/workflows actions this job calls; other jobs do not get it.
-      GH_TOKEN: ${{ secrets.GH_TOKEN }}
+      # The toolchain the shipped native libraries are built with; it overrides rust/rust-toolchain.toml's "stable".
+      RUSTUP_TOOLCHAIN: "1.101.0"
     permissions:
       contents: read
       id-token: write
@@ -107,28 +104,28 @@ jobs:
         continue-on-error: true
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          toolchain: stable
+          toolchain: "1.101.0"
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
       - name: Set up Rust native toolchain (retry after a failed download)
         if: steps.retry1.outcome == 'failure'
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          toolchain: stable
+          toolchain: "1.101.0"
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
       - name: Install cargo-ndk
         id: retry2
         continue-on-error: true
-        uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
-          tool: cargo-ndk
+          tool: cargo-ndk@4.1.2
 
       - name: Install cargo-ndk (retry after a failed download)
         if: steps.retry2.outcome == 'failure'
-        uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
-          tool: cargo-ndk
+          tool: cargo-ndk@4.1.2
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -324,6 +321,13 @@ jobs:
               fi
             done
           done
+          # The GitHub APK carries the proot runtime for the CLI agents (fetchAndroidProotRuntime).
+          for lib in libproot.so libproot-loader.so libtalloc.so libandroid-shmem.so; do
+            if [ ! -f "androidApp/build/generated/proot/jniLibs/arm64-v8a/$lib" ]; then
+              echo "::error::Expected proot runtime library was not found: $lib"
+              exit 1
+            fi
+          done
           test "$bad" -eq 0
 
       - name: Verify 16 KB native library alignment
@@ -487,8 +491,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     env:
-      # PAT for the central HereLiesAz/workflows actions this job calls; other jobs do not get it.
-      GH_TOKEN: ${{ secrets.GH_TOKEN }}
+      # The toolchain the shipped native libraries are built with; it overrides rust/rust-toolchain.toml's "stable".
+      RUSTUP_TOOLCHAIN: "1.101.0"
     permissions:
       contents: read
       id-token: write
@@ -536,13 +540,13 @@ jobs:
         continue-on-error: true
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          toolchain: stable
+          toolchain: "1.101.0"
 
       - name: Set up Rust native toolchain (retry after a failed download)
         if: steps.retry3.outcome == 'failure'
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          toolchain: stable
+          toolchain: "1.101.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -589,7 +593,8 @@ jobs:
         # No credentials are needed.
         if: matrix.platform != 'linux'
         shell: bash
-        timeout-minutes: 30
+        # The Windows leg has taken over 20 minutes without hanging (the dataset generator tests are slow there).
+        timeout-minutes: 50
         run: ./gradlew :shared:desktopTest :desktopApp:test
 
       - name: Package native installer
@@ -638,9 +643,6 @@ jobs:
       - desktop-packages
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      # PAT for the central HereLiesAz/workflows actions this job calls; other jobs do not get it.
-      GH_TOKEN: ${{ secrets.GH_TOKEN }}
     permissions:
       contents: write
 

@@ -73,7 +73,7 @@ import com.hereliesaz.geministrator.workflow.SessionActivityKind
 import com.hereliesaz.geministrator.workflow.TaskRerunRequest
 import com.hereliesaz.geministrator.workflow.WorkflowRunFactory
 import com.hereliesaz.geministrator.workflow.attemptsOf
-import com.hereliesaz.geministrator.workflow.awaitsNestedHumanApproval
+import com.hereliesaz.geministrator.workflow.nestedDecision
 import com.hereliesaz.geministrator.workflow.contextInputs
 import com.hereliesaz.geministrator.workflow.isHeldAtContextTaintGate
 import com.hereliesaz.geministrator.workflow.isHeldForRoleBudget
@@ -95,7 +95,7 @@ enum class CreatureTab { Needs, Work, Mind }
 internal fun creatureNeedsYou(taskRun: TaskRun): Boolean =
     taskRun.status == TaskRunStatus.AwaitingApproval ||
         taskRun.status == TaskRunStatus.Escalated ||
-        taskRun.awaitsNestedHumanApproval() ||
+        taskRun.nestedDecision() != null ||
         taskRun.isHeldForRoleBudget() ||
         taskRun.awaitsKeeperAnswer()
 

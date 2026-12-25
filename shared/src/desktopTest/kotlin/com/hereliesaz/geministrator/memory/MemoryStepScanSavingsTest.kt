@@ -45,8 +45,13 @@ class MemoryStepScanSavingsTest {
     fun aWorkflowWithNoAncestorsReadsItsOwnBankAsItIs() = runBlocking {
         val own = rustMemoryStore()
         check(own.commit(0L, MemoryStoreMutation(nodesToAdd = listOf(node("a", 1L)))))
-        val lineage = LineageMemoryStore("w", own) { emptyList() }
-        assertSame(own.read(), lineage.read())
+        // A Rust bank decodes a new snapshot on each read, so what the view was handed is kept to compare with what it hands on.
+        var handed: MemorySnapshot? = null
+        val recording = object : MemoryStore by own {
+            override suspend fun read(): MemorySnapshot = own.read().also { handed = it }
+        }
+        val read = LineageMemoryStore("w", recording) { emptyList() }.read()
+        assertSame(handed, read)
     }
 
     @Test

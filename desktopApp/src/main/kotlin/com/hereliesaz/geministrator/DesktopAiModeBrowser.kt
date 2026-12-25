@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -22,6 +23,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.net.http.WebSocket
 import java.nio.file.Files
+import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentHashMap
@@ -101,12 +103,12 @@ internal class DesktopAiModeBrowser(private val browser: File) : AiModeBrowser {
             val port = waitForPort(profile.toFile(), process)
             val opened = http.send(
                 HttpRequest.newBuilder(URI("http://127.0.0.1:$port/json/new?" + URLEncoder.encode(url, Charsets.UTF_8)))
-                    .PUT(HttpRequest.BodyPublishers.noBody()).build(),
+                    .timeout(Duration.ofMillis(REPLY_TIMEOUT_MILLIS)).PUT(HttpRequest.BodyPublishers.noBody()).build(),
                 HttpResponse.BodyHandlers.ofString(),
             )
             val target = ChromiumLocator.socketFrom(opened.body()) ?: throw GoogleAiModeUnavailable("The browser did not open the page.")
             val page = CdpPage()
-            socket = http.newWebSocketBuilder().buildAsync(URI(target), page.listener).get()
+            socket = http.newWebSocketBuilder().connectTimeout(Duration.ofMillis(REPLY_TIMEOUT_MILLIS)).buildAsync(URI(target), page.listener).await()
             page.socket = socket
             read(page)
         } finally {
@@ -127,7 +129,7 @@ internal class DesktopAiModeBrowser(private val browser: File) : AiModeBrowser {
     }
 
     /** One page over the DevTools protocol: each `text()` is one `Runtime.evaluate` of the page's visible text. */
-    private class CdpPage : AiModePage {
+    internal class CdpPage(private val replyTimeoutMillis: Long = REPLY_TIMEOUT_MILLIS) : AiModePage {
         var socket: WebSocket? = null
         private val ids = AtomicInteger()
         private val waiting = ConcurrentHashMap<Int, CompletableFuture<String>>()
@@ -150,10 +152,25 @@ internal class DesktopAiModeBrowser(private val browser: File) : AiModeBrowser {
                 return null
             }
 
+            override fun onClose(webSocket: WebSocket, statusCode: Int, reason: String): CompletionStage<*>? {
+                closed("The browser closed the page.")
+                return null
+            }
+
             override fun onError(webSocket: WebSocket, error: Throwable) {
-                waiting.values.forEach { it.completeExceptionally(error) }
+                closed("The connection to the browser failed (${error.message ?: error::class.simpleName}).")
             }
         }
+
+        /** No reply comes after this: whatever waits for one fails now, and so does anything asked later. */
+        private fun closed(why: String) {
+            gone = why
+            waiting.values.forEach { it.completeExceptionally(GoogleAiModeUnavailable(why)) }
+            waiting.clear()
+        }
+
+        @Volatile
+        private var gone: String? = null
 
         override suspend fun text(): String = evaluate("document.body ? document.body.innerText : ''")
 
@@ -169,9 +186,20 @@ internal class DesktopAiModeBrowser(private val browser: File) : AiModeBrowser {
                 })
             }
             val sock = socket ?: throw GoogleAiModeUnavailable("The browser page is not open.")
-            sock.sendText(command.toString(), true).await()
-            return reply.await()
+            try {
+                gone?.let { throw GoogleAiModeUnavailable(it) }
+                return withTimeoutOrNull(replyTimeoutMillis) {
+                    sock.sendText(command.toString(), true).await()
+                    reply.await()
+                } ?: throw GoogleAiModeUnavailable("The browser page stopped answering.")
+            } finally {
+                waiting.remove(id)
+            }
         }
     }
 
+    private companion object {
+        /** The longest one step with the browser may take: a page that hangs must not hang the request. */
+        const val REPLY_TIMEOUT_MILLIS = 30_000L
+    }
 }

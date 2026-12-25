@@ -9,7 +9,18 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class OwnerOnlyFilesTest {
+    // Windows has no POSIX permissions: there restrict() must change nothing and not throw, which is what is checked.
+    private val hasPosix = "posix" in java.nio.file.FileSystems.getDefault().supportedFileAttributeViews()
+
     private fun posix(file: File) = PosixFilePermissions.toString(Files.getPosixFilePermissions(file.toPath()))
+
+    private fun setPosix(file: File, permissions: String) {
+        if (hasPosix) Files.setPosixFilePermissions(file.toPath(), PosixFilePermissions.fromString(permissions))
+    }
+
+    private fun assertPosix(expected: String, file: File) {
+        if (hasPosix) assertEquals(expected, posix(file)) else assertTrue(file.canRead() && file.canWrite(), file.path)
+    }
 
     @Test
     fun aDatabaseInTheAppTreeAndItsFolderAreOwnerOnly() {
@@ -17,13 +28,13 @@ class OwnerOnlyFilesTest {
         try {
             val folder = File(root, ".aive/memory").also { it.mkdirs() }
             val db = File(folder, "memory.db").also { it.writeText("x") }
-            Files.setPosixFilePermissions(db.toPath(), PosixFilePermissions.fromString("rw-r--r--"))
-            Files.setPosixFilePermissions(folder.toPath(), PosixFilePermissions.fromString("rwxr-xr-x"))
+            setPosix(db, "rw-r--r--")
+            setPosix(folder, "rwxr-xr-x")
 
             OwnerOnlyFiles.restrict(db)
 
-            assertEquals("rw-------", posix(db))
-            assertEquals("rwx------", posix(folder))
+            assertPosix("rw-------", db)
+            assertPosix("rwx------", folder)
         } finally {
             root.deleteRecursively()
         }
@@ -35,12 +46,12 @@ class OwnerOnlyFilesTest {
         try {
             val folder = File(root, "elsewhere").also { it.mkdirs() }
             val db = File(folder, "x.db").also { it.writeText("x") }
-            Files.setPosixFilePermissions(folder.toPath(), PosixFilePermissions.fromString("rwxr-xr-x"))
+            setPosix(folder, "rwxr-xr-x")
 
             OwnerOnlyFiles.restrict(db)
 
-            assertEquals("rw-------", posix(db))
-            assertEquals("rwxr-xr-x", posix(folder))
+            assertPosix("rw-------", db)
+            assertPosix("rwxr-xr-x", folder)
             assertFalse(OwnerOnlyFiles.isInAppTree(folder))
             assertTrue(OwnerOnlyFiles.isInAppTree(File(root, ".aive/a")))
         } finally {

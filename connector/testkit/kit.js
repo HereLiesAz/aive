@@ -97,9 +97,9 @@ class FakeDevice {
     this.clock = Date.now;
   }
 
-  async reply(message) {
+  async reply(message, re) {
     const seq = this.nextSeq++;
-    const body = utf8(JSON.stringify({ sid: this.sid, seq, ts: this.clock(), ...message }));
+    const body = utf8(JSON.stringify({ sid: this.sid, seq, ts: this.clock(), re, ...message }));
     return sealFrame(this.pairing.key, this.pairing.room, "h2c", seq, body);
   }
 
@@ -115,8 +115,8 @@ class FakeDevice {
     this.requests.push(m);
     const out = [];
     if (m.t === "watch") {
-      if (this.runStatus) out.push(await this.reply({ t: "run_status", ...this.runStatus }));
-      for (const l of this.launches) out.push(await this.reply({ t: "launch_outcome", ...l }));
+      if (this.runStatus) out.push(await this.reply({ t: "run_status", ...this.runStatus }, m.sid));
+      for (const l of this.launches) out.push(await this.reply({ t: "launch_outcome", ...l }, m.sid));
       if (m.events) {
         // Like the real host: batches that stay well under the frame limit.
         let batch = [];
@@ -124,16 +124,16 @@ class FakeDevice {
         for (const e of this.events) {
           const n = JSON.stringify(e).length;
           if (batch.length && size + n > 200_000) {
-            out.push(await this.reply({ t: "run_events", events: batch }));
+            out.push(await this.reply({ t: "run_events", events: batch }, m.sid));
             batch = [];
             size = 0;
           }
           batch.push(e);
           size += n;
         }
-        if (batch.length) out.push(await this.reply({ t: "run_events", events: batch }));
+        if (batch.length) out.push(await this.reply({ t: "run_events", events: batch }, m.sid));
       }
-    } else if (m.t === "ping") out.push(await this.reply({ t: "pong", id: m.id }));
+    } else if (m.t === "ping") out.push(await this.reply({ t: "pong", id: m.id }, m.sid));
     return out;
   }
 }

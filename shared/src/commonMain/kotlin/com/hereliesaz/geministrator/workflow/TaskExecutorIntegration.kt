@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.domain.promptInstructions
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRun
+import com.hereliesaz.geministrator.domain.TaskUsage
 import com.hereliesaz.geministrator.domain.WorkSlice
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
@@ -61,6 +62,19 @@ interface TaskExecutorIntegration {
      * the local cancellation. The default does nothing, for executors with no remote handle.
      */
     suspend fun cancel(context: TaskExecutorContext) = Unit
+
+    /**
+     * Carry a spend stop on [context]'s run into the remote work behind its task run, for work this
+     * app drives itself (a nested workflow run). Returns that work's usage so far when it is known.
+     * The default does nothing: external runs cannot be parked.
+     */
+    suspend fun holdForSpendStop(context: TaskExecutorContext, trip: SpendCapTrip): TaskUsage? = null
+
+    /**
+     * Carry a Hall Monitor freeze of [context]'s run into the remote work behind its task run, for work this
+     * app drives itself. Returns that work's usage so far when it is known. The default does nothing.
+     */
+    suspend fun holdForFreeze(context: TaskExecutorContext): TaskUsage? = null
 }
 
 data class TaskExecutorContext(
@@ -344,6 +358,11 @@ private class EvidenceIndexingTaskExecutorIntegration(
         delegate.reconcile(context).indexEvidence()
 
     override suspend fun cancel(context: TaskExecutorContext) = delegate.cancel(context)
+
+    override suspend fun holdForSpendStop(context: TaskExecutorContext, trip: SpendCapTrip) =
+        delegate.holdForSpendStop(context, trip)
+
+    override suspend fun holdForFreeze(context: TaskExecutorContext) = delegate.holdForFreeze(context)
 
     private suspend fun TaskExecutorExecution.indexEvidence(): TaskExecutorExecution {
         artifacts.forEach { artifact ->

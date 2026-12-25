@@ -79,9 +79,9 @@ internal class ChatBotService(
         notifications = null
     }
 
-    private suspend fun reply(chatId: String, text: String) {
+    private suspend fun reply(chatId: String, text: String): Boolean {
         val clean = ChatText.safe(text, platform.safeChars, secrets())
-        sendLock.withLock { transport.send(chatId, clean) }
+        return sendLock.withLock { transport.send(chatId, clean) }
     }
 
     /** Looks at the runs and tells the paired chat what is new, paced. Visible for tests. */
@@ -89,7 +89,13 @@ internal class ChatBotService(
         val keeper = pairing.paired ?: return
         val runs = attention.snapshot() ?: return
         val message = notifier.poll(runs) ?: notifier.flush() ?: return
-        reply(keeper.chatId, message)
+        var sent = false
+        try {
+            sent = reply(keeper.chatId, message)
+        } finally {
+            // Not delivered (refused or threw): it is told at a later look.
+            if (!sent) notifier.undelivered()
+        }
     }
 
     /** Sends [text] to the keeper's paired chat and to no other. False when nobody is paired or the send failed. */
@@ -138,6 +144,8 @@ internal class ChatBotService(
                     reply(message.identity.chatId, "Open The Aive, Keeper's room, Chat bots, and type the six digits shown there into this chat within 5 minutes.")
                 PairRequestOutcome.NoRandomSource ->
                     reply(message.identity.chatId, "This computer cannot make a safe code, so pairing is off.")
+                PairRequestOutcome.Locked ->
+                    reply(message.identity.chatId, "Too many wrong codes, so pairing is off. In The Aive, turn Listen off and on again (a headless engine: restart it).")
                 PairRequestOutcome.Busy, PairRequestOutcome.AlreadyPaired -> ignored += 1
             }
             is ChatCommand.PairCode -> when (val outcome = pairing.redeem(message.identity, command.code)) {

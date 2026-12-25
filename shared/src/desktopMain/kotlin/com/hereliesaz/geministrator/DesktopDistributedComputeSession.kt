@@ -88,6 +88,8 @@ class DesktopDistributedComputeSession(
             ),
         ),
         scope = scope,
+        // Kept across restarts, so a relay cannot replay a lease after one.
+        finished = com.hereliesaz.geministrator.distributed.SettingsFinishedLeaseLedger(),
     )
 
     fun start() {

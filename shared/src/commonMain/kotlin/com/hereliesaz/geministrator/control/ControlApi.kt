@@ -183,11 +183,11 @@ class ControlApi(
 
     private fun finish(response: ControlHttpResponse, secret: String?): ControlHttpResponse {
         val masked = listOfNotNull(secret, deskToken())
-        val scrubbed = ControlRedaction.scrub(response.body, masked)
+        val scrubbed = ControlRedaction.scrubDocument(response.body, masked)
         val live = response.stream
         return response.copy(
             body = scrubbed,
-            stream = if (live == null) null else { emit -> live { chunk -> emit(ControlRedaction.scrub(chunk, masked)) } },
+            stream = if (live == null) null else { emit -> live { chunk -> emit(ControlRedaction.scrubDocument(chunk, masked)) } },
             headers = response.headers + if (response.status == 401) mapOf("WWW-Authenticate" to "Bearer") else emptyMap(),
         )
     }

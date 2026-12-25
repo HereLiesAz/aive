@@ -5,10 +5,13 @@ import { test } from "node:test";
 import {
   MAX_BUG_CHARS,
   MAX_REPORTS_PER_DAY,
+  MAX_REPORTS_PER_SOURCE_PER_DAY,
   MAX_REPORTS_PER_WINDOW,
   MAX_REPORT_BYTES,
   MAX_STORED_REPORTS,
   REPORT_TTL_MILLIS,
+  REPORT_WINDOW_MILLIS,
+  sourceOf,
   validateReport,
 } from "../src/reports.js";
 import worker, { CreateLimiter, ReportStore } from "../src/worker.js";
@@ -158,7 +161,7 @@ test("listing pages oldest first", async () => {
   assert.equal(rest.next, null);
 });
 
-test("old reports expire and the oldest go when the store is full", async () => {
+test("old reports expire and a full store refuses new ones", async () => {
   const env = makeEnv();
   await post(env);
   const { state, object } = env.REPORTS.objects.get("reports");
@@ -170,8 +173,8 @@ test("old reports expire and the oldest go when the store is full", async () => 
   assert.ok(!state.data.has(`r:${old}`));
   state.data.set(`r:${old}`, { id: old });
   state.data.set("count", MAX_STORED_REPORTS);
-  await post(env);
-  assert.ok(!state.data.has(`r:${old}`));
+  assert.equal((await post(env)).status, 429);
+  assert.ok(state.data.has(`r:${old}`), "what was not read is not pushed out");
   assert.equal(state.data.get("count"), MAX_STORED_REPORTS);
 });
 
@@ -182,4 +185,21 @@ test("a later report does not push the scheduled cleanup back", async () => {
   state.alarmAt = 1;
   await object.add(report());
   assert.equal(state.alarmAt, 1);
+});
+
+test("one source has a daily share, and an IPv6 host cannot get more by changing its low bits", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const env = makeEnv();
+  let accepted = 0;
+  for (let hour = 0; hour < 5; hour++) {
+    for (let i = 0; i < MAX_REPORTS_PER_WINDOW; i++) {
+      if ((await post(env, report(), { ip: `2001:db8:1:2::${hour}${i}` })).status === 201) accepted++;
+    }
+    now += REPORT_WINDOW_MILLIS + 1;
+  }
+  assert.equal(accepted, MAX_REPORTS_PER_SOURCE_PER_DAY);
+  assert.equal((await post(env, report(), { ip: "2001:db8:1:3::1" })).status, 201, "another network is not affected");
+  assert.equal(sourceOf("2001:0db8::1"), sourceOf("2001:db8:0:0:9:9:9:9"));
+  assert.equal(sourceOf("192.0.2.1"), "192.0.2.1");
 });

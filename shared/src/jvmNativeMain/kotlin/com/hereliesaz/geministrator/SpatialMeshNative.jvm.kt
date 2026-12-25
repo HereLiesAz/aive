@@ -257,8 +257,9 @@ internal class LeasedSegment(private val mesh: MeshChunks, private val address: 
  * Hands [world] to a GPU buffer as `write(byteOffset, byteCount, data)` calls, in order from offset 0: a native segment straight from its own
  * memory (a direct buffer, nothing copied), a heap segment through [scratch], a direct buffer of the caller's, a piece at a time.
  * Both GL bindings take the direct buffer and an offset, so Android's `GLES30` and the desktop's `GL` share this.
+ * It holds [world]'s lock, the one [SpatialWorldMesh.vertices] takes, so a segment is not freed while it is read.
  */
-internal fun uploadWorld(world: SpatialWorldMesh, scratch: java.nio.FloatBuffer, write: (Long, Int, java.nio.Buffer) -> Unit) {
+internal fun uploadWorld(world: SpatialWorldMesh, scratch: java.nio.FloatBuffer, write: (Long, Int, java.nio.Buffer) -> Unit): Unit = synchronized(world) {
     var at = 0L
     for (segment in world.segments) {
         if (segment is LeasedSegment) {

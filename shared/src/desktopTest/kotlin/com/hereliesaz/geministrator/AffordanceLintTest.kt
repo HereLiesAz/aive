@@ -31,7 +31,7 @@ class AffordanceLintTest {
 
     @Test
     fun plainClickableIsOnlyInTheSectionKit() {
-        val hits = lines().filter { (name, l) -> name != "SectionKit.kt" && ".clickable(" in l }.map { it.first }
+        val hits = lines().filter { (name, l) -> name != "SectionKit.kt" && Regex("""\.clickable\s*[({]""").containsMatchIn(l) }.map { it.first }
         assertEquals(emptyList(), hits, "a tap target is `tappable`, not `clickable`")
     }
 }

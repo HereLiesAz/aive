@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -60,6 +61,19 @@ class ChatPairingTest {
     }
 
     @Test
+    fun wrongCodesAcrossSendersSwitchPairingOffUntilItIsReArmed() {
+        val p = pairing(TestClock())
+        repeat(ChatPairing.MAX_WRONG_IN_ALL / ChatPairing.MAX_WRONG) { round ->
+            val guesser = ChatIdentity("$round", "$round")
+            assertEquals(PairRequestOutcome.Started, p.request(guesser))
+            repeat(ChatPairing.MAX_WRONG) { p.redeem(guesser, "000000") }
+        }
+        assertEquals(PairRequestOutcome.Locked, p.request(keeper))
+        p.unpair()
+        assertEquals(PairRequestOutcome.Started, p.request(keeper))
+    }
+
+    @Test
     fun aCodeWorksOnce() {
         val p = pairing(TestClock())
         p.request(keeper)
@@ -111,7 +125,8 @@ class ChatPairingTest {
 
     @Test
     fun theSecureCodeIsSixDigitsWhenThereIsASource() {
-        val code = secureSixDigitCode() ?: return
+        // Every target these tests run on (desktop and Android) is a JVM with a secure random source.
+        val code = assertNotNull(secureSixDigitCode())
         assertEquals(6, code.length)
         assertTrue(code.all { it in '0'..'9' })
         assertFalse(code.isEmpty())

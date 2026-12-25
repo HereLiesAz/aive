@@ -67,10 +67,11 @@ val buildDesktopBitcosNative = tasks.register<Exec>("buildDesktopBitcosNative") 
         "--locked",
         "--manifest-path", bitcosManifest.asFile.absolutePath,
     )
+    // Where cargo writes: CARGO_TARGET_DIR (relative to the task's working directory) when set, else the crate's own target.
+    val targetDir = System.getenv("CARGO_TARGET_DIR")?.let { workingDir.resolve(it) }
+        ?: bitcosManifest.asFile.resolveSibling("target")
     doLast {
-        val source = rootProject.layout.projectDirectory
-            .file("native/bitcos/target/release/$bitcosNativeLibraryName")
-            .asFile
+        val source = targetDir.resolve("release/$bitcosNativeLibraryName")
         check(source.isFile) { "Rust BITCOS library was not produced at ${source.absolutePath}" }
         val destination = generatedDesktopBitcosNativeDir.get().file("bitcos/$bitcosNativeLibraryName").asFile
         destination.parentFile.mkdirs()

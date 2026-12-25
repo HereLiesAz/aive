@@ -241,11 +241,12 @@ class OpenAiResponsesApi(
                 null, spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens,
             )
         }
+        // One answer may come in several text parts (around a tool call, or past a citation): all of them are the answer.
         val text = payload.output
-            .asSequence()
-            .flatMap { it.content.asSequence() }
-            .firstOrNull { it.type == "output_text" && !it.text.isNullOrBlank() }
-            ?.text
+            .flatMap { it.content }
+            .filter { it.type == "output_text" }
+            .joinToString("") { it.text.orEmpty() }
+            .takeIf { it.isNotBlank() }
             ?: throw SpentGenerationFailure(
                 "OpenAI response did not contain output text", null,
                 spent?.inputTokens, spent?.outputTokens, spent?.inputTokensDetails?.cachedTokens,
@@ -442,9 +443,11 @@ class AnthropicMessagesApi(
                 payload.usage?.promptTokens(), payload.usage?.outputTokens, payload.usage?.cacheReadInputTokens,
             )
         }
+        // Every text block is part of the answer (citations and thinking split it into several).
         val text = payload.content
-            .firstOrNull { it.type == "text" && !it.text.isNullOrBlank() }
-            ?.text
+            .filter { it.type == "text" }
+            .joinToString("") { it.text.orEmpty() }
+            .takeIf { it.isNotBlank() }
             ?: throw SpentGenerationFailure(
                 "Claude response did not contain text", null,
                 payload.usage?.promptTokens(), payload.usage?.outputTokens, payload.usage?.cacheReadInputTokens,
@@ -666,11 +669,11 @@ class GeminiGenerateContentApi(
         response.requireSuccess("generate Gemini response")
         val payload = response.body<GeminiGenerateContentResponse>()
         payload.candidates.firstOrNull()?.finishReason?.let { requireCompleteGeminiFinish(it, payload.usageMetadata) }
-        val text = payload.candidates
-            .asSequence()
-            .flatMap { it.content?.parts.orEmpty().asSequence() }
-            .firstOrNull { !it.text.isNullOrBlank() }
-            ?.text
+        // The first candidate's parts, all of them; thought summaries are not the answer.
+        val text = payload.candidates.firstOrNull()?.content?.parts.orEmpty()
+            .filter { it.thought != true }
+            .joinToString("") { it.text.orEmpty() }
+            .takeIf { it.isNotBlank() }
             ?: error("Gemini response did not contain text")
         return TextGenerationResult(
             text = text,

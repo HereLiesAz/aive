@@ -850,7 +850,7 @@ pub extern "system" fn Java_ai_djl_huggingface_tokenizers_jni_TokenizersLibrary_
                 val => Some(val),
             };
 
-            let tokenizer = cast_handle::<Tokenizer>(handle);
+            let tokenizer = cast_handle_mut::<Tokenizer>(handle);
 
             if let Some(padding_params) = tokenizer.get_padding_mut() {
                 padding_params.strategy = res_strategy.unwrap();
@@ -905,7 +905,7 @@ pub extern "system" fn Java_ai_djl_huggingface_tokenizers_jni_TokenizersLibrary_
                 val => Some(val),
             };
 
-            let tokenizer = cast_handle::<Tokenizer>(handle);
+            let tokenizer = cast_handle_mut::<Tokenizer>(handle);
 
             if let Some(padding_params) = tokenizer.get_padding_mut() {
                 padding_params.strategy = res_strategy.unwrap();
@@ -933,7 +933,7 @@ pub extern "system" fn Java_ai_djl_huggingface_tokenizers_jni_TokenizersLibrary_
     _: JObject,
     handle: jlong,
 ) {
-    let tokenizer = cast_handle::<Tokenizer>(handle);
+    let tokenizer = cast_handle_mut::<Tokenizer>(handle);
     tokenizer.with_padding(None);
 }
 
@@ -961,7 +961,7 @@ pub extern "system" fn Java_ai_djl_huggingface_tokenizers_jni_TokenizersLibrary_
                 _ => Err("strategy must be one of [longest_first, only_first, only_second]"),
             };
 
-            let tokenizer = cast_handle::<Tokenizer>(handle);
+            let tokenizer = cast_handle_mut::<Tokenizer>(handle);
 
             if let Some(truncation_params) = tokenizer.get_truncation_mut() {
                 truncation_params.strategy = res_strategy.unwrap();
@@ -987,7 +987,7 @@ pub extern "system" fn Java_ai_djl_huggingface_tokenizers_jni_TokenizersLibrary_
     _: JObject,
     handle: jlong,
 ) {
-    let tokenizer = cast_handle::<Tokenizer>(handle);
+    let tokenizer = cast_handle_mut::<Tokenizer>(handle);
     let _ = tokenizer.with_truncation(None);
 }
 
@@ -996,7 +996,17 @@ fn to_handle<T: 'static>(val: T) -> jlong {
     handle
 }
 
-fn cast_handle<T>(handle: jlong) -> &'static mut T {
+/// A shared view of a handle's value. Every entry point that only reads uses this one, so threads sharing a tokenizer
+/// never hold two exclusive references to it.
+fn cast_handle<T>(handle: jlong) -> &'static T {
+    assert_ne!(handle, 0, "Invalid handle value");
+
+    let ptr = handle as *const T;
+    unsafe { &*ptr }
+}
+
+/// An exclusive view, for the padding and truncation setters only. The caller configures a tokenizer before sharing it.
+fn cast_handle_mut<T>(handle: jlong) -> &'static mut T {
     assert_ne!(handle, 0, "Invalid handle value");
 
     let ptr = handle as *mut T;

@@ -66,6 +66,8 @@ class LiteRtLmTextGeneratorTest {
         val g = TestScopeHolder(backgroundScope).generator(FakeLoader(model))
         val out = g.generate("sys", "usr", 64)
         assertEquals("Hello world", out.text)
+        assertEquals(6L, out.outputTokens)
+        kotlin.test.assertTrue(out.tokensEstimated)
         assertTrue(model.prompts.single().startsWith("<|im_start|>system\nsys<|im_end|>"))
         assertTrue(model.released)
     }

@@ -181,6 +181,7 @@ object CliRunScript {
         assign("TOKENHOST", tokenHost)
         assign("MSG", request.commitSubject.lineSequence().firstOrNull().orEmpty().filter { !it.isISOControl() }.trim().take(72).ifBlank { "Aive CLI agent" })
         assign("AUTOPAT", RepositoryFileProposal.automationPathPattern())
+        assign("JSONOUT", if (spec.outputFormat == CliOutputFormat.PlainText) "0" else "1")
         assign("PROVID", spec.id)
         assign("DNAME", spec.displayName)
         assign("HINT", hint)
@@ -216,6 +217,41 @@ object CliRunScript {
             "APTPKGS=(${aptPackages.joinToString(" ") { PosixShell.quote(it) }})\n" +
             "APT_ARCHIVES=${PosixShell.quote(APT_ARCHIVES)}\nAPT_LISTS=${PosixShell.quote(APT_LISTS)}\n" + INSTALL_BODY.replace('§', '$')
     }
+
+    /**
+     * Run by the runtime's node on a CLI's JSON output that is too long to bring back: it keeps the lines that carry the answer and the
+     * usage, with their long texts cut (and marked), so what is printed is still whole lines of JSON. No single quote may appear in it.
+     */
+    private const val COMPACT_JS = """
+const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n");
+let message = null, failure = null, result = null;
+const turns = [];
+for (const line of lines) {
+  let o;
+  try { o = JSON.parse(line); } catch (e) { continue; }
+  if (!o || typeof o !== "object") continue;
+  const type = o.type || (o.msg && o.msg.type);
+  if (type === "result") result = { type: type, subtype: o.subtype, is_error: o.is_error, result: o.result, usage: o.usage, total_cost_usd: o.total_cost_usd };
+  else if (type === "assistant" || type === "agent_message" || (type === "item.completed" && o.item && o.item.type === "agent_message")) message = o;
+  else if (type === "turn.completed") turns.push({ type: type, usage: o.usage });
+  else if (type === "error" || type === "turn.failed") failure = o;
+}
+const cut = (v, n) => typeof v === "string" ? (v.length > n ? v.slice(0, n) + "\n[Cut: the rest was too long to bring back.]" : v)
+  : Array.isArray(v) ? v.map((x) => cut(x, n))
+  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cut(x, n)]))
+  : v;
+const fit = (o, max) => {
+  let n = 19000, text = JSON.stringify(cut(o, n));
+  while (Buffer.byteLength(text) > max && n > 100) { n = Math.floor(n / 2); text = JSON.stringify(cut(o, n)); }
+  return text;
+};
+const out = [];
+if (message) out.push(fit(message, 8000));
+for (const turn of turns.slice(-20)) out.push(JSON.stringify(turn));
+if (failure) out.push(fit(failure, 4000));
+if (result) out.push(fit(result, 24000));
+process.stdout.write(out.join("\n"));
+"""
 
     // Fixed texts. `§` stands for `$` (Kotlin would read it as its own), and is replaced before the text is used.
     private const val PROBE_BODY = """
@@ -258,8 +294,15 @@ printf '\nAIVE-INSTALL-END %s\n' "§NONCE"
 set -u
 umask 077
 sect() { printf 'AIVE-%s-BEGIN %s\n' "§1" "§NONCE"; if [ -f "§2" ]; then "§3" -c "§4" "§2"; fi; printf '\nAIVE-%s-END %s\n' "§1" "§NONCE"; }
+compact() {
+  [ -f "§RUN/out" ] && [ "§(wc -c < "§RUN/out")" -gt $ANSWER_MAX_BYTES ] || return 0
+  ATRUNC=1
+  [ "§JSONOUT" = 1 ] && command -v node >/dev/null 2>&1 || return 0
+  node -e '$COMPACT_JS' "§RUN/out" >"§RUN/short" 2>/dev/null && [ -s "§RUN/short" ] && mv -f -- "§RUN/short" "§RUN/out"
+}
 fin() {
   R="§(printf '%s' "§{2:-}" | tr '\r\n' '  ' | cut -c1-300)"
+  compact
   {
     printf 'AIVE-RESULT-BEGIN %s\n' "§NONCE"
     printf 'status=%s\n' "§1"
@@ -267,6 +310,7 @@ fin() {
     printf 'branch=%s\n' "§{BRANCHOUT:-}"
     printf 'commit=%s\n' "§{COMMITOUT:-}"
     printf 'patch-truncated=%s\n' "§{PTRUNC:-0}"
+    printf 'answer-truncated=%s\n' "§{ATRUNC:-0}"
     printf 'reason=%s\n' "§R"
     sect ANSWER "§RUN/out" tail $ANSWER_MAX_BYTES
     sect STDERR "§RUN/err" tail $STDERR_MAX_BYTES
@@ -316,7 +360,6 @@ if [ -n "§REPOURL" ]; then
     HIT="§("§{G[@]}" -C "§TREE" ls-files | tr 'A-Z' 'a-z' | sed 's|^|/|' | grep -F "§{GP[@]}" | head -n 1)"
     [ -z "§HIT" ] || fin refused "This repository tracks §DNAME project settings (§HIT), which can make it run commands, so it was not started."
   fi
-  if printf '%s\n' "§CH" | grep -qiE "§AUTOPAT"; then fin failed "§DNAME changed a CI or automation file; the change was discarded."; fi
   LK="§(badlink)"
   [ -z "§LK" ] || fin refused "This repository tracks a symbolic link that points outside the checkout (§LK), so §DNAME was not started."
 else
@@ -338,6 +381,7 @@ if [ "§EXITCODE" = 124 ] || [ "§EXITCODE" = 137 ]; then fin failed "§DNAME ti
 if [ "§EXITCODE" != 0 ]; then fin failed "§DNAME failed (exit §EXITCODE)."; fi
 if [ -n "§REPOURL" ] && [ "§MODE" = edit ]; then
   CH="§("§{G[@]}" -C "§TREE" status --porcelain=v1 -z --untracked-files=all | tr '\0' '\n')"
+  if printf '%s\n' "§CH" | grep -qiE "§AUTOPAT"; then fin failed "§DNAME changed a CI or automation file; the change was discarded."; fi
   if printf '%s\n' "§CH" | grep -qiE '(^|[ /])\.git(attributes|modules)?(/|§)'; then fin failed "§DNAME changed a file that controls how Git behaves; the change was discarded."; fi
   LK="§(badlink)"
   [ -z "§LK" ] || fin failed "§DNAME made a symbolic link that points outside the checkout (§LK); the change was discarded."

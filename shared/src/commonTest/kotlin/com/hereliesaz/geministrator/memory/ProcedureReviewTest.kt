@@ -37,7 +37,7 @@ class ProcedureReviewTest {
         assertTrue("1 open contrast: env=prod completed 3, turned back or failed 1" in line, line)
         assertTrue("1 of the last 4 uses failed" in line, line)
         assertTrue("1 uses turned back by a reviewer" in line, line)
-        assertTrue("1 uses no reviewer has looked at" in line, line)
+        assertTrue("2 uses no reviewer has looked at" in line, line) // 4 uses, 1 verified, 1 turned back
         listOf("correct", "wrong", "better", "outdated").forEach { assertFalse(it in line) }
     }
 

@@ -1,12 +1,18 @@
 package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.domain.AgentProviderId
+import com.hereliesaz.geministrator.domain.WorkflowGlobalPauseKind
+import com.hereliesaz.geministrator.domain.WorkflowGlobalPause
+import com.hereliesaz.geministrator.domain.PausedTaskSnapshot
+import com.hereliesaz.geministrator.domain.ApprovalGateId
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.BuiltInRoles
+import com.hereliesaz.geministrator.domain.ContextProvenance
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.domain.RetryPolicy
+import com.hereliesaz.geministrator.domain.SpendCapKind
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
@@ -14,6 +20,7 @@ import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.TestDesignPolicy
+import com.hereliesaz.geministrator.domain.WorkflowKeeperPause
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRunId
@@ -317,6 +324,199 @@ class NestedWorkflowRuntimeTest {
         assertEquals(0, fixture.persistence.runs.byProject(project.id).size)
     }
 
+    @Test
+    fun theChildRunKeepsTheParentObjectiveProvenance() = runBlocking {
+        val fixture = Fixture()
+        fixture.persistence.definitions.put(childDefinition())
+        val parent = fixture.parentDefinition(childDefinition())
+        var state = fixture.launch(parent)
+        state = state.copy(run = state.run.copy(objectiveProvenance = ContextProvenance.ExternalContent))
+        fixture.persistence.runs.put(state.run)
+
+        state = fixture.cycle(parent, state)
+
+        val childRunId = WorkflowRunId(assertNotNull(state.run.taskRuns.getValue(parentTask).externalRunId))
+        assertEquals(ContextProvenance.ExternalContent, fixture.persistence.runs.get(childRunId)?.objectiveProvenance)
+    }
+
+    @Test
+    fun theParentsKeeperPauseAndResumeReachTheChild() = runBlocking {
+        val fixture = Fixture()
+        val child = chainedChildDefinition()
+        fixture.persistence.definitions.put(child)
+        val parent = fixture.parentDefinition(child)
+        var state = fixture.launch(parent)
+        repeat(2) { state = fixture.cycle(parent, state) }
+        val childRunId = WorkflowRunId(assertNotNull(state.run.taskRuns.getValue(parentTask).externalRunId))
+        assertEquals(1, fixture.deployments.dispatches)
+
+        val at = state.run.updatedAtEpochMillis + 1
+        val paused = state.run.copy(keeperPause = WorkflowKeeperPause(at), updatedAtEpochMillis = at)
+        fixture.persistence.runs.put(paused)
+        state = state.copy(run = paused)
+        fixture.deployments.outcome = TaskRunStatus.Completed
+        repeat(3) { state = fixture.cycle(parent, state) }
+
+        assertNotNull(fixture.persistence.runs.get(childRunId)?.keeperPause)
+        assertEquals(1, fixture.deployments.dispatches, "nothing new starts in the child while the parent is paused")
+
+        val resumedAt = state.run.updatedAtEpochMillis + 1
+        val resumed = state.run.copy(keeperPause = null, updatedAtEpochMillis = resumedAt)
+        fixture.persistence.runs.put(resumed)
+        state = state.copy(run = resumed)
+        repeat(3) { state = fixture.cycle(parent, state) }
+
+        assertEquals(2, fixture.deployments.dispatches)
+    }
+
+    @Test
+    fun aSpendStopAndItsLiftReachTheChild() = runBlocking {
+        val fixture = Fixture()
+        fixture.persistence.definitions.put(childDefinition())
+        val parent = fixture.parentDefinition(childDefinition())
+        var state = fixture.launch(parent)
+        repeat(2) { state = fixture.cycle(parent, state) }
+        val childRunId = WorkflowRunId(assertNotNull(state.run.taskRuns.getValue(parentTask).externalRunId))
+
+        state = fixture.coordinator.holdForSpendStop(
+            project, parent, state, SpendCapTrip(SpendCapKind.RunCost, 1.0, 2.0), 500L,
+        )
+
+        assertNotNull(state.run.spendPause)
+        assertNotNull(fixture.persistence.runs.get(childRunId)?.spendPause)
+
+        val lifted = liftSpendPause(state.run, state.run.updatedAtEpochMillis + 1)
+        fixture.persistence.runs.put(lifted)
+        state = fixture.cycle(parent, WorkflowRuntimeState(lifted))
+
+        assertEquals(null, fixture.persistence.runs.get(childRunId)?.spendPause)
+    }
+
+    @Test
+    fun aHallMonitorFreezeStopsTheChildsSessionsAndTheyRunAgainAfterTheResume() = runBlocking {
+        val gateway = RunningSessionGateway()
+        val fixture = Fixture(gateway = gateway)
+        val child = WorkflowDefinition(
+            id = WorkflowDefinitionId("child"),
+            name = "Child",
+            tasks = listOf(
+                TaskDefinition(childTask, "Review", "Review it", roleId = BuiltInRoles.Reviewer.id),
+            ),
+            testDesignPolicy = TestDesignPolicy.None,
+        )
+        fixture.persistence.definitions.put(child)
+        val parent = fixture.parentDefinition(child)
+        var state = fixture.launch(parent)
+        repeat(2) { state = fixture.cycle(parent, state) }
+        val childRunId = WorkflowRunId(assertNotNull(state.run.taskRuns.getValue(parentTask).externalRunId))
+        assertEquals(1, gateway.created)
+
+        // Freeze the parent the way a Hall Monitor pause parks it.
+        val at = state.run.updatedAtEpochMillis + 1
+        val nest = state.run.taskRuns.getValue(parentTask)
+        val frozen = state.run.copy(
+            status = WorkflowRunStatus.AwaitingHuman,
+            taskRuns = state.run.taskRuns + (parentTask to nest.copy(status = TaskRunStatus.Blocked)),
+            globalPause = WorkflowGlobalPause(
+                kind = WorkflowGlobalPauseKind.HallMonitorReview,
+                reason = "Review",
+                reportArtifactId = ArtifactId("report"),
+                antagonistReviewArtifactId = ArtifactId("review"),
+                orchestratorGateId = ApprovalGateId("orchestrator"),
+                humanGateId = ApprovalGateId("human"),
+                taskSnapshots = listOf(
+                    PausedTaskSnapshot(
+                        taskDefinitionId = parentTask,
+                        status = TaskRunStatus.Running,
+                        blockingReason = null,
+                        progress = nest.progress,
+                        progressMessage = nest.progressMessage,
+                        resumeAsRetry = false,
+                    ),
+                ),
+                pausedAtEpochMillis = at,
+            ),
+            updatedAtEpochMillis = at,
+        )
+        fixture.persistence.runs.put(frozen)
+        state = state.copy(run = frozen)
+        repeat(3) { state = fixture.cycle(parent, state) }
+
+        assertEquals(1, gateway.cancelled, "the child's session is stopped once")
+        assertEquals(1, gateway.created, "nothing new starts in the child while the parent is frozen")
+        val held = assertNotNull(fixture.persistence.runs.get(childRunId))
+        assertNotNull(held.keeperPause)
+        assertEquals(TaskRunStatus.Retrying, held.taskRuns.getValue(childTask).status)
+
+        val resumedAt = state.run.updatedAtEpochMillis + 1
+        val resumed = state.run.copy(
+            status = WorkflowRunStatus.Running,
+            taskRuns = state.run.taskRuns + (parentTask to nest),
+            globalPause = null,
+            updatedAtEpochMillis = resumedAt,
+        )
+        fixture.persistence.runs.put(resumed)
+        state = state.copy(run = resumed)
+        repeat(3) { state = fixture.cycle(parent, state) }
+
+        assertEquals(2, gateway.created)
+        assertEquals(null, fixture.persistence.runs.get(childRunId)?.keeperPause)
+    }
+
+    @Test
+    fun aFailedRunCancelsItsNestedChildAndRemoteRuns() = runBlocking {
+        val fixture = Fixture()
+        fixture.persistence.definitions.put(childDefinition())
+        val parent = fixture.parentDefinition(childDefinition())
+        var state = fixture.launch(parent)
+        repeat(2) { state = fixture.cycle(parent, state) }
+        val childRunId = WorkflowRunId(assertNotNull(state.run.taskRuns.getValue(parentTask).externalRunId))
+
+        // Failed outside the cycle, as a rejected failure escalation does.
+        val failed = state.run.copy(status = WorkflowRunStatus.Failed, updatedAtEpochMillis = state.run.updatedAtEpochMillis + 1)
+        fixture.persistence.runs.put(failed)
+        state = fixture.cycle(parent, state.copy(run = failed))
+
+        assertEquals(WorkflowRunStatus.Failed, state.run.status)
+        assertEquals(TaskRunStatus.Cancelled, state.run.taskRuns.getValue(parentTask).status)
+        assertEquals(WorkflowRunStatus.Cancelled, fixture.persistence.runs.get(childRunId)?.status)
+        assertEquals(listOf("deploy-1"), fixture.deployments.cancelled)
+    }
+
+    @Test
+    fun anEscalationInTheChildSurfacesOnTheParentAndIsDecidedThere() = runBlocking {
+        val fixture = Fixture()
+        fixture.persistence.definitions.put(childDefinition())
+        val parent = fixture.parentDefinition(childDefinition())
+        var state = fixture.launch(parent)
+        repeat(2) { state = fixture.cycle(parent, state) }
+        val childRunId = WorkflowRunId(assertNotNull(state.run.taskRuns.getValue(parentTask).externalRunId))
+        val child = assertNotNull(fixture.persistence.runs.get(childRunId))
+        fixture.persistence.runs.put(
+            child.copy(
+                taskRuns = child.taskRuns + (childTask to child.taskRuns.getValue(childTask).copy(status = TaskRunStatus.Escalated)),
+                updatedAtEpochMillis = child.updatedAtEpochMillis + 1,
+            ),
+        )
+
+        state = fixture.cycle(parent, state)
+        assertEquals(TaskRunStatus.Escalated, state.run.taskRuns.getValue(parentTask).nestedDecision())
+
+        var decidedIn: TaskDefinitionId? = null
+        assertTrue(
+            fixture.client.decidePending(childRunId.value) { point ->
+                decidedIn = point.taskDefinitionId
+                point.state
+            },
+        )
+        assertEquals(childTask, decidedIn)
+    }
+
+    private fun chainedChildDefinition() = childDefinition().let { child ->
+        val first = child.tasks.single()
+        child.copy(tasks = listOf(first, first.copy(id = TaskDefinitionId("then"), dependsOn = setOf(first.id))))
+    }
+
     private fun childDefinition() = WorkflowDefinition(
         id = WorkflowDefinitionId("child"),
         name = "Child",
@@ -347,9 +547,9 @@ class NestedWorkflowRuntimeTest {
         val deployments: ControllableDeploymentIntegration = ControllableDeploymentIntegration(),
         maxDepth: Int = WorkflowRunNestedWorkflowClient.DEFAULT_MAX_DEPTH,
         startClock: Long = 10L,
+        private val gateway: ManagedSessionGateway = NestedNoopGateway(),
     ) {
         private var clock = startClock
-        private val gateway = NestedNoopGateway()
         private val engine = WorkflowEngine(gateway, BuiltInRoles.all)
         private lateinit var integrations: TaskExecutorIntegrationRegistry
         private fun newCoordinator() = WorkflowRuntimeCoordinator(persistence, engine, gateway, integrations)
@@ -450,6 +650,31 @@ private class NestedNoopGateway : ManagedSessionGateway {
     override suspend fun message(handle: ManagedSessionHandle, message: String) = ProviderActionResult.Accepted
 
     override suspend fun approvePlan(handle: ManagedSessionHandle) = ProviderActionResult.Accepted
+
+    override suspend fun artifacts(handle: ManagedSessionHandle): List<ProviderArtifact> = emptyList()
+}
+
+private class RunningSessionGateway : ManagedSessionGateway {
+    var created = 0
+    var cancelled = 0
+
+    override suspend fun resolveProvider(selection: ProviderSelectionRequest) = AgentProviderId("provider")
+
+    override suspend fun createSession(request: ManagedSessionRequest): ManagedSessionHandle {
+        created += 1
+        return ManagedSessionHandle(request.taskRequest.taskRunId, AgentProviderId("provider"), ProviderRunId("session-$created"))
+    }
+
+    override suspend fun status(handle: ManagedSessionHandle) = ManagedSessionStatus.Running
+
+    override suspend fun message(handle: ManagedSessionHandle, message: String) = ProviderActionResult.Accepted
+
+    override suspend fun approvePlan(handle: ManagedSessionHandle) = ProviderActionResult.Accepted
+
+    override suspend fun cancel(handle: ManagedSessionHandle): ProviderActionResult {
+        cancelled += 1
+        return ProviderActionResult.Accepted
+    }
 
     override suspend fun artifacts(handle: ManagedSessionHandle): List<ProviderArtifact> = emptyList()
 }

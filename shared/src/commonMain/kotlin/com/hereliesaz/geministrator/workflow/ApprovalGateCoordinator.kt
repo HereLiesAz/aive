@@ -119,7 +119,11 @@ class ApprovalGateCoordinator(
         require(current.kind == ApprovalGateKind.PlanApproval) {
             "Approval gate ${id.value} is not a plan gate"
         }
-        require(current.status == ApprovalGateStatus.Pending) {
+        // A rejection may take over a decision left unfinished; an approval starts only from Pending.
+        require(
+            current.status == ApprovalGateStatus.Pending ||
+                (current.status == ApprovalGateStatus.Applying && intent == ApprovalDecisionIntent.Reject),
+        ) {
             "Approval gate ${id.value} is already being applied or resolved"
         }
         val applying = current.applying(intent, decidedByRoleId, note)

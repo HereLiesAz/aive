@@ -26,7 +26,7 @@ aive memory bank --bank-dir <dir> --run <id> [--parent <id> ...] [--project <id>
 Banks a finished chat as **one episode** of the run, then consolidates until idle.
 
 - **Shards.** Each `--input` file (or stdin, when there is none) is one shard: a contiguous slice of one session's chat; the next starts where the last ended. All shards are assembled in order and processed once, at the end, as a single episode, the way the live observer's final send does (`sendLocked`: earlier shards first, then the tail, one `enqueueSession`). The whole chat is banked unscrubbed and uncapped.
-- **Staging across calls.** `--stage` stores this shard as the next numbered file in `<dir>/shards/<bank-stem>/` and processes nothing. The next `bank` call without `--stage` includes every staged shard, in order, before its own input. Staged files are kept; a shard file is never overwritten.
+- **Staging across calls.** `--stage` stores this shard as the next numbered file in `<dir>/shards/<bank-stem>/` and processes nothing. The next `bank` call without `--stage` includes every staged shard, in order, before its own input. Once banked, the staged files are moved to `<dir>/shards/<bank-stem>/banked/` so no later call takes them in again; a shard file is never overwritten.
 - **Run, project, repository, parents.** `--run` is the workflow run whose bank this is. Each `--parent` is added to the lineage (add-only; one parent continues a lineage, several marry them; a parent that would make the lineage cyclic is refused). `--project` is the run's project. `--repository` names the repository collective: the project is linked to it by an add-only record (a repository with no `--project` is used as the project), and `cues` walks run, project, repository.
 - **Session.** `--session` is the episode's source id (default: the run id). A run banked once under a session id is not banked again under it (exit 5); nothing is overwritten or deleted.
 - **Prompt.** The episode's user prompt is the first `UserPrompt` line of the first shard (it is not repeated in the parts, as in the app), or `--prompt` (then every `UserPrompt` line is an ordinary part). With neither, exit 3.
@@ -89,7 +89,7 @@ The memory the layer supplied to the agent (the `⟦memory⟧` lines) is part of
   w-<hash>-<readable-id>.db     one SQLite bank per run: exactly the file the app writes below its banks/ folder
                                 (memoryBankFileStem; the same SqlMemoryStore schema, opened with external references allowed)
   memory-index.json             the lineage log (runs, parents, projects, expansions) and the bank registry, as the app keeps them in Settings
-  shards/<bank-stem>/NNNNNN.jsonl   staged shards (kept)
+  shards/<bank-stem>/NNNNNN.jsonl   staged shards, waiting (banked/ holds the ones already banked)
   .aive-memory.lock             held while a writing command runs
 ```
 

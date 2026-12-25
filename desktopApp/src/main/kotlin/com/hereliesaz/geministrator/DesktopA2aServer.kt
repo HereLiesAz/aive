@@ -34,7 +34,7 @@ import java.util.prefs.Preferences
 import kotlinx.coroutines.runBlocking
 
 /**
- * The Aive's A2A server on the desktop (docs/A2A.md). On by default (the keeper can turn it off);
+ * The Aive's A2A server on the desktop (docs/A2A.md). Off by default (the keeper turns it on);
  * it listens on loopback (127.0.0.1) and serves [A2aServer]: a public Agent Card, and a JSON-RPC
  * endpoint that needs the bearer token kept in [DesktopA2aServerTokenStore]. The token is never
  * written to a log or shown on screen.

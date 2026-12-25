@@ -3,6 +3,7 @@
 //! engine with no backtracking limit, so no text goes unchecked. The two look-around checks the keyed pattern needs are
 //! made in code.
 
+use aive_core::secret_shape::{holds_value, looks_like_credential};
 use regex::Regex;
 use std::sync::OnceLock;
 
@@ -24,12 +25,12 @@ const PLAIN: &[&str] = &[
 ];
 
 /// `Bearer` or `Basic` and a credential: the scheme and the space stay, the credential goes.
-const SCHEME: &str = r"(?i)(?-u:\b)((?:bearer|basic)\s+)[A-Za-z0-9._~+/=\-]{8,}";
+const SCHEME: &str = r"(?i)(?-u:\b)((?:bearer|basic)\s+)([A-Za-z0-9._~+/=\-]{8,})";
 
 /// `key: value`, `"key": "value"`, `key=value`: the key and its separator stay, the value goes. A match counts only when the
 /// character before it is not a word character or a dash (no look-behind) and the value is not itself a `Bearer` or `Basic`
-/// credential (no look-ahead).
-const KEYED: &str = r#"(?i)("?(?:x-)?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|token|password|passwd|authorization)"?\s*[:=]\s*"?)([^\s",}&]{4,})"#;
+/// credential (no look-ahead). A value that is code reading a credential is left alone ([`holds_value`]).
+const KEYED: &str = r#"(?i)("?(?:x-)?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|token|password|passwd|authorization)"?\s*[:=](\s*)"?)([^\s",}&]{4,})"#;
 
 /// The shapes that are the whole match and need no care at the edges.
 const TAIL: &[&str] = &[
@@ -86,14 +87,19 @@ fn scrub_keyed(re: &Regex, text: &str) -> String {
     let mut copied = 0;
     let mut at = 0;
     while let Some(caps) = re.captures_at(text, at) {
-        let (Some(whole), Some(key), Some(value)) = (caps.get(0), caps.get(1), caps.get(2)) else {
+        let (Some(whole), Some(key), Some(space), Some(value)) =
+            (caps.get(0), caps.get(1), caps.get(2), caps.get(3))
+        else {
             break;
         };
         let glued = text[..whole.start()]
             .chars()
             .next_back()
             .is_some_and(word_or_dash);
-        if glued || opens_with_scheme(&text[value.start()..]) {
+        if glued
+            || opens_with_scheme(&text[value.start()..])
+            || !holds_value(key.as_str(), space.as_str(), value.as_str())
+        {
             // Not a match here; the next start is one character on.
             at = whole.start()
                 + text[whole.start()..]
@@ -121,8 +127,14 @@ pub fn scrub(text: &str) -> String {
             out = next;
         }
     }
-    let masked = format!("${{1}}{MASK}");
-    if let std::borrow::Cow::Owned(next) = p.scheme.replace_all(&out, masked.as_str()) {
+    let scheme = |caps: &regex::Captures<'_>| {
+        if looks_like_credential(&caps[2]) {
+            format!("{}{MASK}", &caps[1])
+        } else {
+            caps[0].to_string()
+        }
+    };
+    if let std::borrow::Cow::Owned(next) = p.scheme.replace_all(&out, scheme) {
         out = next;
     }
     if p.keyed.is_match(&out) {

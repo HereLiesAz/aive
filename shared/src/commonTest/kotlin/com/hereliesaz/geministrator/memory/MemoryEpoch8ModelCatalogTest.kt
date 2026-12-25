@@ -11,7 +11,11 @@ class MemoryEpoch8ModelCatalogTest {
     fun installsOnlyTheEmbeddingLinkerAndReleasedClerks() {
         val released = MemoryClerkCatalog.parse(MemoryClerkCatalog.RELEASED).keys
         val bundles = MemoryEpoch8ModelCatalog.all
-        assertEquals(MemoryMicroAgentRole.AssociationLinker, bundles.first().role)
+        // In role order: the Summary Synthesizer's stage comes before the linker's.
+        assertEquals(
+            listOf(MemoryMicroAgentRole.SummarySynthesizer, MemoryMicroAgentRole.AssociationLinker),
+            bundles.map { it.role },
+        )
         assertEquals(
             released,
             bundles.filter { it.role != MemoryMicroAgentRole.AssociationLinker }

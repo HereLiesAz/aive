@@ -91,6 +91,11 @@ class StreamableHttpServerTest {
     }
 
     @Test
+    fun aRequestHasATimeLimitToArrive() {
+        assertTrue(!System.getProperty("sun.net.httpserver.maxReqTime").isNullOrBlank())
+    }
+
+    @Test
     fun theBodyIsBoundedAndTheTokenMustBeLongEnough() {
         val small = StreamableHttpServer(McpServer({ _, _, _ -> ControlReply(200, "{}") }), token, maxBodyBytes = 500).also { it.start() }
         try {
