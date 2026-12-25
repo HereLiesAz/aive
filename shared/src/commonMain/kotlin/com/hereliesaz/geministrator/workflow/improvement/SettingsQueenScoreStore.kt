@@ -29,14 +29,26 @@ data class QueenScoreBatch(
     val epoch: ScoreValueEpoch? = null,
 )
 
-/** [this] with [batch] appended; a line whose key is there already, and a choice record that is, are left out. */
+/**
+ * [this] with [batch] appended; a line whose key is there already, and a choice record that is, are left out. A correction
+ * that names a line by its key (one added in the same batch, which had no id yet) is given that line's id.
+ */
 private fun QueenScoreState.plus(batch: QueenScoreBatch): QueenScoreState {
     val keys = scores.mapNotNullTo(mutableSetOf()) { it.key }
     val fresh = batch.scores.filter { entry -> entry.key?.let(keys::add) ?: true }
+    val ids = scores.mapNotNull { line -> line.key?.let { it to line.id } }.toMap().toMutableMap()
+    val added = fresh.mapIndexed { index, entry ->
+        val id = "qs-${scores.size + index + 1}"
+        entry.key?.let { ids[it] = id }
+        // A corrected line is always before its correction, so its id is known by now.
+        entry.copy(
+            id = id,
+            reason = entry.reason.take(QueenScoreLedger.MAX_REASON_CHARS),
+            correctsId = entry.correctsId?.let { ids[it] ?: it },
+        )
+    }
     return QueenScoreState(
-        scores = scores + fresh.mapIndexed { index, entry ->
-            entry.copy(id = "qs-${scores.size + index + 1}", reason = entry.reason.take(QueenScoreLedger.MAX_REASON_CHARS))
-        },
+        scores = scores + added,
         // The same outcome read again is the same record, even if the cost known for it has since grown.
         choices = choices + batch.choices.filterNot { new ->
             choices.any {

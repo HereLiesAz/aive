@@ -21,6 +21,10 @@ The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries be
   conversations with no run are in no project, so they no longer surface elsewhere. The `RecallReachPolicy` setting is
   removed. Kotlin not compiled here (CI).
 - Overlapping memory publishes no longer reopen idle banks: a bank stays open while it is totalled, one at a time.
+- **Fixes to the score ledger and tool-turn usage** (Kotlin not compiled here; CI). A failure the provider caused no longer costs
+  the Queen points, or judges the run it ended; a step reassigned to another role counts as a failed attempt; a correction of a
+  pass scored in the same reading now names that line. OpenAI and Grok tool turns keep their cached-token count, so cached input
+  is priced at the cached rate.
 - Desktop tests log each test as it starts and print assertion messages in full, to find the test that runs past the 30-minute CI limit.
 - Score ledger rewired to the owner's table (Kotlin not compiled here; CI). Scored as it happens, once, from the keeper's decisions, the engine's journal and test or CI steps; the Queen is given a per-run breakdown when she plans. It no longer scores the keeper's own takeover ruling as hers. The point values are unchanged and still unruled, now in `QueenScorePoints` (which replaces `QueenScoringPolicy`); a provider failover no longer counts against a step.
 - **MCP tools reach OpenAI and Grok, and scripts can call tools side by side.** OpenAI and xAI Responses runs are now offered the
