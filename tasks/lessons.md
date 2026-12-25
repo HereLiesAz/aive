@@ -370,3 +370,9 @@ New: read the central policy, leave the workflows as the controller wrote them, 
 On 2026-12-21 I reported CI and deploy state from the native Actions list alone; the owner pointed at `.github/workflows/README.md` and `logs.zip`. Central outcomes and logs are on the `workflow-outcomes` branch (`runs/.../logs.zip`); they showed the relay already deployed and the connector failing on a secret, both reported wrong.
 
 - Read `.github/workflows/README.md` first, then the latest `logs.zip` of each central workflow; local ones log in native Actions.
+
+## The Play service account is not per app
+
+On 2026-12-25 I wrote that `PLAY_SERVICE_ACCOUNT_JSON` belongs in the `aive` environment; the owner corrected it. One service account serves every app.
+
+- Put it at the repository level of HereLiesAz/workflows. Signing keys are a separate question; do not move them with it.
