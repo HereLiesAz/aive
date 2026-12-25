@@ -254,7 +254,8 @@ class MainActivity : ComponentActivity() {
         }
         val initialComputeToken = computeCredentialStore.readToken()
         StartupTrace.mark("stored keys and tokens read")
-        azphaltHost.handleIntent(intent)
+        // A recreated activity gets the same intent back; what it asked for was already offered once.
+        if (savedInstanceState == null) azphaltHost.handleIntent(intent)
 
         refreshReducedMotion()
         publishDeviceConditions()
@@ -381,27 +382,12 @@ class MainActivity : ComponentActivity() {
                 var onDeviceSmallTasksEnabled by remember { mutableStateOf(onDeviceSmallTaskPreference.enabled) }
                 // The vendor CLIs the keeper turned on (Keeper's room › Local agents), run in the app's hidden Linux runtime
                 // (docs/Local-CLI-Agents.md, "On a phone"). A switch rebuilds the provider list.
-                var cliAgentsGeneration by remember { mutableStateOf(0) }
-                val cliAgentsScope = remember { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default) }
-                val cliAgentSettings = remember { AndroidCliAgentSettings(this@MainActivity) }
-                // Only where the distribution has the runtime (CLI_RUNTIME_AVAILABLE): the Play build never builds it, so nothing is downloaded.
-                val cliRuntime = remember {
-                    if (!CLI_RUNTIME_AVAILABLE) null else AndroidCliRuntime(
-                        nativeLibraryDir = java.io.File(applicationInfo.nativeLibraryDir),
-                        dataRoot = java.io.File(filesDir, "cli-runtime"),
-                        httpClient = repositoryHttpClient,
-                        scope = cliAgentsScope,
-                    )
-                }
-                val cliAgents = remember { cliRuntime?.let { AndroidCliAgents(it, cliAgentSettings, cliAgentsScope, AndroidCliSignInStore(this@MainActivity), onChanged = { cliAgentsGeneration += 1 }) } }
-                // GGUF models from the Store run through the same runtime's llama.cpp (docs/Local-GGUF.md); the Store offers "Run on this phone" where this is set.
-                remember {
-                    cliRuntime?.let { runtime ->
-                        AndroidLlamaRunner(this@MainActivity, runtime, java.io.File(filesDir, "azphalt/models"), cliAgentsScope).also {
-                            com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost.runner = it
-                        }
-                    }
-                }
+                // They live as long as the process, not this activity ([AndroidProcessLinux]).
+                val linux = remember { AndroidProcessLinux.of(this@MainActivity) }
+                val cliAgentsGeneration by linux.changes.collectAsState()
+                val cliAgentSettings = linux.settings
+                val cliRuntime = linux.runtime
+                val cliAgents = linux.agents
                 val providers = remember(
                     credentials,
                     repositoryCredentials,
