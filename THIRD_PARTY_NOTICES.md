@@ -178,3 +178,7 @@ The corresponding source of the bundled proot, libtalloc and libandroid-shmem is
 Gradle dependencies (Kotlin and kotlinx libraries, Compose Multiplatform, Ktor, SQLDelight, ONNX Runtime, LiteRT-LM (Apache-2.0),
 DJL Hugging Face tokenizers, Apache Commons Compress, Bouncy Castle, multiplatform-settings, cryptography-kotlin,
 kmp-zip, AndroidX) are used under their own licenses, as published with each artifact.
+
+The MCP script sandbox (desktop and Android) uses quickjs4j and Endive (`run.endive`), both Apache-2.0; quickjs4j carries
+QuickJS (MIT) compiled to WebAssembly with Javy (Apache-2.0). The Android APK leaves out the Endive jars' `THIRD-PARTY.txt`
+files, which list those jars' own dependencies on each other (Apache-2.0).

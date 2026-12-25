@@ -1,12 +1,15 @@
 package com.hereliesaz.geministrator.mcp
 
+import com.hereliesaz.geministrator.appLog
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -16,6 +19,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * Code execution with MCP (docs/architecture/MCP_HOST.md, "Code execution"): instead of calling
@@ -110,6 +115,11 @@ class CodeExecutionToolSource(
     val runtime: ScriptSandboxRuntime?,
     val settings: CodeExecutionSettings,
     private val limits: ScriptLimits = ScriptLimits(),
+    /**
+     * Where one line about each run goes: the app's diagnostic log (the Log tab), so the sandbox's
+     * cost and failures can be read off a phone. Never the script, a result or a tool's arguments.
+     */
+    private val diagnostics: (String) -> Unit = { appLog(DIAGNOSTICS_TAG, it) },
 ) : McpToolSource {
     val available: Boolean get() = runtime != null
 
@@ -153,13 +163,42 @@ class CodeExecutionToolSource(
                 return outcome("Not run: the script is longer than ${limits.maxScriptChars} characters.", isError = true)
             }
             val bridge = CountingBridge(tools, callable, limits.maxBridgedCalls)
+            val started = TimeSource.Monotonic.markNow()
             val result = try {
                 sandbox.run(script, limits, bridge)
             } catch (cancelled: CancellationException) {
+                record("cancelled", started, bridge, script)
                 throw cancelled
             } catch (failure: Exception) {
-                ScriptRunResult.Failed("The sandbox failed: ${failure.message ?: failure::class.simpleName}")
+                record("failed (sandbox ${failure::class.simpleName})", started, bridge, script)
+                return finish(ScriptRunResult.Failed("The sandbox failed: ${failure.message ?: failure::class.simpleName}"), bridge)
             }
+            record(describe(result), started, bridge, script)
+            return finish(result, bridge)
+        }
+
+        /** One diagnostics line: how it ended, the time in all and outside tool calls, and sizes. */
+        private suspend fun record(ended: String, started: TimeMark, bridge: CountingBridge, script: String) {
+            val total = started.elapsedNow().inWholeMilliseconds
+            val (calls, waiting) = bridge.measured()
+            runCatching {
+                diagnostics(
+                    "run_script $ended after $total ms (${(total - waiting).coerceAtLeast(0)} ms outside tool calls) · " +
+                        "$calls tool calls · script ${script.length} characters",
+                )
+            }
+        }
+
+        /** What the model is told about a run that ended. */
+        private suspend fun finish(result: ScriptRunResult, bridge: CountingBridge): McpToolOutcome {
+            fun outcome(text: String, isError: Boolean) = McpToolOutcome(
+                offerName = TOOL_NAME,
+                serverId = SERVER_ID,
+                serverName = SERVER_NAME,
+                toolName = TOOL_NAME,
+                text = text,
+                isError = isError,
+            )
             val used = bridge.used()
             return when (result) {
                 is ScriptRunResult.Completed -> {
@@ -196,6 +235,9 @@ class CodeExecutionToolSource(
         private val byName = offers.associateBy(McpToolOffer::name)
         private val mutex = Mutex()
         private var calls = 0
+        private var inFlight = 0
+        private var waitingSince: TimeMark? = null
+        private var waitedMillis = 0L
         private val servers = LinkedHashSet<String>()
 
         override val toolNames: List<String> = offers.map(McpToolOffer::name)
@@ -214,12 +256,30 @@ class CodeExecutionToolSource(
                 }
             }
             if (!admitted) return ScriptBridgeReply("Not run: a script may make at most $maxCalls tool calls.", isError = true)
-            val outcome = tools.call(offer.name, arguments)
+            // Time with at least one call in flight: parallel calls are not counted twice.
+            mutex.withLock { if (inFlight++ == 0) waitingSince = TimeSource.Monotonic.markNow() }
+            val outcome = try {
+                tools.call(offer.name, arguments)
+            } finally {
+                withContext(NonCancellable) {
+                    mutex.withLock {
+                        if (--inFlight == 0) waitedMillis += waitingSince?.elapsedNow()?.inWholeMilliseconds ?: 0
+                    }
+                }
+            }
             mutex.withLock { servers += "${outcome.serverName}/${outcome.toolName}" }
             return ScriptBridgeReply(outcome.rawText, outcome.isError)
         }
 
         suspend fun used(): List<String> = mutex.withLock { servers.toList() }
+
+        /** Calls admitted so far, and the milliseconds spent waiting on them (approvals included). */
+        suspend fun measured(): Pair<Int, Long> = withContext(NonCancellable) {
+            mutex.withLock {
+                val open = if (inFlight > 0) waitingSince?.elapsedNow()?.inWholeMilliseconds ?: 0 else 0
+                calls to waitedMillis + open
+            }
+        }
     }
 
     companion object {
@@ -227,6 +287,22 @@ class CodeExecutionToolSource(
         const val SERVER_ID = "aive-script-sandbox"
         const val SERVER_NAME = "Script sandbox"
         private const val MAX_REASON_CHARS = 2_000
+        internal const val DIAGNOSTICS_TAG = "Script sandbox"
+        private val ERROR_NAME = Regex("^[A-Za-z]*(Error|Exception)\\b")
+
+        /**
+         * How a run ended, for the diagnostics. A failure is named by its error type and a limit by the
+         * sandbox's own words only: the rest of a reason can quote what a tool returned.
+         */
+        internal fun describe(result: ScriptRunResult): String = when (result) {
+            is ScriptRunResult.Completed -> "completed"
+            is ScriptRunResult.Failed -> if (result.limitExceeded) {
+                val limit = result.reason.takeIf { it.startsWith("it ") || it.startsWith("its ") } ?: "it ran out of memory"
+                "stopped by a limit ($limit)"
+            } else {
+                "failed (${ERROR_NAME.find(result.reason)?.value ?: "no error name"})"
+            }
+        }
 
         private fun sandboxOffer(callable: List<McpToolOffer>) = McpToolOffer(
             name = TOOL_NAME,

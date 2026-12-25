@@ -318,6 +318,9 @@ android {
     packaging {
         // DJL's tokenizer jar bundles desktop natives (~55 MB); Android loads libdjl_tokenizer.so.
         resources.excludes += "native/lib/**"
+        // Each of the four Endive jars (the script sandbox's WebAssembly runtime) has a file of this
+        // name at its root, which fails the merge. THIRD_PARTY_NOTICES.md carries the notice instead.
+        resources.excludes += "THIRD-PARTY.txt"
         // The CLI runtime executes proot from the app's native library folder, so the libraries must be extracted there.
         jniLibs.useLegacyPackaging = true
     }

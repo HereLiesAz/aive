@@ -148,7 +148,10 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] `aive-cli` does not link `aive-runtime`; no Rust MCP server.
 - [x] MCP: async scripts with parallel calls, OpenAI and xAI Responses function calling, and an opt-in live acceptance test ([MCP host](architecture/MCP_HOST.md)). Written, not yet compiled.
 - [ ] MCP: run the live acceptance test against a real server, and a tool run on a real OpenAI and xAI model.
-- [ ] MCP, owner decisions: the Android script sandbox (quickjs4j is unmeasured on a phone) and stdio servers on Android (which programs a phone may start); per-role server selection (a new control, and whether it only narrows what a swarm is offered); durable task ids (what takes a task's result when the run that asked is gone).
+- [x] MCP: the script sandbox is on for Android 13+, behind the same opt-in (owner ruling, 2026-12-25). Written; the Android build has not compiled it.
+- [ ] MCP: measure the script sandbox on a phone (turn on **Script sandbox**, run agents with a server connected, read the `Script sandbox` lines in the Log tab), then decide whether it stays and whether to go below Android 13 ([MCP host](architecture/MCP_HOST.md#code-execution)).
+- MCP, ruled 2026-12-25: a phone starts no local MCP server programs. It dials servers over HTTP, for example MCPserved at `http://127.0.0.1:8791/mcp` with a bearer token; cleartext loopback is permitted by `network_security_config.xml`. Not yet tried on a phone.
+- [ ] MCP, owner decisions: per-role server selection (a new control, and whether it only narrows what a swarm is offered); durable task ids (what takes a task's result when the run that asked is gone).
 - [x] The CLI daemon joins a compute pool when the environment switches it on (`AIVE_COMPUTE=1`, [CLI](CLI.md#compute-pool)). Written, not yet compiled or run.
 - [ ] Owner decision: how the keeper links a repository to the headless engine; until then its pool worker has nothing it may run.
 - [ ] Owner decision: no app builds a mesh transport (`shared/.../mesh/`). The relay pool already does this job; wiring the mesh needs a rooms relay (none exists: `computeRelay/` serves pools, `relay/` serves Remote access) and a pairing control. Build it, or retire it?

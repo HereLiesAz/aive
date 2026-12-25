@@ -139,6 +139,9 @@ kotlin {
         getByName("androidMain").kotlin.srcDir("src/jvmNativeMain/kotlin")
         getByName("desktopMain").kotlin.srcDir("src/jvmNativeMain/kotlin")
         getByName("desktopMain").resources.srcDir(generatedAiveFfiHostDir)
+        // The MCP script sandbox (QuickJsScriptSandbox): both JVM targets.
+        getByName("androidMain").kotlin.srcDir("src/jvmSandboxMain/kotlin")
+        getByName("desktopMain").kotlin.srcDir("src/jvmSandboxMain/kotlin")
         getByName("androidMain").dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.onnxruntime.android)
@@ -148,6 +151,8 @@ kotlin {
             // Overrides the provider's vulnerable transitive bcprov 1.83.
             implementation(libs.bouncycastle.bcprov)
             implementation(libs.sqldelight.android.driver)
+            // The MCP script sandbox (QuickJsScriptSandbox): QuickJS in WebAssembly on a pure-JVM runtime.
+            implementation(libs.quickjs4j)
             // Local Git on Android: imported repositories are read and changed through JGit.
             // JGit pulls the JNA jar; the JNA AAR is already the Android copy (duplicate classes otherwise).
             implementation(libs.jgit.get().let { "${it.module}:${it.versionConstraint.requiredVersion}" }) {

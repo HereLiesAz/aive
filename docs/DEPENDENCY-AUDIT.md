@@ -42,7 +42,7 @@ Scope: everything the Gradle build resolves (`gradle/libs.versions.toml`, the Gr
 | `kmp-zip` | 2.1.0 | 3.0.0 | **upgraded** (cluster 4, done) | Major version; compiled unchanged and the Azphalt package tests passed. |
 | `cryptography` (whyoleg) | 0.6.0 | 0.6.0 | stay | Newest stable. |
 | `bouncycastle` | 1.87 | 1.87 | stay | Newest stable. |
-| `quickjs4j` | 0.1.1 | 0.2.0 | **upgraded** (cluster 4, done) | Pre-1.0 minor; `QuickJsScriptSandboxTest` and the HostBridge tests pass. |
+| `quickjs4j` | 0.1.1 | 0.2.0 | **upgraded** (cluster 4, done) | Pre-1.0 minor; `QuickJsScriptSandboxTest` and the HostBridge tests pass. Since 2026-12-25 the artifact is `quickjs4j-core` (no Jackson), on desktop and Android; Endive (Java 11+) calls some API 30–33 members, so Android offers the sandbox from API 33. |
 | `jna` (`net.java.dev.jna`, jar for the desktop, AAR for Android) | none | 5.19.1 | **added** | Newest stable on Maven Central (read 2026-12-20). The UniFFI Kotlin bindings of `rust/crates/aive-ffi` load through it; the AAR carries `libjnidispatch.so`. |
 | `jogamp` (JOGL, GlueGen) | 2.6.0 | 2.6.0 | stay | Newest stable. |
 | `conveyance`, `conveyance-h2g2` | 0.5.2 / 0.7.6 | JitPack (own account) | stay | Own libraries resolved from JitPack, not versioned against a public index; bump with their releases. |

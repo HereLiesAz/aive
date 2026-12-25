@@ -9,6 +9,11 @@ The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries be
 - **A septic creature's output is quarantined until the queen has checked it.** When a step ends whose role was at Echo 85 or
   more when the run began, steps waiting on it wait; the queen releases the output or keeps it held, and it stays held when she
   cannot check it. Your own output hold is never lifted by her. Kotlin and Rust not compiled or run here; CI.
+- **The script sandbox is on Android too, from Android 13** (not run on a phone; Kotlin's Android build not run here). The same
+  **Script sandbox** switch (off by default), tool consent and time, memory and size limits as the desktop. Each run now writes
+  one line to the Log tab (`Script sandbox`: how it ended, milliseconds, tool calls; never the script or results), so it can be
+  measured. Desktop now ships `quickjs4j-core` without Jackson. A phone still starts no local MCP server programs; it dials
+  them over HTTP.
 - **Web-call and new-mail schedules start again.** A new schedule can wait for a web call (desktop) or for new mail (through a
   connected MCP mail tool). Web calls go to a listener of their own, on loopback only, up only while such a schedule is on, with
   its own secret token; they no longer go through the A2A server. A mail sender no longer appears outside the outside-content
