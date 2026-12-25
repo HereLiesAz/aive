@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.distributed
 
 import com.hereliesaz.geministrator.domain.DistributedComputeRequirements
+import com.hereliesaz.geministrator.net.CleartextPolicy
 import com.hereliesaz.geministrator.runCatchingCancellable
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
@@ -445,6 +446,11 @@ class RelayDistributedComputeClient(
                     _errors.emit(ComputeRelayServerMessage.Error("sealed-mismatch", "A sealed lease did not match its routing", message.routing.leaseId))
                     return
                 }
+                // The origin's own stamp, inside the seal: a relay cannot make an old lease look new.
+                if (nowEpochMillis() - envelope.submittedAtEpochMillis > MAX_LEASE_OFFER_AGE_MILLIS) {
+                    _errors.emit(ComputeRelayServerMessage.Error("stale-lease", "A lease too old to be genuine was offered and ignored", message.routing.leaseId))
+                    return
+                }
                 sealedOriginsMutex.withLock { sealedOrigins[envelope.leaseId] = envelope.originNodeId }
                 _offers.emit(envelope)
             }
@@ -616,7 +622,7 @@ class RelayDistributedComputeGateway(
 }
 
 @OptIn(ExperimentalTime::class)
-private fun currentEpochMillis(): Long = Clock.System.now().toEpochMilliseconds()
+internal fun currentEpochMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
 /** True for wss/https, or ws/http to a loopback host, where the bearer token cannot cross a network in clear. */
 internal fun isSecureRelayUrl(url: String): Boolean {
@@ -624,7 +630,6 @@ internal fun isSecureRelayUrl(url: String): Boolean {
     val scheme = trimmed.substringBefore("://", missingDelimiterValue = "").lowercase()
     if (scheme == "wss" || scheme == "https") return true
     if (scheme != "ws" && scheme != "http") return false
-    val authority = trimmed.substringAfter("://").substringBefore('/').substringBefore('?').substringAfterLast('@')
-    val host = if (authority.startsWith("[")) authority.substringBefore(']') + "]" else authority.substringBefore(':')
-    return host.lowercase() in setOf("localhost", "127.0.0.1", "[::1]")
+    val host = CleartextPolicy.hostOf("http://" + trimmed.substringAfter("://").lowercase())
+    return host in setOf("localhost", "127.0.0.1", "::1")
 }

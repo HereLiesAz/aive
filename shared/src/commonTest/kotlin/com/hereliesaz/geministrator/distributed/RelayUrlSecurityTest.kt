@@ -15,6 +15,8 @@ class RelayUrlSecurityTest {
         assertFalse(isSecureRelayUrl("ws://relay.example"))
         assertFalse(isSecureRelayUrl("http://relay.example"))
         assertFalse(isSecureRelayUrl("ws://localhost@evil.example"))
+        assertFalse(isSecureRelayUrl("ws://evil.example#@localhost"))
+        assertFalse(isSecureRelayUrl("ws://evil.example\\@localhost"))
         assertFalse(isSecureRelayUrl("relay.example"))
     }
 }
