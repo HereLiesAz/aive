@@ -7,6 +7,7 @@ import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.TaskUsage
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
@@ -28,7 +29,8 @@ import kotlinx.coroutines.sync.withLock
  * crash and every reconcile after a restart reattach to the same child run instead of starting a
  * duplicate. Each parent reconcile advances the child by one cycle through a coordinator owned by
  * that child (coordinator cycles are not reentrant). Human gates inside the child stay pending until
- * a person decides them; see [approvePendingHumanApproval].
+ * a person decides them; see [approvePendingHumanApproval]. The parent's keeper pause, spend stop and
+ * lift follow into the child on the way.
  */
 class WorkflowRunNestedWorkflowClient(
     private val persistence: WorkflowPersistence,
@@ -84,6 +86,8 @@ class WorkflowRunNestedWorkflowClient(
             taskRunIdFactory = { id -> TaskRunId("${childRunId.value}-${id.value}") },
             repository = childProject.repository,
             roles = context.run.roleSnapshot,
+            // The child's task text is the parent's: external stays external, so its taint gates fire here too.
+            objectiveProvenance = context.run.objectiveProvenance,
             // A nested workflow continues the run that dispatched it: it reads that run's memory lineage.
             parentWorkflowRunIds = listOf(context.run.id),
         )
@@ -98,6 +102,73 @@ class WorkflowRunNestedWorkflowClient(
             ),
         )
         return run.toExternalRun()
+    }
+
+    override suspend fun getRun(context: TaskExecutorContext, runId: String): ExternalExecutionRun {
+        followParent(context.run, WorkflowRunId(runId))
+        return getRun(context.project, runId)
+    }
+
+    /**
+     * Matches child [childId] to [parent] before it is cycled: the keeper's pause or resume of the parent
+     * is the child's too, and a parent that is not stopped for spend lifts the child's stop. A stop the
+     * child reached by itself stops the parent in the same cycle (the coordinator's nested spend check),
+     * so it is lifted only after the keeper lifts the parent's.
+     */
+    private suspend fun followParent(parent: WorkflowRun, childId: WorkflowRunId) {
+        val stored = persistence.runs.get(childId) ?: return
+        if (stored.status.isTerminal()) return
+        var child = stored
+        if (parent.spendPause == null && child.spendPause != null) {
+            child = liftSpendPause(child, decisionTime(nowEpochMillis(), child))
+        }
+        if ((parent.keeperPause != null) != (child.keeperPause != null)) {
+            child = child.copy(
+                keeperPause = parent.keeperPause,
+                updatedAtEpochMillis = decisionTime(nowEpochMillis(), child),
+            )
+        }
+        if (child != stored) persistence.runs.put(child)
+    }
+
+    override suspend fun holdForSpendStop(project: Project, runId: String, trip: SpendCapTrip): TaskUsage? {
+        val id = WorkflowRunId(runId)
+        val stored = persistence.runs.get(id) ?: return null
+        if (stored.status.isTerminal()) return stored.totalUsage()
+        val child = open(stored)
+        val held = child.coordinator.holdForSpendStop(
+            child.project, child.definition, child.state, trip, nowEpochMillis(),
+        )
+        childrenMutex.withLock { children[id] = ChildRuntime(child.coordinator, held) }
+        return held.run.totalUsage()
+    }
+
+    private class OpenChild(
+        val project: Project,
+        val definition: WorkflowDefinition,
+        val coordinator: WorkflowRuntimeCoordinator,
+        val state: WorkflowRuntimeState,
+    )
+
+    /** Takes [stored]'s runtime out of the cache, or reconnects one, to act on it outside a cycle. */
+    private suspend fun open(stored: WorkflowRun): OpenChild {
+        val childProject = checkNotNull(persistence.projects.get(stored.projectId)) {
+            "Project ${stored.projectId.value} was not found"
+        }
+        val definition = checkNotNull(persistence.definitionFor(stored)) {
+            "Workflow definition ${stored.workflowDefinitionId.value} was not found"
+        }
+        val cached = childrenMutex.withLock { children.remove(stored.id) }
+        val coordinator = cached?.coordinator ?: coordinatorFactory()
+        val state = cached?.state ?: try {
+            // Reconnecting provider sessions lets the coordinator cancel them too.
+            coordinator.resume(stored.id)
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (_: Throwable) {
+            WorkflowRuntimeState(stored)
+        }
+        return OpenChild(childProject, definition, coordinator, state)
     }
 
     override suspend fun getRun(project: Project, runId: String): ExternalExecutionRun {
@@ -149,23 +220,8 @@ class WorkflowRunNestedWorkflowClient(
             childrenMutex.withLock { children.remove(id) }
             return
         }
-        val childProject = checkNotNull(persistence.projects.get(stored.projectId)) {
-            "Project ${stored.projectId.value} was not found"
-        }
-        val definition = checkNotNull(persistence.definitionFor(stored)) {
-            "Workflow definition ${stored.workflowDefinitionId.value} was not found"
-        }
-        val cached = childrenMutex.withLock { children.remove(id) }
-        val coordinator = cached?.coordinator ?: coordinatorFactory()
-        val state = cached?.state ?: try {
-            // Reconnecting provider sessions lets the coordinator cancel them too.
-            coordinator.resume(id)
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (_: Throwable) {
-            WorkflowRuntimeState(stored)
-        }
-        coordinator.cancel(childProject, definition, state, nowEpochMillis())
+        val child = open(stored)
+        child.coordinator.cancel(child.project, child.definition, child.state, nowEpochMillis())
     }
 
     /**

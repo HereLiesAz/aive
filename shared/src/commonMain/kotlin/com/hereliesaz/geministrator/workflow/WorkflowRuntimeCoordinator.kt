@@ -76,6 +76,12 @@ internal fun newestOf(live: WorkflowRun, stored: WorkflowRun?): WorkflowRun =
 internal fun decisionTime(nowEpochMillis: Long, run: WorkflowRun): Long =
     maxOf(nowEpochMillis, run.updatedAtEpochMillis + 1)
 
+/** A failed run that still has tasks to end: the failure was recorded without the rest being settled. */
+internal fun WorkflowRun.hasUnsettledFailure(): Boolean = status == WorkflowRunStatus.Failed &&
+    taskRuns.values.any {
+        it.status != TaskRunStatus.Completed && it.status != TaskRunStatus.Failed && it.status != TaskRunStatus.Cancelled
+    }
+
 data class WorkflowRuntimeState(
     val run: WorkflowRun,
     val handles: Map<TaskDefinitionId, ManagedSessionHandle> = emptyMap(),
@@ -250,6 +256,10 @@ class WorkflowRuntimeCoordinator(
         nowEpochMillis: Long,
         artifactIdFactory: (TaskRun, ProviderArtifact, Int) -> ArtifactId,
     ): WorkflowRuntimeState {
+        // Failed outside the cycle (a rejected escalation): its other work is still to be ended.
+        if (state.run.hasUnsettledFailure()) {
+            return terminate(project, definition, state.run, state.handles, nowEpochMillis)
+        }
         if (state.run.status.isTerminal()) {
             // A run made terminal outside the cycle (an escalation decision) must not leave its
             // provider sessions running and billing.
@@ -465,7 +475,8 @@ class WorkflowRuntimeCoordinator(
         nextRun = settleDroppedHandles(nextRun, (state.handles - hardStopped).filterKeys { it !in nextHandles }, nowEpochMillis)
 
         // Spend circuit breakers: a reached cap stops the whole run before anything else starts.
-        spendCapTrip(definition, previous = state.run, run = nextRun, nowEpochMillis = nowEpochMillis)?.let { trip ->
+        (spendCapTrip(definition, previous = state.run, run = nextRun, nowEpochMillis = nowEpochMillis)
+            ?: nestedSpendStop(definition, nextRun))?.let { trip ->
             return stopForSpendCap(project, definition, nextRun, nextHandles, trip, nowEpochMillis)
         }
 
@@ -665,8 +676,12 @@ class WorkflowRuntimeCoordinator(
     ): WorkflowRuntimeState {
         val (cancelled, remote) = cycleMutex.withLock {
             val persistedRun = newestOf(state.run, persistence.runs.get(state.run.id))
-            if (persistedRun.status.isTerminal()) {
+            if (persistedRun.status.isTerminal() && !persistedRun.hasUnsettledFailure()) {
                 return@withLock stopRemainingSessions(WorkflowRuntimeState(persistedRun, state.handles), nowEpochMillis) to
+                    emptyList<ExternalRunToCancel>()
+            }
+            if (persistedRun.status.isTerminal()) {
+                return@withLock terminate(project, definition, persistedRun, state.handles, nowEpochMillis) to
                     emptyList<ExternalRunToCancel>()
             }
             val pending = unfinishedExternalRuns(definition, persistedRun)
@@ -754,7 +769,10 @@ class WorkflowRuntimeCoordinator(
         }
     }
 
-    /** Ends a run that has just become terminal: closes its gates, stops its sessions, persists it. */
+    /**
+     * Ends a run that has just become terminal: closes its gates, stops its sessions, persists it. A failed
+     * run also ends everything it had not finished: the other tasks, their gates and their remote runs.
+     */
     private suspend fun terminate(
         project: Project,
         definition: WorkflowDefinition,
@@ -770,11 +788,43 @@ class WorkflowRuntimeCoordinator(
             run
         }
         val closedGates = closeFailureEscalationsForTerminalRun(reviewed, nowEpochMillis)
-        val stop = stopSessions(closedGates, handles, nowEpochMillis)
-        val closed = closedGates.withStoppedUsage(stop.usage)
+        val failed = closedGates.status == WorkflowRunStatus.Failed
+        val abandoned = if (failed) unfinishedExternalRuns(definition, closedGates) else emptyList()
+        val settled = if (failed) settleFailedRun(closedGates, nowEpochMillis) else closedGates
+        val stop = stopSessions(settled, handles, nowEpochMillis)
+        val closed = settled.withStoppedUsage(stop.usage)
         val terminalState = WorkflowRuntimeState(closed, stop.askAgain)
         persist(project, definition, terminalState)
+        cancelExternalRuns(project, definition, closed, abandoned, nowEpochMillis)
         return terminalState
+    }
+
+    /** Rejects every gate still open on a failed [run] and cancels every task it had not finished. */
+    private suspend fun settleFailedRun(run: WorkflowRun, now: Long): WorkflowRun {
+        for (gate in persistence.approvalGates.unresolved(run.id)) {
+            gateCoordinator.decide(
+                id = gate.id,
+                approved = false,
+                decidedByRoleId = null,
+                note = "The swarm failed before this was decided",
+                nowEpochMillis = now,
+            )
+        }
+        if (run.taskRuns.values.all { it.status in TERMINAL_TASK_STATUSES }) return run
+        return run.copy(
+            taskRuns = run.taskRuns.mapValues { (_, taskRun) ->
+                if (taskRun.status in TERMINAL_TASK_STATUSES) {
+                    taskRun
+                } else {
+                    taskRun.copy(
+                        status = TaskRunStatus.Cancelled,
+                        blockingReason = null,
+                        progressMessage = "Stopped because the swarm failed",
+                    )
+                }
+            },
+            updatedAtEpochMillis = decisionTime(now, run),
+        )
     }
 
     /**
@@ -808,6 +858,23 @@ class WorkflowRuntimeCoordinator(
     }
 
     /**
+     * The stop a nested child of [run] reached by itself, or null: the child cannot be lifted on its own,
+     * so the run that dispatched it stops too and the keeper lifts both together.
+     */
+    private suspend fun nestedSpendStop(definition: WorkflowDefinition, run: WorkflowRun): SpendCapTrip? {
+        if (run.globalPause != null || run.spendPause != null) return null
+        for (task in definition.tasks) {
+            val taskRun = run.taskRuns[task.id] ?: continue
+            val childId = taskRun.externalRunId ?: continue
+            if (taskRun.status != TaskRunStatus.Running) continue
+            if ((taskRun.executor ?: task.effectiveExecutor()) !is TaskExecutor.NestedWorkflow) continue
+            val pause = persistence.runs.get(WorkflowRunId(childId))?.spendPause ?: continue
+            return SpendCapTrip(pause.kind, pause.capUsd, pause.spentUsd, pause.unknownCost)
+        }
+        return null
+    }
+
+    /**
      * The check [WorkflowEngine.dispatchReadyTasks] makes before it starts a task. The first call in a pass sums the
      * hour afresh (a task is about to be started on the answer, and spend from another run may have landed since this
      * cycle's own check, which waits a minute between sums); later calls sum it again only when this run's cost has
@@ -834,8 +901,9 @@ class WorkflowRuntimeCoordinator(
         val live = handles.filterKeys { taskId -> run.taskRuns[taskId]?.status?.isActiveProviderStatus() == true }
         val stop = stopSessions(run, live, nowEpochMillis)
         val leftover = stop.askAgain
+        val held = holdNestedRuns(project, definition, run.withStoppedUsage(stop.usage), trip, nowEpochMillis)
         val stopped = pauseRunForSpendCap(
-            run.withStoppedUsage(stop.usage),
+            held,
             trip,
             cancelledTaskIds = live.keys,
             nowEpochMillis = nowEpochMillis,
@@ -843,6 +911,66 @@ class WorkflowRuntimeCoordinator(
         val stoppedState = WorkflowRuntimeState(stopped, leftover)
         persist(project, definition, stoppedState)
         return stoppedState
+    }
+
+    /**
+     * Stops a run for a cap its parent run reached, as its own check would: live sessions are cancelled and
+     * the run is parked until the parent's stop is lifted. A run already stopped or ended is left as it is.
+     */
+    suspend fun holdForSpendStop(
+        project: Project,
+        definition: WorkflowDefinition,
+        state: WorkflowRuntimeState,
+        trip: SpendCapTrip,
+        nowEpochMillis: Long,
+    ): WorkflowRuntimeState = cycleMutex.withLock {
+        val newest = newestOf(state.run, persistence.runs.get(state.run.id))
+        val handles = if (newest !== state.run) mergeHandles(state.handles, newest, project, definition) else state.handles
+        if (newest.status.isTerminal() || newest.spendPause != null || newest.globalPause != null) {
+            return@withLock WorkflowRuntimeState(newest, handles)
+        }
+        stopForSpendCap(project, definition, newest, handles, trip, decisionTime(nowEpochMillis, newest))
+    }
+
+    /** Carries a spend stop into the runs nested under [run] (and theirs), counting what they report on the way. */
+    private suspend fun holdNestedRuns(
+        project: Project,
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+        trip: SpendCapTrip,
+        nowEpochMillis: Long,
+    ): WorkflowRun {
+        var next = run
+        for (task in definition.tasks) {
+            val taskRun = next.taskRuns[task.id] ?: continue
+            if (taskRun.externalRunId == null || taskRun.status in TERMINAL_TASK_STATUSES) continue
+            val executor = taskRun.executor ?: task.effectiveExecutor()
+            if (executor !is TaskExecutor.NestedWorkflow) continue
+            val integration = executorIntegrations.integrationFor(executor, project) ?: continue
+            val usage = try {
+                integration.holdForSpendStop(
+                    TaskExecutorContext(
+                        project = project,
+                        definition = definition,
+                        run = next,
+                        task = task,
+                        taskRun = taskRun,
+                        executor = executor,
+                        nowEpochMillis = nowEpochMillis,
+                        role = engine.roleDefinition(next, task.roleId),
+                    ),
+                    trip,
+                )
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Throwable) {
+                // The child's own cap check still applies to it; the parent's stop goes on.
+                com.hereliesaz.geministrator.log.AppLog.record("spend", "Could not stop a nested run: ${failure::class.simpleName}")
+                null
+            } ?: continue
+            next = next.copy(taskRuns = next.taskRuns + (task.id to taskRun.copy(usage = usage)))
+        }
+        return next
     }
 
     /**

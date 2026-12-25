@@ -132,6 +132,7 @@ import com.hereliesaz.geministrator.workflow.definitionFor
 import com.hereliesaz.geministrator.workflow.newestOf
 import com.hereliesaz.geministrator.workflow.knownCostUsd
 import com.hereliesaz.geministrator.workflow.WorkflowRunNestedWorkflowClient
+import com.hereliesaz.geministrator.workflow.hasUnsettledFailure
 import com.hereliesaz.geministrator.workflow.WorkflowRuntimeState
 import com.hereliesaz.geministrator.workflow.uniqueLaunchStamp
 import com.hereliesaz.geministrator.workflow.awaitsNestedHumanApproval
@@ -1070,7 +1071,8 @@ class ApplicationRuntime private constructor(
                 val latestProjectRun = projects
                     .flatMap { project ->
                         persistence.runs.byProject(project.id)
-                            .filter { it.workflowDefinitionId in knownHives }
+                            // A nested child belongs to its parent's run; it is never the run on screen.
+                            .filter { it.workflowDefinitionId in knownHives && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
                             .map { run -> project to run }
                     }
                     .maxByOrNull { (_, run) -> run.updatedAtEpochMillis }
@@ -2343,7 +2345,9 @@ class ApplicationRuntime private constructor(
     private suspend fun retireOutgoing(continuing: WorkflowRunId?) {
         val outgoing = current ?: return
         if (outgoing.state.run.id == continuing) return
-        if (outgoing.state.run.status.isTerminal() && outgoing.state.handles.isEmpty()) return
+        if (outgoing.state.run.status.isTerminal() && outgoing.state.handles.isEmpty() &&
+            !outgoing.state.run.hasUnsettledFailure()
+        ) return
         // A run frozen for Nanny review is left as it is, not cancelled: trying one of its solutions opens
         // another run, and the keeper comes back to resume this one. Only sessions the freeze has not yet
         // stopped are asked again here.
@@ -3008,8 +3012,11 @@ class ApplicationRuntime private constructor(
                 runtimeMutex.withLock {
                     val snapshot = current ?: return@withLock
                     val snapshotGeneration = currentGeneration
-                    // A finished run is cycled only while a session of it could not be stopped yet.
-                    if (snapshot.state.run.status.isTerminal() && snapshot.state.handles.isEmpty()) {
+                    // A finished run is cycled only while a session of it could not be stopped yet, or while a
+                    // failure recorded outside the cycle has left work to end.
+                    if (snapshot.state.run.status.isTerminal() && snapshot.state.handles.isEmpty() &&
+                        !snapshot.state.run.hasUnsettledFailure()
+                    ) {
                         // Only the Antagonist's last review, and the end of its case, still need an ended run: apply them, then rest.
                         val ended = snapshot.state.run
                         // A last step's quarantined output still gets its ruling.
@@ -3189,7 +3196,8 @@ class ApplicationRuntime private constructor(
                     ?: error("Project ${projectId.value} was not found")
                 val knownHives = persistence.definitions.all().mapTo(mutableSetOf()) { it.id }
                 val run = persistence.runs.byProject(projectId)
-                    .filter { it.workflowDefinitionId in knownHives }
+                    // A nested child belongs to its parent's run; it is never the run on screen.
+                    .filter { it.workflowDefinitionId in knownHives && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
                     .maxByOrNull(WorkflowRun::updatedAtEpochMillis)
                 if (run == null) {
                     retireOutgoing(continuing = null)

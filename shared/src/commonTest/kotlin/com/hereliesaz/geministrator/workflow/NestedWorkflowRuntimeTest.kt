@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator.workflow
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.BuiltInRoles
+import com.hereliesaz.geministrator.domain.ContextProvenance
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.ProviderRunId
@@ -14,6 +15,7 @@ import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.TestDesignPolicy
+import com.hereliesaz.geministrator.domain.WorkflowKeeperPause
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRunId
@@ -315,6 +317,99 @@ class NestedWorkflowRuntimeTest {
             .dispatch(fixture.context(selfNesting, WorkflowRunId("run")))
         assertEquals(TaskRunStatus.Failed, selfRefused.status)
         assertEquals(0, fixture.persistence.runs.byProject(project.id).size)
+    }
+
+    @Test
+    fun theChildRunKeepsTheParentObjectiveProvenance() = runBlocking {
+        val fixture = Fixture()
+        fixture.persistence.definitions.put(childDefinition())
+        val parent = fixture.parentDefinition(childDefinition())
+        var state = fixture.launch(parent)
+        state = state.copy(run = state.run.copy(objectiveProvenance = ContextProvenance.ExternalContent))
+        fixture.persistence.runs.put(state.run)
+
+        state = fixture.cycle(parent, state)
+
+        val childRunId = WorkflowRunId(assertNotNull(state.run.taskRuns.getValue(parentTask).externalRunId))
+        assertEquals(ContextProvenance.ExternalContent, fixture.persistence.runs.get(childRunId)?.objectiveProvenance)
+    }
+
+    @Test
+    fun theParentsKeeperPauseAndResumeReachTheChild() = runBlocking {
+        val fixture = Fixture()
+        val child = chainedChildDefinition()
+        fixture.persistence.definitions.put(child)
+        val parent = fixture.parentDefinition(child)
+        var state = fixture.launch(parent)
+        repeat(2) { state = fixture.cycle(parent, state) }
+        val childRunId = WorkflowRunId(assertNotNull(state.run.taskRuns.getValue(parentTask).externalRunId))
+        assertEquals(1, fixture.deployments.dispatches)
+
+        val at = state.run.updatedAtEpochMillis + 1
+        val paused = state.run.copy(keeperPause = WorkflowKeeperPause(at), updatedAtEpochMillis = at)
+        fixture.persistence.runs.put(paused)
+        state = state.copy(run = paused)
+        fixture.deployments.outcome = TaskRunStatus.Completed
+        repeat(3) { state = fixture.cycle(parent, state) }
+
+        assertNotNull(fixture.persistence.runs.get(childRunId)?.keeperPause)
+        assertEquals(1, fixture.deployments.dispatches, "nothing new starts in the child while the parent is paused")
+
+        val resumedAt = state.run.updatedAtEpochMillis + 1
+        val resumed = state.run.copy(keeperPause = null, updatedAtEpochMillis = resumedAt)
+        fixture.persistence.runs.put(resumed)
+        state = state.copy(run = resumed)
+        repeat(3) { state = fixture.cycle(parent, state) }
+
+        assertEquals(2, fixture.deployments.dispatches)
+    }
+
+    @Test
+    fun aSpendStopAndItsLiftReachTheChild() = runBlocking {
+        val fixture = Fixture()
+        fixture.persistence.definitions.put(childDefinition())
+        val parent = fixture.parentDefinition(childDefinition())
+        var state = fixture.launch(parent)
+        repeat(2) { state = fixture.cycle(parent, state) }
+        val childRunId = WorkflowRunId(assertNotNull(state.run.taskRuns.getValue(parentTask).externalRunId))
+
+        state = fixture.coordinator.holdForSpendStop(
+            project, parent, state, SpendCapTrip(SpendCapKind.RunCost, 1.0, 2.0), 500L,
+        )
+
+        assertNotNull(state.run.spendPause)
+        assertNotNull(fixture.persistence.runs.get(childRunId)?.spendPause)
+
+        val lifted = liftSpendPause(state.run, state.run.updatedAtEpochMillis + 1)
+        fixture.persistence.runs.put(lifted)
+        state = fixture.cycle(parent, WorkflowRuntimeState(lifted))
+
+        assertEquals(null, fixture.persistence.runs.get(childRunId)?.spendPause)
+    }
+
+    @Test
+    fun aFailedRunCancelsItsNestedChildAndRemoteRuns() = runBlocking {
+        val fixture = Fixture()
+        fixture.persistence.definitions.put(childDefinition())
+        val parent = fixture.parentDefinition(childDefinition())
+        var state = fixture.launch(parent)
+        repeat(2) { state = fixture.cycle(parent, state) }
+        val childRunId = WorkflowRunId(assertNotNull(state.run.taskRuns.getValue(parentTask).externalRunId))
+
+        // Failed outside the cycle, as a rejected failure escalation does.
+        val failed = state.run.copy(status = WorkflowRunStatus.Failed, updatedAtEpochMillis = state.run.updatedAtEpochMillis + 1)
+        fixture.persistence.runs.put(failed)
+        state = fixture.cycle(parent, state.copy(run = failed))
+
+        assertEquals(WorkflowRunStatus.Failed, state.run.status)
+        assertEquals(TaskRunStatus.Cancelled, state.run.taskRuns.getValue(parentTask).status)
+        assertEquals(WorkflowRunStatus.Cancelled, fixture.persistence.runs.get(childRunId)?.status)
+        assertEquals(listOf("deploy-1"), fixture.deployments.cancelled)
+    }
+
+    private fun chainedChildDefinition() = childDefinition().let { child ->
+        val first = child.tasks.single()
+        child.copy(tasks = listOf(first, first.copy(id = TaskDefinitionId("then"), dependsOn = setOf(first.id))))
     }
 
     private fun childDefinition() = WorkflowDefinition(
