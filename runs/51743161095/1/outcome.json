@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/rust.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "51743161095",
+  "attempt": "1",
+  "created_at": "2026-12-25T06:55:08Z",
+  "conclusion": "failure",
+  "target_sha": "d08fb554c6b57c8f228366a49f61cdb03f49fade",
+  "target_ref": "dependabot/cargo/rust/tokio-1.55.0",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 152544,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 152544,
+        "sha": "48348c42b8f25f51cd19cd55e5d75a30f0f9b284"
+      }
+    ]
+  }
+}
