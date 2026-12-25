@@ -248,6 +248,29 @@ class TaskResourcesTest {
     }
 
     @Test
+    fun aDoubleStarSlashGlobAlsoMatchesNoDirectory() {
+        assertTrue(RepositoryFilesNarrowedSource.pathMatches("src/**/*.kt", "src/Main.kt"))
+        assertTrue(RepositoryFilesNarrowedSource.pathMatches("src/**/*.kt", "src/a/b/Main.kt"))
+        assertTrue(RepositoryFilesNarrowedSource.pathMatches("**/x.kt", "x.kt"))
+        assertFalse(RepositoryFilesNarrowedSource.pathMatches("src/**/*.kt", "srcMain.kt"))
+    }
+
+    @Test
+    fun aNamedFileIsReadWhateverTheObjectiveResemblesAndAnUnreadableOneIsReported() {
+        val choice = chooseRepositoryFiles(
+            entries = listOf("src/Wordy.kt", "src/Named.kt", "logo.png"),
+            named = listOf("src/Named.kt", "logo.png"),
+            queryWords = setOf("wordy"),
+            maxFiles = 1,
+            maxFileBytes = 10,
+            pathOf = { it },
+            sizeOf = { 1L },
+        )
+        assertEquals(listOf("src/Named.kt"), choice.read)
+        assertEquals(listOf("logo.png"), choice.refused.map { it.first })
+    }
+
+    @Test
     fun upstreamArtifactsNarrowToTheNamedRunsAndOtherwiseNothingIsDropped() = runTest {
         fun artifact(id: String, run: String) = ArtifactRef(
             id = ArtifactId(id), kind = ArtifactKind.Research, taskRunId = TaskRunId(run), label = id, textContent = "text of $id", createdAtEpochMillis = 0,

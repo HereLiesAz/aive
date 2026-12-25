@@ -5,20 +5,23 @@
  * is used only for rate limiting and is never stored with a report.
  */
 
-import { bearerToken, countCreate, sha256Hex, timingSafeEqual, utf8Length } from "./protocol.js";
+import { bearerToken, countCreate, sha256Hex, timingSafeEqual } from "./protocol.js";
 
 /** Upper bound on one report, in UTF-8 bytes. */
 export const MAX_REPORT_BYTES = 64 * 1024;
 
-/** Reports one IP address may post per [REPORT_WINDOW_MILLIS]. */
+/** Reports one source (an IPv4 address or an IPv6 /64) may post per [REPORT_WINDOW_MILLIS]. */
 export const MAX_REPORTS_PER_WINDOW = 10;
 export const REPORT_WINDOW_MILLIS = 60 * 60 * 1000;
+
+/** Reports one source may post per day, so a few of them cannot use up everyone's day. */
+export const MAX_REPORTS_PER_SOURCE_PER_DAY = 20;
 
 /** Reports accepted from everyone per day, which bounds what a flood can write. */
 export const MAX_REPORTS_PER_DAY = 500;
 export const DAY_MILLIS = 24 * 60 * 60 * 1000;
 
-/** Reports held at once (the oldest go first) and for how long. */
+/** Reports held at once (a full store refuses new ones, so a flood cannot push out what has not been read) and for how long. */
 export const MAX_STORED_REPORTS = 2000;
 export const REPORT_TTL_MILLIS = 90 * DAY_MILLIS;
 
@@ -81,6 +84,35 @@ async function isOwner(request, env) {
   return given !== "" && timingSafeEqual(await sha256Hex(given), await sha256Hex(expected));
 }
 
+/** What a report's rate limit is counted against: an IPv4 address, or the /64 one IPv6 host can roam in. */
+export function sourceOf(ip) {
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/** The body as text, or null once it passes [max] bytes; reading stops there. */
+async function readCapped(request, max) {
+  if (!request.body) return "";
+  const decoder = new TextDecoder();
+  const reader = request.body.getReader();
+  let text = "";
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 /** `/v1/reports[/{id}]`. */
 export async function handleReports(request, env, id) {
   if (!env.REPORTS) return new Response("Not found", { status: 404 });
@@ -91,11 +123,11 @@ export async function handleReports(request, env, id) {
     }
     if (env.LIMITER) {
       const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-      const verdict = await env.LIMITER.get(env.LIMITER.idFromName(`report:${ip}`)).fetch("https://limiter/report");
+      const verdict = await env.LIMITER.get(env.LIMITER.idFromName(`report:${sourceOf(ip)}`)).fetch("https://limiter/report");
       if (verdict.status === 429) return new Response("Too many reports; try again later", { status: 429 });
     }
-    const text = await request.text();
-    if (utf8Length(text) > MAX_REPORT_BYTES) return new Response("Report too large", { status: 413 });
+    const text = await readCapped(request, MAX_REPORT_BYTES);
+    if (text === null) return new Response("Report too large", { status: 413 });
     let report;
     try {
       report = validateReport(JSON.parse(text));
@@ -130,16 +162,13 @@ export class ReportStore {
 
   async add(report) {
     const now = Date.now();
+    let count = (await this.state.storage.get("count")) ?? 0;
+    if (count >= MAX_STORED_REPORTS) return new Response("The report store is full; try again later", { status: 429 });
     const day = countCreate(await this.state.storage.get("day"), now, MAX_REPORTS_PER_DAY, DAY_MILLIS);
     if (!day.allowed) return new Response("Too many reports today; try again later", { status: 429 });
     const random = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
     const id = `${String(now).padStart(13, "0")}-${random}`;
-    let count = ((await this.state.storage.get("count")) ?? 0) + 1;
-    await this.state.storage.put({ [PREFIX + id]: { id, receivedAt: now, report }, day: day.window, count });
-    if (count > MAX_STORED_REPORTS) {
-      const oldest = await this.state.storage.list({ prefix: PREFIX, limit: Math.min(count - MAX_STORED_REPORTS, DELETE_BATCH) });
-      await this.drop([...oldest.keys()], count);
-    }
+    await this.state.storage.put({ [PREFIX + id]: { id, receivedAt: now, report }, day: day.window, count: count + 1 });
     // A later report must not push a scheduled cleanup back, or nothing would ever expire.
     if ((await this.state.storage.getAlarm()) == null) await this.state.storage.setAlarm(now + DAY_MILLIS);
     return new Response(null, { status: 201 });

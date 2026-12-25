@@ -3,12 +3,14 @@ package com.hereliesaz.geministrator.providers
 import com.hereliesaz.geministrator.domain.AgentProviderId
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.ProviderRunId
+import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayPlanner
 import com.hereliesaz.geministrator.memory.procedural.ReplayContextItem
 import com.hereliesaz.geministrator.memory.procedural.ReplayDecision
 import com.hereliesaz.geministrator.memory.procedural.ReplayInputs
 import com.hereliesaz.geministrator.memory.procedural.ReplayQuery
 import com.hereliesaz.geministrator.workflow.WorkKind
+import com.hereliesaz.geministrator.workflow.approvedEnginePlan
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -32,11 +34,15 @@ class HabitReplayAgentProvider(val planner: HabitReplayPlanner) : AgentProvider 
 
     private enum class Phase { AwaitingApproval, Ready, Cancelled }
 
-    private class Session(val request: AgentTaskRequest, val phase: MutableStateFlow<Phase>)
+    /** [approvedText] is the replay the person already approved as this task's plan, when they did. */
+    private class Session(val request: AgentTaskRequest, val phase: MutableStateFlow<Phase>, val approvedText: String?)
 
     private val mutex = Mutex()
     private val sessions = mutableMapOf<ProviderRunId, Session>()
     private var nextSequence = 1L
+
+    /** What [draftPlan] showed for approval, until the task's run starts. */
+    private val drafted = mutableMapOf<TaskRunId, String>()
 
     override val billing: com.hereliesaz.geministrator.providers.ProviderBilling get() = com.hereliesaz.geministrator.providers.ProviderBilling.Free
 
@@ -46,12 +52,16 @@ class HabitReplayAgentProvider(val planner: HabitReplayPlanner) : AgentProvider 
     /** The replayed text as the plan, or null (and the engine then falls back) when this task cannot be replayed. */
     override suspend fun draftPlan(request: AgentTaskRequest): String? =
         (planner.decide(queryOf(request)) as? ReplayDecision.Replay)?.text
+            ?.also { text -> mutex.withLock { drafted[request.taskRunId] = text } }
 
     override suspend fun start(request: AgentTaskRequest): AgentRunHandle {
         val runId = mutex.withLock {
             val sequence = nextSequence++
             ProviderRunId("${id.value}/${request.taskRunId.value}/$sequence").also { runId ->
-                sessions[runId] = Session(request, MutableStateFlow(initialPhase(request, planApproved = false)))
+                // The draft as it was shown; after a restart, the approved plan the engine put in context.
+                val approved = drafted.remove(request.taskRunId).takeIf { request.approvedEnginePlan() != null }
+                    ?: request.approvedEnginePlan()
+                sessions[runId] = Session(request, MutableStateFlow(initialPhase(request, planApproved = false)), approved)
             }
         }
         return AgentRunHandle(runId)
@@ -66,7 +76,10 @@ class HabitReplayAgentProvider(val planner: HabitReplayPlanner) : AgentProvider 
     ): ProviderActionResult {
         mutex.withLock {
             runId.value.substringAfterLast('/').toLongOrNull()?.let { nextSequence = maxOf(nextSequence, it + 1L) }
-            if (runId !in sessions) sessions[runId] = Session(request, MutableStateFlow(initialPhase(request, planApproved)))
+            if (runId !in sessions) {
+                val approved = request.approvedEnginePlan() ?: planPreview.takeIf { planApproved }
+                sessions[runId] = Session(request, MutableStateFlow(initialPhase(request, planApproved)), approved)
+            }
         }
         return ProviderActionResult.Accepted
     }
@@ -78,6 +91,11 @@ class HabitReplayAgentProvider(val planner: HabitReplayPlanner) : AgentProvider 
             if (decision !is ReplayDecision.Replay) {
                 // 503 so that failover treats it as the provider's own failure and the normal chain runs.
                 emit(AgentEvent.Failed(runId, "Habit replay unavailable (503): " + (decision as ReplayDecision.NotApplicable).reason))
+                return@flow
+            }
+            // The template can be rebuilt while a plan waits: only the text that was approved is delivered.
+            if (session.approvedText != null && session.approvedText != decision.text) {
+                emit(AgentEvent.Failed(runId, "Habit replay unavailable (503): the habit changed after its text was approved"))
                 return@flow
             }
             if (session.phase.value == Phase.AwaitingApproval) {

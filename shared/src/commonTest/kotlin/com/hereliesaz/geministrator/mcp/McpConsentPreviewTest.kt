@@ -31,6 +31,8 @@ class McpConsentPreviewTest {
     fun destructiveIsJudgedByNameOrHint() {
         assertTrue(mcpLooksDestructive("delete_file", null))
         assertTrue(mcpLooksDestructive("do_it", JsonObject(mapOf("destructiveHint" to JsonPrimitive(true)))))
+        for (name in listOf("deleteFile", "removeRepository", "dropTable", "DBDrop", "forceDELETEAll")) assertTrue(mcpLooksDestructive(name, null), name)
+        assertFalse(mcpLooksDestructive("listDropdowns", null))
         assertFalse(mcpLooksDestructive("list_files", null))
         assertFalse(mcpLooksDestructive("undeleted_items_count", null))
     }

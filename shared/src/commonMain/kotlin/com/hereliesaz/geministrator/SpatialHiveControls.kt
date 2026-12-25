@@ -5,6 +5,7 @@ import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.workflow.nestedDecision
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 /** What the hive controls bar asks of the spatial camera: the same three buttons it has always had. */
@@ -51,7 +52,7 @@ internal fun SpatialRenderCamera.screenOf(point: SpatialPoint, aspect: Float): P
 internal enum class CreatureAction { Approve, RejectPlan, Retry, Stop }
 
 /** The actions the creature waits on the keeper for, from its own run record: none when it is waiting on no one. */
-internal fun creatureActionsFor(task: TaskRun?): List<CreatureAction> = when (task?.status) {
+internal fun creatureActionsFor(task: TaskRun?): List<CreatureAction> = when (task?.nestedDecision() ?: task?.status) {
     TaskRunStatus.AwaitingApproval -> listOf(CreatureAction.Approve, CreatureAction.RejectPlan)
     TaskRunStatus.Escalated -> listOf(CreatureAction.Retry, CreatureAction.Stop)
     else -> emptyList()

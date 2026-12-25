@@ -20,6 +20,7 @@ import com.hereliesaz.geministrator.workflow.OrchestratedWorkflowFactory
 import com.hereliesaz.geministrator.workflow.WorkflowApprovalService
 import com.hereliesaz.geministrator.workflow.WorkflowDefinitionPreparer
 import com.hereliesaz.geministrator.workflow.WorkflowRunFactory
+import com.hereliesaz.geministrator.workflow.nestedDecision
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -34,6 +35,11 @@ suspend fun ApplicationRuntime.repairFailureEscalation(
     val presentation = live.presentation
     val failedTaskRun = requireNotNull(presentation.run.taskRuns[taskDefinitionId]) {
         "Task ${taskDefinitionId.value} has no runtime state"
+    }
+    if (failedTaskRun.nestedDecision() == TaskRunStatus.Escalated) {
+        // A nested child's step is not part of this plan to repair: the approval is a retry in the child.
+        decideFailureEscalation(taskDefinitionId, approved = true, note = note)
+        return
     }
     require(failedTaskRun.status == TaskRunStatus.Escalated) {
         "Task ${taskDefinitionId.value} is not awaiting an escalation decision"

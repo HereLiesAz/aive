@@ -200,6 +200,18 @@ class RemoteJoinServerTest {
     }
 
     @Test
+    fun theConnectionCapHoldsWhereTheAddressStillHasRoom() {
+        val server = plain(limits = RemoteJoinLimits(maxConnections = 1, maxPerAddress = 5, readTimeoutMillis = 3_000))
+        val port = server.start(0)
+        try {
+            Socket(InetAddress.getLoopbackAddress(), port).use {
+                Thread.sleep(150)
+                assertEquals("", roundTrip(port, post("X")), "a connection over the total cap is turned away")
+            }
+        } finally { server.stop() }
+    }
+
+    @Test
     fun aClientThatSendsNothingIsDroppedByTheTimeout() {
         val server = plain(limits = RemoteJoinLimits(readTimeoutMillis = 300, requestDeadlineMillis = 1_000))
         val port = server.start(0)
@@ -213,6 +225,36 @@ class RemoteJoinServerTest {
             assertTrue((System.nanoTime() - started) / 1_000_000 < 4_000)
             Thread.sleep(100)
             assertEquals(0, server.connections)
+        } finally { server.stop() }
+    }
+
+    @Test
+    fun aHandshakeFedOneByteAtATimeIsCutAtTheDeadline() {
+        // Each byte restarts the read timeout, so only the deadline can end this.
+        val server = RemoteJoinServer(
+            handler, IpAllowlist.parse(""), { audit += it }, RemoteJoinLimits(readTimeoutMillis = 5_000, requestDeadlineMillis = 1_000), { t },
+            socketFactory = RemoteJoinServer.tlsFactory(SSLContext.getDefault(), InetAddress.getLoopbackAddress()),
+        )
+        val port = server.start(0)
+        try {
+            val started = System.nanoTime()
+            Socket(InetAddress.getLoopbackAddress(), port).use { s ->
+                // The start of a TLS record holding a ClientHello that never finishes.
+                val hello = byteArrayOf(22, 3, 1, 1, 0, 1, 0, 0, -4, 3, 3)
+                var sent = 0
+                while (server.connections == 0 && sent == 0) Thread.sleep(10)
+                try {
+                    while ((System.nanoTime() - started) / 1_000_000 < 8_000) {
+                        s.getOutputStream().write(if (sent < hello.size) hello[sent].toInt() else 0)
+                        s.getOutputStream().flush()
+                        sent++
+                        Thread.sleep(100)
+                        if (server.connections == 0) break
+                    }
+                } catch (_: java.io.IOException) { }
+            }
+            assertEquals(0, server.connections)
+            assertTrue((System.nanoTime() - started) / 1_000_000 < 4_000)
         } finally { server.stop() }
     }
 

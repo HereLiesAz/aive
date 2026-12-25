@@ -14,11 +14,15 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** One generation by an on-device model, with the token counts its tokenizer saw. */
+/**
+ * One generation by an on-device model, with the token counts its tokenizer saw, or, when the runtime counts none,
+ * estimates of them ([tokensEstimated]).
+ */
 data class OnDeviceTextGeneration(
     val text: String,
     val inputTokens: Long? = null,
     val outputTokens: Long? = null,
+    val tokensEstimated: Boolean = false,
 )
 
 /**
@@ -53,7 +57,8 @@ interface OnDeviceTextGenerator {
  * it only for tasks whose estimated input fits [maxInputTokens]. It is never chosen to staff a role
  * on its own: the hive still needs a provider of record.
  *
- * Each run is one generation. Usage is reported like any provider's, with cost 0.
+ * Each run is one generation. Usage is reported like any provider's, with cost 0. A runtime that counts no tokens
+ * reports estimates, and the artifact says so ([META_TOKEN_COUNTS]).
  */
 class OnDeviceTextAgentProvider(
     private val generator: OnDeviceTextGenerator,
@@ -164,10 +169,11 @@ class OnDeviceTextAgentProvider(
                         label = "On-device response",
                         textContent = result.text,
                         mediaType = "text/markdown",
-                        metadata = mapOf(
-                            "provider" to id.value,
-                            "taskRunId" to session.request.taskRunId.value,
-                        ),
+                        metadata = buildMap {
+                            put("provider", id.value)
+                            put("taskRunId", session.request.taskRunId.value)
+                            if (result.tokensEstimated) put(META_TOKEN_COUNTS, "estimated")
+                        },
                     ),
                 ),
             )
@@ -222,6 +228,9 @@ class OnDeviceTextAgentProvider(
 
     companion object {
         val ID = AgentProviderId("on-device")
+
+        /** Artifact metadata key, present with the value `estimated` when the reported token counts are estimates. */
+        const val META_TOKEN_COUNTS: String = "tokenCounts"
 
         /** About 6,000 characters: the length the local instruct model handles well alongside its answer. */
         const val DEFAULT_MAX_INPUT_TOKENS: Int = 1_500

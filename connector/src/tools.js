@@ -101,7 +101,8 @@ export function deviceErrorResult(error) {
 export function dataResult(value, listKey) {
   let current = value;
   let truncated = false;
-  const render = (v) => `${UNTRUSTED_NOTICE}\n\n<device_data>\n${JSON.stringify(v)}\n</device_data>`;
+  // No "<" survives into the block, so nothing the device wrote can close it. JSON reads \u003c back as "<".
+  const render = (v) => `${UNTRUSTED_NOTICE}\n\n<device_data>\n${JSON.stringify(v).replaceAll("<", "\\u003c")}\n</device_data>`;
   let text = render(current);
   if (utf8Length(text) > MAX_RESULT_BYTES && listKey && Array.isArray(value[listKey])) {
     let items = value[listKey];

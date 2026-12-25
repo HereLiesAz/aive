@@ -39,7 +39,7 @@ object SelfImprovementLoop {
     const val GRAMMAR = "IMPROVEMENT | <kind> | <target> | <summary> | <the exact new text, or -> | <expected effect, and how it will be measured> | <how to undo it>"
 
     /** How a field that needs a pipe of its own is written, so it cannot move the fields after it. */
-    const val ESCAPING = "Fields are separated by space, pipe, space, and a line has exactly seven. If a field's own text needs a pipe, write it as \\| ."
+    const val ESCAPING = "Fields are separated by space, pipe, space, and a line has exactly seven. If a field's own text needs a pipe, write it as \\| . The new text is at most 1200 characters; a line with a longer one is not read."
 
     /** What a proposal may be about. */
     const val KINDS = "role-instruction (target: a role id), hive-step (target: <hive id>/<task id>), schedule, loop-definition, evidence-rule, other"

@@ -144,13 +144,28 @@ class SessionChangesTest {
             assertTrue(failure.message.startsWith("Not applied"), failure.message)
         }
         assertTrue(space.applied.isEmpty())
-        // The approved plan can name a pipeline file, and then it is accepted.
+        // The approved plan can list a pipeline file, and then it is accepted.
         val e2 = engine()
         val key2 = joined(e2)
-        ExternalSessionAgentProvider(e2.board, space).start(request(plan = "Approved plan: add .github/workflows/ci.yml"))
+        ExternalSessionAgentProvider(e2.board, space).start(request(plan = "Approved plan: add a workflow.\nMay change: .github/workflows/ci.yml"))
         e2.sessionNextTask("sess-1", body("sessionKey" to key2))
         e2.sessionSubmitChange("sess-1", send(".github/workflows/ci.yml").let { JsonObject(it + ("sessionKey" to kotlinx.serialization.json.JsonPrimitive(key2))) })
         assertEquals(1, space.applied.size)
+    }
+
+    @Test
+    fun theDraftedPlanListsPipelineFilesFirstAndWholeAndOnlyFromMayChangeLines() = runTest {
+        val provider = ExternalSessionAgentProvider(engine().board, space)
+        val path = ".github/workflows/ci.yml"
+        // Past the objective's excerpt, so the line has to be carried over on its own.
+        val asked = request().copy(objective = "Add the check. ".repeat(40) + "\nMay change: $path")
+        val plan = provider.draftPlan(asked)
+        assertEquals("May change: $path", plan.lines()[1])
+        assertEquals(listOf(path), ChangeValidator.validate(ChangeSubmission(null, listOf(SubmittedFile(path, "x")), ""), plan).paths)
+
+        val mentioned = provider.draftPlan(request().copy(objective = "Fix the bug. Do not touch $path"))
+        assertTrue("May change: $path" !in mentioned)
+        assertFailsWith<ChangeRefusal> { ChangeValidator.validate(ChangeSubmission(null, listOf(SubmittedFile(path, "x")), ""), mentioned) }
     }
 
     @Test

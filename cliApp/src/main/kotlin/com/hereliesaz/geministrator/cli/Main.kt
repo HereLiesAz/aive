@@ -36,7 +36,7 @@ fun main(args: Array<String>) {
             }
             "agents", "sources" -> {
                 // Local-only management runs in this process, never through the control API; the read-only listings fall through.
-                val terminal = System.console()?.let { console -> LocalTerminal { prompt -> console.readLine("%s", prompt) } }
+                val terminal = interactiveConsole()?.let { console -> LocalTerminal { prompt -> console.readLine("%s", prompt) } }
                 LocalManagement(terminal).run(args.asList(), System.out, System.err)
                     ?: AiveCli(HeadlessConnection.transport()).run(args.asList(), System.out, System.err)
             }
@@ -90,7 +90,7 @@ private fun runDesk(args: List<String>): Int {
         println(DeskRender.render(DeskState(view = client.peek())))
         return 0
     }
-    require(System.console() != null || System.getenv("AIVE_DESK_ALLOW_PIPE") == "1") { "The desk needs a terminal. Use 'aive desk --once' to look without one." }
+    require(interactiveConsole() != null || System.getenv("AIVE_DESK_ALLOW_PIPE") == "1") { "The desk needs a terminal. Use 'aive desk --once' to look without one." }
     val terminal = DeskTerminal()
     val raw = terminal.enterRaw()
     val keys = DeskLoop.queue()
@@ -103,7 +103,7 @@ private fun runDesk(args: List<String>): Int {
 }
 
 private fun keeperConsole(): KeeperConsole? =
-    System.console()?.let { terminal -> KeeperConsole { prompt -> terminal.readLine("%s", prompt) } }
+    interactiveConsole()?.let { terminal -> KeeperConsole { prompt -> terminal.readLine("%s", prompt) } }
 
 private suspend fun runOnce(args: List<String>): Int {
     val options = HeadlessRunArguments.parse(args)
@@ -123,6 +123,12 @@ private suspend fun resume(): Int = HeadlessEngine.open().use { engine ->
 
 private suspend fun serve(): Int = HeadlessEngine.open(poolSettings = HeadlessPoolSettings.fromEnvironment(System.getenv())).use { engine ->
     HeadlessControlServer.start(engine).use { server ->
+        // Ctrl-C and SIGTERM end the JVM without unwinding these `use` blocks: the same close runs from a shutdown hook.
+        val hook = Thread({
+            runCatching { server.close() }
+            runCatching { engine.close() }
+        }, "aive-shutdown")
+        Runtime.getRuntime().addShutdownHook(hook)
         println("The Aive headless engine listening at ${server.address}. State is independent of the desktop application.")
         println("Requests from other programs (Claude Code, Codex, Gemini) wait for a keeper desk: run 'aive desk' in a terminal on this computer to answer them.")
         // Saved schedules start while this engine runs; a start still waits at every approval for a person.
@@ -130,7 +136,7 @@ private suspend fun serve(): Int = HeadlessEngine.open(poolSettings = HeadlessPo
         engine.reportPool(::println)
         // Telegram and Discord bots, only when the environment switches them on (docs/Chat-Bots.md). They cannot approve.
         HeadlessChatBots.startIfEnabled(engine).use {
-            val terminal = System.console()
+            val terminal = interactiveConsole()
             if (terminal == null) {
                 // Service/CI/SSH deployments may have no controlling TTY. The server stays alive,
                 // while owner decisions remain inaccessible to every HTTP or agent interface.
@@ -141,6 +147,16 @@ private suspend fun serve(): Int = HeadlessEngine.open(poolSettings = HeadlessPo
         }
     }
     0
+}
+
+/**
+ * The console only when a person can be at it: null when input or output is redirected. Up to JDK 21 `System.console()` already says so;
+ * from JDK 22 it is non-null either way, and `Console.isTerminal` (asked by name, as this is built for 21) is what tells.
+ */
+internal fun interactiveConsole(console: Console? = System.console()): Console? {
+    if (console == null) return null
+    val isTerminal = runCatching { Console::class.java.getMethod("isTerminal") }.getOrNull() ?: return console
+    return console.takeIf { isTerminal.invoke(it) == true }
 }
 
 private suspend fun serveKeeperConsole(engine: HeadlessEngine, terminal: Console) {

@@ -16,7 +16,9 @@ apply(from = "gradle/security-floors.settings.gradle.kts")
 dependencyResolutionManagement {
     repositories {
         exclusiveContent {
-            forRepository { maven("https://raw.githubusercontent.com/HereLiesAz/AzNavRail/update-maven/") }
+            // A commit of the update-maven branch, not the branch: the bytes behind a version cannot be replaced.
+            // Move it together with the AzNavRail artifact versions in androidApp/build.gradle.kts.
+            forRepository { maven("https://raw.githubusercontent.com/HereLiesAz/AzNavRail/cf56794f9da9baaa474482d2d96db01487f50d09/") }
             filter {
                 includeModule("com.github.HereLiesAz.AzNavRail", "aznavrail-updates-compat")
                 includeModule("com.github.HereLiesAz.AzNavRail", "aznavrail-updates-play-compat")

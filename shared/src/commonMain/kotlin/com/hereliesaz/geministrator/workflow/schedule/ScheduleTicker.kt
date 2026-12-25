@@ -110,8 +110,11 @@ class ScheduleTicker(
                     log("Schedule '${schedule.name}' was interrupted before it started. $MISSED_NOTE")
                 }
                 InterruptedStartAction.Resume -> {
+                    // The hive may have changed while the app was closed: the resumed start is vetted like any other.
+                    val vetted = vetBeforeStart(schedule)
+                    if (vetted.refused != null) continue
                     val outcome = try {
-                        start(schedule)
+                        start(vetted.schedule)
                         "Started after the app reopened."
                     } catch (cancelled: CancellationException) {
                         throw cancelled

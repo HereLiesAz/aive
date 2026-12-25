@@ -5,6 +5,7 @@ import com.hereliesaz.geministrator.orchestration.OrchestrationPacket
 import com.hereliesaz.geministrator.orchestration.OrchestrationPlan
 import com.hereliesaz.geministrator.orchestration.reportLaunchProgress
 import com.hereliesaz.geministrator.orchestration.validateAgainst
+import com.hereliesaz.geministrator.workflow.MayChangeLines
 import kotlinx.serialization.json.Json
 
 /**
@@ -58,7 +59,8 @@ class TextGenerationOrchestrationAgentRuntime(
         append(instruction)
         append(" Use only role ids from availableAgents. Keep the plan as small as the objective allows.")
         append(" Be compact: step names of at most 4 words, each objective one sentence of at most 25 words,")
-        append(" no prose or explanation outside the JSON, and no boilerplate repeated across steps.")
+        append(" no prose or explanation outside the JSON, and no boilerplate repeated across steps. ")
+        append(MayChangeLines.PLANNER_RULE)
         append(" Return exactly one JSON object, no markdown or prose, matching this schema:\n")
         append(PLAN_SCHEMA)
         append("\n\nPlanning packet:\n")

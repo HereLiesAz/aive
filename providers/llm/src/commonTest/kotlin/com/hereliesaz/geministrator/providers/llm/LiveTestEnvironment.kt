@@ -7,3 +7,6 @@ package com.hereliesaz.geministrator.providers.llm
  * (`-Pandroid.testInstrumentationRunnerArguments.<NAME>=<value>`).
  */
 internal expect fun liveEnv(name: String): String?
+
+/** Ends the calling test as skipped, not passed, unless [optedIn]. */
+internal expect fun skipUnless(optedIn: Boolean)

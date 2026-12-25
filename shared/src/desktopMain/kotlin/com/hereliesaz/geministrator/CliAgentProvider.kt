@@ -94,7 +94,8 @@ internal class CliAgentProvider(
         request.repository?.takeIf { it.source == RepositorySource.Local }?.localPath?.let { File(it).isDirectory } != true &&
             AgentCapability.RepositoryWrite !in request.requiredCapabilities
 
-    private class Session(val request: AgentTaskRequest, var job: Job? = null)
+    /** [lost] is a run this provider knows only from a saved workflow: its CLI process ended with whatever started it. */
+    private class Session(val request: AgentTaskRequest, var job: Job? = null, val lost: Boolean = false)
 
     private val mutex = Mutex()
     private val sessions = mutableMapOf<ProviderRunId, Session>()
@@ -120,7 +121,8 @@ internal class CliAgentProvider(
     override suspend fun reconnect(
         runId: ProviderRunId, request: AgentTaskRequest, planGenerated: Boolean, planApproved: Boolean, planPreview: String?,
     ): ProviderActionResult {
-        mutex.withLock { sessions.putIfAbsent(runId, Session(request)) }
+        // Running it again would be a second paid run nobody asked for, on work the first may have half done: it is reported as failed.
+        mutex.withLock { sessions.putIfAbsent(runId, Session(request, lost = true)) }
         return ProviderActionResult.Accepted
     }
 
@@ -144,6 +146,11 @@ internal class CliAgentProvider(
         val request = session.request
         suspend fun fail(reason: String) = send(AgentEvent.Failed(runId, ControlRedaction.scrub(reason).take(MAX_REASON_CHARS)))
 
+        if (session.lost) {
+            mutex.withLock { sessions.remove(runId) }
+            fail("${spec.displayName} was interrupted when the app closed. It was not run again; retry the task to run it.")
+            return@channelFlow
+        }
         if (isScratch(request)) {
             runScratch(runId, request, ::fail)
             return@channelFlow
@@ -166,8 +173,10 @@ internal class CliAgentProvider(
             val added = git(root, "worktree", "add", "-b", branch, worktree.absolutePath, base)
             if (added.exitCode != 0) return@channelFlow fail("Could not make a worktree: ${added.stderr.text.take(300)}")
 
-            val tracked = git(worktree, "ls-files", "-z", "-s")
+            val tracked = git(worktree, "ls-files", "-z", "-s", maxChars = MAX_LISTING_CHARS)
             if (tracked.exitCode != 0) return@channelFlow fail("Could not list the worktree's files: ${tracked.stderr.text.take(300)}")
+            // Only the end of a cut listing is kept, so an entry that must be checked could be missing: nothing runs on part of a list.
+            if (tracked.stdout.truncated) return@channelFlow fail("The repository tracks too many files to check, so ${spec.displayName} was not started.")
             val entries = parseTrackedEntries(tracked.stdout.text)
             if (!settings.allowProjectConfig(spec.id)) {
                 entries.firstOrNull { spec.isProjectConfig(it.path) }?.let {
@@ -224,15 +233,17 @@ internal class CliAgentProvider(
                 return@channelFlow fail("${spec.displayName} failed" + (if (result.exitCode != 0) " (exit ${result.exitCode})" else "") + ": " + (final.text.ifBlank { result.stderrTail }).trim().takeLast(400))
             }
 
-            var patch: String? = null
+            var patch: LabelledDiff? = null
             var head: String? = null
             if (mode == CliRunMode.EditFiles) {
                 val changed = changedPaths(worktree)
+                    ?: return@channelFlow fail("${spec.displayName} changed too many files to check; the change was discarded.")
                 changed.firstOrNull(::isGitControlPath)
                     ?.let { return@channelFlow fail("${spec.displayName} changed $it, which controls how Git behaves; the change was discarded.") }
                 changed.firstOrNull(com.hereliesaz.geministrator.workflow.RepositoryFileProposal::isAutomationPath)
                     ?.let { return@channelFlow fail("${spec.displayName} changed $it, a CI or automation file that a workspace agent may not change; the change was discarded.") }
-                escapingSymlink(worktree, changed)?.let { return@channelFlow fail("${spec.displayName} made a symbolic link that points outside the worktree ($it); the change was discarded.") }
+                // The tracked links are checked again too: the CLI can retarget a folder one of them goes through.
+                escapingSymlink(worktree, changed + entries.filter { it.isSymlink }.map { it.path })?.let { return@channelFlow fail("${spec.displayName} made a symbolic link that points outside the worktree ($it); the change was discarded.") }
                 if (changed.isNotEmpty()) {
                     git(worktree, "add", "-A")
                     val commit = git(
@@ -243,7 +254,7 @@ internal class CliAgentProvider(
                     if (commit.exitCode != 0) return@channelFlow fail("Could not commit ${spec.displayName}'s changes: ${commit.stderr.text.take(300)}")
                     committed = true
                     head = git(worktree, "rev-parse", "HEAD").stdout.text.trim()
-                    patch = git(worktree, "diff", "$base..$head").stdout.text
+                    patch = labelledDiff(git(worktree, "diff", "$base..$head", maxChars = MAX_LISTING_CHARS).stdout, MAX_PATCH_CHARS, ControlRedaction::scrub)
                 }
             }
             if (patch != null) {
@@ -251,8 +262,12 @@ internal class CliAgentProvider(
                     AgentEvent.ArtifactProduced(
                         runId,
                         ProviderArtifact(
-                            kind = ArtifactKind.CodeChange, label = "Changes by ${spec.displayName}", textContent = clean(patch, MAX_PATCH_CHARS), mediaType = "text/x-diff",
-                            metadata = mapOf("provider" to id.value, "branch" to branch, "baseCommit" to base, "headCommit" to head.orEmpty(), "mode" to "cli-worktree"),
+                            kind = ArtifactKind.CodeChange, label = "Changes by ${spec.displayName}" + (if (patch.cut) " (cut)" else ""),
+                            textContent = patch.text, mediaType = "text/x-diff",
+                            metadata = mapOf(
+                                "provider" to id.value, "branch" to branch, "baseCommit" to base, "headCommit" to head.orEmpty(), "mode" to "cli-worktree",
+                                "patchTruncated" to patch.cut.toString(),
+                            ),
                         ),
                     ),
                 )
@@ -347,14 +362,16 @@ internal class CliAgentProvider(
     /** The environment a CLI gets: the basics, how it finds its own login, a proxy and certificates if set; no API key unless the keeper chose. */
     internal fun cliEnvironment(): Map<String, String> = cliEnvironmentFor(spec, settings, environment())
 
-    private suspend fun changedPaths(worktree: File): List<String> {
-        val status = git(worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    /** The paths changed in [worktree], or null when there are too many to list whole (a part of the list proves nothing). */
+    private suspend fun changedPaths(worktree: File): List<String>? {
+        val status = git(worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all", maxChars = MAX_LISTING_CHARS)
+        if (status.stdout.truncated) return null
         return status.stdout.text.split('\u0000').filter { it.length > 3 }.map { it.substring(3) }
     }
 
-    private suspend fun git(directory: File, vararg args: String): BoundedProcessResult = runBoundedProcess(
+    private suspend fun git(directory: File, vararg args: String, maxChars: Int = MAX_GIT_OUTPUT_CHARS): BoundedProcessResult = runBoundedProcess(
         command = listOf("git", "-c", "core.hooksPath=${noHooks.absolutePath}", "-c", "core.fsmonitor=false", "-c", "core.autocrlf=false") + args,
-        directory = directory, environment = null, timeoutMillis = GIT_TIMEOUT_MILLIS, maxChars = MAX_GIT_OUTPUT_CHARS,
+        directory = directory, environment = null, timeoutMillis = GIT_TIMEOUT_MILLIS, maxChars = maxChars,
     )
 
     private fun clean(text: String, max: Int = MAX_LINE_CHARS): String = ControlRedaction.scrub(text).take(max)
@@ -514,14 +531,60 @@ internal class TrackedEntry(val mode: String, val path: String) {
 internal fun parseTrackedEntries(output: String): List<TrackedEntry> =
     output.split('\u0000').filter { it.isNotEmpty() && '\t' in it }.map { TrackedEntry(it.substringBefore(' '), it.substringAfter('\t')) }
 
-/** The first of [paths] (relative to [worktree]) that is a symbolic link whose target leaves the worktree, or null. */
+/** The most characters of a git listing (or diff) read whole; a longer one is reported as cut, never used as if it were complete. */
+internal const val MAX_LISTING_CHARS = 32_000_000
+
+/** A diff held to a bound; [cut] when part of it is missing, which [text] then says. */
+internal class LabelledDiff(val text: String, val cut: Boolean)
+
+/** [diff] held to [max] characters from its start, with a line saying so when anything is missing. [redact] runs before the cut, so no secret is halved by it. */
+internal fun labelledDiff(diff: BoundedOutput, max: Int, redact: (String) -> String = { it }): LabelledDiff {
+    val text = redact(diff.text)
+    val cut = diff.truncated || text.length > max
+    if (!cut) return LabelledDiff(text, false)
+    // A drain that overflowed kept only the end of the output, so what is shown does not start where the diff does.
+    val where = if (diff.truncated) "its beginning is missing" else "the rest is missing"
+    return LabelledDiff("# This diff is cut ($where): ${diff.totalChars} characters in all. The whole change is on the branch.\n" + text.take(max), true)
+}
+
+/**
+ * The first of [paths] (relative to [worktree]) that is a symbolic link leading out of the worktree, or null. The link is followed as
+ * the kernel follows it, one name at a time, so a chain of links (or `..` after a link) cannot pass by looking as if it stays inside.
+ */
 internal fun escapingSymlink(worktree: File, paths: List<String>): String? {
-    val root = worktree.toPath().toAbsolutePath().normalize()
+    val root = runCatching { worktree.toPath().toRealPath() }.getOrElse { worktree.toPath().toAbsolutePath().normalize() }
     return paths.firstOrNull { path ->
-        val link = root.resolve(path)
-        if (!Files.isSymbolicLink(link)) return@firstOrNull false
-        val target = runCatching { Files.readSymbolicLink(link) }.getOrNull() ?: return@firstOrNull true
-        val resolved = (link.parent ?: root).resolve(target).normalize()
-        !resolved.startsWith(root)
+        if (!Files.isSymbolicLink(root.resolve(path))) return@firstOrNull false
+        val resolved = followLinks(root, java.nio.file.Paths.get(path))
+        resolved == null || !resolved.startsWith(root)
     }
 }
+
+/** Where [path], taken from the real folder [from], really leads (a missing part is kept as named); null for a loop or an unreadable link. */
+private fun followLinks(from: java.nio.file.Path, path: java.nio.file.Path): java.nio.file.Path? {
+    var current = from
+    val names = ArrayDeque<String>()
+    path.forEach { names.addLast(it.toString()) }
+    var links = 0
+    while (names.isNotEmpty()) {
+        when (val name = names.removeFirst()) {
+            "", "." -> Unit
+            ".." -> current = current.parent ?: current
+            else -> {
+                val next = current.resolve(name)
+                if (!Files.isSymbolicLink(next)) {
+                    current = next
+                } else {
+                    if (++links > MAX_LINKS_FOLLOWED) return null
+                    val target = runCatching { Files.readSymbolicLink(next) }.getOrNull() ?: return null
+                    if (target.isAbsolute) current = target.root
+                    target.map { it.toString() }.asReversed().forEach { names.addFirst(it) }
+                }
+            }
+        }
+    }
+    return current
+}
+
+/** The kernel's own limit on links followed in one lookup. */
+private const val MAX_LINKS_FOLLOWED = 40

@@ -147,4 +147,14 @@ class HeadlessMemoryEngineTest {
         assertEquals(0, Json.parseToJsonElement(drained.out.trim()).jsonObject.getValue("queuedAfter").jsonPrimitive.content.toInt())
         assertTrue(runBlocking { bankOf("s") }.nodes.isNotEmpty())
     }
+
+    @Test
+    fun aStagedShardIsBankedOnceAndKeptAside() {
+        assertEquals(0, memory("bank", "--bank-dir", dir.path, "--run", "s", "--stage", stdin = shard2).code)
+        val first = memory("bank", "--bank-dir", dir.path, "--run", "s", "--no-drain", "--json", stdin = shard1)
+        assertEquals(2, Json.parseToJsonElement(first.out.trim()).jsonObject.getValue("shards").jsonPrimitive.content.toInt(), first.err)
+        val second = memory("bank", "--bank-dir", dir.path, "--run", "s", "--session", "later", "--no-drain", "--json", stdin = shard1)
+        assertEquals(1, Json.parseToJsonElement(second.out.trim()).jsonObject.getValue("shards").jsonPrimitive.content.toInt(), second.err)
+        assertEquals(1, dir.walkTopDown().count { it.isFile && it.parentFile.name == "banked" })
+    }
 }

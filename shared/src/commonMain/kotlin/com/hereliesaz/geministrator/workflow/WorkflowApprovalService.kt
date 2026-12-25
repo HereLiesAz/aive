@@ -13,7 +13,8 @@ import com.hereliesaz.geministrator.providers.ProviderActionResult
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private val planApprovalMutex = Mutex()
+/** Serializes plan decisions, approve and reject alike, so one is never sent while another is in flight. */
+internal val planApprovalMutex = Mutex()
 
 class WorkflowApprovalService(
     private val gateRepository: ApprovalGateRepository,
@@ -63,6 +64,7 @@ class WorkflowApprovalService(
                 gate = gate,
                 handle = handle,
                 nowEpochMillis = nowEpochMillis,
+                byDelegation = byDelegation,
             )
         }
         require(gate.status == ApprovalGateStatus.Pending) {
@@ -75,72 +77,88 @@ class WorkflowApprovalService(
             decidedByRoleId = decidedByRoleId,
             note = note,
         )
+        applyApproval(gateId, handle, decidedByRoleId, note, nowEpochMillis, byDelegation)
+    }
 
-        when (val providerResult = sessionGateway.approvePlan(handle)) {
-            ProviderActionResult.Accepted -> gateCoordinator.decide(
+    /** Sends the claimed approval to the provider; the gate is rejected only when the provider refuses it. */
+    private suspend fun applyApproval(
+        gateId: ApprovalGateId,
+        handle: ManagedSessionHandle,
+        decidedByRoleId: RoleDefinitionId?,
+        note: String?,
+        nowEpochMillis: Long,
+        byDelegation: Boolean,
+    ): ApprovalGate = when (val providerResult = sessionGateway.approvePlan(handle)) {
+        ProviderActionResult.Accepted -> gateCoordinator.decide(
+            id = gateId,
+            approved = true,
+            decidedByRoleId = decidedByRoleId,
+            note = note,
+            nowEpochMillis = nowEpochMillis,
+            byDelegation = byDelegation,
+        )
+
+        is ProviderActionResult.Rejected -> {
+            cancelRejectedPlanSession(handle, providerResult.reason)
+            gateCoordinator.decide(
                 id = gateId,
-                approved = true,
+                approved = false,
                 decidedByRoleId = decidedByRoleId,
-                note = note,
+                note = providerResult.reason,
                 nowEpochMillis = nowEpochMillis,
-                byDelegation = byDelegation,
             )
-
-            is ProviderActionResult.Rejected -> {
-                cancelRejectedPlanSession(handle, providerResult.reason)
-                gateCoordinator.decide(
-                    id = gateId,
-                    approved = false,
-                    decidedByRoleId = decidedByRoleId,
-                    note = providerResult.reason,
-                    nowEpochMillis = nowEpochMillis,
-                )
-            }
         }
     }
 
+    /**
+     * Finishes a decision that was claimed but never confirmed (an error, or a stop mid-way), keeping what
+     * was decided: a claimed rejection is completed, and an approval the provider has not acted on yet is
+     * sent again.
+     */
     private suspend fun recoverApplyingPlanGate(
         gate: ApprovalGate,
         handle: ManagedSessionHandle,
         nowEpochMillis: Long,
-    ): ApprovalGate = when (sessionGateway.status(handle)) {
-        ManagedSessionStatus.Running,
-        ManagedSessionStatus.Completed,
-        -> gateCoordinator.decide(
-            id = gate.id,
-            approved = true,
-            decidedByRoleId = gate.decidedByRoleId,
-            note = gate.decisionNote,
-            nowEpochMillis = nowEpochMillis,
-        )
-
-        ManagedSessionStatus.Failed -> gateCoordinator.decide(
-            id = gate.id,
-            approved = false,
-            decidedByRoleId = gate.decidedByRoleId,
-            note = "Provider failed while applying plan approval",
-            nowEpochMillis = nowEpochMillis,
-        )
-
-        ManagedSessionStatus.Planning,
-        ManagedSessionStatus.AwaitingApproval,
-        -> {
-            cancelRejectedPlanSession(
-                handle = handle,
-                reason = "Plan approval remained unconfirmed during recovery",
-            )
-            gateCoordinator.decide(
+        byDelegation: Boolean,
+    ): ApprovalGate {
+        if (gate.applyingIntent == ApprovalDecisionIntent.Reject) {
+            cancelRejectedPlanSession(handle, gate.decisionNote.orEmpty())
+            return gateCoordinator.decide(
                 id = gate.id,
                 approved = false,
                 decidedByRoleId = gate.decidedByRoleId,
-                note = "Plan approval was not applied; provider session cancelled during recovery",
+                note = gate.decisionNote,
                 nowEpochMillis = nowEpochMillis,
             )
         }
+        return when (sessionGateway.status(handle)) {
+            ManagedSessionStatus.Running,
+            ManagedSessionStatus.Completed,
+            -> gateCoordinator.decide(
+                id = gate.id,
+                approved = true,
+                decidedByRoleId = gate.decidedByRoleId,
+                note = gate.decisionNote,
+                nowEpochMillis = nowEpochMillis,
+                byDelegation = byDelegation,
+            )
 
-        ManagedSessionStatus.Unknown -> error(
-            "Approval gate ${gate.id.value} has an in-flight provider decision that cannot yet be reconciled",
-        )
+            ManagedSessionStatus.Failed -> gateCoordinator.decide(
+                id = gate.id,
+                approved = false,
+                decidedByRoleId = gate.decidedByRoleId,
+                note = "Provider failed while applying plan approval",
+                nowEpochMillis = nowEpochMillis,
+            )
+
+            ManagedSessionStatus.Planning,
+            ManagedSessionStatus.AwaitingApproval,
+            -> applyApproval(gate.id, handle, gate.decidedByRoleId, gate.decisionNote, nowEpochMillis, byDelegation)
+
+            ManagedSessionStatus.Unknown -> error(
+                "Approval gate ${gate.id.value} has an in-flight provider decision that cannot yet be reconciled",
+            )
+        }
     }
 
     private suspend fun cancelRejectedPlanSession(

@@ -3,6 +3,8 @@ package com.hereliesaz.aive
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import android.webkit.ValueCallback
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -16,6 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -26,7 +29,7 @@ import kotlin.coroutines.resume
 /**
  * The browser view behind Google AI Mode on Android: a WebView that is never shown, on the keeper's own connection. It loads the search
  * page, lets the caller read the page text as it renders, and is destroyed when the caller is done. No cookies are kept: each question
- * opens a clean session, and the web storage is cleared with the view.
+ * holds the app's one cookie jar ([webCookieGate]), and empties it and the web storage before the page loads and after it closes.
  *
  * It can also attach a document to the page's question box, the way a person attaches a file, for a request too long for the address
  * ([AiModePage.attachDocument]). The file is written to this app's private cache for that one page and deleted when the view closes.
@@ -37,12 +40,24 @@ import kotlin.coroutines.resume
 internal class AndroidAiModeBrowser(context: Context) : AiModeBrowser {
     private val appContext = context.applicationContext
 
-    override suspend fun <T> withPage(url: String, read: suspend (AiModePage) -> T): T = withContext(Dispatchers.Main) {
+    override suspend fun <T> withPage(url: String, read: suspend (AiModePage) -> T): T = webCookieGate.withLock {
+        withContext(Dispatchers.Main) { openPage(url, read) }
+    }
+
+    /** Empties the cookie jar and the web storage; only called while [webCookieGate] is held. */
+    private fun forgetVisit() {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+        WebStorage.getInstance().deleteAllData()
+    }
+
+    private suspend fun <T> openPage(url: String, read: suspend (AiModePage) -> T): T {
         val view = WebView(appContext)
         val chooser = FileChooser()
         val loading = LoadWatch()
         val folder = File(appContext.cacheDir, "ai-mode-" + UUID.randomUUID())
         try {
+            forgetVisit()
             view.settings.javaScriptEnabled = true
             view.settings.domStorageEnabled = true
             view.webChromeClient = chooser.client
@@ -50,11 +65,12 @@ internal class AndroidAiModeBrowser(context: Context) : AiModeBrowser {
             // is left blank until it times out. Keeping the navigation here lets the page be read, and a refusal be named.
             view.webViewClient = loading.client
             view.loadUrl(url)
-            read(WebPage(view, chooser, folder, loading))
+            return read(WebPage(view, chooser, folder, loading))
         } finally {
             view.stopLoading()
             view.clearCache(true)
             view.destroy()
+            forgetVisit()
             // The attached document goes as soon as the view does.
             folder.deleteRecursively()
         }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,12 +91,17 @@ private fun timestampNow(): String = Clock.System.now().toString()
 @Composable
 internal fun AgentQuestionCards(live: LiveWorkflowPresentation?, asks: WorldAsks?) {
     val answer = asks?.answerQuestion ?: return
-    val gone = remember { mutableStateMapOf<String, Boolean>() }
+    val gone = remember { mutableStateMapOf<Pair<String, String>, Boolean>() }
     agentQuestionsOf(live).forEach { question ->
-        val key = AgentUi.questionKey(question.message)
-        if (gone[key] == true) return@forEach
-        HudCard(Modifier.heightIn(max = 420.dp).scrollWithArrows()) {
-            AgentQuestionCard(question) { text -> answer(question.taskId, key, text).also { if (it == null) gone[key] = true } }
+        val asked = AgentUi.questionKey(question.message)
+        val mine = question.taskId to asked
+        // Keyed by who asks what, so what is typed into one card never moves into another's when one is answered and gone.
+        key(question.taskId, asked) {
+            if (gone[mine] != true) {
+                HudCard(Modifier.heightIn(max = 420.dp).scrollWithArrows()) {
+                    AgentQuestionCard(question) { text -> answer(question.taskId, asked, text).also { if (it == null) gone[mine] = true } }
+                }
+            }
         }
     }
 }

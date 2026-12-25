@@ -6,7 +6,13 @@ import com.hereliesaz.geministrator.queen.QueenLevel
 import com.hereliesaz.geministrator.workflow.isTerminal
 
 /** One run as the notifier sees it: no text from the run, only its id, its status and the keys of what waits on the keeper. */
-data class ChatRunSnapshot(val runId: String, val status: String, val needsYouKeys: List<String>) {
+data class ChatRunSnapshot(
+    val runId: String,
+    val status: String,
+    val needsYouKeys: List<String>,
+    /** When the run was made; null where that is not known. */
+    val createdAtEpochMillis: Long? = null,
+) {
     val finished: Boolean get() = status == "Completed" || status == "Failed" || status == "Cancelled"
 }
 
@@ -25,6 +31,7 @@ internal class RuntimeAttentionSource(private val runtime: () -> ApplicationRunt
                 runId = run.id.value,
                 status = run.status.name,
                 needsYouKeys = if (run.status.isTerminal()) emptyList() else inboxItemKeys(run),
+                createdAtEpochMillis = run.createdAtEpochMillis,
             )
         }
     }
@@ -34,7 +41,7 @@ internal class RuntimeAttentionSource(private val runtime: () -> ApplicationRunt
  * What to tell the keeper's chat, and when (docs/Chat-Bots.md). Pure and deterministic. It reuses the queen's level: Quiet
  * says only what needs the keeper and how a run ended; Helpful also says a run started. Every sentence is built from a
  * closed set of phrases plus a short run id, never from text a run produced, and none holds a link.
- * The first look only records what is already there. Messages are paced: a minimum gap and an hourly cap that depend on
+ * The first look only records what is already there; a run made after it is told even if it ended before the next look. Messages are paced: a minimum gap and an hourly cap that depend on
  * the level; what waits is combined into one message and bounded.
  */
 class ChatNotifier(
@@ -48,7 +55,8 @@ class ChatNotifier(
         private const val HOUR = 3_600_000L
     }
 
-    private var baselined = false
+    private var baselinedAt: Long? = null
+    private var released: List<String> = emptyList()
     private val statuses = HashMap<String, String>()
     private var seenKeys: Set<String> = emptySet()
     private val queue = ArrayDeque<String>()
@@ -60,8 +68,9 @@ class ChatNotifier(
     /** Looks at [runs]; returns one message to send now, or null (nothing new, or paced). */
     fun poll(runs: List<ChatRunSnapshot>): String? {
         val keysNow = runs.flatMap { it.needsYouKeys }.toSet()
-        if (!baselined) {
-            baselined = true
+        val since = baselinedAt
+        if (since == null) {
+            baselinedAt = clock()
             runs.forEach { statuses[it.runId] = it.status }
             seenKeys = keysNow
             return null
@@ -76,10 +85,12 @@ class ChatNotifier(
             val before = statuses[run.runId]
             if (before != run.status) {
                 statuses[run.runId] = run.status
+                // A run seen for the first time already over is old history (opened from a file) if it was made before the first look.
+                val news = before != null || (run.createdAtEpochMillis ?: since) >= since
                 when {
-                    run.status == "Completed" && before != null -> queue.addLast("Run ${short(run.runId)} finished.")
-                    run.status == "Failed" && before != null -> queue.addLast("Run ${short(run.runId)} failed. Open The Aive to see why.")
-                    run.status == "Cancelled" && before != null -> queue.addLast("Run ${short(run.runId)} was stopped.")
+                    run.status == "Completed" && news -> queue.addLast("Run ${short(run.runId)} finished.")
+                    run.status == "Failed" && news -> queue.addLast("Run ${short(run.runId)} failed. Open The Aive to see why.")
+                    run.status == "Cancelled" && news -> queue.addLast("Run ${short(run.runId)} was stopped.")
                     before == null && !run.finished && helpful -> queue.addLast("Run ${short(run.runId)} started.")
                 }
             }
@@ -92,6 +103,15 @@ class ChatNotifier(
     /** Sends what is waiting if the pacing allows; call it again later to flush. */
     fun flush(): String? = if (queue.isEmpty()) null else releaseIfPaced()
 
+    /** The last message released did not reach the chat: it waits again, and does not count toward the hourly cap. */
+    fun undelivered() {
+        if (released.isEmpty()) return
+        released.asReversed().forEach(queue::addFirst)
+        released = emptyList()
+        sentAt.removeLastOrNull()
+        while (queue.size > MAX_QUEUE) queue.removeFirst()
+    }
+
     private fun releaseIfPaced(): String? {
         val now = clock()
         val helpful = level() == QueenLevel.Helpful
@@ -99,6 +119,7 @@ class ChatNotifier(
         val perHour = if (helpful) 20 else 6
         while (sentAt.isNotEmpty() && now - sentAt.first() >= HOUR) sentAt.removeFirst()
         if (now - lastSent < minGap || sentAt.size >= perHour) return null
+        released = queue.toList()
         val lines = ArrayList<String>()
         while (queue.isNotEmpty() && lines.size < MAX_LINES_PER_MESSAGE) lines += queue.removeFirst()
         if (queue.isNotEmpty()) lines += "and ${queue.size} more. $POINTER"

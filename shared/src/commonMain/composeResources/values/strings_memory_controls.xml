@@ -26,6 +26,7 @@
     <string name="memctl_export_notes_done">Wrote %1$d notes into %2$s.</string>
     <string name="memctl_export_notes_partial">Wrote %1$d notes into %2$s; %3$d could not be written.</string>
     <string name="memctl_export_json_done">Wrote one file into %1$s.</string>
+    <string name="memctl_export_json_partial">Wrote one file into %1$s. It is not whole: the memory of %2$d swarms could not be read and is left out.</string>
     <string name="memctl_export_unavailable">This device cannot write into a folder you choose.</string>
 
 
@@ -38,6 +39,7 @@
     <string name="memctl_restore_confirm">Restoring adds the memory in the file to what each swarm already holds. Nothing held is replaced or removed. Continue?</string>
     <string name="memctl_restore_yes">Yes, add it</string>
     <string name="memctl_backup_saved">Saved to %1$s, with the memory of %2$d swarms.</string>
+    <string name="memctl_backup_saved_partial">Saved to %1$s, with the memory of %2$d swarms. The backup is not whole: the memory of %3$d swarms could not be read and is left out.</string>
     <string name="memctl_backup_cancelled">Nothing was saved or read.</string>
     <string name="memctl_restore_done">Added the memory of %1$d swarms.</string>
     <string name="memctl_backup_not_a_backup">That is not a memory backup, or it does not hold together. Nothing was changed.</string>

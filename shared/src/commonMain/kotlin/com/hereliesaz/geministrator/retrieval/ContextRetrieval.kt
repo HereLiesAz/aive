@@ -35,8 +35,8 @@ fun interface ContextRetriever {
 }
 
 /**
- * Chunks from every [sources] ranked by similarity to the request's objective, acceptance
- * criteria and role instructions; the best [maxChunks] at or above [minSimilarity], or, when none reaches it,
+ * Chunks from every [sources] ranked by similarity to the request's objective and acceptance
+ * criteria; the best [maxChunks] at or above [minSimilarity], or, when none reaches it,
  * the best [floorChunks].
  *
  * Chunk vectors are cached by text (bounded by [maxCachedVectors]) and dropped when the embedder's

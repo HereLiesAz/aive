@@ -68,7 +68,8 @@ internal class DesktopOrchestrationAgentRuntime(
         return buildString {
             append("<|im_start|>system\n")
             append("You are Aive's bounded orchestration control model. ")
-            append("Create an executable dependency-correct DAG for the objective. Use only availableAgents role ids.")
+            append("Create an executable dependency-correct DAG for the objective. Use only availableAgents role ids. ")
+            append(com.hereliesaz.geministrator.workflow.MayChangeLines.PLANNER_RULE)
             append(" Return exactly one JSON object and no markdown or prose. Output schema: ")
             append(schema)
             append("<|im_end|>\n<|im_start|>user\n")

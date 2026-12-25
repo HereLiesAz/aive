@@ -6,6 +6,7 @@ import com.hereliesaz.geministrator.orchestration.OrchestrationRole
 import com.hereliesaz.geministrator.orchestration.PlannerCandidate
 import com.hereliesaz.geministrator.workflow.AllProvidersFailedException
 import com.hereliesaz.geministrator.workflow.FailoverNotes
+import com.hereliesaz.geministrator.workflow.MayChangeLines
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
@@ -56,6 +57,7 @@ class PlanTruncationTest {
         TextGenerationOrchestrationAgentRuntime(api).plan(packet)
         assertEquals(listOf<Int?>(PlanOutputBudget.FIRST), api.budgets)
         assertTrue(api.prompts.single().contains("Be compact"))
+        assertTrue(api.prompts.single().contains(MayChangeLines.PLANNER_RULE))
 
         val small = FakeApi(truncations = 1, outputTokenCap = 8_192)
         TextGenerationOrchestrationAgentRuntime(small).plan(packet)

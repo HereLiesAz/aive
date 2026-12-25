@@ -1,5 +1,6 @@
 @file:Suppress("UnusedImport")
 import aive.build.NativeCore
+import java.time.Duration
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -271,11 +272,20 @@ tasks.whenTaskAdded(object : Action<Task> {
     }
 })
 
-// SuiteCountsInDocsTest reads the docs, so a docs edit must re-run the desktop tests instead of
-// being served from the up-to-date check or the build cache.
+// Some desktop tests read files outside this module (the docs, packaged azphalt workflows, the Android resources, the MCP
+// bridge's tool list, the tagger's golden rows, the Rust bank fixture), so an edit to one of them must re-run the tests
+// instead of being served from the up-to-date check or the build cache.
 tasks.matching { it.name == "desktopTest" }.configureEach {
-    inputs.files(rootProject.fileTree("docs") { include("*.md") })
-        .withPropertyName("suiteCountDocs")
+    inputs.files(rootProject.fileTree("docs") { include("*.md", "azphalt-packages/**") })
+        .withPropertyName("docsReadByTests")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(
+        rootProject.fileTree("androidApp/src") { include("*/res/**") },
+        rootProject.file("mcpBridge/src/main/kotlin/com/hereliesaz/geministrator/mcpbridge/Tools.kt"),
+        rootProject.file("tools/memory_lexicon/pos_tagger_golden.tsv"),
+        rootProject.file("rust/crates/aive-memory/tests/fixtures/rust-bank/memory.db"),
+    )
+        .withPropertyName("repositoryFilesReadByTests")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
@@ -376,7 +386,9 @@ tasks.register<JavaExec>("benchAiveFfi") {
 }
 
 // Name each test as it starts, so a run that hangs past the CI step limit says which test it was in; assertion messages in full.
+// JUnit 4 has no per-test time limit for a whole suite, so the task has one: a hung test fails the run, and the log names it.
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    timeout.set(Duration.ofMinutes(40))
     testLogging {
         events("started", "failed", "skipped")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.NativeCore
 import com.hereliesaz.geministrator.chat.CHAT_POST_SERVICE
+import com.hereliesaz.geministrator.chat.ChatPostStep
 import com.hereliesaz.geministrator.domain.TaskCondition
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
@@ -18,11 +19,11 @@ import uniffi.aive_ffi.validateWorkflowGraph as validateWorkflowGraphNative
 
 internal actual fun validateWorkflowGraph(definition: WorkflowDefinition): List<WorkflowValidationError> {
     NativeCore.require()
-    return validateWorkflowGraphNative(definition.tasks.map(::graphFacts)).map(::graphError)
+    return validateWorkflowGraphNative(definition.tasks.map { graphFacts(definition, it) }).map(::graphError)
 }
 
 /** What the validator reads of [task]: the policy rules it asks (approval evidence, repository mutation) are decided here. */
-private fun graphFacts(task: TaskDefinition): TaskFacts {
+private fun graphFacts(definition: WorkflowDefinition, task: TaskDefinition): TaskFacts {
     val condition = task.condition
     val placed = task.executor.withoutPlacement()
     return TaskFacts(
@@ -44,7 +45,9 @@ private fun graphFacts(task: TaskDefinition): TaskFacts {
         planGate = task.hasPlanGate(),
         placed = when {
             placed is TaskExecutor.RepositoryOperation && placed.isMutation() -> PlacedWork.REPOSITORY_MUTATION
-            (placed as? TaskExecutor.ExternalService)?.service == CHAT_POST_SERVICE -> PlacedWork.CHAT_POST
+            // The one post of a read-only habit replay needs no approval, so the rule is not told it is a post.
+            (placed as? TaskExecutor.ExternalService)?.service == CHAT_POST_SERVICE &&
+                !ChatPostStep.isReadReplayPost(definition, task) -> PlacedWork.CHAT_POST
             else -> PlacedWork.OTHER
         },
         inputs = task.contract?.inputs.orEmpty().map { (port, value) ->

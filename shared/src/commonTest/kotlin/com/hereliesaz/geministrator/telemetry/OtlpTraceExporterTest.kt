@@ -213,7 +213,9 @@ class OtlpTraceExporterTest {
         export.batchFinished(spans, OtlpExportOutcome.GaveUp)
         assertFalse(store.isExported(TraceSamples.run.value), "a batch that gave up leaves the run to be sent again")
         assertNotNull(export.spansIfDue(finished, events))
-        export.batchFinished(spans, OtlpExportOutcome.Sent)
+        export.batchFinished(spans.take(2), OtlpExportOutcome.Sent)
+        assertFalse(store.isExported(TraceSamples.run.value), "not recorded while spans of the trace are still to go")
+        export.batchFinished(spans.drop(2), OtlpExportOutcome.Sent)
         assertTrue(store.isExported(TraceSamples.run.value))
         assertFalse(store.isExported("run-other"))
     }

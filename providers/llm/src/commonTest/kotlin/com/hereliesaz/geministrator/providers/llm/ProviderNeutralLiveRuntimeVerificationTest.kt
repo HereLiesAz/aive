@@ -74,7 +74,7 @@ import kotlin.time.TimeSource
 class ProviderNeutralLiveRuntimeVerificationTest {
     @Test
     fun launchApproveExecuteEscalateRestartResumeAndComplete() = runTest(timeout = 30.minutes) {
-        if (liveEnv(OPT_IN_ENV) != "1") return@runTest
+        skipUnless(liveEnv(OPT_IN_ENV) == "1")
         withContext(Dispatchers.Default) { verifyLiveRuntime() }
     }
 
@@ -86,7 +86,7 @@ class ProviderNeutralLiveRuntimeVerificationTest {
      */
     @Test
     fun launchFromObjectiveThroughTheLivePlanner() = runTest(timeout = 30.minutes) {
-        if (liveEnv(OPT_IN_ENV) != "1") return@runTest
+        skipUnless(liveEnv(OPT_IN_ENV) == "1")
         withContext(Dispatchers.Default) { verifyObjectiveLaunch() }
     }
 

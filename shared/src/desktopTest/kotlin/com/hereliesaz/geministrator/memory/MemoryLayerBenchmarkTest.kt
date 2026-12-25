@@ -12,8 +12,10 @@ import kotlin.time.measureTime
  */
 class MemoryLayerBenchmarkTest {
     @Test
-    fun benchmark() = runBlocking {
-        val sessions = System.getenv("AIVE_MEMORY_BENCHMARK")?.toIntOrNull() ?: return@runBlocking
+    fun benchmark() = runBlocking<Unit> {
+        val requested = System.getenv("AIVE_MEMORY_BENCHMARK")?.toIntOrNull()
+        org.junit.Assume.assumeTrue("AIVE_MEMORY_BENCHMARK is not set", requested != null)
+        val sessions = requested!!
         val store: MemoryStore = desktopMemoryBank(java.io.File.createTempFile("aive-memory-benchmark", ".db").apply { delete(); deleteOnExit() })
         val layer = AgentMemoryLayer.createWithMicroAgents(store, ProgrammaticMemoryClerks.all { 1L })
         val random = Random(7)

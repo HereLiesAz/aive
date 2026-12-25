@@ -49,7 +49,7 @@ The pairing code is printed on the daemon's own output (the headless counterpart
 ## Pairing and the allowlist
 
 - `/pair` starts a challenge for **that chat only**. A second chat cannot replace a waiting challenge or use its code, and while paired nobody can start another.
-- The code works once, ends after 5 minutes, and ends after three wrong tries. A replayed code does nothing.
+- The code works once, ends after 5 minutes, and ends after three wrong tries. A replayed code does nothing. After nine wrong tries in all, from any number of accounts, pairing is off until the keeper turns Listen off and on (or restarts a headless engine).
 - Once paired, a message from any other account, any group or channel, or any bot gets **no reply at all**. It is counted ("Ignored messages from others" and "Held back by the rate limit") and rate limited.
 - The keeper's own messages are rate limited too (20 a minute).
 - **Unpair** forgets the keeper. Removing or replacing a token also unpairs.

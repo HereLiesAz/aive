@@ -12,7 +12,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Opt-in acceptance test against a real MCP server (docs/architecture/MCP_HOST.md, "Verification"). It does nothing
+ * Opt-in acceptance test against a real MCP server (docs/architecture/MCP_HOST.md, "Verification"). It is skipped
  * unless a server is named:
  *
  * - `AIVE_LIVE_MCP_URL` (Streamable HTTP, with `AIVE_LIVE_MCP_TOKEN` when it wants one), or
@@ -29,7 +29,7 @@ class McpLiveServerTest {
     fun aRealServerListsItsToolsAndAnswersTheNamedOne() = runBlocking<Unit> {
         val url = env("AIVE_LIVE_MCP_URL")
         val command = env("AIVE_LIVE_MCP_COMMAND")
-        if (url == null && command == null) return@runBlocking
+        org.junit.Assume.assumeTrue("no live MCP server is named", url != null || command != null)
         val named = env("AIVE_LIVE_MCP_TOOL")
         val http = HttpClient(CIO)
         val host = McpHost(

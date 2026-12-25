@@ -174,8 +174,13 @@ suspend fun ApplicationRuntime.testHallMonitorSolution(
     nowEpochMillis: Long,
 ): WorkflowRunId {
     val live = state.value as? ApplicationRuntimeState.Live ?: error("No active workflow is loaded")
-    require(live.presentation.run.globalPause != null) {
+    val pause = requireNotNull(live.presentation.run.globalPause) {
         "The active workflow is not globally paused for Nanny review"
+    }
+    // The review is followed only for the run the app is running, and the trial takes that place.
+    val review = persistence.approvalGates.get(pause.orchestratorGateId)?.status
+    require(review == ApprovalGateStatus.Approved || review == ApprovalGateStatus.Rejected) {
+        "Wait for the Orchestrator's review to finish before testing a solution"
     }
     val trial = HallMonitorSolutionTrialService(persistence, providerRegistry).launch(
         sourceRun = live.presentation.run,

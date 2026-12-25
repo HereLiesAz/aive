@@ -463,13 +463,14 @@ class MemoryConsolidator(
     private var mirror: NativeBankMirror? = null
 
     /**
-     * The file of the bank this consolidator works on (the own bank, first of [MemoryStore.physicalBanks], which the app's wrappers hand on), or, for
-     * a store whose bank has no file, a Rust-owned mirror of everything the store reads, brought up to date ([NativeBankMirror], as recall does). The
+     * The file of the one bank this consolidator works on ([MemoryStore.physicalBanks], which the app's wrappers hand on). A store that reads more
+     * than one bank (a workflow with ancestors) or whose bank has no file is given a Rust-owned mirror of everything it reads, brought up to date
+     * ([NativeBankMirror]): the own file alone does not hold the inherited memories. The
      * contrast step, the size-budget fit and the cluster search are Rust's over that file; a native core that is missing or refuses the call throws
      * [com.hereliesaz.geministrator.NativeCoreUnavailable], and there is no fallback.
      */
     private suspend fun nativePath(): String {
-        store.physicalBanks().firstOrNull()?.store?.bankFilePath?.let { return it }
+        store.physicalBanks().singleOrNull()?.store?.bankFilePath?.let { return it }
         val current = mirror ?: NativeBankMirror(store).also { mirror = it }
         return current.path()
     }
@@ -676,6 +677,10 @@ class MemoryConsolidator(
             -> emptyList()
         }
 
+        // Phrases pair a verb with its object. A stage too large for one packet must not be cut between the two.
+        if (entry.stage == MemoryConsolidationStage.Phrases && !(entry.cursor == 0 && fits(entry, allItems))) {
+            return pairedPacket(entry, allItems)
+        }
         if (entry.cursor >= allItems.size) return null
         val candidate = allItems.boundedSlice(entry.cursor, policy.maxPacketItems, policy.maxPacketChars)
         if (candidate.isEmpty()) return null
@@ -957,6 +962,69 @@ class MemoryConsolidator(
         items = items,
         instruction = instructionFor(entry.stage),
     )
+
+    /**
+     * The next Phrases packet of a stage that does not fit one: as many whole units ([verbObjectUnits]) as the clerk accepts, each tag once. The
+     * queue cursor counts units here.
+     */
+    private fun pairedPacket(entry: MemoryQueueEntry, tags: List<MemoryWorkItem>): PacketPlan? {
+        val units = verbObjectUnits(entry, tags)
+        if (entry.cursor >= units.size) return null
+        var selected = units[entry.cursor]
+        var used = 1
+        while (entry.cursor + used < units.size) {
+            val next = (selected + units[entry.cursor + used]).distinctBy(MemoryWorkItem::id)
+            if (!fits(entry, next)) break
+            selected = next
+            used += 1
+        }
+        var packetKey = "${entry.stage.name.lowercase()}-${entry.cursor}"
+        var partCount = 1
+        // Only a lone tag can be over budget here: a pair that does not fit was never made one unit.
+        if (!fits(entry, selected)) {
+            val parts = splitToFit(entry, selected.single())
+            partCount = parts.size
+            require(entry.part < partCount) {
+                "Memory work item ${selected.single().id} has ${parts.size} parts; queue cursor points at part ${entry.part}"
+            }
+            selected = listOf(parts[entry.part])
+            packetKey += "-part${entry.part}"
+        }
+        val lastPart = entry.part >= partCount - 1
+        return PacketPlan(
+            packet = MemoryWorkPacket(
+                queueId = entry.id,
+                episodeId = entry.episodeId,
+                stage = entry.stage,
+                packetKey = packetKey,
+                items = selected,
+                instruction = instructionFor(entry.stage),
+            ),
+            consumed = if (partCount > 1) (if (lastPart) 1 else 0) else used,
+            hasMore = !lastPart || entry.cursor + used < units.size,
+            nextPart = if (lastPart) 0 else entry.part + 1,
+        )
+    }
+
+    /**
+     * [tags] as the pieces a packet may not divide: each object a verb tag names ([TAG_OBJECTS]) with that verb, when the two fit a packet, and
+     * alone every tag that is in no such pair, so each tag is still sent.
+     */
+    private fun verbObjectUnits(entry: MemoryQueueEntry, tags: List<MemoryWorkItem>): List<List<MemoryWorkItem>> {
+        val nouns = tags.filter { it.kind == "node:${MemoryNodeKind.NounTag.name}" }
+            .mapNotNull { noun -> noun.metadata[TAG_KEY]?.let { it to noun } }
+            .groupBy({ it.first }, { it.second })
+        fun sections(tag: MemoryWorkItem) = tag.metadata["sourceSectionIds"].orEmpty().split(',').toSet()
+        val pairs = tags.filter { it.kind == "node:${MemoryNodeKind.VerbTag.name}" }.flatMap { verb ->
+            verb.metadata[TAG_OBJECTS]?.split(TAG_LIST_SEPARATOR).orEmpty().mapNotNull { key ->
+                // The clerk pairs tags that share a section.
+                val noun = nouns[key]?.firstOrNull { sections(it).any(sections(verb)::contains) } ?: return@mapNotNull null
+                listOf(noun, verb).takeIf { fits(entry, it) }
+            }
+        }
+        val paired = pairs.flatten().mapTo(HashSet()) { it.id }
+        return pairs + tags.filter { it.id !in paired }.map(::listOf)
+    }
 
     private fun fits(entry: MemoryQueueEntry, items: List<MemoryWorkItem>): Boolean =
         items.size <= policy.maxPacketItems &&
