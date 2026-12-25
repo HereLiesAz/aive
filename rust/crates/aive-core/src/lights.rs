@@ -194,7 +194,7 @@ pub fn pulses_in_flight(now_millis: i64, at_millis: i64, rate_hz: f32) -> Vec<f3
             let travelled = now_millis.wrapping_sub(leaves);
             (0..=PULSE_TRAVEL_MILLIS)
                 .contains(&travelled)
-                .then(|| travelled as f32 / PULSE_TRAVEL_MILLIS as f32)
+                .then_some(travelled as f32 / PULSE_TRAVEL_MILLIS as f32)
         })
         .collect();
     out.sort_by(|a, b| compare(*b, *a));
