@@ -25,6 +25,12 @@ import kotlinx.serialization.json.Json
 import kotlin.coroutines.resume
 
 /**
+ * One user of the WebView cookie jar at a time. There is one jar for the whole process, and every user of it empties it: a chat page
+ * ([AndroidWebSessions.withChat]), the sign-in window and the AI Mode view ([AndroidAiModeBrowser]) all hold this while theirs is in it.
+ */
+internal val webCookieGate = Mutex()
+
+/**
  * Claude, ChatGPT and Gemini through the keeper's own signed-in account, on Android (docs/Web-Sessions.md). The keeper signs in on the site's own
  * page in [WebSignInActivity] (Aive never sees a password); the cookies the site sets are sealed with the Android Keystore
  * ([AndroidProviderCredentialStore.writeSession]) and the WebView's own copy is wiped. An ask replays them against the site's chat service, or, when
@@ -40,9 +46,6 @@ internal class AndroidWebSessions(
 ) : WebSessionPlatform {
     private val appContext = context.applicationContext
 
-    /** One page at a time: the WebView's cookie jar is shared, and each page puts a session in it and takes it out again. */
-    private val pageGate = Mutex()
-
     /** The WebView's own identity without its embedded-view markers, so a sign-in page treats it as a browser. */
     override val userAgent: String by lazy {
         WebSettings.getDefaultUserAgent(appContext).replace("; wv", "").replace(Regex("Version/\\d+\\.\\d+ "), "")
@@ -57,17 +60,23 @@ internal class AndroidWebSessions(
     }
 
     override suspend fun signIn(vendor: WebVendor): WebSignInResult = withContext(Dispatchers.Main) {
+        // Begun before waiting for the jar: beginning is what ends an earlier sign-in still holding it.
         val waiting = WebSignInCoordinator.begin(vendor, userAgent, store)
-        try {
-            appContext.startActivity(Intent(appContext, WebSignInActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (failure: Exception) {
-            WebSignInCoordinator.finish(WebSignInResult(false, "The sign-in window could not open: ${failure.message ?: failure::class.simpleName}."))
+        webCookieGate.withLock {
+            // Another sign-in may have replaced this one while it waited; then there is no window to open.
+            if (!waiting.isCompleted) {
+                try {
+                    appContext.startActivity(Intent(appContext, WebSignInActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (failure: Exception) {
+                    WebSignInCoordinator.finish(WebSignInResult(false, "The sign-in window could not open: ${failure.message ?: failure::class.simpleName}."))
+                }
+            }
+            waiting.await()
         }
-        waiting.await()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    override suspend fun <T> withChat(vendor: WebVendor, read: suspend (AiModePage) -> T): T = pageGate.withLock {
+    override suspend fun <T> withChat(vendor: WebVendor, read: suspend (AiModePage) -> T): T = webCookieGate.withLock {
         withContext(Dispatchers.Main) {
             val jar = store.readSession(vendor.providerId) ?: throw WebSessionExpired(vendor)
             val cookies = CookieManager.getInstance()
