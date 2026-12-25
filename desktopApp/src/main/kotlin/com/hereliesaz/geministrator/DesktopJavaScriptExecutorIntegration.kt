@@ -79,6 +79,8 @@ internal class DesktopJavaScriptExecutorIntegration(
             append("const __aiveResult=(function(aive){\n")
             append(executor.source)
             append("\n})(__aiveEnvelope);")
+            // The sandbox would wait for a promise (MCP code execution needs that); a local step stays synchronous.
+            append("if(__aiveResult&&typeof __aiveResult.then==='function'){throw new Error('Return a value, not a promise: a local script is synchronous.');}")
             append("return __aiveResult===undefined?{status:'completed'}:__aiveResult;")
         }
 

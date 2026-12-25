@@ -40,6 +40,7 @@ import kotlinx.serialization.json.put
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -282,6 +283,65 @@ class McpToolLoopTest {
             assertEquals("toolu_1", result.getValue("tool_use_id").jsonPrimitive.content)
             assertTrue(result.getValue("content").jsonPrimitive.content.contains("Sunny in Lyon"))
         }
+    }
+
+    @Test
+    fun openAiAndXaiResponsesFunctionCallsRoundTripStatelessly() = runTest {
+        withContext(Dispatchers.Default) {
+            for (vendor in listOf("openai", "xai")) {
+                val bodies = mutableListOf<JsonObject>()
+                val paths = mutableListOf<String>()
+                val engine = MockEngine { request ->
+                    paths += request.url.encodedPath
+                    assertEquals("Bearer key", request.headers[HttpHeaders.Authorization])
+                    bodies += Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    val reply = if (bodies.size == 1) {
+                        """{"status":"completed","error":null,"output":[{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"opaque"},{"type":"function_call","id":"fc_1","call_id":"call_7","name":"m1_get_weather","arguments":"{\"city\":\"Lyon\"}"}],"usage":{"input_tokens":12,"output_tokens":7}}"""
+                    } else {
+                        """{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"It is sunny."}]}],"usage":{"input_tokens":30,"output_tokens":4}}"""
+                    }
+                    respond(reply, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                }
+                val api: ToolCallingTextGenerationApi = if (vendor == "openai") {
+                    OpenAiResponsesApi(LlmApiKeyProvider { "key" }, model = "gpt-test", client = trackedClient(engine))
+                } else {
+                    XaiResponsesApi(LlmApiKeyProvider { "key" }, model = "grok-test", client = trackedClient(engine))
+                }
+                val toolbox = FakeToolbox()
+                val outcome = McpToolLoop().run(api, "What is the weather?", toolbox)
+
+                assertEquals("It is sunny.", outcome.result.text)
+                assertEquals(42L, outcome.result.inputTokens)
+                assertEquals(listOf("m1_get_weather" to buildJsonObject { put("city", "Lyon") }), toolbox.calls)
+                assertTrue(paths.all { it.endsWith("/responses") }, paths.toString())
+                val first = bodies.first()
+                val tool = first.getValue("tools").jsonArray.single().jsonObject
+                assertEquals("function", tool.getValue("type").jsonPrimitive.content)
+                assertEquals("m1_get_weather", tool.getValue("name").jsonPrimitive.content)
+                assertEquals("object", tool.getValue("parameters").jsonObject.getValue("type").jsonPrimitive.content)
+                assertEquals("false", tool.getValue("strict").jsonPrimitive.content)
+                assertEquals("auto", first.getValue("tool_choice").jsonPrimitive.content)
+                assertEquals("false", first.getValue("store").jsonPrimitive.content)
+                assertEquals(listOf("reasoning.encrypted_content"), first.getValue("include").jsonArray.map { it.jsonPrimitive.content })
+                val input = bodies.last().getValue("input").jsonArray.map { it.jsonObject }
+                assertEquals(4, input.size, "the task, the reasoning item, the call, its result")
+                assertEquals("opaque", input[1].getValue("encrypted_content").jsonPrimitive.content, "reasoning goes back as received")
+                assertEquals("function_call", input[2].getValue("type").jsonPrimitive.content)
+                assertEquals("function_call_output", input[3].getValue("type").jsonPrimitive.content)
+                assertEquals("call_7", input[3].getValue("call_id").jsonPrimitive.content)
+                assertTrue(input[3].getValue("output").jsonPrimitive.content.contains("Sunny in Lyon"))
+            }
+        }
+    }
+
+    @Test
+    fun aCutOffResponsesTurnIsNotAnAnswerAndKeepsWhatItSpent() {
+        val cut = Json.parseToJsonElement(
+            """{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[],"usage":{"input_tokens":9,"output_tokens":3}}""",
+        ).jsonObject
+        val failure = assertFailsWith<OutputTruncatedException> { ResponsesToolWire.turn(cut) }
+        assertEquals(9L, failure.spentInputTokens)
+        assertEquals(3L, failure.spentOutputTokens)
     }
 
     @Test

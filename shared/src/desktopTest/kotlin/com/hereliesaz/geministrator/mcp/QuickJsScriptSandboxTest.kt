@@ -1,7 +1,9 @@
 package com.hereliesaz.geministrator.mcp
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -44,6 +46,50 @@ class QuickJsScriptSandboxTest {
         )
         assertEquals(ScriptRunResult.Completed("""{"n":42,"refused":"not allowed","names":["m1_echo","m1_refused"]}"""), result)
         assertEquals(listOf("m1_echo" to """{"n":41}""", "m1_refused" to "{}"), bridge.calls)
+    }
+
+    @Test
+    fun asyncCallsQueuedTogetherRunSideBySide() = runBlocking<Unit> {
+        // Each call waits for the other to arrive, so calls made one after another would never finish.
+        val both = CompletableDeferred<Unit>()
+        var arrived = 0
+        val bridge = object : ScriptBridge {
+            override val toolNames = listOf("m1_echo")
+
+            override suspend fun call(toolName: String, argumentsJson: String): ScriptBridgeReply {
+                if (++arrived == 2) both.complete(Unit)
+                withTimeout(10_000) { both.await() }
+                return ScriptBridgeReply(argumentsJson, isError = false)
+            }
+        }
+        val result = sandbox.run(
+            "const r = await Promise.all([tools.m1_echo.async({i:1}), tools.m1_echo.async({i:2})]); return r.map(x => JSON.parse(x).i);",
+            ScriptLimits(),
+            bridge,
+        )
+        assertEquals(ScriptRunResult.Completed("[1,2]"), result)
+    }
+
+    @Test
+    fun aRefusedAsyncCallRejectsAndAnUncaughtRejectionFailsTheScript() = runBlocking<Unit> {
+        val settled = sandbox.run(
+            "const r = await Promise.allSettled([tools.m1_refused.async(), tools.m1_echo.async({n:1})]); " +
+                "return r.map(x => x.status + ':' + (x.value || x.reason.message));",
+            ScriptLimits(),
+            FakeBridge(),
+        )
+        assertEquals(ScriptRunResult.Completed("""["rejected:not allowed","fulfilled:{\"n\":1}"]"""), settled)
+        val uncaught = sandbox.run("await tools.m1_refused.async(); return 1;", ScriptLimits(), FakeBridge())
+        assertTrue(assertIs<ScriptRunResult.Failed>(uncaught).reason.contains("not allowed"), uncaught.toString())
+        val never = sandbox.run("await new Promise(() => {}); return 1;", ScriptLimits(), FakeBridge())
+        assertIs<ScriptRunResult.Failed>(never)
+    }
+
+    @Test
+    fun aRunawayPromiseLoopIsStoppedByTheGuestTimeLimit() = runBlocking<Unit> {
+        val result = sandbox.run("while (true) await 0;", ScriptLimits(guestTimeMillis = 2_000), FakeBridge())
+        val failed = assertIs<ScriptRunResult.Failed>(result)
+        assertTrue(failed.limitExceeded, failed.reason)
     }
 
     @Test

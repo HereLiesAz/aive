@@ -123,13 +123,19 @@ class CodeExecutionToolSource(
     private inner class SandboxToolbox(
         private val tools: McpToolbox,
         private val sandbox: ScriptSandboxRuntime,
-    ) : McpToolbox {
+    ) : SelfNarrowingToolbox {
         private val callable = tools.offers.filter { it.name != TOOL_NAME }
         override val offers: List<McpToolOffer> =
             listOf(sandboxOffer(callable)) + callable.take(McpHost.MAX_OFFERS - 1)
 
         override suspend fun call(offerName: String, arguments: JsonObject): McpToolOutcome =
             if (offerName == TOOL_NAME) runScript(arguments) else tools.call(offerName, arguments)
+
+        /** A script reaches only the allowed tools too; without the sandbox in the list there is no sandbox. */
+        override fun narrowedTo(allowed: Set<String>): McpToolbox {
+            val narrowed = FilteredMcpToolbox(tools, allowed)
+            return if (TOOL_NAME in allowed) SandboxToolbox(narrowed, sandbox) else narrowed
+        }
 
         private suspend fun runScript(arguments: JsonObject): McpToolOutcome {
             fun outcome(text: String, isError: Boolean) = McpToolOutcome(
@@ -229,9 +235,10 @@ class CodeExecutionToolSource(
                 append("system access. Use it instead of many separate tool calls when you need to call several tools, ")
                 append("loop, or filter large results: only the program's final value comes back to you. ")
                 append("Each other tool offered in this run is a function tools.<name>(args) taking the same arguments ")
-                append("object and returning that tool's text result as a string (use JSON.parse for JSON). Calls are ")
-                append("synchronous: do not use async or await. A refused or failed call throws an Error. ")
-                append("The program's body is a function: end it with `return <value>` (a string or JSON-serializable value). ")
+                append("object and returning that tool's text result as a string (use JSON.parse for JSON). A refused ")
+                append("or failed call throws an Error. To make several calls at the same time, use ")
+                append("tools.<name>.async(args), which returns a promise: await Promise.all([...]) or Promise.allSettled([...]). ")
+                append("The program's body is an async function: end it with `return <value>` (a string or JSON-serializable value). ")
                 append("Every tool call still needs the user's approval for its server. Available: ")
                 append(callable.joinToString(", ") { it.name }.take(1_500))
                 append(".")

@@ -105,7 +105,7 @@ Notes.
 
 - Desktop surfaces live under `~/.aive/role-surfaces` (`spreadsheets/`, `databases/`, and one marker file per applied mutation key in `mutations/`); Android keeps the same pieces in the app's private storage and preferences.
 - The XLSX reader and writer is one class, `XlsxCodec` (`shared/src/jvmArchiveMain`), compiled into both JVM targets.
-- A desktop script that returns a promise fails the step (the QuickJS sandbox is synchronous); on Android it completes with no output.
+- A desktop script that returns a promise fails the step (local scripts stay synchronous there); on Android it completes with no output.
 
 ## What remains, and why
 

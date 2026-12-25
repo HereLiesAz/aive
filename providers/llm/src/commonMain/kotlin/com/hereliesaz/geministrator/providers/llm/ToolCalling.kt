@@ -64,7 +64,8 @@ data class ToolRound(val turn: ToolTurn, val results: List<ToolCallResult>)
 
 /**
  * A text API that can offer functions to its model: Anthropic `tool_use`, OpenAI-compatible
- * `tools`, Gemini `functionDeclarations`. Stateless: every call carries the whole exchange so far.
+ * `tools`, Gemini `functionDeclarations`, OpenAI and xAI Responses `function_call`. Stateless:
+ * every call carries the whole exchange so far.
  * With [allowTools] false the model is told not to call any (the loop's last word).
  */
 interface ToolCallingTextGenerationApi : TextGenerationApi {
@@ -398,6 +399,87 @@ internal object CompatibleToolWire {
             native = native,
             inputTokens = usage?.long("prompt_tokens"),
             outputTokens = usage?.long("completion_tokens"),
+        )
+    }
+}
+
+/**
+ * OpenAI and xAI Responses function calling. Stateless (`store: false`): the provider keeps nothing, so every turn's
+ * output items, encrypted reasoning included, go back exactly as received, each call answered under its `call_id`.
+ */
+internal object ResponsesToolWire {
+    fun request(model: String, prompt: String, tools: List<McpToolOffer>, rounds: List<ToolRound>, allowTools: Boolean): JsonObject =
+        buildJsonObject {
+            put("model", model)
+            putJsonArray("input") {
+                addJsonObject {
+                    put("role", "user")
+                    put("content", prompt)
+                }
+                rounds.forEach { round ->
+                    round.turn.native.arrayOrEmpty().forEach { item -> add(item) }
+                    round.results.forEach { result ->
+                        addJsonObject {
+                            put("type", "function_call_output")
+                            put("call_id", result.callId)
+                            put("output", if (result.isError) "ERROR: ${result.content}" else result.content)
+                        }
+                    }
+                }
+            }
+            putJsonArray("tools") {
+                tools.forEach { tool ->
+                    addJsonObject {
+                        put("type", "function")
+                        put("name", tool.name)
+                        put("description", tool.description)
+                        put("parameters", tool.inputSchema)
+                        // A server's schema is offered as it is: strict mode would refuse most of them.
+                        put("strict", false)
+                    }
+                }
+            }
+            put("tool_choice", if (allowTools) "auto" else "none")
+            put("store", false)
+            putJsonArray("include") { add(JsonPrimitive("reasoning.encrypted_content")) }
+        }
+
+    fun turn(response: JsonObject): ToolTurn {
+        val usage = response["usage"] as? JsonObject
+        val inputTokens = usage?.long("input_tokens")
+        val outputTokens = usage?.long("output_tokens")
+        val cachedTokens = (usage?.get("input_tokens_details") as? JsonObject)?.long("cached_tokens")
+        val incomplete = (response["incomplete_details"] as? JsonObject)?.str("reason")
+        val problem = (response["error"] as? JsonObject)?.str("message")
+        if (incomplete == "max_output_tokens") {
+            throw OutputTruncatedException(
+                "OpenAI response was truncated at the output-token limit (max_output_tokens); output is incomplete",
+                inputTokens, outputTokens, cachedTokens,
+            )
+        }
+        val status = response.str("status")
+        if (status == "incomplete" || status == "failed") {
+            throw SpentGenerationFailure(
+                "OpenAI response $status: " + (problem ?: incomplete ?: "no detail") + "; output is incomplete",
+                null, inputTokens, outputTokens, cachedTokens,
+            )
+        }
+        if (problem != null) error("OpenAI response error: $problem")
+        val output = response["output"] as? JsonArray ?: JsonArray(emptyList())
+        val items = output.mapNotNull { it as? JsonObject }
+        return ToolTurn(
+            text = items.filter { it.str("type") == "message" }
+                .flatMap { it["content"].arrayOrEmpty() }
+                .mapNotNull { it as? JsonObject }
+                .filter { it.str("type") == "output_text" }
+                .mapNotNull { it.str("text") }
+                .joinToString(""),
+            calls = items.filter { it.str("type") == "function_call" }.map { call ->
+                ToolCall(id = call.str("call_id").orEmpty(), name = call.str("name").orEmpty(), arguments = parseArguments(call["arguments"]))
+            },
+            native = output,
+            inputTokens = inputTokens,
+            outputTokens = outputTokens,
         )
     }
 }
