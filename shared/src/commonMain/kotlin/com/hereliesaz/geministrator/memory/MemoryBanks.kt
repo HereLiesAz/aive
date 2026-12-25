@@ -73,6 +73,15 @@ class MemoryBanks(
     }
 
     /**
+     * Keeps [workflowId]'s bank open while [block] makes several reads of it, so a read of another bank meanwhile
+     * cannot close it between them.
+     */
+    suspend fun <T> holding(workflowId: String, block: suspend () -> T): T {
+        val key = requireNotNull(memoryBankKey(workflowId)) { "A memory bank belongs to a workflow" }
+        return withBank(key) { block() }
+    }
+
+    /**
      * Runs [block] on the bank's open store. The bank counts as in use meanwhile, so it is never closed under
      * the call; once idle it may be closed (only a store with a connection to release) when too many are open.
      */

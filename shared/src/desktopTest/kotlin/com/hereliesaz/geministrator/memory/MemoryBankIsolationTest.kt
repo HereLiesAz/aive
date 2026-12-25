@@ -69,4 +69,18 @@ class MemoryBankIsolationTest {
         assertEquals(1, opens["b"], "opens: $opens")
         assertEquals(1, opens["c"], "opens: $opens")
     }
+
+    @Test
+    fun aHeldBankIsNotClosedByReadsOfAnother() = runBlocking {
+        val opens = mutableMapOf<String, Int>()
+        val banks = MemoryBanks({ key -> OpenCountingStore(key, opens) }, maxOpen = 1)
+
+        banks.holding("b") {
+            banks.store("b").revision()
+            banks.store("c").revision()
+            banks.store("b").revision()
+        }
+
+        assertEquals(1, opens["b"], "opens: $opens")
+    }
 }
