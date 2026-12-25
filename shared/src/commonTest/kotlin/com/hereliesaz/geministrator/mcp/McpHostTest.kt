@@ -1,9 +1,12 @@
 package com.hereliesaz.geministrator.mcp
 
 import com.russhwolf.settings.MapSettings
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -103,6 +106,24 @@ class McpHostTest {
 
         host.toolbox("run-3")!!.call("m1_lookup", args)
         assertEquals(3, consent.asked.size, "a new run asks again")
+    }
+
+    @Test
+    fun callsMadeSideBySideAskOncePerServer() = runTest {
+        val server = FakeMcpServer(listOf("lookup"))
+        val answer = CompletableDeferred<McpConsentDecision>()
+        var asked = 0
+        val host = host(server, McpConsentGate { asked++; answer.await() })
+        host.addHttpServer("Docs", "https://docs.example/mcp", bearerToken = null)
+        val toolbox = host.toolbox("run-1")!!
+
+        val calls = List(3) { async { toolbox.call("m1_lookup", JsonObject(emptyMap())) } }
+        yield()
+        answer.complete(McpConsentDecision.AllowForRun)
+
+        assertTrue(calls.awaitAll().none { it.isError })
+        assertEquals(1, asked, "one question for the server, however many calls wait on it")
+        assertEquals(3, server.calls.size)
     }
 
     @Test

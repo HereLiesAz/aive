@@ -176,6 +176,8 @@ kotlin {
             // Semantics-tree assertions (HudSemanticsTest).
             @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
             implementation(compose.uiTest)
+            // The opt-in live MCP test (McpLiveServerTest) speaks to a real server.
+            implementation(libs.ktor.client.cio)
         }
 
         commonTest.dependencies {
@@ -270,6 +272,16 @@ tasks.matching { it.name == "desktopTest" }.configureEach {
     inputs.files(rootProject.fileTree("docs") { include("*.md") })
         .withPropertyName("suiteCountDocs")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// McpLiveServerTest reads its server from the environment, which Gradle does not track: a live run must really run.
+val liveMcpServer = providers.environmentVariable("AIVE_LIVE_MCP_URL").orElse("")
+    .zip(providers.environmentVariable("AIVE_LIVE_MCP_COMMAND").orElse("")) { url, command -> url + command }
+tasks.matching { it.name == "desktopTest" }.configureEach {
+    val test = this as? org.gradle.api.tasks.testing.Test ?: return@configureEach
+    test.inputs.property("aiveLiveMcpServer", liveMcpServer)
+    test.outputs.upToDateWhen { liveMcpServer.get().isEmpty() }
+    test.outputs.cacheIf { liveMcpServer.get().isEmpty() }
 }
 
 // The app-integration adapter corpus (tools/app_integration_training) is written by

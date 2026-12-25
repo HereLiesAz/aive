@@ -186,10 +186,25 @@ class OpenAiResponsesApi(
     private val model: String = "gpt-5.6",
     private val baseUrl: String = "https://api.openai.com/v1",
     client: HttpClient = sharedLlmHttpClient(),
-) : TextGenerationApi {
+) : ToolCallingTextGenerationApi {
     private val client = client.config { followRedirects = false }
 
     override val modelId: String get() = model
+
+    override suspend fun converse(
+        prompt: String,
+        tools: List<com.hereliesaz.geministrator.mcp.McpToolOffer>,
+        rounds: List<ToolRound>,
+        allowTools: Boolean,
+    ): ToolTurn {
+        val key = apiKeyProvider.requireKey("OpenAI")
+        val body = ResponsesToolWire.request(model, prompt, tools, rounds, allowTools)
+        return ResponsesToolWire.turn(
+            client.postJson("$baseUrl/responses", body, "generate OpenAI response") {
+                header(HttpHeaders.Authorization, "Bearer $key")
+            },
+        )
+    }
 
     /** OpenAI caches long prompt prefixes automatically and reports `input_tokens_details.cached_tokens`. */
     override val promptCaching: PromptCacheCapabilities get() = IMPLICIT_PREFIX_CACHING
@@ -330,7 +345,7 @@ class XaiResponsesApi(
     private val model: String = "grok-4.6",
     private val baseUrl: String = "https://api.x.ai/v1",
     client: HttpClient = sharedLlmHttpClient(),
-) : TextGenerationApi {
+) : ToolCallingTextGenerationApi {
     private val delegate = OpenAiResponsesApi(
         apiKeyProvider = apiKeyProvider,
         model = model,
@@ -343,6 +358,13 @@ class XaiResponsesApi(
     override val promptCaching: PromptCacheCapabilities get() = delegate.promptCaching
 
     override val outputTokenCap: Int? get() = delegate.outputTokenCap
+
+    override suspend fun converse(
+        prompt: String,
+        tools: List<com.hereliesaz.geministrator.mcp.McpToolOffer>,
+        rounds: List<ToolRound>,
+        allowTools: Boolean,
+    ): ToolTurn = delegate.converse(prompt, tools, rounds, allowTools)
 
     override suspend fun generate(prompt: String): TextGenerationResult = delegate.generate(prompt)
 

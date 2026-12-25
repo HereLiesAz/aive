@@ -102,6 +102,23 @@ class CodeExecutionToolSourceTest {
     }
 
     @Test
+    fun aScriptInAStepWithAToolListReachesOnlyThoseTools() = runTest {
+        val inner = CountingToolbox()
+        val runtime = FakeRuntime { _, _, bridge ->
+            assertEquals(listOf("m1_search"), bridge.toolNames)
+            assertTrue(bridge.call("m1_fetch", "{}").isError)
+            ScriptRunResult.Completed("1")
+        }
+        val whole = assertNotNull(CodeExecutionToolSource(McpToolSource { inner }, runtime, enabled()).toolbox("run"))
+        val narrowed = assertNotNull(whole.restrictedTo(listOf(CodeExecutionToolSource.TOOL_NAME, "m1_search")))
+
+        assertEquals(listOf(CodeExecutionToolSource.TOOL_NAME, "m1_search"), narrowed.offers.map(McpToolOffer::name))
+        assertFalse(narrowed.call(CodeExecutionToolSource.TOOL_NAME, script("return 1")).isError)
+        assertTrue(inner.calls.isEmpty(), "the disallowed tool never ran")
+        assertEquals(listOf("m1_search"), assertNotNull(whole.restrictedTo(listOf("m1_search"))).offers.map(McpToolOffer::name))
+    }
+
+    @Test
     fun ordinaryToolsStillCallThrough() = runTest {
         val inner = CountingToolbox()
         val toolbox = assertNotNull(CodeExecutionToolSource(McpToolSource { inner }, FakeRuntime { _, _, _ -> error("not run") }, enabled()).toolbox("run"))

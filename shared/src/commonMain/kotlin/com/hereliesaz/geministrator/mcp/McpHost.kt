@@ -91,6 +91,8 @@ class McpHost(
     private val elicitation: McpElicitationGate? = null,
 ) : McpToolSource {
     private val mutex = Mutex()
+    /** Held from looking for an earlier answer to recording the new one, so calls made side by side ask once. */
+    private val asking = Mutex()
     private val _servers = MutableStateFlow(store.read())
     private val clients = mutableMapOf<String, McpClient>()
     private val runConsents = LinkedHashMap<String, MutableSet<String>>()
@@ -235,7 +237,17 @@ class McpHost(
         /** How the keeper's consent let this call through, or null when it did not (a refusal). */
         private suspend fun allowed(server: McpServerConfig, offer: McpToolOffer, arguments: JsonObject): ActionGate? {
             if (server.alwaysAllowed) return ActionGate.McpConsentAlways
-            if (!offer.destructive && mutex.withLock { runConsents[runKey]?.contains(server.id) == true }) return ActionGate.McpConsentRun
+            if (!offer.destructive && allowedForRun(server.id)) return ActionGate.McpConsentRun
+            return asking.withLock { ask(server, offer, arguments) }
+        }
+
+        private suspend fun allowedForRun(serverId: String): Boolean =
+            mutex.withLock { runConsents[runKey]?.contains(serverId) == true }
+
+        /** Under [asking]: a call that waited here takes the answer the call before it got, and only then asks. */
+        private suspend fun ask(server: McpServerConfig, offer: McpToolOffer, arguments: JsonObject): ActionGate? {
+            if (_servers.value.any { it.id == server.id && it.alwaysAllowed }) return ActionGate.McpConsentAlways
+            if (!offer.destructive && allowedForRun(server.id)) return ActionGate.McpConsentRun
             val decision = consent.decide(
                 McpConsentRequest(
                     serverId = server.id,

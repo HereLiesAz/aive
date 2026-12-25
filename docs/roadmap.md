@@ -146,7 +146,9 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] Run-machine slice 8: `cycleLocked`, its counters and measurements; parallel forked runs. (The Antagonist's takeover ceiling is in the machine since ABI 58.)
 - [ ] blockers part-wired; the chunker unwired (no source has a known per-message limit to cut to; [Chunked prompts](Chunked-Prompts.md)); the ladder validator is not a gate.
 - [ ] `aive-cli` does not link `aive-runtime`; no Rust MCP server.
-- [ ] MCP: Android sandbox and stdio, async scripts, durable tasks, per-role servers, Responses tools, a live acceptance test.
+- [x] MCP: async scripts with parallel calls, OpenAI and xAI Responses function calling, and an opt-in live acceptance test ([MCP host](architecture/MCP_HOST.md)). Written, not yet compiled.
+- [ ] MCP: run the live acceptance test against a real server, and a tool run on a real OpenAI and xAI model.
+- [ ] MCP, owner decisions: the Android script sandbox (quickjs4j is unmeasured on a phone) and stdio servers on Android (which programs a phone may start); per-role server selection (a new control, and whether it only narrows what a swarm is offered); durable task ids (what takes a task's result when the run that asked is gone).
 - [x] The CLI daemon joins a compute pool when the environment switches it on (`AIVE_COMPUTE=1`, [CLI](CLI.md#compute-pool)). Written, not yet compiled or run.
 - [ ] Owner decision: how the keeper links a repository to the headless engine; until then its pool worker has nothing it may run.
 - [ ] Owner decision: no app builds a mesh transport (`shared/.../mesh/`). The relay pool already does this job; wiring the mesh needs a rooms relay (none exists: `computeRelay/` serves pools, `relay/` serves Remote access) and a pairing control. Build it, or retire it?

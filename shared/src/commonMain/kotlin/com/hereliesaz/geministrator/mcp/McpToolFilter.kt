@@ -6,6 +6,14 @@ import kotlinx.serialization.json.JsonObject
 const val TOOL_NOT_ALLOWED: String = "TOOL_NOT_ALLOWED"
 
 /**
+ * A toolbox with an offer that reaches its other tools itself (the script sandbox): wrapping it from outside would not
+ * hold that offer to the step's list, so it narrows its own inside.
+ */
+interface SelfNarrowingToolbox : McpToolbox {
+    fun narrowedTo(allowed: Set<String>): McpToolbox
+}
+
+/**
  * A run's toolbox cut down to the tools one step's contract allows (docs/Step-Templates.md). The offers are exactly
  * those named in [allowed]; a call to any other name is refused as an error outcome and never reaches a server.
  */
@@ -35,6 +43,7 @@ class FilteredMcpToolbox(
  */
 fun McpToolbox.restrictedTo(names: List<String>?): McpToolbox? {
     if (names == null) return this
-    val filtered = FilteredMcpToolbox(this, names.toSet())
+    val allowed = names.toSet()
+    val filtered = if (this is SelfNarrowingToolbox) narrowedTo(allowed) else FilteredMcpToolbox(this, allowed)
     return filtered.takeIf { it.offers.isNotEmpty() }
 }
