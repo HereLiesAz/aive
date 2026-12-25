@@ -2344,8 +2344,12 @@ class ApplicationRuntime private constructor(
         val outgoing = current ?: return
         if (outgoing.state.run.id == continuing) return
         if (outgoing.state.run.status.isTerminal() && outgoing.state.handles.isEmpty()) return
+        // A run frozen for Nanny review is left as it is, not cancelled: trying one of its solutions opens
+        // another run, and the keeper comes back to resume this one. Only sessions the freeze has not yet
+        // stopped are asked again here.
+        val frozen = (persistence.runs.get(outgoing.state.run.id) ?: outgoing.state.run).globalPause != null
         try {
-            if (persistence.runs.get(outgoing.state.run.id) != null) {
+            if (!frozen && persistence.runs.get(outgoing.state.run.id) != null) {
                 coordinator.cancel(outgoing.project, outgoing.definition, outgoing.state, nowEpochMillis())
             } else {
                 // The stored runs were replaced (an import, a recovery): nothing to write back, but its sessions still bill.

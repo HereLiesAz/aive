@@ -209,9 +209,9 @@ class WorkflowRuntimeCoordinator(
             run.taskRuns.forEach { (taskDefinitionId, taskRun) ->
                 val providerId = taskRun.assignedProviderId ?: return@forEach
                 val providerRunId = taskRun.providerRunId ?: return@forEach
-                if (!taskRun.status.canReconnect()) return@forEach
+                val live = run.sessionTaskRun(taskRun) ?: return@forEach
                 val handle = ManagedSessionHandle(taskRun.id, providerId, providerRunId)
-                reconnectSession(handle, project, definition, run, taskDefinitionId, taskRun)
+                reconnectSession(handle, project, definition, run, taskDefinitionId, live)
                 put(taskDefinitionId, handle)
             }
         }
@@ -261,6 +261,16 @@ class WorkflowRuntimeCoordinator(
             // Stopped by a spend cap: nothing runs or starts until the keeper lifts the stop.
             if (state.handles.isEmpty()) return state
             return stopRemainingSessions(state, nowEpochMillis)
+        }
+
+        // A globally paused run holds only sessions the pause has not managed to stop yet.
+        if (state.run.globalPause != null && state.handles.isNotEmpty()) {
+            val stop = stopSessions(state.run, state.handles, nowEpochMillis)
+            val stopped = (state.handles.keys - stop.askAgain.keys)
+                .fold(state.run.withStoppedUsage(stop.usage)) { run, taskId -> run.withoutProviderSession(taskId) }
+            val pausedState = WorkflowRuntimeState(stopped, stop.askAgain)
+            if (stopped != state.run) persist(project, definition, pausedState)
+            return pausedState
         }
 
         var nextRun = reconcileResolvedApprovalGates(definition, state.run, nowEpochMillis)
@@ -752,7 +762,14 @@ class WorkflowRuntimeCoordinator(
         handles: Map<TaskDefinitionId, ManagedSessionHandle>,
         nowEpochMillis: Long,
     ): WorkflowRuntimeState {
-        val closedGates = closeFailureEscalationsForTerminalRun(run, nowEpochMillis)
+        val reviewed = if (
+            run.globalPause?.let { persistence.approvalGates.get(it.orchestratorGateId)?.status } in OPEN_GATE_STATUSES
+        ) {
+            stopOrchestratorReviewSession(persistence, sessionGateway, run, stop = true, nowEpochMillis = nowEpochMillis)
+        } else {
+            run
+        }
+        val closedGates = closeFailureEscalationsForTerminalRun(reviewed, nowEpochMillis)
         val stop = stopSessions(closedGates, handles, nowEpochMillis)
         val closed = closedGates.withStoppedUsage(stop.usage)
         val terminalState = WorkflowRuntimeState(closed, stop.askAgain)
@@ -975,39 +992,8 @@ class WorkflowRuntimeCoordinator(
         taskId: TaskDefinitionId,
         handle: ManagedSessionHandle,
         nowEpochMillis: Long,
-    ): ManagedSessionUsage? {
-        val usage = try {
-            sessionGateway.usageReport(handle)?.sanitized()
-        } catch (_: Exception) {
-            null
-        } ?: return null
-        try {
-            persistence.events.append(
-                ProviderUsageRecorded(
-                    workflowRunId = run.id,
-                    taskDefinitionId = taskId,
-                    providerId = handle.providerId,
-                    providerRunId = handle.providerRunId,
-                    inputTokens = usage.inputTokens,
-                    outputTokens = usage.outputTokens,
-                    costUsd = usage.costUsd,
-                    cacheHitFraction = usage.cacheHitFraction,
-                    latencyMillis = usage.latencyMillis,
-                    costUnknown = usage.costUnknown,
-                    model = usage.model,
-                    modelConsistent = usage.modelConsistent,
-                    deliveredArtifactIds = usage.deliveredArtifactIds,
-                    deliveredMemoryAddresses = usage.deliveredMemoryAddresses,
-                    requestSha256 = usage.requestSha256,
-                    requestChars = usage.requestChars,
-                    occurredAtEpochMillis = nowEpochMillis,
-                ),
-            )
-        } catch (_: Throwable) {
-            // The event is telemetry for the hourly cap; the run's own total below still counts it.
-        }
-        return usage
-    }
+    ): ManagedSessionUsage? =
+        recordSessionUsage(persistence, sessionGateway, run.id, taskId, handle, nowEpochMillis)
 
     /** [run] with each task's stopped-session [usage] added to what that task has spent. */
     private fun WorkflowRun.withStoppedUsage(usage: Map<TaskDefinitionId, ManagedSessionUsage>): WorkflowRun {
@@ -1169,15 +1155,28 @@ class WorkflowRuntimeCoordinator(
         project: Project,
         definition: WorkflowDefinition,
     ): Map<TaskDefinitionId, ManagedSessionHandle> = buildMap {
-        putAll(existing.filterKeys { taskId -> run.taskRuns[taskId]?.status?.canReconnect() == true })
+        putAll(existing.filterKeys { taskId -> run.taskRuns[taskId]?.let { run.sessionTaskRun(it) } != null })
         run.taskRuns.forEach { (taskDefinitionId, taskRun) ->
-            if (containsKey(taskDefinitionId) || !taskRun.status.canReconnect()) return@forEach
+            if (containsKey(taskDefinitionId)) return@forEach
+            val live = run.sessionTaskRun(taskRun) ?: return@forEach
             val providerId = taskRun.assignedProviderId ?: return@forEach
             val providerRunId = taskRun.providerRunId ?: return@forEach
             val handle = ManagedSessionHandle(taskRun.id, providerId, providerRunId)
-            reconnectSession(handle, project, definition, run, taskDefinitionId, taskRun)
+            reconnectSession(handle, project, definition, run, taskDefinitionId, live)
             put(taskDefinitionId, handle)
         }
+    }
+
+    /**
+     * [taskRun] as its provider session should be reconnected, or null when it holds none. A session a
+     * global pause parked but did not get to stop is reconnected too, so it can be stopped.
+     */
+    private fun WorkflowRun.sessionTaskRun(taskRun: TaskRun): TaskRun? {
+        if (taskRun.status.canReconnect()) return taskRun
+        val parked = globalPause?.taskSnapshots
+            ?.firstOrNull { it.taskDefinitionId == taskRun.taskDefinitionId && it.resumeAsRetry }
+            ?: return null
+        return taskRun.copy(status = parked.status)
     }
 
     private suspend fun ensureMissingFailureEscalationGates(
@@ -1845,6 +1844,8 @@ class WorkflowRuntimeCoordinator(
             TaskRunStatus.Failed,
             TaskRunStatus.Cancelled,
         )
+        val OPEN_GATE_STATUSES: Set<ApprovalGateStatus> =
+            setOf(ApprovalGateStatus.Pending, ApprovalGateStatus.Applying)
         const val HOURLY_SPEND_RECHECK_MILLIS: Long = 60_000L
         const val MAX_SESSION_CANCEL_ATTEMPTS: Int = 5
 

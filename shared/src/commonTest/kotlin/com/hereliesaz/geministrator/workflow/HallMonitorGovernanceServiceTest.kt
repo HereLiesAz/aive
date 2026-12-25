@@ -184,6 +184,101 @@ class HallMonitorGovernanceServiceTest {
         assertTrue(failure.message.orEmpty().contains("User review is still pending"))
     }
 
+    @Test
+    fun aReportTheKeeperHasRuledOnDoesNotPauseTheResumedRunAgain() = runTest {
+        val fixture = fixture(verdict = "pass")
+        val service = HallMonitorGovernanceService(fixture.persistence)
+        val paused = assertNotNull(service.pauseIfApprovedReportReady(WorkflowRuntimeState(fixture.run), NoOpSessionGateway, 50L))
+        service.decideOrchestratorReview(paused.run, false, "No", 60L)
+        service.decideHumanReview(paused.run, false, "No", 61L)
+        val resumed = service.resumeAfterReviews(paused.run, 70L)
+
+        assertNull(service.pauseIfApprovedReportReady(WorkflowRuntimeState(resumed), NoOpSessionGateway, 80L))
+    }
+
+    @Test
+    fun pausingCountsAndReleasesTheSessionsItStopsAndKeepsTheOnesThatWouldNot() = runTest {
+        for (refuse in listOf(false, true)) {
+            val fixture = fixture(verdict = "pass")
+            val gateway = StoppingSessionGateway(refuseCancel = refuse)
+            val handle = ManagedSessionHandle(TaskRunId("worker-run"), AgentProviderId("provider"), ProviderRunId("provider-run"))
+
+            val paused = HallMonitorGovernanceService(fixture.persistence).pauseAfterAntagonistPass(
+                state = WorkflowRuntimeState(fixture.run, mapOf(fixture.workerTask to handle)),
+                reportArtifactId = fixture.report.id,
+                antagonistReviewArtifactId = fixture.review.id,
+                sessionGateway = gateway,
+                nowEpochMillis = 50L,
+            )
+
+            // Either way the run is paused and stored as paused: a refusal never leaves it half running.
+            val stored = assertNotNull(fixture.persistence.runs.get(fixture.run.id))
+            assertNotNull(stored.globalPause)
+            val worker = stored.taskRuns.getValue(fixture.workerTask)
+            assertEquals(TaskRunStatus.Blocked, worker.status)
+            if (refuse) {
+                assertEquals(setOf(fixture.workerTask), paused.handles.keys)
+                assertEquals(ProviderRunId("provider-run"), worker.providerRunId)
+                assertTrue(gateway.released.isEmpty())
+            } else {
+                assertTrue(paused.handles.isEmpty())
+                assertNull(worker.providerRunId)
+                assertEquals(10L, worker.usage?.inputTokens)
+                assertEquals(listOf(handle), gateway.released)
+            }
+        }
+    }
+
+    @Test
+    fun theFinishedOrchestratorReviewSessionIsCountedAndReleased() = runTest {
+        val fixture = fixture(verdict = "pass")
+        val service = HallMonitorGovernanceService(fixture.persistence)
+        val project = Project(fixture.run.projectId, "Project", createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L)
+        val gateway = StoppingSessionGateway()
+        val paused = service.pauseAfterAntagonistPass(
+            state = WorkflowRuntimeState(fixture.run),
+            reportArtifactId = fixture.report.id,
+            antagonistReviewArtifactId = fixture.review.id,
+            sessionGateway = gateway,
+            nowEpochMillis = 50L,
+        )
+        val started = service.reconcileOrchestratorReview(project, paused.run, gateway, 60L)
+
+        val decided = service.reconcileOrchestratorReview(project, started, gateway, 70L)
+
+        assertEquals(10L, decided.taskRuns.getValue(fixture.hallTask).usage?.inputTokens)
+        assertEquals(decided, fixture.persistence.runs.get(fixture.run.id))
+        assertEquals(ProviderRunId("provider-run"), gateway.released.single().providerRunId)
+    }
+
+    private class StoppingSessionGateway(private val refuseCancel: Boolean = false) : ManagedSessionGateway {
+        val released = mutableListOf<ManagedSessionHandle>()
+
+        override suspend fun resolveProvider(selection: ProviderSelectionRequest): AgentProviderId = AgentProviderId("provider")
+
+        override suspend fun createSession(request: ManagedSessionRequest): ManagedSessionHandle =
+            ManagedSessionHandle(request.taskRequest.taskRunId, AgentProviderId("provider"), ProviderRunId("provider-run"))
+
+        override suspend fun status(handle: ManagedSessionHandle): ManagedSessionStatus = ManagedSessionStatus.Completed
+
+        override suspend fun message(handle: ManagedSessionHandle, message: String): ProviderActionResult =
+            ProviderActionResult.Accepted
+
+        override suspend fun approvePlan(handle: ManagedSessionHandle): ProviderActionResult = ProviderActionResult.Accepted
+
+        override suspend fun cancel(handle: ManagedSessionHandle): ProviderActionResult =
+            if (refuseCancel) ProviderActionResult.Rejected("busy") else ProviderActionResult.Accepted
+
+        override suspend fun artifacts(handle: ManagedSessionHandle): List<ProviderArtifact> = emptyList()
+
+        override suspend fun usageReport(handle: ManagedSessionHandle): ManagedSessionUsage =
+            ManagedSessionUsage(inputTokens = 10L, outputTokens = 5L)
+
+        override suspend fun release(handle: ManagedSessionHandle) {
+            released += handle
+        }
+    }
+
     private suspend fun fixture(verdict: String): Fixture {
         val persistence = InMemoryWorkflowPersistence()
         val hallTask = TaskDefinitionId("hall-monitor")
