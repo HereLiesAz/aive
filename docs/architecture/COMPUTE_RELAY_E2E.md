@@ -22,6 +22,7 @@ For one payload: a random 256-bit content key encrypts it with AES-256-GCM; for 
 - A slice of a split task is an ordinary lease; its number and count are inside the seal. The relay can see that leases with a common ID prefix and `:slice<i>` suffix belong together.
 - A lease is sealed to every paired, enrolled, unrevoked device. What the worker reads must agree with the routing the relay used (lease ID and origin).
 - Progress and results are sealed to the origin alone. A device that cannot seal to the origin sends neither; there is no plaintext fallback.
+- A restarted origin takes the relay's word for which lease IDs exist (`lease_accepted`), not for what came of them: a result must still be sealed and signed by a paired device for that lease ID. It reads only the IDs its own saved runs name.
 
 ## What the relay still sees
 

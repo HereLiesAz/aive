@@ -77,8 +77,10 @@ The relay is what hands out public keys, so a device uses another's keys only af
 5. The relay retains terminal lease results for 24 hours. Unfinished leases are not expired merely
    because their origin is offline: dropping an unfinished external run ID would make it unsafe to infer
    that side effects can be repeated. When the same logical origin reconnects, the relay replays its
-   accepted/claimed/progress/completed state so the client can reconstruct the existing lease instead
-   of dispatching it again. They are bounded all the same: an unfinished lease is cancelled
+   accepted/claimed/completed state (progress is not stored) so the client can reconstruct the existing
+   lease instead of dispatching it again. A restarted app remembers no lease IDs: the replayed
+   `lease_accepted`, which the relay sends only to a lease's origin, is what recreates the record, and
+   every other lease message for an ID the client has no record of is dropped. They are bounded all the same: an unfinished lease is cancelled
    (`LeaseCancelled` to origin and worker) and dropped 24 hours after the relay accepted it.
 6. Publishing is capped: a lease may ask for at most a 10-minute lease duration, an origin may have
    at most 64 unfinished leases in a pool, and a pool holds at most 512 leases including retained
