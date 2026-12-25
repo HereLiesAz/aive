@@ -6,6 +6,9 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **A hook or pipeline file is changed only when the plan you approve has a `May change:` line naming it** (Kotlin not compiled
+  here; CI). Planners are told to write the line only when a step needs it, the drafted plan shows it first, and OpenCode's
+  workflow file follows the same rule: a plan that only mentions the path no longer approves changing it.
 - **`otherwise` is `v0.7.4`, from `v0.7.0`** (`gradle/libs.versions.toml`, `docs/Bisociation.md`; Gradle not run, CI).
 - **A relay task no longer waits forever for a lease the relay dropped** (Kotlin not compiled here; CI). The relay now ends its
   replay with `replay_complete` (protocol version 4; update the relay with the apps). A task it no longer holds fails without

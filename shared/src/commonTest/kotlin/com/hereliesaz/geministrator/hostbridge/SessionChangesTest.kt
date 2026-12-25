@@ -154,6 +154,21 @@ class SessionChangesTest {
     }
 
     @Test
+    fun theDraftedPlanListsPipelineFilesFirstAndWholeAndOnlyFromMayChangeLines() = runTest {
+        val provider = ExternalSessionAgentProvider(engine().board, space)
+        val path = ".github/workflows/ci.yml"
+        // Past the objective's excerpt, so the line has to be carried over on its own.
+        val asked = request().copy(objective = "Add the check. ".repeat(40) + "\nMay change: $path")
+        val plan = provider.draftPlan(asked)
+        assertEquals("May change: $path", plan.lines()[1])
+        assertEquals(listOf(path), ChangeValidator.validate(ChangeSubmission(null, listOf(SubmittedFile(path, "x")), ""), plan).paths)
+
+        val mentioned = provider.draftPlan(request().copy(objective = "Fix the bug. Do not touch $path"))
+        assertTrue("May change: $path" !in mentioned)
+        assertFailsWith<ChangeRefusal> { ChangeValidator.validate(ChangeSubmission(null, listOf(SubmittedFile(path, "x")), ""), mentioned) }
+    }
+
+    @Test
     fun aChangeThatDoesNotApplyIsAConflictAndOnlyAnAllowedSessionWithAStepMaySend() = runTest {
         val e = engine()
         val j = e.sessionJoin(body("sessionId" to "sess-1", "host" to "Codex", "role" to "dev"))

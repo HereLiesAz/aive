@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.hostbridge
 
 import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.domain.RepositoryRef
+import com.hereliesaz.geministrator.workflow.MayChangeLines
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -111,7 +112,7 @@ object ChangeValidator {
 
     /**
      * Every check. [approvedPlan] is the text of the plan the person approved for the step: a hook or pipeline file is accepted only when
-     * a "May change:" line of it lists the exact path ([listedPaths]), because then the person agreed to exactly that.
+     * a "May change:" line of it lists the exact path ([MayChangeLines]), because then the person agreed to exactly that.
      */
     fun validate(submission: ChangeSubmission, approvedPlan: String?, limits: ChangeLimits = ChangeLimits()): ValidatedChange {
         val plan = approvedPlan.orEmpty()
@@ -240,7 +241,7 @@ object ChangeValidator {
     fun checkPath(path: String, approvedPlan: String): String {
         val (_, lower) = checkPlainPath(path)
         val isProtected = lower.first() in protectedFirstSegments || lower.last() in protectedNames || lower.any { it == "hooks" } && lower.first().startsWith(".")
-        if (isProtected && path !in listedPaths(approvedPlan)) {
+        if (isProtected && path !in MayChangeLines.paths(approvedPlan)) {
             throw ChangeRefusal("${path.take(80)} is a hook or build pipeline file. It is accepted only when the plan you approved has the line \"May change: ${path.take(80)}\"")
         }
         return path
@@ -260,19 +261,6 @@ object ChangeValidator {
         if (lower.last() in gitControlNames) throw ChangeRefusal("$shown controls how Git behaves and is never accepted")
         return path to lower
     }
-
-    private val mayChangeLine = Regex("""^\s*(?:(?:[-*+]|\d+[.)])\s+)?may change:(.*)$""", RegexOption.IGNORE_CASE)
-
-    /**
-     * The paths the plan's "May change:" lines list, comma separated, each bare or in backticks. A path merely mentioned in prose
-     * allows nothing: "do not touch x" mentions x too.
-     */
-    private fun listedPaths(plan: String): Set<String> =
-        plan.lineSequence().mapNotNull { mayChangeLine.find(it) }
-            .flatMap { it.groupValues[1].split(',') }
-            .map { it.trim().removeSurrounding("`") }
-            .filter { it.isNotEmpty() }
-            .toSet()
 
     /** The repository a step writes, in words for the session. */
     fun describeRepository(repository: RepositoryRef?): String = repository?.let { "${it.owner}/${it.name}" } ?: "the linked repository"
