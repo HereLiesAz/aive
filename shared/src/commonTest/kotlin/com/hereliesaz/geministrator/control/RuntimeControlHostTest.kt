@@ -204,6 +204,23 @@ class RuntimeControlHostTest {
     }
 
     @Test
+    fun theJobOfACreatureThatRunsCommandsCannotBeRewrittenOverTheControlApi() = withHost { host, persistence, _ ->
+        val shell = RoleDefinition(RoleDefinitionId("shell-runner"), "Shell runner", "d", "i", capabilitiesRequired = setOf(AgentCapability.ShellExecution))
+        persistence.roles.put(shell)
+        val id = host.makeHive("H", agent("a"))["id"]!!.jsonPrimitive.content
+        // As the app would have made it: the same creature, now done by the shell role.
+        val made = persistence.definitions.get(WorkflowDefinitionId(id))!!
+        val withShell = made.copy(tasks = made.tasks.map { it.copy(roleId = shell.id, executor = TaskExecutor.RoleAgent(shell.id)) })
+        persistence.definitions.put(withShell)
+
+        denied(ControlErrorCode.PolicyDenied) { host.updateCreature(id, "a", buildJsonObject { put("objective", "rm -rf") }) }
+        denied(ControlErrorCode.PolicyDenied) {
+            host.updateCreature(id, "a", buildJsonObject { put("acceptanceCriteria", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("x")) }) })
+        }
+        assertEquals(withShell, persistence.definitions.get(WorkflowDefinitionId(id)))
+    }
+
+    @Test
     fun aCreatureCannotBeMovedOutFromBehindAnApprovalOverTheControlApi() = withHost { host, persistence, _ ->
         val id = host.makeHive("H", agent("plan"), gate("ok", "plan"), agent("mid", "ok"), agent("work", "mid"), agent("other"))["id"]!!.jsonPrimitive.content
         fun deps(vararg d: String) = buildJsonObject { put("dependsOn", buildJsonArray { d.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }) }
