@@ -6,14 +6,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Receives one completion's text as the engine produces it. Called from any thread, one call at a time. */
@@ -145,7 +143,13 @@ class LiteRtLmTextGenerator(
                     // Priming a prefix reads it on the calling thread, so it runs off the caller's.
                     complete(loaded, limit, offCaller = true) { loaded.complete(split.head, split.tail, it) }
                 }
-                OnDeviceTextGeneration(text = sanitizeOnDeviceText(text))
+                // LiteRT-LM reports no token counts, so they are estimated from the text and marked as such.
+                OnDeviceTextGeneration(
+                    text = sanitizeOnDeviceText(text),
+                    inputTokens = OnDeviceTextAgentProvider.estimateTokens(prompt.length).toLong(),
+                    outputTokens = OnDeviceTextAgentProvider.estimateTokens(text.length).toLong(),
+                    tokensEstimated = true,
+                )
             } finally {
                 scheduleIdleRelease()
             }
@@ -239,7 +243,8 @@ class LiteRtLmTextGenerator(
         var pieces = 0
         var stoppedByLimit = false
         try {
-            withTimeout(timeoutMillis) {
+            // withTimeoutOrNull answers only for this limit: a caller's own timeout stays a cancellation.
+            val finished = withTimeoutOrNull(timeoutMillis) {
                 for (piece in events) {
                     if (stoppedByLimit) continue
                     text.append(piece)
@@ -251,13 +256,15 @@ class LiteRtLmTextGenerator(
                         call.cancel()
                     }
                 }
+                true
+            }
+            if (finished == null) {
+                call.cancel()
+                throw OnDeviceGenerationTimedOut("The on-device model took longer than ${timeoutMillis / 1000} s and was stopped")
             }
         } catch (failure: StreamFailure) {
             // A stop we asked for ends the stream with an error; the text so far is the answer.
             if (!stoppedByLimit) throw IllegalStateException("LiteRT-LM generation failed: ${failure.message}")
-        } catch (timeout: TimeoutCancellationException) {
-            call.cancel()
-            throw OnDeviceGenerationTimedOut("The on-device model took longer than ${timeoutMillis / 1000} s and was stopped")
         } catch (cancelled: CancellationException) {
             call.cancel()
             throw cancelled

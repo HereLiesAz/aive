@@ -14,6 +14,9 @@ import kotlin.random.Random
  * - [efSearch]: beam width while querying, raised to k when k is larger. The accuracy dial.
  * - [seed]: makes the graph, and so results, reproducible for the same insertion order.
  *
+ * A search whose beam yields fewer than k hits, because of its filter or of deleted nodes, is run again with a
+ * wider beam, up to the whole index.
+ *
  * Removal marks a node deleted: it still routes searches but is never returned. Replacing an id
  * deletes the old node and inserts a new one. [compact] rebuilds without deleted nodes once they
  * pile up (callers can watch [deletedCount]).
@@ -106,14 +109,19 @@ class HnswVectorIndex(
         for (layer in topLevel downTo 1) {
             current = greedyClosest(unit, current, layer)
         }
-        val beam = maxOf(efSearch, k)
-        val top = TopK(k)
-        for (candidate in searchLayer(unit, listOf(current), beam, 0)) {
-            if (candidate.node in deleted) continue
-            val id = ids[candidate.node]
-            if (filter(id)) top.offer(id, candidate.score)
+        var beam = maxOf(efSearch, k)
+        while (true) {
+            val top = TopK(k)
+            for (candidate in searchLayer(unit, listOf(current), beam, 0)) {
+                if (candidate.node in deleted) continue
+                val id = ids[candidate.node]
+                if (filter(id)) top.offer(id, candidate.score)
+            }
+            // The filter and the deleted nodes take beam places: widen until k are found or the whole layer was in reach.
+            val hits = top.result()
+            if (hits.size >= k || beam >= vectors.size) return hits
+            beam = if (beam > vectors.size / 2) vectors.size else beam * 2
         }
-        return top.result()
     }
 
     /** Rebuilds the graph from live vectors only, dropping deleted nodes. Same seed, same order. */

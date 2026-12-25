@@ -36,9 +36,17 @@ class ImprovementLedgerTest {
     @Test
     fun textIsBoundedAndControlCharactersAreDropped() {
         val long = "x".repeat(5_000)
-        val (_, proposals) = readCycle("r", "IMPROVEMENT | other | t | s\u0007 | $long | e | u", 1L)
-        assertEquals(1_200, proposals.single().newText.length)
+        val (_, proposals) = readCycle("r", "IMPROVEMENT | other | t | $long\u0007 | text | e | u", 1L)
+        assertEquals(200, proposals.single().summary.length)
         assertFalse(proposals.single().summary.contains('\u0007'))
+    }
+
+    @Test
+    fun aNewTextTooLongToApplyWholeIsCountedMalformedNotCut() {
+        val long = "x".repeat(ImprovementParser.MAX_NEW_TEXT + 1)
+        val (cycle, proposals) = readCycle("r", "IMPROVEMENT | hive-step | h/t | s | $long | e | u", 1L)
+        assertTrue(proposals.isEmpty())
+        assertEquals(1, cycle.malformedLines)
     }
 
     @Test

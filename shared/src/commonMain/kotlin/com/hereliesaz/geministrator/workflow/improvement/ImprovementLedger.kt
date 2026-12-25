@@ -156,6 +156,9 @@ object ImprovementParser {
 
     private const val SUMMARY = 200
     private const val TEXT = 1_200
+
+    /** The longest new text a proposal line may carry. A longer one is applied whole or not at all, so it is not read. */
+    const val MAX_NEW_TEXT = TEXT
     private const val FIELD = 300
 
     fun parse(text: String, cycleRunId: String, nowEpochMillis: Long): Parsed {
@@ -175,6 +178,12 @@ object ImprovementParser {
                         malformed += 1
                         continue
                     }
+                    // The new text replaces or extends what is there, so a cut one would be applied as if it were whole.
+                    val newText = clean(parts[4].takeIf { it != "-" }.orEmpty(), Int.MAX_VALUE)
+                    if (newText.length > MAX_NEW_TEXT) {
+                        malformed += 1
+                        continue
+                    }
                     val kind = ImprovementKind.of(parts[1])
                     val target = clean(parts[2], FIELD)
                     proposals += ImprovementProposal(
@@ -183,7 +192,7 @@ object ImprovementParser {
                         kind = kind,
                         target = target,
                         summary = clean(parts[3], SUMMARY),
-                        newText = clean(parts[4].takeIf { it != "-" }.orEmpty(), TEXT),
+                        newText = newText,
                         expectedEffect = clean(parts[5], FIELD),
                         undo = clean(parts[6], FIELD),
                         meta = isMeta(kind, target),

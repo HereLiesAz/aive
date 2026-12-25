@@ -43,9 +43,9 @@ interface LocalRepositoryReader {
  * Files are read at the commit an agent's worktree branch starts from, not from the working copy:
  * the latest `headCommit` an upstream artifact carries (a previous task's branch), else HEAD, as
  * the local workspace agent resolves it. Uncommitted edits are therefore never shown as if they
- * were the code being changed. Selection mirrors [GitHubRepositoryChunkSource]: the [maxFiles] text
- * files whose paths share the most words with the request (READMEs always qualify); each file's
- * chunks are cached by blob SHA. A folder that is not a Git repository is read from disk.
+ * were the code being changed. Selection mirrors [GitHubRepositoryChunkSource]: the files a task names, else
+ * the [maxFiles] text files whose paths share the most words with the request (READMEs always qualify); each
+ * committed file's chunks are cached by blob SHA. A folder that is not a Git repository is read from disk.
  */
 class LocalRepositoryChunkSource(
     private val reader: LocalRepositoryReader,
@@ -53,8 +53,8 @@ class LocalRepositoryChunkSource(
     private val maxFileBytes: Long = 48_000,
     private val maxCachedFiles: Int = 512,
 ) : ContextChunkSource {
-    private val trees = HashMap<String, List<LocalRepositoryFile>>()
-    private val files = LinkedHashMap<String, List<String>>()
+    private val trees = LruCache<String, List<LocalRepositoryFile>>(MAX_CACHED_TREES)
+    private val files = LruCache<String, List<String>>(maxCachedFiles)
 
     override suspend fun chunks(request: AgentTaskRequest): List<TextChunk> {
         val repository = request.repository?.takeIf { it.source == RepositorySource.Local } ?: return emptyList()
@@ -63,34 +63,39 @@ class LocalRepositoryChunkSource(
         val upstream = request.contextArtifacts.mapNotNull { it.metadata["headCommit"]?.takeIf(String::isNotBlank) }.lastOrNull()
         val commit = listOfNotNull(upstream, "HEAD").firstNotNullOfOrNull { reader.resolveCommit(root, it) }
         val tree = if (commit != null) {
-            trees.getOrPut("$root@$commit") { reader.committedFiles(root, commit).orEmpty() }
+            val key = "$root@$commit"
+            // A failed read is not cached: the next request tries again.
+            trees.get(key) ?: reader.committedFiles(root, commit)?.also { trees.put(key, it) } ?: return emptyList()
         } else {
             reader.diskFiles(root)
         }
-        return tree
-            .filter { it.size <= maxFileBytes && GitHubRepositoryChunkSource.isReadable(it.path) }
-            .map { file -> file to GitHubRepositoryChunkSource.pathScore(file.path, queryWords) }
-            .filter { (_, score) -> score > 0 }
-            .sortedWith(compareByDescending<Pair<LocalRepositoryFile, Int>> { it.second }.thenBy { it.first.path })
-            .take(maxFiles)
-            .flatMap { (file, _) ->
-                fileChunks(root, file).mapIndexed { i, text ->
-                    TextChunk(
-                        id = "local:$root@${commit ?: "disk"}:${file.path}#$i",
-                        label = "Repository file ${file.path}" + if (i > 0) " (part ${i + 1})" else "",
-                        text = text,
-                    )
-                }
+        val named = request.namedPaths()
+        val choice = chooseRepositoryFiles(tree, named, queryWords, maxFiles, maxFileBytes, { it.path }, { it.size })
+        val idPrefix = "local:$root@${commit ?: "disk"}"
+        return choice.read.flatMap { file ->
+            val chunks = fileChunks(root, file)
+            if (chunks.isEmpty() && named != null) {
+                return@flatMap listOf(notIncludedChunk(idPrefix, file.path, "it is empty, binary or could not be read"))
             }
+            chunks.mapIndexed { i, text ->
+                TextChunk(
+                    id = "$idPrefix:${file.path}#$i",
+                    label = "Repository file ${file.path}" + if (i > 0) " (part ${i + 1})" else "",
+                    text = text,
+                )
+            }
+        } + choice.refused.map { (path, why) -> notIncludedChunk(idPrefix, path, why) }
     }
 
     private suspend fun fileChunks(root: String, file: LocalRepositoryFile): List<String> {
-        val key = file.blob ?: "$root/${file.path}:${file.size}"
-        files[key]?.let { return it }
-        val text = (if (file.blob != null) reader.readBlob(root, file.blob) else reader.readDisk(root, file.path)).orEmpty()
+        // A committed blob never changes, so its chunks are kept. A file on disk is read every time: an edit can leave
+        // its path and size as they were.
+        val blob = file.blob
+        if (blob != null) files.get(blob)?.let { return it }
+        val text = if (blob != null) reader.readBlob(root, blob) else reader.readDisk(root, file.path)
+        if (text == null) return emptyList()
         val chunks = if ('\u0000' in text) emptyList() else chunkText(text)
-        files[key] = chunks
-        while (files.size > maxCachedFiles) files.remove(files.keys.first())
+        if (blob != null) files.put(blob, chunks)
         return chunks
     }
 }

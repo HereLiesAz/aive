@@ -107,6 +107,14 @@ class VectorIndexTest {
     }
 
     @Test
+    fun aSelectiveFilterStillFindsItsMatchesBeyondTheBeam() {
+        val index = HnswVectorIndex(dimension = 2, efSearch = 4)
+        repeat(200) { index.upsert("n$it", floatArrayOf(1f, it / 100f)) }
+        val hits = index.search(floatArrayOf(1f, 0f), 2) { it == "n150" || it == "n190" }
+        assertEquals(listOf("n150", "n190"), hits.map { it.id })
+    }
+
+    @Test
     fun codecRoundTripsVectors() {
         val vector = floatArrayOf(0.25f, -1.5f, 3f, 0f)
         assertContentEquals(vector, VectorCodec.decode(VectorCodec.encode(vector)))

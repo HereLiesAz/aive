@@ -148,17 +148,14 @@ class AiveDocsChunkSource(
 
 /**
  * Narrows a repository source to the files a task's [TaskResource.RepositoryFiles] names: only chunks of those paths
- * (exact paths, `*` and `**` globs, or a bare file name) come through. The repository source picks files by how their
- * paths resemble the request, so the named paths are added to the request it sees. A task without that resource gets
- * the inner source exactly as before.
+ * (exact paths, `*` and `**` globs, or a bare file name) come through. The repository sources read the resource
+ * themselves and pick the named files first, so a wordy objective cannot crowd one out; this also holds any other
+ * source to the same list. A task without that resource gets the inner source exactly as before.
  */
 class RepositoryFilesNarrowedSource(private val inner: ContextChunkSource) : ContextChunkSource {
     override suspend fun chunks(request: AgentTaskRequest): List<TextChunk> {
-        val named = request.resources.filterIsInstance<TaskResource.RepositoryFiles>().firstOrNull()
-            ?: return inner.chunks(request)
-        val patterns = named.paths
-        val seen = request.copy(objective = request.objective + "\n" + patterns.joinToString(" "))
-        return inner.chunks(seen).filter { chunk ->
+        val patterns = request.namedPaths() ?: return inner.chunks(request)
+        return inner.chunks(request).filter { chunk ->
             val path = pathOf(chunk.label) ?: return@filter false
             patterns.any { pathMatches(it, path) }
         }
@@ -183,7 +180,17 @@ class RepositoryFilesNarrowedSource(private val inner: ContextChunkSource) : Con
                 while (i < wanted.length) {
                     val c = wanted[i]
                     when {
-                        c == '*' && i + 1 < wanted.length && wanted[i + 1] == '*' -> { append(".*"); i++ }
+                        c == '*' && i + 1 < wanted.length && wanted[i + 1] == '*' -> {
+                            // `**/` stands for any number of directories, none included.
+                            val directories = (i == 0 || wanted[i - 1] == '/') && i + 2 < wanted.length && wanted[i + 2] == '/'
+                            if (directories) {
+                                append("(?:.*/)?")
+                                i += 2
+                            } else {
+                                append(".*")
+                                i++
+                            }
+                        }
                         c == '*' -> append("[^/]*")
                         c == '?' -> append("[^/]")
                         else -> append(Regex.escape(c.toString()))
