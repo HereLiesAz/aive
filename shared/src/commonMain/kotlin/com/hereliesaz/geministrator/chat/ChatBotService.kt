@@ -144,6 +144,8 @@ internal class ChatBotService(
                     reply(message.identity.chatId, "Open The Aive, Keeper's room, Chat bots, and type the six digits shown there into this chat within 5 minutes.")
                 PairRequestOutcome.NoRandomSource ->
                     reply(message.identity.chatId, "This computer cannot make a safe code, so pairing is off.")
+                PairRequestOutcome.Locked ->
+                    reply(message.identity.chatId, "Too many wrong codes, so pairing is off. In The Aive, turn Listen off and on again (a headless engine: restart it).")
                 PairRequestOutcome.Busy, PairRequestOutcome.AlreadyPaired -> ignored += 1
             }
             is ChatCommand.PairCode -> when (val outcome = pairing.redeem(message.identity, command.code)) {
