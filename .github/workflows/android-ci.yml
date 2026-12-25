@@ -25,9 +25,11 @@ jobs:
   unit-tests:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # The shared suite alone takes a long time; BoundedMemoryTest and the parity oracle run after it.
+    timeout-minutes: 90
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,13 +83,23 @@ jobs:
           npm run build
           npm test
 
+      # Python tooling tests that no Gradle task runs. Standard library only.
+      - name: Python tooling tests
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tools -p 'test_*.py'
+          python3 -m unittest discover -s tools/creature-genome -p 'test_*.py'
+          python3 -m unittest discover -s tools/app_integration_training -p 'test_*.py'
+          python3 -m unittest discover -s site -p 'test_*.py'
+
       - name: Clear compose-resource build cache entries
         run: rm -rf ~/.gradle/caches/build-cache/ || true
 
       - name: Run unit tests
         run: |
           chmod +x gradlew
-          ./gradlew test --continue --build-cache --no-daemon --stacktrace
+          # The Kotlin Multiplatform modules have no `test` task, so their tests are named here.
+          ./gradlew test :shared:desktopTest :providers:llm:desktopTest :providers:llm:testAndroidHostTest --continue --build-cache --no-daemon --stacktrace
 
       # Informational, never gating: the Kotlin tests listed in .github/parity-oracle-tests.txt are the parity oracle for the Rust port and
       # stay red on purpose until each is superseded and deleted with its Kotlin code (docs/CI.md). They run and report here, not in the gate.
@@ -118,6 +130,13 @@ jobs:
           path: shared/build/hive-screens/
           if-no-files-found: ignore
           retention-days: 14
+
+      # Declares this as the repository's CI to HereLiesAz/workflows; never fails the run.
+      - name: Report CI
+        if: always()
+        uses: HereLiesAz/workflows/.github/actions/ci-report@main
+        with:
+          summary: "Kotlin parity-oracle tests (informational): ${{ steps.parity.outcome }}"
 
 
   # The provider-neutral live runtime acceptance (docs/architecture/LIVE_RUNTIME_ACCEPTANCE.md) on an Android emulator, with the keyless
@@ -181,14 +200,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # Release lint, on pull requests too, so a lint break is seen before it reaches main.
   build-and-release:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     needs: unit-tests
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
       contents: read
       issues: write
+      id-token: write
 
     steps:
       - name: Checkout
@@ -263,3 +284,6 @@ jobs:
               labels: ['bug']
             });
 
+      - name: Report CI
+        if: always()
+        uses: HereLiesAz/workflows/.github/actions/ci-report@main

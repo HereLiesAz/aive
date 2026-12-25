@@ -774,7 +774,7 @@ The open items (prompt-injection scanning of artifacts, signed run bundles, disp
 
 ### Accepted risks
 
-- The workflows under `.github/workflows/` consume the shared `HereLiesAz/workflows` actions (four-part-version, ci-report, minor-grouped-release) at `@main`. The owner made this deliberate decision because both repositories share one owner, so repinning them is the owner's call; it is recorded here as accepted, not as an item to fix. Third-party actions and the two vendored checkouts are pinned to full commit SHAs (see [BUILDING.md](BUILDING.md#updating-h2g2)).
+- The workflows under `.github/workflows/` consume the shared `HereLiesAz/workflows` actions (four-part-version, ci-report, minor-grouped-release) at `@main`. The owner made this deliberate decision because both repositories share one owner, so repinning them is the owner's call; it is recorded here as accepted, not as an item to fix. Third-party actions are pinned to full commit SHAs. H2G2 and its Conveyance dependencies are not vendored: they resolve from JitPack at the release version in the catalog, a tag rather than a commit (see [BUILDING.md](BUILDING.md#updating-h2g2)).
 - The crash relay key ships in the APK. It is a spam filter, not an authentication secret.
 
 ## Web sessions (Claude, ChatGPT, Gemini through the keeper's account)

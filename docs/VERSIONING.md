@@ -10,7 +10,7 @@ The first three components describe the product release line. The fourth compone
 exact build. Every release build therefore has a unique immutable version even when several builds
 belong to the same patch line.
 
-The checked-in `app.versionName` uses build `0` (for example `0.93.0.0`) as the local/development
+The checked-in `app.versionName` uses build `0` (for example `0.105.0.0`) as the local/development
 baseline. GitHub and desktop builds: CI replaces only the fourth component with `github.run_number`. Play builds are different: the central release run passes its own whole version name (the `version.properties` line, for example `0.60.7.1`) as `app.versionName`, so a Play install carries that number, not `gradle.properties`'s. The world shows no version of its own at present; Android's App info, the installer metadata and the file names carry the version the build was given. Re-running the same
 workflow run keeps the same build identity; a new workflow run receives a new build number.
 
