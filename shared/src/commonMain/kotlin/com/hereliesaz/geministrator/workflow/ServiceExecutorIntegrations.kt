@@ -181,6 +181,9 @@ interface NestedWorkflowClient {
     /** Stops child run [runId] for a spend cap its parent reached; returns the child's usage so far. */
     suspend fun holdForSpendStop(project: Project, runId: String, trip: SpendCapTrip): TaskUsage? = null
 
+    /** Stops the sessions of child run [runId] while its parent is frozen; returns the child's usage so far. */
+    suspend fun holdForFreeze(project: Project, runId: String): TaskUsage? = null
+
     /**
      * Cancel child run [runId] and, through it, everything it still runs (provider sessions,
      * external runs and its own nested children). Best effort and idempotent: a finished or
@@ -227,5 +230,10 @@ class NestedWorkflowExecutorIntegration(
     override suspend fun holdForSpendStop(context: TaskExecutorContext, trip: SpendCapTrip): TaskUsage? {
         val runId = context.taskRun.externalRunId ?: return null
         return client.holdForSpendStop(context.project, runId, trip)
+    }
+
+    override suspend fun holdForFreeze(context: TaskExecutorContext): TaskUsage? {
+        val runId = context.taskRun.externalRunId ?: return null
+        return client.holdForFreeze(context.project, runId)
     }
 }

@@ -18,6 +18,8 @@ import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.TaskUsage
+import com.hereliesaz.geministrator.domain.WorkflowKeeperPause
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
@@ -273,14 +275,26 @@ class WorkflowRuntimeCoordinator(
             return stopRemainingSessions(state, nowEpochMillis)
         }
 
-        // A globally paused run holds only sessions the pause has not managed to stop yet.
-        if (state.run.globalPause != null && state.handles.isNotEmpty()) {
-            val stop = stopSessions(state.run, state.handles, nowEpochMillis)
-            val stopped = (state.handles.keys - stop.askAgain.keys)
-                .fold(state.run.withStoppedUsage(stop.usage)) { run, taskId -> run.withoutProviderSession(taskId) }
-            val pausedState = WorkflowRuntimeState(stopped, stop.askAgain)
-            if (stopped != state.run) persist(project, definition, pausedState)
-            return pausedState
+        if (state.run.globalPause != null) {
+            // The freeze reaches the sessions of nested child runs too, on every cycle until one is left to stop.
+            var frozen = holdNestedRunsForFreeze(project, definition, state.run, nowEpochMillis)
+            if (frozen != state.run) {
+                frozen = frozen.copy(updatedAtEpochMillis = decisionTime(nowEpochMillis, state.run))
+            }
+            // A globally paused run holds only sessions the pause has not managed to stop yet.
+            if (state.handles.isNotEmpty()) {
+                val stop = stopSessions(frozen, state.handles, nowEpochMillis)
+                val stopped = (state.handles.keys - stop.askAgain.keys)
+                    .fold(frozen.withStoppedUsage(stop.usage)) { run, taskId -> run.withoutProviderSession(taskId) }
+                val pausedState = WorkflowRuntimeState(stopped, stop.askAgain)
+                if (stopped != state.run) persist(project, definition, pausedState)
+                return pausedState
+            }
+            if (frozen != state.run) {
+                val pausedState = WorkflowRuntimeState(frozen)
+                persist(project, definition, pausedState)
+                return pausedState
+            }
         }
 
         var nextRun = reconcileResolvedApprovalGates(definition, state.run, nowEpochMillis)
@@ -939,6 +953,27 @@ class WorkflowRuntimeCoordinator(
         run: WorkflowRun,
         trip: SpendCapTrip,
         nowEpochMillis: Long,
+    ): WorkflowRun = forEachNestedRun(project, definition, run, nowEpochMillis) { integration, context ->
+        integration.holdForSpendStop(context, trip)
+    }
+
+    /** Stops the sessions of the runs nested under the frozen [run] (and theirs), counting what they report. */
+    private suspend fun holdNestedRunsForFreeze(
+        project: Project,
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+        nowEpochMillis: Long,
+    ): WorkflowRun = forEachNestedRun(project, definition, run, nowEpochMillis) { integration, context ->
+        integration.holdForFreeze(context)
+    }
+
+    /** Applies [hold] to every unfinished nested run under [run] and records the usage it returns. */
+    private suspend fun forEachNestedRun(
+        project: Project,
+        definition: WorkflowDefinition,
+        run: WorkflowRun,
+        nowEpochMillis: Long,
+        hold: suspend (TaskExecutorIntegration, TaskExecutorContext) -> TaskUsage?,
     ): WorkflowRun {
         var next = run
         for (task in definition.tasks) {
@@ -948,7 +983,8 @@ class WorkflowRuntimeCoordinator(
             if (executor !is TaskExecutor.NestedWorkflow) continue
             val integration = executorIntegrations.integrationFor(executor, project) ?: continue
             val usage = try {
-                integration.holdForSpendStop(
+                hold(
+                    integration,
                     TaskExecutorContext(
                         project = project,
                         definition = definition,
@@ -959,18 +995,65 @@ class WorkflowRuntimeCoordinator(
                         nowEpochMillis = nowEpochMillis,
                         role = engine.roleDefinition(next, task.roleId),
                     ),
-                    trip,
                 )
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Throwable) {
-                // The child's own cap check still applies to it; the parent's stop goes on.
+                // The parent's stop goes on; the child is asked again where the parent asks again.
                 com.hereliesaz.geministrator.log.AppLog.record("spend", "Could not stop a nested run: ${failure::class.simpleName}")
                 null
             } ?: continue
             next = next.copy(taskRuns = next.taskRuns + (task.id to taskRun.copy(usage = usage)))
         }
         return next
+    }
+
+    /**
+     * Stops this child run's sessions because a run above it is frozen, and holds it under a keeper pause so
+     * nothing new starts; a task whose session was stopped runs again as a new attempt. The pause is lifted
+     * when the parent is next polled after its resume. A run that is finished, stopped or frozen itself is
+     * left as it is.
+     */
+    suspend fun holdForParentFreeze(
+        project: Project,
+        definition: WorkflowDefinition,
+        state: WorkflowRuntimeState,
+        nowEpochMillis: Long,
+    ): WorkflowRuntimeState = cycleMutex.withLock {
+        val newest = newestOf(state.run, persistence.runs.get(state.run.id))
+        val handles = if (newest !== state.run) mergeHandles(state.handles, newest, project, definition) else state.handles
+        if (newest.status.isTerminal() || newest.spendPause != null || newest.globalPause != null) {
+            return@withLock WorkflowRuntimeState(newest, handles)
+        }
+        val at = decisionTime(nowEpochMillis, newest)
+        var next = newest.copy(keeperPause = newest.keeperPause ?: WorkflowKeeperPause(at))
+        val live = handles.filterKeys { next.taskRuns[it]?.status?.let { s -> s !in TERMINAL_TASK_STATUSES } == true }
+        val stop = stopSessions(next, live, at)
+        val stopped = live.keys - stop.askAgain.keys
+        next = next.withStoppedUsage(stop.usage)
+        next = next.copy(
+            taskRuns = next.taskRuns.mapValues { (taskId, taskRun) ->
+                if (taskId !in stopped) return@mapValues taskRun
+                taskRun.copy(
+                    status = TaskRunStatus.Retrying,
+                    attempt = taskRun.attempt + 1,
+                    heldAttempts = taskRun.heldAttempts + 1,
+                    assignedProviderId = null,
+                    providerRunId = null,
+                    externalRunId = null,
+                    blockingReason = null,
+                    progress = null,
+                    progressMessage = "Resuming after Nanny global pause",
+                    providerPlan = null,
+                )
+            },
+        )
+        next = holdNestedRunsForFreeze(project, definition, next, at)
+        val remaining = handles - stopped
+        if (next == newest) return@withLock WorkflowRuntimeState(newest, remaining)
+        val heldState = WorkflowRuntimeState(next.copy(updatedAtEpochMillis = at), remaining)
+        persist(project, definition, heldState)
+        heldState
     }
 
     /**

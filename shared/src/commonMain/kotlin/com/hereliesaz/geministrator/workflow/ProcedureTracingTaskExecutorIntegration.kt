@@ -37,6 +37,8 @@ class ProcedureTracingTaskExecutorIntegration(
     override suspend fun holdForSpendStop(context: TaskExecutorContext, trip: SpendCapTrip) =
         delegate.holdForSpendStop(context, trip)
 
+    override suspend fun holdForFreeze(context: TaskExecutorContext) = delegate.holdForFreeze(context)
+
     private suspend fun record(
         context: TaskExecutorContext,
         phase: ProcedureTracePhase,

@@ -31,7 +31,7 @@ import kotlinx.coroutines.sync.withLock
  * duplicate. Each parent reconcile advances the child by one cycle through a coordinator owned by
  * that child (coordinator cycles are not reentrant). Human gates inside the child stay pending until
  * a person decides them; see [approvePendingHumanApproval] and [decidePending]. The parent's keeper pause, spend stop and
- * lift follow into the child on the way.
+ * lift follow into the child on the way, and a Hall Monitor freeze of the parent stops the child's sessions.
  */
 class WorkflowRunNestedWorkflowClient(
     private val persistence: WorkflowPersistence,
@@ -140,6 +140,16 @@ class WorkflowRunNestedWorkflowClient(
         val held = child.coordinator.holdForSpendStop(
             child.project, child.definition, child.state, trip, nowEpochMillis(),
         )
+        childrenMutex.withLock { children[id] = ChildRuntime(child.coordinator, held) }
+        return held.run.totalUsage()
+    }
+
+    override suspend fun holdForFreeze(project: Project, runId: String): TaskUsage? {
+        val id = WorkflowRunId(runId)
+        val stored = persistence.runs.get(id) ?: return null
+        if (stored.status.isTerminal()) return stored.totalUsage()
+        val child = open(stored)
+        val held = child.coordinator.holdForParentFreeze(child.project, child.definition, child.state, nowEpochMillis())
         childrenMutex.withLock { children[id] = ChildRuntime(child.coordinator, held) }
         return held.run.totalUsage()
     }
