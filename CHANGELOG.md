@@ -6,6 +6,7 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **`otherwise` is `v0.7.4`, from `v0.7.0`** (`gradle/libs.versions.toml`, `docs/Bisociation.md`; Gradle not run, CI).
 - **A relay task no longer waits forever for a lease the relay dropped** (Kotlin not compiled here; CI). The relay now ends its
   replay with `replay_complete` (protocol version 4; update the relay with the apps). A task it no longer holds fails without
   being sent again, since it may have run; a slice of a split task runs on this device instead, including one taken over before
