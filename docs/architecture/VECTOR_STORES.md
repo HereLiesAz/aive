@@ -37,12 +37,12 @@ Each embedder is its own vector space, named by `TextEmbedder.space` (id, versio
 
 ## Storage
 
-Recall's vectors are saved per bank as described under Indexes (`SqlMemoryStore.vectors`; an in-memory store keeps none unless given one, and a read-only shared bank is never written). The consolidator still holds its own association index in memory, rebuilt from the text each start. Repository and artifact chunk vectors are cached in memory by the retriever (bounded); the trees and files they come from are re-read from GitHub as needed.
+Recall's vectors are saved per bank as described under Indexes (`SqlMemoryStore.vectors`; an in-memory store keeps none unless given one, and a read-only shared bank is never written). The consolidator holds its association index in memory and rebuilds it each start from the vectors saved in the same table (a model's vectors; the built-in hashing embedder's are made again, as recall does), embedding only memories with none saved for their current text. Repository and artifact chunk vectors are cached in memory by the retriever (bounded); the trees and files they come from are re-read from GitHub as needed.
 
 ## Order of work
 
 1. Indexes and codec.
-2. Built-in embedder; semantic recall signal (done); a vector table in memory banks (built: recall's vectors; the consolidator's association index is not saved yet).
+2. Built-in embedder; semantic recall signal (done); a vector table in memory banks (built: recall's and the consolidator's vectors; the index itself is rebuilt, not saved).
 3. ~~Whole-bank neighbours for associations.~~ Done.
 4. ~~MiniLM adapter and Settings install.~~ Done.
 5. ~~Routing tie-breaks.~~ Done.

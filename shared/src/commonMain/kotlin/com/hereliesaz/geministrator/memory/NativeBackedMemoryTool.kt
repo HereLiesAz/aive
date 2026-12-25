@@ -200,7 +200,7 @@ internal class NativeBackedMemoryTool(
         return generated
     }
 
-    private companion object {
+    internal companion object {
         const val HASHING_ID = "builtin-hash"
         const val HASHING_WORDNET_ID = "builtin-hash-wordnet"
     }

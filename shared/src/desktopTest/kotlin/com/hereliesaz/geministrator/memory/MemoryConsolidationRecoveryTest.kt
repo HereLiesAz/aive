@@ -268,6 +268,43 @@ class MemoryConsolidationRecoveryTest {
         assertEquals(listOf("old-meaning"), neighborhood.map { it.id })
     }
 
+    @Test
+    fun aRestartedConsolidatorReadsTheAssociationVectorsBackInsteadOfEmbeddingAgain() = runBlocking {
+        val old = episode("old")
+        val current = episode("current")
+        fun node(id: String, text: String, episode: MemoryEpisode) =
+            MemoryNode(MemoryNodeId(id), MemoryNodeKind.Context, text, sourceEpisodeIds = setOf(episode.id), createdAtEpochMillis = 1L)
+        val vectors = InMemoryVectorStore()
+        // Each store is one start of the app over the same saved vectors.
+        suspend fun store() = rustMemoryStore(vectors = vectors).apply {
+            commit(
+                0,
+                MemoryStoreMutation(
+                    episodesToAdd = listOf(old, current),
+                    nodesToAdd = listOf(node("old", "Picked a relational datastore.", old), node("current", "Chose Postgres.", current)),
+                    queueUpserts = listOf(queued("q-current", 1, current.id).copy(stage = MemoryConsolidationStage.Associations)),
+                ),
+            )
+        }
+        val embedded = mutableListOf<String>()
+        val embedder = object : com.hereliesaz.geministrator.vector.TextEmbedder {
+            override val id = "test"
+            override val version = 1
+            override val dimension = 2
+            override suspend fun embed(texts: List<String>) = texts.map { embedded += it; floatArrayOf(1f, 0f) }
+        }
+        val manager = object : MemoryManagerAgent {
+            override suspend fun process(packet: MemoryWorkPacket) = MemoryMutationBatch()
+        }
+
+        MemoryConsolidator(store(), manager, policy, embedder = embedder).processNext(10L)
+        assertTrue("Picked a relational datastore." in embedded)
+        embedded.clear()
+
+        MemoryConsolidator(store(), manager, policy, embedder = embedder).processNext(10L)
+        assertEquals(listOf("Chose Postgres."), embedded, "only the packet's own query is embedded again")
+    }
+
     private suspend fun condensationStore(
         texts: List<String> = listOf("a", "b", "c").map { "The connection pool is shared, note $it." },
     ): MemoryStore {

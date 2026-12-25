@@ -155,16 +155,20 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] Genealogy findings trigger nothing. BITCOS kernels and tokenizer. Orchestration prompts 12 to 18.
 
 **Memory**
-- [ ] The association index is not saved; the richer lexicon; role-instruction follow-ons; scheduling covers memory only; `bridgeFolds` and `actionFolds` stay Kotlin; headless git transport and encryption. (`Diverges` edge is implemented in Rust `aive-memory`: `bank/model.rs`, `consolidate/*`, `recall/index.rs`.)
+- [x] The association index's vectors are saved in the bank and read back after a restart (the index itself is rebuilt from them). Written, not yet compiled or run.
+- [ ] The richer lexicon; role-instruction follow-ons; scheduling covers memory only; `bridgeFolds` and `actionFolds` stay Kotlin; headless git transport and encryption. (`Diverges` edge is implemented in Rust `aive-memory`: `bank/model.rs`, `consolidate/*`, `recall/index.rs`.)
 - [x] Repository-level collective memory, which the owner design requires: projects linked to the same repository share it, and recall walks run, project, repository (`MemoryLineage.linkRepository`/`heredityOf`, `bank::lineage`; [`Memory-layer.md`](Memory-layer.md), "Workflow banks and lineage"). Built 2026-12-21; the Kotlin tests wait for CI.
 - [ ] Recall still reads every retained bank after the walk, where [`Memory-Layer-Owner-Design.md`](Memory-Layer-Owner-Design.md) says banks are available by heredity: not reconciled, and the owner's to rule on.
 - [ ] [`model-research.md`](model-research.md): int8 base fix, grammar decoding, model A/B, phone benchmark.
+  - int8 base: the training notebooks (`tools/memory_training`) already export fp32 and quantise the weights only, and the published `memory-base-v1` base ran in `specialist_run` (CHANGELOG). The merged epoch-8 INT8 file that does not load is not built by any code here; a new one takes a training or export run with weights.
+  - Grammar decoding: not started. It needs a new dependency (llguidance, licence and Android size unverified), and `model-research.md` section 5 holds code changes until the owner picks.
 - [ ] Refinement training: no notebook family and no capture control.
 
 **Security and dependencies**
 - [ ] One shared relay token; Azphalt trust keys come from the repository's own index.
 - [ ] Downloads the app cannot check against a pin (audited 2026-12-21). `npm install -g` of a CLI agent takes the latest version, checked only by the npm registry's own integrity field; Termux `apt-get install` rests on apt's repository signing (not verified here); the `entire` binary is installed by the user and only located by the app, so there is nothing to compare it with. No digest source we control exists for these. Checked: the model catalogs, the Termux bootstrap and the proot packages are pinned by SHA-256 in this repository; Azphalt package members carry checksums from the signed manifest; the update check only notifies. The desktop planner (disabled) now pins its archive digest. The Azphalt verifier's own code was not reviewed in this pass, nor was what `.github/workflows/rust.yml` downloads.
-- [ ] The `tokenizers` 1.0 and Rust 2024 ports (`native/djl-tokenizer`).
+- [x] `native/djl-tokenizer` is on Rust 2024 (host build only; the Android build waits for CI).
+- [ ] `tokenizers` 1.0 in `native/djl-tokenizer`: blocked. 1.0.0 has no offsets, word or sequence ids, special-token mask or overflows, and its loaded tokenizer is read-only; DJL's JNI surface needs all of them ([audit](DEPENDENCY-AUDIT-OTHER.md)). Recheck when upstream adds offsets.
 
 **Owner**
 - [ ] Terms of Service review; swarm card import; seven Azphalt role ids with two instruction sets; whether exit codes raise `StalledExecution`; the new hygiene rules; the weights choice in `model-research.md`; chat bots and CLI agents run live.
