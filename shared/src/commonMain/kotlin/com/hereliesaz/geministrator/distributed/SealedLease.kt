@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.distributed
 
+import com.hereliesaz.geministrator.Sha256
 import kotlinx.serialization.Serializable
 
 /**
@@ -88,10 +89,22 @@ interface SealedLeaseCrypto {
     }
 }
 
-/** What a client needs to seal and open leases: its ECDH key, the crypto, and the nodes the keeper allowed to take work. */
+/** What a client needs to seal and open leases: its ECDH key, the crypto, and the devices the user paired this one with. */
 class LeaseSealing(
     val agreement: LeaseKeyAgreement,
     val crypto: SealedLeaseCrypto,
-    /** The ids of the nodes the keeper allowed to receive sealed work; read at each publish, so a change takes effect at once. */
-    val allowedNodeIds: () -> Set<String>,
+    /**
+     * Node id to the [pairingCode] the user confirmed for it; read at each use, so a change takes effect at once. The relay hands out the
+     * public keys, so a key is used only when its code is the confirmed one: a relay that swaps a key gets nothing sealed to it and nothing
+     * accepted from it.
+     */
+    val pairedNodes: () -> Map<String, String>,
 )
+
+/**
+ * The code that names a device's two public keys (80 bits of SHA-256, as five groups of four hex digits). Each device shows its own, computed
+ * from its own keys; the user compares it with the one the other device shows for it before pairing.
+ */
+fun pairingCode(signingPublicKey: String, encryptionPublicKey: String): String =
+    Sha256.hex("aive-pairing-v1\n$signingPublicKey\n$encryptionPublicKey".encodeToByteArray())
+        .take(20).uppercase().chunked(4).joinToString("-")

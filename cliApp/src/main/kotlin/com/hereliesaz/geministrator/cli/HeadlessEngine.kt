@@ -86,6 +86,10 @@ class HeadlessEngine private constructor(
             "Compute pool ${configuration.poolId}: joining as ${configuration.displayName} (node ${configuration.nodeId}), " +
                 if (configuration.sharingEnabled) "taking work." else "not taking work.",
         )
+        say("Compute pool: pair another device with this one by its code, ${member.session.ownPairingCode} (node ${configuration.nodeId}).")
+        if (configuration.pairedNodes.isEmpty()) {
+            say("Compute pool: no paired device, so no task is sent or taken. Set AIVE_COMPUTE_PAIRED_NODES to nodeId=code pairs.")
+        }
         member.notice?.let(say)
         val client = member.session.client
         scope.launch { client.connected.dropWhile { !it }.collect { say(if (it) "Compute pool: connected." else "Compute pool: disconnected.") } }

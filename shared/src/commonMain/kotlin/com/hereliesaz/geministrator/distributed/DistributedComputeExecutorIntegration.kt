@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.distributed
 
+import com.hereliesaz.geministrator.Sha256
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.workflow.TaskExecutorContext
@@ -125,11 +126,9 @@ class DistributedComputeExecutorIntegration(
     private fun attributed(message: String, workerNodeId: String?): String =
         if (workerNodeId.isNullOrBlank()) message else "$message (ran on $workerNodeId)"
 
-    private fun leaseId(context: TaskExecutorContext): String =
-        listOf(
-            "distributed",
-            context.run.id.value,
-            context.taskRun.id.value,
-            context.taskRun.attempt.toString(),
-        ).joinToString(":")
+    /** The relay reads lease IDs, so this one names nothing: a hash of the run, the task run and the attempt. */
+    private fun leaseId(context: TaskExecutorContext): String = "distributed:" + Sha256.hex(
+        listOf(context.run.id.value, context.taskRun.id.value, context.taskRun.attempt.toString())
+            .joinToString("\n").encodeToByteArray(),
+    ).take(32)
 }

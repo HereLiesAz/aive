@@ -66,7 +66,6 @@ import com.hereliesaz.geministrator.resources.prompt_retry_with
 import com.hereliesaz.geministrator.tour.TourTargetId
 import com.hereliesaz.geministrator.tour.tourTarget
 import com.hereliesaz.geministrator.workflow.CONTEXT_TAINT_BLOCKING_CODE
-import com.hereliesaz.geministrator.workflow.REMOTE_COMPUTE_UNAVAILABLE_CODE
 import com.hereliesaz.geministrator.workflow.ROLE_BUDGET_SPENT
 import com.hereliesaz.geministrator.workflow.SessionActivityFeeds
 import com.hereliesaz.geministrator.workflow.SessionActivityKey

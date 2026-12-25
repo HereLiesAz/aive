@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.chat
 
-import com.hereliesaz.geministrator.mesh.platformSecureRandomBytesOrNull
+/** [size] bytes from the platform's secure random source, or null when it has none. */
+internal expect fun platformSecureRandomBytesOrNull(size: Int): ByteArray?
 
 /** Six digits from the platform's secure random source, or null when there is none (pairing then refuses; it never falls back to a weak one). */
 internal fun secureSixDigitCode(): String? {

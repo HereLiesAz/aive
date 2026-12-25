@@ -5,8 +5,8 @@ import com.hereliesaz.geministrator.distributed.ComputeRelayServerMessage
 import com.hereliesaz.geministrator.distributed.DistributedExecutionProgress
 import com.hereliesaz.geministrator.distributed.DistributedExecutionResult
 import com.hereliesaz.geministrator.distributed.DistributedTaskEnvelope
-import com.hereliesaz.geministrator.distributed.SealedKey
-import com.hereliesaz.geministrator.distributed.SealedPayload
+import com.hereliesaz.geministrator.distributed.JcaSealedLeaseCrypto
+import com.hereliesaz.geministrator.distributed.SoftwareLeaseKeyAgreement
 import com.hereliesaz.geministrator.distributed.routing
 import com.hereliesaz.geministrator.domain.ComputePlatform
 import com.hereliesaz.geministrator.domain.DistributedComputeRequirements
@@ -33,6 +33,8 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
 class RelayPoolTest {
+    private val testJson = com.hereliesaz.geministrator.distributed.RelayDistributedComputeClient.defaultJson
+
     @Test
     fun aPoolWithUnreadableSavedStateStartsEmptyInsteadOfFailing() {
         val store = UnreadableRelayStateStore()
@@ -57,8 +59,8 @@ class RelayPoolTest {
         pool.publish("origin", envelope)
 
         assertTrue(origin.messages.any { it is ComputeRelayServerMessage.LeaseAccepted })
-        assertTrue(eligible.messages.any { it is ComputeRelayServerMessage.LeaseOffered })
-        assertTrue(ineligible.messages.none { it is ComputeRelayServerMessage.LeaseOffered })
+        assertTrue(eligible.messages.any { it is ComputeRelayServerMessage.SealedLeaseOffered })
+        assertTrue(ineligible.messages.none { it is ComputeRelayServerMessage.SealedLeaseOffered })
 
         pool.claim("eligible", envelope.leaseId)
         pool.claim("ineligible", envelope.leaseId)
@@ -70,11 +72,6 @@ class RelayPoolTest {
                 .any { it.code == "lease-already-claimed" || it.code == "worker-ineligible" },
         )
     }
-
-    private fun sealedFor(leaseId: String, origin: String, vararg recipients: String) = SealedPayload(
-        subject = leaseId, senderNodeId = origin, nonce = "n", ciphertext = "c",
-        keys = recipients.map { SealedKey(it, "e", "n", "w") }, signature = "s",
-    )
 
     @Test
     fun aSealedLeaseIsOfferedOnlyToItsRecipientsAndTheRelayNeverHoldsItsContents(): Unit = runBlocking {
@@ -93,7 +90,7 @@ class RelayPoolTest {
         assertTrue(origin.messages.any { it is ComputeRelayServerMessage.LeaseAccepted })
         val offered = named.messages.filterIsInstance<ComputeRelayServerMessage.SealedLeaseOffered>().single()
         assertEquals(sealed, offered.sealed)
-        assertTrue(notNamed.messages.none { it is ComputeRelayServerMessage.SealedLeaseOffered || it is ComputeRelayServerMessage.LeaseOffered })
+        assertTrue(notNamed.messages.none { it is ComputeRelayServerMessage.SealedLeaseOffered })
 
         // a node that was not named cannot claim it
         pool.claim("other", routing.leaseId)
@@ -117,6 +114,36 @@ class RelayPoolTest {
     }
 
     @Test
+    fun whatTheRelayForwardsAndStoresHoldsNothingOfTheTaskAndTheNamedWorkerOpensIt(): Unit = runBlocking {
+        val directory = Files.createTempDirectory("aive-relay-sealed")
+        val store = EncryptedFileRelayStateStore(directory, "relay-secret")
+        val pool = RelayPool("pool", nowEpochMillis = { 1_000L }, stateStore = store)
+        val origin = RecordingPeer()
+        val worker = RecordingPeer()
+        pool.register(node("origin", setOf("origin")), origin)
+        pool.register(node("worker", setOf("tests")), worker)
+
+        val signer = TestSigner()
+        val agreement = SoftwareLeaseKeyAgreement()
+        val envelope = envelope()
+        val plaintext = testJson.encodeToString(DistributedTaskEnvelope.serializer(), envelope)
+        val sealed = JcaSealedLeaseCrypto.seal(
+            plaintext.encodeToByteArray(), envelope.leaseId, "origin", signer, mapOf("worker" to agreement.publicKey),
+        )
+        pool.publishSealed("origin", envelope.routing(), sealed)
+
+        val offered = worker.messages.filterIsInstance<ComputeRelayServerMessage.SealedLeaseOffered>().single()
+        val onTheWire = testJson.encodeToString(ComputeRelayServerMessage.serializer(), offered)
+        val atRest = testJson.encodeToString(PersistedRelayLease.serializer(), store.load("pool").single())
+        for (seen in listOf(onTheWire, atRest)) {
+            assertFalse("Run the test suite" in seen)
+            assertFalse("Project" in seen)
+            assertFalse("gradlew" in seen)
+        }
+        assertEquals(plaintext, JcaSealedLeaseCrypto.open(offered.sealed, "worker", agreement, signer.publicKey).decodeToString())
+    }
+
+    @Test
     fun expiredWorkerLeaseIsRequeuedAndOfferedAgain() = runBlocking {
         var now = 10_000L
         val pool = RelayPool("pool", nowEpochMillis = { now })
@@ -130,7 +157,7 @@ class RelayPoolTest {
         pool.claim("worker", envelope.leaseId)
 
         now += 5_001
-        val offersBefore = worker.messages.count { it is ComputeRelayServerMessage.LeaseOffered }
+        val offersBefore = worker.messages.count { it is ComputeRelayServerMessage.SealedLeaseOffered }
         pool.sweepExpired()
 
         assertTrue(origin.messages.any { it is ComputeRelayServerMessage.LeaseRequeued })
@@ -138,7 +165,7 @@ class RelayPoolTest {
             it is ComputeRelayServerMessage.LeaseCancelled &&
                 it.reason?.contains("requeued") == true
         })
-        assertTrue(worker.messages.count { it is ComputeRelayServerMessage.LeaseOffered } > offersBefore)
+        assertTrue(worker.messages.count { it is ComputeRelayServerMessage.SealedLeaseOffered } > offersBefore)
     }
 
     @Test
@@ -187,9 +214,9 @@ class RelayPoolTest {
         pool.replayOriginLeases("origin", resumedOrigin)
 
         assertTrue(resumedOrigin.messages.any {
-            it is ComputeRelayServerMessage.LeaseCompleted &&
+            it is ComputeRelayServerMessage.SealedLeaseCompleted &&
                 it.leaseId == envelope.leaseId &&
-                it.result.status == TaskRunStatus.Completed
+                it.status == TaskRunStatus.Completed
         })
     }
 
@@ -208,7 +235,7 @@ class RelayPoolTest {
 
         assertEquals(1, pool.pendingLeaseCount())
         assertTrue(lateWorker.messages.any {
-            it is ComputeRelayServerMessage.LeaseOffered && it.envelope.leaseId == envelope.leaseId
+            it is ComputeRelayServerMessage.SealedLeaseOffered && it.routing.leaseId == envelope.leaseId
         })
     }
 
@@ -271,7 +298,7 @@ class RelayPoolTest {
             it is ComputeRelayServerMessage.LeaseClaimed && it.leaseId == envelope.leaseId
         })
         assertTrue(replacementWorker.messages.any {
-            it is ComputeRelayServerMessage.LeaseOffered && it.envelope.leaseId == envelope.leaseId
+            it is ComputeRelayServerMessage.SealedLeaseOffered && it.routing.leaseId == envelope.leaseId
         })
     }
 
@@ -304,10 +331,10 @@ class RelayPoolTest {
 
         assertEquals(0, restarted.pendingLeaseCount())
         val completed = resumedOrigin.messages
-            .filterIsInstance<ComputeRelayServerMessage.LeaseCompleted>()
+            .filterIsInstance<ComputeRelayServerMessage.SealedLeaseCompleted>()
             .single { it.leaseId == envelope.leaseId }
-        assertEquals(TaskRunStatus.Completed, completed.result.status)
-        assertEquals("Finished before restart", completed.result.progressMessage)
+        assertEquals(TaskRunStatus.Completed, completed.status)
+        assertEquals("Finished before restart", completed.sealed.ciphertext)
     }
 
     @Test
@@ -421,13 +448,13 @@ class RelayPoolTest {
         pool.claim("worker", first.leaseId)
 
         val offersBeforeSecond = worker.messages.count {
-            it is ComputeRelayServerMessage.LeaseOffered && it.envelope.leaseId == second.leaseId
+            it is ComputeRelayServerMessage.SealedLeaseOffered && it.routing.leaseId == second.leaseId
         }
         pool.publish("origin", second)
         assertEquals(
             offersBeforeSecond,
             worker.messages.count {
-                it is ComputeRelayServerMessage.LeaseOffered && it.envelope.leaseId == second.leaseId
+                it is ComputeRelayServerMessage.SealedLeaseOffered && it.routing.leaseId == second.leaseId
             },
         )
 
@@ -439,7 +466,7 @@ class RelayPoolTest {
         )
 
         assertTrue(worker.messages.any {
-            it is ComputeRelayServerMessage.LeaseOffered && it.envelope.leaseId == second.leaseId
+            it is ComputeRelayServerMessage.SealedLeaseOffered && it.routing.leaseId == second.leaseId
         })
     }
 

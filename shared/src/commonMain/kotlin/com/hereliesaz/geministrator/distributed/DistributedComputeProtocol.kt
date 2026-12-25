@@ -15,8 +15,11 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** 2: sessions authenticate with a per-node signature; the pool token only enrols ([ComputeNodeAuth]). */
-const val DISTRIBUTED_COMPUTE_PROTOCOL_VERSION: Int = 2
+/**
+ * 2: sessions authenticate with a per-node signature; the pool token only enrols ([ComputeNodeAuth]).
+ * 3: every lease, progress report and result is sealed end to end; there is no plaintext form (docs/architecture/COMPUTE_RELAY_E2E.md).
+ */
+const val DISTRIBUTED_COMPUTE_PROTOCOL_VERSION: Int = 3
 
 @Serializable
 data class ComputeNodeDescriptor(
@@ -160,7 +163,7 @@ data class DistributedLeaseRouting(
     }
 }
 
-/** The routing of a plain envelope: what the relay has always read of it. */
+/** The clear part of [this] envelope: all the relay is told about it beside the sealed payload. */
 fun DistributedTaskEnvelope.routing(): DistributedLeaseRouting = DistributedLeaseRouting(
     leaseId = leaseId,
     originNodeId = originNodeId,
@@ -200,10 +203,6 @@ sealed interface ComputeRelayClientMessage {
     @SerialName("update_node")
     data class UpdateNode(val node: ComputeNodeDescriptor) : ComputeRelayClientMessage
 
-    @Serializable
-    @SerialName("publish_lease")
-    data class PublishLease(val envelope: DistributedTaskEnvelope) : ComputeRelayClientMessage
-
     /** A lease the relay cannot read: routing in the clear, the envelope sealed for the nodes the origin allows. */
     @Serializable
     @SerialName("publish_sealed_lease")
@@ -226,20 +225,6 @@ sealed interface ComputeRelayClientMessage {
     @Serializable
     @SerialName("lease_heartbeat")
     data class LeaseHeartbeat(val leaseId: String) : ComputeRelayClientMessage
-
-    @Serializable
-    @SerialName("lease_progress")
-    data class LeaseProgress(
-        val leaseId: String,
-        val progress: DistributedExecutionProgress,
-    ) : ComputeRelayClientMessage
-
-    @Serializable
-    @SerialName("complete_lease")
-    data class CompleteLease(
-        val leaseId: String,
-        val result: DistributedExecutionResult,
-    ) : ComputeRelayClientMessage
 
     @Serializable
     @SerialName("cancel_lease")
@@ -290,10 +275,6 @@ sealed interface ComputeRelayServerMessage {
     data class LeaseAccepted(val leaseId: String) : ComputeRelayServerMessage
 
     @Serializable
-    @SerialName("lease_offered")
-    data class LeaseOffered(val envelope: DistributedTaskEnvelope) : ComputeRelayServerMessage
-
-    @Serializable
     @SerialName("sealed_lease_offered")
     data class SealedLeaseOffered(val routing: DistributedLeaseRouting, val sealed: SealedPayload) : ComputeRelayServerMessage
 
@@ -323,22 +304,6 @@ sealed interface ComputeRelayServerMessage {
     data class LeaseRequeued(
         val leaseId: String,
         val reason: String,
-    ) : ComputeRelayServerMessage
-
-    @Serializable
-    @SerialName("lease_progress")
-    data class LeaseProgress(
-        val leaseId: String,
-        val workerNodeId: String,
-        val progress: DistributedExecutionProgress,
-    ) : ComputeRelayServerMessage
-
-    @Serializable
-    @SerialName("lease_completed")
-    data class LeaseCompleted(
-        val leaseId: String,
-        val workerNodeId: String,
-        val result: DistributedExecutionResult,
     ) : ComputeRelayServerMessage
 
     @Serializable

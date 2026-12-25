@@ -62,7 +62,7 @@ When the *daemon itself* has a real terminal, its in-process keeper console supp
 | `AIVE_COMPUTE_DEVICE_NAME` | The name other devices see (default `Aive headless`). |
 | `AIVE_COMPUTE_SHARE=1` | Take work from the pool. Off by default. |
 | `AIVE_COMPUTE_REQUIRE_EXTERNAL_POWER=1` | Take work only while plugged in. |
-| `AIVE_COMPUTE_ALLOWED_NODES` | Comma-separated node IDs that may receive this engine's distributed steps. None by default. |
+| `AIVE_COMPUTE_PAIRED_NODES` | The devices this engine sends steps to and takes work from, as `nodeId=code` entries separated by commas; each device shows its node ID and pairing code in Settings > Other devices. None by default, so nothing is sent or taken. The engine prints its own code at start: pair it on the other device too ([pairing](architecture/DISTRIBUTED_COMPUTE.md#encryption-and-pairing)). |
 
 The engine is its own node: its node ID is kept in `compute.json` in the headless state directory and its signing key in the system store, apart from the desktop app's. With no system store (no `secret-tool`, for example) it refuses to join unless `AIVE_ALLOW_PLAINTEXT_SECRETS=1`, because a key lost at exit would have the relay refuse the next start.
 

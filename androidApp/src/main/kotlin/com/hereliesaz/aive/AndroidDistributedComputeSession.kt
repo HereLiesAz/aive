@@ -62,6 +62,9 @@ internal class AndroidDistributedComputeSession(
 
     val node: ComputeNodeDescriptor get() = currentNode
 
+    /** What another device's user compares before pairing with this one, computed from this device's own keys. */
+    val ownPairingCode: String = com.hereliesaz.geministrator.distributed.pairingCode(signer.publicKey, encryption.publicKey)
+
     private val connectivity = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
     val client = RelayDistributedComputeClient(
@@ -76,7 +79,7 @@ internal class AndroidDistributedComputeSession(
         sealing = com.hereliesaz.geministrator.distributed.LeaseSealing(
             agreement = encryption,
             crypto = com.hereliesaz.geministrator.distributed.JcaSealedLeaseCrypto,
-            allowedNodeIds = { configuration.allowedNodeIds },
+            pairedNodes = { configuration.pairedNodes },
         ),
     )
 

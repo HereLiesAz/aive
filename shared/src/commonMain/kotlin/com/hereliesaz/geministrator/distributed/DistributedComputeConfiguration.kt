@@ -14,8 +14,11 @@ data class DistributedComputeConfiguration(
     val maxParallelLeases: Int = 1,
     val allowMeteredNetwork: Boolean = false,
     val requireExternalPower: Boolean = false,
-    /** The nodes the keeper allows to receive this device's tasks, which are sealed for them alone (docs/architecture/COMPUTE_RELAY_E2E.md); none until the keeper picks. */
-    val allowedNodeIds: Set<String> = emptySet(),
+    /**
+     * The devices paired with this one: node id to the pairing code the user confirmed. Tasks are sealed for them alone and taken from them
+     * alone (docs/architecture/COMPUTE_RELAY_E2E.md); none until the user pairs one.
+     */
+    val pairedNodes: Map<String, String> = emptyMap(),
 ) {
     init {
         require(maxParallelLeases >= 1) { "maxParallelLeases must be at least 1" }
@@ -73,6 +76,8 @@ data class DistributedComputeUiState(
     val lastError: String? = null,
     /** Every node enrolled with the pool, as the relay reports them; the keeper can revoke any but this one. */
     val enrolledNodes: List<EnrolledComputeNode> = emptyList(),
+    /** This device's pairing code, computed from its own keys (never from what the relay reports); null while it has no pool identity. */
+    val ownPairingCode: String? = null,
     /** This device's own identity was revoked by another pool member. */
     val revoked: Boolean = false,
     /** Whether this host keeps the pool owner's token in the app (Android); the others read it from the environment. Shows the owner-token field in the relay row. */

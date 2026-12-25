@@ -48,6 +48,12 @@ class DesktopDistributedComputeSession(
 
     val node: ComputeNodeDescriptor get() = currentNode
 
+    /** [DesktopComputeNodeSigner.loadOrCreate] always supplies the key; without it there is no session, never a plaintext one. */
+    private val encryption = checkNotNull(signer.encryption) { "This compute identity has no encryption key" }
+
+    /** What another device's user compares before pairing with this one, computed from this device's own keys. */
+    val ownPairingCode: String = com.hereliesaz.geministrator.distributed.pairingCode(signer.publicKey, encryption.publicKey)
+
     val client = RelayDistributedComputeClient(
         httpClient = httpClient,
         relayBaseUrl = configuration.relayUrl,
@@ -57,14 +63,12 @@ class DesktopDistributedComputeSession(
         signer = signer,
         enrolmentLedger = enrolmentLedger,
         ownerToken = ownerToken,
-        // Tasks are sealed for the nodes the keeper allowed, when this identity has the key for it (docs/architecture/COMPUTE_RELAY_E2E.md).
-        sealing = signer.encryption?.let { agreement ->
-            com.hereliesaz.geministrator.distributed.LeaseSealing(
-                agreement = agreement,
-                crypto = com.hereliesaz.geministrator.distributed.JcaSealedLeaseCrypto,
-                allowedNodeIds = { configuration.allowedNodeIds },
-            )
-        },
+        // Everything between devices is sealed for the paired ones (docs/architecture/COMPUTE_RELAY_E2E.md).
+        sealing = com.hereliesaz.geministrator.distributed.LeaseSealing(
+            agreement = encryption,
+            crypto = com.hereliesaz.geministrator.distributed.JcaSealedLeaseCrypto,
+            pairedNodes = { configuration.pairedNodes },
+        ),
     )
 
     private val gateway = RelayDistributedComputeGateway(client, currentNode.nodeId)

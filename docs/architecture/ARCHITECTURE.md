@@ -65,7 +65,7 @@ The packages under `commonMain/.../geministrator/` are:
 | `providers`, `inference` | the provider contract, on-device text, local model catalog, BITCOS and compound-inference fabrics |
 | `mcp`, `duplex` | the MCP host, consent and elicitation gates, the script sandbox; the duplex agent bus |
 | `a2a`, `control`, `chat` | the A2A server and client, the local control API, chat-bot bridges |
-| `distributed`, `mesh` | the compute pool client and worker; mesh primitives (no platform builds a mesh transport yet) |
+| `distributed` | the compute pool client and worker |
 | `azphalt`, `addons`, `template` | Azphalt packages and the design language, add-ons, step templates |
 | `tour`, `intro` | lesson creatures, check-ins and the tutorial machinery |
 | `policy`, `net`, `telemetry`, `prompts`, `puppet`, `agentui` | policy decisions, network safety helpers, OTLP trace export, prompt history, puppet rigs, declarative agent questions (the world does not draw the form yet; see [Agent-UI](../Agent-UI.md)) |
@@ -94,7 +94,7 @@ Non-agent execution does not require a fabricated employee role. A GitHub Action
 
 `TaskRun` persists the resolved executor independently from `assignedRoleId`, `assignedProviderId`, `providerRunId`, and `externalRunId`. The workflow engine dispatches provider-backed work through the provider/session boundary, moves human executors into explicit approval state, and exposes `completeTask` for externally driven system executors to report artifacts, external run IDs, and completion without pretending to be agent sessions.
 
-Cancelling a run (`WorkflowRuntimeCoordinator.cancel`) cascades. The run and its unfinished tasks are cancelled and persisted, and its provider sessions are stopped. Then, for every unfinished system-executor task that holds an `externalRunId`, the coordinator calls `TaskExecutorIntegration.cancel` (default: no-op). GitHub Actions cancels the workflow run (`POST /repos/{owner}/{repo}/actions/runs/{id}/cancel`; a `409` for a finished run counts as done). A nested workflow cancels its child run through the child's own coordinator, which repeats the cascade down the tree. A distributed task cancels its relay lease. An external service task calls `ExternalServiceClient.cancel`. Remote cancels are best effort and idempotent, and they run after the local cancellation, outside the cycle lock. One that throws is recorded as an `ExternalRunCancelFailed` event, and the rest still run. Tasks whose work the compute mesh holds (`RemoteComputeCoordinator`, `externalRunId` starting `mesh:`) are cancelled through the coordinator's own `cancel`, which asks the mesh transport to cancel the lease group, and are recorded the same way when that fails. No app builds a `RemoteComputeCoordinator` yet (`ApplicationRuntime` passes none), so a run's compute placement only blocks or runs locally today; the mesh path is exercised by tests with a fake coordinator.
+Cancelling a run (`WorkflowRuntimeCoordinator.cancel`) cascades. The run and its unfinished tasks are cancelled and persisted, and its provider sessions are stopped. Then, for every unfinished system-executor task that holds an `externalRunId`, the coordinator calls `TaskExecutorIntegration.cancel` (default: no-op). GitHub Actions cancels the workflow run (`POST /repos/{owner}/{repo}/actions/runs/{id}/cancel`; a `409` for a finished run counts as done). A nested workflow cancels its child run through the child's own coordinator, which repeats the cascade down the tree. A distributed task cancels its relay lease. An external service task calls `ExternalServiceClient.cancel`. Remote cancels are best effort and idempotent, and they run after the local cancellation, outside the cycle lock. One that throws is recorded as an `ExternalRunCancelFailed` event, and the rest still run.
 
 ## Swarm model
 
@@ -177,8 +177,7 @@ and holds the task at `AwaitingApproval` with that plan (`TaskRun.isHeldAtEngine
 started, so a restart only restores the persisted plan and a rejection has no session to cancel; the
 retry drafts again. Approval makes the task `Ready`, and dispatch starts the run with the plan in an
 `Approved plan` context block and no second gate. A provider refusal while drafting fails the task with
-the provider's reason through the task's retry policy. Remote compute leaves an approved plan to the
-local provider that drafted it.
+the provider's reason through the task's retry policy.
 
 Every bundled provider drafts this way: text LLMs draft a plan-only answer, the GitLab and Local
 workspace agents execute the approved plan text, and OpenCode's draft discloses a workflow

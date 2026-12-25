@@ -14,6 +14,11 @@ The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries be
   one line to the Log tab (`Script sandbox`: how it ended, milliseconds, tool calls; never the script or results), so it can be
   measured. Desktop now ships `quickjs4j-core` without Jackson. A phone still starts no local MCP server programs; it dials
   them over HTTP.
+- **The compute relay can no longer read your tasks** (Kotlin not compiled here; CI). Task envelopes, progress and results are
+  sealed end to end to the devices you **paired**: compare the pairing codes in **Settings › Other devices** and switch pairing on
+  at both ends (`aive serve`: `AIVE_COMPUTE_PAIRED_NODES`, which replaces `AIVE_COMPUTE_ALLOWED_NODES`). Protocol version 3, with
+  no plaintext path and nothing shared with older clients or relays. The unused compute mesh and its coordinator are deleted,
+  with the per-task compute placement only they read.
 - **Web-call and new-mail schedules start again.** A new schedule can wait for a web call (desktop) or for new mail (through a
   connected MCP mail tool). Web calls go to a listener of their own, on loopback only, up only while such a schedule is on, with
   its own secret token; they no longer go through the A2A server. A mail sender no longer appears outside the outside-content

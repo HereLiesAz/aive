@@ -8,9 +8,12 @@ import com.hereliesaz.geministrator.resources.compute_ready_offline
 import com.hereliesaz.geministrator.resources.compute_revoked
 import com.hereliesaz.geministrator.resources.compute_take_work
 import com.hereliesaz.geministrator.resources.compute_save
-import com.hereliesaz.geministrator.resources.compute_cannot_receive_sealed
+import com.hereliesaz.geministrator.resources.compute_device_code
+import com.hereliesaz.geministrator.resources.compute_keys_changed
+import com.hereliesaz.geministrator.resources.compute_own_code
+import com.hereliesaz.geministrator.resources.compute_paired
+import com.hereliesaz.geministrator.resources.compute_pairing_lead
 import com.hereliesaz.geministrator.resources.compute_remove
-import com.hereliesaz.geministrator.resources.compute_send_tasks_here
 import com.hereliesaz.geministrator.resources.compute_relay_address
 import com.hereliesaz.geministrator.resources.compute_pool
 import com.hereliesaz.geministrator.resources.compute_device_name
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.distributed.DistributedComputeConfiguration
 import com.hereliesaz.geministrator.distributed.DistributedComputeUiState
+import com.hereliesaz.geministrator.distributed.pairingCode
 
 /**
  * Other devices that lend their compute: the pool this device belongs to, whether this one takes work, and which devices are enrolled. Where
@@ -105,20 +109,23 @@ internal fun ComputeSection(compute: ComputeActions) {
                 ComputeSwitch(stringResource(Res.string.compute_external_power), config.requireExternalPower, "compute-power") { compute.onSave(config.copy(requireExternalPower = it), null) }
             }
         }
+        // Pairing (docs/architecture/COMPUTE_RELAY_E2E.md): the relay hands out keys, so the user confirms each device's on both ends.
+        state.ownPairingCode?.let { code ->
+            SectionItem { Text(stringResource(Res.string.compute_own_code, config.nodeId, code), style = dim) }
+            SectionItem { Text(stringResource(Res.string.compute_pairing_lead), style = dim) }
+        }
         state.enrolledNodes.filterNot { it.revoked }.forEach { node ->
             SectionItem { Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(node.displayName + if (node.nodeId == config.nodeId) " " + stringResource(Res.string.compute_this_device) else "", style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
                 if (node.nodeId != config.nodeId) HudAction(stringResource(Res.string.compute_remove), { compute.onRevoke(node.nodeId) }, tag = "compute-revoke-${node.nodeId}")
             } }
-            // Your tasks are sealed for the nodes you allow, and for those alone; a node that has not enrolled an encryption key cannot be one.
             if (node.nodeId != config.nodeId) {
-                if (node.encryptionPublicKey.isNullOrBlank()) {
-                    SectionItem { Text(stringResource(Res.string.compute_cannot_receive_sealed), style = dim) }
-                } else {
-                    val allowed = node.nodeId in config.allowedNodeIds
-                    ComputeSwitch(stringResource(Res.string.compute_send_tasks_here), allowed, "compute-allow-${node.nodeId}") { on ->
-                        compute.onSave(config.copy(allowedNodeIds = if (on) config.allowedNodeIds + node.nodeId else config.allowedNodeIds - node.nodeId), null)
-                    }
+                val code = pairingCode(node.publicKey, node.encryptionPublicKey)
+                val confirmed = config.pairedNodes[node.nodeId]
+                SectionItem { Text(stringResource(Res.string.compute_device_code, node.nodeId, code), style = dim) }
+                if (confirmed != null && confirmed != code) SectionItem { Text(stringResource(Res.string.compute_keys_changed), style = dim) }
+                ComputeSwitch(stringResource(Res.string.compute_paired), confirmed == code, "compute-pair-${node.nodeId}") { on ->
+                    compute.onSave(config.copy(pairedNodes = if (on) config.pairedNodes + (node.nodeId to code) else config.pairedNodes - node.nodeId), null)
                 }
             }
         }
