@@ -463,13 +463,14 @@ class MemoryConsolidator(
     private var mirror: NativeBankMirror? = null
 
     /**
-     * The file of the bank this consolidator works on (the own bank, first of [MemoryStore.physicalBanks], which the app's wrappers hand on), or, for
-     * a store whose bank has no file, a Rust-owned mirror of everything the store reads, brought up to date ([NativeBankMirror], as recall does). The
+     * The file of the one bank this consolidator works on ([MemoryStore.physicalBanks], which the app's wrappers hand on). A store that reads more
+     * than one bank (a workflow with ancestors) or whose bank has no file is given a Rust-owned mirror of everything it reads, brought up to date
+     * ([NativeBankMirror]): the own file alone does not hold the inherited memories. The
      * contrast step, the size-budget fit and the cluster search are Rust's over that file; a native core that is missing or refuses the call throws
      * [com.hereliesaz.geministrator.NativeCoreUnavailable], and there is no fallback.
      */
     private suspend fun nativePath(): String {
-        store.physicalBanks().firstOrNull()?.store?.bankFilePath?.let { return it }
+        store.physicalBanks().singleOrNull()?.store?.bankFilePath?.let { return it }
         val current = mirror ?: NativeBankMirror(store).also { mirror = it }
         return current.path()
     }
