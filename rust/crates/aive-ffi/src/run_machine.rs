@@ -548,8 +548,10 @@ pub struct RunTaskDelta {
     pub provider_run: Option<String>,
     /// The new external run id, when it changed.
     pub external_run: Option<String>,
-    /// The creature's clock, when it changed.
+    /// The creature's clock, when it changed and there is one.
     pub clock: Option<ClockFact>,
+    /// The creature's clock was taken away (a rewind): the task has none now.
+    pub clock_cleared: bool,
     /// The artifact ids now (in order), when the artifacts changed.
     pub artifact_ids: Option<Vec<String>>,
 }
@@ -964,6 +966,7 @@ fn output(out: StepOutput) -> RunStepOutput {
                 provider_run: d.provider_run,
                 external_run: d.external_run,
                 clock: d.clock.flatten().map(Into::into),
+                clock_cleared: d.clock == Some(None),
                 artifact_ids: d.artifact_ids,
             })
             .collect(),
@@ -1194,6 +1197,37 @@ mod tests {
             }])
             .unwrap();
         assert!(out.deltas.is_empty());
+    }
+
+    #[test]
+    fn a_rewind_says_the_creatures_clock_was_cleared() {
+        let mut a = task("a", TaskRunStatusKind::Running);
+        a.time_limit = TimeLimitKind::Minutes { minutes: 5 };
+        let machine = NativeRunMachine::open(
+            WorkflowRunStatusKind::Running,
+            vec![a],
+            Vec::new(),
+            config(),
+        );
+        let out = machine
+            .step(vec![RunStepInput::Tick { now: 1_000 }])
+            .unwrap();
+        assert!(out.deltas[0].clock.is_some() && !out.deltas[0].clock_cleared);
+        let out = machine
+            .step(vec![RunStepInput::Keeper {
+                command: RunCommand::Rewind {
+                    fresh: vec![RunFresh {
+                        task: "a".into(),
+                        status: TaskRunStatusKind::Ready,
+                        code: String::new(),
+                        message: String::new(),
+                        role: String::new(),
+                        stopped_tokens: 0,
+                    }],
+                },
+            }])
+            .unwrap();
+        assert!(out.deltas[0].clock.is_none() && out.deltas[0].clock_cleared);
     }
 
     #[test]

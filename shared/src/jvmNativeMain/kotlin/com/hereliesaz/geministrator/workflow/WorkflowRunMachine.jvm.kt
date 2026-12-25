@@ -220,6 +220,7 @@ private class NativeRunHandle(private val machine: NativeRunMachine) : RunMachin
                             progressAtEpochMillis = c.progressAt, softAtEpochMillis = c.softAt, activeMillisAtEnd = c.activeAtEnd,
                         )
                     },
+                    clockCleared = it.clockCleared,
                     artifactIds = it.artifactIds,
                 )
             },

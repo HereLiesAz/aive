@@ -222,8 +222,8 @@ public class gen_jvm_runloop_fixture {
     static class M {
         String run; List<Task> tasks = new ArrayList<>(); Set<String> pending = new TreeSet<>(); Map<String, Long> budgets = new TreeMap<>();
         long maxConc = 4294967295L; Map<String, Long> limits = new TreeMap<>(); boolean paused, spend, tripped; long now; long runCap = -1, hourCap = -1, runKnown, hourKnown; boolean runUnpriced, hourUnpriced;
-        Set<String> dispatching = new TreeSet<>(), polling = new TreeSet<>(); Set<String> asking = new TreeSet<>(); Map<String, String[]> starting = new TreeMap<>(); Map<String, String> drafting = new TreeMap<>();
-        M copy() { M m = new M(); m.run = run; m.maxConc = maxConc; m.limits = new TreeMap<>(limits); m.paused = paused; m.spend = spend; m.tripped = tripped; m.runCap = runCap; m.hourCap = hourCap; m.runKnown = runKnown; m.hourKnown = hourKnown; m.runUnpriced = runUnpriced; m.hourUnpriced = hourUnpriced; m.now = now; m.asking = new TreeSet<>(asking); m.dispatching = new TreeSet<>(dispatching); m.polling = new TreeSet<>(polling); for (Map.Entry<String, String[]> e : starting.entrySet()) m.starting.put(e.getKey(), e.getValue().clone()); m.drafting = new TreeMap<>(drafting); for (Task t : tasks) m.tasks.add(t.copy()); m.pending = new TreeSet<>(pending); m.budgets = new TreeMap<>(budgets); return m; }
+        Set<String> dispatching = new TreeSet<>(), polling = new TreeSet<>(); Set<String> asking = new TreeSet<>(); Set<String> vetoed = new TreeSet<>(), refused = new TreeSet<>(); Map<String, String[]> starting = new TreeMap<>(); Map<String, String> drafting = new TreeMap<>();
+        M copy() { M m = new M(); m.run = run; m.maxConc = maxConc; m.limits = new TreeMap<>(limits); m.paused = paused; m.spend = spend; m.tripped = tripped; m.runCap = runCap; m.hourCap = hourCap; m.runKnown = runKnown; m.hourKnown = hourKnown; m.runUnpriced = runUnpriced; m.hourUnpriced = hourUnpriced; m.now = now; m.asking = new TreeSet<>(asking); m.dispatching = new TreeSet<>(dispatching); m.polling = new TreeSet<>(polling); for (Map.Entry<String, String[]> e : starting.entrySet()) m.starting.put(e.getKey(), e.getValue().clone()); m.drafting = new TreeMap<>(drafting); for (Task t : tasks) m.tasks.add(t.copy()); m.pending = new TreeSet<>(pending); m.budgets = new TreeMap<>(budgets); m.vetoed = new TreeSet<>(vetoed); m.refused = new TreeSet<>(refused); return m; }
         Task find(String id) { for (Task t : tasks) if (t.id.equals(id)) return t; return null; }
     }
 
@@ -283,10 +283,10 @@ public class gen_jvm_runloop_fixture {
                 String role = t.budgetRole;
                 if (!role.isEmpty() && n.budgets.containsKey(role)) {
                     long reserved = inFlight(n, role, t.id);
-                    if (reserved > 0 && roleTokens(n, role) + reserved + est > n.budgets.get(role)) return null;
+                    if (reserved > 0 && roleTokens(n, role) + reserved + est > n.budgets.get(role)) { n.refused.add(t.id); return null; }
                 }
                 long limit = n.limits.getOrDefault(f[2], 4294967295L);
-                if (providerActive(n, f[2], t.id) >= limit) return null;
+                if (providerActive(n, f[2], t.id) >= limit) { n.refused.add(t.id); return null; }
                 if (f[4].equals("plan")) { n.drafting.put(t.id, f[2]); asked.add("DraftPlan@" + t.id + "#" + t.attempt); }
                 else { n.starting.put(t.id, new String[]{f[2], "0"}); asked.add("StartSession@" + t.id + "#" + t.attempt); }
                 return null;
@@ -302,6 +302,7 @@ public class gen_jvm_runloop_fixture {
                 } else {
                     long limit = n.limits.getOrDefault(provider, 4294967295L);
                     if (freeSlots(n) > 0 && providerActive(n, provider, t.id) < limit) { n.starting.put(t.id, new String[]{provider, "1"}); asked.add("StartSession@" + t.id + "#" + t.attempt); }
+                    else n.refused.add(t.id);
                 }
                 return null;
             }
@@ -337,7 +338,7 @@ public class gen_jvm_runloop_fixture {
         for (Task t : n.tasks) {
             if (slots == 0) break;
             boolean due = t.status.equals("Ready") || (t.status.equals("Retrying") && (t.rnb < 0 ? 0 : t.rnb) <= n.now);
-            if (!due || n.asking.contains(t.id) || n.starting.containsKey(t.id) || n.drafting.containsKey(t.id)) continue;
+            if (!due || n.asking.contains(t.id) || n.refused.contains(t.id) || n.starting.containsKey(t.id) || n.drafting.containsKey(t.id)) continue;
             if (t.exec == 'H') {
                 if (moveTo(t, "AwaitingApproval") == null) { t.status = "AwaitingApproval"; t.code = ""; events.add("HumanDecisionRequired@" + t.id); }
             } else if (t.exec == 'R') {
@@ -490,7 +491,7 @@ public class gen_jvm_runloop_fixture {
                 rt.status = r[1]; rt.attempt++; rt.tokens += Long.parseLong(r[5]); rt.held = 0; rt.timedOut = 0; rt.arts.clear();
                 rt.code = r[2].equals("-") ? "" : r[2]; rt.message = r[3].equals("-") ? "" : r[3].replace('_', ' '); rt.role = r[4].equals("-") ? "" : r[4];
                 rt.provider = ""; rt.providerRun = ""; rt.ext = ""; rt.rnb = -1; rt.estimate = 0; rt.clock = null; rt.progress = -1; rt.autoMillis = 0; rt.autoHard = 0; rt.awaits = false; rt.undecided = false;
-                n.pending.remove(rt.id); n.dispatching.remove(rt.id); n.polling.remove(rt.id); n.asking.remove(rt.id); n.starting.remove(rt.id); n.drafting.remove(rt.id);
+                n.pending.remove(rt.id); n.vetoed.remove(rt.id); n.refused.remove(rt.id); n.dispatching.remove(rt.id); n.polling.remove(rt.id); n.asking.remove(rt.id); n.starting.remove(rt.id); n.drafting.remove(rt.id);
             }
             n.run = "Running";
             return null;
@@ -541,7 +542,7 @@ public class gen_jvm_runloop_fixture {
         for (String in : inputs) {
             String[] f = in.split(":");
             char k = f[0].charAt(0);
-            if (k == 'T') { n.now = Long.parseLong(f[0].substring(1)); continue; }
+            if (k == 'T') { n.now = Long.parseLong(f[0].substring(1)); n.vetoed.clear(); n.refused.clear(); continue; }
             if (k == 'C') {
                 Task ct = n.find(f[1]);
                 if (ct == null) return "ERR:unknown:" + f[1];
@@ -614,7 +615,7 @@ public class gen_jvm_runloop_fixture {
                     break;
                 default: // V
                     if (!n.pending.remove(f[1])) return "ERR:notpending:" + f[1];
-                    if (f[3].equals("cancel")) t.status = "Cancelled";
+                    if (f[3].equals("cancel")) t.status = "Cancelled"; else n.vetoed.add(t.id);
                     t.code = f[2]; t.message = "veto " + f[2];
                     break;
             }
@@ -655,7 +656,7 @@ public class gen_jvm_runloop_fixture {
                 if (a.equals("waiting")) continue;
                 if (a.startsWith("met")) {
                     if (t.check) {
-                        if (n.pending.add(t.id)) effects.add((a.equals("metgranted") ? "CheckReleaseGranted" : "CheckRelease") + "@" + t.id + "#" + t.attempt);
+                        if (!n.vetoed.contains(t.id) && n.pending.add(t.id)) effects.add((a.equals("metgranted") ? "CheckReleaseGranted" : "CheckRelease") + "@" + t.id + "#" + t.attempt);
                     } else { t.status = "Ready"; t.code = ""; t.message = ""; moved = true; }
                 } else { t.status = "Cancelled"; t.code = "CONDITION_NOT_MET"; t.message = ""; moved = true; }
             }
@@ -688,7 +689,7 @@ public class gen_jvm_runloop_fixture {
         }
         boolean runChanged = !n.run.equals(m.run);
         String text = (runChanged ? n.run : "-") + ";" + (deltas.isEmpty() ? "-" : String.join(",", deltas)) + ";" + (events.isEmpty() ? "-" : String.join(",", events)) + ";" + (effects.isEmpty() ? "-" : String.join(",", effects)) + ";" + (!deltas.isEmpty() || runChanged ? 1 : 0);
-        m.run = n.run; m.tasks = n.tasks; m.pending = n.pending; m.budgets = n.budgets; m.paused = n.paused; m.spend = n.spend; m.tripped = n.tripped; m.runCap = n.runCap; m.hourCap = n.hourCap; m.runKnown = n.runKnown; m.hourKnown = n.hourKnown; m.runUnpriced = n.runUnpriced; m.hourUnpriced = n.hourUnpriced; m.now = n.now; m.dispatching = n.dispatching; m.polling = n.polling; m.asking = n.asking; m.starting = n.starting; m.drafting = n.drafting;
+        m.run = n.run; m.tasks = n.tasks; m.pending = n.pending; m.vetoed = n.vetoed; m.refused = n.refused; m.budgets = n.budgets; m.paused = n.paused; m.spend = n.spend; m.tripped = n.tripped; m.runCap = n.runCap; m.hourCap = n.hourCap; m.runKnown = n.runKnown; m.hourKnown = n.hourKnown; m.runUnpriced = n.runUnpriced; m.hourUnpriced = n.hourUnpriced; m.now = n.now; m.dispatching = n.dispatching; m.polling = n.polling; m.asking = n.asking; m.starting = n.starting; m.drafting = n.drafting;
         return text;
     }
 

@@ -277,7 +277,10 @@ class WorkflowEngine(
         openRunMachine(definition, refreshed, roleBudgets = runBudgetsOf(budgets), estimates = estimates).use { machine ->
             var result = machine.step(listOf(RunInput.Tick(nowEpochMillis)), RunPasses.DISPATCH)
             var rounds = 0
-            while (rounds++ < 8) {
+            // A refused task is not asked about again in the pass, so each task is asked about once and drafted at most once:
+            // the bound only guards against a machine that breaks that.
+            val maxRounds = 2 * refreshed.taskRuns.size + 1
+            while (rounds++ < maxRounds) {
                 // What the machine settled by itself: a person's step waits at once, a role whose budget is spent parks the task.
                 for (change in result.changes) {
                     val taskRun = nextRun.taskRuns[change.taskId] ?: continue

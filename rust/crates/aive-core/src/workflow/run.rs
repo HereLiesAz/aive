@@ -1,9 +1,9 @@
 //! The run machine of docs/RUST-ENGINE-RUNLOOP.md: one state machine per live workflow run. It is fed
 //! inputs and answers with deltas, events and effects; it never calls out, reads no clock and does no I/O.
 //!
-//! Slice 0 (this file's first form) is the rails: [`RunMachine::open`] takes a run as flat facts, [`RunMachine::snapshot`]
-//! renders it back, and [`RunMachine::step`] with no input that changes anything answers with nothing (an idle cycle is
-//! zero work and `persist == false`, invariant 2 of the design). The rules arrive with slices 2 to 4.
+//! [`RunMachine::open`] takes a run as flat facts, [`RunMachine::snapshot`] renders it back, and [`RunMachine::step`]
+//! applies the inputs and runs the [`passes`]; a step with nothing to do answers with nothing (zero work and
+//! `persist == false`, invariant 2 of the design). The app runs on it through `WorkflowEngine` and `RunMachineDriver`.
 
 use super::cancel::cancelled_flags;
 use super::graph::Condition;
@@ -241,10 +241,11 @@ pub struct Entry {
     pub spec: Spec,
 }
 
-/// An input to a step. Slice 0 has only the clock.
+/// An input to a step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Input {
-    /// The clock. The machine never reads one.
+    /// The clock. The machine never reads one. A tick begins a new cycle: a vetoed release, and a start refused at
+    /// `Prepared` or `Drafted`, may be asked about again.
     Tick {
         /// Epoch milliseconds.
         now: i64,
@@ -387,7 +388,7 @@ pub enum Input {
         task: String,
     },
     /// Kotlin's answer to a `CheckRelease` effect: it vetoes. `cancel` is a policy denial (the task is Cancelled); otherwise
-    /// the task stays Blocked with the code and message.
+    /// the task stays Blocked with the code and message, and is not asked about again until the next tick.
     Veto {
         /// The task.
         task: String,
@@ -682,6 +683,12 @@ pub struct RunMachine {
     fresh_failed: BTreeSet<String>,
     /// Tasks a `CheckRelease` was asked for and Kotlin has not answered.
     pending: BTreeSet<String>,
+    /// Tasks Kotlin vetoed without cancelling since the last tick: not asked about again, or settling would ask and be
+    /// vetoed forever.
+    vetoed: BTreeSet<String>,
+    /// Tasks whose start was refused since the last tick (their role's reservation or their provider's limit): dispatch
+    /// passes over them, so a refused task does not take the slot from the ones behind it.
+    refused: BTreeSet<String>,
     /// What the last step reported of each task, in run order: a step's deltas are what differs from it.
     reported: Vec<Reported>,
     /// The run's status as the last step reported it.
@@ -756,6 +763,8 @@ impl RunMachine {
             events: Vec::new(),
             fresh_failed: BTreeSet::new(),
             pending: BTreeSet::new(),
+            vetoed: BTreeSet::new(),
+            refused: BTreeSet::new(),
         }
     }
 
@@ -995,7 +1004,14 @@ impl RunMachine {
                         .push(caused("ProviderUsageRecorded", task, "stopped"));
                 }
             }
-            Input::Tick { now } => self.now = *now,
+            Input::Tick { now } => {
+                self.now = *now;
+                if !self.vetoed.is_empty() {
+                    self.settled.clear();
+                }
+                self.vetoed.clear();
+                self.refused.clear();
+            }
             Input::Undecided { task } => {
                 let at = self.index(task)?;
                 self.entries[at].task.undecided_failure = true;
@@ -1035,6 +1051,8 @@ impl RunMachine {
                 let t = &mut self.entries[at].task;
                 if *cancel {
                     t.status = RunStatus::Cancelled;
+                } else {
+                    self.vetoed.insert(task.clone());
                 }
                 t.code.clone_from(code);
                 t.message.clone_from(message);
@@ -1285,6 +1303,7 @@ impl RunMachine {
         if let Some(budget) = self.budget_of(&role).filter(|_| !role.is_empty()) {
             let reserved = self.in_flight(&role, task);
             if reserved > 0 && self.role_tokens(&role) + reserved + estimate > budget {
+                self.refused.insert(task.to_owned());
                 return Ok(());
             }
         }
@@ -1295,6 +1314,7 @@ impl RunMachine {
             .copied()
             .unwrap_or(u32::MAX);
         if self.provider_active(provider, task) >= limit {
+            self.refused.insert(task.to_owned());
             return Ok(());
         }
         let attempt = self.entries[at].task.attempt;
@@ -1341,6 +1361,9 @@ impl RunMachine {
                 start.planning = true;
                 self.starting.insert(task.to_owned(), (provider, true));
                 self.asked.push(start);
+            } else {
+                // Asked about again in this cycle, it would be drafted, and billed, again.
+                self.refused.insert(task.to_owned());
             }
         }
         Ok(())
@@ -1392,6 +1415,7 @@ impl RunMachine {
                 || (t.status == RunStatus::Retrying && t.retry_not_before.unwrap_or(0) <= self.now);
             if !due
                 || self.asking.contains(t.id.as_str())
+                || self.refused.contains(t.id.as_str())
                 || self.starting.contains_key(t.id.as_str())
                 || self.drafting.contains_key(t.id.as_str())
             {
@@ -1593,12 +1617,16 @@ impl RunMachine {
                     t.awaits = false;
                     t.undecided_failure = false;
                     self.pending.remove(&f.task);
+                    self.vetoed.remove(&f.task);
+                    self.refused.remove(&f.task);
                     self.dispatching.remove(&f.task);
                     self.polling.remove(&f.task);
                     self.asking.remove(&f.task);
                     self.starting.remove(&f.task);
                     self.drafting.remove(&f.task);
                 }
+                // A rewound task can look as it did (Blocked, a new code of the same kind): settle reads it again.
+                self.settled.clear();
                 self.status = WorkflowStatus::Running;
             }
             Command::Cancel => {
@@ -1838,23 +1866,23 @@ impl RunMachine {
                     Settlement::Met {
                         granted_approval_ancestor,
                     } => {
-                        if entry.spec.release_check {
-                            if self.pending.insert(entry.task.id.clone()) {
-                                effects.push(effect(
-                                    if granted_approval_ancestor {
-                                        "CheckReleaseGranted"
-                                    } else {
-                                        "CheckRelease"
-                                    },
-                                    &entry.task.id,
-                                    entry.task.attempt,
-                                ));
-                            }
-                        } else {
+                        if !entry.spec.release_check {
                             entry.task.status = RunStatus::Ready;
                             entry.task.code.clear();
                             entry.task.message.clear();
                             moved = true;
+                        } else if !self.vetoed.contains(&entry.task.id)
+                            && self.pending.insert(entry.task.id.clone())
+                        {
+                            effects.push(effect(
+                                if granted_approval_ancestor {
+                                    "CheckReleaseGranted"
+                                } else {
+                                    "CheckRelease"
+                                },
+                                &entry.task.id,
+                                entry.task.attempt,
+                            ));
                         }
                     }
                     Settlement::Unreachable => {
@@ -2326,6 +2354,194 @@ mod tests {
             machine.snapshot(),
             "run=Running a:Blocked:1:-:-:0:0:0:0:-:-:-:0:-:-:- b:Ready:1:-:-:0:0:0:0:-:-:-:0:-:-:-"
         );
+    }
+
+    #[test]
+    fn a_held_veto_is_asked_about_once_a_cycle() {
+        let mut held = entry("a", RunStatus::Blocked);
+        held.spec.release_check = true;
+        let mut machine = RunMachine::open(WorkflowStatus::Running, vec![held]);
+        let settle = |m: &mut RunMachine, inputs: &[Input]| {
+            m.step_passes(inputs, passes::SETTLE).expect("step")
+        };
+        let out = settle(&mut machine, &[Input::Tick { now: 1 }]);
+        assert_eq!(out.effects.len(), 1);
+        let out = settle(
+            &mut machine,
+            &[Input::Veto {
+                task: "a".into(),
+                code: "HELD".into(),
+                message: "why".into(),
+                cancel: false,
+            }],
+        );
+        assert!(out.effects.is_empty(), "asked again: {:?}", out.effects);
+        assert_eq!(machine.entries()[0].task.status, RunStatus::Blocked);
+        assert_eq!(machine.entries()[0].task.code, "HELD");
+        assert!(settle(&mut machine, &[]).effects.is_empty());
+        // The next cycle asks once more: what was missing may be there now.
+        let out = settle(&mut machine, &[Input::Tick { now: 2 }]);
+        assert_eq!(out.effects.len(), 1);
+        let out = settle(
+            &mut machine,
+            &[Input::Veto {
+                task: "a".into(),
+                code: "HELD".into(),
+                message: "why".into(),
+                cancel: false,
+            }],
+        );
+        assert!(out.effects.is_empty());
+        let out = settle(
+            &mut machine,
+            &[Input::Keeper(Command::Rewind {
+                fresh: vec![Fresh {
+                    task: "a".into(),
+                    status: RunStatus::Blocked,
+                    code: String::new(),
+                    message: String::new(),
+                    role: String::new(),
+                    stopped_tokens: 0,
+                }],
+            })],
+        );
+        assert_eq!(out.effects.len(), 1);
+        assert_eq!(out.effects[0].kind, "CheckRelease");
+    }
+
+    fn ready_agent(id: &str, role: &str) -> Entry {
+        let mut e = entry(id, RunStatus::Ready);
+        e.spec.executor = Executor::RoleAgent;
+        e.spec.budget_role = role.into();
+        e
+    }
+
+    fn prepared(task: &str, provider: &str, estimate: u64, plan_gate: bool) -> Input {
+        Input::Prepared {
+            task: task.into(),
+            provider: provider.into(),
+            estimate,
+            plan_gate,
+        }
+    }
+
+    fn asked(out: &StepOutput) -> Vec<&str> {
+        out.effects
+            .iter()
+            .filter(|e| e.kind == "Prepare")
+            .map(|e| e.task.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn a_task_refused_by_its_providers_limit_does_not_keep_the_slot_from_the_next() {
+        let config = Config {
+            max_concurrent: 2,
+            provider_limits: BTreeMap::from([("one".to_owned(), 1)]),
+            ..Config::default()
+        };
+        let mut machine = RunMachine::open_with(
+            WorkflowStatus::Running,
+            vec![
+                ready_agent("a", ""),
+                ready_agent("b", ""),
+                ready_agent("c", ""),
+            ],
+            config,
+        );
+        let out = machine.step(&[Input::Tick { now: 1 }]).expect("step");
+        assert_eq!(asked(&out), ["a", "b"]);
+        let out = machine
+            .step(&[
+                prepared("a", "one", 1, false),
+                prepared("b", "one", 1, false),
+            ])
+            .expect("step");
+        assert_eq!(asked(&out), ["c"]);
+        // The next cycle asks about it again.
+        let out = machine
+            .step(&[prepared("c", "one", 1, false)])
+            .expect("step");
+        assert!(asked(&out).is_empty());
+        let out = machine.step(&[Input::Tick { now: 2 }]).expect("step");
+        assert_eq!(asked(&out), ["b"]);
+    }
+
+    #[test]
+    fn a_task_refused_by_its_roles_reservation_does_not_keep_the_slot_from_the_next() {
+        let config = Config {
+            max_concurrent: 2,
+            ..Config::default()
+        };
+        let mut machine = RunMachine::open_with(
+            WorkflowStatus::Running,
+            vec![
+                ready_agent("a", "r"),
+                ready_agent("b", "r"),
+                ready_agent("c", "other"),
+            ],
+            config,
+        );
+        machine.set_role_budget("r".into(), 100);
+        let out = machine.step(&[Input::Tick { now: 1 }]).expect("step");
+        assert_eq!(asked(&out), ["a", "b"]);
+        let out = machine
+            .step(&[prepared("a", "p", 80, false), prepared("b", "p", 80, false)])
+            .expect("step");
+        assert_eq!(asked(&out), ["c"]);
+    }
+
+    #[test]
+    fn a_draft_with_no_plan_and_no_room_is_not_asked_about_again_in_the_cycle() {
+        let config = Config {
+            provider_limits: BTreeMap::from([("one".to_owned(), 1)]),
+            ..Config::default()
+        };
+        let mut machine = RunMachine::open_with(
+            WorkflowStatus::Running,
+            vec![ready_agent("a", ""), ready_agent("b", "")],
+            config,
+        );
+        machine.step(&[Input::Tick { now: 1 }]).expect("step");
+        machine
+            .step(&[prepared("a", "one", 1, true)])
+            .expect("draft");
+        // b is told to wait while a drafts; a's provider then plans in its run and starts.
+        let out = machine
+            .step(&[prepared("b", "one", 1, false)])
+            .expect("step");
+        assert!(asked(&out).is_empty());
+        machine.entries[0].spec.executor = Executor::Other;
+        let out = machine
+            .step(&[Input::Drafted {
+                task: "a".into(),
+                tokens: None,
+                plan: false,
+            }])
+            .expect("start");
+        assert_eq!(out.effects[0].kind, "StartSession");
+        let mut machine = RunMachine::open_with(
+            WorkflowStatus::Running,
+            vec![ready_agent("a", ""), entry("busy", RunStatus::Running)],
+            Config {
+                max_concurrent: 2,
+                provider_limits: BTreeMap::from([("one".to_owned(), 1)]),
+                ..Config::default()
+            },
+        );
+        machine.step(&[Input::Tick { now: 1 }]).expect("step");
+        machine
+            .step(&[prepared("a", "one", 1, true)])
+            .expect("draft");
+        machine.entries[1].task.provider = "one".into();
+        let out = machine
+            .step(&[Input::Drafted {
+                task: "a".into(),
+                tokens: None,
+                plan: false,
+            }])
+            .expect("no room");
+        assert!(out.effects.is_empty(), "drafted again: {:?}", out.effects);
     }
 
     #[test]
