@@ -19,7 +19,7 @@ import com.hereliesaz.geministrator.workflow.toAiveTaskEnvelope
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
@@ -77,10 +77,15 @@ internal class AndroidJavaScriptExecutorIntegration(
         try {
             val isolate = sandbox.createIsolate()
             try {
-                val raw = withTimeout(LOCAL_SCRIPT_TIMEOUT_MILLIS) {
+                // A timeout is the script's failure, not a cancellation: thrown, it would end the loop that runs the workflow.
+                val raw = withTimeoutOrNull(LOCAL_SCRIPT_TIMEOUT_MILLIS) {
                     isolate.evaluateJavaScriptAsync(wrapped).await()
                 }
-                parseResult(raw, context)
+                if (raw != null) parseResult(raw, context) else TaskExecutorExecution(
+                    status = TaskRunStatus.Failed,
+                    externalRunId = "local-js:${context.taskRun.id.value}:${context.taskRun.attempt}",
+                    progressMessage = "Local JavaScript timed out after ${LOCAL_SCRIPT_TIMEOUT_MILLIS / 1000} seconds",
+                )
             } finally {
                 isolate.close()
             }
