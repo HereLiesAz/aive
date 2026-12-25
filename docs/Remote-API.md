@@ -63,9 +63,9 @@ The stream is read-only. Gates are approved or rejected only on the device: a re
 
 The Aive reads the run's timeline only while some client watches events, so it costs nothing otherwise. The constants are in `RemoteRunEvents.kt` (`RemoteRunEventFields`, `RemoteRunEventLimits`).
 
-## Webhook trigger (desktop)
+## Web-call trigger (desktop)
 
-Not part of the Android service above. The desktop app's A2A server (docs/A2A.md) also serves `POST /hooks/{scheduleId}`, which starts a schedule set to **On a web call** (docs/Scheduled-Workflows.md, Triggers). **Not live today:** nothing in the app runs the schedule ticker that sets up the intake, so the route answers `503` ("schedules are not running in this app"). It needs `Authorization: Bearer <A2A token>`, passes the same Host and LAN allowlist checks, and shares the A2A server's per-client rate limit (6 a minute). The body is text up to 64 KB; the hive receives at most 8,000 characters of it as untrusted content. `Idempotency-Key` or `X-Event-Id` names the event, else the body's hash does. Answers: `202`, `200` (`duplicate`), `409`, `404`, `413`, `429` (`Retry-After`), `503`. There is no schedule card in the world to show the address.
+Not part of the Android service above, nor of the A2A server. The desktop app serves `POST /hooks/{scheduleId}` from a listener of its own, on loopback only, while a web-call schedule is on. See [Scheduled workflows, Triggers](Scheduled-Workflows.md#triggers-a-web-call-or-new-mail) for the token, limits and answers.
 
 ## Relay
 

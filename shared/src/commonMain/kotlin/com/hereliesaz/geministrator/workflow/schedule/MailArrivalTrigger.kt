@@ -87,8 +87,8 @@ class MailPoller(
                 continue
             }
             for (header in plan.fresh) {
-                val cause = "new mail from " + TriggerGuard.cleanText(header.sender, 80).replace('\n', ' ')
-                val verdict = intake.submit(schedule.id, ScheduleTrigger.Kind.EmailArrival, header.id, cause, MailArrival.context(header))
+                // The cause is the app's own words: it is read outside the fence, so the sender (the mail's author chose it) stays in the context.
+                val verdict = intake.submit(schedule.id, ScheduleTrigger.Kind.EmailArrival, header.id, "new mail", MailArrival.context(header))
                 if (verdict is TriggerVerdict.Accept) taken++ else if (verdict !is TriggerVerdict.Duplicate) break
             }
         }
