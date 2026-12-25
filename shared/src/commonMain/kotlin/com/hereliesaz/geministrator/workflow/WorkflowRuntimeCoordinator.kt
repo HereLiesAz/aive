@@ -1535,6 +1535,22 @@ class WorkflowRuntimeCoordinator(
                 continue
             }
             val integration = executorIntegrations.integrationFor(executor, project) ?: continue
+            // A step with an effect is marked in the store before the effect can happen: a stop before the
+            // outcome is recorded then reads as unknown ([reconcileSystemExecutors]), never as not yet started.
+            if (task.isEffectfulStep()) {
+                persistence.runs.put(
+                    durable.copy(
+                        taskRuns = durable.taskRuns + (
+                            id to taskRun.copy(
+                                status = TaskRunStatus.Running,
+                                executor = executor,
+                                blockingReason = BlockingReason(DISPATCH_IN_FLIGHT, "Being started"),
+                            )
+                        ),
+                        updatedAtEpochMillis = now,
+                    ),
+                )
+            }
             // A throwing integration fails its own task (through the normal retry/escalation path)
             // instead of escaping the cycle and leaving the task Ready forever.
             val dispatched = try {
@@ -1594,13 +1610,15 @@ class WorkflowRuntimeCoordinator(
             val task = tasks[id] ?: continue
             val executor = taskRun.executor ?: task.effectiveExecutor()
             if (!executor.isSystemExecutor()) continue
+            if (taskRun.externalRunId == null && taskRun.blockingReason?.code == DISPATCH_IN_FLIGHT) {
+                val reason = outcomeUnknownReason(executor, task)
+                next = engine.escalateOutcomeUncertain(next, id, reason, now)
+                ensureFailureEscalationGate(run = next, taskId = id, reason = reason, now = now)
+                continue
+            }
             val integration = executorIntegrations.integrationFor(executor, project) ?: continue
-            val execution = labelOutputs(
-                definition = definition,
-                run = next,
-                task = task,
-                executor = executor,
-                execution = integration.reconcile(
+            val polled = try {
+                integration.reconcile(
                     TaskExecutorContext(
                         project = project,
                         definition = definition,
@@ -1611,8 +1629,23 @@ class WorkflowRuntimeCoordinator(
                         nowEpochMillis = now,
                         role = engine.roleDefinition(next, task.roleId),
                     ),
-                ),
-            )
+                )
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Throwable) {
+                // Not knowing how the work stands is not the work failing, and one unreachable service must
+                // not stop the rest of the swarm: the task stays as it is and is asked about again.
+                val why = "Could not check on it: " +
+                    (failure.message?.takeIf(String::isNotBlank) ?: "${executor.displayLabel()} did not answer")
+                if (taskRun.progressMessage != why) {
+                    next = next.copy(
+                        taskRuns = next.taskRuns + (id to taskRun.copy(progressMessage = why)),
+                        updatedAtEpochMillis = now,
+                    )
+                }
+                continue
+            }
+            val execution = labelOutputs(definition, next, task, executor, polled)
             next = applyExecution(next, id, taskRun, executor, heldToContract(task, executor, execution), now)
             // Only the asynchronous local runner's correlated terminal poll carries an observation.
             // Historical run data and agent reports cannot manufacture one.
@@ -1800,9 +1833,7 @@ class WorkflowRuntimeCoordinator(
             if (dispatched && taskRun.externalRunId == null && definitions[id]?.isEffectfulStep() == true) {
                 // Dispatched, effectful, and nothing to ask about its outcome: returning it to Ready later would
                 // run the effect a second time. The keeper decides (retry or fail), knowing it may have happened.
-                val reason = "Outcome unknown after restart: ${executor.displayLabel()} was running " +
-                    "\"${definitions[id]?.name.orEmpty()}\" and its result was not recorded, so its effect " +
-                    "may or may not have happened. Check the target, then retry or fail this step."
+                val reason = outcomeUnknownReason(executor, definitions.getValue(id))
                 next = engine.escalateOutcomeUncertain(next, id, reason, now)
                 ensureFailureEscalationGate(run = next, taskId = id, reason = reason, now = now)
                 changed = true
@@ -1828,6 +1859,10 @@ class WorkflowRuntimeCoordinator(
         return if (changed) next.copy(updatedAtEpochMillis = now) else run
     }
 
+    private fun outcomeUnknownReason(executor: TaskExecutor, task: TaskDefinition): String =
+        "Outcome unknown after restart: ${executor.displayLabel()} was running \"${task.name}\" and its result " +
+            "was not recorded, so its effect may or may not have happened. Check the target, then retry or fail this step."
+
     private fun TaskExecutor.displayLabel(): String = when (this) {
         is TaskExecutor.GitHubAction -> "GitHub Action executor"
         is TaskExecutor.TestRunner -> "Test runner executor"
@@ -1848,6 +1883,9 @@ class WorkflowRuntimeCoordinator(
             setOf(ApprovalGateStatus.Pending, ApprovalGateStatus.Applying)
         const val HOURLY_SPEND_RECHECK_MILLIS: Long = 60_000L
         const val MAX_SESSION_CANCEL_ATTEMPTS: Int = 5
+
+        /** On a Running system step with no external run id: it was being started when the record stops. */
+        const val DISPATCH_IN_FLIGHT: String = "DISPATCH_IN_FLIGHT"
 
         /** A creature that took longer than allowed this many times goes to the keeper. */
         const val MAX_TIMEOUTS: Int = 2

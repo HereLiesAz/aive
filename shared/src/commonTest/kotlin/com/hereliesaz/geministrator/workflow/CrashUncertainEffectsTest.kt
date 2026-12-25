@@ -196,4 +196,56 @@ class CrashUncertainEffectsTest {
         assertEquals(1, integration.reconcileCount)
         assertEquals(TaskRunStatus.Completed, after.run.taskRuns.getValue(taskId).status)
     }
+
+    @Test
+    fun anEffectfulStepIsRecordedAsStartingBeforeItsEffectAndNeverStartedTwice(): Unit = runBlocking {
+        val definition = definition(task(setOf(StepEffect.LeavesDevice)))
+        val persistence = InMemoryWorkflowPersistence()
+        var dispatches = 0
+        val dies = object : TaskExecutorIntegration {
+            override fun supports(executor: TaskExecutor) = executor is TaskExecutor.TestRunner
+            override suspend fun dispatch(context: TaskExecutorContext): TaskExecutorExecution {
+                dispatches += 1
+                // The application stops here: the effect happened, nothing about it is recorded.
+                throw kotlinx.coroutines.CancellationException("stopped")
+            }
+            override suspend fun reconcile(context: TaskExecutorContext): TaskExecutorExecution = error("nothing to ask about")
+        }
+        val (first, _) = coordinator(persistence, TaskExecutorIntegrationRegistry(listOf(dies)))
+        val ready = runOf(definition, externalRunId = null).let { run ->
+            run.copy(taskRuns = mapOf(taskId to run.taskRuns.getValue(taskId).copy(status = TaskRunStatus.Ready)))
+        }
+        persistence.runs.put(ready)
+        kotlin.test.assertFailsWith<kotlinx.coroutines.CancellationException> {
+            cycle(first, definition, WorkflowRuntimeState(ready), 20L)
+        }
+
+        val stored = assertNotNull(persistence.runs.get(ready.id))
+        val (restarted, _) = coordinator(persistence, TaskExecutorIntegrationRegistry(listOf(dies)))
+        val after = cycle(restarted, definition, WorkflowRuntimeState(stored), 30L)
+
+        assertEquals(1, dispatches)
+        val escalated = after.run.taskRuns.getValue(taskId)
+        assertEquals(TaskRunStatus.Escalated, escalated.status)
+        assertEquals(WorkflowRunFactory.OUTCOME_UNCERTAIN, escalated.blockingReason?.code)
+    }
+
+    @Test
+    fun aReconcileThatThrowsLeavesTheStepRunningAndTheCycleGoingOn(): Unit = runBlocking {
+        val definition = definition(task(emptySet()))
+        val persistence = InMemoryWorkflowPersistence()
+        val unreachable = object : TaskExecutorIntegration {
+            override fun supports(executor: TaskExecutor) = executor is TaskExecutor.TestRunner
+            override suspend fun dispatch(context: TaskExecutorContext): TaskExecutorExecution = error("not dispatched here")
+            override suspend fun reconcile(context: TaskExecutorContext): TaskExecutorExecution = error("offline")
+        }
+        val (coordinator, _) = coordinator(persistence, TaskExecutorIntegrationRegistry(listOf(unreachable)))
+
+        val after = cycle(coordinator, definition, WorkflowRuntimeState(runOf(definition, externalRunId = "ext-1")), 20L)
+
+        val taskRun = after.run.taskRuns.getValue(taskId)
+        assertEquals(TaskRunStatus.Running, taskRun.status)
+        assertEquals("ext-1", taskRun.externalRunId)
+        assertEquals("Could not check on it: offline", taskRun.progressMessage)
+    }
 }
