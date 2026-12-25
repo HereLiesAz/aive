@@ -155,6 +155,8 @@ internal class AndroidCliAgentProvider(
             val started = System.currentTimeMillis()
             val token = if (passKeys && repository != null) repositoryToken(repository.source) else null
             val result = runCliRequest(runtime, cliRequest, token, signIn)
+            // Said before the status is read: a run that failed was still paid for.
+            result.usage?.let { send(AgentEvent.UsageReported(runId, it.inputTokens, it.outputTokens, it.costUsd, null, System.currentTimeMillis() - started)) }
 
             when (result.status) {
                 CliRunStatus.Ok -> Unit

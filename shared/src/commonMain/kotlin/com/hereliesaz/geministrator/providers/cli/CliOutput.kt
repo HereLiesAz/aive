@@ -106,7 +106,11 @@ class CliOutputReader(
                 val text = o.str("result") ?: lastAgentMessage.orEmpty()
                 final = CliEvent.Final(text, isError)
                 val usage = o["usage"] as? JsonObject
-                out += CliEvent.Usage(usage?.get("input_tokens").long(), usage?.get("output_tokens").long(), o["total_cost_usd"].double())
+                // Claude's "input_tokens" counts only what was not cached; the whole prompt is that plus what was written to and read from the cache.
+                val input = usage?.get("input_tokens").long()?.let { fresh ->
+                    fresh + (usage?.get("cache_creation_input_tokens").long() ?: 0L) + (usage?.get("cache_read_input_tokens").long() ?: 0L)
+                }
+                out += CliEvent.Usage(input, usage?.get("output_tokens").long(), o["total_cost_usd"].double())
             }
         }
         return out
