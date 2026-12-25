@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -124,7 +125,8 @@ class ChatPairingTest {
 
     @Test
     fun theSecureCodeIsSixDigitsWhenThereIsASource() {
-        val code = secureSixDigitCode() ?: return
+        // Every target these tests run on (desktop and Android) is a JVM with a secure random source.
+        val code = assertNotNull(secureSixDigitCode())
         assertEquals(6, code.length)
         assertTrue(code.all { it in '0'..'9' })
         assertFalse(code.isEmpty())

@@ -5,15 +5,12 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * A sentence that points at a place (the nav map's "everything is a link") must be next to a link that goes there.
- * The sentences reworded in cluster D no longer carry the pointer in prose, and the screens that showed them name
- * the link composable: this fails if a pointer comes back as plain text, or a screen drops its link.
+ * Sentences that pointed at a place in plain text stay retired: the screens that showed them are gone (the app is one
+ * world, docs/Keepers-Room.md), and this fails if one of the pointers comes back. It does not check that any screen
+ * offers a link.
  */
 class PlacePointersLinkedTest {
     private fun strings(): String = File("src/commonMain/composeResources/values/strings.xml").readText()
-
-    private fun source(name: String): String =
-        File("src/commonMain/kotlin/com/hereliesaz/geministrator/$name").readText()
 
     @Test
     fun retiredPointersStayOutOfProse() {
@@ -27,5 +24,4 @@ class PlacePointersLinkedTest {
             "Answer it on this creature’s Needs, in the hive",
         ).forEach { retired -> assertTrue(retired !in text, "\"$retired\" points at a place without a link") }
     }
-
 }

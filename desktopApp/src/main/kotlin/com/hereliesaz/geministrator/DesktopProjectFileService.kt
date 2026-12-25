@@ -13,8 +13,10 @@ import java.util.prefs.Preferences
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 
-internal class DesktopProjectFileService : ProjectFileService {
-    private val preferences = Preferences.userRoot().node(PREFERENCES_NODE)
+internal class DesktopProjectFileService(
+    private val preferences: Preferences = Preferences.userRoot().node(PREFERENCES_NODE),
+    private val home: String = System.getProperty("user.home"),
+) : ProjectFileService {
 
     override suspend fun detected(): List<ProjectFileDescriptor> {
         val detected = linkedMapOf<String, ProjectFileDescriptor>()
@@ -178,7 +180,7 @@ internal class DesktopProjectFileService : ProjectFileService {
     }
 
     private fun setupDirectory(): Path =
-        Path.of(System.getProperty("user.home"), "Documents", "The Aive")
+        Path.of(home, "Documents", "The Aive")
 
     private fun projectChooser(): JFileChooser = JFileChooser().apply {
         isAcceptAllFileFilterUsed = true
@@ -187,7 +189,7 @@ internal class DesktopProjectFileService : ProjectFileService {
     }
 
     private fun projectDirectory(): Path =
-        Path.of(System.getProperty("user.home"), "Documents", "The Aive", "Projects")
+        Path.of(home, "Documents", "The Aive", "Projects")
 
     private fun descriptor(path: Path): ProjectFileDescriptor? = runCatching {
         val absolute = path.toAbsolutePath().normalize()

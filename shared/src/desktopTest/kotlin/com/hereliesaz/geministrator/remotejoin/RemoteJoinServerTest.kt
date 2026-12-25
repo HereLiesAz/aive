@@ -200,6 +200,18 @@ class RemoteJoinServerTest {
     }
 
     @Test
+    fun theConnectionCapHoldsWhereTheAddressStillHasRoom() {
+        val server = plain(limits = RemoteJoinLimits(maxConnections = 1, maxPerAddress = 5, readTimeoutMillis = 3_000))
+        val port = server.start(0)
+        try {
+            Socket(InetAddress.getLoopbackAddress(), port).use {
+                Thread.sleep(150)
+                assertEquals("", roundTrip(port, post("X")), "a connection over the total cap is turned away")
+            }
+        } finally { server.stop() }
+    }
+
+    @Test
     fun aClientThatSendsNothingIsDroppedByTheTimeout() {
         val server = plain(limits = RemoteJoinLimits(readTimeoutMillis = 300, requestDeadlineMillis = 1_000))
         val port = server.start(0)

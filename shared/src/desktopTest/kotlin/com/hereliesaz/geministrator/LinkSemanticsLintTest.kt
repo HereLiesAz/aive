@@ -7,12 +7,15 @@ import kotlin.test.assertTrue
 /**
  * The link convention (docs/Navigation-Map.md, 5.4): something a person can tap names its role, so a screen reader
  * says "button" and the thing is not colour-only. A source scan, in the style of [PlacePointersLinkedTest]: a
- * `clickable(` call that names no `role` is counted, and the count may only fall. A new tap target uses
- * `LinkText`, `LiveInspectorLine`, `AzphaltNote`, `AzphaltRecord` or `clickable(role = Role.Button, ...)`.
+ * `clickable` call that names no `role` on its line is counted, and the count may only fall. A new tap target uses
+ * `tappable` or `clickable(role = Role.Button, ...)`.
  */
 class LinkSemanticsLintTest {
     /** The calls that named no role when this guard was written; lower it when one is fixed, never raise it. */
     private val roleLessClickableBaseline = 0
+
+    /** `.clickable(...)` and the trailing-lambda form `.clickable { }`. */
+    private val clickableCall = Regex("""\.clickable\s*[({]""")
 
     private fun sources(): List<File> =
         File("src/commonMain/kotlin/com/hereliesaz/geministrator").walkTopDown().filter { it.extension == "kt" }.toList()
@@ -20,11 +23,11 @@ class LinkSemanticsLintTest {
     @Test
     fun clickableWithoutARoleDoesNotGrow() {
         val bare = sources().sumOf { file ->
-            file.readLines().count { line -> ".clickable(" in line && "role" !in line }
+            file.readLines().count { line -> clickableCall.containsMatchIn(line) && "role" !in line }
         }
         assertTrue(
             bare <= roleLessClickableBaseline,
-            "$bare clickable calls name no role (baseline $roleLessClickableBaseline): give the new one role = Role.Button or use a link composable",
+            "$bare clickable calls name no role (baseline $roleLessClickableBaseline): give the new one role = Role.Button or use tappable",
         )
     }
 

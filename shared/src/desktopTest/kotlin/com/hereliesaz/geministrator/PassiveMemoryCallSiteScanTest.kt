@@ -35,7 +35,9 @@ class PassiveMemoryCallSiteScanTest {
         val lines = code(sources().single { it.name == gatewayName })
         lines.forEachIndexed { i, line ->
             if (!Regex("""\.sendMessage\(""").containsMatchIn(line)) return@forEachIndexed
-            val adapted = "withIncomingMemory(" in line || line.contains(", outgoing)")
+            // `outgoing` counts only when the nearest declaration of it just above was built by the cue adapter.
+            val adapted = "withIncomingMemory(" in line || (line.contains(", outgoing)") &&
+                lines.subList(maxOf(0, i - 8), i).lastOrNull { "val outgoing =" in it }.orEmpty().contains("= withIncomingMemory("))
             val memoryOwn = lines.subList(maxOf(0, i - 4), i).any { "fun sendMemoryMessage" in it }
             assertTrue(adapted || memoryOwn, "unadapted provider message: ${line.trim()}")
         }
