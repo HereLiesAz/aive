@@ -25,7 +25,7 @@ import kotlinx.serialization.json.JsonObject
  *  - **Stateless, no stream.** `POST /mcp` carries one JSON-RPC message and is answered with `application/json` (a notification or a
  *    response to us gets 202 and no body). `GET` and `DELETE` answer 405: this server never opens an event stream and keeps no session.
  *    JSON-RPC batches are refused (the 2025-06-18 revision removed them).
- *  - Bounded: 1 MB of body, a few worker threads.
+ *  - Bounded: 1 MB of body, a few worker threads, and 15 seconds for a request to arrive.
  */
 class StreamableHttpServer(
     private val server: McpServer,
@@ -45,6 +45,9 @@ class StreamableHttpServer(
 
     fun start() {
         check(http == null) { "Already started" }
+        // Without this a request fed a byte at a time holds a worker for good. The JDK reads it when the process creates its
+        // first HTTP server, so it is set before ours.
+        if (System.getProperty(MAX_REQUEST_TIME).isNullOrBlank()) System.setProperty(MAX_REQUEST_TIME, "15")
         val created = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 16)
         created.createContext(path) { exchange -> exchange.guarded { handle(it) } }
         created.executor = Executors.newFixedThreadPool(4) { r -> Thread(r, "aive-mcp-http").apply { isDaemon = true } }
@@ -117,6 +120,8 @@ class StreamableHttpServer(
         """{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":${kotlinx.serialization.json.JsonPrimitive(message).toString()}}}"""
 
     companion object {
+        private const val MAX_REQUEST_TIME = "sun.net.httpserver.maxReqTime"
+
         /** True for a `Host` header naming this computer (any port). A missing header is refused. */
         fun loopbackHost(header: String?): Boolean {
             val value = header?.trim()?.lowercase() ?: return false

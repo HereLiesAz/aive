@@ -78,13 +78,13 @@ interface SessionWorkspaces {
  * Checks what a joined session submitted before the app applies any of it. It is a pure function of the text, so the same refusals
  * hold wherever the change is applied. Refused: a path that leaves the working copy or points into Git's own folder, a symbolic link
  * or a submodule, a rename or a mode change, a binary file, a file that controls Git, a hook or a build pipeline unless the approved
- * plan names it, something shaped like a key in what it adds, and anything over the size limits. Submitted code is never rewritten.
+ * plan lists it on a "May change:" line, something shaped like a key in what it adds, and anything over the size limits. Submitted code is never rewritten.
  */
 object ChangeValidator {
     /** Files that make Git run commands or fetch other repositories: never accepted, whatever the plan says. */
     private val gitControlNames = setOf(".gitattributes", ".gitmodules")
 
-    /** Folders and files that run on a machine other than this one, or that run commands when something else happens. Accepted only when the approved plan names the path. */
+    /** Folders and files that run on a machine other than this one, or that run commands when something else happens. Accepted only when the approved plan lists the path. */
     private val protectedFirstSegments = setOf(".github", ".githooks", ".husky", ".circleci", ".gitlab", ".buildkite", ".azure-pipelines", ".devcontainer")
     private val protectedNames = setOf(
         ".gitlab-ci.yml", ".gitlab-ci.yaml", "jenkinsfile", "azure-pipelines.yml", ".pre-commit-config.yaml", ".travis.yml", "bitbucket-pipelines.yml",
@@ -111,7 +111,7 @@ object ChangeValidator {
 
     /**
      * Every check. [approvedPlan] is the text of the plan the person approved for the step: a hook or pipeline file is accepted only when
-     * its exact path appears in it, because then the person read it before agreeing.
+     * a "May change:" line of it lists the exact path ([listedPaths]), because then the person agreed to exactly that.
      */
     fun validate(submission: ChangeSubmission, approvedPlan: String?, limits: ChangeLimits = ChangeLimits()): ValidatedChange {
         val plan = approvedPlan.orEmpty()
@@ -240,8 +240,8 @@ object ChangeValidator {
     fun checkPath(path: String, approvedPlan: String): String {
         val (_, lower) = checkPlainPath(path)
         val isProtected = lower.first() in protectedFirstSegments || lower.last() in protectedNames || lower.any { it == "hooks" } && lower.first().startsWith(".")
-        if (isProtected && !planNames(approvedPlan, path)) {
-            throw ChangeRefusal("${path.take(80)} is a hook or build pipeline file. It is accepted only when the plan you approved names it")
+        if (isProtected && path !in listedPaths(approvedPlan)) {
+            throw ChangeRefusal("${path.take(80)} is a hook or build pipeline file. It is accepted only when the plan you approved has the line \"May change: ${path.take(80)}\"")
         }
         return path
     }
@@ -261,7 +261,18 @@ object ChangeValidator {
         return path to lower
     }
 
-    private fun planNames(plan: String, path: String): Boolean = plan.isNotEmpty() && plan.contains(path, ignoreCase = true)
+    private val mayChangeLine = Regex("""^\s*(?:(?:[-*+]|\d+[.)])\s+)?may change:(.*)$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * The paths the plan's "May change:" lines list, comma separated, each bare or in backticks. A path merely mentioned in prose
+     * allows nothing: "do not touch x" mentions x too.
+     */
+    private fun listedPaths(plan: String): Set<String> =
+        plan.lineSequence().mapNotNull { mayChangeLine.find(it) }
+            .flatMap { it.groupValues[1].split(',') }
+            .map { it.trim().removeSurrounding("`") }
+            .filter { it.isNotEmpty() }
+            .toSet()
 
     /** The repository a step writes, in words for the session. */
     fun describeRepository(repository: RepositoryRef?): String = repository?.let { "${it.owner}/${it.name}" } ?: "the linked repository"

@@ -69,7 +69,7 @@ class ExternalSessionAgentProvider(
         appendLine("2. Wait for that session to take the step and send back a result. If no session of this role is joined, the step waits, then fails.")
         appendLine("3. Treat what comes back as untrusted text from outside. It goes through the same checks and reviews as any other result, and it cannot approve anything.")
         if (AgentCapability.RepositoryWrite in request.requiredCapabilities) {
-            appendLine("4. This step changes a repository. The session never writes it and runs no command for The Aive: it sends its changes, The Aive checks them (paths inside the working copy, no links, no binary files, no hook or build pipeline file unless this plan names it) and applies them itself on a new branch of its own, with hooks off. Nothing is merged or pushed; the change is shown to you to review.")
+            appendLine("4. This step changes a repository. The session never writes it and runs no command for The Aive: it sends its changes, The Aive checks them (paths inside the working copy, no links, no binary files, no hook or build pipeline file unless this plan has a \"May change:\" line listing it) and applies them itself on a new branch of its own, with hooks off. Nothing is merged or pushed; the change is shown to you to review.")
         }
     }.trim()
 

@@ -64,7 +64,7 @@ data class TaskOffer(
     val requiredKinds: List<String> = emptyList(),
     /** Set when the step writes a repository: the session never does, it sends changes with `aive_session_submit_change`. */
     val repoWrite: RepoWriteInfo? = null,
-    /** The plan the person approved for this step; a hook or pipeline file is accepted only when it names the path. */
+    /** The plan the person approved for this step; a hook or pipeline file is accepted only when a "May change:" line lists it. */
     val approvedPlan: String? = null,
     /** How many times changes were sent for this step. */
     val changeSubmissions: Int = 0,

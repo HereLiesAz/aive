@@ -55,12 +55,15 @@ class ChangeSubmissionTest {
     }
 
     @Test
-    fun hooksAndBuildPipelinesNeedThePlanToNameThem() {
+    fun hooksAndBuildPipelinesNeedThePlanToListThem() {
         val hooks = listOf(".github/workflows/ci.yml", ".githooks/pre-commit", ".husky/pre-push", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/config.yml", ".pre-commit-config.yaml")
         for (path in hooks) {
             assertTrue("hook or build pipeline" in refused { files(path to "x") }, path)
             assertTrue("hook or build pipeline" in refused { files(path to "x", plan = "Edit src/A.kt only") }, path)
-            assertEquals(listOf(path), files(path to "x", plan = "Step 2: change $path to run the tests").paths)
+            for (prose in listOf("Step 2: change $path to run the tests", "Do not touch $path", "May change: sub/$path", "May change: $path.bak")) {
+                assertTrue("hook or build pipeline" in refused { files(path to "x", plan = prose) }, prose)
+            }
+            assertEquals(listOf(path), files(path to "x", plan = "Step 2: run the tests\n- May change: src/A.kt, `$path`").paths)
         }
     }
 

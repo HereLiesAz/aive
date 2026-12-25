@@ -144,10 +144,10 @@ class SessionChangesTest {
             assertTrue(failure.message.startsWith("Not applied"), failure.message)
         }
         assertTrue(space.applied.isEmpty())
-        // The approved plan can name a pipeline file, and then it is accepted.
+        // The approved plan can list a pipeline file, and then it is accepted.
         val e2 = engine()
         val key2 = joined(e2)
-        ExternalSessionAgentProvider(e2.board, space).start(request(plan = "Approved plan: add .github/workflows/ci.yml"))
+        ExternalSessionAgentProvider(e2.board, space).start(request(plan = "Approved plan: add a workflow.\nMay change: .github/workflows/ci.yml"))
         e2.sessionNextTask("sess-1", body("sessionKey" to key2))
         e2.sessionSubmitChange("sess-1", send(".github/workflows/ci.yml").let { JsonObject(it + ("sessionKey" to kotlinx.serialization.json.JsonPrimitive(key2))) })
         assertEquals(1, space.applied.size)

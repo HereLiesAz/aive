@@ -7,6 +7,9 @@ import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
@@ -42,6 +45,7 @@ class RemoteJoinServer(
 ) {
     private var server: ServerSocket? = null
     private var pool: ExecutorService? = null
+    private var watchdog: ScheduledExecutorService? = null
     private val open = AtomicInteger(0)
     private val perAddress = ConcurrentHashMap<String, AtomicInteger>()
     private val lastRefusalNote = ConcurrentHashMap<String, Long>()
@@ -58,7 +62,10 @@ class RemoteJoinServer(
         server = socket
         val executor = Executors.newFixedThreadPool(limits.maxConnections) { r -> Thread(r, "aive-remote-join").apply { isDaemon = true } }
         pool = executor
-        Thread({ acceptLoop(socket, executor) }, "aive-remote-join-accept").apply { isDaemon = true }.start()
+        val timer = ScheduledThreadPoolExecutor(1) { r -> Thread(r, "aive-remote-join-deadline").apply { isDaemon = true } }
+            .apply { removeOnCancelPolicy = true }
+        watchdog = timer
+        Thread({ acceptLoop(socket, executor, timer) }, "aive-remote-join-accept").apply { isDaemon = true }.start()
         audit("remote join is on, port ${socket.localPort}")
         return socket.localPort
     }
@@ -72,10 +79,12 @@ class RemoteJoinServer(
         live.toList().forEach { runCatching { it.close() } }
         pool?.shutdownNow()
         pool = null
+        watchdog?.shutdownNow()
+        watchdog = null
         audit("remote join is off")
     }
 
-    private fun acceptLoop(socket: ServerSocket, executor: ExecutorService) {
+    private fun acceptLoop(socket: ServerSocket, executor: ExecutorService, timer: ScheduledExecutorService) {
         while (!socket.isClosed) {
             val client = try { socket.accept() } catch (_: Exception) { break }
             val address = client.inetAddress
@@ -87,7 +96,7 @@ class RemoteJoinServer(
             open.incrementAndGet()
             live += client
             try {
-                executor.execute { serve(client, key, mine) }
+                executor.execute { serve(client, key, mine, timer) }
             } catch (_: Exception) {
                 open.decrementAndGet(); mine.decrementAndGet(); live -= client; runCatching { client.close() }
             }
@@ -106,14 +115,21 @@ class RemoteJoinServer(
         }
     }
 
-    private fun serve(client: Socket, key: String, mine: AtomicInteger) {
+    private fun serve(client: Socket, key: String, mine: AtomicInteger, timer: ScheduledExecutorService) {
         try {
             client.soTimeout = limits.readTimeoutMillis
             client.tcpNoDelay = true
             val deadline = System.nanoTime() + limits.requestDeadlineMillis * 1_000_000L
-            if (client is SSLSocket) client.startHandshake()
+            // The read timeout restarts with every byte and the parser is not reached until the handshake ends, so a peer that
+            // trickles one is only stopped by closing the socket under it. Disarmed once the request is read.
+            val cut = timer.schedule({ runCatching { client.close() } }, limits.requestDeadlineMillis, TimeUnit.MILLISECONDS)
             val response = try {
-                val request = MiniHttp.readRequest(client.getInputStream(), limits.maxHeaderBytes, limits.maxBodyBytes, deadline)
+                val request = try {
+                    if (client is SSLSocket) client.startHandshake()
+                    MiniHttp.readRequest(client.getInputStream(), limits.maxHeaderBytes, limits.maxBodyBytes, deadline)
+                } finally {
+                    cut.cancel(false)
+                }
                 val answer = runBlocking { handler.handle(request, key) }
                 MiniHttp.write(answer.status, answer.body)
             } catch (refused: HttpRefused) {
