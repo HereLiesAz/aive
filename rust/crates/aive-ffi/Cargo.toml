@@ -26,7 +26,7 @@ required-features = ["bindgen"]
 aive-core = { workspace = true }
 aive-memory = { path = "../aive-memory", features = ["specialists"] }
 aive-rules = { workspace = true }
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = "1"
 serde_json = { version = "1", features = ["float_roundtrip"] }
 uniffi = { version = "0.33.0" }
