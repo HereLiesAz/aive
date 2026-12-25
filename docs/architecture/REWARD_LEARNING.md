@@ -105,8 +105,8 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 - `SwarmEvidence.of` is wired into `launchSavedWorkflow` (`ApplicationRuntimeWorkflowLibrary.kt`, `LoopEvidenceLaunchTest.kt`).
 - The Queen's planning packet receives project and repository banks via `MemoryRuntimeBridge.heredityBanks` in `planAndDecide` (uncompiled until CI).
 
-## Recall reach (open)
+## Recall reach (decided, 2026-12-25)
 
-Recall searches run, project and repository banks, then every other bank; heredity only orders equal relevance. The owner leans to a first pass along the lineage and a broader search done later, not sent with the prompt, and suspects the broader one finds noise. To be decided from the delivery records' outside-heredity counts.
+Recall before a prompt stops at heredity: the run's lineage, its project's banks and its repository's banks. It does not search the other retained banks; explicit searches still do ([`Memory-layer.md`](../Memory-layer.md), "Workflow banks and lineage"). There is no setting for it. Kotlin written, not compiled here (CI).
 
-*Proposed:* search only heredity before a prompt; look across unrelated banks during sleep, making links only; follow such a link later only from a lineage memory.
+*Proposed, not built:* look across unrelated banks during sleep, making links only; follow such a link later only from a lineage memory.

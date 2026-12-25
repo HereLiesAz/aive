@@ -535,7 +535,7 @@ class MemoryControllerCuePipelineTest {
     }
 
     @Test
-    fun sharedLessonsArriveForUnrelatedRolesByAssociationAndNotAsAVerbatimBlock() = runBlocking {
+    fun lessonsOfTheSameHeredityArriveByAssociationAndNotAsAVerbatimBlock() = runBlocking {
         val lesson = "Check the filing year first (source: IRS, fetched 2026-01-02)"
         val tag = MemoryNode(MemoryNodeId("tag-filing"), MemoryNodeKind.NounTag, "filing", createdAtEpochMillis = 0)
         val phrase = MemoryNode(MemoryNodeId("phrase-filing"), MemoryNodeKind.Phrase, "check the filing year first", createdAtEpochMillis = 0)
@@ -556,6 +556,9 @@ class MemoryControllerCuePipelineTest {
             scope = CoroutineScope(Dispatchers.Unconfined),
             nowEpochMillis = { 1_000L },
         )
+        // One project: the role bank is within the run's heredity.
+        controller.registerWorkflow("role:reviewer-tax", "p")
+        controller.registerWorkflow("wf-role", "p")
         controller.setDefaultAttentionLevel(1f)
         val request = AgentTaskRequest(
             TaskRunId("agent-7"), "Review the filing", "", emptyList(),
@@ -572,7 +575,7 @@ class MemoryControllerCuePipelineTest {
 
         // Direct Queen and other-role calls see the same tag independently, never the raw lesson.
         val prompts = mutableListOf<String>()
-        val direct = DirectChatMemory(emptyList(), controller.promptContextProvider)
+        val direct = DirectChatMemory(listOf("wf-role"), controller.promptContextProvider)
         for (role in listOf("queen", "reviewer-tax", "unrelated-engineer")) {
             direct.voice(QueenModel { prompts += it; "Answer" }, role).answer("Review the filing")
         }
@@ -584,8 +587,9 @@ class MemoryControllerCuePipelineTest {
         assertTrue(later.none { it.label == "Role lessons" }, "$later")
     }
 
+    /** The owner's ruling (2026-12-25): recall before a prompt stops at heredity; an explicit search still reads every bank. */
     @Test
-    fun passiveRecallIncludesAllProjectsAndOlderBanksWithoutWritingSources() = runBlocking {
+    fun recallBeforeAPromptStopsAtHeredityAndAnExplicitSearchReadsEveryBank() = runBlocking {
         fun tagged(word: String) = rustMemoryStore(MemorySnapshot(nodes = listOf(
             MemoryNode(MemoryNodeId("tag-$word"), MemoryNodeKind.NounTag, word, createdAtEpochMillis = 0),
         )))
@@ -595,7 +599,7 @@ class MemoryControllerCuePipelineTest {
         val lineage = MemoryLineage()
         lineage.registerWorkflow("private", "Q", atEpochMillis = 1L)
         lineage.registerWorkflow("role:private", "Q", atEpochMillis = 1L)
-        lineage.registerWorkflow("old", "P", parents = listOf("private"), atEpochMillis = 2L)
+        lineage.registerWorkflow("old", "P", atEpochMillis = 2L)
         lineage.registerWorkflow("reader", "P", atEpochMillis = 3L)
         val physical = linkedMapOf("reader" to rustMemoryStore(), "old" to older,
             "private" to privateBank, "role:private" to prefixedPrivate)
@@ -619,18 +623,58 @@ class MemoryControllerCuePipelineTest {
         voice().answer("capacitor")
         assertTrue("#capacitor" in seen.last())
         voice().answer("zirconium")
-        assertTrue("#zirconium" in seen.last())
+        assertTrue("#zirconium" !in seen.last())
         voice().answer("tungsten")
-        assertTrue("#tungsten" in seen.last())
+        assertTrue("#tungsten" !in seen.last())
         val provider = controller.promptContextProvider
         fun prompt(agent: String, objective: String) = request(agent, "reader", objective)
         val plan = MemoryQueryPlan(emptyList(), enoughEvidence = false)
         val visible = provider.recallFor(prompt("reader-1", "capacitor"), plan).blocks
         assertTrue(visible.any { it.label == "Memory" && "#capacitor" in it.content })
         val otherProject = provider.recallFor(prompt("reader-2", "zirconium"), plan).blocks
-        assertTrue(otherProject.any { it.label == "Memory" && "#zirconium" in it.content })
+        assertTrue(otherProject.none { "#zirconium" in it.content }, "$otherProject")
+        val searched = controller.recallFor("reader", "zirconium", MemoryResolution.Tag)
+        assertTrue(searched.any { it.node.id.value == "tag-zirconium" }, "$searched")
         assertEquals(before, older.read(), "Recall must not write to a shared source")
     }
+
+    @Test
+    fun plannerPairsComeFromHeredityOnly() = runBlocking {
+        fun node(id: String, kind: MemoryNodeKind, text: String, episode: String? = null) = MemoryNode(
+            MemoryNodeId(id), kind, text, salience = 0.5f, createdAtEpochMillis = 0L,
+            sourceEpisodeIds = if (episode == null) emptySet() else setOf(MemoryEpisodeId(episode)),
+        )
+        fun episode(id: String) = MemoryEpisode(MemoryEpisodeId(id), id, workflowRunId = "earlier",
+            userPrompt = "prompt", chunks = emptyList(), createdAtEpochMillis = 0L)
+        fun edge(to: String) = MemoryEdge(MemoryEdgeId("cat>$to"), MemoryNodeId("cat"), MemoryNodeId(to),
+            MemoryRelationKind.Categorizes, 1f, 0L)
+        val pair = MemorySnapshot(
+            episodes = listOf(episode("e1"), episode("e2")),
+            nodes = listOf(
+                node("cat", MemoryNodeKind.Category, "irreversible thresholds"),
+                node("loss", MemoryNodeKind.Summary, "loss of trust in a team after a broken promise", "e1"),
+                node("hyst", MemoryNodeKind.Summary, "magnets keep their magnetisation after the field is gone", "e2"),
+            ),
+            edges = listOf(edge("loss"), edge("hyst")),
+        )
+        val controller = MemoryLayerController(
+            banks = rustMemoryBanks(mapOf("earlier" to rustMemoryStore(pair))),
+            settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined), nowEpochMillis = { 1_000L },
+        )
+        controller.registerWorkflow("earlier", "P")
+        try {
+            controller.attach()
+            val candidates = MemoryRuntimeBridge.bisociationCandidates
+            assertEquals(1, candidates("trust broken promise", emptyList(), "P").size)
+            assertTrue(candidates("trust broken promise", emptyList(), "Q").isEmpty())
+            assertTrue(candidates("trust broken promise", emptyList(), null).isEmpty())
+        } finally {
+            controller.detach()
+        }
+    }
+
     /**
      * A match carries the time of its newest episode (the transactive directory's recency tie-break), so every match must be dated;
      * the date is the episode's own clock, not what these tests assert, so it is cleared before the identity and count are compared.
@@ -718,7 +762,7 @@ class MemoryControllerCuePipelineTest {
     }
 
     @Test
-    fun unrelatedConversationsParticipateInCollectiveCueEligibility() = runBlocking {
+    fun anotherConversationsBankIsNotCued() = runBlocking {
         val settings = MapSettings()
         val history = com.hereliesaz.geministrator.queen.CollectiveConversationStore(settings) { 100L }
         val source = history.create().id
@@ -738,14 +782,16 @@ class MemoryControllerCuePipelineTest {
         )
         controller.setDefaultAttentionLevel(1f)
         val prompts = mutableListOf<String>()
-        suspend fun ask(question: String) {
-            val memory = DirectChatMemory(listOf(destination), controller.promptContextProvider)
+        suspend fun ask(conversation: String, question: String) {
+            val memory = DirectChatMemory(listOf(conversation), controller.promptContextProvider)
             memory.voice(QueenModel { prompts += it; "Reply" }, "reviewer").answer(question)
         }
-        ask("Check keystore")
+        ask(source, "Check keystore")
         assertTrue("#keystore" in prompts.last() && "CI secrets" !in prompts.last())
-        ask("Check turnip orchard")
-        assertTrue("#turnip" in prompts.last() && "#keystore" !in prompts.last())
+        ask(source, "Check turnip orchard")
+        assertTrue("#turnip" !in prompts.last(), prompts.last())
+        ask(destination, "Check keystore")
+        assertEquals("Check keystore", prompts.last())
     }
 
     @Test
@@ -787,8 +833,8 @@ class MemoryControllerCuePipelineTest {
         assertEquals("Answer", queen.answer("Check keystore"))
         assertTrue(queenPrompt.startsWith("Check keystore") && "#keystore" in queenPrompt)
         assertTrue("CI secrets" !in queenPrompt)
-        assertTrue("#keystore" in provider.directChatTags(listOf("unrelated-run"), "unknown-role", "Check keystore"))
-        assertTrue("#keystore" in provider.directChatTags(emptyList(), "unknown-role", "Check keystore"))
+        assertTrue(provider.directChatTags(listOf("unrelated-run"), "unknown-role", "Check keystore").isEmpty())
+        assertTrue(provider.directChatTags(emptyList(), "unknown-role", "Check keystore").isEmpty())
     }
     @Test
     fun tutorialVoicesParticipateEvenWithoutWorkflowContext() = runBlocking {
@@ -911,7 +957,7 @@ class MemoryControllerCuePipelineTest {
         }
         DirectChatMemory(emptyList(), recreate().promptContextProvider)
             .configuredVoice(route, queen.id.value, case, roles).answer(question)
-        assertTrue("#keystore" in prompts.last(), "memory eligibility does not depend on case scope")
+        assertEquals(question, prompts.last(), "a voice with no run inherits no bank")
     }
 
     @Test
@@ -944,7 +990,7 @@ class MemoryControllerCuePipelineTest {
         assertTrue(prompts.last().contains("#keystore"))
         DirectChatMemory(emptyList(), restarted.promptContextProvider)
             .voice(model, "planner", "wording:wf-keys", "primary").answer(question)
-        assertTrue("#keystore" in prompts.last())
+        assertEquals(question, prompts.last(), "a voice with no run inherits no bank")
         memory.voice(model, "planner", "another-conversation", "primary").answer(question)
         assertTrue(prompts.last().contains("#keystore"))
 

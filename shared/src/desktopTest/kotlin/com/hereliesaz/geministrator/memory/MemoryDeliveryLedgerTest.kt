@@ -101,7 +101,7 @@ class MemoryDeliveryLedgerTest {
         assertTrue(inBlocks.isNotEmpty(), "${recalled.blocks}")
         assertTrue(records.map { it.nodeId }.containsAll(inBlocks), "$records")
         records.forEach { assertEquals(world.originOf(it.nodeId), it.origin, "$it") }
-        assertTrue(records.any { it.origin == MemoryOrigin.Outside } && records.any { it.origin == MemoryOrigin.Lineage }, "$records")
+        assertTrue(records.none { it.origin == MemoryOrigin.Outside } && records.any { it.origin == MemoryOrigin.Lineage }, "$records")
         assertTrue(records.any { it.origin == MemoryOrigin.Project }, "$records")
         assertTrue(records.all { it.runId == "me" && it.taskRunId == "agent" })
         assertTrue(records.all { it.uptake == MemoryUptake.Unknown && it.outcome == MemoryDeliveryOutcome.Unknown })
@@ -143,7 +143,7 @@ class MemoryDeliveryLedgerTest {
         val rows = world.controller.recallCounts(0L, 1_000L)
         assertEquals(records.size.toLong(), rows.sumOf { it.count })
         assertTrue(rows.all { it.uptake == "confirmed" && it.outcome == "completed" }, "$rows")
-        assertTrue(rows.any { it.origin == "outside" }, "$rows")
+        assertTrue(rows.any { it.origin == "project" } && rows.none { it.origin == "outside" }, "$rows")
         assertTrue(world.controller.recallCounts(1_000L, 2_000L).isEmpty(), "The window excludes its start")
     }
 

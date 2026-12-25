@@ -106,12 +106,15 @@ class HeadlessMemoryEngineTest {
         val parents = runBlocking { HeadlessMemoryEngine(dir, readOnly = true).use { it.lineage.parentsOf("run-b") } }
         assertEquals(listOf("run-a"), parents)
 
-        // A third, unrelated run reads the others' banks read-only: nothing under the directory changes and it gets no bank of its own.
+        // A third, unrelated run inherits nothing; one of the same project reads the others' banks read-only: nothing under the directory changes and it gets no bank of its own.
         val before = digest()
         val filesBefore = dir.walkTopDown().filter { it.isFile }.map { it.relativeTo(dir).path }.sorted().toList()
         val third = memory("cues", "--bank-dir", dir.path, "--run", "run-c", "--attention", "1", "--json", stdin = ask)
         assertEquals(0, third.code, third.err)
-        assertTrue(Json.parseToJsonElement(third.out.trim()).jsonObject.getValue("tags").jsonArray.isNotEmpty(), "an unrelated run still reads every retained bank: ${third.out}")
+        assertTrue(Json.parseToJsonElement(third.out.trim()).jsonObject.getValue("tags").jsonArray.isEmpty(), "an unrelated run reads no other bank: ${third.out}")
+        val kin = memory("cues", "--bank-dir", dir.path, "--run", "run-d", "--project", "p1", "--attention", "1", "--json", stdin = ask)
+        assertEquals(0, kin.code, kin.err)
+        assertTrue(Json.parseToJsonElement(kin.out.trim()).jsonObject.getValue("tags").jsonArray.isNotEmpty(), "a run of the same project reads its banks: ${kin.out}")
         assertEquals(before, digest(), "cues changed a bank or the index")
         assertEquals(filesBefore, dir.walkTopDown().filter { it.isFile }.map { it.relativeTo(dir).path }.sorted().toList())
     }

@@ -369,18 +369,23 @@ Memory is organised like version-control history.
   (`MemoryLineage.linkRepository`) and is never removed: a project whose repository is changed
   belongs to both.
 - **The walk.** Recall reads the run (its lineage bank), then the banks of its project, then those of
-  its repository (`MemoryLineage.heredityOf`), then every other bank. Relevance still ranks; the walk
+  its repository (`MemoryLineage.heredityOf`). Relevance still ranks; the walk
   orders equal hits. Nothing is deduplicated between banks. Habits read, read-only, the newest 12
   banks of the project and the newest 12 of the repository (`readOnlyNeighboursOf`).
 - **Delivery is measured.** Each memory put in front of a model is recorded (`MemoryDeliveryLedger`) with where it came from
   (lineage, project, repository, outside heredity, or a conversation attached to no run), its size (tag, key phrase, gist, summary,
   detail), whether it was seen to be taken up and how the session ended. No memory text is held, and nothing reads it back into
   recall. Settings > Memory shows the counts; the opt-in report to the maintainer carries them ([`PRIVACY.md`](PRIVACY.md#sharing-with-the-maintainer)).
-- **Access.** The Aive has one associative memory. Every retained physical bank participates in
-  recall, regardless of project, workflow, role or conversation. Provenance remains visible and
-  physical source banks remain read-only to other writers. Lineage still controls consolidation and
-  write ownership, not which memories may surface. Explicit messaging and execution permissions
-  remain independent.
+- **Access.** Recall before a prompt stops at heredity (the owner's ruling, 2026-12-25): the run's
+  lineage, then its project's and repository's banks. That covers the entry recall, cue clouds, the
+  triggers in an agent's own text, direct-chat tags, the word counts the memory query is planned from
+  and the planner's bisociation candidates. A run records its project, parents and repository at its
+  first prompt. A conversation or inference with no run inherits no bank; a bank outside every
+  project (an imported chat archive, a role's lesson bank) is reached only from its own lineage.
+  Every bank is still retained, nothing is deleted or deduplicated, and explicit searches
+  (`MemoryLayerController.recallFor`, the Bisociate action, the memory screens) are not limited.
+  Physical source banks stay read-only to other writers, and explicit messaging and execution
+  permissions remain independent.
 - **Add-only.** Workflows, parent links, project expansions and repository links are appended (`MemoryLineage`) and
   never removed and never cut to a limit: heredity is not truncated, however many records there are
   (storage is never the concern). A parent link that would make the graph cyclic is refused.

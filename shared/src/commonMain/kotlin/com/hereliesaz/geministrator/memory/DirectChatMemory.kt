@@ -24,8 +24,8 @@ import kotlin.time.ExperimentalTime
 
 /**
  * Direct conversations do not have a managed provider session. Compute fresh, bounded tags
- * for each actual model call across the one collective memory, independent of originating or
- * receiving role, workflow, project or conversation. No full passages or memory addresses enter a planning packet.
+ * for each actual model call from the heredity of the conversation's runs, whatever the originating or
+ * receiving role. No full passages or memory addresses enter a planning packet.
  * The wrappers preserve model selection, pricing metadata, cancellation and response contracts.
  */
 internal class DirectChatMemory(
@@ -33,7 +33,7 @@ internal class DirectChatMemory(
     private val provider: MemoryPromptContextProvider = MemoryRuntimeBridge.promptContextProvider,
     /** Explicit host-owned destination for actual replies; null leaves ordinary direct calls cue-only. */
     captureWorkflowId: String? = null,
-    /** Host-owned standalone inference uses a source identity, not a separate recall corpus. */
+    /** Host-owned standalone inference has a source identity for its replies; it adds nothing to what recall reaches. */
     captureStandalone: Boolean = false,
 ) {
     init {

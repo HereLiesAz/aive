@@ -66,13 +66,14 @@ class ChatArchiveTest {
         controller.drain()
         controller.setDefaultAttentionLevel(1f)
         var prompt = ""
-        DirectChatMemory(emptyList(), controller.promptContextProvider).voice(QueenModel { prompt = it; "Reply" }, "reviewer")
+        // Asked from the imported bank itself: a conversation with no run inherits no bank.
+        DirectChatMemory(listOf(banks.known().single()), controller.promptContextProvider).voice(QueenModel { prompt = it; "Reply" }, "reviewer")
             .answer("Check the zirconium capacitor")
         assertTrue("#zirconium" in prompt || "#capacitor" in prompt, prompt)
     }
 
     @Test
-    fun oldAssociationsRemainEligibleAcrossHundredsOfSourceBanks() = runBlocking {
+    fun oldAssociationsRemainEligibleAcrossHundredsOfBanksOfOneProject() = runBlocking {
         val physical = linkedMapOf<String, MemoryStore>()
         repeat(256) { index ->
             val word = if (index == 0) "zirconium" else "unrelated${index}"
@@ -84,8 +85,10 @@ class ChatArchiveTest {
             engineProvider = object : MemoryEngineProvider {},
             scope = CoroutineScope(Dispatchers.Unconfined), nowEpochMillis = { 1000L },
         )
+        physical.keys.toList().forEach { controller.registerWorkflow(it, "project") }
+        controller.registerWorkflow("reader", "project")
         controller.setDefaultAttentionLevel(1f)
-        val tags = controller.promptContextProvider.directChatTags(emptyList(), "reviewer", "zirconium")
+        val tags = controller.promptContextProvider.directChatTags(listOf("reader"), "reviewer", "zirconium")
         assertTrue("#zirconium" in tags, "$tags")
         assertTrue(tags.none { it.startsWith("#unrelated") }, "$tags")
     }

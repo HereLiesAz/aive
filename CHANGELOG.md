@@ -15,6 +15,11 @@ The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries be
   about once a day. Now **Settings › This device › Send every day**, beside **Send now**, is what allows that; it sends what Send now
   would, at most once a day, and a failed try waits for the next day (also across restarts) where it was retried every hour. Tests
   with a fake clock added; Kotlin not compiled or run here (CI).
+- **Recall before a prompt stops at heredity.** The entry recall, cue clouds, triggered recall, direct-chat tags, query word
+  counts and the planner's bisociation pairs read the run's lineage, project and repository banks, not every retained bank.
+  Explicit searches are unchanged; nothing is deleted or deduplicated. Imported chat archives, role lesson banks and
+  conversations with no run are in no project, so they no longer surface elsewhere. The `RecallReachPolicy` setting is
+  removed. Kotlin not compiled here (CI).
 - Overlapping memory publishes no longer reopen idle banks: a bank stays open while it is totalled, one at a time.
 - Desktop tests log each test as it starts and print assertion messages in full, to find the test that runs past the 30-minute CI limit.
 - Score ledger rewired to the owner's table (Kotlin not compiled here; CI). Scored as it happens, once, from the keeper's decisions, the engine's journal and test or CI steps; the Queen is given a per-run breakdown when she plans. It no longer scores the keeper's own takeover ruling as hers. The point values are unchanged and still unruled, now in `QueenScorePoints` (which replaces `QueenScoringPolicy`); a provider failover no longer counts against a step.
