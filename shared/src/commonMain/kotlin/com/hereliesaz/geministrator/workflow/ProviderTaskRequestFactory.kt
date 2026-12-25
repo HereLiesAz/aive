@@ -62,7 +62,7 @@ internal fun buildProviderTaskRequest(
     } else {
         "$swarmInstructions\n\n${role.promptInstructions()}"
     }
-    val dependencyArtifacts = definition.releasedDependencies(task)
+    val dependencyArtifacts = definition.releasedDependencies(task, run)
         .mapNotNull(run.taskRuns::get)
         .flatMap(TaskRun::artifacts)
         .filter { it.kind !in redaction.excludedArtifactKinds }
@@ -175,7 +175,7 @@ internal fun estimateTaskInputTokens(
     correctiveContext: List<PromptContextBlock> = emptyList(),
 ): Int {
     val redaction = definition.payloadRedactionPolicy
-    val artifactChars = definition.releasedDependencies(task)
+    val artifactChars = definition.releasedDependencies(task, run)
         .mapNotNull(run.taskRuns::get)
         .flatMap(TaskRun::artifacts)
         .filter { it.kind !in redaction.excludedArtifactKinds }

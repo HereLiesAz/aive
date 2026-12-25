@@ -55,7 +55,7 @@ pub enum Why {
     /// No reason, or a code the settling does not read.
     Other,
     /// Held by something other than its dependencies: `EXECUTOR_INTEGRATION_UNAVAILABLE`, `ROLE_BUDGET_SPENT` or
-    /// `SPEND_CAP_STOP`. Only that breaker releases it.
+    /// `SPEND_CAP_STOP`, or `OUTPUT_QUARANTINE_PENDING` (an input awaits the queen). Only what set it releases it.
     Held,
     /// `CONDITION_NOT_MET`: a branch not taken.
     ConditionNotMet,

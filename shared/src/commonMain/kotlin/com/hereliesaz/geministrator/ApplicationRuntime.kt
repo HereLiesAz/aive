@@ -1,5 +1,11 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.QuarantineStatus
+import com.hereliesaz.geministrator.domain.TaskDefinition
+import com.hereliesaz.geministrator.queen.QuarantineRuling
+import com.hereliesaz.geministrator.queen.quarantineReviewPrompt
+import com.hereliesaz.geministrator.queen.parseQuarantineRuling
+import com.hereliesaz.geministrator.workflow.ruleQuarantine
 import com.hereliesaz.geministrator.workflow.improvement.awaitsVerdict
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hive_deleted_description
@@ -2676,6 +2682,98 @@ class ApplicationRuntime private constructor(
         }
     }
 
+    private val septicByRun = mutableMapOf<String, Set<RoleDefinitionId>>()
+    private val septicMutex = Mutex()
+
+    /**
+     * The roles that were septic (Echo [ECHO_SEPTIC] or more) when [run] began, from the settled runs before it; read once
+     * per run. If Echo cannot be computed nothing is quarantined, and the log says so.
+     */
+    internal suspend fun septicRolesFor(run: WorkflowRun): Set<RoleDefinitionId> = septicMutex.withLock {
+        septicByRun[run.id.value] ?: try {
+            loadEchoHistory(run).filterValues { it >= ECHO_SEPTIC }.keys.toSet().also { septicByRun[run.id.value] = it }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Exception) {
+            appLog("Quarantine", "Echo could not be read, so no output is quarantined: ${failure.message}")
+            emptySet()
+        }
+    }
+
+    /** Quarantines the queen is ruling on now, as run, task and attempt; read and written under [runtimeMutex]. */
+    private val quarantineReviews = mutableSetOf<String>()
+
+    /**
+     * Has the queen check each output waiting in quarantine, off the cycle (docs/Ecology-and-the-Swarm.md). With no model for
+     * her, an output she cannot read whole, or an answer that is not a clear release, it stays held. While a spend cap leaves
+     * no room for her call it stays pending and is tried again.
+     */
+    private fun queenQuarantineLocked(definition: WorkflowDefinition, run: WorkflowRun) {
+        if (run.globalPause != null) return
+        for ((taskId, taskRun) in run.taskRuns) {
+            val quarantine = taskRun.quarantine ?: continue
+            if (quarantine.status != QuarantineStatus.Pending || quarantine.attempt != taskRun.attempt) continue
+            val task = definition.tasks.firstOrNull { it.id == taskId } ?: continue
+            val key = "${run.id.value}:${taskId.value}:${taskRun.attempt}"
+            if (!quarantineReviews.add(key)) continue
+            val runId = run.id.value
+            val callContext = com.hereliesaz.geministrator.queen.QueenCallContext(
+                pacing = providerRegistry.sourcePacing,
+                onMoved = { from, to, why ->
+                    rememberDisputeNotes(runId, listOf(com.hereliesaz.geministrator.queen.sourceMovedNote(runId, from, to, why)))
+                },
+            )
+            runtimeScope.launch(callContext) {
+                try {
+                    val ruling = ruleOnQuarantine(definition, task, taskRun) ?: return@launch
+                    runtimeMutex.withLock {
+                        val snapshot = current?.takeIf { it.state.run.id.value == runId } ?: return@withLock
+                        val latest = newestRun(snapshot.state.run)
+                        val ruled = latest.ruleQuarantine(
+                            definition, taskId, taskRun.attempt, ruling.release, ruling.note,
+                            decisionTime(nowEpochMillis(), latest),
+                        ) ?: return@withLock
+                        persistence.runs.put(ruled)
+                        replaceCurrent(snapshot.copy(state = snapshot.state.copy(run = ruled)))
+                        publishCurrent()
+                        appLog("Quarantine", "${taskId.value}: ${if (ruling.release) "released" else "kept held"}. ${ruling.note}")
+                    }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (failure: Exception) {
+                    // Nothing was written: the output stays pending and is looked at again next cycle.
+                    appLog("Quarantine", "The ruling on ${taskId.value} could not be saved: ${failure.message}")
+                } finally {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        runtimeMutex.withLock { quarantineReviews.remove(key) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The queen's ruling on one quarantined output, or null while a spend cap leaves no room to ask her. */
+    private suspend fun ruleOnQuarantine(definition: WorkflowDefinition, task: TaskDefinition, taskRun: TaskRun): QuarantineRuling? {
+        // The quarantined role never rules on its own output, and the queen is one role among them.
+        if (taskRun.assignedRoleId == BuiltInRoles.Orchestrator.id) {
+            return QuarantineRuling(false, "This is the queen's own output; she does not check herself.")
+        }
+        val nonce = kotlin.random.Random.nextLong().toULong().toString(16)
+        val prompt = quarantineReviewPrompt(definition, task, taskRun, nonce)
+            ?: return QuarantineRuling(false, "The output cannot be shown to the queen whole, so it stays held.")
+        if (!queenCallAllowed()) return null
+        return try {
+            val models = resolveDisputeModels()
+                ?: return QuarantineRuling(false, "No model is available for the queen to check it.")
+            if (!models.mayCall()) return null
+            parseQuarantineRuling(models.queen.answer(prompt), nonce)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Exception) {
+            QuarantineRuling(false, "The queen could not check it: ${failure.message}")
+        }
+    }
+
     /**
      * Her models now: from the app's source with the current roles, each call held to the keeper's hourly spend cap (a call the
      * cap leaves no room for fails, and the dispute goes to the keeper); else the fixed [disputeModels]; else none (she is away).
@@ -2910,6 +3008,8 @@ class ApplicationRuntime private constructor(
                     if (snapshot.state.run.status.isTerminal() && snapshot.state.handles.isEmpty()) {
                         // Only the Antagonist's last review, and the end of its case, still need an ended run: apply them, then rest.
                         val ended = snapshot.state.run
+                        // A last step's quarantined output still gets its ruling.
+                        queenQuarantineLocked(snapshot.definition, ended)
                         if (com.hereliesaz.geministrator.queen.antagonistReviewDue(ended) || ended.antagonistAttack != null ||
                             takeoverPleas.containsKey(ended.id.value) || antagonistWatch.hasWork(ended.id.value)) {
                             try {
@@ -2940,6 +3040,7 @@ class ApplicationRuntime private constructor(
                         queenTickLocked(governed.run)
                         queenSuggestLocked(snapshot.definition, governed.run)
                         queenDisputeLocked(snapshot.definition, governed.run)
+                        queenQuarantineLocked(snapshot.definition, governed.run)
                         replaceCurrent(snapshot.copy(state = governed))
                         publishCurrent()
                         approveDelegatedGatesLocked()
@@ -3569,6 +3670,7 @@ class ApplicationRuntime private constructor(
                     surfaceRuntime = roleSurfaceRuntime,
                     habitReplay = habitReplay,
                     outputValidators = com.hereliesaz.geministrator.tour.LessonArtifactBridge.registry(),
+                    septicRoles = { run -> builtRuntime?.septicRolesFor(run).orEmpty() },
                     dependencyEvidence = { run, reports ->
                         collectiveEvidence.dependencyProcessObservations(run, reports, persistence.artifacts)
                     },

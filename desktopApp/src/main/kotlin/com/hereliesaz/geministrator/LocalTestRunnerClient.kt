@@ -404,13 +404,13 @@ private val COMMIT_ID = Regex("[0-9a-fA-F]{7,64}")
 internal fun TaskExecutorContext.upstreamWorkspace(): UpstreamWorkspace? {
     val tasksById = definition.tasks.associateBy { it.id }
     val visited = mutableSetOf<TaskDefinitionId>()
-    val pending = ArrayDeque(definition.releasedDependencies(task))
+    val pending = ArrayDeque(definition.releasedDependencies(task, run))
     val artifacts = mutableListOf<ArtifactRef>()
     while (pending.isNotEmpty()) {
         val id = pending.removeFirst()
         if (!visited.add(id)) continue
         run.taskRuns[id]?.artifacts?.let(artifacts::addAll)
-        tasksById[id]?.let { pending.addAll(definition.releasedDependencies(it)) }
+        tasksById[id]?.let { pending.addAll(definition.releasedDependencies(it, run)) }
     }
     return artifacts
         .mapNotNull { artifact ->

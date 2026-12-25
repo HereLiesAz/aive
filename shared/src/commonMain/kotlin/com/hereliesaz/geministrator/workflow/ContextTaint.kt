@@ -46,7 +46,7 @@ internal val MUTATING_CAPABILITIES: Set<AgentCapability> = setOf(
 
 /** The artifacts [task] receives as context: those of its released dependencies. */
 fun WorkflowDefinition.contextInputs(run: WorkflowRun, task: TaskDefinition): List<ArtifactRef> =
-    releasedDependencies(task)
+    releasedDependencies(task, run)
         .mapNotNull(run.taskRuns::get)
         .flatMap(TaskRun::artifacts)
 

@@ -64,12 +64,14 @@ class HallMonitorGovernanceService(
             it.assignedRoleId == HallMonitorRole.id && it.status == TaskRunStatus.Completed
         }
         for (hallRun in hallMonitorRuns) {
+            // A quarantined report or review passes nothing on, so it cannot open a pause.
+            if (hallRun.isQuarantined) continue
             val reports = hallRun.artifacts.filter { it.kind == ArtifactKind.HallMonitorReport }
             for (report in reports) {
                 val reportId = report.metadata[HALL_MONITOR_REPORT_ID_METADATA] ?: report.id.value
                 val review = run.taskRuns.values
                     .asSequence()
-                    .filter { it.assignedRoleId == BuiltInRoles.Antagonist.id && it.status == TaskRunStatus.Completed }
+                    .filter { it.assignedRoleId == BuiltInRoles.Antagonist.id && it.status == TaskRunStatus.Completed && !it.isQuarantined }
                     .flatMap { it.artifacts.asSequence() }
                     .firstOrNull { artifact ->
                         artifact.kind in setOf(ArtifactKind.HallMonitorReview, ArtifactKind.Review) &&

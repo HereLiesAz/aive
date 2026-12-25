@@ -95,7 +95,7 @@ class TerrariumHoldTest {
     fun aHeldCreaturesOutputNoLongerReachesItsConsumers() {
         val definition = WorkflowDefinition(id = WorkflowDefinitionId("h"), name = "h", tasks = listOf(task("a"), task("b"), task("c", "a", "b")))
         val held = assertIs<TerrariumDependencyEditResult.Applied>(setTerrariumHold(definition, TaskDefinitionId("a"), true)).definition
-        assertEquals(listOf(TaskDefinitionId("b")), held.releasedDependencies(held.tasks.last()))
+        assertEquals(listOf(TaskDefinitionId("b")), held.releasedDependencies(held.tasks.last(), com.hereliesaz.geministrator.queen.qRun()))
         assertEquals(TerrariumDependencyEditResult.NoChange, setTerrariumHold(held, TaskDefinitionId("a"), true))
     }
 }

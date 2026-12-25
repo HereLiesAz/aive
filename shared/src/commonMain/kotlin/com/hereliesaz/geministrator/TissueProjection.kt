@@ -175,7 +175,7 @@ internal fun projectTissue(
         knots = knots,
         conditional = conditional,
         atSurface = atSurface,
-        held = definition.tasks.filter { it.holdOutput }.mapTo(mutableSetOf()) { it.id.value },
+        held = definition.tasks.filter { it.holdOutput || run.taskRuns[it.id]?.isQuarantined == true }.mapTo(mutableSetOf()) { it.id.value },
         echo = definition.tasks.mapNotNull { task ->
             creatureNeeds(task.id, definition, run, roles, modelReports, cumulativeEcho)
                 ?.echoState

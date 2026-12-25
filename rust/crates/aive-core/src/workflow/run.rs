@@ -2202,7 +2202,10 @@ pub const OPTIONAL_STEP_SKIPPED: &str = "OPTIONAL_STEP_SKIPPED";
 /// The reduction of a blocking code the settling reads.
 fn why(code: &str) -> Why {
     match code {
-        "EXECUTOR_INTEGRATION_UNAVAILABLE" | "ROLE_BUDGET_SPENT" | "SPEND_CAP_STOP" => Why::Held,
+        "EXECUTOR_INTEGRATION_UNAVAILABLE"
+        | "ROLE_BUDGET_SPENT"
+        | "SPEND_CAP_STOP"
+        | "OUTPUT_QUARANTINE_PENDING" => Why::Held,
         CONDITION_NOT_MET => Why::ConditionNotMet,
         "APPROVAL_NOT_GRANTED" => Why::ApprovalNotGranted,
         OPTIONAL_STEP_SKIPPED => Why::OptionalSkipped,

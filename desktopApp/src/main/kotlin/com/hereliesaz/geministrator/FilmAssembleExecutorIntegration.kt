@@ -203,7 +203,7 @@ internal class FilmAssembleExecutorIntegration(
 
     /** The storyboard, the review and the frames, checked; throws [AssembleFailure] saying what to change. */
     private suspend fun gather(context: TaskExecutorContext): Inputs {
-        val released = context.definition.releasedDependencies(context.task).map { it.value }.toSet()
+        val released = context.definition.releasedDependencies(context.task, context.run).map { it.value }.toSet()
         fun artifacts(taskId: String): List<ArtifactRef> = if (taskId !in released) {
             emptyList()
         } else {

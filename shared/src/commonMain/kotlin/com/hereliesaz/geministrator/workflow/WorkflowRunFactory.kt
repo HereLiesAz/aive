@@ -286,6 +286,8 @@ object WorkflowRunFactory {
             // Held by a spend circuit breaker, not by its dependencies: only that breaker releases it.
             if (taskRun.blockingReason?.code == ROLE_BUDGET_SPENT) continue
             if (taskRun.blockingReason?.code == SPEND_CAP_STOP) continue
+            // Waiting on the queen's ruling about an input: only that ruling releases it.
+            if (taskRun.blockingReason?.code == OUTPUT_QUARANTINE_PENDING) continue
 
             val task = definitionsById[taskId] ?: continue
             val dependencyRuns = task.dependsOn.mapNotNull(outcomes::get)
