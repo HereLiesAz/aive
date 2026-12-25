@@ -19,8 +19,9 @@ import kotlinx.serialization.Serializable
 /**
  * 2: sessions authenticate with a per-node signature; the pool token only enrols ([ComputeNodeAuth]).
  * 3: every lease, progress report and result is sealed end to end; there is no plaintext form (docs/architecture/COMPUTE_RELAY_E2E.md).
+ * 4: the relay ends its replay of an origin's leases with [ComputeRelayServerMessage.ReplayComplete].
  */
-const val DISTRIBUTED_COMPUTE_PROTOCOL_VERSION: Int = 3
+const val DISTRIBUTED_COMPUTE_PROTOCOL_VERSION: Int = 4
 
 @Serializable
 data class ComputeNodeDescriptor(
@@ -276,6 +277,14 @@ sealed interface ComputeRelayServerMessage {
     @Serializable
     @SerialName("lease_accepted")
     data class LeaseAccepted(val leaseId: String) : ComputeRelayServerMessage
+
+    /**
+     * Sent after the replay of an origin's leases on register, even when there are none: a lease this node published
+     * before this session and that was not replayed is one the relay no longer holds. Carries nothing.
+     */
+    @Serializable
+    @SerialName("replay_complete")
+    data object ReplayComplete : ComputeRelayServerMessage
 
     @Serializable
     @SerialName("sealed_lease_offered")

@@ -16,7 +16,7 @@ One pure rule, `computeWorkDecision` (`distributed/ComputeWorkGate.kt`), decides
 
 - **Relay** — `computeRelay/` is a standalone Ktor (CIO) WebSocket server. Nodes connect to `/v1/compute/{poolId}`. Pools are created on demand and removed once they have no nodes and no leases.
 - **Nodes** — Android and Desktop builds connect as nodes. A node can publish leases (origin) and, when sharing is enabled, claim leases published by other nodes (worker).
-- **Protocol** — JSON messages versioned by `DISTRIBUTED_COMPUTE_PROTOCOL_VERSION` (currently `3`; version 3 seals every lease, progress report and result, and has no plaintext form, so older clients and relays do not interoperate with it). The first frame must be `register`; a version mismatch is rejected and the connection closed.
+- **Protocol** — JSON messages versioned by `DISTRIBUTED_COMPUTE_PROTOCOL_VERSION` (currently `4`; version 3 sealed every lease, progress report and result with no plaintext form, version 4 ends the replay of an origin's leases with `replay_complete`; older clients and relays do not interoperate). The first frame must be `register`; a version mismatch is rejected and the connection closed.
 
 ## Tokens, node identity and configuration
 
@@ -32,7 +32,7 @@ Enrolment, once per relay, pool, node ID and key (remembered under `aive.distrib
 ~~~
 POST /v1/compute/{poolId}/enrol
 Authorization: Bearer <pool token>
-{"protocolVersion":3,"nodeId":…,"displayName":…,"algorithm":"ES256","publicKey":<SPKI, Base64>,
+{"protocolVersion":4,"nodeId":…,"displayName":…,"algorithm":"ES256","publicKey":<SPKI, Base64>,
  "encryptionPublicKey":<ECDH P-256 SPKI, Base64>,"timestampEpochMillis":…,"signature":<proof of possession>}
 ~~~
 
@@ -60,7 +60,7 @@ The relay is what hands out public keys, so a device uses another's keys only af
 - The device count used is the smaller of `slices` and the devices available: this one (when it can run the script and meets the requirements) plus paired devices online that can take the lease. Desktop workers do not offer `script`, so remote slices go to Android workers.
 - This device keeps slice 0 and runs it inline. Each other slice is its own lease, pinned to one device (`requiredNodeIds`), and also carries the artifacts of the task's released dependencies (redaction applied). The slice number travels sealed; a worker refuses more slices than the task declares.
 - Progress is the average of the slices. The task completes when all have, with every slice's artifacts in slice order (IDs prefixed `slice<i>:`, metadata `slice` = `i/n`). One failure fails the task and cancels the others; cancelling the run cancels all. A retry runs every slice again.
-- A slice whose device leaves before finishing is taken over by this device, when it can run it. After a restart the local slice runs again, so a slice's script must be safe to repeat.
+- A slice whose device leaves before finishing is taken over by this device, when it can run it. After a restart the local slice runs again, as does one whose lease the relay no longer holds, so a slice's script must be safe to repeat.
 
 ## Delegation targets
 
@@ -80,7 +80,15 @@ The relay is what hands out public keys, so a device uses another's keys only af
    accepted/claimed/completed state (progress is not stored) so the client can reconstruct the existing
    lease instead of dispatching it again. A restarted app remembers no lease IDs: the replayed
    `lease_accepted`, which the relay sends only to a lease's origin, is what recreates the record, and
-   every other lease message for an ID the client has no record of is dropped. They are bounded all the same: an unfinished lease is cancelled
+   every other lease message for an ID the client has no record of is dropped. The replay ends with `replay_complete`, sent on every registration, leases or none. From then
+   on, a lease the origin published before this session and that was not replayed is one the relay no longer holds (dropped for age,
+   past the result window, or lost in a restart without saved state), and the origin stops waiting for it:
+   - a task sent whole **fails** and is not sent again by itself, because a worker may have run it, side effects included. Its retry
+     policy is skipped and its escalation policy decides (`RELAY_LEASE_LOST`);
+   - a slice of a split task runs on this device when it can (a slice's script must be safe to repeat), and fails the task when it
+     cannot. This also covers a slice this device took over, whose lease it cancelled, before an app restart.
+
+   Before `replay_complete` the task only reads "Waiting for relay state". Unfinished leases are bounded all the same: an unfinished lease is cancelled
    (`LeaseCancelled` to origin and worker) and dropped 24 hours after the relay accepted it.
 6. Publishing is capped: a lease may ask for at most a 10-minute lease duration, an origin may have
    at most 64 unfinished leases in a pool, and a pool holds at most 512 leases including retained

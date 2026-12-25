@@ -93,6 +93,8 @@ class ComputeRelayRouteTest {
                 send(Frame.Text(json.encodeToString(ComputeRelayClientMessage.serializer(), register("desk"))))
                 assertIs<ComputeRelayServerMessage.Registered>(decode(incoming.receive()))
                 val listed = assertIs<ComputeRelayServerMessage.EnrolledNodes>(decode(incoming.receive()))
+                // A node with no leases is still told its replay has ended.
+                assertIs<ComputeRelayServerMessage.ReplayComplete>(decode(incoming.receive()))
                 assertEquals(listOf("desk"), listed.nodes.map { it.nodeId })
             }
         }

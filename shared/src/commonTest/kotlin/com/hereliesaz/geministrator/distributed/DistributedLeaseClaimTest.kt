@@ -209,6 +209,29 @@ class DistributedLeaseClaimTest {
     }
 
     @Test
+    fun aLeaseTheReplayDoesNotNameReadsAsGoneOnlyOnceTheReplayHasEnded() = runTest {
+        val origin = client("origin")
+        InMemoryRelay(origin, client("worker")).join()
+        val gateway = RelayDistributedComputeGateway(origin, "origin")
+        val registered = ComputeRelayServerMessage.Registered(nodeId = "origin", onlineNodes = emptyList())
+        origin.publish(envelope("lease-kept"))
+        origin.publish(envelope("lease-dropped"))
+
+        // Reconnected: the relay still holds one of the two.
+        origin.handle(registered)
+        origin.publish(envelope("lease-new")) // published on this session, after its replay was taken
+        origin.handle(ComputeRelayServerMessage.LeaseAccepted("lease-kept"))
+        assertFalse(gateway.isLeaseGone("lease-dropped"))
+        assertFalse(gateway.isLeaseGone("lease-never-known"))
+        origin.handle(ComputeRelayServerMessage.ReplayComplete)
+
+        assertTrue(gateway.isLeaseGone("lease-dropped"))
+        assertTrue(gateway.isLeaseGone("lease-never-known"))
+        assertFalse(gateway.isLeaseGone("lease-kept"))
+        assertFalse(gateway.isLeaseGone("lease-new"))
+    }
+
+    @Test
     fun nothingIsPublishedUntilADeviceIsPaired() = runTest {
         val origin = client("origin", paired = emptyArray())
         val relay = InMemoryRelay(origin, client("worker"))

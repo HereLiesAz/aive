@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -73,6 +74,20 @@ class RelayDistributedComputeClient(
     private val _leaseStates = MutableStateFlow<Map<String, DistributedLeaseState>>(emptyMap())
     val leaseStates: StateFlow<Map<String, DistributedLeaseState>> = _leaseStates
 
+    private val _replayComplete = MutableStateFlow(false)
+
+    /**
+     * True once this session's replay of this node's leases has ended. From then on, a lease with no record in
+     * [leaseStates] is one the relay does not hold; before it, it may only not have been replayed yet.
+     */
+    val replayComplete: StateFlow<Boolean> = _replayComplete
+
+    /** Leases this node is the origin of, as published here or replayed to it. */
+    private val ownLeases = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Own unfinished leases from before this session that its replay has not named yet. */
+    private val unreplayed = MutableStateFlow<Set<String>>(emptySet())
+
     private val _offers = MutableSharedFlow<DistributedTaskEnvelope>(extraBufferCapacity = 32)
     val offers: SharedFlow<DistributedTaskEnvelope> = _offers
 
@@ -121,6 +136,7 @@ class RelayDistributedComputeClient(
                         session = null
                     }
                     _connected.value = false
+                    _replayComplete.value = false
                 }
                 // A revoked identity cannot come back by retrying; the keeper has to set it up afresh.
                 if (_revoked.value) break
@@ -141,6 +157,7 @@ class RelayDistributedComputeClient(
             session = null
         }
         _connected.value = false
+        _replayComplete.value = false
     }
 
     suspend fun updateNode(updated: ComputeNodeDescriptor) {
@@ -158,6 +175,7 @@ class RelayDistributedComputeClient(
             .mapNotNull(::pairedNode)
             .associate { it.nodeId to it.encryptionPublicKey }
         if (recipients.isEmpty()) throw ComputeNodeEnrolmentException("no-paired-nodes", "No paired device can receive this task")
+        ownLeases.update { it + envelope.leaseId }
         updateLease(DistributedLeaseState(leaseId = envelope.leaseId, phase = DistributedLeasePhase.Publishing))
         val sealed = sealing.crypto.seal(
             plaintext = json.encodeToString(DistributedTaskEnvelope.serializer(), envelope).encodeToByteArray(),
@@ -167,6 +185,8 @@ class RelayDistributedComputeClient(
             recipients = recipients,
         )
         send(ComputeRelayClientMessage.PublishSealedLease(envelope.routing(), sealed))
+        // Sent on the current session, so that session's replay (already sent, or without it) does not speak for it.
+        unreplayed.update { it - envelope.leaseId }
     }
 
     /** The other enrolled devices whose keys still match the code the user confirmed. */
@@ -366,6 +386,8 @@ class RelayDistributedComputeClient(
                         " is incompatible with client " + DISTRIBUTED_COMPUTE_PROTOCOL_VERSION
                 }
                 _onlineNodes.value = message.onlineNodes.associateBy(ComputeNodeDescriptor::nodeId)
+                _replayComplete.value = false
+                unreplayed.value = ownLeases.value.filter(::isUnfinished).toSet()
                 _connected.value = true
             }
             is ComputeRelayServerMessage.NodeJoined -> {
@@ -378,6 +400,8 @@ class RelayDistributedComputeClient(
                 _onlineNodes.value = _onlineNodes.value - message.nodeId
             }
             is ComputeRelayServerMessage.LeaseAccepted -> {
+                ownLeases.update { it + message.leaseId }
+                unreplayed.update { it - message.leaseId }
                 updateLease(DistributedLeaseState(message.leaseId, DistributedLeasePhase.Pending))
             }
             is ComputeRelayServerMessage.LeaseClaimed -> {
@@ -401,6 +425,15 @@ class RelayDistributedComputeClient(
                         progressMessage = message.reason,
                     ),
                 )
+            }
+            ComputeRelayServerMessage.ReplayComplete -> {
+                // The relay dropped these while this node was away (too old, or a restart without saved state). Their
+                // records go, so they read as not held. A result or cancellation that did arrive is kept.
+                val dropped = unreplayed.value.filter(::isUnfinished).toSet()
+                _leaseStates.value = _leaseStates.value - dropped
+                ownLeases.update { it - dropped }
+                unreplayed.value = emptySet()
+                _replayComplete.value = true
             }
             is ComputeRelayServerMessage.SealedLeaseOffered -> {
                 val body = openSealed(message.sealed, message.routing.originNodeId, message.routing.leaseId, message.routing.leaseId)
@@ -450,6 +483,21 @@ class RelayDistributedComputeClient(
                 _errors.emit(message)
             }
         }
+    }
+
+    /** True while [leaseId] has a record that still awaits an outcome. */
+    private fun isUnfinished(leaseId: String): Boolean = when (_leaseStates.value[leaseId]?.phase) {
+        DistributedLeasePhase.Publishing,
+        DistributedLeasePhase.Pending,
+        DistributedLeasePhase.Claimed,
+        DistributedLeasePhase.Running,
+        DistributedLeasePhase.Verifying,
+        -> true
+        DistributedLeasePhase.Completed,
+        DistributedLeasePhase.Failed,
+        DistributedLeasePhase.Cancelled,
+        null,
+        -> false
     }
 
     private suspend fun onProgress(leaseId: String, workerNodeId: String, progress: DistributedExecutionProgress) {
@@ -533,6 +581,9 @@ interface DistributedComputeGateway {
     val localNodeId: String
     fun isAvailable(): Boolean
     fun leaseState(leaseId: String): DistributedLeaseState?
+
+    /** True when the relay is known not to hold [leaseId]; false while that cannot be told yet. */
+    fun isLeaseGone(leaseId: String): Boolean = false
     suspend fun submit(envelope: DistributedTaskEnvelope)
     suspend fun cancel(leaseId: String, reason: String? = null)
 
@@ -547,6 +598,8 @@ class RelayDistributedComputeGateway(
     override fun isAvailable(): Boolean = client.connected.value
 
     override fun leaseState(leaseId: String): DistributedLeaseState? = client.leaseStates.value[leaseId]
+
+    override fun isLeaseGone(leaseId: String): Boolean = client.replayComplete.value && leaseId !in client.leaseStates.value
 
     override suspend fun submit(envelope: DistributedTaskEnvelope) = client.publish(envelope)
 

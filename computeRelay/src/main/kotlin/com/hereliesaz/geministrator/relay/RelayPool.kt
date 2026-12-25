@@ -412,6 +412,10 @@ class RelayPool(
     suspend fun isCurrentPeer(nodeId: String, peer: RelayPeer): Boolean =
         mutex.withLock { nodes[nodeId]?.peer === peer }
 
+    /**
+     * Sends [nodeId] the leases it published that the relay still holds, then [ComputeRelayServerMessage.ReplayComplete].
+     * A failed send throws, ending the session: the end marker must never follow a replay with a hole in it.
+     */
     suspend fun replayOriginLeases(nodeId: String, peer: RelayPeer) {
         val replay = mutex.withLock {
             val current = nodes[nodeId] ?: return
@@ -419,9 +423,9 @@ class RelayPool(
             leases.values
                 .filter { it.originNodeId == nodeId }
                 .flatMap(::replayMessages)
-                .map { peer to it }
         }
-        sendAll(replay)
+        replay.forEach { peer.send(it) }
+        peer.send(ComputeRelayServerMessage.ReplayComplete)
     }
 
     /** A lease the relay cannot read: [routing] in the clear, the rest sealed for the devices the origin paired with. */

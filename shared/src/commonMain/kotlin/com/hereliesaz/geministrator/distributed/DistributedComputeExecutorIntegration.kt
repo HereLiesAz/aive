@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.Sha256
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactRef
+import com.hereliesaz.geministrator.domain.BlockingReason
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkSlice
@@ -14,6 +15,12 @@ import com.hereliesaz.geministrator.workflow.TaskExecutorIntegration
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegrationRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+
+/**
+ * Blocking code of a task sent whole whose lease the relay no longer holds. A worker may have run it, side effects
+ * included, so it is not tried again by itself: the step's escalation policy decides.
+ */
+const val RELAY_LEASE_LOST: String = "RELAY_LEASE_LOST"
 
 /**
  * Places a [TaskExecutor.Distributed] task on the pool.
@@ -55,13 +62,23 @@ class DistributedComputeExecutorIntegration(
         val leaseId = context.taskRun.externalRunId ?: leaseId(context)
         SplitRun.parse(leaseId)?.let { return reconcileSlices(context, it) }
         val state = gateway.leaseState(leaseId)
-            ?: return TaskExecutorExecution(
-                status = TaskRunStatus.Running,
+        if (state != null) return execution(leaseId, state)
+        if (gateway.isLeaseGone(leaseId)) {
+            val message = "The relay no longer holds this task, so whether it ran is unknown. It was not sent again."
+            return TaskExecutorExecution(
+                status = TaskRunStatus.Failed,
                 externalRunId = leaseId,
                 progress = context.taskRun.progress,
-                progressMessage = "Waiting for relay state",
+                progressMessage = message,
+                blockingReason = BlockingReason(RELAY_LEASE_LOST, message),
             )
-        return execution(leaseId, state)
+        }
+        return TaskExecutorExecution(
+            status = TaskRunStatus.Running,
+            externalRunId = leaseId,
+            progress = context.taskRun.progress,
+            progressMessage = "Waiting for relay state",
+        )
     }
 
     /** Only a lease's origin may cancel it, and this node is that origin. Cancelling twice is harmless. */
@@ -116,14 +133,22 @@ class DistributedComputeExecutorIntegration(
                 val key = "${split.id}#$index"
                 localOutcomes[key] ?: run {
                     val state = gateway.leaseState(sliceLeaseId)
+                    // Dropped by the relay, or cancelled here when this device took it over before a restart. A slice is a
+                    // sandbox script that must be safe to repeat, so it can run again.
+                    val gone = state == null && gateway.isLeaseGone(sliceLeaseId)
                     val pinned = pinnedPeers[sliceLeaseId]
-                    // Its device left before claiming it: this device takes the slice if it can.
-                    if (state?.phase in UNCLAIMED && pinned != null &&
-                        pinned !in gateway.eligiblePeers(distributed.requirements, distributed.delegate.distributedKind()) &&
-                        localSliceRunner(context, distributed) != null
-                    ) {
-                        gateway.cancel(sliceLeaseId, "Its device left the pool")
+                    // Its device left before claiming it.
+                    val abandoned = state?.phase in UNCLAIMED && pinned != null &&
+                        pinned !in gateway.eligiblePeers(distributed.requirements, distributed.delegate.distributedKind())
+                    // In either case this device takes the slice if it can.
+                    if ((gone || abandoned) && localSliceRunner(context, distributed) != null) {
+                        if (abandoned) gateway.cancel(sliceLeaseId, "Its device left the pool")
                         runLocalSlice(context, distributed, slice).also { localOutcomes[key] = it }
+                    } else if (gone) {
+                        TaskExecutorExecution(
+                            status = TaskRunStatus.Failed,
+                            progressMessage = "The relay no longer holds this slice and this device cannot run it",
+                        )
                     } else if (state == null) {
                         TaskExecutorExecution(status = TaskRunStatus.Running, progressMessage = "Waiting for relay state")
                     } else {

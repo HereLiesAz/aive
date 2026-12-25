@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.ErrorKind
 import com.hereliesaz.geministrator.classifyError
+import com.hereliesaz.geministrator.distributed.RELAY_LEASE_LOST
 import com.hereliesaz.geministrator.domain.ApprovalGateId
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactKind
@@ -336,21 +337,23 @@ class WorkflowRuntimeCoordinator(
                 ensureFailureEscalationGate(run = nextRun, taskId = taskId, reason = reason, now = nowEpochMillis)
                 continue
             }
-            // A step that used its whole token allowance is stopped, not tried again: another attempt would spend it again.
-            val allowanceStop = nextRun.taskRuns[taskId]?.blockingReason?.takeIf { it.code == STEP_ALLOWANCE_EXCEEDED }
-            if (allowanceStop != null) {
+            // Not tried again: a step that used its whole token allowance (another attempt would spend it again), and one
+            // sent to another device whose outcome the relay lost (it may already have had its side effects).
+            val noRetryStop = nextRun.taskRuns[taskId]?.blockingReason
+                ?.takeIf { it.code == STEP_ALLOWANCE_EXCEEDED || it.code == RELAY_LEASE_LOST }
+            if (noRetryStop != null) {
                 nextRun = engine.handleFailure(
                     definition = definition,
                     run = nextRun,
                     taskDefinitionId = taskId,
                     retryReason = RetryReason.ProviderFailure,
-                    reason = allowanceStop.message,
+                    reason = noRetryStop.message,
                     nowEpochMillis = nowEpochMillis,
                     allowRetry = false,
                     allowReassign = false,
                 )
                 if (nextRun.taskRuns[taskId]?.status == TaskRunStatus.Escalated) {
-                    ensureFailureEscalationGate(run = nextRun, taskId = taskId, reason = allowanceStop.message, now = nowEpochMillis)
+                    ensureFailureEscalationGate(run = nextRun, taskId = taskId, reason = noRetryStop.message, now = nowEpochMillis)
                 }
                 continue
             }
@@ -1700,7 +1703,7 @@ class WorkflowRuntimeCoordinator(
                     providerRunId = null,
                     externalRunId = execution.externalRunId ?: previous.externalRunId,
                     artifacts = if (execution.artifacts.isEmpty()) previous.artifacts else execution.artifacts,
-                    blockingReason = null,
+                    blockingReason = execution.blockingReason,
                     progress = execution.progress
                         ?: if (execution.status == TaskRunStatus.Completed) 1f else previous.progress,
                     progressMessage = execution.progressMessage ?: previous.progressMessage,

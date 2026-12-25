@@ -212,6 +212,8 @@ data class TaskExecutorExecution(
     val usage: com.hereliesaz.geministrator.domain.TaskUsage? = null,
     /** The local test runner's actual process result, independent of its report content. */
     val localTestReceipt: LocalTestReceipt? = null,
+    /** Why a failure is one the runtime treats specially (for example, one it must not retry by itself). */
+    val blockingReason: com.hereliesaz.geministrator.domain.BlockingReason? = null,
 ) {
     init {
         require(status in supportedStatuses) {

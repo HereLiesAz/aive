@@ -335,6 +335,29 @@ class RelayPoolTest {
             .single { it.leaseId == envelope.leaseId }
         assertEquals(TaskRunStatus.Completed, completed.status)
         assertEquals("Finished before restart", completed.sealed.ciphertext)
+        assertEquals(ComputeRelayServerMessage.ReplayComplete, resumedOrigin.messages.last())
+    }
+
+    @Test
+    fun aLeaseDroppedWhileItsOriginWasAwayIsMissingFromAReplayThatStillEnds() = runBlocking {
+        var now = 28_000L
+        val pool = RelayPool("pool", nowEpochMillis = { now })
+        val origin = RecordingPeer()
+        pool.register(node("origin", setOf("origin")), origin)
+        pool.publish("origin", envelope("dropped-offline"))
+        pool.unregister("origin", origin)
+        now += RelayPool.MAX_UNFINISHED_LEASE_AGE_MILLIS
+        pool.sweepExpired()
+
+        // The same for a relay restarted without saved state: a new, empty pool.
+        listOf(pool, RelayPool("pool", nowEpochMillis = { now })).forEach { relay ->
+            val resumed = RecordingPeer()
+            relay.register(node("origin", setOf("origin")), resumed)
+            relay.replayOriginLeases("origin", resumed)
+
+            assertEquals(ComputeRelayServerMessage.ReplayComplete, resumed.messages.last())
+            assertTrue(resumed.messages.none { it is ComputeRelayServerMessage.LeaseAccepted })
+        }
     }
 
     @Test

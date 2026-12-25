@@ -6,6 +6,10 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **A relay task no longer waits forever for a lease the relay dropped** (Kotlin not compiled here; CI). The relay now ends its
+  replay with `replay_complete` (protocol version 4; update the relay with the apps). A task it no longer holds fails without
+  being sent again, since it may have run; a slice of a split task runs on this device instead, including one taken over before
+  an app restart.
 - **A restarted app picks its relay tasks up again** (Kotlin not compiled here; CI). It dropped everything the relay replayed
   about tasks it had sent before the restart, so they, split ones included, waited for the relay indefinitely.
 - **A septic creature's output is quarantined until the queen has checked it.** When a step ends whose role was at Echo 85 or
