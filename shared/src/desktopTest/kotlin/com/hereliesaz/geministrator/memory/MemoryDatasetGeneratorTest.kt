@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -9,7 +10,28 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class MemoryDatasetGeneratorTest {
-    private val rows by lazy { MemoryDatasetGenerator.generate(sessions = 150) }
+    private companion object {
+        /** JUnit makes a new instance per test: the corpus is made once for the class, not once per test. */
+        val rows by lazy { MemoryDatasetGenerator.generate(sessions = 150) }
+    }
+
+    /** The regression for the read cost: the generator's bank decodes only what was written since the last read. */
+    @Test
+    fun theGeneratorsBankIsDecodedOnceAndThenAdvanced() = runBlocking {
+        val file = java.io.File.createTempFile("aive-memory-dataset", ".db").apply { delete(); deleteOnExit() }
+        val bank = desktopMemoryBank(file)
+        var wholeReads = 0
+        val counted = object : MemoryStore by bank {
+            override suspend fun read(): MemorySnapshot { wholeReads++; return bank.read() }
+        }
+        val held = MemoryDatasetGenerator.heldOnce(counted)
+        repeat(3) { index ->
+            MemoryConsolidationQueue(held).enqueueBank(MemoryBankRequest(sourceSessionId = "session", text = "Fact $index.", bankedAtEpochMillis = 1_000L))
+        }
+        assertEquals(3, held.read().queue.size)
+        assertEquals(1, wholeReads)
+        bank.close()
+    }
 
     @Test
     fun everyGenerativeRoleHasUniqueRowsInEverySplit() {

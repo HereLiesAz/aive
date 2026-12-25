@@ -314,17 +314,37 @@ object MemoryDatasetGenerator {
                     if (summary.engine != MemorySummarizerChain.ENGINE_VERBATIM) summaries += ChainRecord(request, summary, split)
                 }
             }
-            val layer = AgentMemoryLayer.createWithMicroAgents(desktopMemoryBank(file), agents, POLICY, summarizer = chain)
+            val bank = desktopMemoryBank(file)
+            val layer = AgentMemoryLayer.createWithMicroAgents(heldOnce(bank), agents, POLICY, summarizer = chain)
             chunk.forEachIndexed { offset, session ->
                 split = session.split
                 layer.queue.enqueueSession(session.envelope)
                 val now = (block * SESSIONS_PER_STORE + offset) * 1_000L
                 while (layer.consolidateOne(now) != MemoryConsolidationResult.Idle) Unit
+                if ((offset + 1) % PROGRESS_EVERY == 0 || offset == chunk.lastIndex) {
+                    println("[memory-dataset] block ${block + 1}/${blocks.size}: ${offset + 1}/${chunk.size} sessions consolidated")
+                }
             }
+            bank.close()
             file.delete()
         }
         recorded to summaries
     }
+
+    /**
+     * [bank] read the way the app reads its banks ([WorkflowBankStore]): one decoded copy, advanced by the rows written since. A bare bank
+     * decodes every record on every read, and consolidation reads several times per packet, so generation would grow with the square of the
+     * bank (150 sessions ran past CI's 30-minute test step).
+     */
+    internal fun heldOnce(bank: MemoryStore): MemoryStore {
+        val held = BankSnapshotBudget()
+        return object : MemoryStore by bank {
+            override suspend fun read(): MemorySnapshot =
+                held.bankSnapshot(bank) { previous -> if (previous == null) bank.read() else bank.readSince(previous) }
+        }
+    }
+
+    private const val PROGRESS_EVERY = 10
 
     /** Why recorded packets were not used, per role and reason, from the last [generate]. */
     val dropped: MutableMap<Pair<MemoryMicroAgentRole, String>, Int> = linkedMapOf()

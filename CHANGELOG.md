@@ -28,6 +28,10 @@ The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries be
   at both ends (`aive serve`: `AIVE_COMPUTE_PAIRED_NODES`, which replaces `AIVE_COMPUTE_ALLOWED_NODES`). Protocol version 3, with
   no plaintext path and nothing shared with older clients or relays. The unused compute mesh and its coordinator are deleted,
   with the per-task compute placement only they read.
+- **The desktop test step no longer spends its time remaking the memory corpus.** The corpus generator read a bare bank, so every
+  read decoded the whole file (the app holds one decoded copy), and each test in its class generated the corpus again. It now holds
+  its bank as the app does and generates once per class (plus once for the determinism check). Measured here outside Gradle, 150
+  sessions: 2 min 35 s per generation, the class's 9 tests 5 min 17 s; same rows as before at 40 sessions.
 - **Web-call and new-mail schedules start again.** A new schedule can wait for a web call (desktop) or for new mail (through a
   connected MCP mail tool). Web calls go to a listener of their own, on loopback only, up only while such a schedule is on, with
   its own secret token; they no longer go through the A2A server. A mail sender no longer appears outside the outside-content
