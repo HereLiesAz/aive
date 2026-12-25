@@ -27,6 +27,10 @@ has not been compiled or tested on the machine that wrote it; CI is the check.
 - **Documents.** The privacy policy now covers the chat bots and fal, says what desktop uninstalling leaves behind, and
   matches the HTTPS agent server; the store listing and data safety answers match it. Response digests are recorded as open
   work: nothing checks them.
+- **CI, build and tests.** `main` compiles again (two errors since #1977), and the 13 desktop and 2 Windows test failures
+  that hid behind that are fixed. Android CI runs the shared, provider and Python tests; release lint runs on pull requests;
+  an APK without proot fails the build; AzNavRail and the release toolchain are pinned; a Hall Monitor freeze also stops
+  nested child sessions; the pre-edit hook runs outside Windows.
 
 ## 0.91 to 0.105 — from 2026-11-19
 
