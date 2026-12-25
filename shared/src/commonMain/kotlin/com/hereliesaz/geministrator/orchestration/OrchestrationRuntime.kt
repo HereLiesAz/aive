@@ -89,6 +89,8 @@ data class OrchestrationPacket(
     val currentPlan: List<OrchestrationPlanStep> = emptyList(),
     val failures: List<OrchestrationFailure> = emptyList(),
     val instruction: String,
+    /** The queen's scores, one entry per earlier run; empty with no ledger. */
+    val scoreBreakdown: List<String> = emptyList(),
 )
 
 interface OrchestrationAgentRuntime {

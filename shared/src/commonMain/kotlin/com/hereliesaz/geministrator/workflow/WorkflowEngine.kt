@@ -1070,7 +1070,7 @@ class WorkflowEngine(
             is FailoverAdvice.Restart -> {
                 TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Retrying)
                 val attempt = taskRun.attempt + 1
-                eventSink.append(RetryScheduled(run.id, taskDefinitionId, attempt, advice.note, nowEpochMillis))
+                eventSink.append(RetryScheduled(run.id, taskDefinitionId, attempt, advice.note, nowEpochMillis, providerFault = true))
                 FailoverResult(
                     restarted = run.copy(
                         status = WorkflowRunStatus.Running,

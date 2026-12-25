@@ -1,0 +1,141 @@
+package com.hereliesaz.geministrator.workflow.improvement
+
+import com.hereliesaz.geministrator.domain.ProjectId
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import com.hereliesaz.geministrator.domain.TaskDefinition
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.TaskExecutor
+import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.events.RetryScheduled
+import com.hereliesaz.geministrator.events.TaskCompleted
+import com.hereliesaz.geministrator.events.TaskFailed
+import com.hereliesaz.geministrator.events.TaskRerunRequested
+import com.hereliesaz.geministrator.events.WorkflowEvent
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class QueenScoringTest {
+    private val runId = WorkflowRunId("run-1")
+    private val write = TaskDefinitionId("write")
+    private val test = TaskDefinitionId("test")
+    private val definition = WorkflowDefinition(
+        id = WorkflowDefinitionId("workflow-1"),
+        name = "scored",
+        tasks = listOf(
+            TaskDefinition(write, "Write", "Write it", RoleDefinitionId("writer")),
+            TaskDefinition(
+                test, "Test", "Test it", RoleDefinitionId("tester"),
+                dependsOn = setOf(write), executor = TaskExecutor.TestRunner(),
+            ),
+        ),
+    )
+
+    private fun run(status: WorkflowRunStatus, id: WorkflowRunId = runId) = WorkflowRun(
+        id = id, projectId = ProjectId("project-1"), workflowDefinitionId = definition.id, objective = "o",
+        status = status, taskRuns = emptyMap(), createdAtEpochMillis = 1, updatedAtEpochMillis = 1,
+    )
+
+    private val plan = planScoreEntry(PlanDecisionScore.StartedAsWritten, 2, runId.value, 1)
+
+    private suspend fun QueenScoreStore.score(status: WorkflowRunStatus, events: List<WorkflowEvent>, id: WorkflowRunId = runId) =
+        append { runScores(definition, run(status, id), events, it, 100) }
+
+    private suspend fun planned() = InMemoryQueenScoreStore().also { store -> store.append { QueenScoreBatch(listOf(plan)) } }
+
+    @Test
+    fun aFinishedStepIsWorthNothingUntilATestConfirmsIt() = runBlocking<Unit> {
+        val ledger = planned()
+        val first = ledger.score(WorkflowRunStatus.Running, listOf(TaskCompleted(runId, write, 2)))
+        assertEquals(listOf("step finished, not checked (step write given to writer)"), first.map { it.reason })
+        assertEquals(0, first.single().points)
+
+        val events = listOf(TaskCompleted(runId, write, 2), TaskCompleted(runId, test, 3))
+        val second = ledger.score(WorkflowRunStatus.Completed, events)
+        assertEquals(
+            listOf("pass:run-1:test:1", "confirmed:run-1:write:1", "run:run-1"),
+            second.map { it.key },
+        )
+        // Scoring the same run again adds nothing.
+        assertEquals(emptyList(), ledger.score(WorkflowRunStatus.Completed, events))
+        assertEquals(12, ledger.overallBreakdown().totalPoints)
+        // The app's side: a success is recorded only where a test said so.
+        assertEquals(listOf("role:tester", "role:writer"), ledger.state().choices.map { it.choiceKey })
+    }
+
+    @Test
+    fun aRetryCountsAndAProvidersFaultDoesNot() = runBlocking<Unit> {
+        val ledger = planned()
+        val added = ledger.score(
+            WorkflowRunStatus.Failed,
+            listOf(
+                RetryScheduled(runId, write, 2, "offline", 2, providerFault = true),
+                RetryScheduled(runId, write, 3, "bad output", 3),
+                TaskFailed(runId, write, "bad output", 4),
+            ),
+        )
+        assertEquals(listOf(0, -1, -2, -6), added.map { it.points })
+    }
+
+    @Test
+    fun aRerunOfAPassedStepAppendsACorrectionAndRewritesNothing() = runBlocking<Unit> {
+        val ledger = planned()
+        val events = listOf(TaskCompleted(runId, write, 2), TaskCompleted(runId, test, 3))
+        ledger.score(WorkflowRunStatus.Completed, events)
+        val before = ledger.state().scores
+
+        val again = WorkflowRunId("run-2")
+        ledger.score(
+            WorkflowRunStatus.Running,
+            listOf(TaskRerunRequested(again, write, runId, listOf(write, test), occurredAtEpochMillis = 5)),
+            again,
+        )
+        val after = ledger.state().scores
+        assertEquals(before, after.take(before.size))
+        val correction = after.drop(before.size).single()
+        assertEquals(-2, correction.points)
+        assertEquals(runId.value, correction.runId)
+        assertEquals(before.single { it.key == "pass:run-1:write:1" }.id, correction.correctsId)
+    }
+
+    @Test
+    fun aRunHerPlanDidNotMakeIsRecordedForTheAppOnly() = runBlocking<Unit> {
+        val ledger = InMemoryQueenScoreStore()
+        val added = ledger.score(WorkflowRunStatus.Completed, listOf(TaskCompleted(runId, test, 2)))
+        assertEquals(emptyList(), added)
+        assertEquals(listOf("role:tester"), ledger.state().choices.map { it.choiceKey })
+    }
+
+    @Test
+    fun theBreakdownGivesEachRunItsTotalAndItsChoices() {
+        val declined = planScoreEntry(PlanDecisionScore.Declined, 3, declinedPlanRunId("x", 0), 0)
+        val taken = suggestionScoreEntry("p1", runId.value, "Rest", "run", taken = true, atEpochMillis = 2)
+        val breakdown = planningBreakdown(listOf(declined, plan, taken))
+        assertEquals(2, breakdown.size)
+        assertTrue(breakdown[0].startsWith("a plan that never ran, total -2:"), breakdown[0])
+        assertTrue(breakdown[1].startsWith("run run-1, total +4:"), breakdown[1])
+        assertTrue("Rest on run" in breakdown[1], breakdown[1])
+    }
+
+    @Test
+    fun cleanWorkOutscoresRescuedWork() = runBlocking<Unit> {
+        suspend fun step(vararg events: WorkflowEvent): Int =
+            planned().score(WorkflowRunStatus.Running, events.toList()).sumOf { it.points }
+
+        assertEquals(2, step(TaskCompleted(runId, test, 2)))
+        assertEquals(
+            0,
+            step(RetryScheduled(runId, test, 2, "no", 2), RetryScheduled(runId, test, 3, "no", 3), TaskCompleted(runId, test, 4)),
+        )
+        assertEquals(-3, step(RetryScheduled(runId, test, 2, "no", 2), TaskFailed(runId, test, "no", 3)))
+        assertEquals(9, QueenScorePoints.runEnd(completed = true, retries = 0, keeperApproved = true))
+        assertEquals(7, QueenScorePoints.runEnd(completed = true, retries = 2, keeperApproved = true))
+        assertEquals(2, QueenScorePoints.PLEA_HELD)
+        assertEquals(-2, QueenScorePoints.PLEA_FAILED)
+    }
+}

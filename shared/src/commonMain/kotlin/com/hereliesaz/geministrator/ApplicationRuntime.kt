@@ -123,6 +123,7 @@ import com.hereliesaz.geministrator.workflow.cancelledRunView
 import com.hereliesaz.geministrator.workflow.decisionTime
 import com.hereliesaz.geministrator.workflow.definitionFor
 import com.hereliesaz.geministrator.workflow.newestOf
+import com.hereliesaz.geministrator.workflow.knownCostUsd
 import com.hereliesaz.geministrator.workflow.WorkflowRunNestedWorkflowClient
 import com.hereliesaz.geministrator.workflow.WorkflowRuntimeState
 import com.hereliesaz.geministrator.workflow.uniqueLaunchStamp
@@ -196,6 +197,72 @@ class ApplicationRuntime private constructor(
     /** Append-only reward score and choice-outcome ledger for the Queen and app (docs/architecture/REWARD_LEARNING.md). */
     internal val queenScoreStore: com.hereliesaz.geministrator.workflow.improvement.QueenScoreStore? = null,
 ) {
+    /** What of each run was last scored, so an unchanged run is not read again. */
+    private val scoredSignatures = mutableMapOf<String, Int>()
+
+    /** Scores what has changed, off the caller's lock: publishing is not suspending. */
+    private fun scoreAsItHappens(definition: WorkflowDefinition, run: WorkflowRun) {
+        if (queenScoreStore == null) return
+        val signature = listOf(
+            run.status, run.takeover?.approvedBy, run.knownCostUsd(),
+            run.taskRuns.values.map { Triple(it.taskDefinitionId.value, it.status, it.attempt) },
+        ).hashCode()
+        if (scoredSignatures[run.id.value] == signature) return
+        scoredSignatures[run.id.value] = signature
+        runtimeScope.launch { if (!scoreRun(definition, run)) scoredSignatures.remove(run.id.value) }
+    }
+
+    /** Appends what [run] has earned by now; false when it could not be read or written (the run is never affected). */
+    private suspend fun scoreRun(definition: WorkflowDefinition, run: WorkflowRun): Boolean {
+        val store = queenScoreStore ?: return true
+        return try {
+            val latest = persistence.runs.get(run.id)?.let { newestOf(run, it) } ?: run
+            val events = persistence.events.forRun(run.id)
+            store.append { state ->
+                com.hereliesaz.geministrator.workflow.improvement.runScores(definition, latest, events, state, nowEpochMillis())
+            }
+            true
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Appends one line of the queen's (a plan decision, a suggestion's answer). A failure is swallowed. */
+    internal suspend fun recordScore(entry: com.hereliesaz.geministrator.workflow.improvement.QueenScoreEntry) {
+        val store = queenScoreStore ?: return
+        try {
+            store.append { com.hereliesaz.geministrator.workflow.improvement.QueenScoreBatch(listOf(entry)) }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            // A score that cannot be written is lost; the keeper's decision still stands.
+        }
+    }
+
+    /**
+     * Her per-run breakdown for a planning packet. Her recent runs are read again first, so one that ended while it was not on
+     * show (replaced, or across a restart) has its end scored. Empty with no ledger or one that cannot be read.
+     */
+    internal suspend fun scoreBreakdownForPlanning(): List<String> {
+        val store = queenScoreStore ?: return emptyList()
+        return try {
+            val planned = store.state().scores
+                .filter { it.area == com.hereliesaz.geministrator.workflow.improvement.ScoreArea.Plan }.map { it.runId }
+            for (id in planned.takeLast(8)) {
+                val run = persistence.runs.get(WorkflowRunId(id)) ?: continue
+                val definition = persistence.definitionFor(run) ?: continue
+                scoreRun(definition, run)
+            }
+            com.hereliesaz.geministrator.workflow.improvement.planningBreakdown(store.state().scores)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     private data class QueenReview(
         val runId: String,
         val reportId: String,
@@ -2517,35 +2584,6 @@ class ApplicationRuntime private constructor(
                     state.copy(proposals = state.proposals + carried.filter { c -> state.proposals.none { it.id == c.id } })
                 }
             }
-            val scoreStore = queenScoreStore
-            if (scoreStore != null && run.status != WorkflowRunStatus.Cancelled) {
-                var totalRetries = 0
-                for ((taskDefId, taskRun) in run.taskRuns) {
-                    val succeeded = taskRun.status == TaskRunStatus.Completed
-                    val failed = taskRun.status == TaskRunStatus.Failed
-                    if (succeeded || failed) {
-                        totalRetries += (taskRun.attempt - 1).coerceAtLeast(0)
-                        com.hereliesaz.geministrator.workflow.improvement.QueenScoringPolicy.recordTaskOutcome(
-                            store = scoreStore,
-                            runId = run.id.value,
-                            taskId = taskDefId.value,
-                            roleId = taskRun.assignedRoleId?.value,
-                            providerId = taskRun.assignedProviderId?.value,
-                            succeeded = succeeded,
-                            attempts = taskRun.attempt,
-                            costUsd = taskRun.usage?.costUsd,
-                            atEpochMillis = now,
-                        )
-                    }
-                }
-                com.hereliesaz.geministrator.workflow.improvement.QueenScoringPolicy.recordRunEnd(
-                    store = scoreStore,
-                    runId = run.id.value,
-                    completed = run.status == WorkflowRunStatus.Completed,
-                    totalRetries = totalRetries,
-                    atEpochMillis = now,
-                )
-            }
             nannyCarried += run.id.value
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -2748,14 +2786,10 @@ class ApplicationRuntime private constructor(
             return@withLock QueenAccept.NothingChanged
         }
         refreshQueenProposals()
-        queenScoreStore?.recordScore(
-            runId = proposal.cycleRunId,
-            area = com.hereliesaz.geministrator.workflow.improvement.ScoreArea.Suggestion,
-            signal = com.hereliesaz.geministrator.workflow.improvement.ScoreSignalSource.SuggestionDecision,
-            points = 1,
-            atEpochMillis = now,
-            choiceRef = proposal.id,
-            reason = "Suggestion accepted: ${action.name}",
+        recordScore(
+            com.hereliesaz.geministrator.workflow.improvement.suggestionScoreEntry(
+                proposalId, proposal.cycleRunId, action.name, proposal.target, taken = true, atEpochMillis = now,
+            ),
         )
         QueenAccept.Applied
     }
@@ -2775,14 +2809,10 @@ class ApplicationRuntime private constructor(
             )
         }
         if (changed && proposal != null) {
-            queenScoreStore?.recordScore(
-                runId = proposal.cycleRunId,
-                area = com.hereliesaz.geministrator.workflow.improvement.ScoreArea.Suggestion,
-                signal = com.hereliesaz.geministrator.workflow.improvement.ScoreSignalSource.SuggestionDecision,
-                points = -1,
-                atEpochMillis = now,
-                choiceRef = proposal.id,
-                reason = "Suggestion dismissed: ${proposal.action ?: "unknown"}",
+            recordScore(
+                com.hereliesaz.geministrator.workflow.improvement.suggestionScoreEntry(
+                    proposalId, proposal.cycleRunId, proposal.action.toString(), proposal.target, taken = false, atEpochMillis = now,
+                ),
             )
         }
         refreshQueenProposals()
@@ -2903,6 +2933,7 @@ class ApplicationRuntime private constructor(
     }
 
     private fun publishCurrent() {
+        current?.let { scoreAsItHappens(it.definition, it.state.run) }
         val viewing = viewingRun
         if (viewing != null) {
             publisher.publish(

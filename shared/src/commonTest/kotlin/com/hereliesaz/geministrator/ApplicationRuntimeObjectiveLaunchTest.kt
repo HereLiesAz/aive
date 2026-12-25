@@ -9,6 +9,8 @@ import com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime
 import com.hereliesaz.geministrator.orchestration.OrchestrationPacket
 import com.hereliesaz.geministrator.orchestration.OrchestrationPlan
 import com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep
+import com.hereliesaz.geministrator.orchestration.PlanReviewer
+import com.hereliesaz.geministrator.orchestration.PlanVerdict
 import com.hereliesaz.geministrator.persistence.InMemoryWorkflowPersistence
 import com.hereliesaz.geministrator.providers.AgentCapabilities
 import com.hereliesaz.geministrator.providers.AgentEvent
@@ -16,6 +18,8 @@ import com.hereliesaz.geministrator.providers.AgentProvider
 import com.hereliesaz.geministrator.providers.AgentRunHandle
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.ProviderActionResult
+import com.hereliesaz.geministrator.workflow.improvement.InMemoryQueenScoreStore
+import com.hereliesaz.geministrator.workflow.improvement.ScoreArea
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -119,6 +123,39 @@ class ApplicationRuntimeObjectiveLaunchTest {
         override suspend fun approvePlan(runId: ProviderRunId) = ProviderActionResult.Accepted
 
         override suspend fun cancel(runId: ProviderRunId) = ProviderActionResult.Accepted
+    }
+
+    @Test
+    fun aDeclinedPlanIsScoredAndShownInTheNextPlanningPacket() = runBlocking<Unit> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val planner = RecordingPlanner(
+            OrchestrationPlan(
+                listOf(OrchestrationPlanStep("requirements", "Define requirements", "Pin down scope", BuiltInRoles.ProductManager.id.value)),
+            ),
+        )
+        val ledger = InMemoryQueenScoreStore()
+        try {
+            val runtime = ApplicationRuntime.create(
+                providers = emptyList(), scope = scope, persistence = InMemoryWorkflowPersistence(), queenScoreStore = ledger,
+            )
+            suspend fun launch() = runtime.launchOrchestratedWorkflow(
+                projectName = "Scored",
+                objective = "Summarize a smoke test",
+                orchestrationRuntime = planner,
+                planReviewer = PlanReviewer { PlanVerdict.Approve("fine") },
+                confirmPlan = { false },
+            )
+
+            launch()
+            assertEquals(listOf(ScoreArea.Plan to -2), ledger.state().scores.map { it.area to it.points })
+            assertTrue(planner.packets.first().scoreBreakdown.isEmpty())
+
+            launch()
+            val shown = planner.packets.last().scoreBreakdown
+            assertTrue(shown.single().startsWith("a plan that never ran, total -2:"), "Shown: $shown")
+        } finally {
+            scope.cancel()
+        }
     }
 
     private class RecordingPlanner(private val plan: OrchestrationPlan) : OrchestrationAgentRuntime {

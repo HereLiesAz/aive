@@ -47,16 +47,33 @@ One person's runs give few outcomes, so learning is slow; shared reports help on
 
 ## What exists
 
+- **The score ledger** (`workflow/improvement/`: `QueenScoreLedger.kt`, `SettingsQueenScoreStore.kt`, `QueenScoring.kt`). One append-only store on the device; a line has points, time, the choice it came from and a key, so nothing is scored twice. A line later proved wrong gets a correction line naming it. Written, not compiled: the tests wait for CI.
+- **What is scored, from signals an agent cannot write itself:**
+
+| When | Signal |
+|---|---|
+| Plan | The keeper's decision: started as written, started after asking for the other size, or declined |
+| Each step | The engine's journal: a test or CI step passing (also confirming the finished work it ran after), a retry, a failure, a rerun by the keeper |
+| Antagonist's plea | A takeover *she* allowed, once the run finishes or fails |
+| Suggestions | Go ahead or No thanks |
+| End of run | Finished, failed or stopped, with the cost in the line |
+
+- **The point values and weighting are not ruled.** They are the values first merged (plan +3/+1/-2, step +2 less retries, failure -2, plea ±2, run ±5 less retries, verdict ±4, suggestion ±1), in one place, `QueenScorePoints`. Finishing unchecked, a provider's fault, a stopped run and cost are worth nothing.
+- **The breakdown** goes into her planning packet (`scoreBreakdown`), one entry per run with its total and lines, the last 8 runs. The Evolve panel shows the overall total.
+- **The app's side:** each success a test or CI confirmed, and each failure, is kept as a choice record (role, provider, model, retries, cost). Nothing picks by them yet.
+- The memory layer does not read the ledger.
 - Per-delivery memory records (origin, size, uptake, session outcome): `memory/MemoryDeliveryLedger.kt`, shown in Settings > Memory.
 - Opt-in sharing of those counts, proposal counts and typed notes: Settings > This device, [`../PRIVACY.md`](../PRIVACY.md).
 - The router's cost-per-success ranking.
 
 ## Gaps
 
-- Nothing tunes itself from these records or from task outcomes yet (`QueenScoreLedger` and `ChoiceOutcomeLedger` foundations added in `workflow/improvement/QueenScoreLedger.kt`, uncompiled until CI).
-- `SwarmEvidence.of` is now wired into `launchSavedWorkflow` (`ApplicationRuntimeWorkflowLibrary.kt`, `LoopEvidenceLaunchTest.kt`).
-- No persistent score store, runtime call sites, or breakdown UI view yet.
-- The Queen's planning packet now receives project and repository banks via `MemoryRuntimeBridge.heredityBanks` in `planAndDecide` (uncompiled until CI).
+- Nothing tunes itself from these records or from task outcomes (`ChoiceOutcomeLedger.selectCandidate` has no caller).
+- There is no keeper's verdict on a run for the code to observe, so it is not scored.
+- A refused plea, habit replays and revocations are not scored. A step that failed because its provider did still costs a point.
+- A run replaced while not on screen gets its end scored when she next plans.
+- `SwarmEvidence.of` is wired into `launchSavedWorkflow` (`ApplicationRuntimeWorkflowLibrary.kt`, `LoopEvidenceLaunchTest.kt`).
+- The Queen's planning packet receives project and repository banks via `MemoryRuntimeBridge.heredityBanks` in `planAndDecide` (uncompiled until CI).
 
 ## Recall reach (open)
 

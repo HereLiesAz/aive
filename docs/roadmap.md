@@ -168,7 +168,7 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] Terms of Service review; swarm card import; seven Azphalt role ids with two instruction sets; whether exit codes raise `StalledExecution`; the new hygiene rules; the weights choice in `model-research.md`; chat bots and CLI agents run live.
 
 **Learning** ([`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md), [`architecture/SELF_IMPROVEMENT.md`](architecture/SELF_IMPROVEMENT.md))
-- [~] Score ledger (early + end-of-run): all 5 `ScoreArea` call sites wired (`Plan`, `WorkerChoice`, `AntagonistPlea`, `Suggestion`, `RunEnd`) and overall score summary rendered in `EvolvePanel` (`WorldPlaceActions.queenScoreSummary`, uncompiled until CI).
+- [~] Score ledger: every observable item of the owner's table is recorded once, corrections appended, and the per-run breakdown is in the Queen's planning packet (`workflow/improvement/QueenScoring.kt`; not compiled until CI). OPEN, owner: point values and weighting; a keeper's verdict on a run (nothing records one).
 - [~] App-side choice ledger & tuning: `ChoiceOutcomeLedger.rankedCandidates` and `selectCandidate` (exploit/explore with unseen preference) added with tests (uncompiled until CI); still OPEN: wiring into router/dispatch and local model training on accepted vs. rejected work.
 - [~] Queen planning memory: `MemoryRuntimeBridge.heredityBanks` now feeds project and repository banks into `DirectChatMemory` in `planAndDecide` (uncompiled until CI).
 - [~] Recall reach: overruleable `RecallReachPolicy` (`HeredityThenAll` default / `HeredityOnlyBeforePrompt`) is wired into `MemoryLayerController.sharedRecallBanks` (uncompiled until CI); permanent default can be chosen from outside-heredity delivery counts.

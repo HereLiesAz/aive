@@ -45,6 +45,9 @@ import com.hereliesaz.geministrator.persistence.RepositoryWorkflowEventSink
 import com.hereliesaz.geministrator.queen.PlanningNotes
 import com.hereliesaz.geministrator.queen.PlanningRecord
 import com.hereliesaz.geministrator.workflow.OrchestratedWorkflowFactory
+import com.hereliesaz.geministrator.workflow.improvement.PlanDecisionScore
+import com.hereliesaz.geministrator.workflow.improvement.declinedPlanRunId
+import com.hereliesaz.geministrator.workflow.improvement.planScoreEntry
 import com.hereliesaz.geministrator.workflow.WorkflowDefinitionPreparer
 import com.hereliesaz.geministrator.workflow.WorkflowLaunchService
 import com.hereliesaz.geministrator.workflow.uniqueLaunchStamp
@@ -185,7 +188,7 @@ private suspend fun ApplicationRuntime.planInputs(
             ),
             bisociationCandidates = pairs,
         )
-    }
+    }.withScores(scoreBreakdownForPlanning())
     return PlanInputs(
         projectName = cleanProjectName,
         objective = cleanObjective,
@@ -275,12 +278,20 @@ internal fun newWorkflowInstruction(objective: String, repository: RepositoryRef
     if (availableTools.isNotEmpty()) append(com.hereliesaz.geministrator.research.RESEARCH_PLAN_INSTRUCTION)
 }
 
+/** The packet with the queen's scores, when there are any. */
+private fun OrchestrationPacket.withScores(scores: List<String>): OrchestrationPacket =
+    if (scores.isEmpty()) this else copy(scoreBreakdown = scores, instruction = instruction + SCORE_INSTRUCTION)
+
+private const val SCORE_INSTRUCTION =
+    " scoreBreakdown says how your earlier plans and choices of worker scored, run by run and line by line."
+
 /** Makes the run from an approved [plan]: the workflow, the project, the run. */
 @OptIn(ExperimentalTime::class)
 private suspend fun ApplicationRuntime.startPlannedWorkflow(
     inputs: PlanInputs,
     plan: OrchestrationPlan,
     notes: PlanningNotes? = null,
+    decision: PlanDecisionScore = PlanDecisionScore.Unreviewed,
 ) {
     val now = Clock.System.now().toEpochMilliseconds()
     val stamp = persistence.uniqueLaunchStamp(now, newProject = inputs.existingProject == null)
@@ -335,6 +346,8 @@ private suspend fun ApplicationRuntime.startPlannedWorkflow(
         parentWorkflowRunIds = inputs.parentRunIds,
         objectiveProvenance = inputs.objectiveProvenance,
     )
+    // Before the run is first published, so its steps are scored as hers.
+    recordScore(planScoreEntry(decision, plan.steps.size, "run-$stamp", now))
     val skippedMissing = com.hereliesaz.geministrator.queen.missingForSkippedReviewer(notes?.record?.skipped, providerRegistry.linkedSourceIds().size)
     rememberMissing("run-$stamp", inputs.missing + listOfNotNull(skippedMissing))
     rememberHiveSigns("run-$stamp", com.hereliesaz.geministrator.queen.HiveSigns.nominated(plan))
@@ -399,7 +412,14 @@ private suspend fun ApplicationRuntime.recordPlanning(
 }
 
 /** The plan the keeper started, and what planning left for the run (see [PlanningNotes]); null notes when no review was made. */
-private class ChosenPlan(val plan: OrchestrationPlan, val notes: PlanningNotes?)
+private class ChosenPlan(val plan: OrchestrationPlan, val notes: PlanningNotes?, val decision: PlanDecisionScore)
+
+/** The keeper said no to [plan]: there is no run, so the line stands on its own. */
+@OptIn(ExperimentalTime::class)
+private suspend fun ApplicationRuntime.recordDeclinedPlan(plan: OrchestrationPlan, objective: String) {
+    val now = Clock.System.now().toEpochMilliseconds()
+    recordScore(planScoreEntry(PlanDecisionScore.Declined, plan.steps.size, declinedPlanRunId(objective, now), now))
+}
 
 /** The planning stage for the field, from the roles in hand. */
 private fun planningStage(
@@ -491,7 +511,7 @@ private suspend fun ApplicationRuntime.planAndDecide(
         review?.let { (_, role) -> reportPlanningStage(planningStage(inputs, PlanningPhase.Planning, null, 0, role)) }
         var packet = inputs.packet
         var firstPlan = orchestrationRuntime.plan(packet)
-        if (review == null) return ChosenPlan(firstPlan, null)
+        if (review == null) return ChosenPlan(firstPlan, null, PlanDecisionScore.Unreviewed)
         // A reviewed plan is raised from the queen's draft and two planners' (the parents), when the money rule allows the calls.
         var parented: com.hereliesaz.geministrator.orchestration.ParentedPlan? = raisePlanFromParents(inputs, packet, orchestrationRuntime, firstPlan, review.first)
         firstPlan = parented?.plan ?: firstPlan
@@ -568,6 +588,7 @@ private suspend fun ApplicationRuntime.planAndDecide(
                     objectiveProvenance = inputs.objectiveProvenance,
                     notes = notes,
                     requireReview = inputs.requireReview,
+                    resized = overrideTo != null,
                 ),
             )
             // The keeper may ask once for the other size: the card's button sets [resize] and answers "do not start", and the plan is made again with that constraint.
@@ -591,30 +612,12 @@ private suspend fun ApplicationRuntime.planAndDecide(
                 continue
             }
             if (!start) {
-                queenScoreStore?.recordScore(
-                    runId = inputs.existingProject?.id?.value ?: inputs.projectName,
-                    area = com.hereliesaz.geministrator.workflow.improvement.ScoreArea.Plan,
-                    signal = com.hereliesaz.geministrator.workflow.improvement.ScoreSignalSource.PlanDecision,
-                    points = -2,
-                    atEpochMillis = Clock.System.now().toEpochMilliseconds(),
-                    choiceRef = inputs.fingerprint(role),
-                    reason = "Plan declined by keeper",
-                )
+                recordDeclinedPlan(plan, inputs.objective)
                 reportLaunchProgress("The plan was not started")
                 return null
             }
-            val cleanStart = overrideTo == null && outcome.rounds.size <= 1
-            queenScoreStore?.recordScore(
-                runId = inputs.existingProject?.id?.value ?: inputs.projectName,
-                area = com.hereliesaz.geministrator.workflow.improvement.ScoreArea.Plan,
-                signal = com.hereliesaz.geministrator.workflow.improvement.ScoreSignalSource.PlanDecision,
-                points = if (cleanStart) 3 else 1,
-                atEpochMillis = Clock.System.now().toEpochMilliseconds(),
-                choiceRef = inputs.fingerprint(role),
-                reason = if (cleanStart) "Plan started as written" else "Plan started after review/resize (${outcome.rounds.size} rounds)",
-            )
             reportPlanningStage(planningStage(inputs, PlanningPhase.Started, plan, outcome.rounds.size, role))
-            return ChosenPlan(plan, notes)
+            return ChosenPlan(plan, notes, if (overrideTo == null) PlanDecisionScore.StartedAsWritten else PlanDecisionScore.Edited)
         }
     } finally {
         memory.flushReplies()
@@ -672,7 +675,7 @@ suspend fun ApplicationRuntime.launchOrchestratedWorkflow(
     }
     val review = reviewRole(planReviewer, confirmPlan, inputs.launchRoles)
     val chosen = planAndDecide(inputs, orchestrationRuntime, review, confirmPlan, planStore) ?: return
-    startPlannedWorkflow(inputs, chosen.plan, chosen.notes)
+    startPlannedWorkflow(inputs, chosen.plan, chosen.notes, chosen.decision)
     retainPlanningForCurrentRun(orchestrationRuntime, planReviewer)
 }
 
@@ -706,7 +709,7 @@ internal suspend fun ApplicationRuntime.launchPlannedSavedWorkflow(
     )
     val review = reviewRole(planReviewer, confirmPlan, inputs.launchRoles) ?: return false
     val chosen = planAndDecide(inputs, orchestrationRuntime, review, confirmPlan, planStore) ?: return true
-    startPlannedWorkflow(inputs, chosen.plan, chosen.notes)
+    startPlannedWorkflow(inputs, chosen.plan, chosen.notes, chosen.decision)
     retainPlanningForCurrentRun(orchestrationRuntime, planReviewer)
     return true
 }
@@ -771,11 +774,15 @@ suspend fun ApplicationRuntime.resumePendingPlanLaunch(
     )
     planStore.clearPending()
     if (!start) {
+        recordDeclinedPlan(pending.plan, inputs.objective)
         reportLaunchProgress("The plan was not started")
         return true
     }
     reportPlanningStage(planningStage(inputs, PlanningPhase.Started, pending.plan, outcome.rounds.size, role))
-    startPlannedWorkflow(inputs, pending.plan, pending.notes)
+    startPlannedWorkflow(
+        inputs, pending.plan, pending.notes,
+        if (pending.resized) PlanDecisionScore.Edited else PlanDecisionScore.StartedAsWritten,
+    )
     return true
 }
 
@@ -797,7 +804,7 @@ internal suspend fun ApplicationRuntime.draftSwarm(
     val queenInstructions = roles.firstOrNull { it.id == com.hereliesaz.geministrator.domain.BuiltInRoles.Orchestrator.id }?.keeperInstructions.orEmpty()
     val packet = swarmDraftPacket(prompt, staffable).let {
         it.copy(instruction = com.hereliesaz.geministrator.domain.KeeperInstructions.prependTo(it.instruction, queenInstructions))
-    }
+    }.withScores(scoreBreakdownForPlanning())
     if (packet.objective.isEmpty()) return SwarmDraftResult.Problem(SwarmDraftProblem.NoPrompt)
     if (packet.availableAgents.isEmpty()) return SwarmDraftResult.Problem(SwarmDraftProblem.NoRoles)
     val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(emptyList(), captureStandalone = true)
