@@ -109,7 +109,7 @@ class SettingsPanelTest {
     /** A picture only shows that something was drawn; these say the section's own controls are in it. */
     @OptIn(ExperimentalTestApi::class)
     private fun assertShows(settings: SettingsActions, open: SettingsSection, vararg tags: String) = runComposeUiTest {
-        setContent { LoadAzphaltFonts(); HudCard { SettingsPanel(settings, onClose = {}, startOn = open) } }
+        setContent { LoadAzphaltFonts(); HudCard { SectionMenu("Settings", settings, open.group, onClose = {}, startOn = open) } }
         tags.forEach { onNodeWithTag(it).assertExists() }
     }
 
@@ -117,7 +117,7 @@ class SettingsPanelTest {
         val bytes = ImageComposeScene(width = 720, height = height, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(16.dp), contentAlignment = Alignment.BottomCenter) {
-                HudCard { SettingsPanel(settings, onClose = {}, startOn = open) }
+                HudCard { SectionMenu("Settings", settings, open.group, onClose = {}, startOn = open) }
             }
         }.use { scene ->
             scene.render(0L)
@@ -149,7 +149,7 @@ class SettingsPanelTest {
         val bytes = ImageComposeScene(width = 720, height = 640, density = Density(1f)) {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(16.dp), contentAlignment = Alignment.BottomCenter) {
-                HudCard { SettingsPanel(SettingsActions(tools = ToolsActions(mcp)), onClose = {}, startOn = SettingsSection.Tools) }
+                HudCard { SectionMenu("Settings", SettingsActions(tools = ToolsActions(mcp)), SettingsSection.Tools.group, onClose = {}, startOn = SettingsSection.Tools) }
             }
         }.use { scene ->
             scene.render(0L)
