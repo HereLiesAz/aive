@@ -122,7 +122,7 @@ class RemoteJoinServer(
             val deadline = System.nanoTime() + limits.requestDeadlineMillis * 1_000_000L
             // The read timeout restarts with every byte and the parser is not reached until the handshake ends, so a peer that
             // trickles one is only stopped by closing the socket under it. Disarmed once the request is read.
-            val cut = timer.schedule({ runCatching { client.close() } }, limits.requestDeadlineMillis, TimeUnit.MILLISECONDS)
+            val cut = timer.schedule(Runnable { runCatching { client.close() } }, limits.requestDeadlineMillis, TimeUnit.MILLISECONDS)
             val response = try {
                 val request = try {
                     if (client is SSLSocket) client.startHandshake()
