@@ -194,6 +194,7 @@ class MainActivity : ComponentActivity() {
         // Draw behind system bars on every API level; the shared Scaffold pads content by its insets.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        AppScreens.created()
         // The world is the whole screen: the status and navigation bars stay hidden, and a swipe from an edge shows them for a moment.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
@@ -882,6 +883,12 @@ class MainActivity : ComponentActivity() {
         com.hereliesaz.geministrator.DeviceResources.source = { conditions.read() }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // The app is running again: stop a deep REM process that is at work, or waiting to be.
+        runCatching { DeepRemScheduler.cancel(this) }
+    }
+
     override fun onStop() {
         // Leaving the app: if processing is left, schedule deep REM's background process to finish it (docs/architecture/SLEEP.md).
         if (memoryRuntimeDelegate.isInitialized()) memoryRuntime.scheduleDeepRemIfNeeded()
@@ -900,6 +907,7 @@ class MainActivity : ComponentActivity() {
             orchestrationDecisionModel.close()
         }
         repositoryHttpClient.close()
+        AppScreens.destroyed()
         super.onDestroy()
     }
 }
