@@ -118,6 +118,8 @@ data class TaskEscalated(
     val reason: String,
     val reassignedRoleId: RoleDefinitionId? = null,
     override val occurredAtEpochMillis: Long,
+    /** The failure behind this was the provider's own, not the step's (the score ledger leaves it unscored). */
+    val providerFault: Boolean = false,
 ) : WorkflowEvent
 
 @Serializable
@@ -133,6 +135,8 @@ data class TaskFailed(
     val taskDefinitionId: TaskDefinitionId,
     val reason: String,
     override val occurredAtEpochMillis: Long,
+    /** The failure was the provider's own, not the step's (the score ledger leaves it unscored). */
+    val providerFault: Boolean = false,
 ) : WorkflowEvent
 
 @Serializable

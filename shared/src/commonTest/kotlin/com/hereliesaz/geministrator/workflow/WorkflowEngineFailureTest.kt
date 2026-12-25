@@ -467,7 +467,10 @@ class WorkflowEngineFailureTest {
             retryReason = RetryReason.ProviderFailure,
             reason = "recovery failed too",
             nowEpochMillis = 30L,
+            providerFault = true,
         )
+        // A provider's own failure says so in the journal, so the score ledger does not blame the step for it.
+        assertTrue(events.snapshot().filterIsInstance<TaskFailed>().single().providerFault)
         assertEquals(WorkflowRunStatus.Failed, failed.status)
         assertEquals(TaskRunStatus.Failed, failed.taskRuns.getValue(taskId).status)
     }

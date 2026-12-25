@@ -12,9 +12,11 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.events.RetryScheduled
 import com.hereliesaz.geministrator.events.TaskCompleted
+import com.hereliesaz.geministrator.events.TaskEscalated
 import com.hereliesaz.geministrator.events.TaskFailed
 import com.hereliesaz.geministrator.events.TaskRerunRequested
 import com.hereliesaz.geministrator.events.WorkflowEvent
+import com.hereliesaz.geministrator.events.WorkflowFailed
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -80,6 +82,54 @@ class QueenScoringTest {
             ),
         )
         assertEquals(listOf(0, -1, -2, -6), added.map { it.points })
+    }
+
+    @Test
+    fun aRunAProvidersFailureEndedIsNotScoredAgainstHer() = runBlocking<Unit> {
+        val ledger = planned()
+        val added = ledger.score(
+            WorkflowRunStatus.Failed,
+            listOf(TaskFailed(runId, write, "429", 2, providerFault = true), WorkflowFailed(runId, "429", 2)),
+        )
+        assertEquals(listOf(0, 0), added.map { it.points })
+        assertEquals(null, added.last().finished)
+        assertEquals(emptyList(), ledger.state().choices)
+    }
+
+    @Test
+    fun aRejectedEscalationOverAProvidersFailureIsStillTheProviders() = runBlocking<Unit> {
+        val added = planned().score(
+            WorkflowRunStatus.Failed,
+            listOf(
+                TaskEscalated(runId, write, "429", occurredAtEpochMillis = 2, providerFault = true),
+                TaskFailed(runId, write, "Escalation rejected", 3),
+                WorkflowFailed(runId, "Escalation rejected", 3),
+            ),
+        )
+        assertEquals(listOf(0, 0), added.map { it.points })
+    }
+
+    @Test
+    fun aReassignedStepIsRescuedWorkNotCleanWork() = runBlocking<Unit> {
+        val ledger = planned()
+        val added = ledger.score(
+            WorkflowRunStatus.Running,
+            listOf(
+                TaskEscalated(runId, test, "bad", RoleDefinitionId("other"), 2),
+                TaskCompleted(runId, test, 3),
+            ),
+        )
+        assertEquals(listOf(-1, ScoreValues().stepPass(1)), added.map { it.points })
+    }
+
+    @Test
+    fun aCorrectionNamesALineAddedInTheSameReading() = runBlocking<Unit> {
+        val added = planned().score(
+            WorkflowRunStatus.Running,
+            listOf(TaskCompleted(runId, test, 2), RetryScheduled(runId, test, 2, "again", 3)),
+        )
+        val pass = added.single { it.key == "pass:run-1:test:1" }
+        assertEquals(pass.id, added.single { it.key == "wrong:run-1:test:1" }.correctsId)
     }
 
     @Test

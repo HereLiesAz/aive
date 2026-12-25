@@ -7,12 +7,16 @@ import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.events.AgentAssigned
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.events.RetryScheduled
 import com.hereliesaz.geministrator.events.TaskCompleted
+import com.hereliesaz.geministrator.events.TaskEscalated
 import com.hereliesaz.geministrator.events.TaskFailed
 import com.hereliesaz.geministrator.events.TaskRerunRequested
+import com.hereliesaz.geministrator.events.TaskStarted
 import com.hereliesaz.geministrator.events.WorkflowEvent
+import com.hereliesaz.geministrator.events.WorkflowFailed
 import com.hereliesaz.geministrator.workflow.hasUnpricedUsage
 import com.hereliesaz.geministrator.workflow.isTerminal
 import com.hereliesaz.geministrator.workflow.knownCostUsd
@@ -185,10 +189,10 @@ internal fun runScores(
     fun role(taskId: TaskDefinitionId): String? = (run.taskRuns[taskId]?.assignedRoleId ?: tasks[taskId]?.roleId)?.value
 
     /** The app's side of a choice: the role, provider and model that did the step before [index] of the journal. */
-    fun worker(taskId: TaskDefinitionId, index: Int): String {
+    fun worker(taskId: TaskDefinitionId, index: Int, roleId: String? = role(taskId)): String {
         val usage = events.subList(0, index).filterIsInstance<ProviderUsageRecorded>().lastOrNull { it.taskDefinitionId == taskId }
         return listOfNotNull(
-            role(taskId)?.let { "role:$it" },
+            roleId?.let { "role:$it" },
             (usage?.providerId ?: run.taskRuns[taskId]?.assignedProviderId)?.value?.let { "provider:$it" },
             usage?.model?.let { "model:$it" },
         ).joinToString("|").ifEmpty { "worker:unknown" }
@@ -196,6 +200,7 @@ internal fun runScores(
 
     fun step(
         key: String, taskId: TaskDefinitionId, words: String, points: Int, at: Long, index: Int, corrects: String? = null,
+        roleId: String? = role(taskId),
     ): QueenScoreEntry = QueenScoreEntry(
         id = "",
         key = key,
@@ -205,9 +210,9 @@ internal fun runScores(
         points = points,
         atEpochMillis = at,
         choiceRef = taskId.value,
-        reason = "$words (step ${scoreWord(taskId.value)}" + (role(taskId)?.let { " given to ${scoreWord(it)}" } ?: "") + ")",
+        reason = "$words (step ${scoreWord(taskId.value)}" + (roleId?.let { " given to ${scoreWord(it)}" } ?: "") + ")",
         correctsId = corrects,
-        workerRef = worker(taskId, index),
+        workerRef = worker(taskId, index, roleId),
         valuesVersion = version,
     )
 
@@ -217,6 +222,10 @@ internal fun runScores(
     val standing = mutableMapOf<TaskDefinitionId, Pass>()
     val numbers = mutableMapOf<String, Int>()
     val retries = mutableMapOf<TaskDefinitionId, Int>()
+    /** Steps waiting on the keeper because a provider failed: a rejected escalation is still the provider's fault. */
+    val providerStopped = mutableSetOf<TaskDefinitionId>()
+    /** Where in the journal a step's failure was the provider's. */
+    val providerFailures = mutableSetOf<Int>()
     fun next(what: String, taskId: TaskDefinitionId): Int {
         val number = (numbers["$what:${taskId.value}"] ?: 0) + 1
         numbers["$what:${taskId.value}"] = number
@@ -224,7 +233,7 @@ internal fun runScores(
     }
     fun stepKey(what: String, taskId: TaskDefinitionId, number: Int) = "$what:$runId:${taskId.value}:$number"
 
-    /** The id the line [key] has in the ledger, or the key itself while it is not yet written. */
+    /** The id the line [key] has in the ledger, or the key itself while it is not yet written (the store then resolves it). */
     fun idOf(key: String): String = state.scores.firstOrNull { it.key == key }?.id ?: key
 
     fun choice(taskId: TaskDefinitionId, succeeded: Boolean, at: Long, index: Int) {
@@ -249,8 +258,10 @@ internal fun runScores(
 
     events.forEachIndexed { index, event ->
         when (event) {
+            is TaskStarted -> providerStopped.remove(event.taskDefinitionId)
             is TaskCompleted -> {
                 val id = event.taskDefinitionId
+                providerStopped.remove(id)
                 val at = event.occurredAtEpochMillis
                 // Done again after a rewind: what the discarded attempt was given goes back first.
                 revoke(id, at, index)
@@ -286,6 +297,7 @@ internal fun runScores(
             is RetryScheduled -> {
                 val id = event.taskDefinitionId
                 revoke(id, event.occurredAtEpochMillis, index)
+                providerStopped.remove(id)
                 val fault = event.providerFault || event.delayMillis > 0L
                 if (!fault) retries[id] = (retries[id] ?: 0) + 1
                 out += step(
@@ -295,14 +307,39 @@ internal fun runScores(
                     event.occurredAtEpochMillis, index,
                 )
             }
+            is TaskEscalated -> {
+                val id = event.taskDefinitionId
+                val reassigned = event.reassignedRoleId != null
+                // Handed to the keeper: nothing is scored until the step is tried again or given up.
+                if (!reassigned && event.providerFault) providerStopped.add(id)
+                if (reassigned) {
+                    // Handed to another role: a failed attempt, counted like a retry, against whoever had the step.
+                    revoke(id, event.occurredAtEpochMillis, index)
+                    val fault = event.providerFault
+                    if (!fault) retries[id] = (retries[id] ?: 0) + 1
+                    val before = events.subList(0, index).filterIsInstance<AgentAssigned>()
+                        .lastOrNull { it.taskDefinitionId == id }?.roleId?.value ?: role(id)
+                    out += step(
+                        // A "retry" key, so a rerun leaves this penalty standing as it does a retry's.
+                        stepKey("retry", id, next("retry", id)), id,
+                        if (fault) "step reassigned, the provider's fault" else "step reassigned after failing",
+                        if (fault) 0 else values[ScoreValue.StepRetried],
+                        event.occurredAtEpochMillis, index, roleId = before,
+                    )
+                }
+            }
             is TaskFailed -> {
                 val id = event.taskDefinitionId
                 revoke(id, event.occurredAtEpochMillis, index)
+                val fault = event.providerFault || id in providerStopped
+                if (fault) providerFailures.add(index)
                 out += step(
-                    stepKey("fail", id, next("fail", id)), id, "step failed", values[ScoreValue.StepFailed],
+                    stepKey("fail", id, next("fail", id)), id,
+                    if (fault) "step failed, the provider's fault" else "step failed",
+                    if (fault) 0 else values[ScoreValue.StepFailed],
                     event.occurredAtEpochMillis, index,
                 )
-                choice(id, false, event.occurredAtEpochMillis, index)
+                if (!fault) choice(id, false, event.occurredAtEpochMillis, index)
             }
             // The keeper ran a step of an earlier run again: what was given for it there is taken back there.
             is TaskRerunRequested -> {
@@ -353,10 +390,14 @@ internal fun runScores(
             )
         }
         val retried = retries.values.sum()
+        // A run ended by the step failure journalled just before it: when that was the provider's, the run is not judged.
+        val ended = events.indexOfLast { it is WorkflowFailed }
+        val providerEnded = status == WorkflowRunStatus.Failed && ended - 1 in providerFailures
         // A run the keeper stopped, for their own reasons, is worth nothing and judges nothing.
-        val (words, finished) = when (status) {
-            WorkflowRunStatus.Completed -> "run finished" to true
-            WorkflowRunStatus.Failed -> "run failed" to false
+        val (words, finished) = when {
+            status == WorkflowRunStatus.Completed -> "run finished" to true
+            providerEnded -> "run failed, the provider's fault" to null
+            status == WorkflowRunStatus.Failed -> "run failed" to false
             else -> "run stopped" to null
         }
         val points = finished?.let { values.runEnd(completed = it, retries = retried) } ?: 0
@@ -368,7 +409,9 @@ internal fun runScores(
         )
         // Her own ruling only: a takeover the keeper allowed was not hers. It shows its outcome when the run finishes or fails.
         val takeover = run.takeover
-        if (takeover != null && takeover.approvedBy == TakeoverApprover.Queen && status != WorkflowRunStatus.Cancelled) {
+        if (takeover != null && takeover.approvedBy == TakeoverApprover.Queen && status != WorkflowRunStatus.Cancelled &&
+            !providerEnded
+        ) {
             val held = status == WorkflowRunStatus.Completed
             val host = takeover.hostRoleId.value
             settle(

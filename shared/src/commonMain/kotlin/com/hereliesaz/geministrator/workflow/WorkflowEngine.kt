@@ -665,7 +665,9 @@ class WorkflowEngine(
         allowRetry: Boolean = true,
     ): WorkflowRun {
         TaskRunTransitions.requireAllowed(taskRun.status, TaskRunStatus.Failed)
-        eventSink.append(TaskFailed(run.id, task.id, reason, nowEpochMillis))
+        // Only a refusal that came from a provider can be its fault; a missing or disabled role names none.
+        val providerFault = providerId != null && ProviderFailover.shouldFailOver(reason)
+        eventSink.append(TaskFailed(run.id, task.id, reason, nowEpochMillis, providerFault))
         val failedRun = run.copy(
             taskRuns = run.taskRuns + (
                 task.id to taskRun.copy(status = TaskRunStatus.Failed, progressMessage = reason)
@@ -686,6 +688,7 @@ class WorkflowEngine(
             reason = "Executor failed. Last status: $stopReason",
             nowEpochMillis = nowEpochMillis,
             allowRetry = allowRetry,
+            providerFault = providerFault,
         )
     }
 
@@ -1189,6 +1192,8 @@ class WorkflowEngine(
         allowRetry: Boolean = true,
         /** False for a step stopped for its allowance: another creature would spend it again, so the keeper decides. */
         allowReassign: Boolean = true,
+        /** True when [reason] is the provider's own failure: journalled on what this failure comes to, so it is not scored. */
+        providerFault: Boolean = false,
     ): WorkflowRun {
         require(!run.status.isTerminal()) { "Workflow ${run.id.value} is already ${run.status}" }
         val task = requireNotNull(definition.tasks.firstOrNull { it.id == taskDefinitionId }) {
@@ -1207,8 +1212,8 @@ class WorkflowEngine(
                         RetryScheduled(run.id, taskDefinitionId, entry.nextAttempt, reason, nowEpochMillis, delayMillis = entry.delayMillis)
                     FailureEntry.HumanDecisionRequired -> HumanDecisionRequired(run.id, taskDefinitionId, reason, nowEpochMillis)
                     is FailureEntry.TaskEscalated ->
-                        TaskEscalated(run.id, taskDefinitionId, reason, entry.reassignedRoleId, nowEpochMillis)
-                    FailureEntry.TaskFailed -> TaskFailed(run.id, taskDefinitionId, reason, nowEpochMillis)
+                        TaskEscalated(run.id, taskDefinitionId, reason, entry.reassignedRoleId, nowEpochMillis, providerFault)
+                    FailureEntry.TaskFailed -> TaskFailed(run.id, taskDefinitionId, reason, nowEpochMillis, providerFault)
                     FailureEntry.WorkflowFailed -> WorkflowFailed(run.id, reason, nowEpochMillis)
                     is FailureEntry.TaskCancelled -> TaskCancelled(run.id, entry.taskId, nowEpochMillis)
                 },

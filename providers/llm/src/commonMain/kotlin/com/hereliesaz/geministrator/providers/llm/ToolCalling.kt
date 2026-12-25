@@ -58,6 +58,8 @@ data class ToolTurn(
     val native: JsonElement,
     val inputTokens: Long? = null,
     val outputTokens: Long? = null,
+    /** The part of [inputTokens] the provider served from its prompt cache; null when the API did not say. */
+    val cachedInputTokens: Long? = null,
 )
 
 data class ToolRound(val turn: ToolTurn, val results: List<ToolCallResult>)
@@ -124,8 +126,10 @@ class McpToolLoop(
         val rounds = mutableListOf<ToolRound>()
         val outcomes = mutableListOf<McpToolOutcome>()
         var spent = BilledTokens.None
-        fun spend(input: Long?, output: Long?) {
+        var cached: Long? = null
+        fun spend(input: Long?, output: Long?, cachedInput: Long?) {
             spent = spent.plus(input, output)
+            if (cachedInput != null) cached = (cached ?: 0L) + cachedInput
         }
         try {
             while (true) {
@@ -144,10 +148,10 @@ class McpToolLoop(
                 } else {
                     api.converse(prompt, toolbox.offers, rounds, allowTools)
                 }
-                spend(turn.inputTokens, turn.outputTokens)
+                spend(turn.inputTokens, turn.outputTokens, turn.cachedInputTokens)
                 if (turn.calls.isEmpty()) {
                     if (turn.text.isBlank()) error("The model ended its tool use without an answer")
-                    return Outcome(TextGenerationResult(turn.text.trim(), spent.inputTokens, spent.outputTokens), outcomes)
+                    return Outcome(TextGenerationResult(turn.text.trim(), spent.inputTokens, spent.outputTokens, cachedInputTokens = cached), outcomes)
                 }
                 if (!allowTools) error("The model kept calling tools after ${rounds.size} rounds (the limit is $maxRounds rounds or $maxTotalTokens tokens)")
                 val results = turn.calls.mapIndexed { index, call ->
@@ -175,11 +179,11 @@ class McpToolLoop(
         } catch (failure: Exception) {
             // What this round's own failure carries (a truncated reply) joins what the earlier rounds spent.
             val own = failure.spentTokens()
-            spend(own?.spentInputTokens, own?.spentOutputTokens)
+            spend(own?.spentInputTokens, own?.spentOutputTokens, own?.spentCachedInputTokens)
             if (!spent.isOwed()) throw failure
             throw SpentGenerationFailure(
                 failure.message ?: failure::class.simpleName.orEmpty(), failure,
-                spent.inputTokens, spent.outputTokens,
+                spent.inputTokens, spent.outputTokens, cached,
             )
         }
     }
@@ -480,6 +484,7 @@ internal object ResponsesToolWire {
             native = output,
             inputTokens = inputTokens,
             outputTokens = outputTokens,
+            cachedInputTokens = cachedTokens,
         )
     }
 }

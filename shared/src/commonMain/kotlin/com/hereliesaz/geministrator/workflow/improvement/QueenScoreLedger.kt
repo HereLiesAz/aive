@@ -61,7 +61,7 @@ data class QueenScoreEntry(
     val key: String? = null,
     /** The version of values [points] were given under ([ScoreValueEpoch]); 0 is the initial values. */
     val valuesVersion: Int = 0,
-    /** On a run's outcome line: whether it finished (true) or failed (false); null on a stopped run and every other line. */
+    /** On a run's outcome line: whether it finished (true) or failed (false); null on a stopped run, a run a provider's failure ended, and every other line. */
     val finished: Boolean? = null,
     /** On a run's outcome line: its retries, the provider's faults left out. */
     val retries: Int? = null,

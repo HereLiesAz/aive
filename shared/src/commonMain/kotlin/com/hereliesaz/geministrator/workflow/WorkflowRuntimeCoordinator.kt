@@ -375,6 +375,8 @@ class WorkflowRuntimeCoordinator(
                 ?: "Executor failed"
             // A turned-back output says what to fix, not that the executor failed.
             outputRejected?.let { failureReason = it.message }
+            // Set when the failure is a provider's own, so the journal (and the score ledger) does not blame the step.
+            var providerFault = false
             // A provider's own failure (credit, key, rate limit, offline, 5xx) mid-task restarts the
             // task on another provider when the keeper left the choice to the app; a pinned
             // creature, or one with nothing left to switch to, fails with a message naming who and what to do.
@@ -382,6 +384,7 @@ class WorkflowRuntimeCoordinator(
                 val failedProvider = state.handles[taskId]?.providerId ?: state.run.taskRuns[taskId]?.assignedProviderId
                 val selection = engine.selectionFor(project, definition, nextRun, taskId)
                 if (selection != null) {
+                    providerFault = ProviderFailover.shouldFailOver(nextRun.taskRuns[taskId]?.progressMessage)
                     val failover = engine.failOver(
                         run = nextRun,
                         taskDefinitionId = taskId,
@@ -406,6 +409,7 @@ class WorkflowRuntimeCoordinator(
                 reason = failureReason,
                 nowEpochMillis = nowEpochMillis,
                 allowRetry = !neverFitsThisSource,
+                providerFault = providerFault,
             )
             if (nextRun.taskRuns[taskId]?.status == TaskRunStatus.Escalated) {
                 ensureFailureEscalationGate(

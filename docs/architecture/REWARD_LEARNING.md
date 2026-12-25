@@ -81,7 +81,7 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 | When | Signal |
 |---|---|
 | Plan | The keeper's decision: started as written, started after asking for the other size, or declined |
-| Each step | The engine's journal: a test or CI step passing (also confirming the finished work it ran after), a retry, a failure, a rerun by the keeper |
+| Each step | The engine's journal: a test or CI step passing (also confirming the finished work it ran after), a retry or a reassignment to another role (counted alike), a failure, a rerun by the keeper. A failure the provider caused is recorded at 0, and a run it ended is not judged (no run-end points, no plea) |
 | Antagonist's plea | A takeover *she* allowed, once the run finishes or fails |
 | Suggestions | Go ahead or No thanks |
 | End of run | Finished, failed or stopped, with the cost in the line |
@@ -100,7 +100,8 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 - Nothing tunes itself from these records or from task outcomes (`ChoiceOutcomeLedger.selectCandidate` has no caller).
 - A verdict can be given only on the run on screen, and only until the next one starts.
 - A process that can drive the app's own screen or edit its stored settings could give a verdict or change values; nothing defends against that.
-- A refused plea, habit replays and revocations are not scored. A step that failed because its provider did still costs a point.
+- A refused plea, habit replays and revocations are not scored.
+- A step escalated to the keeper (not reassigned) and then retried on their say is not counted as a failed attempt.
 - A run replaced while not on screen gets its end scored when she next plans.
 - `SwarmEvidence.of` is wired into `launchSavedWorkflow` (`ApplicationRuntimeWorkflowLibrary.kt`, `LoopEvidenceLaunchTest.kt`).
 - The Queen's planning packet receives project and repository banks via `MemoryRuntimeBridge.heredityBanks` in `planAndDecide` (uncompiled until CI).

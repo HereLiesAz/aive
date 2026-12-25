@@ -296,9 +296,9 @@ class McpToolLoopTest {
                     assertEquals("Bearer key", request.headers[HttpHeaders.Authorization])
                     bodies += Json.parseToJsonElement((request.body as TextContent).text).jsonObject
                     val reply = if (bodies.size == 1) {
-                        """{"status":"completed","error":null,"output":[{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"opaque"},{"type":"function_call","id":"fc_1","call_id":"call_7","name":"m1_get_weather","arguments":"{\"city\":\"Lyon\"}"}],"usage":{"input_tokens":12,"output_tokens":7}}"""
+                        """{"status":"completed","error":null,"output":[{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"opaque"},{"type":"function_call","id":"fc_1","call_id":"call_7","name":"m1_get_weather","arguments":"{\"city\":\"Lyon\"}"}],"usage":{"input_tokens":12,"output_tokens":7,"input_tokens_details":{"cached_tokens":5}}}"""
                     } else {
-                        """{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"It is sunny."}]}],"usage":{"input_tokens":30,"output_tokens":4}}"""
+                        """{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"It is sunny."}]}],"usage":{"input_tokens":30,"output_tokens":4,"input_tokens_details":{"cached_tokens":8}}}"""
                     }
                     respond(reply, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
                 }
@@ -312,6 +312,7 @@ class McpToolLoopTest {
 
                 assertEquals("It is sunny.", outcome.result.text)
                 assertEquals(42L, outcome.result.inputTokens)
+                assertEquals(13L, outcome.result.cachedInputTokens, "cached input is summed across the tool turns")
                 assertEquals(listOf("m1_get_weather" to buildJsonObject { put("city", "Lyon") }), toolbox.calls)
                 assertTrue(paths.all { it.endsWith("/responses") }, paths.toString())
                 val first = bodies.first()
