@@ -17,7 +17,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 indexmap = { version = "2", features = ["serde"] }
 flate2 = "1.1.11"
-sha2 = "0.10"
+sha2 = "0.11"
 unicode-general-category = "1"
 # The MiniLM embedder (`recall::minilm`). Off by default: ONNX Runtime is loaded from the machine at run time (no binary is downloaded or
 # bundled by the build), the tokenizer is the Hugging Face one with the pure-Rust regex engine, and the archive is read with `tar`.
