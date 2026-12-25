@@ -102,3 +102,14 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [x] Mesh: sealing and task splitting moved into the relay pool; mesh removed (#1977).
 - [ ] CI green.
 - [ ] Owner: stalled-handoff definition; two-device pool test; sandbox timings from a phone.
+
+## Audit of 2026-12-25 (PR #1985): fix everything, including each report's unverified items
+- [ ] CI, build, release: CI-1 to CI-16
+- [ ] Orchestration and workflows: ORC-1 to ORC-17
+- [ ] Network and security: SEC-1 to SEC-16
+- [ ] CLI agents and platform shells: SH-1 to SH-16
+- [ ] Memory, retrieval, providers: MEM-1 to MEM-15
+- [ ] UI and app state: UI-1 to UI-15
+- [ ] Rust and native bridge: RS-1 to RS-11
+- [ ] Tests: T-1 to T-13
+- [ ] Docs and claims: DOC-1 to DOC-20
