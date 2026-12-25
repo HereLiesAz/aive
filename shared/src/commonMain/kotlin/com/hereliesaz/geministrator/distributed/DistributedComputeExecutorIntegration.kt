@@ -249,7 +249,7 @@ class DistributedComputeExecutorIntegration(
     ): DistributedTaskEnvelope {
         // Strip artifacts from all other tasks' TaskRuns to avoid broadcasting the full WorkflowRun's artifact payloads.
         // A slice also needs what it is to divide: the artifacts of the task's released dependencies, redaction applied.
-        val dependencies = if (slice == null) emptySet() else context.definition.releasedDependencies(context.task).toSet()
+        val dependencies = if (slice == null) emptySet() else context.definition.releasedDependencies(context.task, context.run).toSet()
         val excluded = context.definition.payloadRedactionPolicy.excludedArtifactKinds
         val strippedTaskRuns = context.run.taskRuns.mapValues { (taskId, taskRun) ->
             when (taskId) {
