@@ -357,3 +357,11 @@ tasks.register<JavaExec>("benchAiveFfi") {
     classpath = files(desktopTest.map { it.testClassesDirs }, desktopTest.map { it.classpath })
     mainClass.set("com.hereliesaz.geministrator.NativeCoreBenchKt")
 }
+
+// Name each test as it starts, so a run that hangs past the CI step limit says which test it was in; assertion messages in full.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging {
+        events("started", "failed", "skipped")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
