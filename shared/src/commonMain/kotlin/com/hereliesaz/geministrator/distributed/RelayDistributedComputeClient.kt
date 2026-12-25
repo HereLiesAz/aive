@@ -352,9 +352,13 @@ class RelayDistributedComputeClient(
     }
 
     internal suspend fun handle(message: ComputeRelayServerMessage) {
-        // Lease messages are accepted only for leases this client published; a relay cannot
-        // introduce results for ids it was never given.
-        leaseMessageId(message)?.let { if (it !in _leaseStates.value) return }
+        // Lease messages are taken only for leases this client knows: ones it published or claimed. LeaseAccepted is the
+        // exception. The relay sends it only to a lease's origin, and first when it replays that origin's leases, so it is
+        // how a restarted app, which remembers none of them, gets its record back. It carries no result: one is still taken
+        // only if a paired device sealed and signed it for that very lease ID.
+        if (message !is ComputeRelayServerMessage.LeaseAccepted) {
+            leaseMessageId(message)?.let { if (it !in _leaseStates.value) return }
+        }
         when (message) {
             is ComputeRelayServerMessage.Registered -> {
                 require(message.protocolVersion == DISTRIBUTED_COMPUTE_PROTOCOL_VERSION) {

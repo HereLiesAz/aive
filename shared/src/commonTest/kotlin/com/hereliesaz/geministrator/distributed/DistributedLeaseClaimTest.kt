@@ -176,6 +176,39 @@ class DistributedLeaseClaimTest {
     }
 
     @Test
+    fun aRestartedOriginTakesTheReplayOfALeaseItNoLongerRemembers() = runTest {
+        val origin = client("origin")
+        val workerClient = client("worker")
+        InMemoryRelay(origin, workerClient).join()
+        var offer: ComputeRelayClientMessage.PublishSealedLease? = null
+        origin.outbound = { offer = it as ComputeRelayClientMessage.PublishSealedLease }
+        var completion: ComputeRelayClientMessage.CompleteSealedLease? = null
+        workerClient.outbound = { completion = it as ComputeRelayClientMessage.CompleteSealedLease }
+        origin.publish(envelope("lease-restart"))
+        val published = checkNotNull(offer)
+        workerClient.handle(ComputeRelayServerMessage.SealedLeaseOffered(published.routing, published.sealed))
+        workerClient.complete("lease-restart", DistributedExecutionResult(status = TaskRunStatus.Completed, progressMessage = "ran here"))
+        val done = checkNotNull(completion)
+
+        // The same node after an app restart: same keys, no lease records. The relay replays to it.
+        val restarted = client("origin")
+        InMemoryRelay(restarted, client("worker")).join()
+        fun replayed(leaseId: String) = ComputeRelayServerMessage.SealedLeaseCompleted(leaseId, "worker", done.status, done.sealed)
+        restarted.handle(ComputeRelayServerMessage.LeaseAccepted("lease-restart"))
+        restarted.handle(replayed("lease-restart"))
+
+        val state = restarted.leaseStates.value.getValue("lease-restart")
+        assertEquals(DistributedLeasePhase.Completed, state.phase)
+        assertEquals("worker", state.workerNodeId)
+        assertEquals("ran here", state.progressMessage)
+
+        // A relay that reports that result under another lease ID gets nowhere: it is sealed for the first one.
+        restarted.handle(ComputeRelayServerMessage.LeaseAccepted("lease-other"))
+        restarted.handle(replayed("lease-other"))
+        assertEquals(DistributedLeasePhase.Pending, restarted.leaseStates.value.getValue("lease-other").phase)
+    }
+
+    @Test
     fun nothingIsPublishedUntilADeviceIsPaired() = runTest {
         val origin = client("origin", paired = emptyArray())
         val relay = InMemoryRelay(origin, client("worker"))

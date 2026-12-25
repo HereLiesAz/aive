@@ -6,6 +6,8 @@ All notable changes to **The Aive** are documented here from the current product
 
 The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries below cover both, newest first.
 
+- **A restarted app picks its relay tasks up again** (Kotlin not compiled here; CI). It dropped everything the relay replayed
+  about tasks it had sent before the restart, so they, split ones included, waited for the relay indefinitely.
 - **A septic creature's output is quarantined until the queen has checked it.** When a step ends whose role was at Echo 85 or
   more when the run began, steps waiting on it wait; the queen releases the output or keeps it held, and it stays held when she
   cannot check it. Your own output hold is never lifted by her. Kotlin and Rust not compiled or run here; CI.
