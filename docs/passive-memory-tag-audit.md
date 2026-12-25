@@ -19,6 +19,7 @@ Searched for: provider `sendMessage`, `provider.start`, `draftPlanWithUsage`, `r
 | `DirectChatMemory.voice` / `configuredVoice` | disputes, training, research facts, collective answer, peer advisory, Queen wording | scoped cue adapter | covered |
 | Tutorial planner / reviewer / writer | `TutorialLaunch` | scoped cue adapter | covered |
 | `ApplicationRuntime.reviseRunWithQueen` (`queen.answer`) | the queen's revision of a running swarm | scoped cue adapter (`configuredVoice`, conversation `revision:<run>`; found uncovered on 2026-12-15 and fixed) | covered |
+| `ApplicationRuntime.ruleOnQuarantine` (`queen.answer`) | the queen's ruling on a septic creature's quarantined output | scoped cue adapter (`configuredVoice`, conversation `quarantine:<run>:<step>`; added with the quarantine and found uncovered on 2026-12-25) | covered |
 | `ApplicationRuntime.sortMemoryOnce` (`model.answer`) | idle creatures weighting a note by relevance | none, by design: the prompt is the note itself, so cue tags of the same memory would only echo it; it is memory's own organising, opt-in and off by default | intentional |
 | `ApplicationRuntime` peer advisory (`caller.answer`) | dormant specialist advice | scoped cue adapter (`memory.voice`) | covered |
 | `OrchestrationDecisions` (`model.answer`) | local decision model | none | not an agent turn; dormant, never released |

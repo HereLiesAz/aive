@@ -2776,7 +2776,7 @@ class ApplicationRuntime private constructor(
             )
             runtimeScope.launch(callContext) {
                 try {
-                    val ruling = ruleOnQuarantine(definition, task, taskRun) ?: return@launch
+                    val ruling = ruleOnQuarantine(runId, definition, task, taskRun) ?: return@launch
                     runtimeMutex.withLock {
                         val snapshot = current?.takeIf { it.state.run.id.value == runId } ?: return@withLock
                         val latest = newestRun(snapshot.state.run)
@@ -2804,7 +2804,12 @@ class ApplicationRuntime private constructor(
     }
 
     /** The queen's ruling on one quarantined output, or null while a spend cap leaves no room to ask her. */
-    private suspend fun ruleOnQuarantine(definition: WorkflowDefinition, task: TaskDefinition, taskRun: TaskRun): QuarantineRuling? {
+    private suspend fun ruleOnQuarantine(
+        runId: String,
+        definition: WorkflowDefinition,
+        task: TaskDefinition,
+        taskRun: TaskRun,
+    ): QuarantineRuling? {
         // The quarantined role never rules on its own output, and the queen is one role among them.
         if (taskRun.assignedRoleId == BuiltInRoles.Orchestrator.id) {
             return QuarantineRuling(false, "This is the queen's own output; she does not check herself.")
@@ -2817,7 +2822,12 @@ class ApplicationRuntime private constructor(
             val models = resolveDisputeModels()
                 ?: return QuarantineRuling(false, "No model is available for the queen to check it.")
             if (!models.mayCall()) return null
-            parseQuarantineRuling(models.queen.answer(prompt), nonce)
+            // The same bounded, role-scoped passive cues as every other call she makes (docs/passive-memory-tag-audit.md).
+            val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(listOf(runId), captureWorkflowId = runId)
+            val queen = memory.configuredVoice(
+                models.queen, BuiltInRoles.Orchestrator.id.value, "quarantine:$runId:${task.id.value}", rolesInEffect(),
+            )
+            parseQuarantineRuling(queen.answer(prompt), nonce)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: Exception) {

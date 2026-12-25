@@ -53,7 +53,7 @@ class PassiveMemoryCallSiteScanTest {
         val found = sources().filter { !it.path.contains("/providers/") }
             .associate { it.name to ask.findAll(code(it).joinToString("\n")).count() }.filterValues { it > 0 }
         val known = mapOf(
-            "ApplicationRuntime.kt" to 3, "QueenCallContext.kt" to 1, "CollectiveAnswer.kt" to 1, "DisputeWiring.kt" to 2, "Disputes.kt" to 2,
+            "ApplicationRuntime.kt" to 4, "QueenCallContext.kt" to 1, "CollectiveAnswer.kt" to 1, "DisputeWiring.kt" to 2, "Disputes.kt" to 2,
             "QueenWording.kt" to 1, "ResearchInvestigation.kt" to 1, "OrchestrationDecisions.kt" to 1, "TutorialDirector.kt" to 3, "DirectChatMemory.kt" to 1,
         )
         assertEquals(known, found, "a model answer call site changed; wrap it in the scoped cue adapter or add it to the audit")
