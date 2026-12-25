@@ -22,77 +22,90 @@ import kotlin.math.roundToLong
  * What goes into the score ledger (docs/architecture/REWARD_LEARNING.md) and how the queen is shown it. Every line comes from
  * something an agent cannot write itself: the keeper's taps, the engine's own record of a step, a test or CI step, and
  * reported spend. Lines are only appended; one later proved wrong gets another that names it ([QueenScoreEntry.correctsId]).
+ * What each is worth is in ScoreValues.kt; every line records the points it was given and the version of values used.
  * The queen is scored for runs she planned; the app's choice records cover every run. Nothing here ranks, gates or hides
  * anything.
  */
-
-/**
- * What each outcome is worth: the values first merged, kept here and nowhere else. THE OWNER HAS NOT RULED THE POINT VALUES
- * OR THE WEIGHTING. Total cost is written in the run's line and worth no points, and there is no keeper's verdict on a run
- * for the code to observe yet ([KEEPER_VERDICT] waits for one).
- */
-object QueenScorePoints {
-    const val PLAN_STARTED_AS_WRITTEN = 3
-    const val PLAN_EDITED = 1
-    const val PLAN_DECLINED = -2
-    const val PLAN_UNREVIEWED = 0
-    const val STEP_PASSED_CHECK = 2
-    /** A step that says it finished, with no test or CI step behind it: the agent's own word, so worth nothing. */
-    const val STEP_FINISHED_UNCHECKED = 0
-    const val STEP_RETRIED = -1
-    /** A step that failed, on top of what its retries already cost. */
-    const val STEP_FAILED = -2
-    /** A retry or restart the provider caused (an outage, a spent balance): recorded, not scored. */
-    const val STEP_PROVIDER_FAULT = 0
-    const val PLEA_HELD = 2
-    const val PLEA_FAILED = -2
-    const val SUGGESTION_TAKEN = 1
-    const val SUGGESTION_DECLINED = -1
-    const val RUN_FINISHED = 5
-    const val RUN_FAILED = -5
-    /** The keeper stopped it, for their own reasons. */
-    const val RUN_STOPPED = 0
-    const val KEEPER_VERDICT = 4
-
-    /** What a confirmed pass adds after [retries]: with those already taken off, the step comes to 2 less them, never below 0. */
-    fun stepPass(retries: Int): Int = maxOf(STEP_PASSED_CHECK, retries)
-
-    /** A run that finished or failed: the base, less a point a retry, plus or minus the keeper's verdict when there is one. */
-    fun runEnd(completed: Boolean, retries: Int, keeperApproved: Boolean? = null): Int =
-        (if (completed) RUN_FINISHED else RUN_FAILED) - retries + when (keeperApproved) {
-            true -> KEEPER_VERDICT
-            false -> -KEEPER_VERDICT
-            null -> 0
-        }
-}
 
 /** Ids as they go into a line and so into a prompt: one line, bounded. */
 internal fun scoreWord(text: String): String = text.take(60).map { if (it.isISOControl()) ' ' else it }.joinToString("")
 
 /** The key of the plan line that makes a run the queen's. */
-private fun planKey(runId: String) = "plan:$runId"
+internal fun planKey(runId: String) = "plan:$runId"
 
-/** How the keeper took a plan. */
-internal enum class PlanDecisionScore(val words: String, val points: Int) {
-    StartedAsWritten("plan started as written", QueenScorePoints.PLAN_STARTED_AS_WRITTEN),
-    Edited("plan started after you asked for another size", QueenScorePoints.PLAN_EDITED),
-    Declined("plan declined", QueenScorePoints.PLAN_DECLINED),
-    Unreviewed("plan started with no keeper decision", QueenScorePoints.PLAN_UNREVIEWED),
+/** The key of the keeper's one verdict on a run. */
+private fun verdictKey(runId: String) = "verdict:$runId"
+
+/** How the keeper took a plan; [value] is what it is worth, null for nothing. */
+internal enum class PlanDecisionScore(val words: String, val value: ScoreValue?) {
+    StartedAsWritten("plan started as written", ScoreValue.PlanStartedAsWritten),
+    Edited("plan started after you asked for another size", ScoreValue.PlanEdited),
+    Declined("plan declined", ScoreValue.PlanDeclined),
+    Unreviewed("plan started with no keeper decision", null),
 }
 
 /** The line for a plan of [steps] steps. A declined plan has no run: its [runId] is one made up by [declinedPlanRunId]. */
-internal fun planScoreEntry(decision: PlanDecisionScore, steps: Int, runId: String, atEpochMillis: Long): QueenScoreEntry =
+internal fun planScoreEntry(
+    decision: PlanDecisionScore, steps: Int, runId: String, atEpochMillis: Long,
+    values: ScoreValues = ScoreValues(), version: Int = 0,
+): QueenScoreEntry =
     QueenScoreEntry(
         id = "",
         key = planKey(runId),
         runId = runId,
         area = ScoreArea.Plan,
         signal = ScoreSignalSource.PlanDecision,
-        points = decision.points,
+        points = decision.value?.let { values[it] } ?: 0,
+        valuesVersion = version,
         atEpochMillis = atEpochMillis,
         choiceRef = runId,
         reason = "${decision.words} (a plan of $steps step${if (steps == 1) "" else "s"})",
     )
+
+/**
+ * A plan's line, after letting the tuning rule move the values on ([nextEpoch]): a plan is where a new set of values takes
+ * hold, by when the keeper has had the chance to give a verdict on the run before.
+ */
+internal fun planScoreBatch(
+    state: QueenScoreState, decision: PlanDecisionScore, steps: Int, runId: String, atEpochMillis: Long,
+): QueenScoreBatch {
+    val epoch = nextEpoch(state)
+    val next = if (epoch == null) state else state.copy(epochs = state.epochs + epoch)
+    return QueenScoreBatch(
+        scores = listOf(planScoreEntry(decision, steps, runId, atEpochMillis, next.values(), next.valuesVersion)),
+        epoch = epoch,
+    )
+}
+
+/** Whether [runId] is one the queen planned and the keeper has given no verdict on. */
+internal fun QueenScoreState.awaitsVerdict(runId: String): Boolean =
+    scores.any { it.key == planKey(runId) } && scores.none { it.key == verdictKey(runId) }
+
+/**
+ * The keeper's verdict on a finished run of hers: one a run, never rewritten. Only the keeper's own tap reaches this; no tool,
+ * protocol or agent output does. Empty for a run she did not plan.
+ */
+internal fun verdictScoreBatch(state: QueenScoreState, runId: String, approved: Boolean, atEpochMillis: Long): QueenScoreBatch {
+    if (!state.awaitsVerdict(runId)) return QueenScoreBatch()
+    val version = state.versionFor(runId)
+    return QueenScoreBatch(
+        listOf(
+            QueenScoreEntry(
+                id = "",
+                key = verdictKey(runId),
+                runId = runId,
+                area = ScoreArea.RunEnd,
+                signal = ScoreSignalSource.KeeperVerdict,
+                points = state.values(version)[ScoreValue.KeeperVerdict] * if (approved) 1 else -1,
+                atEpochMillis = atEpochMillis,
+                choiceRef = runId,
+                reason = "the keeper ${if (approved) "approved" else "rejected"} the result",
+                valuesVersion = version,
+                approved = approved,
+            ),
+        ),
+    )
+}
 
 private const val DECLINED = "declined:"
 
@@ -101,17 +114,30 @@ internal fun declinedPlanRunId(objective: String, atEpochMillis: Long): String =
 /** The keeper's Go ahead or No thanks on the queen's suggestion [proposalId]. */
 internal fun suggestionScoreEntry(
     proposalId: String, runId: String, action: String, target: String, taken: Boolean, atEpochMillis: Long,
+    values: ScoreValues = ScoreValues(), version: Int = 0,
 ): QueenScoreEntry = QueenScoreEntry(
     id = "",
     key = "suggestion:$proposalId:${if (taken) "taken" else "declined"}",
     runId = runId,
     area = ScoreArea.Suggestion,
     signal = ScoreSignalSource.SuggestionDecision,
-    points = if (taken) QueenScorePoints.SUGGESTION_TAKEN else QueenScorePoints.SUGGESTION_DECLINED,
+    points = values[if (taken) ScoreValue.SuggestionTaken else ScoreValue.SuggestionDeclined],
+    valuesVersion = version,
     atEpochMillis = atEpochMillis,
     choiceRef = proposalId,
     reason = "suggestion ${if (taken) "taken" else "declined"}: ${scoreWord(action)} on ${scoreWord(target)}",
 )
+
+/** A suggestion's line, at the values of the run it was made in. */
+internal fun suggestionScoreBatch(
+    state: QueenScoreState, proposalId: String, runId: String, action: String, target: String, taken: Boolean, atEpochMillis: Long,
+): QueenScoreBatch {
+    val version = state.versionFor(runId)
+    return QueenScoreBatch(
+        listOf(suggestionScoreEntry(proposalId, runId, action, target, taken, atEpochMillis, state.values(version), version)),
+    )
+}
+
 /** A test or CI step: what it reports is not the worker's own word. */
 private fun TaskExecutor.isCheck(): Boolean = when (this) {
     is TaskExecutor.TestRunner, is TaskExecutor.GitHubAction -> true
@@ -146,6 +172,9 @@ internal fun runScores(
     val runId = run.id.value
     val mine = state.scores.filter { it.runId == runId }
     val hers = mine.any { it.key == planKey(runId) }
+    // One version of values for all of a run, so a later reading of its journal comes to the same points.
+    val version = state.versionFor(runId)
+    val values = state.values(version)
     val tasks = definition.tasks.associateBy { it.id }
     val out = mutableListOf<QueenScoreEntry>()
     val choices = mutableListOf<ChoiceOutcomeRecord>()
@@ -179,6 +208,7 @@ internal fun runScores(
         reason = "$words (step ${scoreWord(taskId.value)}" + (role(taskId)?.let { " given to ${scoreWord(it)}" } ?: "") + ")",
         correctsId = corrects,
         workerRef = worker(taskId, index),
+        valuesVersion = version,
     )
 
     /** A pass still standing: its number for the task, and the points given for it so far. */
@@ -226,7 +256,8 @@ internal fun runScores(
                 revoke(id, at, index)
                 val number = next("pass", id)
                 val checked = checks(id)
-                val points = if (checked) QueenScorePoints.stepPass(retries[id] ?: 0) else QueenScorePoints.STEP_FINISHED_UNCHECKED
+                // A step only the agent says is finished is worth nothing.
+                val points = if (checked) values.stepPass(retries[id] ?: 0) else 0
                 out += step(
                     stepKey("pass", id, number), id,
                     if (checked) "step passed its test or CI" else "step finished, not checked",
@@ -241,7 +272,7 @@ internal fun runScores(
                         for ((earlier, pass) in standing) {
                             if (pass.confirmed || !definition.isAfter(checkTask, earlier)) continue
                             pass.confirmed = true
-                            val confirmed = QueenScorePoints.stepPass(retries[earlier] ?: 0)
+                            val confirmed = values.stepPass(retries[earlier] ?: 0)
                             pass.points += confirmed
                             out += step(
                                 stepKey("confirmed", earlier, pass.number), earlier, "step confirmed by a later test or CI",
@@ -260,7 +291,7 @@ internal fun runScores(
                 out += step(
                     stepKey("retry", id, next("retry", id)), id,
                     if (fault) "step restarted, the provider's fault" else "step retried",
-                    if (fault) QueenScorePoints.STEP_PROVIDER_FAULT else QueenScorePoints.STEP_RETRIED,
+                    if (fault) 0 else values[ScoreValue.StepRetried],
                     event.occurredAtEpochMillis, index,
                 )
             }
@@ -268,7 +299,7 @@ internal fun runScores(
                 val id = event.taskDefinitionId
                 revoke(id, event.occurredAtEpochMillis, index)
                 out += step(
-                    stepKey("fail", id, next("fail", id)), id, "step failed", QueenScorePoints.STEP_FAILED,
+                    stepKey("fail", id, next("fail", id)), id, "step failed", values[ScoreValue.StepFailed],
                     event.occurredAtEpochMillis, index,
                 )
                 choice(id, false, event.occurredAtEpochMillis, index)
@@ -298,8 +329,12 @@ internal fun runScores(
     val status = run.status
     if (hers && status.isTerminal()) {
         // One line for what the run came to, then only corrections of it.
-        fun settle(area: ScoreArea, signal: ScoreSignalSource, firstKey: String, points: Int, choiceRef: String, reason: String) {
-            val given = mine.filter { it.area == area }
+        fun settle(
+            area: ScoreArea, signal: ScoreSignalSource, firstKey: String, points: Int, choiceRef: String, reason: String,
+            finished: Boolean? = null, retried: Int? = null,
+        ) {
+            // The keeper's verdict is its own line: it is neither counted against the outcome nor taken back by it.
+            val given = mine.filter { it.area == area && it.signal != ScoreSignalSource.KeeperVerdict }
             if (given.lastOrNull()?.reason == reason) return
             out += QueenScoreEntry(
                 id = "",
@@ -312,17 +347,25 @@ internal fun runScores(
                 choiceRef = choiceRef,
                 reason = reason,
                 correctsId = given.firstOrNull()?.id,
+                valuesVersion = version,
+                finished = finished,
+                retries = retried,
             )
         }
         val retried = retries.values.sum()
-        val (words, points) = when (status) {
-            WorkflowRunStatus.Completed -> "run finished" to QueenScorePoints.runEnd(completed = true, retries = retried)
-            WorkflowRunStatus.Failed -> "run failed" to QueenScorePoints.runEnd(completed = false, retries = retried)
-            else -> "run stopped" to QueenScorePoints.RUN_STOPPED
+        // A run the keeper stopped, for their own reasons, is worth nothing and judges nothing.
+        val (words, finished) = when (status) {
+            WorkflowRunStatus.Completed -> "run finished" to true
+            WorkflowRunStatus.Failed -> "run failed" to false
+            else -> "run stopped" to null
         }
+        val points = finished?.let { values.runEnd(completed = it, retries = retried) } ?: 0
         val cost = dollars((run.knownCostUsd() * 1_000_000.0).roundToLong()) +
             if (run.hasUnpricedUsage()) " and more unpriced" else ""
-        settle(ScoreArea.RunEnd, ScoreSignalSource.RunOutcome, "run:$runId", points, runId, "$words, $retried retr${if (retried == 1) "y" else "ies"}, cost $$cost")
+        settle(
+            ScoreArea.RunEnd, ScoreSignalSource.RunOutcome, "run:$runId", points, runId,
+            "$words, $retried retr${if (retried == 1) "y" else "ies"}, cost $$cost", finished, retried,
+        )
         // Her own ruling only: a takeover the keeper allowed was not hers. It shows its outcome when the run finishes or fails.
         val takeover = run.takeover
         if (takeover != null && takeover.approvedBy == TakeoverApprover.Queen && status != WorkflowRunStatus.Cancelled) {
@@ -330,7 +373,7 @@ internal fun runScores(
             val host = takeover.hostRoleId.value
             settle(
                 ScoreArea.AntagonistPlea, ScoreSignalSource.AntagonistRulingOutcome, "plea:$runId",
-                if (held) QueenScorePoints.PLEA_HELD else QueenScorePoints.PLEA_FAILED, host,
+                values[if (held) ScoreValue.PleaHeld else ScoreValue.PleaFailed], host,
                 "takeover you allowed, the run ${if (held) "finished" else "failed"} " +
                     "(let the Antagonist take over ${scoreWord(host)})",
             )

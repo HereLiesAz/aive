@@ -47,7 +47,7 @@ import com.hereliesaz.geministrator.queen.PlanningRecord
 import com.hereliesaz.geministrator.workflow.OrchestratedWorkflowFactory
 import com.hereliesaz.geministrator.workflow.improvement.PlanDecisionScore
 import com.hereliesaz.geministrator.workflow.improvement.declinedPlanRunId
-import com.hereliesaz.geministrator.workflow.improvement.planScoreEntry
+import com.hereliesaz.geministrator.workflow.improvement.planScoreBatch
 import com.hereliesaz.geministrator.workflow.WorkflowDefinitionPreparer
 import com.hereliesaz.geministrator.workflow.WorkflowLaunchService
 import com.hereliesaz.geministrator.workflow.uniqueLaunchStamp
@@ -347,7 +347,7 @@ private suspend fun ApplicationRuntime.startPlannedWorkflow(
         objectiveProvenance = inputs.objectiveProvenance,
     )
     // Before the run is first published, so its steps are scored as hers.
-    recordScore(planScoreEntry(decision, plan.steps.size, "run-$stamp", now))
+    recordScore { planScoreBatch(it, decision, plan.steps.size, "run-$stamp", now) }
     val skippedMissing = com.hereliesaz.geministrator.queen.missingForSkippedReviewer(notes?.record?.skipped, providerRegistry.linkedSourceIds().size)
     rememberMissing("run-$stamp", inputs.missing + listOfNotNull(skippedMissing))
     rememberHiveSigns("run-$stamp", com.hereliesaz.geministrator.queen.HiveSigns.nominated(plan))
@@ -418,7 +418,7 @@ private class ChosenPlan(val plan: OrchestrationPlan, val notes: PlanningNotes?,
 @OptIn(ExperimentalTime::class)
 private suspend fun ApplicationRuntime.recordDeclinedPlan(plan: OrchestrationPlan, objective: String) {
     val now = Clock.System.now().toEpochMilliseconds()
-    recordScore(planScoreEntry(PlanDecisionScore.Declined, plan.steps.size, declinedPlanRunId(objective, now), now))
+    recordScore { planScoreBatch(it, PlanDecisionScore.Declined, plan.steps.size, declinedPlanRunId(objective, now), now) }
 }
 
 /** The planning stage for the field, from the roles in hand. */

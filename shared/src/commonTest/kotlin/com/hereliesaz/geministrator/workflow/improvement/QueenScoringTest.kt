@@ -133,9 +133,29 @@ class QueenScoringTest {
             step(RetryScheduled(runId, test, 2, "no", 2), RetryScheduled(runId, test, 3, "no", 3), TaskCompleted(runId, test, 4)),
         )
         assertEquals(-3, step(RetryScheduled(runId, test, 2, "no", 2), TaskFailed(runId, test, "no", 3)))
-        assertEquals(9, QueenScorePoints.runEnd(completed = true, retries = 0, keeperApproved = true))
-        assertEquals(7, QueenScorePoints.runEnd(completed = true, retries = 2, keeperApproved = true))
-        assertEquals(2, QueenScorePoints.PLEA_HELD)
-        assertEquals(-2, QueenScorePoints.PLEA_FAILED)
+        assertEquals(5, ScoreValues().runEnd(completed = true, retries = 0))
+        assertEquals(3, ScoreValues().runEnd(completed = true, retries = 2))
+        assertEquals(2, ScoreValues()[ScoreValue.PleaHeld])
+        assertEquals(-2, ScoreValues()[ScoreValue.PleaFailed])
+    }
+
+    @Test
+    fun theKeepersVerdictIsGivenOnceAndALaterReadingKeepsIt() = runBlocking<Unit> {
+        val ledger = planned()
+        val events = listOf(TaskCompleted(runId, test, 2))
+        ledger.score(WorkflowRunStatus.Completed, events)
+        val given = ledger.append { verdictScoreBatch(it, runId.value, approved = false, atEpochMillis = 200) }
+        assertEquals(-4, given.single().points)
+        assertEquals(ScoreSignalSource.KeeperVerdict, given.single().signal)
+        assertEquals(emptyList(), ledger.append { verdictScoreBatch(it, runId.value, approved = true, atEpochMillis = 201) })
+        // The run's own line neither counts the verdict nor takes it back.
+        assertEquals(emptyList(), ledger.score(WorkflowRunStatus.Completed, events))
+        assertEquals(6, ledger.overallBreakdown().totalPoints)
+    }
+
+    @Test
+    fun thereIsNoVerdictOnARunSheDidNotPlan() = runBlocking<Unit> {
+        val ledger = InMemoryQueenScoreStore()
+        assertEquals(emptyList(), ledger.append { verdictScoreBatch(it, runId.value, approved = true, atEpochMillis = 1) })
     }
 }

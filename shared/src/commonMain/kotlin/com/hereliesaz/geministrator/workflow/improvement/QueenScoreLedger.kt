@@ -59,6 +59,14 @@ data class QueenScoreEntry(
     val workerRef: String? = null,
     /** What makes this line one of a kind, so scoring the same thing again appends nothing. */
     val key: String? = null,
+    /** The version of values [points] were given under ([ScoreValueEpoch]); 0 is the initial values. */
+    val valuesVersion: Int = 0,
+    /** On a run's outcome line: whether it finished (true) or failed (false); null on a stopped run and every other line. */
+    val finished: Boolean? = null,
+    /** On a run's outcome line: its retries, the provider's faults left out. */
+    val retries: Int? = null,
+    /** On the keeper's verdict line: whether they approved the result. */
+    val approved: Boolean? = null,
 )
 
 /** Breakdown of a run's (or the Queen's overall) score, showing how and where it was earned. */
