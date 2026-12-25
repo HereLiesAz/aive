@@ -64,7 +64,7 @@ class PlanRejectionServiceTest {
     }
 
     @Test
-    fun applyingGateCannotBeContradictedBySecondManualRejection() = runBlocking {
+    fun aRejectionLeftApplyingCanBeTriedAgain() = runBlocking {
         val repository = RecordingGateRepository(planGate().applying(ApprovalDecisionIntent.Reject, null, "decision in flight"))
         val gateway = RecordingGateway()
         val service = PlanRejectionService(
@@ -73,16 +73,14 @@ class PlanRejectionServiceTest {
             sessionGateway = gateway,
         )
 
-        assertFailsWith<IllegalArgumentException> {
-            service.rejectPlan(
-                gateId = GATE_ID,
-                handle = HANDLE,
-                nowEpochMillis = 10L,
-            )
-        }
+        val rejected = service.rejectPlan(
+            gateId = GATE_ID,
+            handle = HANDLE,
+            nowEpochMillis = 10L,
+        )
 
-        assertEquals(0, gateway.cancelCalls)
-        assertEquals(ApprovalGateStatus.Applying, repository.get(GATE_ID)?.status)
+        assertEquals(1, gateway.cancelCalls)
+        assertEquals(ApprovalGateStatus.Rejected, rejected.status)
     }
 
     private fun planGate() = ApprovalGate(

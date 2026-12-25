@@ -73,7 +73,7 @@ class WorkflowApprovalServiceTest {
     }
 
     @Test
-    fun applyingGateStillAwaitingApprovalCancelsAndRejectsWithoutRepeatingApproval() = runBlocking {
+    fun applyingGateStillAwaitingApprovalSendsTheSameApprovalAgain() = runBlocking {
         val fixture = fixture(failure = IllegalStateException("response lost"))
         assertFailsWith<IllegalStateException> {
             fixture.service.approvePlan(fixture.gate.id, fixture.handle, null, "Approve", 20L)
@@ -84,13 +84,23 @@ class WorkflowApprovalServiceTest {
 
         val recovered = fixture.service.approvePlan(fixture.gate.id, fixture.handle, null, "Approve", 21L)
 
+        // A passing error is not the keeper saying no: the plan is not rejected and the session not cancelled.
+        assertEquals(ApprovalGateStatus.Approved, recovered.status)
+        assertEquals(2, fixture.gateway.approvalCalls)
+        assertEquals(0, fixture.gateway.cancelCalls)
+    }
+
+    @Test
+    fun aClaimedRejectionIsFinishedNotTurnedIntoAnApproval() = runBlocking {
+        val fixture = fixture()
+        fixture.repository.put(fixture.gate.applying(ApprovalDecisionIntent.Reject, null, "No"))
+
+        val recovered = fixture.service.approvePlan(fixture.gate.id, fixture.handle, null, "Approve", 21L)
+
         assertEquals(ApprovalGateStatus.Rejected, recovered.status)
-        assertEquals(1, fixture.gateway.approvalCalls)
+        assertEquals("No", recovered.decisionNote)
+        assertEquals(0, fixture.gateway.approvalCalls)
         assertEquals(1, fixture.gateway.cancelCalls)
-        assertEquals(ManagedSessionStatus.Failed, fixture.gateway.sessionStatus)
-        val decisions = fixture.events.snapshot().filterIsInstance<ApprovalDecisionReceived>()
-        assertEquals(1, decisions.size)
-        assertEquals(false, decisions.single().approved)
     }
 
     private suspend fun fixture(
