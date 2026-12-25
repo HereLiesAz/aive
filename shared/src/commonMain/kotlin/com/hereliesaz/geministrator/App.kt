@@ -335,7 +335,8 @@ fun App(
         }
     }
 
-    LaunchedEffect(runtimeState, projectFileService, automaticProjectRestoreAttempted) {
+    // The flag is read, not a key: setting it below must not restart, and so cancel, the restore it guards.
+    LaunchedEffect(runtimeState, projectFileService) {
         if (automaticProjectRestoreAttempted) return@LaunchedEffect
         if (runtimeState is ApplicationRuntimeState.Loading) return@LaunchedEffect
         if (runtimeState !is ApplicationRuntimeState.NoProject) {
@@ -1118,7 +1119,17 @@ fun App(
             text = stringResource(Res.string.delegation_ask_text, proposal.senderRole, proposal.recipientRole, proposal.title, proposal.objective) +
                 (proposal.problem?.let { "\n" + stringResource(Res.string.delegation_ask_problem, it) } ?: ""),
             actions = listOf(
-                PlatformAskAction(stringResource(Res.string.delegation_approve)) { scope.launch { runtime?.approveDelegation(proposal.id) } },
+                PlatformAskAction(stringResource(Res.string.delegation_approve)) {
+                    scope.launch {
+                        try {
+                            runtime?.approveDelegation(proposal.id)?.let { actionFailure = ActionFailure(it, "") }
+                        } catch (failure: CancellationException) {
+                            throw failure
+                        } catch (failure: Exception) {
+                            actionFailure = actionFailureOf(getString(Res.string.app_approval_failed), failure)
+                        }
+                    }
+                },
                 PlatformAskAction(stringResource(Res.string.delegation_decline)) { runtime?.declineDelegation(proposal.id) },
             ),
         )
@@ -1451,7 +1462,7 @@ fun App(
                 onLoadTrophicHistory = { run -> runtime?.loadTrophicHistory(run) ?: emptyMap() },
                 onLoadOperationalProfiles = { run -> runtime?.loadOperationalProfiles(run) ?: emptyMap() },
                     plan = planDecision?.let { pending -> WorldPlanPrompt(pending.decision) { yes -> pending.answer.complete(yes) } },
-                    notice = actionFailure?.what ?: actionDone ?: launchError,
+                    notice = actionFailure?.notice ?: actionDone ?: launchError,
                     onDismissNotice = { actionFailure = null; actionDone = null; launchError = null },
                     // Planning and making the swarm is the queen's work; a plan waiting on the keeper is not.
                     settingUp = launching && planDecision == null,

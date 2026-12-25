@@ -8,7 +8,6 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 
@@ -50,18 +49,25 @@ class OtlpTraceExporter(
     httpClient: HttpClient,
     private val settings: () -> TraceExportSettings,
     private val retryPolicy: OtlpRetryPolicy = OtlpRetryPolicy(),
-    maxQueuedSpans: Int = DEFAULT_MAX_QUEUED_SPANS,
+    val maxQueuedSpans: Int = DEFAULT_MAX_QUEUED_SPANS,
     private val maxBatchSpans: Int = DEFAULT_MAX_BATCH_SPANS,
 ) {
     // The collector's headers (which may carry a key) go only where the keeper pointed them: no redirect is followed.
     private val httpClient: HttpClient = httpClient.config { followRedirects = false }
-    private val queue = Channel<OtelSpan>(maxQueuedSpans, BufferOverflow.DROP_OLDEST)
+    private val queue = Channel<OtelSpan>(maxQueuedSpans)
 
     /** Told how each drained batch ended, so a caller can record delivery only once it happened. */
     var onBatchFinished: (suspend (List<OtelSpan>, OtlpExportOutcome) -> Unit)? = null
 
-    fun enqueue(spans: List<OtelSpan>) {
-        spans.forEach { queue.trySend(it) }
+    /** Queues [spans] and returns those that had to be dropped, the oldest first, to make room. */
+    fun enqueue(spans: List<OtelSpan>): List<OtelSpan> {
+        val dropped = mutableListOf<OtelSpan>()
+        for (span in spans) {
+            while (!queue.trySend(span).isSuccess) {
+                dropped += queue.tryReceive().getOrNull() ?: break
+            }
+        }
+        return dropped
     }
 
     /** Drains the queue forever; cancel the calling coroutine to stop. */
