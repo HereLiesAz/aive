@@ -30,7 +30,7 @@ The roadmap is the one list; this is its short checklist. DONE has evidence in t
 ## Memory layer
 - [ ] RAM: bounded associator candidates, Memory Web top-K before layout, derived tables whole, subgraph recall on a device, record CI counts in `BOUNDED_MEMORY.md`
 - [ ] Macro maker: owner decisions on secret-looking arguments and operation naming
-- [ ] Responsibilities: Deep-REM long-term passes (`allowsLongTerm` unread); device runs of the idle responsibilities
+- [ ] Responsibilities: device runs of the idle responsibilities
 - [x] Macro capture, fold, replay, launch, cues, slots, CLI actions, sequences (#1677, #1678, #1692, #1707, #1710, #1714, #1716, #1719)
 - [x] Bounded memory slices (#1671, #1681, #1694, #1699, #1706, #1709, #1711, #1715, #1717)
 - [x] Responsibilities: `habit-review`, `memory-recollection-link`, `memory-sort`, `procedure-review`, `semantic-associator`
