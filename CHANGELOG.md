@@ -31,6 +31,8 @@ has not been compiled or tested on the machine that wrote it; CI is the check.
   that hid behind that are fixed. Android CI runs the shared, provider and Python tests; release lint runs on pull requests;
   an APK without proot fails the build; AzNavRail and the release toolchain are pinned; a Hall Monitor freeze also stops
   nested child sessions; the pre-edit hook runs outside Windows.
+- **After the merge.** On Windows the worktree guard took a rooted link target (`\etc\hosts`) for one inside the worktree;
+  it is followed from the drive's root now. The macOS installer job takes its JDK from Zulu.
 
 ## 0.91 to 0.105 — from 2026-11-19
 

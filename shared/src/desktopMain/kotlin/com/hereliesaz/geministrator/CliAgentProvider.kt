@@ -577,7 +577,16 @@ private fun followLinks(from: java.nio.file.Path, path: java.nio.file.Path): jav
                 } else {
                     if (++links > MAX_LINKS_FOLLOWED) return null
                     val target = runCatching { Files.readSymbolicLink(next) }.getOrNull() ?: return null
-                    if (target.isAbsolute) current = target.root
+                    // Windows has targets with a root that are not absolute: `\etc\x` starts at the drive's root, and `C:x` in whatever
+                    // folder that drive happens to be in, which cannot be known here.
+                    val targetRoot = target.root
+                    if (targetRoot != null) {
+                        current = when {
+                            target.isAbsolute -> targetRoot
+                            targetRoot.toString() == target.fileSystem.separator -> current.root
+                            else -> return null
+                        }
+                    }
                     target.map { it.toString() }.asReversed().forEach { names.addFirst(it) }
                 }
             }
