@@ -23,6 +23,7 @@ import com.hereliesaz.geministrator.workflow.isSystemExecutor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -103,7 +105,8 @@ class SystemExecutorDistributedWorkloadRunner(
         )
 
         var execution = integration.dispatch(context())
-        while (true) {
+        try {
+          while (true) {
             delegatedTaskRun = delegatedTaskRun.apply(execution)
             delegatedRun = delegatedRun.copy(
                 taskRuns = delegatedRun.taskRuns + (delegatedTask.id to delegatedTaskRun),
@@ -136,6 +139,12 @@ class SystemExecutorDistributedWorkloadRunner(
 
             delay(pollIntervalMillis)
             execution = integration.reconcile(context())
+          }
+        } catch (cancelled: CancellationException) {
+            // The lease is gone (cancelled, requeued or moved), so what was started for it is stopped here.
+            delegatedTaskRun = delegatedTaskRun.apply(execution)
+            withContext(NonCancellable) { runCatchingCancellable { integration.cancel(context()) } }
+            throw cancelled
         }
     }
 
