@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.distributed
 
 import com.hereliesaz.geministrator.Sha256
+import com.hereliesaz.geministrator.domain.DistributedComputeRequirements
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.ArtifactRef
