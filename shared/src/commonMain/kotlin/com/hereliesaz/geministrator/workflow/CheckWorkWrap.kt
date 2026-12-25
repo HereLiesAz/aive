@@ -41,6 +41,7 @@ object CheckWorkWrap {
         // A held step's output reaches no consumer (releasedDependencies), so nothing is derived from it here either.
         if (upstream.holdOutput) return CheckWorkWrapDecision.Unchanged
         val upstreamRun = run.taskRuns[fromId] ?: return CheckWorkWrapDecision.Unchanged
+        if (upstreamRun.isQuarantined) return CheckWorkWrapDecision.Unchanged
         if (upstreamRun.status != TaskRunStatus.Completed) return CheckWorkWrapDecision.Unchanged
         val artifacts = upstreamRun.artifacts
         if (artifacts.any { TEMPLATE_METADATA_KEY in it.metadata }) return CheckWorkWrapDecision.Unchanged

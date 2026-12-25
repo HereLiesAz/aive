@@ -278,7 +278,15 @@ data class TaskRun(
      * struggling provider is not hit every second. Null means no wait (a failover, the keeper's own retry, a turned-back output).
      */
     val retryNotBefore: Long? = null,
+    /**
+     * The hold the engine put on this task's output (septic quarantine), or null. Only the engine sets it and only the
+     * queen rules on it; nothing an agent writes reaches this field (docs/Ecology-and-the-Swarm.md).
+     */
+    val quarantine: OutputQuarantine? = null,
 ) {
+    /** True while a quarantine keeps this task's output from consumers: awaiting the queen, or kept held by her. */
+    val isQuarantined: Boolean get() = quarantine != null && quarantine.status != QuarantineStatus.Released
+
     init {
         require(progress == null || progress in 0f..1f) { "Task progress must be normalized 0f..1f" }
     }
@@ -364,8 +372,27 @@ data class WorkflowRun(
     }
 }
 
-/** [task]'s dependencies whose output reaches it: everything it depends on, minus tasks holding their output. */
-fun WorkflowDefinition.releasedDependencies(task: TaskDefinition): List<TaskDefinitionId> {
+/** Where a quarantine stands. [Pending] waits for the queen; [Kept] is her ruling to keep holding; [Released] lets the output through. */
+@Serializable
+enum class QuarantineStatus { Pending, Kept, Released }
+
+/**
+ * A runtime hold on the output of one [attempt] of a task, with why it was set ([reason]) and what the queen said
+ * ([ruling]). Separate from [TaskDefinition.holdOutput], which is the user's own standing hold and which the queen never lifts.
+ */
+@Serializable
+data class OutputQuarantine(
+    val attempt: Int,
+    val reason: String,
+    val status: QuarantineStatus = QuarantineStatus.Pending,
+    val ruling: String? = null,
+)
+
+/**
+ * [task]'s dependencies whose output reaches it: everything it depends on, minus tasks whose output the user holds
+ * ([TaskDefinition.holdOutput]) or that [run] has in quarantine ([TaskRun.isQuarantined]).
+ */
+fun WorkflowDefinition.releasedDependencies(task: TaskDefinition, run: WorkflowRun): List<TaskDefinitionId> {
     val held = tasks.filter(TaskDefinition::holdOutput).mapTo(mutableSetOf(), TaskDefinition::id)
-    return task.dependsOn.filterNot { it in held }
+    return task.dependsOn.filterNot { it in held || run.taskRuns[it]?.isQuarantined == true }
 }

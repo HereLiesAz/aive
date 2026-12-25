@@ -177,7 +177,7 @@ class FilmFramesExecutorIntegration(
     }
 
     private suspend fun plan(context: TaskExecutorContext): Plan {
-        val released = context.definition.releasedDependencies(context.task).map { it.value }.toSet()
+        val released = context.definition.releasedDependencies(context.task, context.run).map { it.value }.toSet()
         fun texts(taskId: String): List<String> = if (taskId !in released) {
             emptyList()
         } else {

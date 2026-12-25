@@ -43,7 +43,7 @@ internal actual fun settleDependencies(
 private fun runFacts(taskRun: TaskRun, undecidedFailure: Boolean) = RunStateFacts(
     status = nativeStatus(taskRun.status),
     why = when (taskRun.blockingReason?.code) {
-        WorkflowRunFactory.EXECUTOR_INTEGRATION_UNAVAILABLE, ROLE_BUDGET_SPENT, SPEND_CAP_STOP -> BlockedBy.HELD
+        WorkflowRunFactory.EXECUTOR_INTEGRATION_UNAVAILABLE, ROLE_BUDGET_SPENT, SPEND_CAP_STOP, OUTPUT_QUARANTINE_PENDING -> BlockedBy.HELD
         WorkflowRunFactory.CONDITION_NOT_MET -> BlockedBy.CONDITION_NOT_MET
         WorkflowRunFactory.APPROVAL_NOT_GRANTED -> BlockedBy.APPROVAL_NOT_GRANTED
         OPTIONAL_STEP_SKIPPED -> BlockedBy.OPTIONAL_SKIPPED

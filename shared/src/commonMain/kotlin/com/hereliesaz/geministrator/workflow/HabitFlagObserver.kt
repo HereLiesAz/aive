@@ -48,7 +48,7 @@ class HabitFlagObserver(
             val handlerRun = run.taskRuns[handler.id] ?: continue
             if (!isFinishedAgent(handler, handlerRun)) continue
             val window = windowOf(handlerRun) ?: continue
-            for (sourceId in definition.releasedDependencies(handler)) {
+            for (sourceId in definition.releasedDependencies(handler, run)) {
                 val (_, executor) = finishedSystemTask(definition, run, sourceId) ?: continue
                 record(project, definition, run, handler, handlerRun, executor, window, ProcedureFlagSource.Handled)
             }
@@ -57,7 +57,7 @@ class HabitFlagObserver(
         // cautions about the operation are the user's, counted apart from the handlers'.
         for (task in definition.tasks) {
             val (_, executor) = finishedSystemTask(definition, run, task.id) ?: continue
-            for (userId in definition.releasedDependencies(task)) {
+            for (userId in definition.releasedDependencies(task, run)) {
                 val user = definition.tasks.firstOrNull { it.id == userId } ?: continue
                 val userRun = run.taskRuns[userId] ?: continue
                 if (!isFinishedAgent(user, userRun)) continue

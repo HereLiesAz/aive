@@ -108,7 +108,7 @@ object ChatPostStep {
     /** The text a post step sends: what the steps it waits for produced, in order, never its own words. Empty when there is none. */
     internal fun textFor(context: TaskExecutorContext): String {
         val byId = context.definition.tasks.associateBy { it.id }
-        val parts = context.definition.releasedDependencies(context.task).mapNotNull { id ->
+        val parts = context.definition.releasedDependencies(context.task, context.run).mapNotNull { id ->
             val dep = byId[id]
             if (dep == null || dep.executor is TaskExecutor.HumanApproval) return@mapNotNull null
             context.run.taskRuns[id]?.artifacts.orEmpty().mapNotNull { it.textContent }.takeIf { it.isNotEmpty() }?.joinToString("\n")

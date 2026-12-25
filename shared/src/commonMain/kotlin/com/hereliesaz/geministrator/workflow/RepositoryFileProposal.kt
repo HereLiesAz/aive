@@ -156,6 +156,7 @@ internal fun TaskExecutorContext.approvedFileProposal(producer: TaskDefinitionId
     require(approved) { "File proposal requires a completed human approval depending on the proposal" }
     val sourceRun = run.taskRuns[producer]?.takeIf { it.status == TaskRunStatus.Completed }
         ?: error("Proposal task did not complete")
+    require(!sourceRun.isQuarantined) { "Proposal output is in quarantine" }
     val artifact = sourceRun.artifacts.singleOrNull { it.kind == ArtifactKind.CodeChange }
         ?: error("Expected exactly one code-change proposal artifact")
     require(artifact.taskRunId == sourceRun.id) { "Proposal artifact belongs to another task run" }
@@ -168,6 +169,7 @@ internal fun TaskExecutorContext.approvedFileProposal(producer: TaskDefinitionId
         } ?: error("Host proposal requires one released snapshot")
         val snapshotRun = run.taskRuns[snapshotTask.id]?.takeIf { it.status == TaskRunStatus.Completed }
             ?: error("Host snapshot did not complete")
+        require(!snapshotRun.isQuarantined) { "Host snapshot output is in quarantine" }
         val snapshotArtifact = snapshotRun.artifacts.singleOrNull { it.kind == ArtifactKind.CommandOutput }
             ?: error("Host snapshot has no unique output")
         require(snapshotArtifact.taskRunId == snapshotRun.id) { "Snapshot belongs to another task run" }

@@ -162,7 +162,7 @@ internal sealed class RemoteRunEvent {
     /**
      * A task produced an artifact. [preview] is the start of its text, at most
      * [RemoteRunEventLimits.PREVIEW_BYTES]; [sizeBytes] is the whole text's UTF-8 size. A task
-     * that holds its output ([TaskDefinition.holdOutput]) sends no preview ([withheld]).
+     * that holds its output ([TaskDefinition.holdOutput], or a quarantine) sends no preview ([withheld]).
      */
     data class ArtifactProduced(
         override val runId: String,
@@ -414,7 +414,7 @@ internal fun WorkflowEvent.toRemoteRunEvent(
             approved = approved,
         )
         is ArtifactCreated -> {
-            val withheld = tasks[taskDefinitionId]?.holdOutput == true
+            val withheld = tasks[taskDefinitionId]?.holdOutput == true || run.taskRuns[taskDefinitionId]?.isQuarantined == true
             val text = artifact.textContent
             val preview = if (withheld) null else text?.let { capUtf8(it, RemoteRunEventLimits.PREVIEW_BYTES) }
             RemoteRunEvent.ArtifactProduced(
