@@ -22,14 +22,14 @@ You stay in charge. Plans are shown to you before anything runs, and the hive st
 
 Bring your own AI. Connect the providers and agents you already use (hosted model APIs with your own key, a model on your phone, your own accounts, coding agents, GitHub Actions). The Aive sends them only the work you assign. Free keyless gateways are switched on by default on a fresh install, so with no source of your own, work you start can go to one of them; they are used last, and you can remove them in Settings. The privacy policy says so plainly.
 
-It remembers. The Aive keeps agent memory and a short receipt of each action on your device, so the hive learns your habits and picks up where it stopped. Nothing is sent anywhere for that. You can export it or back it up under a passphrase you choose.
+It remembers. The Aive keeps agent memory and a short receipt of each action on your device, so the hive learns your habits and picks up where it stopped. The app sends nothing on its own for that; if Android backup is on, your device backup includes the memory, and a memory stage you move to a hosted model sends it excerpts. You can export it or back it up under a passphrase you choose.
 
 What it is built for:
 - Governed workflows: a graph of work staffed by roles, providers or automation, with approval gates and spend caps.
 - Coding work on your repositories (GitHub, GitLab), with changes landing on branches you can review.
 - Creatures you can raise, evolve and acquire; some breeds are one-time purchases.
 
-No ads. No analytics. No tracking. Open source under the Apache License 2.0: https://github.com/HereLiesAz/aive
+No ads and no tracking. No analytics unless you turn on sharing with the maintainer. Open source under the Apache License 2.0: https://github.com/HereLiesAz/aive
 
 ### What's new
 

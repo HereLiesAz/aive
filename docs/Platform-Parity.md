@@ -37,7 +37,7 @@ Notes.
 | Bound service for a companion app (IDEaz) on the same device | yes | yes | n/a | n/a |
 | Remote relay link (host side, encrypted, off by default) | decision: needs the Play Console foreground-service declaration first (owner step) | yes (foreground service; manifest declares it for this build only) | not built | not built |
 | Pairing (code, Copy, Share, Reset, revoke) | decision | yes | not built | not built |
-| A2A server (other agents start workflows here) | not built | not built | yes (on by default, loopback; opt-in LAN with an allow list) | not built |
+| A2A server (other agents start workflows here) | not built | not built | yes (off by default; loopback, opt-in LAN over HTTPS with an allow list) | not built |
 | A2A client (connect to an agent by its card) | yes | yes | yes | yes |
 | Launch a workflow over the relay | decision | queued until the app is next opened (see below) | not built | not built |
 

@@ -6,7 +6,7 @@ An objective becomes a short film made of **still frames**: a concept, a storybo
 
 It is never run on a schedule: it spends money, so a schedule refuses a swarm with the frames or assemble step (`ScheduleVetting`), and the coding suite never includes it.
 
-**Status: start it from Work › Orchestrate.** The short-film swarm is listed there by name where this app can run its two film steps (the desktop, where `Main.kt` registers them); pick it, type the objective (*a film about a lighthouse keeper who finds a letter*) and it starts. Elsewhere it is not offered. It cannot be scheduled (`ScheduleVetting` refuses it, said in words when a schedule is turned on).
+**Status: start it from Swarm › Orchestrate.** The short-film swarm is listed there by name where this app can run its two film steps (the desktop, where `Main.kt` registers them); pick it, type the objective (*a film about a lighthouse keeper who finds a letter*) and it starts. Elsewhere it is not offered. It cannot be scheduled (`ScheduleVetting` refuses it, said in words when a schedule is turned on).
 
 ## The steps
 
@@ -127,4 +127,4 @@ Each is a default chosen to keep moving. **Wrong if** says what would show it is
 - **Films and frames are not cleaned up.** `~/.aive/film` grows by a few megabytes per frame. Wrong if disk space matters: delete old folders by hand.
 - **No creative roles.** The swarm reuses Product Manager, UX Designer and Adversarial Reviewer. Wrong if you want a storyboard artist or an art director: add the roles to your copy of the swarm.
 - **OpenAI only.** The frames step uses the image tool the node-character pipeline already uses. Wrong if you want another image source: implement `FilmImageApi`.
-- **Its own way to start.** It is not in the coding suite, since it needs a desktop and spends money. Wrong if you would rather have it appear with the other suites. Today it has no way to start at all (see Status above).
+- **Its own way to start.** It is not in the coding suite, since it needs a desktop and spends money. Wrong if you would rather have it appear with the other suites.

@@ -22,7 +22,7 @@ Basis: the developer receives no user data unless the user turns on **Share with
 | App activity → Other user-generated content (objectives, task text, role instructions, artifacts and memory excerpts sent to the chosen AI provider) | Yes | Yes (see "Keyless gateways" below) | No | Optional | App functionality |
 | Files and docs (repository files and snapshots sent to the chosen AI provider, GitHub or GitLab) | Yes | Yes (see "Keyless gateways" below) | No | Optional | App functionality |
 | App info and performance → Diagnostics (run timing, ids, token counts, cost, failure kinds; only when the keeper turns on trace export to a collector they name) | Yes | No (user-initiated transfer) | No | Optional | App functionality |
-| App info and performance → Other app performance data (IDs and versions of installed Store packages, sent to the Store to check for updates) | Yes, only when a Store surface is opened (the app has none at present; a world panel is planned) | No | Yes | Optional | App functionality |
+| App info and performance → Other app performance data (IDs and versions of installed Store packages, sent to the Store to check for updates) | Yes, only when a Store surface is opened | No | Yes | Optional | App functionality |
 
 Purchases are not a data type here: Google Play Billing handles them and the app sends no purchase data to the developer or a third party (see "Judgment calls").
 
