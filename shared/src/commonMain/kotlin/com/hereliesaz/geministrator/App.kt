@@ -225,7 +225,7 @@ fun App(
     // The one improvement ledger: the queen's suggestions are rows of it, decided in Messages.
     val improvementStore = remember { SettingsImprovementStore() }
     val queenScoreStore = remember { com.hereliesaz.geministrator.workflow.improvement.SettingsQueenScoreStore() }
-    // Off until the person turns it on (Settings > This device); while on it sends at most once a day.
+    // Off until the person turns it on (Settings > This device). It sends on its own, at most once a day, only with Send every day on too.
     val maintainerShare = remember {
         com.hereliesaz.geministrator.share.MaintainerShare(
             APP_VERSION_NAME,

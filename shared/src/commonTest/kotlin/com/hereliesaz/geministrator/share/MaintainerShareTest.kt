@@ -98,14 +98,80 @@ class MaintainerShareTest {
     }
 
     @Test
-    fun itSendsOnItsOwnOnceADay() = runTest {
+    fun itSendsOnItsOwnOnlyWithTheDailySwitch() = runTest {
+        val share = share()
+        share.setDaily(true)
+        assertFalse(share.daily)
+        assertTrue(settings.keys.isEmpty())
+        share.setEnabled(true)
+        share.addNote("it broke")
+        assertFalse(share.daily)
+        clock += 10 * MaintainerShare.DAY_MILLIS
+        assertNull(share.sendIfDue())
+        assertTrue(posted.isEmpty())
+    }
+
+    @Test
+    fun itSendsOnItsOwnOnceADayWhatSendNowWould() = runTest {
+        share().run {
+            setEnabled(true)
+            addNote("it broke")
+        }
+        clock += 3 * MaintainerShare.DAY_MILLIS
+        share().setDaily(true)
+        // Not at once: a day after the switch.
+        assertNull(share().sendIfDue())
+        clock += MaintainerShare.DAY_MILLIS
+        val shown = share().preview()!!
+        assertEquals(ShareOutcome.Sent, share().sendIfDue())
+        assertEquals(listOf(shown.body), posted)
+        // A new instance is a restart: the switch and the day are remembered.
+        clock += MaintainerShare.DAY_MILLIS - 1
+        assertTrue(share().daily)
+        assertNull(share().sendIfDue())
+        clock += 1
+        assertEquals(ShareOutcome.Sent, share().sendIfDue())
+        assertEquals(2, posted.size)
+    }
+
+    @Test
+    fun aSendByHandPutsOffTheDailyOne() = runTest {
         val share = share()
         share.setEnabled(true)
-        assertNull(share.sendIfDue())
-        clock += MaintainerShare.DAY_MILLIS
-        assertEquals(ShareOutcome.Sent, share.sendIfDue())
+        share.setDaily(true)
+        clock += MaintainerShare.DAY_MILLIS - 1
+        assertEquals(ShareOutcome.Sent, share.send(share.preview()!!))
+        clock += 1
         assertNull(share.sendIfDue())
         assertEquals(1, posted.size)
+    }
+
+    @Test
+    fun aFailedDailySendWaitsForTheNextDay() = runTest {
+        share().run {
+            setEnabled(true)
+            setDaily(true)
+        }
+        status = HttpStatusCode.InternalServerError
+        clock += MaintainerShare.DAY_MILLIS
+        assertEquals(ShareOutcome.Failed, share().sendIfDue())
+        clock += MaintainerShare.DAY_MILLIS - 1
+        assertNull(share().sendIfDue())
+        assertEquals(1, posted.size)
+        status = HttpStatusCode.Created
+        clock += 1
+        assertEquals(ShareOutcome.Sent, share().sendIfDue())
+        assertEquals(2, posted.size)
+    }
+
+    @Test
+    fun turningSharingOffTurnsTheDailySwitchOff() = runTest {
+        val share = share()
+        share.setEnabled(true)
+        share.setDaily(true)
+        share.setEnabled(false)
+        share.setEnabled(true)
+        assertFalse(share.daily)
     }
 
     @Test

@@ -682,7 +682,9 @@
     <string name="device_crash_detail">A report is sent only after a crash.</string>
     <string name="device_crash_send">Send crash reports</string>
     <string name="share_label">Share with the maintainer</string>
-    <string name="share_detail">Off unless you turn it on. Sends counts of how recalled memories were used, counts of improvement proposals, and notes you type here: when you press Send, and about once a day while the app is open. No memory text, prompts, files, keys or account or device ids. Only the maintainer can read it.</string>
+    <string name="share_detail">Off unless you turn it on. Sends counts of how recalled memories were used, counts of improvement proposals, and notes you type here, when you press Send. No memory text, prompts, files, keys or account or device ids. Only the maintainer can read it.</string>
+    <string name="share_daily_label">Send every day</string>
+    <string name="share_daily_detail">Off unless you turn it on. At most once a day while the app is open, sends the same report Send now would (Show what will be sent), with any waiting notes, without asking again. First a day after you turn it on; if it fails, it tries again the next day.</string>
     <string name="share_note_label">Bug report or idea to share</string>
     <string name="share_note_hint">Describe a bug or an idea</string>
     <string name="share_add_note">Add to report</string>
@@ -693,7 +695,7 @@
     <string name="share_send">Send now</string>
     <string name="share_nothing">Nothing to send yet.</string>
     <string name="share_sent">Sent.</string>
-    <string name="share_failed">Not sent. It is kept and tried again later.</string>
+    <string name="share_failed">Not sent. Your notes and counts are kept.</string>
     <string name="device_crashlog_name">Crash log on this computer</string>
     <string name="device_crashlog_detail">Kept here, never sent. Keys and your home folder are hidden. Copy it only if you choose to share it.</string>
     <string name="device_crashlog_show">View</string>
