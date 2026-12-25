@@ -173,6 +173,9 @@ sealed class ApplicationRuntimeFailure(message: String, cause: Throwable? = null
     class Corrupted(message: String, cause: Throwable? = null) : ApplicationRuntimeFailure(message, cause)
 }
 
+/** A launch that may not replace a run was refused: one is still unfinished. */
+class ActiveRunUnfinishedException : IllegalStateException("A run is already unfinished; a new launch would replace it")
+
 class WorkflowRuntimePublisher {
     private val mutableState = MutableStateFlow<ApplicationRuntimeState>(ApplicationRuntimeState.Loading)
     val state: StateFlow<ApplicationRuntimeState> = mutableState.asStateFlow()
@@ -1055,70 +1058,84 @@ class ApplicationRuntime private constructor(
     val state: StateFlow<ApplicationRuntimeState> = publisher.state
 
     suspend fun loadLatest() {
+        runtimeMutex.withLock { loadLatestLocked() }
+    }
+
+    /**
+     * Stores a new run with [launch] and makes it the active one, only while no run is unfinished. The check, the
+     * store and the switch share the runtime lock, so no other launch can come between them and be replaced.
+     */
+    internal suspend fun launchWhenIdle(launch: suspend () -> Unit) {
         runtimeMutex.withLock {
-            publisher.publish(ApplicationRuntimeState.Loading)
-            try {
-                val projects = persistence.projects.all()
-                if (projects.isEmpty()) {
-                    retireOutgoing(continuing = null)
-                    replaceCurrent(null)
-                    publisher.publish(ApplicationRuntimeState.NoProject(roles))
-                    return@withLock
-                }
+            if (current?.state?.run?.status?.isTerminal() == false) throw ActiveRunUnfinishedException()
+            launch()
+            loadLatestLocked()
+        }
+    }
 
-                // A run whose hive was deleted is history only: it is never resumed, so startup skips it.
-                val knownHives = persistence.definitions.all().mapTo(mutableSetOf()) { it.id }
-                val latestProjectRun = projects
-                    .flatMap { project ->
-                        persistence.runs.byProject(project.id)
-                            // A nested child belongs to its parent's run; it is never the run on screen.
-                            .filter { it.workflowDefinitionId in knownHives && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
-                            .map { run -> project to run }
-                    }
-                    .maxByOrNull { (_, run) -> run.updatedAtEpochMillis }
-
-                if (latestProjectRun == null) {
-                    retireOutgoing(continuing = null)
-                    replaceCurrent(null)
-                    publisher.publish(
-                        ApplicationRuntimeState.NoRun(
-                            project = projects.maxByOrNull(Project::updatedAtEpochMillis) ?: projects.first(),
-                            roles = roles,
-                        ),
-                    )
-                    return@withLock
-                }
-
-                val (project, run) = latestProjectRun
-                val storedDefinition = persistence.definitions.get(run.workflowDefinitionId)
-                    ?: error("Workflow definition ${run.workflowDefinitionId.value} was not found")
-                val repairedDefinition = repairKnownNodeCreatureRigCycle(storedDefinition)
-                if (repairedDefinition !== storedDefinition) {
-                    persistence.definitions.put(repairedDefinition)
-                }
-                // The run follows the hive it started with, not a later save under the same id.
-                val definition = run.definitionSnapshot?.let(::repairKnownNodeCreatureRigCycle) ?: repairedDefinition
-                val runtimeState = try {
-                    coordinator.resume(run.id)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (failure: Throwable) {
-                    throw classifyResumeFailure(failure)
-                }
-
-                retireOutgoing(continuing = run.id)
-                replaceCurrent(Current(project, definition, runtimeState))
-                publishCurrent()
-                startCycling()
-            } catch (cancellation: CancellationException) {
-                // A cancelled caller is not a failed load: what was showing keeps showing.
-                restorePublishedState()
-                throw cancellation
-            } catch (failure: Throwable) {
+    private suspend fun loadLatestLocked() {
+        publisher.publish(ApplicationRuntimeState.Loading)
+        try {
+            val projects = persistence.projects.all()
+            if (projects.isEmpty()) {
                 retireOutgoing(continuing = null)
                 replaceCurrent(null)
-                publishFailure(failure)
+                publisher.publish(ApplicationRuntimeState.NoProject(roles))
+                return
             }
+
+            // A run whose hive was deleted is history only: it is never resumed, so startup skips it.
+            val knownHives = persistence.definitions.all().mapTo(mutableSetOf()) { it.id }
+            val latestProjectRun = projects
+                .flatMap { project ->
+                    persistence.runs.byProject(project.id)
+                        // A nested child belongs to its parent's run; it is never the run on screen.
+                        .filter { it.workflowDefinitionId in knownHives && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
+                        .map { run -> project to run }
+                }
+                .maxByOrNull { (_, run) -> run.updatedAtEpochMillis }
+
+            if (latestProjectRun == null) {
+                retireOutgoing(continuing = null)
+                replaceCurrent(null)
+                publisher.publish(
+                    ApplicationRuntimeState.NoRun(
+                        project = projects.maxByOrNull(Project::updatedAtEpochMillis) ?: projects.first(),
+                        roles = roles,
+                    ),
+                )
+                return
+            }
+
+            val (project, run) = latestProjectRun
+            val storedDefinition = persistence.definitions.get(run.workflowDefinitionId)
+                ?: error("Workflow definition ${run.workflowDefinitionId.value} was not found")
+            val repairedDefinition = repairKnownNodeCreatureRigCycle(storedDefinition)
+            if (repairedDefinition !== storedDefinition) {
+                persistence.definitions.put(repairedDefinition)
+            }
+            // The run follows the hive it started with, not a later save under the same id.
+            val definition = run.definitionSnapshot?.let(::repairKnownNodeCreatureRigCycle) ?: repairedDefinition
+            val runtimeState = try {
+                coordinator.resume(run.id)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Throwable) {
+                throw classifyResumeFailure(failure)
+            }
+
+            retireOutgoing(continuing = run.id)
+            replaceCurrent(Current(project, definition, runtimeState))
+            publishCurrent()
+            startCycling()
+        } catch (cancellation: CancellationException) {
+            // A cancelled caller is not a failed load: what was showing keeps showing.
+            restorePublishedState()
+            throw cancellation
+        } catch (failure: Throwable) {
+            retireOutgoing(continuing = null)
+            replaceCurrent(null)
+            publishFailure(failure)
         }
     }
 

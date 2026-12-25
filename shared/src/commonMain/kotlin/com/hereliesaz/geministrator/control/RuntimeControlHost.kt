@@ -548,9 +548,13 @@ class RuntimeControlHost(
                 objective = objective,
                 // Another agent wrote it, not the keeper: every step that can change something waits at a context-taint gate.
                 objectiveProvenance = ContextProvenance.ExternalContent,
+                // The check above gives the early answer; this one holds even against a launch made since.
+                onlyWhenIdle = true,
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
+        } catch (e: com.hereliesaz.geministrator.ActiveRunUnfinishedException) {
+            fail(ControlErrorCode.Conflict, "A run is already unfinished; a new launch would replace it")
         } catch (e: IllegalArgumentException) {
             fail(ControlErrorCode.InvalidArgument, clip(e.message ?: "The hive cannot be run"))
         }

@@ -88,6 +88,11 @@ suspend fun ApplicationRuntime.launchSavedWorkflow(
      * refused for an improvement loop that no longer keeps its own rules (SELF_IMPROVEMENT.md §4); the keeper's is not.
      */
     startedByKeeper: Boolean = false,
+    /**
+     * Start only while no run is unfinished, else throw [ActiveRunUnfinishedException]: for starts with no keeper
+     * behind them, which may never replace a run. A planned launch is the keeper's and does not take this.
+     */
+    onlyWhenIdle: Boolean = false,
 ) {
     if (!startedByKeeper && definition.id.value == SelfImprovementLoop.HIVE_ID) {
         // An IllegalArgumentException, so a remote interface is told why; a schedule keeps the reason in its note.
@@ -152,16 +157,23 @@ suspend fun ApplicationRuntime.launchSavedWorkflow(
         roles = launchRoles,
         rolesToPersist = storedLaunchRoles,
     )
-    launchService.launch(
-        project = project,
-        definition = definition,
-        workflowRunId = WorkflowRunId("run-$stamp"),
-        objective = cleanObjective,
-        nowEpochMillis = now,
-        taskRunIdFactory = { id -> TaskRunId("run-$stamp-${id.value}") },
-        parentWorkflowRunIds = parents,
-        objectiveProvenance = provenance,
-    )
-    rememberMissing("run-$stamp", staffingMissing(com.hereliesaz.geministrator.queen.staffQueen(launchRoles), providerRegistry.linkedSourceIds()))
-    loadLatest()
+    val store: suspend () -> Unit = {
+        launchService.launch(
+            project = project,
+            definition = definition,
+            workflowRunId = WorkflowRunId("run-$stamp"),
+            objective = cleanObjective,
+            nowEpochMillis = now,
+            taskRunIdFactory = { id -> TaskRunId("run-$stamp-${id.value}") },
+            parentWorkflowRunIds = parents,
+            objectiveProvenance = provenance,
+        )
+        rememberMissing("run-$stamp", staffingMissing(com.hereliesaz.geministrator.queen.staffQueen(launchRoles), providerRegistry.linkedSourceIds()))
+    }
+    if (onlyWhenIdle) {
+        launchWhenIdle(store)
+    } else {
+        store()
+        loadLatest()
+    }
 }

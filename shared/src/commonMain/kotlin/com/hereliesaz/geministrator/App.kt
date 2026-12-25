@@ -915,6 +915,8 @@ fun App(
                     objective = if (event == null) due.objective else com.hereliesaz.geministrator.workflow.schedule.TriggerObjective.compose(due.objective, event),
                     // Outside text never counts as the keeper's: a step that can change something waits at the context-taint gate.
                     objectiveProvenance = if (event == null) due.objectiveProvenance() else ContextProvenance.ExternalContent,
+                    // A schedule never replaces a run, even one the keeper launched since the ticker looked.
+                    onlyWhenIdle = true,
                 )
             }
             if (!started) error("A launch was in progress")

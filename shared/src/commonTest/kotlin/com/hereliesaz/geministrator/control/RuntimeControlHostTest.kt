@@ -1,6 +1,8 @@
 package com.hereliesaz.geministrator.control
 
+import com.hereliesaz.geministrator.ActiveRunUnfinishedException
 import com.hereliesaz.geministrator.ApplicationRuntime
+import com.hereliesaz.geministrator.launchSavedWorkflow
 import com.hereliesaz.geministrator.azphalt.AuthoredWorkflowStore
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
@@ -253,6 +255,29 @@ class RuntimeControlHostTest {
 
         val run = persistence.projects.all().flatMap { persistence.runs.byProject(it.id) }.single()
         assertEquals(ContextProvenance.ExternalContent, run.objectiveProvenance)
+    }
+
+    @Test
+    fun aLaunchWithNoKeeperBehindItNeverReplacesAnUnfinishedRun() = runBlocking<Unit> {
+        val persistence = InMemoryWorkflowPersistence()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val runtime = ApplicationRuntime.create(providers = listOf(StaffingProvider()), scope = scope, persistence = persistence)
+            val host = RuntimeControlHost({ runtime }, Authored())
+            val queen = buildJsonObject { put("id", "queen"); put("name", "Queen"); put("roleId", "orchestrator") }
+            val id = host.makeHive("Go", agent("a"), queen)["id"]!!.jsonPrimitive.content
+            val definition = persistence.definitions.get(WorkflowDefinitionId(id))!!
+
+            runtime.launchSavedWorkflow(definition = definition, objective = "One", onlyWhenIdle = true)
+            assertFailsWith<ActiveRunUnfinishedException> {
+                runtime.launchSavedWorkflow(definition = definition, objective = "Two", onlyWhenIdle = true)
+            }
+
+            val run = persistence.projects.all().flatMap { persistence.runs.byProject(it.id) }.single()
+            assertEquals("One", run.objective)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test
