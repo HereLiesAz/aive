@@ -62,6 +62,7 @@ class RelayHostRouterTest {
         assertEquals(11L, pong.num("id"))
         assertEquals(1L, pong.num("seq"))
         assertEquals(now, pong.num("ts"))
+        assertEquals(client.sid, pong.str("re"), "the reply names the session that asked")
         assertTrue(Regex("^[0-9a-f]{16}$").matches(pong.str("sid")))
 
         router.onFrame("c1", client.frame { put("t", "ping"); put("id", 12) })

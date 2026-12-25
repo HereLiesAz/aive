@@ -108,7 +108,9 @@ export async function openFrame(keyB64, room, dir, data) {
 
 /**
  * One client connection's protocol state: its own sid and sequence for sealing requests, and the
- * replay guard for replies (strictly increasing seq per host sid, timestamp within ten minutes).
+ * replay guard for replies. A reply must name this connection's sid in `re` (the sid is fresh random
+ * bytes, so frames recorded from another connection are refused), with a strictly increasing seq per
+ * host sid and a timestamp within ten minutes.
  */
 export class ClientSession {
   constructor({ room, key, now = Date.now }) {
@@ -138,7 +140,7 @@ export class ClientSession {
       return null;
     }
     if (!message || typeof message !== "object" || typeof message.sid !== "string" || !/^[0-9a-f]{16}$/.test(message.sid)) return null;
-    if (message.seq !== opened.seq || typeof message.ts !== "number") return null;
+    if (message.seq !== opened.seq || typeof message.ts !== "number" || message.re !== this.sid) return null;
     if (Math.abs(message.ts - this.now()) > MAX_CLOCK_SKEW_MS) return null;
     const last = this.lastSeq.get(message.sid);
     if (last !== undefined && message.seq <= last) return null;
