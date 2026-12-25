@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -83,8 +84,9 @@ internal fun PlanDecisionContent(
             )
             if (size.bigForSmallGoal) Text(stringResource(Res.string.plan_size_big), style = planBody)
         }
+        // A height of its own, not a weight: the chat that holds this card scrolls, and a weighted child of an unbounded column gets no height.
         Column(
-            modifier = Modifier.weight(1f, fill = false).scrollWithArrows(),
+            modifier = Modifier.heightIn(max = PLAN_MAX_HEIGHT).scrollWithArrows(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             SelectionContainer {
@@ -142,6 +144,9 @@ internal fun PlanDecisionContent(
         }
     }
 }
+
+/** The tallest the plan and the reviewer's words stand before they scroll. */
+private val PLAN_MAX_HEIGHT = 360.dp
 
 /** The plan card's words: the HUD's serif, its ink for what is said and its dim for what is detail. */
 private val planBody: TextStyle

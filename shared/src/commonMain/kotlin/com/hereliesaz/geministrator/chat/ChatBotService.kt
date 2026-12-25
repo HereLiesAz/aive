@@ -79,9 +79,9 @@ internal class ChatBotService(
         notifications = null
     }
 
-    private suspend fun reply(chatId: String, text: String) {
+    private suspend fun reply(chatId: String, text: String): Boolean {
         val clean = ChatText.safe(text, platform.safeChars, secrets())
-        sendLock.withLock { transport.send(chatId, clean) }
+        return sendLock.withLock { transport.send(chatId, clean) }
     }
 
     /** Looks at the runs and tells the paired chat what is new, paced. Visible for tests. */
@@ -89,7 +89,13 @@ internal class ChatBotService(
         val keeper = pairing.paired ?: return
         val runs = attention.snapshot() ?: return
         val message = notifier.poll(runs) ?: notifier.flush() ?: return
-        reply(keeper.chatId, message)
+        var sent = false
+        try {
+            sent = reply(keeper.chatId, message)
+        } finally {
+            // Not delivered (refused or threw): it is told at a later look.
+            if (!sent) notifier.undelivered()
+        }
     }
 
     /** Sends [text] to the keeper's paired chat and to no other. False when nobody is paired or the send failed. */

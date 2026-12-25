@@ -257,7 +257,7 @@ fun App(
     var runtime by remember { mutableStateOf<ApplicationRuntime?>(null) }
     var runtimeGeneration by remember { mutableStateOf(0) }
     var launching by remember { mutableStateOf(false) }
-    // Why the last launch did not start. It stays beside Feed it with what was typed, rather than
+    // Why the last launch did not start. It is said in the world's log, with what was typed left in the feed, rather than
     // replacing the screen with a runtime failure (Conveyance: one element carries an act to its end).
     var launchError by remember { mutableStateOf<String?>(null) }
     // The Sources the last launch failed with, and whether that failure is one mended under Sources; both cleared when a launch starts.

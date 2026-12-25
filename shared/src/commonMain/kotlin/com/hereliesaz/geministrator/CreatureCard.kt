@@ -264,7 +264,8 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
         Spacer(Modifier.height(12.dp))
         HudAction(stringResource(Res.string.card_rerun), { c.rerun.invoke() }, glyph = HudGlyph.Play, tag = "card-rerun")
     }
-    if (card.canMessage && c.message != null) AssignWork(c.message)
+    // Keyed to the creature: what was typed for one is never sent to the next one selected.
+    if (card.canMessage && c.message != null) androidx.compose.runtime.key(card.id) { AssignWork(c.message) }
     if (card.actions.isNotEmpty()) {
         Spacer(Modifier.height(16.dp))
         Text(stringResource(Res.string.card_needs_you), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
