@@ -5,6 +5,7 @@
 //! the assignment pattern needs look-around. If matching ever fails at run time
 //! (a backtracking limit), the whole text is masked: fail closed.
 
+use aive_core::secret_shape::{holds_value, looks_like_credential};
 use fancy_regex::{Captures, Regex};
 use std::sync::OnceLock;
 
@@ -23,9 +24,9 @@ const PATTERNS: &[&str] = &[
     r"\bAIza[0-9A-Za-z_\-]{30,}",
     r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b",
     // An Authorization header value: the scheme word stays, the credential goes.
-    r"(?i)\b(bearer|basic)(\s+)[A-Za-z0-9._~+/=\-]{8,}",
+    r"(?i)\b(bearer|basic)(\s+)([A-Za-z0-9._~+/=\-]{8,})",
     // A key=value assignment that names what it holds; the name stays, the value goes.
-    r#"(?i)(?<![A-Za-z0-9_\-])("?(?:x-)?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|token|password|passwd|authorization)"?\s*[:=]\s*"?)(?!(?:bearer|basic)\s)[^\s",}&]{4,}"#,
+    r#"(?i)(?<![A-Za-z0-9_\-])("?(?:x-)?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|token|password|passwd|authorization)"?\s*[:=](\s*)"?)(?!(?:bearer|basic)\s)([^\s",}&]{4,})"#,
     // A Telegram bot token and a Discord bot token.
     r"\b[0-9]{6,12}:[A-Za-z0-9_\-]{30,}",
     r"\b[A-Za-z0-9_\-]{23,28}\.[A-Za-z0-9_\-]{6,7}\.[A-Za-z0-9_\-]{27,}",
@@ -46,13 +47,20 @@ fn compiled() -> &'static [Regex] {
 }
 
 fn replacement(caps: &Captures<'_, str>) -> String {
-    let first = caps.get(1).map_or("", |m| m.as_str());
-    if matches!(first.to_lowercase().as_str(), "bearer" | "basic") {
-        format!("{first}{}{MASK}", caps.get(2).map_or("", |m| m.as_str()))
-    } else if !first.is_empty() {
+    let group = |i| caps.get(i).map_or("", |m| m.as_str());
+    let (first, whole) = (group(1), group(0));
+    if first.is_empty() {
+        MASK.to_string()
+    } else if matches!(first.to_lowercase().as_str(), "bearer" | "basic") {
+        if looks_like_credential(group(3)) {
+            format!("{first}{}{MASK}", group(2))
+        } else {
+            whole.to_string()
+        }
+    } else if holds_value(first, group(2), group(3)) {
         format!("{first}{MASK}")
     } else {
-        MASK.to_string()
+        whole.to_string()
     }
 }
 

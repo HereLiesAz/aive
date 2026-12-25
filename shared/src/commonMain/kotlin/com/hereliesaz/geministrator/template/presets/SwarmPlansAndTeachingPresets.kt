@@ -5,6 +5,7 @@ import com.hereliesaz.geministrator.domain.PortSpec
 import com.hereliesaz.geministrator.domain.PortType
 import com.hereliesaz.geministrator.template.BuiltInTemplates
 import com.hereliesaz.geministrator.template.StepTemplate
+import com.hereliesaz.geministrator.workflow.MayChangeLines
 import com.hereliesaz.geministrator.workflow.StepOutputValidators
 
 /* Starting templates of one group of the catalog (docs/Step-Templates.md, "The starting templates"). Data only, made by [PresetKit]. */
@@ -13,7 +14,7 @@ internal object SwarmPlansAndTeachingPresets {
         BuiltInTemplates.WriteDocument, "swarm-plan", "worker",
         listOf(PortSpec("goal", PortType.Text, true), PortSpec("requirements", PortType.Text, true), PortSpec("roles", PortType.Any, true)),
         PresetKit.out("plan", ArtifactKind.TaskPlan, "application/json", "swarm-plan/v1", "swarm-plan-json"),
-        "Write the plan for the goal as one JSON object `{\"steps\":[{\"id\",\"name\",\"objective\",\"roleId\",\"dependsOn\",\"requiresHumanApproval\"}]}`: ordered steps, each with a role from the list given, what it depends on and whether the user approves it first. Meet every requirement given. Hand back the JSON and nothing else. Use only what the inputs give: invent no fact, figure or source, and do not claim to have sent, saved or published anything. Hand back the result and nothing else.",
+        "Write the plan for the goal as one JSON object `{\"steps\":[{\"id\",\"name\",\"objective\",\"roleId\",\"dependsOn\",\"requiresHumanApproval\"}]}`: ordered steps, each with a role from the list given, what it depends on and whether the user approves it first. Meet every requirement given. " + MayChangeLines.PLANNER_RULE + " Hand back the JSON and nothing else. Use only what the inputs give: invent no fact, figure or source, and do not claim to have sent, saved or published anything. Hand back the result and nothing else.",
         20_000L,
     )
 

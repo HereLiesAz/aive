@@ -13847,9 +13847,14 @@ data class RunTaskDelta (
     var `externalRun`: kotlin.String?
     , 
     /**
-     * The creature's clock, when it changed.
+     * The creature's clock, when it changed and there is one.
      */
     var `clock`: ClockFact?
+    , 
+    /**
+     * The creature's clock was taken away (a rewind): the task has none now.
+     */
+    var `clockCleared`: kotlin.Boolean
     , 
     /**
      * The artifact ids now (in order), when the artifacts changed.
@@ -13883,6 +13888,7 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalTypeClockFact.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalSequenceString.read(buf),
         )
     }
@@ -13900,6 +13906,7 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalString.allocationSize(value.`providerRun`) +
             FfiConverterOptionalString.allocationSize(value.`externalRun`) +
             FfiConverterOptionalTypeClockFact.allocationSize(value.`clock`) +
+            FfiConverterBoolean.allocationSize(value.`clockCleared`) +
             FfiConverterOptionalSequenceString.allocationSize(value.`artifactIds`)
     )
 
@@ -13916,6 +13923,7 @@ public object FfiConverterTypeRunTaskDelta: FfiConverterRustBuffer<RunTaskDelta>
             FfiConverterOptionalString.write(value.`providerRun`, buf)
             FfiConverterOptionalString.write(value.`externalRun`, buf)
             FfiConverterOptionalTypeClockFact.write(value.`clock`, buf)
+            FfiConverterBoolean.write(value.`clockCleared`, buf)
             FfiConverterOptionalSequenceString.write(value.`artifactIds`, buf)
     }
 }

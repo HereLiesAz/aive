@@ -3,10 +3,12 @@ package com.hereliesaz.geministrator.workflow
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.ProjectId
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.TaskUsage
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
@@ -28,7 +30,8 @@ import kotlinx.coroutines.sync.withLock
  * crash and every reconcile after a restart reattach to the same child run instead of starting a
  * duplicate. Each parent reconcile advances the child by one cycle through a coordinator owned by
  * that child (coordinator cycles are not reentrant). Human gates inside the child stay pending until
- * a person decides them; see [approvePendingHumanApproval].
+ * a person decides them; see [approvePendingHumanApproval] and [decidePending]. The parent's keeper pause, spend stop and
+ * lift follow into the child on the way, and a Hall Monitor freeze of the parent stops the child's sessions.
  */
 class WorkflowRunNestedWorkflowClient(
     private val persistence: WorkflowPersistence,
@@ -84,6 +87,8 @@ class WorkflowRunNestedWorkflowClient(
             taskRunIdFactory = { id -> TaskRunId("${childRunId.value}-${id.value}") },
             repository = childProject.repository,
             roles = context.run.roleSnapshot,
+            // The child's task text is the parent's: external stays external, so its taint gates fire here too.
+            objectiveProvenance = context.run.objectiveProvenance,
             // A nested workflow continues the run that dispatched it: it reads that run's memory lineage.
             parentWorkflowRunIds = listOf(context.run.id),
         )
@@ -100,11 +105,89 @@ class WorkflowRunNestedWorkflowClient(
         return run.toExternalRun()
     }
 
+    override suspend fun getRun(context: TaskExecutorContext, runId: String): ExternalExecutionRun {
+        followParent(context.run, WorkflowRunId(runId))
+        return getRun(context.project, runId)
+    }
+
+    /**
+     * Matches child [childId] to [parent] before it is cycled: the keeper's pause or resume of the parent
+     * is the child's too, and a parent that is not stopped for spend lifts the child's stop. A stop the
+     * child reached by itself stops the parent in the same cycle (the coordinator's nested spend check),
+     * so it is lifted only after the keeper lifts the parent's.
+     */
+    private suspend fun followParent(parent: WorkflowRun, childId: WorkflowRunId) {
+        val stored = persistence.runs.get(childId) ?: return
+        if (stored.status.isTerminal()) return
+        var child = stored
+        if (parent.spendPause == null && child.spendPause != null) {
+            child = liftSpendPause(child, decisionTime(nowEpochMillis(), child))
+        }
+        if ((parent.keeperPause != null) != (child.keeperPause != null)) {
+            child = child.copy(
+                keeperPause = parent.keeperPause,
+                updatedAtEpochMillis = decisionTime(nowEpochMillis(), child),
+            )
+        }
+        if (child != stored) persistence.runs.put(child)
+    }
+
+    override suspend fun holdForSpendStop(project: Project, runId: String, trip: SpendCapTrip): TaskUsage? {
+        val id = WorkflowRunId(runId)
+        val stored = persistence.runs.get(id) ?: return null
+        if (stored.status.isTerminal()) return stored.totalUsage()
+        val child = open(stored)
+        val held = child.coordinator.holdForSpendStop(
+            child.project, child.definition, child.state, trip, nowEpochMillis(),
+        )
+        childrenMutex.withLock { children[id] = ChildRuntime(child.coordinator, held) }
+        return held.run.totalUsage()
+    }
+
+    override suspend fun holdForFreeze(project: Project, runId: String): TaskUsage? {
+        val id = WorkflowRunId(runId)
+        val stored = persistence.runs.get(id) ?: return null
+        if (stored.status.isTerminal()) return stored.totalUsage()
+        val child = open(stored)
+        val held = child.coordinator.holdForParentFreeze(child.project, child.definition, child.state, nowEpochMillis())
+        childrenMutex.withLock { children[id] = ChildRuntime(child.coordinator, held) }
+        return held.run.totalUsage()
+    }
+
+    private class OpenChild(
+        val project: Project,
+        val definition: WorkflowDefinition,
+        val coordinator: WorkflowRuntimeCoordinator,
+        val state: WorkflowRuntimeState,
+    )
+
+    /** Takes [stored]'s runtime out of the cache, or reconnects one, to act on it outside a cycle. */
+    private suspend fun open(stored: WorkflowRun): OpenChild {
+        val childProject = checkNotNull(persistence.projects.get(stored.projectId)) {
+            "Project ${stored.projectId.value} was not found"
+        }
+        val definition = checkNotNull(persistence.definitionFor(stored)) {
+            "Workflow definition ${stored.workflowDefinitionId.value} was not found"
+        }
+        val cached = childrenMutex.withLock { children.remove(stored.id) }
+        val coordinator = cached?.coordinator ?: coordinatorFactory()
+        val state = cached?.state ?: try {
+            // Reconnecting provider sessions lets the coordinator cancel them too.
+            coordinator.resume(stored.id)
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (_: Throwable) {
+            WorkflowRuntimeState(stored)
+        }
+        return OpenChild(childProject, definition, coordinator, state)
+    }
+
     override suspend fun getRun(project: Project, runId: String): ExternalExecutionRun {
         val id = WorkflowRunId(runId)
         val stored = persistence.runs.get(id)
             ?: return ExternalExecutionRun(runId, ExternalExecutionStatus.Failed, message = "Nested workflow run $runId was not found")
-        if (stored.status.isTerminal()) {
+        // A run failed outside a cycle (a rejected escalation) is cycled once more, to end the rest of its work.
+        if (stored.status.isTerminal() && !stored.hasUnsettledFailure()) {
             childrenMutex.withLock { children.remove(id) }
             return stored.toExternalRun()
         }
@@ -145,27 +228,12 @@ class WorkflowRunNestedWorkflowClient(
     override suspend fun cancel(project: Project, runId: String) {
         val id = WorkflowRunId(runId)
         val stored = persistence.runs.get(id) ?: return
-        if (stored.status.isTerminal()) {
+        if (stored.status.isTerminal() && !stored.hasUnsettledFailure()) {
             childrenMutex.withLock { children.remove(id) }
             return
         }
-        val childProject = checkNotNull(persistence.projects.get(stored.projectId)) {
-            "Project ${stored.projectId.value} was not found"
-        }
-        val definition = checkNotNull(persistence.definitionFor(stored)) {
-            "Workflow definition ${stored.workflowDefinitionId.value} was not found"
-        }
-        val cached = childrenMutex.withLock { children.remove(id) }
-        val coordinator = cached?.coordinator ?: coordinatorFactory()
-        val state = cached?.state ?: try {
-            // Reconnecting provider sessions lets the coordinator cancel them too.
-            coordinator.resume(id)
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (_: Throwable) {
-            WorkflowRuntimeState(stored)
-        }
-        coordinator.cancel(childProject, definition, state, nowEpochMillis())
+        val child = open(stored)
+        child.coordinator.cancel(child.project, child.definition, child.state, nowEpochMillis())
     }
 
     /**
@@ -196,6 +264,35 @@ class WorkflowRunNestedWorkflowClient(
             .filter { it.status == TaskRunStatus.Running && it.resolvedExecutor() is TaskExecutor.NestedWorkflow }
             .mapNotNull(TaskRun::externalRunId)
             .any { approvePendingHumanApproval(it) }
+    }
+
+    /**
+     * Makes the keeper's decision in the run that waits on it: the first task awaiting approval or escalated in
+     * [childRunId] or, failing that, under its running nested children. [decide] acts through that run's own
+     * coordinator; the state it returns is kept for the next poll. False when nothing below [childRunId] waits.
+     */
+    suspend fun decidePending(
+        childRunId: String,
+        decide: suspend (NestedDecisionPoint) -> WorkflowRuntimeState,
+    ): Boolean {
+        val id = WorkflowRunId(childRunId)
+        val run = persistence.runs.get(id) ?: return false
+        if (run.status.isTerminal()) return false
+        val waiting = run.taskRuns.values.firstOrNull {
+            it.status == TaskRunStatus.AwaitingApproval || it.status == TaskRunStatus.Escalated
+        }
+        if (waiting == null) {
+            return run.taskRuns.values
+                .filter { it.status == TaskRunStatus.Running && it.executor is TaskExecutor.NestedWorkflow }
+                .mapNotNull(TaskRun::externalRunId)
+                .any { decidePending(it, decide) }
+        }
+        val child = open(run)
+        val decided = decide(
+            NestedDecisionPoint(child.project, child.definition, child.coordinator, child.state, waiting.taskDefinitionId),
+        )
+        childrenMutex.withLock { children[id] = ChildRuntime(child.coordinator, decided) }
+        return true
     }
 
     /**
@@ -248,8 +345,8 @@ class WorkflowRunNestedWorkflowClient(
                 return when {
                     humanApproval != null -> "$NESTED_HUMAN_APPROVAL_PREFIX ${id.value}: ${humanApproval.label}"
                     pending.status == TaskRunStatus.Escalated ->
-                        "Awaiting a failure-escalation decision in nested workflow run ${id.value} (${pending.taskDefinitionId.value})"
-                    else -> "Awaiting plan approval in nested workflow run ${id.value} (${pending.taskDefinitionId.value})"
+                        "$NESTED_ESCALATION_PREFIX ${id.value} (${pending.taskDefinitionId.value})"
+                    else -> "$NESTED_PLAN_APPROVAL_PREFIX ${id.value} (${pending.taskDefinitionId.value})"
                 }
             }
         // Surface a gate from a deeper nested run through every ancestor node.
@@ -267,6 +364,8 @@ class WorkflowRunNestedWorkflowClient(
     companion object {
         const val DEFAULT_MAX_DEPTH: Int = 4
         const val NESTED_HUMAN_APPROVAL_PREFIX: String = "Awaiting human approval in nested workflow run"
+        const val NESTED_PLAN_APPROVAL_PREFIX: String = "Awaiting plan approval in nested workflow run"
+        const val NESTED_ESCALATION_PREFIX: String = "Awaiting a failure-escalation decision in nested workflow run"
         private const val NESTED_DECISION_PREFIX: String = "Awaiting "
         private const val CHILD_RUN_PREFIX: String = "nested-d"
         private val CHILD_RUN_ID = Regex("^nested-d(\\d+)-.*")
@@ -274,6 +373,30 @@ class WorkflowRunNestedWorkflowClient(
         /** 0 for a top-level run; otherwise how many nested-workflow boundaries sit above [runId]. */
         fun nestingDepth(runId: WorkflowRunId): Int =
             CHILD_RUN_ID.matchEntire(runId.value)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    }
+}
+
+/** The run inside a nested workflow that waits on the keeper, with what is needed to decide there. */
+class NestedDecisionPoint(
+    val project: Project,
+    val definition: WorkflowDefinition,
+    val coordinator: WorkflowRuntimeCoordinator,
+    val state: WorkflowRuntimeState,
+    val taskDefinitionId: TaskDefinitionId,
+)
+
+/**
+ * What a nested-workflow task waits on the keeper for inside its child run: [TaskRunStatus.AwaitingApproval]
+ * (a human, plan or external-input approval), [TaskRunStatus.Escalated], or null when it waits for nothing.
+ */
+fun TaskRun.nestedDecision(): TaskRunStatus? {
+    if (status != TaskRunStatus.Running || executor !is TaskExecutor.NestedWorkflow) return null
+    val message = progressMessage ?: return null
+    return when {
+        message.startsWith(WorkflowRunNestedWorkflowClient.NESTED_ESCALATION_PREFIX) -> TaskRunStatus.Escalated
+        message.startsWith(WorkflowRunNestedWorkflowClient.NESTED_HUMAN_APPROVAL_PREFIX) ||
+            message.startsWith(WorkflowRunNestedWorkflowClient.NESTED_PLAN_APPROVAL_PREFIX) -> TaskRunStatus.AwaitingApproval
+        else -> null
     }
 }
 

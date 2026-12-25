@@ -1,6 +1,6 @@
 # Terms of Service for aive
 
-**Effective date:** November 5, 2026
+**Effective date:** December 25, 2026
 
 These Terms of Service ("Terms") govern your use of **aive** (the "App"), maintained through the [aive repository](https://github.com/HereLiesAz/aive). By using the App, you agree to these Terms. If you do not agree, do not use the App.
 
@@ -14,7 +14,7 @@ The App may be updated, modified, suspended, or discontinued. Features, compatib
 You are responsible for content and data you submit, create, import, or share through the App, including obtaining required rights and permissions. Back up data you cannot afford to lose. Where a privacy policy applies, it separately describes relevant handling of personal information; these Terms do not replace it.
 
 ## 4. Third-party software and services
-The App may integrate with third-party software, services, content, or APIs. Those providers' terms and privacy practices may apply. The maintainer does not control third-party availability or conduct. Open-source components retain their respective license terms.
+The App may integrate with third-party software, services, content, or APIs. Those providers' terms and privacy practices may apply. The maintainer does not control third-party availability or conduct. Open-source components retain their respective license terms. Such services include the AI providers you connect (fal among them, for images), the keyless gateways and AI Horde, and, if you switch on a chat bot, Telegram or Discord.
 
 Purchases made in the Google Play build (breeds, sold as one-time items through Google Play Billing) are governed by Google Play's terms, including payment and refunds. A purchased breed is a creature in the App; it is not a separate account or license.
 

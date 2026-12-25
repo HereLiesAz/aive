@@ -28,7 +28,7 @@ For one payload: a random 256-bit content key encrypts it with AES-256-GCM; for 
 
 Node IDs, display names, public keys and node descriptors; which node published and claimed which lease; the routing: a hashed lease ID, origin, requirements (capabilities, accelerators, CPU and memory floors, model IDs, required or preferred node IDs), the executor kind, times and lease duration; the final status (completed or failed); and sizes. It does not see the project, workflow, run, task, role, executor contents, artifacts or messages.
 
-It can still drop, delay or withhold messages, forge a cancellation or requeue, and offer a sealed lease again to a device that already ran it (read-only work, but it would run twice).
+It can still drop, delay or withhold messages, forge a cancellation or requeue, and offer a sealed lease again. A device that ran a lease and sent its result records the lease ID and never runs it again, and an offer whose sealed timestamp is over 25 hours old is ignored. A lease cut off before its result was sent can still be run again, and so can one offered to a second paired device that never saw it.
 
 ## Revocation
 

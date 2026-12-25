@@ -120,7 +120,7 @@ class OpenCodeActionsAgentProvider(
             sessions[runId] = Session(
                 request = request,
                 approved = MutableStateFlow(!request.requirePlanApproval),
-                approvedWithWorkflowChange = request.approvedEnginePlan()?.contains(OpenCodeAgentWorkflow.PATH) == true,
+                approvedWithWorkflowChange = allowsWorkflowChange(request.approvedEnginePlan()),
             )
         }
         return AgentRunHandle(runId)
@@ -141,7 +141,7 @@ class OpenCodeActionsAgentProvider(
                 Session(
                     request = request,
                     approved = MutableStateFlow(!request.requirePlanApproval || planApproved),
-                    approvedWithWorkflowChange = planApproved && planPreview?.contains(OpenCodeAgentWorkflow.PATH) == true,
+                    approvedWithWorkflowChange = planApproved && allowsWorkflowChange(planPreview),
                 )
             }
         }
@@ -340,9 +340,13 @@ class OpenCodeActionsAgentProvider(
         return null
     }
 
+    private fun allowsWorkflowChange(plan: String?): Boolean =
+        plan != null && OpenCodeAgentWorkflow.PATH in MayChangeLines.paths(plan)
+
     private fun planSummary(request: AgentTaskRequest, workflowChange: String?, branch: String): String = buildString {
         if (workflowChange != null) {
-            append("Approving this will $workflowChange ${OpenCodeAgentWorkflow.PATH} by committing it directly to $branch.\n\n")
+            append("Approving this will $workflowChange ${OpenCodeAgentWorkflow.PATH} by committing it directly to $branch.\n")
+            append(MayChangeLines.render(listOf(OpenCodeAgentWorkflow.PATH))).append("\n\n")
         }
         append("OpenCode ($model) will work on GitHub Actions:\n")
         append(request.objective.trim())

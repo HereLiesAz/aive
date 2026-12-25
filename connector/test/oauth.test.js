@@ -365,3 +365,41 @@ test("the client registry deletes expired registrations on read and on its alarm
   for (let i = 0; i < 10_000; i++) state.data.set(`c:live${i}`, { exp: now + 1000 });
   assert.equal((await reg()).status, 503, "full registry refuses new clients");
 });
+
+const refreshWith = (w, clientId, token) => w.call("POST", "/token", { form: { grant_type: "refresh_token", refresh_token: token, client_id: clientId } });
+
+test("a refresh token two rotations old still ends the family", async () => {
+  const w = await makeWorld();
+  const { started, tokens } = await getTokens(w);
+  const second = await (await refreshWith(w, started.reg.client_id, tokens.refresh_token)).json();
+  const third = await (await refreshWith(w, started.reg.client_id, second.refresh_token)).json();
+  assert.equal((await refreshWith(w, started.reg.client_id, tokens.refresh_token)).status, 400);
+  assert.equal((await refreshWith(w, started.reg.client_id, third.refresh_token)).status, 400, "the thief's token is dead too");
+});
+
+test("a registration that is used does not expire after ninety days", async () => {
+  const w = await makeWorld();
+  let now = Date.now();
+  w.env.clock = () => now;
+  const { started, tokens } = await getTokens(w);
+  let current = tokens.refresh_token;
+  for (let i = 0; i < 6; i++) {
+    now += 20 * 24 * 60 * 60 * 1000;
+    const response = await refreshWith(w, started.reg.client_id, current);
+    assert.equal(response.status, 200, `after ${(i + 1) * 20} days`);
+    current = (await response.json()).refresh_token;
+  }
+});
+
+test("a loopback client is named on the consent page and always needs the pairing code", async () => {
+  const w = await makeWorld();
+  await connect(w);
+  const started = await startAuthorize(w, { redirectUri: "http://127.0.0.1:5555/cb" });
+  const { callback, cookie } = await googleRoundTrip(w, started);
+  const html = await callback.text();
+  assert.match(html, /127\.0\.0\.1:5555/);
+  assert.match(html, /name="code"/);
+  const post = await w.call("POST", "/authorize", { headers: { cookie }, form: { csrf: csrfOf(html), decision: "allow" } });
+  assert.equal(post.status, 400, "allow without the code is refused");
+  assert.equal(post.headers.get("location"), null);
+});

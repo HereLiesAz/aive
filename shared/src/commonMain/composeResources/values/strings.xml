@@ -13,6 +13,7 @@
     <string name="app_runtime_bootstrap_failed">Runtime bootstrap failed</string>
     <string name="app_runtime_is_unavailable">Runtime is unavailable</string>
     <string name="app_workflow_launch_failed">Swarm launch failed</string>
+    <string name="app_launch_stopped_sources">The launch was stopped because the Sources or the app’s connections changed. Send it again.</string>
 
     <string name="mcp_servers_lead">MCP servers your agents can call while they work. Each server's tools run only after you allow them, once per swarm or always.</string>
     <string name="mcp_registry_search_query">Find MCP servers (3+ characters)</string>

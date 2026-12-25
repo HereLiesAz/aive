@@ -146,6 +146,29 @@ class DistributedLeaseClaimTest {
     }
 
     @Test
+    fun aRelayThatOffersAFinishedLeaseAgainDoesNotGetItRunTwice() = runTest {
+        val origin = client("origin")
+        val workerClient = client("worker")
+        InMemoryRelay(origin, workerClient).join()
+        val runner = RecordingRunner()
+        val worker = DistributedComputeWorker(workerClient, { node("worker") }, listOf(runner), backgroundScope, nowEpochMillis = { 1_000L })
+        worker.startOffers()
+        runCurrent()
+        var offer: ComputeRelayClientMessage.PublishSealedLease? = null
+        val relayed = origin.outbound!!
+        origin.outbound = { offer = it as ComputeRelayClientMessage.PublishSealedLease; relayed(it) }
+
+        origin.publish(envelope("lease-replay"))
+        withTimeout(60_000) { origin.leaseStates.first { it["lease-replay"]?.phase == DistributedLeasePhase.Completed } }
+        runCurrent()
+        val again = checkNotNull(offer)
+        workerClient.handle(ComputeRelayServerMessage.SealedLeaseOffered(again.routing, again.sealed))
+        runCurrent()
+
+        assertEquals(listOf("lease-replay"), runner.ran)
+    }
+
+    @Test
     fun aClaimTheRelayAnswersForAnotherWorkerDoesNotRunHereAndLeavesNoRecordOfAnUnconfirmedClaim() = runTest {
         val origin = client("origin")
         val workerClient = client("worker")

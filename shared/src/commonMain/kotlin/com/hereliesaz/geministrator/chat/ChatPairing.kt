@@ -20,6 +20,9 @@ sealed interface PairRequestOutcome {
     data object Busy : PairRequestOutcome
     data object AlreadyPaired : PairRequestOutcome
     data object NoRandomSource : PairRequestOutcome
+
+    /** Too many wrong codes: no more challenges until the keeper re-arms pairing (Listen off and on, or Unpair). */
+    data object Locked : PairRequestOutcome
 }
 
 sealed interface PairRedeemOutcome {
@@ -34,7 +37,8 @@ sealed interface PairRedeemOutcome {
 /**
  * One platform's pairing (docs/Chat-Bots.md). `/pair` from a chat starts a challenge for that chat only; the app shows the
  * one-time code ([pending]); the same chat sends the code back within [VALID_MILLIS]; only then is that chat the keeper.
- * A code works once, ends after [MAX_WRONG] wrong tries, and a second chat cannot replace a waiting challenge.
+ * A code works once, ends after [MAX_WRONG] wrong tries, and a second chat cannot replace a waiting challenge. After
+ * [MAX_WRONG_IN_ALL] wrong tries, counted across every challenge and sender, pairing is off until it is re-armed.
  */
 class ChatPairing(
     private val clock: () -> Long,
@@ -44,6 +48,7 @@ class ChatPairing(
     companion object {
         const val VALID_MILLIS: Long = 5L * 60L * 1000L
         const val MAX_WRONG: Int = 3
+        const val MAX_WRONG_IN_ALL: Int = 9
     }
 
     private class Challenge(val code: String, val who: ChatIdentity, val expiresAt: Long, var wrong: Int = 0)
@@ -52,6 +57,7 @@ class ChatPairing(
     data class Pending(val code: String, val expiresAtEpochMillis: Long)
 
     private var challenge: Challenge? = null
+    private var wrongInAll = 0
 
     var paired: ChatIdentity? = initiallyPaired
         private set
@@ -73,6 +79,7 @@ class ChatPairing(
 
     fun request(from: ChatIdentity): PairRequestOutcome {
         if (paired != null) return PairRequestOutcome.AlreadyPaired
+        if (wrongInAll >= MAX_WRONG_IN_ALL) return PairRequestOutcome.Locked
         val waiting = live()
         if (waiting != null && waiting.who != from) return PairRequestOutcome.Busy
         val code = newCode() ?: return PairRequestOutcome.NoRandomSource
@@ -90,7 +97,8 @@ class ChatPairing(
         if (c.who != from) return PairRedeemOutcome.NoChallenge
         if (!constantTimeEquals(c.code, code)) {
             c.wrong += 1
-            if (c.wrong >= MAX_WRONG) challenge = null
+            wrongInAll += 1
+            if (c.wrong >= MAX_WRONG || wrongInAll >= MAX_WRONG_IN_ALL) challenge = null
             return PairRedeemOutcome.Wrong
         }
         challenge = null
@@ -102,6 +110,7 @@ class ChatPairing(
     fun unpair() {
         paired = null
         challenge = null
+        wrongInAll = 0
     }
 
     fun cancelChallenge() {

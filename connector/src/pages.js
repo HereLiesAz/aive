@@ -60,19 +60,27 @@ const CAN = `<h2>Claude will be able to</h2>
 <ul><li>approve, reject or change anything</li><li>start a swarm or run a prompt</li><li>change your settings</li></ul>
 <p>You decide everything on your own device.</p>`;
 
+/** Who is asking and where the sign-in goes next. The name is whatever the application called itself. */
+function asking({ name, redirectUri, local }) {
+  const where = new URL(redirectUri).host;
+  return `<div class="box"><p>Application: <strong>${h(name || "(no name given)")}</strong> <small>(its own claim)</small></p>
+<p>After you allow, access goes to: <strong>${h(where)}</strong></p>
+${local ? "<p><strong>That is a program on this computer, not claude.ai.</strong> Allow it only if you started it yourself just now.</p>" : ""}</div>`;
+}
+
 const TRUST = `<h2>What this connector keeps</h2>
-<p>Your Google account's ID and email address, and your pairing code, encrypted. It reads your swarm's content only while Claude is asking for it, and does not store it. Turning off Remote access in The Aive, or using Reset pairing, deletes the pairing here too. <a href="${PRIVACY_URL}">Privacy policy</a></p>`;
+<p>Your Google account's ID and email address, and your pairing code, encrypted. It reads your swarm's content only while Claude is asking for it, and does not store it. Turning off Remote access in The Aive, or using Reset pairing, ends Claude's access; the stored pairing is deleted the next time Claude asks, and otherwise when its last sign-in expires. <a href="${PRIVACY_URL}">Privacy policy</a></p>`;
 
 export function errorPage(message, status = 400) {
   return respond("Aive connector", `<h1>Something is wrong</h1><div class="box err" role="alert">${h(message)}</div><p>Start again from Claude.</p>`, status);
 }
 
-export function pairingPage({ email, csrf, error, status = 200 }) {
+export function pairingPage({ email, csrf, client, error, status = 200 }) {
   return respond(
     "Connect Claude to your Aive",
     `<h1>Connect Claude to your Aive</h1>
 <p>Signed in as <strong>${h(email)}</strong>.</p>
-${CAN}${TRUST}
+${asking(client)}${CAN}${TRUST}
 ${error ? `<div class="box err" role="alert">${h(error)}</div>` : ""}
 <form method="post" action="/authorize" autocomplete="off">
 <input type="hidden" name="csrf" value="${h(csrf)}">
@@ -85,12 +93,12 @@ ${error ? `<div class="box err" role="alert">${h(error)}</div>` : ""}
   );
 }
 
-export function confirmPage({ email, csrf }) {
+export function confirmPage({ email, csrf, client }) {
   return respond(
     "Connect Claude to your Aive",
     `<h1>Connect Claude to your Aive</h1>
 <p>Signed in as <strong>${h(email)}</strong>. Your Aive is already paired.</p>
-${CAN}${TRUST}
+${asking(client)}${CAN}${TRUST}
 <form method="post" action="/authorize">
 <input type="hidden" name="csrf" value="${h(csrf)}">
 <div class="row"><button type="submit" name="decision" value="allow">Allow</button><button class="quiet" type="submit" name="decision" value="repair">Use a different pairing code</button><button class="quiet" type="submit" name="decision" value="deny">Cancel</button></div>

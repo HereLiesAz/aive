@@ -3,12 +3,14 @@ package com.hereliesaz.geministrator
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -37,7 +39,8 @@ fun interface CliProcessRunner {
  * The real runner: an argument list (never a shell string) in [directory] with exactly [environment],
  * the prompt written to stdin and then closed, stdout read line by line (a line longer than
  * [MAX_LINE_CHARS] is cut), stderr kept to its last [MAX_STDERR_CHARS], and the whole process tree ended
- * on timeout or when the caller is cancelled.
+ * on timeout or when the caller is cancelled. Once the program has ended, stdout is read for at most
+ * [EXIT_GRACE_MILLIS] more, so a child that keeps the pipe open cannot hold the run.
  */
 object ProcessCliRunner : CliProcessRunner {
     const val MAX_LINE_CHARS = 64_000
@@ -45,6 +48,10 @@ object ProcessCliRunner : CliProcessRunner {
 
     /** Lines read from stdout and not yet handed on before the reader waits for the consumer. */
     const val LINE_BACKLOG = 256
+
+    /** How long stdout is still read after the program has ended, for output already on its way; a child that holds the pipe open is then left. */
+    const val EXIT_GRACE_MILLIS = 5_000L
+    private const val EXIT_POLL_MILLIS = 50L
 
     private class StopReading : RuntimeException("The output is no longer wanted")
 
@@ -89,11 +96,15 @@ object ProcessCliRunner : CliProcessRunner {
         // Bounded: a consumer slower than the CLI holds the reader, the pipe then fills and the CLI waits, instead of
         // every line (up to MAX_LINE_CHARS each) piling up in memory without limit.
         val lines = Channel<String>(LINE_BACKLOG)
+        val handingOn = AtomicBoolean(false)
         val outThread = Thread({
             runCatching {
                 readLines(process.inputStream) { line ->
                     // A channel closed under the reader (the run ended) stops the reading.
-                    if (lines.trySendBlocking(line).isClosed) throw StopReading()
+                    handingOn.set(true)
+                    val closed = lines.trySendBlocking(line).isClosed
+                    handingOn.set(false)
+                    if (closed) throw StopReading()
                 }
             }
             lines.close()
@@ -112,6 +123,14 @@ object ProcessCliRunner : CliProcessRunner {
                         timedOut = true
                         destroyTree(process)
                     }
+                    // A child left behind (a dev server, an MCP server) keeps stdout open, so there is no end of file to wait for. Time the
+                    // reader spends waiting for the consumer does not count: that is output still being handed on.
+                    var waited = 0L
+                    while (outThread.isAlive && waited < EXIT_GRACE_MILLIS) {
+                        delay(EXIT_POLL_MILLIS)
+                        if (!handingOn.get()) waited += EXIT_POLL_MILLIS
+                    }
+                    lines.close()
                 }
                 for (line in lines) onLine(line)
                 waiter.join()

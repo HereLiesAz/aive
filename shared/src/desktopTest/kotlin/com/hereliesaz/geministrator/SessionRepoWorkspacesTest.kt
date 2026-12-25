@@ -153,9 +153,9 @@ class SessionRepoWorkspacesTest {
         val w = workspaces()
         w.open("o", refOf(dir), "step")
         // A validated change is trusted only for the paths it names: a hand-made one that names one path and writes another is refused.
-        val sneaky = ValidatedChange(null, listOf(SubmittedFile("src/new.kt", "x")), listOf("src/other.kt"), "", false)
+        val sneaky = ValidatedChange(null, listOf(SubmittedFile("src/new.kt", "x")), listOf("src/other.kt"), "")
         assertTrue("did not name" in assertFailsWith<ChangeRefusal> { w.apply("o", sneaky) }.reason)
-        val control = ValidatedChange(null, listOf(SubmittedFile(".gitattributes", "* filter=x")), listOf(".gitattributes"), "", false)
+        val control = ValidatedChange(null, listOf(SubmittedFile(".gitattributes", "* filter=x")), listOf(".gitattributes"), "")
         assertTrue("controls how Git behaves" in assertFailsWith<ChangeRefusal> { w.apply("o", control) }.reason)
         assertNull(w.finish("o"))
         dir.deleteRecursively()

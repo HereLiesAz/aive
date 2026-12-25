@@ -1,6 +1,8 @@
 package com.hereliesaz.geministrator.workflow.refinement
 
 import com.hereliesaz.geministrator.persistence.ChunkedStringSettings
+import com.hereliesaz.geministrator.persistence.readQuarantining
+import com.hereliesaz.geministrator.persistence.refuseIfUnreadable
 import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
@@ -175,8 +177,9 @@ class InMemoryLadderDatasetStore(
 }
 
 /**
- * A bounded dataset kept in [settings] as one JSON list. Unreadable content reads as empty and is
- * overwritten by the next append, so a corrupt value never blocks a run.
+ * A bounded dataset kept in [settings] as one JSON list. Unreadable content reads as empty, a copy of it is kept, and
+ * an append refuses to write over it, so what was captured is never lost. Capture never affects a run either way; [clear]
+ * starts afresh.
  */
 class SettingsLadderDatasetStore(
     settings: Settings,
@@ -187,6 +190,7 @@ class SettingsLadderDatasetStore(
     private val mutex = Mutex()
 
     override suspend fun append(records: List<LadderDatasetRecord>): Int = mutex.withLock {
+        settings.refuseIfUnreadable(key) { json.decodeFromString(serializer, it) }
         val existing = read()
         val known = existing.mapTo(mutableSetOf()) { it.id }
         val added = records.filter { known.add(it.id) }
@@ -200,15 +204,8 @@ class SettingsLadderDatasetStore(
 
     override suspend fun clear() = mutex.withLock { settings.remove(key) }
 
-    private fun read(): List<LadderDatasetRecord> {
-        val stored = settings.getString(key, "")
-        if (stored.isBlank()) return emptyList()
-        return try {
-            json.decodeFromString(serializer, stored)
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
+    private fun read(): List<LadderDatasetRecord> =
+        settings.readQuarantining(key) { json.decodeFromString(serializer, it) } ?: emptyList()
 
     companion object {
         const val KEY: String = "ladder.dataset.v1"

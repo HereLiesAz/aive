@@ -24,6 +24,9 @@ import com.hereliesaz.geministrator.workflow.TaskExecutorContext
 import com.hereliesaz.geministrator.workflow.TaskExecutorExecution
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegration
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegrationRegistry
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -113,7 +116,8 @@ class SplitComputeTest {
     private fun TaskExecutorContext.withExternalRunId(id: String?) = copy(taskRun = taskRun.copy(externalRunId = id))
 
     private fun integration(gateway: FakeGateway, local: SliceScript) =
-        DistributedComputeExecutorIntegration(gateway, TaskExecutorIntegrationRegistry(listOf(local)))
+        // Unconfined: a slice that does not suspend has finished by the time it is first looked at.
+        DistributedComputeExecutorIntegration(gateway, TaskExecutorIntegrationRegistry(listOf(local)), CoroutineScope(Dispatchers.Unconfined))
 
     @Test
     fun oneSliceRunsHereAndEachOtherGoesToItsOwnDevice() = runBlocking<Unit> {
@@ -164,6 +168,30 @@ class SplitComputeTest {
         assertEquals(TaskRunStatus.Failed, failed.status)
         assertContains(failed.progressMessage.orEmpty(), "Slice 2/3: boom")
         assertEquals(listOf(second), gateway.cancelled)
+    }
+
+    @Test
+    fun aLocalSliceStillRunningDoesNotHoldUpTheDispatch() = runBlocking<Unit> {
+        val release = CompletableDeferred<Unit>()
+        val slow = object : TaskExecutorIntegration {
+            override fun supports(executor: TaskExecutor) = executor is TaskExecutor.Script
+            override suspend fun dispatch(context: TaskExecutorContext): TaskExecutorExecution {
+                release.await()
+                return TaskExecutorExecution(status = TaskRunStatus.Completed)
+            }
+            override suspend fun reconcile(context: TaskExecutorContext) = dispatch(context)
+        }
+        val gateway = FakeGateway(listOf("desk"))
+        val integration = DistributedComputeExecutorIntegration(
+            gateway, TaskExecutorIntegrationRegistry(listOf(slow)), CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val dispatched = integration.dispatch(context(slices = 2))
+        assertEquals(TaskRunStatus.Running, dispatched.status)
+
+        release.complete(Unit)
+        val after = integration.reconcile(context(slices = 2).withExternalRunId(dispatched.externalRunId))
+        assertEquals("1 of 2 slices done", after.progressMessage)
     }
 
     @Test

@@ -155,6 +155,24 @@ class LlmRestApisTest {
     }
 
     @Test
+    fun everyTextPartOfAnAnswerIsKept() = runTest {
+        val bodies = listOf(
+            """{"output":[{"type":"message","content":[{"type":"output_text","text":"one "},{"type":"output_text","text":"two"}]},{"type":"message","content":[{"type":"output_text","text":" three"}]}]}""",
+            """{"content":[{"type":"text","text":"one "},{"type":"thinking","thinking":"hidden"},{"type":"text","text":"two"},{"type":"text","text":" three"}]}""",
+            """{"candidates":[{"content":{"parts":[{"text":"hidden","thought":true},{"text":"one "},{"text":"two"},{"text":" three"}]}}]}""",
+        )
+        var index = 0
+        val client = mockJsonClient { respond(bodies[index++], HttpStatusCode.OK, jsonHeaders) }
+        val key = LlmApiKeyProvider { "test" }
+        try {
+            val apis = listOf(OpenAiResponsesApi(key, client = client), AnthropicMessagesApi(key, client = client), GeminiGenerateContentApi(key, client = client))
+            apis.forEach { assertEquals("one two three", it.generate("Say it").text) }
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun providerHttpErrorPreservesStatusAndBody() = runTest {
         val client = mockJsonClient {
             respond(

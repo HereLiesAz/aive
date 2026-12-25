@@ -144,6 +144,28 @@ class ChatHandlerAndNotifierTest {
     }
 
     @Test
+    fun aRunMadeAndEndedBetweenTwoLooksIsStillTold() {
+        val clock = TestClock()
+        val n = notifier(QueenLevel.Quiet, clock)
+        n.poll(emptyList())
+        val old = ChatRunSnapshot("oldrun00", "Completed", emptyList(), createdAtEpochMillis = clock.now - 1)
+        val quick = ChatRunSnapshot("quickrun", "Failed", emptyList(), createdAtEpochMillis = clock.now + 1)
+        assertEquals("Run quickrun failed. Open The Aive to see why.", n.poll(listOf(old, quick)))
+    }
+
+    @Test
+    fun aMessageThatDidNotArriveIsToldAgainAfterTheGap() {
+        val clock = TestClock()
+        val n = notifier(QueenLevel.Quiet, clock)
+        n.poll(listOf(run("r1", "Running")))
+        val first = n.poll(listOf(run("r1", "Running", "k1")))
+        n.undelivered()
+        assertNull(n.flush(), "a failed send is not retried inside the minimum gap")
+        clock.now += 61_000
+        assertEquals(first, n.flush())
+    }
+
+    @Test
     fun messagesArePacedAndHeldOnesAreCombinedAndBounded() {
         val clock = TestClock()
         val n = notifier(QueenLevel.Quiet, clock)

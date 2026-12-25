@@ -433,6 +433,9 @@ class RuntimeControlHost(
         if (executor !is TaskExecutor.RoleAgent && executor !is TaskExecutor.HumanApproval) {
             fail(ControlErrorCode.PolicyDenied, "This creature is not an agent or an approval gate; change it in the app")
         }
+        // Any change to what an agent creature is told counts, not only a new role: the words of one that can
+        // change a repository or run commands are the keeper's to write, in the app.
+        if (executor is TaskExecutor.RoleAgent) roleFor(executor.roleId.value, roles(r))
         var next = task
         patch.str("name")?.let { next = next.copy(name = it.trim().ifEmpty { fail(ControlErrorCode.InvalidArgument, "name must not be empty") }.take(NAME_MAX)) }
         patch.str("objective")?.let { next = next.copy(objective = it.trim().take(OBJECTIVE_MAX)) }
@@ -545,9 +548,13 @@ class RuntimeControlHost(
                 objective = objective,
                 // Another agent wrote it, not the keeper: every step that can change something waits at a context-taint gate.
                 objectiveProvenance = ContextProvenance.ExternalContent,
+                // The check above gives the early answer; this one holds even against a launch made since.
+                onlyWhenIdle = true,
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
+        } catch (e: com.hereliesaz.geministrator.ActiveRunUnfinishedException) {
+            fail(ControlErrorCode.Conflict, "A run is already unfinished; a new launch would replace it")
         } catch (e: IllegalArgumentException) {
             fail(ControlErrorCode.InvalidArgument, clip(e.message ?: "The hive cannot be run"))
         }

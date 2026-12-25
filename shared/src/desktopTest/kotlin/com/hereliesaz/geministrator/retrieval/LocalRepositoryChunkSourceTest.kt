@@ -86,6 +86,21 @@ class LocalRepositoryChunkSourceTest {
     }
 
     @Test
+    fun anEditOfTheSameLengthInAPlainFolderIsSeen() = runBlocking {
+        val root = Files.createTempDirectory("aive-local-edit").toFile()
+        try {
+            val file = File(root, "WorkflowDatabase.kt")
+            file.writeText("val timeout = 30")
+            val source = LocalRepositoryChunkSource(GitCliRepositoryReader)
+            assertTrue("30" in source.chunks(request(root, "workflow database")).single().text)
+            file.writeText("val timeout = 90")
+            assertTrue("90" in source.chunks(request(root, "workflow database")).single().text)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun aRequestThatNamesNoFileStillFindsTheReadmeAndTheDocs() = runBlocking {
         val root = Files.createTempDirectory("aive-local-orientation").toFile()
         try {

@@ -1,0 +1,61 @@
+package com.hereliesaz.aive
+
+import android.content.Context
+import com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * The hidden Linux runtime and what runs in it, made once for the process and never by an activity. An activity is recreated while
+ * the process lives (a theme or language change, a second launch), and a second copy of any of these would prepare or use the same
+ * files beside the first one (two unpacks, two `apt-get`s), and would treat a model server that is still running as gone.
+ */
+internal class AndroidProcessLinux private constructor(context: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mutableChanges = MutableStateFlow(0)
+
+    /** Counts up when a CLI agent's switch or sign-in changes, so the screen rebuilds its provider list. */
+    val changes: StateFlow<Int> get() = mutableChanges
+
+    val settings = AndroidCliAgentSettings(context)
+
+    /** Null where the distribution has no runtime (CLI_RUNTIME_AVAILABLE): the Play build never builds it, so nothing is downloaded. */
+    val runtime: AndroidCliRuntime? = if (!CLI_RUNTIME_AVAILABLE) null else AndroidCliRuntime(
+        nativeLibraryDir = File(context.applicationInfo.nativeLibraryDir),
+        dataRoot = File(context.filesDir, "cli-runtime"),
+        // Its own client: an activity closes the one it made when it is destroyed.
+        httpClient = HttpClient(OkHttp) {
+            install(HttpTimeout) {
+                requestTimeoutMillis = 30L * 60L * 1000L
+                connectTimeoutMillis = 30_000L
+                socketTimeoutMillis = 120_000L
+            }
+        },
+        scope = scope,
+    )
+
+    val agents: AndroidCliAgents? = runtime?.let {
+        AndroidCliAgents(it, settings, scope, AndroidCliSignInStore(context), onChanged = { mutableChanges.update { count -> count + 1 } })
+    }
+
+    init {
+        // GGUF models from the Store run through the same runtime's llama.cpp (docs/Local-GGUF.md); the Store offers "Run on this phone" where this is set.
+        runtime?.let { LocalModelRunnerHost.runner = AndroidLlamaRunner(context, it, File(context.filesDir, "azphalt/models"), scope) }
+    }
+
+    companion object {
+        private var instance: AndroidProcessLinux? = null
+
+        @Synchronized
+        fun of(context: Context): AndroidProcessLinux =
+            instance ?: AndroidProcessLinux(context.applicationContext).also { instance = it }
+    }
+}

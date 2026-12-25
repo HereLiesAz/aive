@@ -11,7 +11,7 @@ Current. What runs on GitHub, and the three rules that keep `main` readable. Gra
 The Kotlin memory, habit and macro code is being ported to Rust and its Kotlin tests are the parity oracle, so they are never deleted, skipped or weakened. A few pin superseded behaviour and stay red on purpose. They would turn the gating step red, so they move out of it and still run:
 
 - `.github/parity-oracle-tests.txt` is the one list (`Class` or `Class.method` per line).
-- `:shared:desktopTest` (the gate, also what `./gradlew test` runs) excludes exactly those entries.
+- `:shared:desktopTest` (the gate; Android CI names it beside `./gradlew test`, which does not run it) excludes exactly those entries.
 - `:shared:desktopParityOracleTest` runs exactly those entries. CI runs it as a `continue-on-error` step ("Kotlin parity-oracle tests (informational)"), writes its outcome to the job summary and to the `ci-report` summary, and uploads its XML with the shared test reports.
 
 When a Rust port supersedes a Kotlin test, delete the test together with its Kotlin code and remove its line from the file. Never add a line for a test that is red for any other reason.

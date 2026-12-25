@@ -34,6 +34,8 @@ class HabitLaunchingTest {
         executorKind = kind, operation = op, uses = 3, completedUses = 3, failedUses = 0,
         verifiedUses = 3, rejectedUses = 0, slots = emptyList(), firstUsedAtEpochMillis = 1L,
         lastUsedAtEpochMillis = 2L, strength = HabitStrength.Low,
+        // With no decline every completed use counts; an agent's own calls are eligible on these, not on verified ones.
+        usesSinceDecline = 3,
     )
 
     private fun launching(

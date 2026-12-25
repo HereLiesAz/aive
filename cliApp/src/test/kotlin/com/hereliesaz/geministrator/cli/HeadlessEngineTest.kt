@@ -175,6 +175,19 @@ class HeadlessEngineTest {
         Unit
     }
 
+    @Test fun closingTheEngineTwiceIsHarmlessAsTheShutdownHookMay(): Unit = runBlocking {
+        val directory = Files.createTempDirectory("aive-headless-close").toFile()
+        try {
+            val engine = HeadlessEngine.open(directory, emptyMap())
+            engine.close()
+            engine.close()
+            HeadlessEngine.open(directory, emptyMap()).close()
+        } finally {
+            directory.deleteRecursively()
+        }
+        assertTrue(interactiveConsole(null) == null)
+    }
+
     @Test fun clientDoesNotFallBackToTheGraphicalDesktopControlServer() {
         val directory = Files.createTempDirectory("aive-headless-discovery-").toFile()
         try {

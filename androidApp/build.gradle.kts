@@ -117,8 +117,8 @@ val buildAndroidDjlTokenizerNative = registerAndroidRustLibrary(
 // The hidden Linux runtime that runs the vendors' CLIs on a phone (docs/Local-CLI-Agents.md, "On a phone") needs proot, which
 // Android only lets an app execute from the APK's native libraries. They are Termux's own proot packages, fetched here, checked
 // against the SHA-256 pins below (a mismatch fails the build), unpacked with the host's `ar` and `tar`, and put in jniLibs/arm64-v8a.
-// Nothing is committed to the repository. If the host is offline or lacks `ar`/`tar`, the task warns and the build has no runtime:
-// the app then says "The Linux runtime is not available in this build". The loader's name is given to proot by PROOT_LOADER; libtalloc's
+// Nothing is committed to the repository. If the host is offline or lacks `ar`/`tar`, the build fails on CI; elsewhere the task
+// warns and the build has no runtime: the app then says "The Linux runtime is not available in this build". The loader's name is given to proot by PROOT_LOADER; libtalloc's
 // NEEDED entry (`libtalloc.so.2`, which cannot be an APK library name) is rewritten in place to `libtalloc.so`.
 // proot is GPL-2.0-or-later and libtalloc LGPL-3.0-or-later; see THIRD_PARTY_NOTICES.md.
 val generatedAndroidProotJniDir = layout.buildDirectory.dir("generated/proot/jniLibs")
@@ -126,6 +126,9 @@ val fetchAndroidProotRuntime = tasks.register("fetchAndroidProotRuntime") {
     group = "build"
     description = "Fetches the pinned Termux proot packages into jniLibs/arm64-v8a."
     outputs.dir(generatedAndroidProotJniDir)
+    // A build that could not fetch the runtime left nothing: that is never up to date.
+    val prootBinary = generatedAndroidProotJniDir.map { it.file("arm64-v8a/libproot.so") }
+    outputs.upToDateWhen { prootBinary.get().asFile.isFile }
     doLast {
         data class Pin(val url: String, val sha256: String, val files: Map<String, String>)
         val base = "https://packages.termux.dev/apt/termux-main/pool/main"
@@ -182,11 +185,12 @@ val fetchAndroidProotRuntime = tasks.register("fetchAndroidProotRuntime") {
         } catch (gone: java.io.FileNotFoundException) {
             // Termux's repository keeps only the newest version of each package, so a pin rots: proot 5.1.107.102 vanished and every build
             // since shipped without the runtime, with only a warning nobody read ("The Linux runtime is not available in this build").
-            // A package that is gone is a build failure; being offline stays a warning.
+            // A package that is gone is a build failure; being offline is one only on CI, whose APKs are shipped.
             out.deleteRecursively()
             throw GradleException("A pinned Termux package is gone from packages.termux.dev (${gone.message}); update the pins in fetchAndroidProotRuntime, THIRD_PARTY_NOTICES.md and AndroidCliRuntimePins to the current versions.")
         } catch (failure: IOException) {
             out.deleteRecursively()
+            if (System.getenv("CI") != null) throw GradleException("The Linux runtime for CLI agents could not be fetched: ${failure.message}", failure)
             logger.warn("The Linux runtime for CLI agents is not in this build: ${failure.message}")
         }
     }

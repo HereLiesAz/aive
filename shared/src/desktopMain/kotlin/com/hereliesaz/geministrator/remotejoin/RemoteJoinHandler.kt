@@ -143,11 +143,11 @@ class RemoteJoinHandler(
 
     private fun fail(code: ControlErrorCode, message: String, http: Int): Nothing = throw RemoteFailure(code, message, http)
 
-    private fun envelope(ok: Boolean, result: JsonElement): String = ControlRedaction.scrub(buildJsonObject { put("ok", ok); put("result", result) }.toString())
+    private fun envelope(ok: Boolean, result: JsonElement): String = ControlRedaction.scrubJson(buildJsonObject { put("ok", ok); put("result", result) }).toString()
 
-    private fun errorBody(code: ControlErrorCode, message: String): String = ControlRedaction.scrub(
-        buildJsonObject { put("ok", false); put("error", buildJsonObject { put("code", code.wire); put("message", message) }) }.toString(),
-    )
+    private fun errorBody(code: ControlErrorCode, message: String): String = ControlRedaction.scrubJson(
+        buildJsonObject { put("ok", false); put("error", buildJsonObject { put("code", code.wire); put("message", message) }) },
+    ).toString()
 
     companion object {
         const val PREFIX = "/remote/v1"

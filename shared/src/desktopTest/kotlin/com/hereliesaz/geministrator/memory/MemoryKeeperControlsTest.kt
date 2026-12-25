@@ -53,7 +53,7 @@ class MemoryKeeperControlsTest {
         f.controller.drainHeld = true
         f.seed()
         val before = listOf(f.a.read(), f.b.read())
-        val exported = f.controller.exportEverythingJson()
+        val exported = f.controller.exportEverything().json
 
         assertEquals(2, f.controller.restoreEverythingJson(exported))
         // Every session is now held twice: what was there stays, and the file's copy is added.
@@ -71,7 +71,7 @@ class MemoryKeeperControlsTest {
         val f = fixture()
         f.controller.drainHeld = true
         f.b.session("wf-b", "b1", "Only in B", 1_000L)
-        val exported = f.controller.exportEverythingJson()
+        val exported = f.controller.exportEverything().json
         f.controller.restoreEverythingJson(exported)
         f.controller.restoreEverythingJson(exported)
         assertEquals(listOf("Only in B", "Only in B", "Only in B"), f.held())
@@ -83,7 +83,7 @@ class MemoryKeeperControlsTest {
         val f = fixture()
         f.controller.drainHeld = true
         f.b.session("wf-b", "b1", "Only in B", 1_000L)
-        val whole = MemoryBackupPayloadJson.decodePayload(f.controller.exportEverythingJson())
+        val whole = MemoryBackupPayloadJson.decodePayload(f.controller.exportEverything().json)
         val onlyB = MemoryBackupPayloadJson.encodePayload(whole.copy(banks = whole.banks.filterKeys { it == "wf-b" }))
         f.a.session("wf-a", "a1", "Kept in A", 5_000L)
 

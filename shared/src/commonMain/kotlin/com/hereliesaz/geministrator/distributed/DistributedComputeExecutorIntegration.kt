@@ -15,7 +15,14 @@ import com.hereliesaz.geministrator.workflow.TaskExecutorExecution
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegration
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegrationRegistry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Blocking code of a task sent whole whose lease the relay no longer holds. A worker may have run it, side effects
@@ -29,16 +36,22 @@ const val RELAY_LEASE_LOST: String = "RELAY_LEASE_LOST"
  * A task with `slices > 1` is split: one slice runs on this device when it can ([localIntegrations]) and each of the others is
  * a lease of its own, pinned to one paired device, so no two devices race for a slice. Progress is averaged, the task completes
  * when every slice has, and any slice failing fails the task. With fewer than two devices able to take part, the task is sent whole.
+ * The local slice runs in a job of its own and is polled by [reconcile], so it never holds up the caller's cycle.
  */
 class DistributedComputeExecutorIntegration(
     private val gateway: DistributedComputeGateway,
     /** This device's own integrations (without the distributed one), for the slice it keeps; null means it keeps none. */
     private val localIntegrations: TaskExecutorIntegrationRegistry? = null,
+    /** Where this device's slices run. */
+    private val localScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     /** This device's descriptor, held to the task's requirements before it keeps a slice. */
     private val localNode: () -> ComputeNodeDescriptor? = { null },
 ) : TaskExecutorIntegration {
     /** The local slice's outcome by split id. Lost with the process, in which case the slice simply runs again. */
     private val localOutcomes = mutableMapOf<String, TaskExecutorExecution>()
+
+    /** Slices still running on this device, under the same keys as [localOutcomes]. */
+    private val localJobs = mutableMapOf<String, Deferred<TaskExecutorExecution>>()
 
     /** Which device each remote slice lease was pinned to, so a slice whose device left can come back here. */
     private val pinnedPeers = mutableMapOf<String, String>()
@@ -118,7 +131,6 @@ class DistributedComputeExecutorIntegration(
             forget(split)
             throw failure
         }
-        if (local) localOutcomes[split.id] = runLocalSlice(context, distributed, WorkSlice(0, count))
         return reconcileSlices(context, split)
     }
 
@@ -127,12 +139,14 @@ class DistributedComputeExecutorIntegration(
             ?: error("DistributedComputeExecutorIntegration requires TaskExecutor.Distributed")
         val slices = (0 until split.count).map { index ->
             val slice = WorkSlice(index, split.count)
+            val sliceLeaseId = split.leaseId(index)
+            val key = "${split.id}#$index"
             if (index == 0 && split.local) {
-                localOutcomes[split.id] ?: runLocalSlice(context, distributed, slice).also { localOutcomes[split.id] = it }
+                localSlice(split.id, context, distributed, slice)
+            } else if (key in localOutcomes || key in localJobs) {
+                localSlice(key, context, distributed, slice)
             } else {
-                val sliceLeaseId = split.leaseId(index)
-                val key = "${split.id}#$index"
-                localOutcomes[key] ?: run {
+                run {
                     val state = gateway.leaseState(sliceLeaseId)
                     // Dropped by the relay, or cancelled here when this device took it over before a restart. A slice is a
                     // sandbox script that must be safe to repeat, so it can run again.
@@ -144,7 +158,7 @@ class DistributedComputeExecutorIntegration(
                     // In either case this device takes the slice if it can.
                     if ((gone || abandoned) && localSliceRunner(context, distributed) != null) {
                         if (abandoned) gateway.cancel(sliceLeaseId, "Its device left the pool")
-                        runLocalSlice(context, distributed, slice).also { localOutcomes[key] = it }
+                        localSlice(key, context, distributed, slice)
                     } else if (gone) {
                         TaskExecutorExecution(
                             status = TaskRunStatus.Failed,
@@ -214,6 +228,25 @@ class DistributedComputeExecutorIntegration(
         return localIntegrations?.integrationFor(distributed.delegate, context.project)
     }
 
+    /**
+     * This device's slice kept under [key]: its outcome once finished, else Running. It is started, in a job of
+     * its own, the first time it is asked for (and so again after a restart).
+     */
+    private suspend fun localSlice(
+        key: String,
+        context: TaskExecutorContext,
+        distributed: TaskExecutor.Distributed,
+        slice: WorkSlice,
+    ): TaskExecutorExecution {
+        localOutcomes[key]?.let { return it }
+        val job = localJobs.getOrPut(key) { localScope.async { runLocalSlice(context, distributed, slice) } }
+        if (!job.isCompleted) {
+            return TaskExecutorExecution(status = TaskRunStatus.Running, progressMessage = "Running on this device")
+        }
+        localJobs.remove(key)
+        return job.await().also { localOutcomes[key] = it }
+    }
+
     private suspend fun runLocalSlice(
         context: TaskExecutorContext,
         distributed: TaskExecutor.Distributed,
@@ -227,11 +260,18 @@ class DistributedComputeExecutorIntegration(
             slice = slice,
         )
         var execution = integration.dispatch(delegated)
-        while (execution.status == TaskRunStatus.Running || execution.status == TaskRunStatus.Verifying) {
-            delay(LOCAL_POLL_MILLIS)
-            execution = integration.reconcile(
-                delegated.copy(taskRun = delegated.taskRun.copy(externalRunId = execution.externalRunId, artifacts = execution.artifacts)),
-            )
+        fun polled() = delegated.copy(
+            taskRun = delegated.taskRun.copy(externalRunId = execution.externalRunId, artifacts = execution.artifacts),
+        )
+        try {
+            while (execution.status == TaskRunStatus.Running || execution.status == TaskRunStatus.Verifying) {
+                delay(LOCAL_POLL_MILLIS)
+                execution = integration.reconcile(polled())
+            }
+        } catch (cancelled: CancellationException) {
+            // The task stopped asking for this slice: what the slice started is stopped with it.
+            withContext(NonCancellable) { runCatchingCancellable { integration.cancel(polled()) } }
+            throw cancelled
         }
         execution
     } catch (cancelled: CancellationException) {
@@ -335,7 +375,12 @@ class DistributedComputeExecutorIntegration(
     }
 
     private fun forget(split: SplitRun) {
-        localOutcomes.keys.removeAll { it == split.id || it.startsWith("${split.id}#") }
+        fun String.belongsToSplit() = this == split.id || startsWith("${split.id}#")
+        localJobs.filterKeys { it.belongsToSplit() }.forEach { (key, job) ->
+            job.cancel()
+            localJobs.remove(key)
+        }
+        localOutcomes.keys.removeAll { it.belongsToSplit() }
         split.remoteIndices().forEach { pinnedPeers.remove(split.leaseId(it)) }
     }
 

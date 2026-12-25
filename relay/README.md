@@ -10,11 +10,11 @@ Apart from the rooms, the Worker takes the reports people chose to share from **
 
 | Route | Auth | |
 |---|---|---|
-| `POST /v1/reports` | none | One JSON report with only the listed fields: at most 64 KiB, 10 per hour per address, 500 per day in all |
+| `POST /v1/reports` | none | One JSON report with only the listed fields: at most 64 KiB, 10 per hour and 20 per day per address (IPv6: per /64), 500 per day in all |
 | `GET /v1/reports?after=&limit=` | `Bearer REPORTS_OWNER_TOKEN` | Oldest first, up to 50; `next` is the cursor |
 | `DELETE /v1/reports/{id}` | `Bearer REPORTS_OWNER_TOKEN` | |
 
-Reports are kept in the `ReportStore` Durable Object (migration `v3`, created by the deploy): at most 2,000, deleted after 90 days. **Set the read key once**, or nobody can read them (posting works without it):
+Reports are kept in the `ReportStore` Durable Object (migration `v3`, created by the deploy): at most 2,000 (a full store refuses new ones), deleted after 90 days. **Set the read key once**, or nobody can read them (posting works without it):
 
 ~~~sh
 cd relay

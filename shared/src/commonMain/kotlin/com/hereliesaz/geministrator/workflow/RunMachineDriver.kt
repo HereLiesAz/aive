@@ -52,6 +52,7 @@ internal object RunMachineDriver {
             change.status?.let { taskRun = taskRun.copy(status = it) }
             change.timedOutAttempts?.let { taskRun = taskRun.copy(timedOutAttempts = it) }
             change.clock?.let { taskRun = taskRun.copy(clock = it) }
+            if (change.clockCleared) taskRun = taskRun.copy(clock = null)
             val clock = taskRun.clock
             if (change.taskId in hardStopped && clock != null) {
                 val allowed = DeadlinePolicy.effective(tasks[change.taskId]?.timeLimit ?: continue, ActiveClock.auto(clock)).millis

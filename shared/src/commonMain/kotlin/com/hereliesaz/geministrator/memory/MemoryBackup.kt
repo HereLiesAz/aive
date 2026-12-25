@@ -20,6 +20,9 @@ data class MemoryBackupPayload(
     val banks: Map<String, MemorySnapshot> = emptyMap(),
 )
 
+/** Everything held as one unsealed payload: how many swarms' memory is in it, and the swarms whose bank could not be read and is not. */
+data class MemoryExport(val json: String, val banks: Int, val unreadable: List<String>)
+
 /** What kind of place a backup can go to. Only [LocalFile] is built: the clouds need an OAuth client (or a server address) the keeper has not supplied. */
 enum class MemoryBackupDestinationKind { LocalFile, GoogleDrive, Dropbox, WebDav, S3 }
 
@@ -52,8 +55,8 @@ sealed interface MemoryBackupOutcome {
     /** The keeper cancelled, or the platform has no picker. */
     data object Cancelled : MemoryBackupOutcome
 
-    /** Saved: where, and how many swarms' memory it holds. */
-    data class Saved(val where: String, val banks: Int) : MemoryBackupOutcome
+    /** Saved: where, how many swarms' memory it holds, and how many could not be read and are not in it. */
+    data class Saved(val where: String, val banks: Int, val unreadable: Int = 0) : MemoryBackupOutcome
 
     /** Restored: how many swarms' memory was put back. */
     data class Restored(val banks: Int) : MemoryBackupOutcome
@@ -71,17 +74,16 @@ object MemoryBackup {
         nowEpochMillis: Long,
         suggestedName: String = "The Aive memory",
     ): MemoryBackupOutcome {
-        val payload = memory.exportEverythingJson()
-        val banks = MemoryBackupPayloadJson.decodePayload(payload).banks.size
+        val export = memory.exportEverything()
         // 600,000 rounds of key derivation take a moment: off the main thread.
-        val sealed = withContext(Dispatchers.Default) { MemoryBackupCrypto.seal(payload, passphrase, nowEpochMillis) }
+        val sealed = withContext(Dispatchers.Default) { MemoryBackupCrypto.seal(export.json, passphrase, nowEpochMillis) }
         val where = destination.save(suggestedName, sealed) ?: return MemoryBackupOutcome.Cancelled
-        return MemoryBackupOutcome.Saved(where, banks)
+        return MemoryBackupOutcome.Saved(where, export.banks, export.unreadable.size)
     }
 
     /**
-     * Reads a sealed backup from [destination], opens it under [passphrase] and puts its swarms' memory back, replacing the memory
-     * held for the same swarms. A wrong passphrase, a foreign file or a backup that does not hold together changes nothing.
+     * Reads a sealed backup from [destination], opens it under [passphrase] and adds its swarms' memory beside what is held for the
+     * same swarms. A wrong passphrase, a foreign file or a backup that does not hold together changes nothing.
      */
     suspend fun restore(
         memory: MemoryLayerController,

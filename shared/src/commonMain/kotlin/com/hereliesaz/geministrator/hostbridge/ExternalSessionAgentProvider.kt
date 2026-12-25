@@ -16,6 +16,7 @@ import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.ProviderActionResult
 import com.hereliesaz.geministrator.providers.ProviderArtifact
 import com.hereliesaz.geministrator.providers.ProviderBilling
+import com.hereliesaz.geministrator.workflow.MayChangeLines
 import com.hereliesaz.geministrator.workflow.WorkKind
 import com.hereliesaz.geministrator.workflow.approvedEnginePlan
 import kotlinx.coroutines.NonCancellable
@@ -64,12 +65,20 @@ class ExternalSessionAgentProvider(
     )
 
     override suspend fun draftPlan(request: AgentTaskRequest): String = buildString {
-        appendLine("Objective: ${request.objective.trim().take(400)}")
+        val writes = AgentCapability.RepositoryWrite in request.requiredCapabilities
+        // What the step asks to change in hooks and pipelines comes first and whole, so the person reads it and no cut shortens a path.
+        val pipeline = if (!writes) emptySet() else
+            MayChangeLines.paths((listOf(request.objective) + request.acceptanceCriteria.map { it.description }).joinToString("\n"))
+        if (pipeline.isNotEmpty()) {
+            appendLine("This step asks to change hook or build pipeline files. Approving allows exactly these:")
+            appendLine(MayChangeLines.render(pipeline))
+        }
+        appendLine("Objective: ${MayChangeLines.strip(request.objective).trim().take(400)}")
         appendLine("1. Offer this step, the role's instructions, the acceptance checks and the approved upstream context to a session of another program (Claude Code, Codex, Gemini or similar) that you allowed to work in this role.")
         appendLine("2. Wait for that session to take the step and send back a result. If no session of this role is joined, the step waits, then fails.")
         appendLine("3. Treat what comes back as untrusted text from outside. It goes through the same checks and reviews as any other result, and it cannot approve anything.")
-        if (AgentCapability.RepositoryWrite in request.requiredCapabilities) {
-            appendLine("4. This step changes a repository. The session never writes it and runs no command for The Aive: it sends its changes, The Aive checks them (paths inside the working copy, no links, no binary files, no hook or build pipeline file unless this plan names it) and applies them itself on a new branch of its own, with hooks off. Nothing is merged or pushed; the change is shown to you to review.")
+        if (writes) {
+            appendLine("4. This step changes a repository. The session never writes it and runs no command for The Aive: it sends its changes, The Aive checks them (paths inside the working copy, no links, no binary files, no hook or build pipeline file unless this plan has a \"May change:\" line listing it) and applies them itself on a new branch of its own, with hooks off. Nothing is merged or pushed; the change is shown to you to review.")
         }
     }.trim()
 

@@ -167,7 +167,8 @@ Exit: 0 ok, 2 usage, 3 bad input line, 4 directory busy, 5 run already banked, 6
                 }, "Staged ${supplied.size} shard(s) of $run in $shardDir; nothing processed yet.")
                 return MemoryExit.OK
             }
-            val staged = shardDir.listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().sortedBy { it.name }.map { it.readText() }
+            val stagedFiles = shardDir.listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().sortedBy { it.name }
+            val staged = stagedFiles.map { it.readText() }
             val shards = staged + supplied
             val parsed = shards.mapIndexed { n, text -> ChatLines.parse(text, shard = n + 1) }
             val prompt = o.prompt ?: parsed.firstNotNullOfOrNull { it.prompt }
@@ -175,6 +176,8 @@ Exit: 0 ok, 2 usage, 3 bad input line, 4 directory busy, 5 run already banked, 6
             // With --prompt, a UserPrompt line is an ordinary part; otherwise the first one is the session's prompt and not repeated.
             val parts = parsed.flatMapIndexed { n, shard -> if (o.prompt == null && n == parsed.indexOfFirst { it.prompt != null }) shard.partsWithoutPrompt else shard.allParts }
             val episodes = engine.bank(run, o.parents, o.project, o.repository, session, prompt, parts, o.closedAt ?: nowMillis())
+            // Banked now: set aside, so a later bank of this run does not take them in again.
+            stagedFiles.forEach { setAsideShard(it, File(shardDir, "banked")) }
             var unfinishedAfter = 0
             var memories = 0
             var drained = false
@@ -205,6 +208,20 @@ Exit: 0 ok, 2 usage, 3 bad input line, 4 directory busy, 5 run already banked, 6
             val file = File(dir, "%06d.jsonl".format(n++))
             try {
                 java.nio.file.Files.write(file.toPath(), text.toByteArray(Charsets.UTF_8), java.nio.file.StandardOpenOption.CREATE_NEW)
+                return
+            } catch (exists: java.nio.file.FileAlreadyExistsException) {
+                continue
+            }
+        }
+    }
+
+    /** Moves a banked shard into [dir] under the next free number; nothing there is replaced. */
+    private fun setAsideShard(file: File, dir: File) {
+        dir.mkdirs()
+        var n = dir.listFiles().orEmpty().size + 1
+        while (true) {
+            try {
+                java.nio.file.Files.move(file.toPath(), File(dir, "%06d.jsonl".format(n++)).toPath())
                 return
             } catch (exists: java.nio.file.FileAlreadyExistsException) {
                 continue

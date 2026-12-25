@@ -44,7 +44,7 @@ internal class DeskTerminal(private val input: InputStream = System.`in`) {
 
     /** Puts a real terminal in single-key mode; false where `stty` or a terminal is missing, and keys then need Enter. */
     fun enterRaw(): Boolean {
-        if (System.console() == null) return false
+        if (interactiveConsole() == null) return false
         val before = stty("-g") ?: return false
         if (stty("-icanon", "-echo", "min", "1") == null) return false
         saved = before.trim()

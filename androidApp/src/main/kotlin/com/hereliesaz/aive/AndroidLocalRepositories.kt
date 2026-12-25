@@ -15,13 +15,18 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.lib.PersonIdent
+import org.eclipse.jgit.treewalk.TreeWalk
 
 /**
  * Local repositories on Android. A picked folder (Storage Access Framework) cannot host a Git
  * working copy, so it is imported into app storage: copied whole, `.git` included when it is a Git
  * repository, otherwise made one with a single "Import" commit. JGit works on the copy; nothing
  * reaches the picked folder until an `export` operation writes a branch back.
+ *
+ * An export also removes from the folder the files the branch no longer has, of those that came from the import or an earlier
+ * export; anything else in the folder is left alone.
  *
  * The copy for a folder is kept across picks (re-picking returns it unchanged), so commits made in
  * the app are never overwritten by a second import.
@@ -51,6 +56,8 @@ internal class AndroidLocalRepositoryStore(context: Context) {
             }
             destination.deleteRecursively()
             check(staging.renameTo(destination)) { "Could not finish importing $name" }
+            // What the folder holds that the repository knows of: an export may remove only these.
+            preferences.edit().putStringSet(knownKey(treeUri), trackedPaths(destination)).apply()
         }
         preferences.edit().putString(destination.absolutePath, treeUri.toString()).apply()
         destination.absolutePath
@@ -62,6 +69,9 @@ internal class AndroidLocalRepositoryStore(context: Context) {
     /** Writes [files] (path to bytes) into the picked folder [treeUri], creating folders as needed. */
     suspend fun export(treeUri: Uri, files: Map<String, ByteArray>) = withContext(Dispatchers.IO) {
         val rootDocument = DocumentsContract.getTreeDocumentId(treeUri)
+        val known = preferences.getStringSet(knownKey(treeUri), null).orEmpty().toSet()
+        // Removals first: a folder that the branch turned into a file has to be out of the way.
+        goneFromBranch(known, files.keys).forEach { delete(treeUri, rootDocument, it) }
         files.forEach { (path, bytes) ->
             val parts = path.split('/')
             var parent = rootDocument
@@ -86,6 +96,34 @@ internal class AndroidLocalRepositoryStore(context: Context) {
                 ?: throw IOException("Could not create $path in the picked folder; pick it again.")
             (resolver.openOutputStream(target, "wt") ?: throw IOException("Could not write $path; pick the folder again."))
                 .use { it.write(bytes) }
+        }
+        preferences.edit().putStringSet(knownKey(treeUri), files.keys.toSet()).apply()
+    }
+
+    private fun knownKey(treeUri: Uri) = "files:$treeUri"
+
+    private fun trackedPaths(directory: File): Set<String> = Git.open(directory).use { git ->
+        val repository = git.repository
+        val tree = repository.resolve("${Constants.HEAD}^{tree}") ?: return@use emptySet()
+        TreeWalk(repository).use { walk ->
+            walk.addTree(tree)
+            walk.isRecursive = true
+            buildSet { while (walk.next()) add(walk.pathString) }
+        }
+    }
+
+    /** Removes [path] from the picked folder, and the folders that are left empty by it; a path already gone is fine. */
+    private fun delete(treeUri: Uri, rootDocument: String, path: String) {
+        val chain = mutableListOf<String>()
+        var parent = rootDocument
+        for (part in path.split('/')) {
+            parent = child(treeUri, parent, part)?.first ?: return
+            chain += parent
+        }
+        for ((depth, document) in chain.asReversed().withIndex()) {
+            if (depth > 0 && children(treeUri, document).isNotEmpty()) break
+            val removed = DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(treeUri, document))
+            if (!removed) throw IOException("Could not remove $path from the picked folder; pick it again.")
         }
     }
 
@@ -149,6 +187,10 @@ internal class AndroidLocalRepositoryStore(context: Context) {
         val IDENTITY = PersonIdent("The Aive", "aive@localhost")
     }
 }
+
+/** The files of [known] that the [branch] being exported no longer has, leaving out any path that is not plain names. */
+internal fun goneFromBranch(known: Set<String>, branch: Set<String>): List<String> =
+    (known - branch).filter { path -> path.split('/').all(::isSafeChildName) }.sorted()
 
 /** Picks a folder with the system picker and imports it; null when the user cancels. */
 internal class AndroidLocalRepositoryPicker(

@@ -132,6 +132,8 @@ import com.hereliesaz.geministrator.workflow.definitionFor
 import com.hereliesaz.geministrator.workflow.newestOf
 import com.hereliesaz.geministrator.workflow.knownCostUsd
 import com.hereliesaz.geministrator.workflow.WorkflowRunNestedWorkflowClient
+import com.hereliesaz.geministrator.workflow.hasUnsettledFailure
+import com.hereliesaz.geministrator.workflow.nestedDecision
 import com.hereliesaz.geministrator.workflow.WorkflowRuntimeState
 import com.hereliesaz.geministrator.workflow.uniqueLaunchStamp
 import com.hereliesaz.geministrator.workflow.awaitsNestedHumanApproval
@@ -172,6 +174,9 @@ sealed class ApplicationRuntimeFailure(message: String, cause: Throwable? = null
     class Corrupted(message: String, cause: Throwable? = null) : ApplicationRuntimeFailure(message, cause)
 }
 
+/** A launch that may not replace a run was refused: one is still unfinished. */
+class ActiveRunUnfinishedException : IllegalStateException("A run is already unfinished; a new launch would replace it")
+
 class WorkflowRuntimePublisher {
     private val mutableState = MutableStateFlow<ApplicationRuntimeState>(ApplicationRuntimeState.Loading)
     val state: StateFlow<ApplicationRuntimeState> = mutableState.asStateFlow()
@@ -190,7 +195,7 @@ class ApplicationRuntime private constructor(
     val publisher: WorkflowRuntimePublisher,
     private val runtimeScope: CoroutineScope,
     private val roles: List<RoleDefinition>,
-    private val nestedWorkflows: WorkflowRunNestedWorkflowClient? = null,
+    internal val nestedWorkflows: WorkflowRunNestedWorkflowClient? = null,
     /** The keeper's approval habits and delegations; null turns progressive delegation off. */
     val delegations: ProgressiveDelegationStore? = null,
     /** How much the queen tells the keeper in Messages; read at each publish, so a change applies at the next cycle. */
@@ -1054,69 +1059,84 @@ class ApplicationRuntime private constructor(
     val state: StateFlow<ApplicationRuntimeState> = publisher.state
 
     suspend fun loadLatest() {
+        runtimeMutex.withLock { loadLatestLocked() }
+    }
+
+    /**
+     * Stores a new run with [launch] and makes it the active one, only while no run is unfinished. The check, the
+     * store and the switch share the runtime lock, so no other launch can come between them and be replaced.
+     */
+    internal suspend fun launchWhenIdle(launch: suspend () -> Unit) {
         runtimeMutex.withLock {
-            publisher.publish(ApplicationRuntimeState.Loading)
-            try {
-                val projects = persistence.projects.all()
-                if (projects.isEmpty()) {
-                    retireOutgoing(continuing = null)
-                    replaceCurrent(null)
-                    publisher.publish(ApplicationRuntimeState.NoProject(roles))
-                    return@withLock
-                }
+            if (current?.state?.run?.status?.isTerminal() == false) throw ActiveRunUnfinishedException()
+            launch()
+            loadLatestLocked()
+        }
+    }
 
-                // A run whose hive was deleted is history only: it is never resumed, so startup skips it.
-                val knownHives = persistence.definitions.all().mapTo(mutableSetOf()) { it.id }
-                val latestProjectRun = projects
-                    .flatMap { project ->
-                        persistence.runs.byProject(project.id)
-                            .filter { it.workflowDefinitionId in knownHives }
-                            .map { run -> project to run }
-                    }
-                    .maxByOrNull { (_, run) -> run.updatedAtEpochMillis }
-
-                if (latestProjectRun == null) {
-                    retireOutgoing(continuing = null)
-                    replaceCurrent(null)
-                    publisher.publish(
-                        ApplicationRuntimeState.NoRun(
-                            project = projects.maxByOrNull(Project::updatedAtEpochMillis) ?: projects.first(),
-                            roles = roles,
-                        ),
-                    )
-                    return@withLock
-                }
-
-                val (project, run) = latestProjectRun
-                val storedDefinition = persistence.definitions.get(run.workflowDefinitionId)
-                    ?: error("Workflow definition ${run.workflowDefinitionId.value} was not found")
-                val repairedDefinition = repairKnownNodeCreatureRigCycle(storedDefinition)
-                if (repairedDefinition !== storedDefinition) {
-                    persistence.definitions.put(repairedDefinition)
-                }
-                // The run follows the hive it started with, not a later save under the same id.
-                val definition = run.definitionSnapshot?.let(::repairKnownNodeCreatureRigCycle) ?: repairedDefinition
-                val runtimeState = try {
-                    coordinator.resume(run.id)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (failure: Throwable) {
-                    throw classifyResumeFailure(failure)
-                }
-
-                retireOutgoing(continuing = run.id)
-                replaceCurrent(Current(project, definition, runtimeState))
-                publishCurrent()
-                startCycling()
-            } catch (cancellation: CancellationException) {
-                // A cancelled caller is not a failed load: what was showing keeps showing.
-                restorePublishedState()
-                throw cancellation
-            } catch (failure: Throwable) {
+    private suspend fun loadLatestLocked() {
+        publisher.publish(ApplicationRuntimeState.Loading)
+        try {
+            val projects = persistence.projects.all()
+            if (projects.isEmpty()) {
                 retireOutgoing(continuing = null)
                 replaceCurrent(null)
-                publishFailure(failure)
+                publisher.publish(ApplicationRuntimeState.NoProject(roles))
+                return
             }
+
+            // A run whose hive was deleted is history only: it is never resumed, so startup skips it.
+            val knownHives = persistence.definitions.all().mapTo(mutableSetOf()) { it.id }
+            val latestProjectRun = projects
+                .flatMap { project ->
+                    persistence.runs.byProject(project.id)
+                        // A nested child belongs to its parent's run; it is never the run on screen.
+                        .filter { it.workflowDefinitionId in knownHives && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
+                        .map { run -> project to run }
+                }
+                .maxByOrNull { (_, run) -> run.updatedAtEpochMillis }
+
+            if (latestProjectRun == null) {
+                retireOutgoing(continuing = null)
+                replaceCurrent(null)
+                publisher.publish(
+                    ApplicationRuntimeState.NoRun(
+                        project = projects.maxByOrNull(Project::updatedAtEpochMillis) ?: projects.first(),
+                        roles = roles,
+                    ),
+                )
+                return
+            }
+
+            val (project, run) = latestProjectRun
+            val storedDefinition = persistence.definitions.get(run.workflowDefinitionId)
+                ?: error("Workflow definition ${run.workflowDefinitionId.value} was not found")
+            val repairedDefinition = repairKnownNodeCreatureRigCycle(storedDefinition)
+            if (repairedDefinition !== storedDefinition) {
+                persistence.definitions.put(repairedDefinition)
+            }
+            // The run follows the hive it started with, not a later save under the same id.
+            val definition = run.definitionSnapshot?.let(::repairKnownNodeCreatureRigCycle) ?: repairedDefinition
+            val runtimeState = try {
+                coordinator.resume(run.id)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Throwable) {
+                throw classifyResumeFailure(failure)
+            }
+
+            retireOutgoing(continuing = run.id)
+            replaceCurrent(Current(project, definition, runtimeState))
+            publishCurrent()
+            startCycling()
+        } catch (cancellation: CancellationException) {
+            // A cancelled caller is not a failed load: what was showing keeps showing.
+            restorePublishedState()
+            throw cancellation
+        } catch (failure: Throwable) {
+            retireOutgoing(continuing = null)
+            replaceCurrent(null)
+            publishFailure(failure)
         }
     }
 
@@ -1406,20 +1426,46 @@ class ApplicationRuntime private constructor(
      */
     private suspend fun approveTaskLocked(taskDefinitionId: TaskDefinitionId, byDelegation: Boolean) {
         val snapshot = requireNotNull(current) { "No active workflow is loaded" }
+        val taskRun = requireNotNull(snapshot.state.run.taskRuns[taskDefinitionId]) {
+            "Task ${taskDefinitionId.value} has no runtime state"
+        }
+        if (taskRun.nestedDecision() != null) {
+            require(!byDelegation) { "Nested approvals are never delegated" }
+            // The gate lives in the child run; the next cycle carries the decision back up.
+            val childRunId = requireNotNull(taskRun.externalRunId)
+            val client = requireNotNull(nestedWorkflows) { "Nested workflows are unavailable" }
+            val decided = if (taskRun.awaitsNestedHumanApproval()) {
+                client.approvePendingHumanApproval(childRunId)
+            } else {
+                client.decidePending(childRunId) { point ->
+                    approveIn(
+                        Current(point.project, point.definition, point.state),
+                        point.coordinator,
+                        point.taskDefinitionId,
+                        byDelegation = false,
+                    )
+                }
+            }
+            require(decided) { "Nested workflow run $childRunId has nothing waiting for approval" }
+            return
+        }
+        val nextState = approveIn(snapshot, coordinator, taskDefinitionId, byDelegation)
+        replaceCurrent(snapshot.copy(state = nextState))
+        publishCurrent()
+    }
+
+    /** The approval itself, in [snapshot]'s run (the active one, or a nested child) through that run's [coordinator]. */
+    private suspend fun approveIn(
+        snapshot: Current,
+        coordinator: WorkflowRuntimeCoordinator,
+        taskDefinitionId: TaskDefinitionId,
+        byDelegation: Boolean,
+    ): WorkflowRuntimeState {
         val task = requireNotNull(snapshot.definition.tasks.firstOrNull { it.id == taskDefinitionId }) {
             "Task ${taskDefinitionId.value} is not defined"
         }
         val taskRun = requireNotNull(snapshot.state.run.taskRuns[taskDefinitionId]) {
             "Task ${taskDefinitionId.value} has no runtime state"
-        }
-        if (taskRun.awaitsNestedHumanApproval()) {
-            require(!byDelegation) { "Nested human approvals are never delegated" }
-            // The gate lives in the child run; the next cycle carries the decision back up.
-            val childRunId = requireNotNull(taskRun.externalRunId)
-            require(nestedWorkflows?.approvePendingHumanApproval(childRunId) == true) {
-                "Nested workflow run $childRunId has no pending human approval"
-            }
-            return
         }
         require(taskRun.status == TaskRunStatus.AwaitingApproval) {
             "Task ${taskDefinitionId.value} is not awaiting approval"
@@ -1573,8 +1619,7 @@ class ApplicationRuntime private constructor(
             }
         }
 
-        replaceCurrent(snapshot.copy(state = nextState))
-        publishCurrent()
+        return nextState
     }
 
     /** The delegation [taskDefinitionId]'s plan gate falls under, or null when it can never be delegated. */
@@ -2343,9 +2388,15 @@ class ApplicationRuntime private constructor(
     private suspend fun retireOutgoing(continuing: WorkflowRunId?) {
         val outgoing = current ?: return
         if (outgoing.state.run.id == continuing) return
-        if (outgoing.state.run.status.isTerminal() && outgoing.state.handles.isEmpty()) return
+        if (outgoing.state.run.status.isTerminal() && outgoing.state.handles.isEmpty() &&
+            !outgoing.state.run.hasUnsettledFailure()
+        ) return
+        // A run frozen for Nanny review is left as it is, not cancelled: trying one of its solutions opens
+        // another run, and the keeper comes back to resume this one. Only sessions the freeze has not yet
+        // stopped are asked again here.
+        val frozen = (persistence.runs.get(outgoing.state.run.id) ?: outgoing.state.run).globalPause != null
         try {
-            if (persistence.runs.get(outgoing.state.run.id) != null) {
+            if (!frozen && persistence.runs.get(outgoing.state.run.id) != null) {
                 coordinator.cancel(outgoing.project, outgoing.definition, outgoing.state, nowEpochMillis())
             } else {
                 // The stored runs were replaced (an import, a recovery): nothing to write back, but its sessions still bill.
@@ -2725,7 +2776,7 @@ class ApplicationRuntime private constructor(
             )
             runtimeScope.launch(callContext) {
                 try {
-                    val ruling = ruleOnQuarantine(definition, task, taskRun) ?: return@launch
+                    val ruling = ruleOnQuarantine(runId, definition, task, taskRun) ?: return@launch
                     runtimeMutex.withLock {
                         val snapshot = current?.takeIf { it.state.run.id.value == runId } ?: return@withLock
                         val latest = newestRun(snapshot.state.run)
@@ -2753,7 +2804,12 @@ class ApplicationRuntime private constructor(
     }
 
     /** The queen's ruling on one quarantined output, or null while a spend cap leaves no room to ask her. */
-    private suspend fun ruleOnQuarantine(definition: WorkflowDefinition, task: TaskDefinition, taskRun: TaskRun): QuarantineRuling? {
+    private suspend fun ruleOnQuarantine(
+        runId: String,
+        definition: WorkflowDefinition,
+        task: TaskDefinition,
+        taskRun: TaskRun,
+    ): QuarantineRuling? {
         // The quarantined role never rules on its own output, and the queen is one role among them.
         if (taskRun.assignedRoleId == BuiltInRoles.Orchestrator.id) {
             return QuarantineRuling(false, "This is the queen's own output; she does not check herself.")
@@ -2766,7 +2822,12 @@ class ApplicationRuntime private constructor(
             val models = resolveDisputeModels()
                 ?: return QuarantineRuling(false, "No model is available for the queen to check it.")
             if (!models.mayCall()) return null
-            parseQuarantineRuling(models.queen.answer(prompt), nonce)
+            // The same bounded, role-scoped passive cues as every other call she makes (docs/passive-memory-tag-audit.md).
+            val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(listOf(runId), captureWorkflowId = runId)
+            val queen = memory.configuredVoice(
+                models.queen, BuiltInRoles.Orchestrator.id.value, "quarantine:$runId:${task.id.value}", rolesInEffect(),
+            )
+            parseQuarantineRuling(queen.answer(prompt), nonce)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: Exception) {
@@ -3004,8 +3065,11 @@ class ApplicationRuntime private constructor(
                 runtimeMutex.withLock {
                     val snapshot = current ?: return@withLock
                     val snapshotGeneration = currentGeneration
-                    // A finished run is cycled only while a session of it could not be stopped yet.
-                    if (snapshot.state.run.status.isTerminal() && snapshot.state.handles.isEmpty()) {
+                    // A finished run is cycled only while a session of it could not be stopped yet, or while a
+                    // failure recorded outside the cycle has left work to end.
+                    if (snapshot.state.run.status.isTerminal() && snapshot.state.handles.isEmpty() &&
+                        !snapshot.state.run.hasUnsettledFailure()
+                    ) {
                         // Only the Antagonist's last review, and the end of its case, still need an ended run: apply them, then rest.
                         val ended = snapshot.state.run
                         // A last step's quarantined output still gets its ruling.
@@ -3185,7 +3249,8 @@ class ApplicationRuntime private constructor(
                     ?: error("Project ${projectId.value} was not found")
                 val knownHives = persistence.definitions.all().mapTo(mutableSetOf()) { it.id }
                 val run = persistence.runs.byProject(projectId)
-                    .filter { it.workflowDefinitionId in knownHives }
+                    // A nested child belongs to its parent's run; it is never the run on screen.
+                    .filter { it.workflowDefinitionId in knownHives && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
                     .maxByOrNull(WorkflowRun::updatedAtEpochMillis)
                 if (run == null) {
                     retireOutgoing(continuing = null)

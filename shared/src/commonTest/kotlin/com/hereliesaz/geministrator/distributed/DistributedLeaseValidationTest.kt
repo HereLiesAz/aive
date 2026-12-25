@@ -21,6 +21,9 @@ import com.hereliesaz.geministrator.workflow.TaskExecutorIntegration
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegrationRegistry
 import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
 import com.hereliesaz.geministrator.workflow.WorkflowValidationError
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -156,6 +159,36 @@ class DistributedLeaseValidationTest {
 
         assertEquals(TaskRunStatus.Failed, result.status)
         assertEquals(0, integration.dispatched)
+    }
+
+    @Test
+    fun aLeaseTakenAwayStopsTheWorkItStarted() = runBlocking<Unit> {
+        val started = CompletableDeferred<Unit>()
+        val cancelled = mutableListOf<String?>()
+        val endless = object : TaskExecutorIntegration {
+            override fun supports(executor: TaskExecutor) = executor is TaskExecutor.RepositoryOperation
+            override suspend fun dispatch(context: TaskExecutorContext) =
+                TaskExecutorExecution(status = TaskRunStatus.Running, externalRunId = "remote-1")
+            override suspend fun reconcile(context: TaskExecutorContext): TaskExecutorExecution {
+                started.complete(Unit)
+                return TaskExecutorExecution(status = TaskRunStatus.Running, externalRunId = "remote-1")
+            }
+            override suspend fun cancel(context: TaskExecutorContext) {
+                cancelled += context.taskRun.externalRunId
+            }
+        }
+        val runner = SystemExecutorDistributedWorkloadRunner(
+            integrations = TaskExecutorIntegrationRegistry(listOf(endless)),
+            nowEpochMillis = { 0 },
+            pollIntervalMillis = 1,
+            trustedRepositories = { listOf(repository) },
+        )
+
+        val running = launch { runner.run(envelope(definition = definition(withApproval = false, operation = fetch))) {} }
+        started.await()
+        running.cancelAndJoin()
+
+        assertEquals(listOf<String?>("remote-1"), cancelled)
     }
 
     @Test

@@ -42,8 +42,8 @@ class GitHubRepositoryChunkSource(
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : ContextChunkSource {
     private val json = Json { ignoreUnknownKeys = true }
-    private val trees = HashMap<String, Pair<TimeMark, List<TreeEntry>>>()
-    private val files = LinkedHashMap<String, List<String>>()
+    private val trees = LruCache<String, Pair<TimeMark, List<TreeEntry>>>(MAX_CACHED_TREES)
+    private val files = LruCache<String, List<String>>(maxCachedFiles)
 
     override suspend fun chunks(request: AgentTaskRequest): List<TextChunk> {
         val repository = request.repository?.takeIf { it.source == RepositorySource.GitHub } ?: return emptyList()
@@ -51,45 +51,47 @@ class GitHubRepositoryChunkSource(
         if (token.isEmpty()) return emptyList()
         val entries = tree(repository, token)
         val queryWords = BuiltInTextEmbedder.tokens(request.retrievalQuery()).toSet()
-        val chosen = entries
-            .map { entry -> entry to pathScore(entry.path, queryWords) }
-            .filter { (_, score) -> score > 0 }
-            .sortedWith(compareByDescending<Pair<TreeEntry, Int>> { it.second }.thenBy { it.first.path })
-            .take(maxFiles)
-            .map { it.first }
-        return chosen.flatMap { entry ->
-            fileChunks(repository, entry, token).mapIndexed { i, text ->
+        val named = request.namedPaths()
+        val choice = chooseRepositoryFiles(
+            entries, named, queryWords, maxFiles, maxFileBytes, { it.path }, { it.size ?: Long.MAX_VALUE },
+        )
+        val idPrefix = "repo:${repository.owner}/${repository.name}"
+        return choice.read.flatMap { entry ->
+            val chunks = fileChunks(repository, entry, token)
+            if (chunks.isEmpty() && named != null) {
+                return@flatMap listOf(notIncludedChunk(idPrefix, entry.path, "it is empty or binary"))
+            }
+            chunks.mapIndexed { i, text ->
                 TextChunk(
-                    id = "repo:${repository.owner}/${repository.name}:${entry.path}#$i",
+                    id = "$idPrefix:${entry.path}#$i",
                     label = "Repository file ${entry.path}" + if (i > 0) " (part ${i + 1})" else "",
                     text = text,
                 )
             }
-        }
+        } + choice.refused.map { (path, why) -> notIncludedChunk(idPrefix, path, why) }
     }
 
     private suspend fun tree(repository: RepositoryRef, token: String): List<TreeEntry> {
         val ref = repository.defaultBranch?.takeIf(String::isNotBlank) ?: "HEAD"
         val key = "${repository.owner}/${repository.name}@$ref"
-        trees[key]?.let { (fetchedAt, entries) -> if (fetchedAt.elapsedNow() < treeRefresh) return entries }
+        trees.get(key)?.let { (fetchedAt, entries) -> if (fetchedAt.elapsedNow() < treeRefresh) return entries }
         val body = httpClient.get("${repositoryUrl(repository)}/git/trees/${ref.encodeURLPathPart()}") {
             parameter("recursive", "1")
             githubHeaders(token, "application/vnd.github+json")
         }.requireSuccessBody("read the file tree of $key")
         val entries = json.decodeFromString(TreeResponse.serializer(), body).tree
-            .filter { it.type == "blob" && (it.size ?: Long.MAX_VALUE) <= maxFileBytes && isReadable(it.path) }
-        trees[key] = timeSource.markNow() to entries
+            .filter { it.type == "blob" }
+        trees.put(key, timeSource.markNow() to entries)
         return entries
     }
 
     private suspend fun fileChunks(repository: RepositoryRef, entry: TreeEntry, token: String): List<String> {
-        files[entry.sha]?.let { return it }
+        files.get(entry.sha)?.let { return it }
         val text = httpClient.get("${repositoryUrl(repository)}/git/blobs/${entry.sha.encodeURLPathPart()}") {
             githubHeaders(token, "application/vnd.github.raw+json")
         }.requireSuccessBody("read ${entry.path}")
         val chunks = if ('\u0000' in text) emptyList() else chunkText(text)
-        files[entry.sha] = chunks
-        while (files.size > maxCachedFiles) files.remove(files.keys.first())
+        files.put(entry.sha, chunks)
         return chunks
     }
 

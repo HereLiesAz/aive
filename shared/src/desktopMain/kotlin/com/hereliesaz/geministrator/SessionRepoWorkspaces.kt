@@ -47,8 +47,10 @@ internal class SessionRepoWorkspaces(
         try {
             val added = git(root, "worktree", "add", "-b", branch, worktree.absolutePath, base)
             if (added.exitCode != 0) throw IllegalStateException("Could not make a worktree: ${added.stderr.text.take(300)}")
-            val tracked = git(worktree, "ls-files", "-z", "-s")
+            val tracked = git(worktree, "ls-files", "-z", "-s", maxChars = MAX_LISTING_CHARS)
             if (tracked.exitCode != 0) throw IllegalStateException("Could not list the worktree's files: ${tracked.stderr.text.take(300)}")
+            // Only the end of a cut listing is kept, so a link that must be checked could be missing.
+            if (tracked.stdout.truncated) throw IllegalStateException("This repository tracks too many files to check")
             val links = parseTrackedEntries(tracked.stdout.text).filter { it.isSymlink }.map { it.path }
             escapingSymlink(worktree, links)?.let { throw IllegalStateException("This repository tracks a symbolic link that points outside the worktree ($it)") }
         } catch (failure: Exception) {
@@ -126,7 +128,8 @@ internal class SessionRepoWorkspaces(
         return withContext(NonCancellable) {
             val head = git(space.worktree, "rev-parse", "HEAD").stdout.text.trim()
             val result = if (space.commits > 0 && head.isNotEmpty() && head != space.base) {
-                FinishedWorkspace(space.branch, space.base, head, git(space.worktree, "diff", "${space.base}..$head").stdout.text)
+                val diff = git(space.worktree, "diff", "${space.base}..$head", maxChars = MAX_LISTING_CHARS).stdout
+                FinishedWorkspace(space.branch, space.base, head, labelledDiff(diff, MAX_GIT_OUTPUT_CHARS).text)
             } else null
             removeTree(space.root, space.worktree, space.branch, deleteBranch = result == null)
             result
@@ -184,7 +187,8 @@ internal class SessionRepoWorkspaces(
     // ---- git -----------------------------------------------------------------------------
 
     private suspend fun changedPaths(worktree: File): List<String> {
-        val status = git(worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+        val status = git(worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all", maxChars = MAX_LISTING_CHARS)
+        if (status.stdout.truncated) throw ChangeRefusal("The change touches too many files to check")
         // Entries are "XY path"; a rename carries a second path, which a refused patch never has.
         return status.stdout.text.split('\u0000').filter { it.length > 3 }.map { it.substring(3) }
     }
@@ -196,9 +200,9 @@ internal class SessionRepoWorkspaces(
         if (deleteBranch) runCatching { git(root, "branch", "-D", branch) }
     }
 
-    private suspend fun git(directory: File, vararg args: String): BoundedProcessResult = runBoundedProcess(
+    private suspend fun git(directory: File, vararg args: String, maxChars: Int = MAX_GIT_OUTPUT_CHARS): BoundedProcessResult = runBoundedProcess(
         command = listOf("git", "-c", "core.hooksPath=${noHooks.absolutePath}", "-c", "core.fsmonitor=false", "-c", "core.autocrlf=false") + args,
-        directory = directory, environment = null, timeoutMillis = gitTimeoutMillis, maxChars = MAX_GIT_OUTPUT_CHARS,
+        directory = directory, environment = null, timeoutMillis = gitTimeoutMillis, maxChars = maxChars,
     )
 
     private companion object {

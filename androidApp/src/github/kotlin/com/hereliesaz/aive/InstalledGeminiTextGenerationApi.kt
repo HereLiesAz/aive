@@ -16,7 +16,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Uses the signed-in consumer Gemini app as a Aive text-generation transport.
@@ -65,7 +65,9 @@ internal class InstalledGeminiTextGenerationApi(
             withContext(Dispatchers.Main) {
                 InstalledGeminiWindowHost.launch(context, share)
             }
-            withTimeout(RESPONSE_TIMEOUT_MS) { InstalledGeminiBridge.responses.receive() }
+            withTimeoutOrNull(RESPONSE_TIMEOUT_MS) { InstalledGeminiBridge.responses.receive() }
+                // Not a cancellation, which would skip the fallback below: Gemini simply did not answer.
+                ?: throw IllegalStateException("Gemini did not answer within ${RESPONSE_TIMEOUT_MS / 1000} seconds")
         } finally {
             InstalledGeminiBridge.waiting = false
             InstalledGeminiBridge.phase = InstalledGeminiBridge.Phase.Idle

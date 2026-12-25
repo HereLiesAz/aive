@@ -1,6 +1,6 @@
 # Claude connector
 
-`connector/` holds a Cloudflare Worker, **aive-connector**, that lets Claude read the state of a keeper's own Aive device. It is a remote MCP server for Claude's connectors directory. It reaches The Aive through the existing [relay](Remote-API.md#relay) and uses the same pairing code, so the device side needs nothing new: the device keeps answering the sealed `ping` and `watch` requests it already answers.
+`connector/` holds a Cloudflare Worker, **aive-connector**, that lets Claude read the state of a keeper's own Aive device. It is a remote MCP server for Claude's connectors directory. It reaches The Aive through the existing [relay](Remote-API.md#relay) and uses the same pairing code: the device answers the sealed `ping` and `watch` requests any client sends.
 
 Deploy and directory submission steps: [`connector/README.md`](../connector/README.md).
 
@@ -19,7 +19,7 @@ Google proves who the person is; the connector is its own OAuth 2.1 authorizatio
 
 1. Claude sends the person to `/authorize`. The connector sends them to "Sign in with Google" (authorization code with PKCE, `state` and `nonce`, scopes `openid email`). It checks the ID token's signature against Google's keys, `iss`, `aud`, `exp`, `nonce` and `email_verified`.
 2. The connector keeps the Google account id (`sub`) and email address, nothing else from Google. The Google access token is not used or kept.
-3. If that Google account already has a stored pairing, it shows a short confirm page ("Connect Claude to your Aive", signed in as the email) with **Allow**. Otherwise it asks for the Aive pairing code (Settings › This device › Remote access, Copy). It checks the code against the relay (the relay must accept the token and the device must answer a sealed ping) before storing anything. **Use a different pairing code** replaces the stored pairing.
+3. If that Google account already has a stored pairing, it shows a short confirm page ("Connect Claude to your Aive", signed in as the email) with **Allow**. Both pages show the application's claimed name and where access goes. A loopback application (a program on the person's computer) is always asked for the pairing code. Otherwise it asks for the Aive pairing code (Settings › This device › Remote access, Copy). It checks the code against the relay (the relay must accept the token and the device must answer a sealed ping) before storing anything. **Use a different pairing code** replaces the stored pairing.
 4. One pairing per Google account. The consent form is protected by a per-request nonce, a cookie bound to the browser that started the request, a strict content-security policy with no script, and rate limits per client address and per pairing code.
 
 Access tokens last 1 hour, refresh tokens 30 days and are rotated on every use (a stale one coming back later revokes that connection). Tokens, codes and nonces are random 256-bit values, stored only as SHA-256 hashes.
@@ -56,10 +56,10 @@ Tool failures are returned as an MCP tool result with `isError` and a plain sent
 ## Limits
 
 - 20 seconds per call; results cut at 100 KB (the oldest events go first); requests are a few hundred bytes and replies over the relay's frame limits (1,000,000 bytes sealed, 600,000 plaintext) are dropped.
-- 30 tool calls a minute per account; registration, sign-in and token endpoints are rate limited per client address; a wrong pairing code is limited per request (5) and per code (5 in 10 minutes).
+- 30 tool calls a minute per account; registration, sign-in and token endpoints are rate limited per client address (with a higher allowance for Claude's published egress addresses, which everyone shares) and token calls also per registered client; a wrong pairing code is limited per request (5) and per code (5 in 10 minutes).
 - The connector uses only the configured relay (default `https://aive-relay.hereliesaz.workers.dev`) plus any the operator lists in `EXTRA_RELAYS`, so a pairing code cannot aim it at an arbitrary address.
 - Redirect addresses: exact match of the two Claude callbacks, or an `http` loopback address (any port, per RFC 8252).
 
 ## Testing
 
-`cd connector && npm test` (plain Node, no dependencies). The Kotlin device side is unchanged and is not exercised by these tests; the fake device in `connector/testkit/kit.js` follows `RelayHostRouter.kt` and `RelaySealedFrames.kt`.
+`cd connector && npm test` (plain Node, no dependencies). The Kotlin device side is not exercised by these tests; the fake device in `connector/testkit/kit.js` follows `RelayHostRouter.kt` and `RelaySealedFrames.kt`.

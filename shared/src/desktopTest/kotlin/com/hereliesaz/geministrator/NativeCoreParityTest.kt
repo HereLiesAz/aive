@@ -1183,6 +1183,34 @@ class NativeCoreParityTest {
     }
 
     @Test
+    fun aRunMachineAsksAboutTheNextReadyTaskWhenItRefusesOneAtPrepared() {
+        val role = RoleDefinitionId("role")
+        val ids = listOf("a", "b", "c").map(::TaskDefinitionId)
+        val tasks = ids.map { TaskDefinition(id = it, name = it.value, objective = "do", roleId = role, executor = TaskExecutor.RoleAgent(role)) }
+        val run = WorkflowRun(
+            id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+            status = WorkflowRunStatus.Running, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            taskRuns = ids.associateWith { TaskRun(id = TaskRunId("r${it.value}"), taskDefinitionId = it, status = TaskRunStatus.Ready, assignedRoleId = role) },
+        )
+        val definition = definitionOf(tasks).copy(
+            concurrencyPolicy = com.hereliesaz.geministrator.domain.ConcurrencyPolicy(
+                maxConcurrentTasks = 2,
+                perProviderLimits = mapOf(com.hereliesaz.geministrator.domain.AgentProviderId("one") to 1),
+            ),
+        )
+        com.hereliesaz.geministrator.workflow.openRunMachine(definition, run).use { machine ->
+            fun prepared(id: TaskDefinitionId) = com.hereliesaz.geministrator.workflow.RunInput.Prepared(id, "one", 1L, false)
+            val first = machine.step(listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(1L)))
+            assertEquals(listOf("a", "b"), first.effects.filter { it.kind == "Prepare" }.map { it.taskId })
+            // b is refused by the provider's limit: the slot goes to c, not to b again.
+            val second = machine.step(listOf(prepared(ids[0]), prepared(ids[1])))
+            assertEquals(listOf("c"), second.effects.filter { it.kind == "Prepare" }.map { it.taskId })
+            val third = machine.step(listOf(prepared(ids[2])))
+            assertTrue(third.effects.none { it.kind == "Prepare" })
+        }
+    }
+
+    @Test
     fun aRunMachineEscalatesAnEffectfulStepWhoseOutcomeIsUnknownInsteadOfDispatchingItAgain() {
         val a = TaskDefinitionId("a")
         val task = TaskDefinition(id = a, name = "deploy", objective = "deploy", roleId = null, executor = TaskExecutor.Deployment("prod"))

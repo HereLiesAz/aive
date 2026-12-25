@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.hostbridge
 
 import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.domain.RepositoryRef
+import com.hereliesaz.geministrator.workflow.MayChangeLines
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -28,8 +29,8 @@ data class SubmittedFile(val path: String, val content: String)
 /** What a session sent, before any check. Exactly one of [patch] and [files] is set once it has been parsed. */
 data class ChangeSubmission(val patch: String?, val files: List<SubmittedFile>, val message: String)
 
-/** What passed every check: the text is already scrubbed of key shapes, and [paths] are the repository-relative paths it touches. */
-data class ValidatedChange(val patch: String?, val files: List<SubmittedFile>, val paths: List<String>, val message: String, val scrubbed: Boolean)
+/** What passed every check, exactly as it was sent; [paths] are the repository-relative paths it touches. */
+data class ValidatedChange(val patch: String?, val files: List<SubmittedFile>, val paths: List<String>, val message: String)
 
 /** Why a submission was refused, in plain words. Nothing was written. */
 class ChangeRefusal(val reason: String) : RuntimeException(reason)
@@ -78,13 +79,13 @@ interface SessionWorkspaces {
  * Checks what a joined session submitted before the app applies any of it. It is a pure function of the text, so the same refusals
  * hold wherever the change is applied. Refused: a path that leaves the working copy or points into Git's own folder, a symbolic link
  * or a submodule, a rename or a mode change, a binary file, a file that controls Git, a hook or a build pipeline unless the approved
- * plan names it, and anything over the size limits. Key-shaped text is replaced before the change is looked at or applied.
+ * plan lists it on a "May change:" line, something shaped like a key in what it adds, and anything over the size limits. Submitted code is never rewritten.
  */
 object ChangeValidator {
     /** Files that make Git run commands or fetch other repositories: never accepted, whatever the plan says. */
     private val gitControlNames = setOf(".gitattributes", ".gitmodules")
 
-    /** Folders and files that run on a machine other than this one, or that run commands when something else happens. Accepted only when the approved plan names the path. */
+    /** Folders and files that run on a machine other than this one, or that run commands when something else happens. Accepted only when the approved plan lists the path. */
     private val protectedFirstSegments = setOf(".github", ".githooks", ".husky", ".circleci", ".gitlab", ".buildkite", ".azure-pipelines", ".devcontainer")
     private val protectedNames = setOf(
         ".gitlab-ci.yml", ".gitlab-ci.yaml", "jenkinsfile", "azure-pipelines.yml", ".pre-commit-config.yaml", ".travis.yml", "bitbucket-pipelines.yml",
@@ -111,7 +112,7 @@ object ChangeValidator {
 
     /**
      * Every check. [approvedPlan] is the text of the plan the person approved for the step: a hook or pipeline file is accepted only when
-     * its exact path appears in it, because then the person read it before agreeing.
+     * a "May change:" line of it lists the exact path ([MayChangeLines]), because then the person agreed to exactly that.
      */
     fun validate(submission: ChangeSubmission, approvedPlan: String?, limits: ChangeLimits = ChangeLimits()): ValidatedChange {
         val plan = approvedPlan.orEmpty()
@@ -124,20 +125,18 @@ object ChangeValidator {
         if (s.files.isEmpty()) throw ChangeRefusal("The list of files is empty")
         if (s.files.size > limits.maxFiles) throw ChangeRefusal("At most ${limits.maxFiles} files at a time")
         var total = 0
-        var scrubbed = false
         val seen = HashSet<String>()
         val clean = s.files.map { f ->
             checkPath(f.path, plan)
             if (!seen.add(f.path.lowercase())) throw ChangeRefusal("The path ${f.path.take(80)} is listed twice")
             if ('\u0000' in f.content) throw ChangeRefusal("${f.path.take(80)} looks like a binary file; only text is accepted")
             if (f.content.length > limits.maxFileChars) throw ChangeRefusal("${f.path.take(80)} is over ${limits.maxFileChars} characters")
-            val safe = ControlRedaction.scrub(f.content)
-            if (safe != f.content) scrubbed = true
-            total += safe.length
+            refuseKeys(f.content, f.path)
+            total += f.content.length
             if (total > limits.maxTotalChars) throw ChangeRefusal("The files are over ${limits.maxTotalChars} characters in all")
-            SubmittedFile(f.path, safe)
+            f
         }
-        return ValidatedChange(null, clean, clean.map { it.path }, s.message, scrubbed)
+        return ValidatedChange(null, clean, clean.map { it.path }, s.message)
     }
 
     // ---- A unified diff ------------------------------------------------------------------
@@ -147,13 +146,14 @@ object ChangeValidator {
         if (raw.isBlank()) throw ChangeRefusal("The patch is empty")
         if (raw.length > limits.maxPatchChars) throw ChangeRefusal("The patch is over ${limits.maxPatchChars} characters")
         if ('\u0000' in raw) throw ChangeRefusal("The patch contains binary data; only text is accepted")
-        // Key shapes are replaced first, so the text checked below is the text that is applied.
-        val patch = ControlRedaction.scrub(raw).let { if (it.endsWith("\n")) it else it + "\n" }
+        val patch = if (raw.endsWith("\n")) raw else raw + "\n"
         val paths = parsePatchPaths(patch)
         if (paths.isEmpty()) throw ChangeRefusal("No file changes were found in the patch. It must be a unified diff (git diff format)")
         if (paths.size > limits.maxFiles) throw ChangeRefusal("At most ${limits.maxFiles} files at a time")
         paths.forEach { checkPath(it, plan) }
-        return ValidatedChange(patch, emptyList(), paths, s.message, patch != raw.let { if (it.endsWith("\n")) it else it + "\n" })
+        // Only what the change adds: a context or removed line is already in the repository.
+        refuseKeys(patch.lineSequence().filter { it.startsWith("+") }.joinToString("\n") { it.substring(1) }, "The patch")
+        return ValidatedChange(patch, emptyList(), paths, s.message)
     }
 
     /** The paths a unified diff touches, in order, after refusing everything a diff can carry that is not a plain text edit. */
@@ -220,6 +220,12 @@ object ChangeValidator {
         return t.removePrefix(prefix)
     }
 
+    private fun refuseKeys(added: String, where: String) {
+        if (ControlRedaction.containsKey(added)) {
+            throw ChangeRefusal("${where.take(80)} contains text shaped like a key or password. Nothing was rewritten; take it out (read it from the environment) and send the change again")
+        }
+    }
+
     // ---- Paths ---------------------------------------------------------------------------
 
     /**
@@ -235,8 +241,8 @@ object ChangeValidator {
     fun checkPath(path: String, approvedPlan: String): String {
         val (_, lower) = checkPlainPath(path)
         val isProtected = lower.first() in protectedFirstSegments || lower.last() in protectedNames || lower.any { it == "hooks" } && lower.first().startsWith(".")
-        if (isProtected && !planNames(approvedPlan, path)) {
-            throw ChangeRefusal("${path.take(80)} is a hook or build pipeline file. It is accepted only when the plan you approved names it")
+        if (isProtected && path !in MayChangeLines.paths(approvedPlan)) {
+            throw ChangeRefusal("${path.take(80)} is a hook or build pipeline file. It is accepted only when the plan you approved has the line \"May change: ${path.take(80)}\"")
         }
         return path
     }
@@ -255,8 +261,6 @@ object ChangeValidator {
         if (lower.last() in gitControlNames) throw ChangeRefusal("$shown controls how Git behaves and is never accepted")
         return path to lower
     }
-
-    private fun planNames(plan: String, path: String): Boolean = plan.isNotEmpty() && plan.contains(path, ignoreCase = true)
 
     /** The repository a step writes, in words for the session. */
     fun describeRepository(repository: RepositoryRef?): String = repository?.let { "${it.owner}/${it.name}" } ?: "the linked repository"

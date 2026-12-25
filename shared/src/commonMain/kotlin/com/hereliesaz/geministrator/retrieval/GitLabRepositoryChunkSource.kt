@@ -43,8 +43,8 @@ class GitLabRepositoryChunkSource(
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : ContextChunkSource {
     private val json = Json { ignoreUnknownKeys = true }
-    private val trees = HashMap<String, Pair<TimeMark, List<TreeEntry>>>()
-    private val files = LinkedHashMap<String, List<String>>()
+    private val trees = LruCache<String, Pair<TimeMark, List<TreeEntry>>>(MAX_CACHED_TREES)
+    private val files = LruCache<String, List<String>>(maxCachedFiles)
 
     override suspend fun chunks(request: AgentTaskRequest): List<TextChunk> {
         val repository = request.repository?.takeIf { it.source == RepositorySource.GitLab } ?: return emptyList()
@@ -52,28 +52,34 @@ class GitLabRepositoryChunkSource(
         if (token.isEmpty()) return emptyList()
         val projectUrl = "${repository.gitLabApiBase()}/projects/${repository.displayName().encodeURLPathPart()}"
         val queryWords = BuiltInTextEmbedder.tokens(request.retrievalQuery()).toSet()
-        val chosen = tree(repository, projectUrl, token)
-            .map { entry -> entry to GitHubRepositoryChunkSource.pathScore(entry.path, queryWords) }
-            .filter { (_, score) -> score > 0 }
-            .sortedWith(compareByDescending<Pair<TreeEntry, Int>> { it.second }.thenBy { it.first.path })
-            .take(maxFiles)
-            .map { it.first }
-        return chosen.flatMap { entry ->
-            fileChunks(entry, projectUrl, token).mapIndexed { i, text ->
+        val named = request.namedPaths()
+        // GitLab's tree gives no sizes: an oversized file is found when its blob is read.
+        val choice = chooseRepositoryFiles(
+            tree(repository, projectUrl, token), named, queryWords, maxFiles, maxFileBytes.toLong(), { it.path }, { 0L },
+        )
+        val idPrefix = "repo:gitlab:${repository.displayName()}"
+        return choice.read.flatMap { entry ->
+            val chunks = fileChunks(entry, projectUrl, token)
+            if (chunks.isEmpty() && named != null) {
+                return@flatMap listOf(
+                    notIncludedChunk(idPrefix, entry.path, "it is empty, binary or larger than $maxFileBytes bytes"),
+                )
+            }
+            chunks.mapIndexed { i, text ->
                 TextChunk(
-                    id = "repo:gitlab:${repository.displayName()}:${entry.path}#$i",
+                    id = "$idPrefix:${entry.path}#$i",
                     label = "Repository file ${entry.path}" + if (i > 0) " (part ${i + 1})" else "",
                     text = text,
                 )
             }
-        }
+        } + choice.refused.map { (path, why) -> notIncludedChunk(idPrefix, path, why) }
     }
 
-    /** The readable files on the default branch (the project's own when the reference names none). */
+    /** The files on the default branch (the project's own when the reference names none). */
     private suspend fun tree(repository: RepositoryRef, projectUrl: String, token: String): List<TreeEntry> {
         val ref = repository.defaultBranch?.takeIf(String::isNotBlank)
         val key = "${repository.displayName()}@${ref.orEmpty()}"
-        trees[key]?.let { (fetchedAt, entries) -> if (fetchedAt.elapsedNow() < treeRefresh) return entries }
+        trees.get(key)?.let { (fetchedAt, entries) -> if (fetchedAt.elapsedNow() < treeRefresh) return entries }
         val entries = mutableListOf<TreeEntry>()
         for (page in 1..maxTreePages) {
             val body = httpClient.get("$projectUrl/repository/tree") {
@@ -84,15 +90,15 @@ class GitLabRepositoryChunkSource(
                 gitLabHeaders(token)
             }.requireSuccessBody("read the file tree of $key")
             val items = json.decodeFromString<List<TreeEntry>>(body)
-            entries += items.filter { it.type == "blob" && GitHubRepositoryChunkSource.isReadable(it.path) }
+            entries += items.filter { it.type == "blob" }
             if (items.size < PAGE_SIZE) break
         }
-        trees[key] = timeSource.markNow() to entries
+        trees.put(key, timeSource.markNow() to entries)
         return entries
     }
 
     private suspend fun fileChunks(entry: TreeEntry, projectUrl: String, token: String): List<String> {
-        files[entry.id]?.let { return it }
+        files.get(entry.id)?.let { return it }
         val chunks = try {
             val text = httpClient.get("$projectUrl/repository/blobs/${entry.id.encodeURLPathPart()}/raw") {
                 gitLabHeaders(token)
@@ -101,8 +107,7 @@ class GitLabRepositoryChunkSource(
         } catch (_: ResponseTooLargeException) {
             emptyList()
         }
-        files[entry.id] = chunks
-        while (files.size > maxCachedFiles) files.remove(files.keys.first())
+        files.put(entry.id, chunks)
         return chunks
     }
 

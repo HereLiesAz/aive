@@ -341,6 +341,85 @@ internal fun SpatialWorld(
         placeState.available = availablePlaces
         if (placeState.open != null && placeState.open !in availablePlaces) placeState.open = null
     }
+    // Everything the world remembers is set up before the hive editor takes its place below: whatever stood after that early return
+    // would be forgotten while a hive is edited (the log, the timeline, the chat tree, the dialogs, what was typed).
+    val driver = remember { SpatialCameraDriver() }
+    val peerEvents by produceState<List<com.hereliesaz.geministrator.workflow.CognitiveEvent>>(emptyList(), places) {
+        val source = places?.peerEvents ?: return@produceState
+        while (true) {
+            value = runCatching { source() }.getOrDefault(emptyList())
+            delay(4_000)
+        }
+    }
+    // What is asked of the keeper floats over the bottom of the world as frosted glass.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // The prompts' top edge, measured up from the screen's bottom (LocalHudBottomInset): the inset the box stands on plus the box's content. One number for everyone.
+    var promptsTop by remember { mutableStateOf(0.dp) }
+    val dialogs = remember { DialogManager() }
+    // The timeline: where the keeper has scrubbed to (null is the live run), and what the world shows there, read-only (a copy of the run as the
+    // journal had it at that tick; nothing is stored). The chat tree's open nodes are one object shared with the rail.
+    val scrub = remember { TimelineScrub() }
+    val chatTreeState = remember { ChatTreeState() }
+    LaunchedEffect(liveWorkflow?.run?.id) { scrub.live() }
+    val scrubTick = scrub.tick
+    val replayed = remember(liveWorkflow, runEvents, scrubTick) {
+        if (scrubTick == null || liveWorkflow == null) null
+        else runCatching { liveWorkflow.copy(run = replayedRun(liveWorkflow.run, com.hereliesaz.geministrator.workflow.replayRunAt(runEvents, scrubTick))) }.getOrNull()
+    }
+    val world: @Composable () -> Unit = {
+        val planning = remember(planningStage) { planningStage?.let(::planningScene) }
+        if (planning != null) {
+            // The plan is being made: the planner and the reviewer are drawn as creatures, so the keeper sees who is at work (docs/Node-Creatures.md, Planning).
+            SpatialHiveScreen(
+                planning.definition, planning.run, planning.roles, selectedTaskId,
+                onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
+                driver = driver, settingUp = settingUp, onNativeCoreUnavailable = { worldNativeFailure = it },
+            )
+        } else if (liveWorkflow != null) {
+            val seen = replayed ?: liveWorkflow
+            SpatialHiveScreen(
+                seen.definition, seen.run, seen.roles, selectedTaskId,
+                onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
+                driver = driver, settingUp = settingUp, onNativeCoreUnavailable = { worldNativeFailure = it },
+            )
+        } else {
+            EmptyHive(settingUp = settingUp)
+        }
+    }
+    val log = remember { WorldLog() }
+    // What was saved is first written to the memory layer where it is not held yet, then the last lines Settings › Log asks for are put back.
+    var logRestored by remember { mutableStateOf(false) }
+    LaunchedEffect(log) {
+        val saved = WorldLogKeeping.saved()
+        val held = if (memoryLayer == null) saved else WorldLogKeeping.commitPending(saved) { note ->
+            try { memoryLayer.bankKeeperMemory(note, "Chat log") != null } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { false }
+        }
+        log.restore(WorldLogKeeping.toReload(held))
+        logRestored = true
+    }
+    // What happened to the run that a person needs (a retry, a failure, an approval asked, an escalation) is said where they read.
+    LaunchedEffect(runEvents, liveWorkflow) { log.eventsSaid(runEvents, liveWorkflow) }
+    // The chat tree follows the world's selection (it opens and shows that creature's node), and selects a creature when one of its rows is opened.
+    LaunchedEffect(selectedTaskId) { log.selectedId = selectedTaskId }
+    androidx.compose.runtime.SideEffect { log.select = { id -> selectedTaskId = id } }
+    // When the log is kept (Settings › Log) it is saved a moment after it changes; a newer change restarts the wait.
+    androidx.compose.runtime.LaunchedEffect(log, logRestored) {
+        if (!logRestored) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { log.lines.size to log.lines.lastOrNull() }.collectLatest {
+            kotlinx.coroutines.delay(1_500)
+            WorldLogKeeping.save(log.lines.toList())
+        }
+    }
+    val mailbox = remember { WorldMailbox() }
+    val refs = remember { RefNavigator() }
+    refs.place = { placeState.open = it }
+    refs.memory = { placeState.openMemory(it) }
+    // The Hive crumb is the way back to the live run: it shuts the place panel, leaves any earlier tick the timeline is showing, and brings the camera to rest.
+    refs.home = { placeState.open = null; log.goLatest(); scrub.live(); driver.send(SpatialCameraCommand.Centre) }
+    val queenSelection = remember { QueenSelection() }
+    val feedDraft = remember { FeedDraft() }
+    LaunchedEffect(liveWorkflow?.run?.id) { feedDraft.forRun(liveWorkflow?.run?.id) }
+
     val copy = editorSeed
     val editor = places?.editor
     if (copy != null && editor != null) {
@@ -352,14 +431,6 @@ internal fun SpatialWorld(
             )
         }
         return
-    }
-    val driver = remember { SpatialCameraDriver() }
-    val peerEvents by produceState<List<com.hereliesaz.geministrator.workflow.CognitiveEvent>>(emptyList(), places) {
-        val source = places?.peerEvents ?: return@produceState
-        while (true) {
-            value = runCatching { source() }.getOrDefault(emptyList())
-            delay(4_000)
-        }
     }
     CompositionLocalProvider(
         LocalPeerEvents provides peerEvents,
@@ -384,75 +455,9 @@ internal fun SpatialWorld(
         LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = !settingsOpen; if (settingsOpen) placeState.open = null }) else null),
         LocalSettingsOpen provides settingsOpen,
     ) {
-        // What is asked of the keeper floats over the bottom of the world as frosted glass.
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        // The prompts' top edge, measured up from the screen's bottom (LocalHudBottomInset): the inset the box stands on plus the box's content. One number for everyone.
-        var promptsTop by remember { mutableStateOf(0.dp) }
-        val dialogs = remember { DialogManager() }
-        // The timeline: where the keeper has scrubbed to (null is the live run), and what the world shows there, read-only (a copy of the run as the
-        // journal had it at that tick; nothing is stored). The chat tree's open nodes are one object shared with the rail.
-        val scrub = remember { TimelineScrub() }
-        val chatTreeState = remember { ChatTreeState() }
-        LaunchedEffect(liveWorkflow?.run?.id) { scrub.live() }
-        val scrubTick = scrub.tick
-        val replayed = remember(liveWorkflow, runEvents, scrubTick) {
-            if (scrubTick == null || liveWorkflow == null) null
-            else runCatching { liveWorkflow.copy(run = replayedRun(liveWorkflow.run, com.hereliesaz.geministrator.workflow.replayRunAt(runEvents, scrubTick))) }.getOrNull()
-        }
-        val world: @Composable () -> Unit = {
-            val planning = remember(planningStage) { planningStage?.let(::planningScene) }
-            if (planning != null) {
-                // The plan is being made: the planner and the reviewer are drawn as creatures, so the keeper sees who is at work (docs/Node-Creatures.md, Planning).
-                SpatialHiveScreen(
-                    planning.definition, planning.run, planning.roles, selectedTaskId,
-                    onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
-                    driver = driver, settingUp = settingUp, onNativeCoreUnavailable = { worldNativeFailure = it },
-                )
-            } else if (liveWorkflow != null) {
-                val seen = replayed ?: liveWorkflow
-                SpatialHiveScreen(
-                    seen.definition, seen.run, seen.roles, selectedTaskId,
-                    onTaskSelected = { id -> selectedTaskId = if (selectedTaskId == id) null else id },
-                    driver = driver, settingUp = settingUp, onNativeCoreUnavailable = { worldNativeFailure = it },
-                )
-            } else {
-                EmptyHive(settingUp = settingUp)
-            }
-        }
-        val log = remember { WorldLog() }
-        // What was saved is first written to the memory layer where it is not held yet, then the last lines Settings › Log asks for are put back.
-        var logRestored by remember { mutableStateOf(false) }
-        LaunchedEffect(log) {
-            val saved = WorldLogKeeping.saved()
-            val held = if (memoryLayer == null) saved else WorldLogKeeping.commitPending(saved) { note ->
-                try { memoryLayer.bankKeeperMemory(note, "Chat log") != null } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { false }
-            }
-            log.restore(WorldLogKeeping.toReload(held))
-            logRestored = true
-        }
-        // What happened to the run that a person needs (a retry, a failure, an approval asked, an escalation) is said where they read.
-        LaunchedEffect(runEvents, liveWorkflow) { log.eventsSaid(runEvents, liveWorkflow) }
-        // The chat tree follows the world's selection (it opens and shows that creature's node), and selects a creature when one of its rows is opened.
-        LaunchedEffect(selectedTaskId) { log.selectedId = selectedTaskId }
-        androidx.compose.runtime.SideEffect { log.select = { id -> selectedTaskId = id } }
-        // When the log is kept (Settings › Log) it is saved a moment after it changes; a newer change restarts the wait.
-        androidx.compose.runtime.LaunchedEffect(log, logRestored) {
-            if (!logRestored) return@LaunchedEffect
-            androidx.compose.runtime.snapshotFlow { log.lines.size to log.lines.lastOrNull() }.collectLatest {
-                kotlinx.coroutines.delay(1_500)
-                WorldLogKeeping.save(log.lines.toList())
-            }
-        }
-        val mailbox = remember { WorldMailbox() }
-        val refs = remember { RefNavigator() }
-        refs.place = { placeState.open = it }
-        refs.memory = { placeState.openMemory(it) }
-        // The Hive crumb is the way back to the live run: it shuts the place panel, leaves any earlier tick the timeline is showing, and brings the camera to rest.
-        refs.home = { placeState.open = null; log.goLatest(); scrub.live(); driver.send(SpatialCameraCommand.Centre) }
-        val queenSelection = remember { QueenSelection() }
         val prompts: @Composable (Modifier, Dp) -> Unit = { placed, chatWidth ->
             WorldPrompts(
-                liveWorkflow = liveWorkflow, plan = plan, notice = notice ?: nativeCoreNotice, log = log, onDismissNotice = onDismissNotice,
+                liveWorkflow = liveWorkflow, plan = plan, notice = notice ?: nativeCoreNotice, log = log, draft = feedDraft, onDismissNotice = onDismissNotice,
                 onLaunch = { objective, continues, repository ->
                     // A first feeding has no project yet: the hive is named after what it was asked to do.
                     val project = liveWorkflow?.project.takeIf { continues.isNotEmpty() }

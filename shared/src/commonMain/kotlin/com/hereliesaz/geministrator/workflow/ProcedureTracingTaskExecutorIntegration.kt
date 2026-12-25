@@ -34,6 +34,11 @@ class ProcedureTracingTaskExecutorIntegration(
     /** Cancellation is not a procedure step; it passes straight through without a trace. */
     override suspend fun cancel(context: TaskExecutorContext) = delegate.cancel(context)
 
+    override suspend fun holdForSpendStop(context: TaskExecutorContext, trip: SpendCapTrip) =
+        delegate.holdForSpendStop(context, trip)
+
+    override suspend fun holdForFreeze(context: TaskExecutorContext) = delegate.holdForFreeze(context)
+
     private suspend fun record(
         context: TaskExecutorContext,
         phase: ProcedureTracePhase,

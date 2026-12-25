@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.domain.BlockingReason
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
@@ -93,8 +94,18 @@ object RunAmend {
             objectiveProvenance = run.objectiveProvenance,
         )
         val addedIds = added.map { it.id }.toSet()
-        // Every task already in the run keeps its own state; only the added ones take a new one.
-        val taskRuns: Map<TaskDefinitionId, TaskRun> = fresh.taskRuns.mapValues { (id, new) -> run.taskRuns[id] ?: new }
+        // Every task already in the run keeps its own state; only the added ones take a new one. A step that was
+        // Ready and has been given more to wait for is not ready any more: readiness is worked out again below.
+        val waitsForMore = tasks.filter { task -> before[task.id]?.let { !it.dependsOn.containsAll(task.dependsOn) } == true }
+            .map { it.id }.toSet()
+        val taskRuns: Map<TaskDefinitionId, TaskRun> = fresh.taskRuns.mapValues { (id, new) ->
+            val current = run.taskRuns[id] ?: return@mapValues new
+            if (id !in waitsForMore || current.status != TaskRunStatus.Ready) return@mapValues current
+            current.copy(
+                status = TaskRunStatus.Blocked,
+                blockingReason = BlockingReason(WorkflowRunFactory.WAITING_FOR_DEPENDENCIES, "Waiting for task dependencies."),
+            )
+        }
         val events = mutableListOf<WorkflowEvent>()
         val refreshed = WorkflowRunFactory.refreshReadiness(
             definition = candidate,

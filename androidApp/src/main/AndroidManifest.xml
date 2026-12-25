@@ -37,17 +37,27 @@
             android:name="android.content.APP_PRIVACY_POLICY"
             android:value="https://hereliesaz.github.io/aive/privacy" />
 
+        <!-- It handles rotation and the like itself (Compose redraws), so work waiting on a picker or a run is not dropped. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode|keyboard|navigation"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Aive.Splash">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
 
+        <!-- Packages opened or shared from other apps arrive here and are passed to the app's own task, so no second MainActivity
+             is made inside the sender's. Not singleTask on MainActivity: that would drop a sign-in or picker on every launcher tap. -->
+        <activity
+            android:name=".OpenPackageActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

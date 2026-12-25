@@ -31,8 +31,8 @@ import kotlinx.coroutines.runBlocking
  */
 class DesktopMemoryLocalModelsLiveTest {
     @Test
-    fun installedModelsRunThroughTheDesktopEngine() = runBlocking {
-        if (System.getenv("AIVE_LIVE_MEMORY_MODELS") != "1") return@runBlocking
+    fun installedModelsRunThroughTheDesktopEngine() = runBlocking<Unit> {
+        org.junit.Assume.assumeTrue("AIVE_LIVE_MEMORY_MODELS is not 1", System.getenv("AIVE_LIVE_MEMORY_MODELS") == "1")
         val root = File(System.getenv("AIVE_LIVE_MEMORY_MODEL_DIR") ?: "build/live-memory-models")
         HttpClient(CIO) {
             // CIO ignores the JVM proxy properties; honor HTTPS_PROXY when a sandbox routes through one.

@@ -110,6 +110,8 @@ internal fun WorldPrompts(
     onLiftSpendStop: () -> Unit,
     onPauseRun: (Boolean) -> Unit,
     onStopRun: (WorkflowRunId) -> Unit,
+    /** What is typed into the feed, kept by the world so closing the chat or editing a hive does not lose it. */
+    draft: FeedDraft = remember { FeedDraft() },
     /** Connecting, re-keying and switching Sources from within the world; null where the platform gives no way to. */
     settings: SettingsActions? = null,
     settingsOpen: Boolean = false,
@@ -326,8 +328,8 @@ internal fun WorldPrompts(
                 RunVerdictCard(verdict, run.id)
             }
             // Nothing is running: feed the hive. A finished swarm's feed continues it.
-            var objective by remember(run?.id) { mutableStateOf("") }
-            var repository by remember(run?.id) { mutableStateOf<com.hereliesaz.geministrator.domain.RepositoryRef?>(null) }
+            var objective by draft::objective
+            var repository by draft::repository
             val field = stringResource(Res.string.hive_feed_title)
             // The feed continues the finished swarm it is shown over (onLaunch gets its id), so it says Continue; with none it starts a new swarm.
             val send = stringResource(if (run != null) Res.string.hive_feed_continue else Res.string.hive_feed_launch)
@@ -365,8 +367,9 @@ internal fun WorldPrompts(
                 val clean = text.trim()
                 if (clean.isNotEmpty()) {
                     log.keeperSaid(clean)
+                    // Kept until the run it starts appears: a launch that fails leaves what was asked in the field.
+                    objective = clean
                     onLaunch(clean, listOfNotNull(run?.id), repository)
-                    objective = ""
                 }
             }
             HudCard {
@@ -388,6 +391,21 @@ internal fun WorldPrompts(
             }
         }
     }
+    }
+}
+
+/** What the keeper has put into the feed and not yet seen launched. */
+internal class FeedDraft {
+    var objective by mutableStateOf("")
+    var repository by mutableStateOf<com.hereliesaz.geministrator.domain.RepositoryRef?>(null)
+    private var spentBy: WorkflowRunId? = null
+
+    /** A launch that went through shows a new run: the draft it came from is spent. */
+    fun forRun(current: WorkflowRunId?) {
+        if (current == null || current == spentBy) return
+        spentBy = current
+        objective = ""
+        repository = null
     }
 }
 

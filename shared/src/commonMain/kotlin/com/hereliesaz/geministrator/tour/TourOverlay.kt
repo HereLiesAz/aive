@@ -136,7 +136,8 @@ fun TourOverlayHost() {
     if (state.finished && !closing) return
     PlatformBackHandler(enabled = true) { TourController.escape() }
     // The checkpoint allowance: after it, the "if missed" line shows once.
-    LaunchedEffect(state.index, state.phase) {
+    // Keyed on the lesson's arrival too: one written after its step began still gets its "if missed" line.
+    LaunchedEffect(state.index, state.phase, state.current != null) {
         if (state.phase == TourPhase.Showing && state.current != null) {
             delay(TeachingLimits.CHECKPOINT_WAIT_MILLIS)
             TourController.dispatch(TourAction.WaitElapsed)

@@ -10,6 +10,7 @@ import com.hereliesaz.geministrator.domain.HallMonitorRole
 import com.hereliesaz.geministrator.domain.PausedTaskSnapshot
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
@@ -18,6 +19,7 @@ import com.hereliesaz.geministrator.domain.WorkflowGlobalPauseKind
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.domain.isTerminal
+import com.hereliesaz.geministrator.events.ExternalRunCancelFailed
 import com.hereliesaz.geministrator.memory.memoryRepositoryKey
 import com.hereliesaz.geministrator.persistence.RepositoryWorkflowEventSink
 import com.hereliesaz.geministrator.persistence.WorkflowPersistence
@@ -27,6 +29,8 @@ import com.hereliesaz.geministrator.providers.IsolationHint
 import com.hereliesaz.geministrator.providers.PromptContext
 import com.hereliesaz.geministrator.providers.PromptContextBlock
 import com.hereliesaz.geministrator.providers.ProviderActionResult
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 const val HALL_MONITOR_REPORT_ID_METADATA: String = "hall-monitor-report-id"
 const val HALL_MONITOR_REVIEW_VERDICT_METADATA: String = "hall-monitor-verdict"
@@ -81,6 +85,9 @@ class HallMonitorGovernanceService(
                             // must not approve whichever report is checked first.
                             artifact.metadata[HALL_MONITOR_REPORT_ID_METADATA] == reportId
                     } ?: continue
+                // The keeper has already ruled on this report: a resumed run is not paused for it again.
+                val ruled = persistence.approvalGates.get(humanGateId(run, reportId))?.status
+                if (ruled == ApprovalGateStatus.Approved || ruled == ApprovalGateStatus.Rejected) continue
                 return pauseAfterAntagonistPass(
                     state = state,
                     reportArtifactId = report.id,
@@ -145,38 +152,11 @@ class HallMonitorGovernanceService(
             "Nanny report must PASS the Antagonist before a global pause can open"
         }
 
-        val cancelledTaskIds = mutableSetOf<com.hereliesaz.geministrator.domain.TaskDefinitionId>()
-        val cancellationFailures = mutableListOf<String>()
-        for ((taskId, handle) in state.handles) {
-            when (val result = sessionGateway.cancel(handle)) {
-                ProviderActionResult.Accepted -> cancelledTaskIds += taskId
-                is ProviderActionResult.Rejected -> cancellationFailures +=
-                    "${taskId.value}: ${result.reason.ifBlank { "provider refused cancellation" }}"
-            }
-        }
-        if (cancellationFailures.isNotEmpty()) {
-            val recovered = run.copy(
-                taskRuns = run.taskRuns.mapValues { (taskId, taskRun) ->
-                    if (taskId !in cancelledTaskIds) taskRun else taskRun.copy(
-                        status = TaskRunStatus.Retrying,
-                        attempt = taskRun.attempt + 1,
-                        assignedProviderId = null,
-                        providerRunId = null,
-                        externalRunId = null,
-                        blockingReason = null,
-                        progress = null,
-                        progressMessage = "Provider session cancelled while global pause entry rolled back; retry scheduled",
-                    )
-                },
-                status = WorkflowRunStatus.Running,
-                updatedAtEpochMillis = nowEpochMillis,
-            )
-            persistence.runs.put(recovered)
-            error("Global pause could not quiesce every active provider session: ${cancellationFailures.joinToString()}.")
-        }
+        // Sessions this pause stops; their tasks run again as a new attempt when the run resumes.
+        val live = state.handles.filterKeys { run.taskRuns[it]?.status?.isTerminal() == false }
 
         val orchestratorGateId = ApprovalGateId("hall-monitor:orchestrator:${run.id.value}:$reportId")
-        val humanGateId = ApprovalGateId("hall-monitor:human:${run.id.value}:$reportId")
+        val humanGateId = humanGateId(run, reportId)
         val reason = "Nanny report '$reportId' passed Antagonist review and requires Orchestrator and user review."
 
         val snapshots = run.taskRuns.values
@@ -188,7 +168,7 @@ class HallMonitorGovernanceService(
                     blockingReason = taskRun.blockingReason,
                     progress = taskRun.progress,
                     progressMessage = taskRun.progressMessage,
-                    resumeAsRetry = taskRun.taskDefinitionId in cancelledTaskIds,
+                    resumeAsRetry = taskRun.taskDefinitionId in live.keys,
                 )
             }
         val parkedRuns = run.taskRuns.mapValues { (_, taskRun) ->
@@ -211,12 +191,38 @@ class HallMonitorGovernanceService(
                 taskSnapshots = snapshots,
                 pausedAtEpochMillis = nowEpochMillis,
             ),
-            updatedAtEpochMillis = nowEpochMillis,
+            updatedAtEpochMillis = decisionTime(nowEpochMillis, run),
         )
+        // The pause is stored before anything is stopped: a crash or a refusal part-way leaves a paused run
+        // whose remaining sessions the coordinator stops (see [WorkflowRuntimeCoordinator.resume]), never a
+        // running one with half its sessions gone.
         persistence.runs.put(pausedRun)
         ensureReviewGates(pausedRun, nowEpochMillis)
-        return WorkflowRuntimeState(run = pausedRun, handles = emptyMap())
+
+        val stillRunning = mutableMapOf<TaskDefinitionId, ManagedSessionHandle>()
+        var settled = pausedRun
+        withContext(NonCancellable) {
+            for ((taskId, handle) in state.handles) {
+                if (taskId in live) {
+                    val refused = sessionGateway.cancelFailure(handle)
+                    if (refused != null) {
+                        persistence.events.append(
+                            ExternalRunCancelFailed(run.id, taskId, handle.providerRunId.value, refused, nowEpochMillis),
+                        )
+                        stillRunning[taskId] = handle
+                        continue
+                    }
+                }
+                settled = settled.afterStoppedSession(persistence, sessionGateway, taskId, handle, nowEpochMillis)
+                if (taskId in live) settled = settled.withoutProviderSession(taskId)
+            }
+        }
+        if (settled != pausedRun) persistence.runs.put(settled)
+        return WorkflowRuntimeState(run = settled, handles = stillRunning)
     }
+
+    private fun humanGateId(run: WorkflowRun, reportId: String) =
+        ApprovalGateId("hall-monitor:human:${run.id.value}:$reportId")
 
     suspend fun ensureReviewGates(run: WorkflowRun, nowEpochMillis: Long): ReviewGates {
         val pause = requireNotNull(run.globalPause) { "Workflow ${run.id.value} is not globally paused" }
@@ -261,7 +267,7 @@ class HallMonitorGovernanceService(
         val antagonistReview = requireNotNull(persistence.artifacts.get(pause.antagonistReviewArtifactId)) {
             "Paused Antagonist review ${pause.antagonistReviewArtifactId.value} is missing"
         }
-        val taskRunId = TaskRunId("hall-monitor-orchestrator-review:${run.id.value}:${pause.reportArtifactId.value}")
+        val taskRunId = orchestratorReviewTaskRunId(run, pause)
         val role = BuiltInRoles.Orchestrator
         val reviewRequest = AgentTaskRequest(
             taskRunId = taskRunId,
@@ -339,7 +345,7 @@ class HallMonitorGovernanceService(
             )
             status = sessionGateway.status(handle)
         }
-        when (status) {
+        val decided = when (status) {
             ManagedSessionStatus.Planning,
             ManagedSessionStatus.AwaitingApproval,
             -> if (sessionGateway.approvePlan(handle) is ProviderActionResult.Rejected) {
@@ -349,6 +355,9 @@ class HallMonitorGovernanceService(
                     note = "Orchestrator review provider could not proceed with its review plan.",
                     nowEpochMillis = nowEpochMillis,
                 )
+                true
+            } else {
+                false
             }
 
             ManagedSessionStatus.Completed -> {
@@ -362,20 +371,35 @@ class HallMonitorGovernanceService(
                     note = reviewText.ifBlank { "Orchestrator returned no review text." },
                     nowEpochMillis = nowEpochMillis,
                 )
+                true
             }
 
-            ManagedSessionStatus.Failed -> decideOrchestratorReview(
-                run = run,
-                approved = false,
-                note = "Orchestrator review session failed; recommendations were not approved.",
-                nowEpochMillis = nowEpochMillis,
-            )
+            ManagedSessionStatus.Failed -> {
+                decideOrchestratorReview(
+                    run = run,
+                    approved = false,
+                    note = "Orchestrator review session failed; recommendations were not approved.",
+                    nowEpochMillis = nowEpochMillis,
+                )
+                true
+            }
 
             ManagedSessionStatus.Running,
             ManagedSessionStatus.Unknown,
-            -> Unit
+            -> false
         }
-        return run
+        if (!decided) return run
+        // The review is over: what it spent is counted and the session let go. A session still open
+        // (a refused plan) is stopped too.
+        val settled = stopOrchestratorReviewSession(
+            persistence,
+            sessionGateway,
+            run,
+            stop = status != ManagedSessionStatus.Completed && status != ManagedSessionStatus.Failed,
+            nowEpochMillis = nowEpochMillis,
+        )
+        if (settled !== run) persistence.runs.put(settled)
+        return settled
     }
 
     suspend fun decideOrchestratorReview(
@@ -472,4 +496,67 @@ class HallMonitorGovernanceService(
         val value = first.substringAfter("VERDICT:", missingDelimiterValue = "").trim().uppercase()
         return value.takeIf { it == ORCHESTRATOR_APPROVE || it == ORCHESTRATOR_REJECT }
     }
+}
+
+private fun orchestratorReviewTaskRunId(run: WorkflowRun, pause: WorkflowGlobalPause) =
+    TaskRunId("hall-monitor-orchestrator-review:${run.id.value}:${pause.reportArtifactId.value}")
+
+/**
+ * Ends the governance Orchestrator's review session of a paused [run], if one was started: asks the
+ * provider to stop it when [stop], counts what it reported on the Nanny report's task (so the spend
+ * caps see it), and releases it. Returns [run] unchanged when there was nothing to count; the caller
+ * persists a changed one.
+ */
+internal suspend fun stopOrchestratorReviewSession(
+    persistence: WorkflowPersistence,
+    sessionGateway: ManagedSessionGateway,
+    run: WorkflowRun,
+    stop: Boolean,
+    nowEpochMillis: Long,
+): WorkflowRun {
+    val pause = run.globalPause ?: return run
+    val providerId = pause.orchestratorReviewProviderId ?: return run
+    val providerRunId = pause.orchestratorReviewProviderRunId ?: return run
+    val handle = ManagedSessionHandle(orchestratorReviewTaskRunId(run, pause), providerId, providerRunId)
+    val reportTaskRunId = persistence.artifacts.get(pause.reportArtifactId)?.taskRunId
+    val reportTaskId = run.taskRuns.entries.firstOrNull { it.value.id == reportTaskRunId }?.key ?: return run
+    return withContext(NonCancellable) {
+        val refused = if (stop) sessionGateway.cancelFailure(handle) else null
+        if (refused != null) {
+            persistence.events.append(
+                ExternalRunCancelFailed(run.id, reportTaskId, providerRunId.value, refused, nowEpochMillis),
+            )
+            run
+        } else {
+            run.afterStoppedSession(persistence, sessionGateway, reportTaskId, handle, nowEpochMillis)
+        }
+    }
+}
+
+/** [this] run with what [handle]'s ended session still had to report added to [taskId]; the session is released. */
+private suspend fun WorkflowRun.afterStoppedSession(
+    persistence: WorkflowPersistence,
+    sessionGateway: ManagedSessionGateway,
+    taskId: TaskDefinitionId,
+    handle: ManagedSessionHandle,
+    nowEpochMillis: Long,
+): WorkflowRun {
+    val usage = recordSessionUsage(persistence, sessionGateway, id, taskId, handle, nowEpochMillis)
+    runCatching { sessionGateway.release(handle) }
+    val taskRun = taskRuns[taskId] ?: return this
+    if (usage == null) return this
+    return copy(
+        taskRuns = taskRuns + (taskId to taskRun.copy(usage = taskRun.usage.plus(usage))),
+        updatedAtEpochMillis = decisionTime(nowEpochMillis, this),
+    )
+}
+
+/** [this] run with [taskId]'s provider session forgotten: it was stopped, and there is nothing to reconnect. */
+internal fun WorkflowRun.withoutProviderSession(taskId: TaskDefinitionId): WorkflowRun {
+    val taskRun = taskRuns[taskId] ?: return this
+    if (taskRun.providerRunId == null) return this
+    return copy(
+        taskRuns = taskRuns + (taskId to taskRun.copy(assignedProviderId = null, providerRunId = null)),
+        updatedAtEpochMillis = updatedAtEpochMillis + 1,
+    )
 }
