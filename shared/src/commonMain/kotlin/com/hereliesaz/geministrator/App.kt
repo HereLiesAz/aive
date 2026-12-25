@@ -77,6 +77,8 @@ import com.hereliesaz.geministrator.workflow.RoleSurfaceRuntimeRegistry
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegrationRegistry
 import com.hereliesaz.geministrator.duplex.DuplexSessionAttachment
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import com.hereliesaz.geministrator.orchestration.DeterministicLocalOrchestrationUtilities
@@ -108,6 +110,7 @@ import com.hereliesaz.geministrator.resources.app_pause_run_failed
 import com.hereliesaz.geministrator.resources.app_runtime_bootstrap_failed
 import com.hereliesaz.geministrator.resources.app_runtime_is_unavailable
 import com.hereliesaz.geministrator.resources.app_workflow_launch_failed
+import com.hereliesaz.geministrator.resources.app_launch_stopped_sources
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -257,6 +260,8 @@ fun App(
     var runtime by remember { mutableStateOf<ApplicationRuntime?>(null) }
     var runtimeGeneration by remember { mutableStateOf(0) }
     var launching by remember { mutableStateOf(false) }
+    // The launch in progress: it holds the runtime it started on, so it ends when that runtime is replaced.
+    var launchJob by remember { mutableStateOf<Job?>(null) }
     // Why the last launch did not start. It is said in the world's log, with what was typed left in the feed, rather than
     // replacing the screen with a runtime failure (Conveyance: one element carries an act to its end).
     var launchError by remember { mutableStateOf<String?>(null) }
@@ -292,6 +297,14 @@ fun App(
     val aiveDocsSource = remember { com.hereliesaz.geministrator.retrieval.AiveDocsChunkSource() }
 
     LaunchedEffect(enabledProviders, duplexAttachment, executorIntegrations, roleSurfaceRuntime, workflowPersistence, orchestrationUtilities, contextChunkSources, runtimeGeneration) {
+        // A launch still going would carry on against the closed runtime. A plan already waiting on the keeper is kept
+        // on the device and is put to them again by the new runtime; one still being planned is said to have stopped.
+        launchJob?.takeIf { it.isActive }?.let { job ->
+            // Nothing to say either when the run has already started and only its first step is still being shown.
+            val nothingLost = planDecision != null || planningStage?.phase == PlanningPhase.Started
+            job.cancelAndJoin()
+            if (!nothingLost) launchError = getString(Res.string.app_launch_stopped_sources)
+        }
         runtime?.close()
         runtime = null
         runtimeState = ApplicationRuntimeState.Loading
@@ -660,7 +673,7 @@ fun App(
         failedSourceWait = emptyMap()
         sourcesProblem = false
         launchSteps.clear()
-        scope.launch(LaunchProgress(launchSteps::push) + PlanningStages { planningStage = it }) {
+        launchJob = scope.launch(LaunchProgress(launchSteps::push) + PlanningStages { planningStage = it }) {
             try {
                 appLog(
                     "AiveLaunch",
@@ -1530,7 +1543,8 @@ fun App(
                                                 // Opened and checked first, nothing written: a file that would move memory work to a hosted source waits for the keeper's yes.
                                                 val decoded = decodeSetupFile(read.content, passphrase)
                                                 val hosted = hostedMemoryStagesOf(decoded, memoryLayer)
-                                                val applyNow: suspend () -> SetupImportResult = {
+                                                // Once writing starts it finishes: closing Settings must not leave half a setup brought in.
+                                                val applyNow: suspend () -> SetupImportResult = { withContext(NonCancellable) {
                                                     try {
                                                         val summary = applyDecodedSetupFile(activeRuntime.persistence, setupSecretStore, decoded, crashReportingSetting?.onEnabledChange, memoryLayer)
                                                         SetupImportResult(setupSummaryWords(summary), summary.held)
@@ -1542,7 +1556,7 @@ fun App(
                                                         appLog("Setup", "Import failed: ${failure::class.simpleName}".take(300))
                                                         SetupImportResult(getString(Res.string.app_setup_not_imported))
                                                     }
-                                                }
+                                                } }
                                                 if (hosted.isEmpty()) applyNow()
                                                 else SetupImportResult("", hostedMemory = PendingHostedMemory(hosted.map { it.stageWords() }, applyNow))
                                             }
