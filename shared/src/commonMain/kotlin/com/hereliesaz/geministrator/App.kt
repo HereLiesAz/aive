@@ -1210,6 +1210,11 @@ fun App(
                     },
                     planningStage = planningStage,
                     memoryLayer = memoryLayer,
+                    verdict = remember(runtime) {
+                        runtime?.let { active ->
+                            RunVerdictActions(isOpen = { active.runVerdictOpen(it) }, give = { id, good -> active.giveRunVerdict(id, good) })
+                        }
+                    },
                     places = remember(runtime, libraryHost) {
                         runtime?.let { active ->
                             WorldPlaceActions(

@@ -17,12 +17,16 @@ import kotlinx.serialization.json.Json
 data class QueenScoreState(
     val scores: List<QueenScoreEntry> = emptyList(),
     val choices: List<ChoiceOutcomeRecord> = emptyList(),
+    /** Every change the app made to the point values, oldest first; none yet means the initial values. */
+    val epochs: List<ScoreValueEpoch> = emptyList(),
 )
 
 /** What one look at a run adds: the queen's lines (their ids are given by the store) and the app's choice records. */
 data class QueenScoreBatch(
     val scores: List<QueenScoreEntry> = emptyList(),
     val choices: List<ChoiceOutcomeRecord> = emptyList(),
+    /** New point values, from the tuning rule. */
+    val epoch: ScoreValueEpoch? = null,
 )
 
 /** [this] with [batch] appended; a line whose key is there already, and a choice record that is, are left out. */
@@ -40,6 +44,7 @@ private fun QueenScoreState.plus(batch: QueenScoreBatch): QueenScoreState {
                     it.atEpochMillis == new.atEpochMillis && it.succeeded == new.succeeded
             }
         },
+        epochs = epochs + listOfNotNull(batch.epoch),
     )
 }
 

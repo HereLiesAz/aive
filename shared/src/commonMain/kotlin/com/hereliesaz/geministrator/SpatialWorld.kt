@@ -127,6 +127,8 @@ internal fun SpatialWorld(
     repositories: RepositoryPicker? = null,
     onQueenSuggestion: (String, Boolean) -> Unit,
     onQueenTakeover: (String, Boolean) -> Unit,
+    /** The keeper's verdict on a finished run; null where none is kept. */
+    verdict: RunVerdictActions? = null,
     onLiftSpendStop: () -> Unit,
     onPauseRun: (Boolean) -> Unit,
     onStopRun: (WorkflowRunId) -> Unit,
@@ -457,6 +459,7 @@ internal fun SpatialWorld(
                     onLaunchWorkflow(project?.name ?: worldProjectName(objective), objective, repository, continues, false)
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
+                verdict = verdict,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
                 settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, onFixSources = { placeState.open = HudPlace.Evolve }, asks = asks, repositories = repositories,
                 launchStatus = launchStatus,

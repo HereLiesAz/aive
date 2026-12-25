@@ -78,6 +78,9 @@ import com.hereliesaz.geministrator.resources.hive_pause_run
 import com.hereliesaz.geministrator.resources.hive_resume_run
 import com.hereliesaz.geministrator.resources.hive_stop_run
 import com.hereliesaz.geministrator.resources.queen_suggest_accept
+import com.hereliesaz.geministrator.resources.run_verdict_good
+import com.hereliesaz.geministrator.resources.run_verdict_poor
+import com.hereliesaz.geministrator.resources.run_verdict_title
 import com.hereliesaz.geministrator.resources.update_action_open_github
 import com.hereliesaz.geministrator.resources.update_action_open_play
 import com.hereliesaz.geministrator.resources.queen_suggest_dismiss
@@ -101,6 +104,8 @@ internal fun WorldPrompts(
     onLaunch: (objective: String, continues: List<WorkflowRunId>, repository: com.hereliesaz.geministrator.domain.RepositoryRef?) -> Unit,
     onQueenSuggestion: (String, Boolean) -> Unit,
     onQueenTakeover: (String, Boolean) -> Unit,
+    /** The keeper's verdict on a finished run; null where none is kept. */
+    verdict: RunVerdictActions? = null,
     onLiftSpendStop: () -> Unit,
     onPauseRun: (Boolean) -> Unit,
     onStopRun: (WorkflowRunId) -> Unit,
@@ -314,6 +319,11 @@ internal fun WorldPrompts(
                 if (run.spendPause != null) HudAction(stringResource(Res.string.hive_lift_spend_stop), onLiftSpendStop, tag = "world-lift-spend-stop")
             } }
         } else if (showField) {
+            if (verdict != null && run != null &&
+                (run.status == WorkflowRunStatus.Completed || run.status == WorkflowRunStatus.Failed)
+            ) {
+                RunVerdictCard(verdict, run.id)
+            }
             // Nothing is running: feed the hive. A finished swarm's feed continues it.
             var objective by remember(run?.id) { mutableStateOf("") }
             var repository by remember(run?.id) { mutableStateOf<com.hereliesaz.geministrator.domain.RepositoryRef?>(null) }
@@ -377,6 +387,35 @@ internal fun WorldPrompts(
             }
         }
     }
+    }
+}
+
+/** The keeper's verdict on a finished run, as the chat asks for it: whether one can still be given, and giving it. */
+internal class RunVerdictActions(
+    val isOpen: suspend (WorkflowRunId) -> Boolean,
+    val give: suspend (WorkflowRunId, Boolean) -> Boolean,
+)
+
+/**
+ * Two words over the feed once a run has ended: the keeper may say how it did, or just carry on. It asks for nothing, so it
+ * raises no badge and opens no closed chat; it is gone once answered.
+ */
+@Composable
+private fun RunVerdictCard(verdict: RunVerdictActions, runId: WorkflowRunId) {
+    var asking by remember(runId) { mutableStateOf(false) }
+    LaunchedEffect(runId) { asking = verdict.isOpen(runId) }
+    if (!asking) return
+    val scope = rememberLoggedScope()
+    val give = { approved: Boolean ->
+        scope.launch { if (verdict.give(runId, approved)) asking = false }
+        Unit
+    }
+    HudCard {
+        HudCaption(stringResource(Res.string.run_verdict_title))
+        Row(horizontalArrangement = Arrangement.spacedBy(ChatMargins.CONTROL_GAP)) {
+            HudAction(stringResource(Res.string.run_verdict_good), { give(true) }, tag = "run-verdict-good")
+            HudAction(stringResource(Res.string.run_verdict_poor), { give(false) }, tag = "run-verdict-poor")
+        }
     }
 }
 

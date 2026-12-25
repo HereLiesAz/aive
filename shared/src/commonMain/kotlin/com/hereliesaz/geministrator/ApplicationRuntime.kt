@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.workflow.improvement.awaitsVerdict
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hive_deleted_description
 import com.hereliesaz.geministrator.resources.hive_deleted_name
@@ -229,15 +230,51 @@ class ApplicationRuntime private constructor(
         }
     }
 
-    /** Appends one line of the queen's (a plan decision, a suggestion's answer). A failure is swallowed. */
-    internal suspend fun recordScore(entry: com.hereliesaz.geministrator.workflow.improvement.QueenScoreEntry) {
+    /** Appends what [make] gives for a plan decision or a suggestion's answer. A failure is swallowed. */
+    internal suspend fun recordScore(
+        make: (com.hereliesaz.geministrator.workflow.improvement.QueenScoreState) ->
+            com.hereliesaz.geministrator.workflow.improvement.QueenScoreBatch,
+    ) {
         val store = queenScoreStore ?: return
         try {
-            store.append { com.hereliesaz.geministrator.workflow.improvement.QueenScoreBatch(listOf(entry)) }
+            store.append(make)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
             // A score that cannot be written is lost; the keeper's decision still stands.
+        }
+    }
+
+    /** Whether the keeper can still give a verdict on [runId]: a run the queen planned that finished or failed, not yet judged. */
+    internal suspend fun runVerdictOpen(runId: WorkflowRunId): Boolean {
+        val store = queenScoreStore ?: return false
+        return try {
+            val status = persistence.runs.get(runId)?.status
+            (status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed ||
+                status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Failed) &&
+                store.state().awaitsVerdict(runId.value)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * The keeper's verdict on a finished run; true when it was written. Call it from the keeper's own control only: the queen
+     * and the agents she directs are the scored party, so no tool or protocol of theirs may reach this.
+     */
+    internal suspend fun giveRunVerdict(runId: WorkflowRunId, approved: Boolean): Boolean {
+        val store = queenScoreStore ?: return false
+        return try {
+            if (!runVerdictOpen(runId)) return false
+            store.append {
+                com.hereliesaz.geministrator.workflow.improvement.verdictScoreBatch(it, runId.value, approved, nowEpochMillis())
+            }.isNotEmpty()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -2786,11 +2823,11 @@ class ApplicationRuntime private constructor(
             return@withLock QueenAccept.NothingChanged
         }
         refreshQueenProposals()
-        recordScore(
-            com.hereliesaz.geministrator.workflow.improvement.suggestionScoreEntry(
-                proposalId, proposal.cycleRunId, action.name, proposal.target, taken = true, atEpochMillis = now,
-            ),
-        )
+        recordScore {
+            com.hereliesaz.geministrator.workflow.improvement.suggestionScoreBatch(
+                it, proposalId, proposal.cycleRunId, action.name, proposal.target, taken = true, atEpochMillis = now,
+            )
+        }
         QueenAccept.Applied
     }
 
@@ -2809,11 +2846,11 @@ class ApplicationRuntime private constructor(
             )
         }
         if (changed && proposal != null) {
-            recordScore(
-                com.hereliesaz.geministrator.workflow.improvement.suggestionScoreEntry(
-                    proposalId, proposal.cycleRunId, proposal.action.toString(), proposal.target, taken = false, atEpochMillis = now,
-                ),
-            )
+            recordScore {
+                com.hereliesaz.geministrator.workflow.improvement.suggestionScoreBatch(
+                    it, proposalId, proposal.cycleRunId, proposal.action.toString(), proposal.target, taken = false, atEpochMillis = now,
+                )
+            }
         }
         refreshQueenProposals()
         changed
