@@ -58,7 +58,7 @@ One person's runs give few outcomes, so learning is slow; shared reports help on
 | Suggestions | Go ahead or No thanks |
 | End of run | Finished, failed or stopped, with the cost in the line |
 
-- **The point values and weighting are not ruled.** They are unit values (+1, 0, -1) in one place, `QueenScorePoints`. Finishing unchecked, a provider's fault, a stopped run and cost are worth nothing.
+- **The point values and weighting are not ruled.** They are the values first merged (plan +3/+1/-2, step +2 less retries, failure -2, plea ±2, run ±5 less retries, verdict ±4, suggestion ±1), in one place, `QueenScorePoints`. Finishing unchecked, a provider's fault, a stopped run and cost are worth nothing.
 - **The breakdown** goes into her planning packet (`scoreBreakdown`), one entry per run with its total and lines, the last 8 runs. The Evolve panel shows the overall total.
 - **The app's side:** each success a test or CI confirmed, and each failure, is kept as a choice record (role, provider, model, retries, cost). Nothing picks by them yet.
 - The memory layer does not read the ledger.

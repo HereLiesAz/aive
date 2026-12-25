@@ -63,7 +63,7 @@ class QueenScoringTest {
         )
         // Scoring the same run again adds nothing.
         assertEquals(emptyList(), ledger.score(WorkflowRunStatus.Completed, events))
-        assertEquals(4, ledger.overallBreakdown().totalPoints)
+        assertEquals(12, ledger.overallBreakdown().totalPoints)
         // The app's side: a success is recorded only where a test said so.
         assertEquals(listOf("role:tester", "role:writer"), ledger.state().choices.map { it.choiceKey })
     }
@@ -79,7 +79,7 @@ class QueenScoringTest {
                 TaskFailed(runId, write, "bad output", 4),
             ),
         )
-        assertEquals(listOf(0, -1, -1, -1), added.map { it.points })
+        assertEquals(listOf(0, -1, -2, -6), added.map { it.points })
     }
 
     @Test
@@ -98,7 +98,7 @@ class QueenScoringTest {
         val after = ledger.state().scores
         assertEquals(before, after.take(before.size))
         val correction = after.drop(before.size).single()
-        assertEquals(-1, correction.points)
+        assertEquals(-2, correction.points)
         assertEquals(runId.value, correction.runId)
         assertEquals(before.single { it.key == "pass:run-1:write:1" }.id, correction.correctsId)
     }
@@ -117,8 +117,25 @@ class QueenScoringTest {
         val taken = suggestionScoreEntry("p1", runId.value, "Rest", "run", taken = true, atEpochMillis = 2)
         val breakdown = planningBreakdown(listOf(declined, plan, taken))
         assertEquals(2, breakdown.size)
-        assertTrue(breakdown[0].startsWith("a plan that never ran, total -1:"), breakdown[0])
-        assertTrue(breakdown[1].startsWith("run run-1, total +2:"), breakdown[1])
+        assertTrue(breakdown[0].startsWith("a plan that never ran, total -2:"), breakdown[0])
+        assertTrue(breakdown[1].startsWith("run run-1, total +4:"), breakdown[1])
         assertTrue("Rest on run" in breakdown[1], breakdown[1])
+    }
+
+    @Test
+    fun cleanWorkOutscoresRescuedWork() = runBlocking<Unit> {
+        suspend fun step(vararg events: WorkflowEvent): Int =
+            planned().score(WorkflowRunStatus.Running, events.toList()).sumOf { it.points }
+
+        assertEquals(2, step(TaskCompleted(runId, test, 2)))
+        assertEquals(
+            0,
+            step(RetryScheduled(runId, test, 2, "no", 2), RetryScheduled(runId, test, 3, "no", 3), TaskCompleted(runId, test, 4)),
+        )
+        assertEquals(-3, step(RetryScheduled(runId, test, 2, "no", 2), TaskFailed(runId, test, "no", 3)))
+        assertEquals(9, QueenScorePoints.runEnd(completed = true, retries = 0, keeperApproved = true))
+        assertEquals(7, QueenScorePoints.runEnd(completed = true, retries = 2, keeperApproved = true))
+        assertEquals(2, QueenScorePoints.PLEA_HELD)
+        assertEquals(-2, QueenScorePoints.PLEA_FAILED)
     }
 }

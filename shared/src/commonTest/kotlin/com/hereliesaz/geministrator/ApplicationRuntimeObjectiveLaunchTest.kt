@@ -147,12 +147,12 @@ class ApplicationRuntimeObjectiveLaunchTest {
             )
 
             launch()
-            assertEquals(listOf(ScoreArea.Plan to -1), ledger.state().scores.map { it.area to it.points })
+            assertEquals(listOf(ScoreArea.Plan to -2), ledger.state().scores.map { it.area to it.points })
             assertTrue(planner.packets.first().scoreBreakdown.isEmpty())
 
             launch()
             val shown = planner.packets.last().scoreBreakdown
-            assertTrue(shown.single().startsWith("a plan that never ran, total -1:"), "Shown: $shown")
+            assertTrue(shown.single().startsWith("a plan that never ran, total -2:"), "Shown: $shown")
         } finally {
             scope.cancel()
         }

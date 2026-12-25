@@ -27,30 +27,43 @@ import kotlin.math.roundToLong
  */
 
 /**
- * What each outcome is worth. THE OWNER HAS NOT RULED THE POINT VALUES OR THE WEIGHTING: these are unit values, kept here and
- * nowhere else so they can be changed in one place. Total cost is written in the run's line and worth no points, and there is
- * no keeper's verdict on a run for the code to observe.
+ * What each outcome is worth: the values first merged, kept here and nowhere else. THE OWNER HAS NOT RULED THE POINT VALUES
+ * OR THE WEIGHTING. Total cost is written in the run's line and worth no points, and there is no keeper's verdict on a run
+ * for the code to observe yet ([KEEPER_VERDICT] waits for one).
  */
 object QueenScorePoints {
-    const val PLAN_STARTED_AS_WRITTEN = 1
-    const val PLAN_EDITED = 0
-    const val PLAN_DECLINED = -1
+    const val PLAN_STARTED_AS_WRITTEN = 3
+    const val PLAN_EDITED = 1
+    const val PLAN_DECLINED = -2
     const val PLAN_UNREVIEWED = 0
-    const val STEP_PASSED_CHECK = 1
+    const val STEP_PASSED_CHECK = 2
     /** A step that says it finished, with no test or CI step behind it: the agent's own word, so worth nothing. */
     const val STEP_FINISHED_UNCHECKED = 0
     const val STEP_RETRIED = -1
-    const val STEP_FAILED = -1
+    /** A step that failed, on top of what its retries already cost. */
+    const val STEP_FAILED = -2
     /** A retry or restart the provider caused (an outage, a spent balance): recorded, not scored. */
     const val STEP_PROVIDER_FAULT = 0
-    const val PLEA_HELD = 1
-    const val PLEA_FAILED = -1
+    const val PLEA_HELD = 2
+    const val PLEA_FAILED = -2
     const val SUGGESTION_TAKEN = 1
     const val SUGGESTION_DECLINED = -1
-    const val RUN_FINISHED = 1
-    const val RUN_FAILED = -1
+    const val RUN_FINISHED = 5
+    const val RUN_FAILED = -5
     /** The keeper stopped it, for their own reasons. */
     const val RUN_STOPPED = 0
+    const val KEEPER_VERDICT = 4
+
+    /** What a confirmed pass adds after [retries]: with those already taken off, the step comes to 2 less them, never below 0. */
+    fun stepPass(retries: Int): Int = maxOf(STEP_PASSED_CHECK, retries)
+
+    /** A run that finished or failed: the base, less a point a retry, plus or minus the keeper's verdict when there is one. */
+    fun runEnd(completed: Boolean, retries: Int, keeperApproved: Boolean? = null): Int =
+        (if (completed) RUN_FINISHED else RUN_FAILED) - retries + when (keeperApproved) {
+            true -> KEEPER_VERDICT
+            false -> -KEEPER_VERDICT
+            null -> 0
+        }
 }
 
 /** Ids as they go into a line and so into a prompt: one line, bounded. */
@@ -213,7 +226,7 @@ internal fun runScores(
                 revoke(id, at, index)
                 val number = next("pass", id)
                 val checked = checks(id)
-                val points = if (checked) QueenScorePoints.STEP_PASSED_CHECK else QueenScorePoints.STEP_FINISHED_UNCHECKED
+                val points = if (checked) QueenScorePoints.stepPass(retries[id] ?: 0) else QueenScorePoints.STEP_FINISHED_UNCHECKED
                 out += step(
                     stepKey("pass", id, number), id,
                     if (checked) "step passed its test or CI" else "step finished, not checked",
@@ -228,10 +241,11 @@ internal fun runScores(
                         for ((earlier, pass) in standing) {
                             if (pass.confirmed || !definition.isAfter(checkTask, earlier)) continue
                             pass.confirmed = true
-                            pass.points += QueenScorePoints.STEP_PASSED_CHECK
+                            val confirmed = QueenScorePoints.stepPass(retries[earlier] ?: 0)
+                            pass.points += confirmed
                             out += step(
                                 stepKey("confirmed", earlier, pass.number), earlier, "step confirmed by a later test or CI",
-                                QueenScorePoints.STEP_PASSED_CHECK, at, index,
+                                confirmed, at, index,
                             )
                             choice(earlier, true, at, index)
                         }
@@ -300,14 +314,15 @@ internal fun runScores(
                 correctsId = given.firstOrNull()?.id,
             )
         }
+        val retried = retries.values.sum()
         val (words, points) = when (status) {
-            WorkflowRunStatus.Completed -> "run finished" to QueenScorePoints.RUN_FINISHED
-            WorkflowRunStatus.Failed -> "run failed" to QueenScorePoints.RUN_FAILED
+            WorkflowRunStatus.Completed -> "run finished" to QueenScorePoints.runEnd(completed = true, retries = retried)
+            WorkflowRunStatus.Failed -> "run failed" to QueenScorePoints.runEnd(completed = false, retries = retried)
             else -> "run stopped" to QueenScorePoints.RUN_STOPPED
         }
         val cost = dollars((run.knownCostUsd() * 1_000_000.0).roundToLong()) +
             if (run.hasUnpricedUsage()) " and more unpriced" else ""
-        settle(ScoreArea.RunEnd, ScoreSignalSource.RunOutcome, "run:$runId", points, runId, "$words, cost $$cost")
+        settle(ScoreArea.RunEnd, ScoreSignalSource.RunOutcome, "run:$runId", points, runId, "$words, $retried retr${if (retried == 1) "y" else "ies"}, cost $$cost")
         // Her own ruling only: a takeover the keeper allowed was not hers. It shows its outcome when the run finishes or fails.
         val takeover = run.takeover
         if (takeover != null && takeover.approvedBy == TakeoverApprover.Queen && status != WorkflowRunStatus.Cancelled) {
