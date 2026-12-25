@@ -94,7 +94,8 @@ internal class CliAgentProvider(
         request.repository?.takeIf { it.source == RepositorySource.Local }?.localPath?.let { File(it).isDirectory } != true &&
             AgentCapability.RepositoryWrite !in request.requiredCapabilities
 
-    private class Session(val request: AgentTaskRequest, var job: Job? = null)
+    /** [lost] is a run this provider knows only from a saved workflow: its CLI process ended with whatever started it. */
+    private class Session(val request: AgentTaskRequest, var job: Job? = null, val lost: Boolean = false)
 
     private val mutex = Mutex()
     private val sessions = mutableMapOf<ProviderRunId, Session>()
@@ -120,7 +121,8 @@ internal class CliAgentProvider(
     override suspend fun reconnect(
         runId: ProviderRunId, request: AgentTaskRequest, planGenerated: Boolean, planApproved: Boolean, planPreview: String?,
     ): ProviderActionResult {
-        mutex.withLock { sessions.putIfAbsent(runId, Session(request)) }
+        // Running it again would be a second paid run nobody asked for, on work the first may have half done: it is reported as failed.
+        mutex.withLock { sessions.putIfAbsent(runId, Session(request, lost = true)) }
         return ProviderActionResult.Accepted
     }
 
@@ -144,6 +146,11 @@ internal class CliAgentProvider(
         val request = session.request
         suspend fun fail(reason: String) = send(AgentEvent.Failed(runId, ControlRedaction.scrub(reason).take(MAX_REASON_CHARS)))
 
+        if (session.lost) {
+            mutex.withLock { sessions.remove(runId) }
+            fail("${spec.displayName} was interrupted when the app closed. It was not run again; retry the task to run it.")
+            return@channelFlow
+        }
         if (isScratch(request)) {
             runScratch(runId, request, ::fail)
             return@channelFlow

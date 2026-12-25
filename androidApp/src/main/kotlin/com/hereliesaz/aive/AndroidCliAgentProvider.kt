@@ -76,7 +76,8 @@ internal class AndroidCliAgentProvider(
     private fun isScratch(request: AgentTaskRequest): Boolean =
         request.repository == null && AgentCapability.RepositoryWrite !in request.requiredCapabilities
 
-    private class Session(val request: AgentTaskRequest, var job: Job? = null)
+    /** [lost] is a run this provider knows only from a saved workflow: its CLI process ended with whatever started it. */
+    private class Session(val request: AgentTaskRequest, var job: Job? = null, val lost: Boolean = false)
 
     private val mutex = Mutex()
     private val sessions = mutableMapOf<ProviderRunId, Session>()
@@ -100,7 +101,8 @@ internal class AndroidCliAgentProvider(
     override suspend fun reconnect(
         runId: ProviderRunId, request: AgentTaskRequest, planGenerated: Boolean, planApproved: Boolean, planPreview: String?,
     ): ProviderActionResult {
-        mutex.withLock { sessions.putIfAbsent(runId, Session(request)) }
+        // Running it again would be a second paid run nobody asked for, on work the first may have half done: it is reported as failed.
+        mutex.withLock { sessions.putIfAbsent(runId, Session(request, lost = true)) }
         return ProviderActionResult.Accepted
     }
 
@@ -125,6 +127,7 @@ internal class AndroidCliAgentProvider(
         suspend fun fail(reason: String) = send(AgentEvent.Failed(runId, ControlRedaction.scrub(reason).take(MAX_REASON_CHARS)))
 
         try {
+            if (session.lost) return@channelFlow fail("${spec.displayName} was interrupted when the app closed. It was not run again; retry the task to run it.")
             val plan = if (isScratch(request)) null else request.approvedEnginePlan()
                 ?: return@channelFlow fail("${spec.displayName} runs on your phone, so it runs only after a person approves its plan.")
             if (!settings.enabled(spec.id)) return@channelFlow fail("${spec.displayName} is off. Turn it on in Settings › Local agents.")
