@@ -87,6 +87,9 @@ internal fun mcpArgumentsPreview(arguments: kotlinx.serialization.json.JsonObjec
     return text.take(maxChars) + "… [${text.length} characters in all, fingerprint ${hash.toULong().toString(16).padStart(16, '0')}]"
 }
 
+/** A lower-to-upper or acronym-to-word boundary inside a camelCase tool name. */
+private val CAMEL_BOUNDARY = Regex("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
 private val DESTRUCTIVE_WORDS = Regex("(^|[^a-z])(delete|remove|drop|destroy|wipe|erase|purge|truncate|overwrite)([^a-z]|$)")
 
 /**
@@ -96,5 +99,5 @@ private val DESTRUCTIVE_WORDS = Regex("(^|[^a-z])(delete|remove|drop|destroy|wip
  */
 internal fun mcpLooksDestructive(toolName: String, annotations: kotlinx.serialization.json.JsonObject?): Boolean {
     val hint = (annotations?.get("destructiveHint") as? kotlinx.serialization.json.JsonPrimitive)?.content
-    return hint == "true" || DESTRUCTIVE_WORDS.containsMatchIn(toolName.lowercase())
+    return hint == "true" || DESTRUCTIVE_WORDS.containsMatchIn(toolName.split(CAMEL_BOUNDARY).joinToString("_").lowercase())
 }

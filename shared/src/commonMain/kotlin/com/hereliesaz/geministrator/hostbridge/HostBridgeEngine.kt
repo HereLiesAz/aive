@@ -420,7 +420,6 @@ class HostBridgeEngine(
             put("files", JsonArray(applied.paths.take(40).map { JsonPrimitive(it) }))
             put("commit", applied.commit)
             put("branch", offer.repoWrite?.branch.orEmpty())
-            if (checked.scrubbed) put("scrubbed", "Text that looked like a key was replaced before the change was applied.")
             put("note", "Applied by The Aive on its own branch and committed there. Nothing is merged or pushed. The step's change is shown to the person when you send the result, and is reviewed like any other.")
         }
     }

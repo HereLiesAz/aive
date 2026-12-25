@@ -36,7 +36,6 @@ class ChangeSubmissionTest {
         assertEquals(listOf("src/A.kt", "docs/readme.md"), f.paths)
         val p = patch(simple)
         assertEquals(listOf("src/A.kt"), p.paths)
-        assertFalse(p.scrubbed)
     }
 
     @Test
@@ -120,14 +119,15 @@ class ChangeSubmissionTest {
     }
 
     @Test
-    fun keyShapedTextIsReplacedBeforeAnythingIsApplied() {
-        val f = files("config.txt" to "token = sk-abcdefghijklmnopqrstuvwxyz0123456789\nname = fine\n")
-        assertTrue(f.scrubbed)
-        assertFalse("sk-abcdefghijklmnop" in f.files.single().content)
-        assertTrue("name = fine" in f.files.single().content)
-        val p = patch("--- a/c.txt\n+++ b/c.txt\n@@ -1 +1 @@\n-x\n+key ghp_abcdefghijklmnopqrstuvwxyz0123456789\n")
-        assertTrue(p.scrubbed)
-        assertFalse("ghp_abcdefghijklmnop" in p.patch!!)
+    fun aKeyInSubmittedCodeIsRefusedAndOrdinaryCodeIsNeverRewritten() {
+        refused { files("config.txt" to "token = sk-abcdefghijklmnopqrstuvwxyz0123456789\n") }
+        refused { files("a.env" to "PASSWORD=x\npassword=hunter2hunter2\n") }
+        refused { patch("--- a/c.txt\n+++ b/c.txt\n@@ -1 +1 @@\n-x\n+key ghp_abcdefghijklmnopqrstuvwxyz0123456789\n") }
+        val code = "val token = request.header(name)\nval key = env(\"API_TOKEN\")\nthis.token = token\nfun f(password: String) = 1\n"
+        assertEquals(code, files("A.kt" to code).files.single().content)
+        // A key already in the file is context, not something this change adds.
+        val kept = "--- a/c.txt\n+++ b/c.txt\n@@ -1,2 +1,2 @@\n token = ghp_abcdefghijklmnopqrstuvwxyz0123456789\n-a\n+b\n"
+        assertEquals(kept, patch(kept).patch)
     }
 
     @Test

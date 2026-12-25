@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator.control
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -56,5 +61,30 @@ class ControlRedactionTest {
     fun ordinaryTextIsUnchanged() {
         val body = """{"error":{"message":"max_tokens: 4096 exceeds limit; reasoning is not supported for this model"}}"""
         assertEquals(body, ControlRedaction.scrub(body))
+    }
+
+    @Test
+    fun codeThatOnlyNamesACredentialIsLeftAsItIs() {
+        val code = listOf(
+            "val token = request.header(name)", "val token = env(\"API_TOKEN\")", "this.token = token", "secret = os.environ[\"K\"]",
+            "val password: String? = null", "apiKey = config.apiKey", "// uses Bearer authentication",
+        ).joinToString("\n")
+        assertEquals(code, ControlRedaction.scrub(code))
+        assertFalse(ControlRedaction.containsKey(code))
+    }
+
+    @Test
+    fun scrubbingADocumentKeepsItValidJson() {
+        val document = buildJsonObject { put("text", "val token = env(\"API_TOKEN\") // token=abcd1234efgh"); put("password", "hunter22") }.toString()
+        val out = Json.parseToJsonElement(ControlRedaction.scrubDocument(document)).jsonObject
+        assertEquals("val token = env(\"API_TOKEN\") // token=${ControlRedaction.MASK}", out.getValue("text").jsonPrimitive.content)
+        assertEquals(ControlRedaction.MASK, out.getValue("password").jsonPrimitive.content)
+    }
+
+    @Test
+    fun aDataLineStaysADataLine() {
+        val out = ControlRedaction.scrubDocument("data: {\"a\":\"token=abcd1234\"}\n\n")
+        assertEquals("data: {\"a\":\"token=${ControlRedaction.MASK}\"}\n\n", out)
+        assertEquals("data: [DONE]\n\n", ControlRedaction.scrubDocument("data: [DONE]\n\n"))
     }
 }

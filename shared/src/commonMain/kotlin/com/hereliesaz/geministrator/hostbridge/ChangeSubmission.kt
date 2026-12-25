@@ -28,8 +28,8 @@ data class SubmittedFile(val path: String, val content: String)
 /** What a session sent, before any check. Exactly one of [patch] and [files] is set once it has been parsed. */
 data class ChangeSubmission(val patch: String?, val files: List<SubmittedFile>, val message: String)
 
-/** What passed every check: the text is already scrubbed of key shapes, and [paths] are the repository-relative paths it touches. */
-data class ValidatedChange(val patch: String?, val files: List<SubmittedFile>, val paths: List<String>, val message: String, val scrubbed: Boolean)
+/** What passed every check, exactly as it was sent; [paths] are the repository-relative paths it touches. */
+data class ValidatedChange(val patch: String?, val files: List<SubmittedFile>, val paths: List<String>, val message: String)
 
 /** Why a submission was refused, in plain words. Nothing was written. */
 class ChangeRefusal(val reason: String) : RuntimeException(reason)
@@ -78,7 +78,7 @@ interface SessionWorkspaces {
  * Checks what a joined session submitted before the app applies any of it. It is a pure function of the text, so the same refusals
  * hold wherever the change is applied. Refused: a path that leaves the working copy or points into Git's own folder, a symbolic link
  * or a submodule, a rename or a mode change, a binary file, a file that controls Git, a hook or a build pipeline unless the approved
- * plan names it, and anything over the size limits. Key-shaped text is replaced before the change is looked at or applied.
+ * plan names it, something shaped like a key in what it adds, and anything over the size limits. Submitted code is never rewritten.
  */
 object ChangeValidator {
     /** Files that make Git run commands or fetch other repositories: never accepted, whatever the plan says. */
@@ -124,20 +124,18 @@ object ChangeValidator {
         if (s.files.isEmpty()) throw ChangeRefusal("The list of files is empty")
         if (s.files.size > limits.maxFiles) throw ChangeRefusal("At most ${limits.maxFiles} files at a time")
         var total = 0
-        var scrubbed = false
         val seen = HashSet<String>()
         val clean = s.files.map { f ->
             checkPath(f.path, plan)
             if (!seen.add(f.path.lowercase())) throw ChangeRefusal("The path ${f.path.take(80)} is listed twice")
             if ('\u0000' in f.content) throw ChangeRefusal("${f.path.take(80)} looks like a binary file; only text is accepted")
             if (f.content.length > limits.maxFileChars) throw ChangeRefusal("${f.path.take(80)} is over ${limits.maxFileChars} characters")
-            val safe = ControlRedaction.scrub(f.content)
-            if (safe != f.content) scrubbed = true
-            total += safe.length
+            refuseKeys(f.content, f.path)
+            total += f.content.length
             if (total > limits.maxTotalChars) throw ChangeRefusal("The files are over ${limits.maxTotalChars} characters in all")
-            SubmittedFile(f.path, safe)
+            f
         }
-        return ValidatedChange(null, clean, clean.map { it.path }, s.message, scrubbed)
+        return ValidatedChange(null, clean, clean.map { it.path }, s.message)
     }
 
     // ---- A unified diff ------------------------------------------------------------------
@@ -147,13 +145,14 @@ object ChangeValidator {
         if (raw.isBlank()) throw ChangeRefusal("The patch is empty")
         if (raw.length > limits.maxPatchChars) throw ChangeRefusal("The patch is over ${limits.maxPatchChars} characters")
         if ('\u0000' in raw) throw ChangeRefusal("The patch contains binary data; only text is accepted")
-        // Key shapes are replaced first, so the text checked below is the text that is applied.
-        val patch = ControlRedaction.scrub(raw).let { if (it.endsWith("\n")) it else it + "\n" }
+        val patch = if (raw.endsWith("\n")) raw else raw + "\n"
         val paths = parsePatchPaths(patch)
         if (paths.isEmpty()) throw ChangeRefusal("No file changes were found in the patch. It must be a unified diff (git diff format)")
         if (paths.size > limits.maxFiles) throw ChangeRefusal("At most ${limits.maxFiles} files at a time")
         paths.forEach { checkPath(it, plan) }
-        return ValidatedChange(patch, emptyList(), paths, s.message, patch != raw.let { if (it.endsWith("\n")) it else it + "\n" })
+        // Only what the change adds: a context or removed line is already in the repository.
+        refuseKeys(patch.lineSequence().filter { it.startsWith("+") }.joinToString("\n") { it.substring(1) }, "The patch")
+        return ValidatedChange(patch, emptyList(), paths, s.message)
     }
 
     /** The paths a unified diff touches, in order, after refusing everything a diff can carry that is not a plain text edit. */
@@ -218,6 +217,12 @@ object ChangeValidator {
         if (t.startsWith("\"")) throw ChangeRefusal("A path with unusual characters is not accepted: ${t.take(60)}")
         if (!t.startsWith(prefix)) throw ChangeRefusal("The patch is not in git diff format (expected paths starting with $prefix)")
         return t.removePrefix(prefix)
+    }
+
+    private fun refuseKeys(added: String, where: String) {
+        if (ControlRedaction.containsKey(added)) {
+            throw ChangeRefusal("${where.take(80)} contains text shaped like a key or password. Nothing was rewritten; take it out (read it from the environment) and send the change again")
+        }
     }
 
     // ---- Paths ---------------------------------------------------------------------------
