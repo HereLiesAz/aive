@@ -248,6 +248,8 @@ fun main() {
     // Agent2Agent server (docs/A2A.md): on unless the keeper turned it off; loopback unless the
     // keeper opens it to the network, where callers also need to be allowed.
     val a2aServer = DesktopA2aServer()
+    // The loopback listener for web-call schedules (docs/Scheduled-Workflows.md): up only while one is on.
+    val webCallListener = DesktopWebCallListener()
     // Control API for the standalone MCP bridge (docs/MCP.md): off unless the keeper turns it on,
     // loopback only, token in a file only this user can read. Approvals are never reachable from it.
     val controlRuntime = java.util.concurrent.atomic.AtomicReference<ApplicationRuntime?>(null)
@@ -675,6 +677,31 @@ fun main() {
                     ),
                 )
 
+                var webCallBaseUrl by remember { mutableStateOf<String?>(null) }
+                var webCallProblem by remember { mutableStateOf<String?>(null) }
+                var webCallTokenTemporary by remember { mutableStateOf(false) }
+                val webCallSetting = com.hereliesaz.geministrator.workflow.schedule.WebCallSetting(
+                    baseUrl = webCallBaseUrl,
+                    problem = webCallProblem,
+                    tokenIsTemporary = webCallTokenTemporary,
+                    onWantedChange = { wanted ->
+                        // Off the UI thread: the token may come from the keychain, which runs a tool.
+                        withContext(Dispatchers.IO) { webCallListener.apply(wanted) }
+                        webCallBaseUrl = webCallListener.baseUrl
+                        webCallProblem = webCallListener.problem
+                        webCallTokenTemporary = webCallListener.tokenIsTemporary
+                    },
+                    onCopyToken = {
+                        runCatching {
+                            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(webCallListener.currentToken()), null)
+                        }
+                    },
+                    onResetToken = {
+                        webCallListener.resetToken()
+                        webCallTokenTemporary = webCallListener.tokenIsTemporary
+                    },
+                )
+
                 androidx.compose.runtime.CompositionLocalProvider(
                         com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost provides cliAgents,
                         com.hereliesaz.geministrator.hostbridge.LocalHostDesk provides hostBridge,
@@ -775,6 +802,7 @@ fun main() {
                         queenModelFor = queenModelFor,
                         localPlannerSetting = localPlannerSetting.takeIf { DesktopPlannerModel.ENABLED },
                         a2aServerSetting = a2aServerSetting,
+                        webCall = webCallSetting,
                         controlApiSetting = remember { mutableStateOf(controlApi.running) }.let { state ->
                             ControlApiSetting(
                                 enabled = state.value,
@@ -848,6 +876,7 @@ fun main() {
     } finally {
         testRunner.close()
         runCatching { a2aServer.stop() }
+        runCatching { webCallListener.stop() }
         runCatching { controlApi.stop() }
         // The listener for another computer closes, sessions end, any role kit attached into a checkout is taken out and any worktree a joined session had is removed.
         runCatching { kotlinx.coroutines.runBlocking { remoteJoin.stop() } }

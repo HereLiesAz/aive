@@ -558,4 +558,18 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="settings_sources_no_safe_place">This computer has no safe place to keep a key, so it was not saved.</string>
     <string name="settings_sources_get_key">Get a key</string>
 
+    <string name="schedules_trigger_time">On a schedule</string>
+    <string name="schedules_trigger_web_call">On a web call</string>
+    <string name="schedules_trigger_mail">On new mail</string>
+    <string name="schedules_web_call_unsupported">This device cannot listen for web calls. Use the desktop app.</string>
+    <string name="schedules_web_call_problem">Not listening: %1$s</string>
+    <string name="schedules_web_call_off">Turn this on to listen for calls on this computer.</string>
+    <string name="schedules_web_call_address">Send a POST to %1$s with the token as Authorization: Bearer.</string>
+    <string name="schedules_web_call_temporary">This computer has no keychain, so the token changes when the app restarts.</string>
+    <string name="schedules_copy_address">Copy address</string>
+    <string name="schedules_copy_token">Copy token</string>
+    <string name="schedules_new_token">New token</string>
+    <string name="schedules_mail_filter_hint">Only mail matching (optional)</string>
+    <string name="schedules_mail_filter_field">Mail filter</string>
+    <string name="schedules_mail_needs">Needs a connected mail tool that lists messages. Only the sender and subject go to the hive.</string>
 </resources>

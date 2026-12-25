@@ -31,7 +31,22 @@ import com.hereliesaz.geministrator.resources.schedules_schedule_a_hive
 import com.hereliesaz.geministrator.resources.schedules_new_schedule
 import com.hereliesaz.geministrator.resources.schedules_make_it
 import com.hereliesaz.geministrator.resources.schedules_not_now
+import com.hereliesaz.geministrator.resources.schedules_trigger_time
+import com.hereliesaz.geministrator.resources.schedules_trigger_web_call
+import com.hereliesaz.geministrator.resources.schedules_trigger_mail
+import com.hereliesaz.geministrator.resources.schedules_web_call_unsupported
+import com.hereliesaz.geministrator.resources.schedules_web_call_problem
+import com.hereliesaz.geministrator.resources.schedules_web_call_off
+import com.hereliesaz.geministrator.resources.schedules_web_call_address
+import com.hereliesaz.geministrator.resources.schedules_web_call_temporary
+import com.hereliesaz.geministrator.resources.schedules_copy_address
+import com.hereliesaz.geministrator.resources.schedules_copy_token
+import com.hereliesaz.geministrator.resources.schedules_new_token
+import com.hereliesaz.geministrator.resources.schedules_mail_filter_hint
+import com.hereliesaz.geministrator.resources.schedules_mail_filter_field
+import com.hereliesaz.geministrator.resources.schedules_mail_needs
 import com.hereliesaz.geministrator.resources.Res
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
@@ -52,7 +67,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -60,6 +77,9 @@ import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.workflow.CodingWorkflowSuite
 import com.hereliesaz.geministrator.workflow.schedule.HiveVetting
 import com.hereliesaz.geministrator.workflow.schedule.ScheduleCadence
+import com.hereliesaz.geministrator.workflow.schedule.ScheduleTrigger
+import com.hereliesaz.geministrator.workflow.schedule.WebCallSetting
+import com.hereliesaz.geministrator.workflow.schedule.webCallAddress
 import com.hereliesaz.geministrator.workflow.schedule.WorkflowSchedule
 import com.hereliesaz.geministrator.workflow.schedule.WorkflowScheduleStore
 import kotlinx.coroutines.delay
@@ -78,6 +98,10 @@ internal class SchedulesActions(
     val now: () -> Long = ::currentEpochMillis,
     /** Puts the coding suite on this device with its suggested schedules, all off (`WorkflowLibraryHost.installCodingSuite`); null where it cannot be. */
     val addCodingSuite: (suspend () -> Unit)? = null,
+    /** The listener for web-call schedules; null where this device cannot listen. */
+    val webCall: WebCallSetting? = null,
+    /** Whether there is an MCP host to see new mail through. */
+    val mailAvailable: Boolean = false,
 )
 
 /**
@@ -147,7 +171,12 @@ internal fun SchedulesSection(actions: SchedulesActions) {
                         "${schedule.name} on", tag = "schedule-on-${schedule.id}",
                     )
                 }
-                Text(scheduleCadenceWords(schedule.cadence).text() + "  ·  " + schedule.objective, style = deviceDim, maxLines = 2)
+                val starts = when (schedule.trigger.kind) {
+                    ScheduleTrigger.Kind.Time -> scheduleCadenceWords(schedule.cadence).text()
+                    else -> stringResource(triggerLabel(schedule.trigger.kind))
+                }
+                Text(starts + "  ·  " + schedule.objective, style = deviceDim, maxLines = 2)
+                if (schedule.trigger.kind == ScheduleTrigger.Kind.Webhook) WebCallRows(actions.webCall, schedule)
                 schedule.lastNote?.let { Text(scheduleNoteLine(it), style = deviceDim) }
                 Row {
                     HudAction(stringResource(Res.string.schedules_run_now), { scope.launch { actions.store.update(schedule.id) { it.copy(runNowRequested = true) }; reload++ } }, tag = "schedule-run-${schedule.id}")
@@ -177,7 +206,37 @@ internal suspend fun setScheduleOn(actions: SchedulesActions, schedule: Workflow
     return null
 }
 
-/** Makes a schedule, off: a hive, what it should work on, and when. */
+private fun triggerLabel(kind: ScheduleTrigger.Kind): StringResource = when (kind) {
+    ScheduleTrigger.Kind.Time -> Res.string.schedules_trigger_time
+    ScheduleTrigger.Kind.Webhook -> Res.string.schedules_trigger_web_call
+    ScheduleTrigger.Kind.EmailArrival -> Res.string.schedules_trigger_mail
+}
+
+/** Where a web-call schedule is called, with its address and the listener's secret to copy. */
+@Composable
+private fun WebCallRows(webCall: WebCallSetting?, schedule: WorkflowSchedule) {
+    if (webCall == null) {
+        Text(stringResource(Res.string.schedules_web_call_unsupported), style = deviceDim)
+        return
+    }
+    webCall.problem?.let { Text(stringResource(Res.string.schedules_web_call_problem, it), style = deviceDim) }
+    val base = webCall.baseUrl
+    if (!schedule.enabled || base == null) {
+        Text(stringResource(Res.string.schedules_web_call_off), style = deviceDim)
+        return
+    }
+    val clipboard = LocalClipboardManager.current
+    val address = webCallAddress(base, schedule.id)
+    Text(stringResource(Res.string.schedules_web_call_address, address), style = deviceDim)
+    if (webCall.tokenIsTemporary) Text(stringResource(Res.string.schedules_web_call_temporary), style = deviceDim)
+    Row {
+        HudAction(stringResource(Res.string.schedules_copy_address), { clipboard.setText(AnnotatedString(address)) }, tag = "schedule-address-${schedule.id}")
+        HudAction(stringResource(Res.string.schedules_copy_token), webCall.onCopyToken, tag = "schedule-token-${schedule.id}")
+        HudAction(stringResource(Res.string.schedules_new_token), webCall.onResetToken, tag = "schedule-token-reset-${schedule.id}")
+    }
+}
+
+/** Makes a schedule, off: a hive, what it should work on, and what starts it. */
 @Composable
 private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -192,6 +251,8 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
     var hours by remember { mutableIntStateOf(6) }
     var hour by remember { mutableIntStateOf(7) }
     var day by remember { mutableIntStateOf(1) }
+    var trigger by remember { mutableStateOf(ScheduleTrigger.Kind.Time) }
+    var mailFilter by remember { mutableStateOf("") }
     var said by remember { mutableStateOf<String?>(null) }
     val scope = rememberLoggedScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -202,12 +263,27 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
             }
         }
         HudField(objective, { objective = it }, stringResource(Res.string.schedules_objective_hint), stringResource(Res.string.schedules_objective_field))
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Only the starts this device can make are offered.
+        val triggers = listOfNotNull(
+            ScheduleTrigger.Kind.Time,
+            ScheduleTrigger.Kind.Webhook.takeIf { actions.webCall != null },
+            ScheduleTrigger.Kind.EmailArrival.takeIf { actions.mailAvailable },
+        )
+        if (triggers.size > 1) {
+            Column {
+                triggers.forEach { ChoiceRow(stringResource(triggerLabel(it)), trigger == it, { trigger = it }, tag = "schedule-trigger-${it.name}") }
+            }
+        }
+        if (trigger == ScheduleTrigger.Kind.EmailArrival) {
+            HudField(mailFilter, { mailFilter = it }, stringResource(Res.string.schedules_mail_filter_hint), stringResource(Res.string.schedules_mail_filter_field))
+            Text(stringResource(Res.string.schedules_mail_needs), style = deviceDim)
+        }
+        if (trigger == ScheduleTrigger.Kind.Time) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             for ((k, label) in listOf(ScheduleCadence.Kind.EveryHours to stringResource(Res.string.schedules_hourly), ScheduleCadence.Kind.Daily to stringResource(Res.string.schedules_daily), ScheduleCadence.Kind.Weekly to stringResource(Res.string.schedules_weekly))) {
                 ChoiceRow(label, kind == k, { kind = k }, tag = "schedule-kind-${k.name}")
             }
         }
-        when (kind) {
+        if (trigger == ScheduleTrigger.Kind.Time) when (kind) {
             ScheduleCadence.Kind.EveryHours -> Stepper(stringResource(Res.string.schedules_every), "$hours h", { hours = (hours - 1).coerceAtLeast(1) }, { hours = (hours + 1).coerceAtMost(24 * 7) })
             ScheduleCadence.Kind.Daily -> Stepper(stringResource(Res.string.schedules_at), hour.toString().padStart(2, '0') + ":00", { hour = (hour + 23) % 24 }, { hour = (hour + 1) % 24 })
             ScheduleCadence.Kind.Weekly -> {
@@ -231,6 +307,7 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
                             WorkflowSchedule(
                                 id = "schedule-$at", workflowId = chosen.id, name = chosen.name, objective = objective.trim(),
                                 cadence = cadence, enabled = false, createdAtEpochMillis = at, definitionFingerprint = vetting.fingerprint,
+                                trigger = ScheduleTrigger(kind = trigger, mailFilter = mailFilter.trim()),
                             ),
                         )
                         open = false

@@ -67,6 +67,7 @@ import com.hereliesaz.geministrator.orchestration.PlanningPhase
 import com.hereliesaz.geministrator.orchestration.PlanningStage
 import com.hereliesaz.geministrator.orchestration.PlanningStages
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CompletableDeferred
 import com.hereliesaz.geministrator.persistence.WorkflowPersistence
 import com.hereliesaz.geministrator.providers.AgentProvider
@@ -170,6 +171,8 @@ fun App(
     platformLimits: PlatformLimits = PlatformLimits(),
     /** The desktop's A2A server switch (docs/A2A.md); null where there is none. */
     a2aServerSetting: A2aServerSetting? = null,
+    /** The desktop's loopback listener for web-call schedules (docs/Scheduled-Workflows.md); null where this cannot listen. */
+    webCall: com.hereliesaz.geministrator.workflow.schedule.WebCallSetting? = null,
     /** The desktop's loopback control API switch and token rotation (docs/MCP.md); null where there is none. */
     controlApiSetting: ControlApiSetting? = null,
     localPlannerSetting: LocalPlannerSetting? = null,
@@ -900,25 +903,64 @@ fun App(
     }
     LaunchedEffect(runtime) {
         val activeRuntime = runtime ?: return@LaunchedEffect
-        ScheduleTicker(
-            store = scheduleStore,
-            now = ::currentEpochMillis,
-            runActive = { activeRuntime.hasUnfinishedActiveRun() },
-            // As drawn, with no keeper at the screen: a hive that holds an Orchestrator is not planned, and nothing is approved here.
-            start = { due ->
-                val hive = startableHives(activeRuntime).firstOrNull { it.id.value == due.workflowId } ?: error("The hive is gone")
-                val started = guardedSavedWorkflowLaunch { launchRuntime, project ->
-                    launchRuntime.launchSavedWorkflow(
-                        definition = hive, existingProject = project, objective = due.objective,
-                        objectiveProvenance = due.objectiveProvenance(),
-                    )
-                }
-                if (!started) error("A launch was in progress")
-            },
-            log = { appLog("AiveSchedule", it) },
-            vet = { due -> vetScheduledHive(activeRuntime, due.workflowId) },
-            deviceUtcOffsetMinutes = { deviceUtcOffsetMinutes() },
-        ).run()
+        // Starts a schedule's hive as drawn. [event] is the web call or new mail that started it: its text is outside content.
+        suspend fun launchScheduled(
+            due: com.hereliesaz.geministrator.workflow.schedule.WorkflowSchedule,
+            event: com.hereliesaz.geministrator.workflow.schedule.TriggerEvent?,
+        ) {
+            val hive = startableHives(activeRuntime).firstOrNull { it.id.value == due.workflowId } ?: error("The hive is gone")
+            val started = guardedSavedWorkflowLaunch { launchRuntime, project ->
+                launchRuntime.launchSavedWorkflow(
+                    definition = hive, existingProject = project,
+                    objective = if (event == null) due.objective else com.hereliesaz.geministrator.workflow.schedule.TriggerObjective.compose(due.objective, event),
+                    // Outside text never counts as the keeper's: a step that can change something waits at the context-taint gate.
+                    objectiveProvenance = if (event == null) due.objectiveProvenance() else ContextProvenance.ExternalContent,
+                )
+            }
+            if (!started) error("A launch was in progress")
+        }
+        val intake = com.hereliesaz.geministrator.workflow.schedule.TriggerIntake(scheduleStore, ::currentEpochMillis)
+        com.hereliesaz.geministrator.workflow.schedule.ScheduleTriggerHub.intake = intake
+        try {
+            ScheduleTicker(
+                store = scheduleStore,
+                now = ::currentEpochMillis,
+                runActive = { activeRuntime.hasUnfinishedActiveRun() },
+                // As drawn, with no keeper at the screen: a hive that holds an Orchestrator is not planned, and nothing is approved here.
+                start = { due -> launchScheduled(due, null) },
+                startTriggered = { due, event -> launchScheduled(due, event) },
+                triggers = intake,
+                // New mail is seen through the MCP servers the keeper connected; the app has no mail connector of its own.
+                mail = mcpHost?.let { host ->
+                    com.hereliesaz.geministrator.workflow.schedule.MailPoller(
+                        scheduleStore,
+                        com.hereliesaz.geministrator.workflow.schedule.McpMailArrivalSource(host),
+                        intake,
+                        ::currentEpochMillis,
+                    ) { appLog("AiveSchedule", it) }
+                },
+                log = { appLog("AiveSchedule", it) },
+                vet = { due -> vetScheduledHive(activeRuntime, due.workflowId) },
+                deviceUtcOffsetMinutes = { deviceUtcOffsetMinutes() },
+            ).run()
+        } finally {
+            com.hereliesaz.geministrator.workflow.schedule.ScheduleTriggerHub.intake = null
+        }
+    }
+    // The web-call listener exists only while the ticker can take its calls and a web-call schedule is on.
+    val currentWebCall by rememberUpdatedState(webCall)
+    LaunchedEffect(runtime, webCall != null) {
+        if (runtime == null || currentWebCall == null) return@LaunchedEffect
+        try {
+            while (true) {
+                runCatchingCancellable {
+                    currentWebCall?.onWantedChange?.invoke(com.hereliesaz.geministrator.workflow.schedule.webCallWanted(scheduleStore.all()))
+                }.onFailure { appLog("AiveSchedule", "The web-call listener could not be updated: ${it.message ?: it::class.simpleName}") }
+                delay(2_000L)
+            }
+        } finally {
+            withContext(NonCancellable) { currentWebCall?.onWantedChange?.invoke(false) }
+        }
     }
     LaunchedEffect(runtimeState, runtime, onRunTimelineChanged) {
         val observer = onRunTimelineChanged ?: return@LaunchedEffect
@@ -1512,6 +1554,8 @@ fun App(
                                 hives = { startableHives(activeRuntime).map { HiveChoice(it.id.value, it.name, it.description.orEmpty()) } },
                                 vet = { id -> vetScheduledHive(activeRuntime, id) },
                                 addCodingSuite = { libraryHost.installCodingSuite(scheduleStore, currentEpochMillis()) },
+                                webCall = webCall,
+                                mailAvailable = mcpHost != null,
                             )
                         },
                         store = azphaltStoreService?.let { StoreActions(it, pendingImport = azphaltPackageImportRequest, importHandled = onAzphaltPackageImportHandled) },

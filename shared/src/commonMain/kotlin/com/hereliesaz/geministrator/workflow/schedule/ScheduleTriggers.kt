@@ -91,6 +91,9 @@ object TriggerGuard {
     private const val MINUTE = 60_000L
     private const val DAY = 24 * 60 * MINUTE
 
+    /** Any run of three or more `=`, so outside text cannot spell a fence marker. */
+    private val FENCE_RUN = Regex("={3,}")
+
     /** The ledger as it would be if [eventId] were taken at [now], or the reason it is not. Does not write anything. */
     fun decide(schedule: WorkflowSchedule, kind: ScheduleTrigger.Kind, eventId: String, now: Long): TriggerVerdict {
         if (kind == ScheduleTrigger.Kind.Time || schedule.trigger.kind != kind) {
@@ -131,7 +134,7 @@ object TriggerGuard {
      * cut at [max] characters with a note.
      */
     fun cleanText(raw: String, max: Int = MAX_CONTEXT_CHARS): String {
-        val kept = raw.filter { it == '\n' || it == '\t' || (it.code >= 32 && it.code != 127) }.replace("===", "= = =")
+        val kept = raw.filter { it == '\n' || it == '\t' || (it.code >= 32 && it.code != 127) }.replace(FENCE_RUN, "= = =")
         if (kept.length <= max) return kept
         val cut = kept.take(max).let { if (it.isNotEmpty() && it.last().isHighSurrogate()) it.dropLast(1) else it }
         return cut + "\n[cut: the rest was not included]"
