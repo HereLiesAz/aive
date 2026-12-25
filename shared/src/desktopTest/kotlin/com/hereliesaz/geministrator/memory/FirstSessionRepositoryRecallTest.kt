@@ -62,4 +62,54 @@ class FirstSessionRepositoryRecallTest {
         assertEquals(listOf("older"), controller.lineage.heredityOf("fresh"))
         assertTrue(recalled.blockAddresses.flatten().isNotEmpty(), "${recalled.blocks}")
     }
+
+    /** A first prompt records its project before recalling, and reaches that project's banks and no other's. */
+    @Test
+    fun theEntryRecallReachesTheRunsHeredityAndNoFurther(): Unit = runBlocking {
+        val stores = listOf("sibling" to "The keystore password moved to the CI secrets.",
+            "stranger" to "The keystore alias is named after the old product.").associate { (bank, note) ->
+            val store = rustMemoryStore()
+            MemoryConsolidationQueue(store).enqueueSession(
+                MemorySessionEnvelope(
+                    "s-$bank",
+                    workflowRunId = bank,
+                    userPrompt = "Fix the keystore signing for the release build.",
+                    parts = listOf(MemorySessionPart(MemorySourceKind.AgentNote, "Agent", note)),
+                    closedAtEpochMillis = 1L,
+                ),
+            )
+            bank to store
+        }
+        val controller = MemoryLayerController(
+            banks = rustMemoryBanks(stores),
+            settingsStore = MemoryLayerSettingsStore(MapSettings()),
+            engineProvider = object : MemoryEngineProvider {},
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            nowEpochMillis = { 1_000L },
+        )
+        controller.registerWorkflow("sibling", "project-a")
+        controller.registerWorkflow("stranger", "project-b")
+        controller.drain()
+        controller.setDefaultAttentionLevel(1f)
+
+        val request = AgentTaskRequest(
+            TaskRunId("agent"), "Check the keystore signing", "", emptyList(),
+            orchestrationContext = AgentOrchestrationContext(
+                projectId = ProjectId("project-a"),
+                workflowRunId = WorkflowRunId("fresh"),
+            ),
+        )
+        val plan = MemoryQueryPlan(
+            listOf(MemoryQuerySpec("keystore", QueryResolution.GranularEvidence, "TEST")),
+            enoughEvidence = false,
+        )
+        val recalled = controller.promptContextProvider.recallForNewSession(request, plan)
+
+        val text = recalled.blocks.joinToString("\n") { it.content }
+        assertTrue("CI secrets" in text, text)
+        assertTrue("old product" !in text && "read-only from workflow stranger" !in text, text)
+        // The explicit search is not limited.
+        val searched = controller.recallFor("fresh", "keystore")
+        assertEquals(setOf("sibling", "stranger"), searched.mapNotNull { it.provenance?.readOnlyFromWorkflow }.toSet())
+    }
 }

@@ -34,13 +34,9 @@ object BisociateAction {
         BisociationSource.candidatesFor(snapshot, text, reach.pairs, embed)
 
     /**
-     * The pairs the planner is given for a goal: from the banks of the runs the plan continues, or, when it continues none, from every bank
-     * there is (one collective memory; a fresh goal is not a goal with nothing to associate). As many as the keeper's [reach] allows.
+     * The pairs the planner is given for a goal, from [sources] (the banks within the plan's heredity), reading one at a time
+     * ([snapshotOf]) so no more than one snapshot is held. As many as the keeper's [reach] allows.
      */
-    fun plannerPairs(continued: List<MemorySnapshot>, everyBank: List<MemorySnapshot>, goal: String, reach: BisociationReach): List<String> =
-        continued.ifEmpty { everyBank }.flatMap { BisociationSource.candidatesFor(it, goal, reach.pairs) }.distinct().take(reach.pairs)
-
-    /** [plannerPairs] reading one source at a time ([snapshotOf]) so no more than one snapshot is held. Same pairs, same order. */
     suspend fun plannerPairsOf(sources: List<String>, goal: String, reach: BisociationReach, snapshotOf: suspend (String) -> MemorySnapshot): List<String> {
         val found = LinkedHashSet<String>()
         for (source in sources) found += BisociationSource.candidatesFor(snapshotOf(source), goal, reach.pairs)

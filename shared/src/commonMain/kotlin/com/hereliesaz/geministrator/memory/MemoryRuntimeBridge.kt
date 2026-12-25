@@ -78,8 +78,8 @@ fun interface MemoryPromptContextProvider {
         recallFor(request, queryPlan)
 
     /**
-     * Cue-only recall across all retained collective memory. Workflow IDs and role identify
-     * context/attention only, not read permission. Explicit message and execution gates are separate.
+     * Cue-only recall before a prompt, from the heredity of [workflowIds] (their lineages, projects and repositories) and no
+     * other bank; with no ids there is nothing to inherit. Explicit message and execution gates are separate.
      */
     suspend fun directChatTags(workflowIds: List<String>, roleId: String, text: String): List<String> = emptyList()
 
@@ -220,13 +220,13 @@ object MemoryRuntimeBridge {
         { emptyMap() }
 
     /**
-     * Unlinked memory pairs for a goal, one plain line each (`anchor × remote via hub`; see [BisociationSource]), read from the banks of the
-     * runs a new plan continues. Empty when memory is not attached or those runs have no bank: a fresh goal has no pairs, and the plan says so.
+     * Unlinked memory pairs for a goal, one plain line each (`anchor × remote via hub`; see [BisociationSource]), read from the heredity of the
+     * plan: the banks of the runs it continues and of its project and repository. Empty when memory is not attached or there are none.
      */
-    var bisociationCandidates: suspend (goal: String, runIds: List<String>) -> List<String> = { _, _ -> emptyList() }
+    var bisociationCandidates: suspend (goal: String, runIds: List<String>, projectId: String?) -> List<String> = { _, _, _ -> emptyList() }
 
     fun reset() {
-        bisociationCandidates = { _, _ -> emptyList() }
+        bisociationCandidates = { _, _, _ -> emptyList() }
         memoryAuthors = { emptyMap() }
         observer = NoOpMemorySessionObserver
         promptContextProvider = NoOpMemoryPromptContextProvider

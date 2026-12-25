@@ -178,7 +178,7 @@ private suspend fun ApplicationRuntime.planInputs(
         // Writing and rhetoric steps record a bisociation (docs/Bisociation.md): the planner is told so, and given the unlinked memory pairs there are.
         val asksBisociation = plannerRoles.any { role -> role.id.value in com.hereliesaz.geministrator.orchestration.Bisociation.ROLE_IDS }
         val pairs = if (asksBisociation) {
-            runCatchingCancellable { com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.bisociationCandidates(cleanObjective, parents.map { run -> run.value }) }
+            runCatchingCancellable { com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.bisociationCandidates(cleanObjective, parents.map { run -> run.value }, existingProject?.id?.value) }
                 .getOrDefault(emptyList())
         } else emptyList()
         it.copy(

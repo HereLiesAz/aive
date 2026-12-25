@@ -912,23 +912,26 @@ class MemoryLayerController(
     }
 
     /**
-     * Every retained physical bank belongs to one collective associative memory.
-     * Exclude roots and ancestors already read through a lineage view only to avoid duplicate
-     * work, never because of their project, role, conversation, or registration age.
-     * The order is the walk above the lineage: the roots' project banks, then their repository banks
-     * ([MemoryLineage.heredityOf]), then every other bank. Equal relevance keeps that order.
+     * The retained banks within [roots]' heredity: each root and its ancestors, then the banks of their projects and of their
+     * repositories ([MemoryLineage.heredityOf]). Recall that reaches a model before a prompt searches these and no other bank
+     * (the owner's ruling, 2026-12-25). Every bank is still retained; [recallFor], an explicit search, reads them all.
      */
-    private suspend fun sharedRecallBanks(roots: List<String>): List<String> {
-        val covered = roots.flatMap { lineage.ancestorsOf(it) }.toSet() + roots
-        val known = banks.known().toList()
-        val held = known.toHashSet()
-        val inherited = roots.flatMap { lineage.heredityOf(it) }.filter { it in held }
-        val candidates = if (settings.value.recallReachPolicy == RecallReachPolicy.HeredityOnlyBeforePrompt) {
-            inherited
-        } else {
-            inherited + known
-        }
-        return candidates.distinct().filterNot { it in covered }
+    private suspend fun heredityReach(roots: List<String>): List<String> {
+        val held = banks.known().toHashSet()
+        return (roots + roots.flatMap { lineage.ancestorsOf(it) } + roots.flatMap { lineage.heredityOf(it) })
+            .distinct().filter { it in held }
+    }
+
+    /**
+     * The banks recall reads one by one beside [reader]'s lineage view (the view already covers [reader] and its ancestors): the
+     * rest of its heredity, and with [everyBank], for an explicit search only, every other retained bank after them. In walk
+     * order, so equal relevance keeps it.
+     */
+    private suspend fun sharedRecallBanks(reader: String, everyBank: Boolean = false): List<String> {
+        val covered = lineage.ancestorsOf(reader).toSet() + reader
+        val inherited = heredityReach(listOf(reader))
+        val reach = if (everyBank) inherited + banks.known() else inherited
+        return reach.distinct().filterNot { it in covered }
     }
 
     /** Refuse writes from recall, including the recall tool's missing-pair-summary repair fallback. */
@@ -2418,7 +2421,8 @@ class MemoryLayerController(
 
                 private suspend fun tagsNow(text: String): List<String> = mutex.withLock {
                     if (text.isBlank()) return@withLock emptyList()
-                    val sources = banks.known()
+                    // Cues reach a model before its prompt: the heredity of the conversation's runs, no other bank.
+                    val sources = heredityReach(workflowIds.distinct())
                     val bounded = text.take(12_000)
                     advance { gate ->
                     gate.setBaseline(attention.defaultLevel)
@@ -2731,7 +2735,7 @@ class MemoryLayerController(
                 .sortedWith(compareByDescending<MemoryRecallHit> { it.score }.thenBy { it.node.id.value })
                 .take(MAX_RECALL_RESULTS),
         )
-        // Every other physical source participates under the same relevance ranking.
+        // The rest of the heredity participates under the same relevance ranking.
         val readOnly = readOnlyHits(workflow) { tool ->
             queryPlan.queries.flatMap { querySpec ->
                 val hits = tool.grip(MemoryQuery(querySpec.text, querySpec.resolution.toMemoryResolution(), MAX_RECALL_RESULTS, expansionTerms = querySpec.expansionTerms)).hits
@@ -2744,8 +2748,9 @@ class MemoryLayerController(
     }
 
     /**
-     * Recall across the collective corpus. [workflowId] identifies the reader for provenance,
-     * not memory eligibility. Other physical sources are read-only.
+     * An explicit search of every retained bank, asked for by a person or a provider host ([recallForHost]); it is not the recall
+     * that runs before a prompt, which stops at heredity ([sharedRecallBanks]). [workflowId] identifies the reader for provenance.
+     * Other physical sources are read-only.
      */
     suspend fun recallFor(
         workflowId: String,
@@ -2754,7 +2759,7 @@ class MemoryLayerController(
         maxResults: Int = MAX_RECALL_RESULTS,
     ): List<MemoryRecallHit> {
         val query = MemoryQuery(text, resolution, maxResults)
-        return withProvenance(workflowId, layerFor(workflowId).tool.grip(query).hits) + readOnlyHits(workflowId) { it.grip(query).hits }
+        return withProvenance(workflowId, layerFor(workflowId).tool.grip(query).hits) + readOnlyHits(workflowId, everyBank = true) { it.grip(query).hits }
     }
 
     /** Tags each hit of [reader]'s lineage with its producing workflow and the lineage path from it. */
@@ -2777,11 +2782,12 @@ class MemoryLayerController(
     }
 
     /**
-     * Hits from every physical bank not already covered by the reader's lineage, labelled.
-     * Physical reads avoid duplicate ancestry traversal; they do not restrict the corpus.
+     * Hits from the banks of [sharedRecallBanks], read one by one and labelled: the reader's heredity beyond its lineage view,
+     * or with [everyBank] (an explicit search) every retained bank beyond it.
      */
-    private suspend fun readOnlyHits(reader: String, search: suspend (MemoryTool) -> List<MemoryRecallHit>): List<MemoryRecallHit> =
-        sharedRecallBanks(listOf(reader)).flatMap { other ->
+    private suspend fun readOnlyHits(reader: String, everyBank: Boolean = false,
+        search: suspend (MemoryTool) -> List<MemoryRecallHit>): List<MemoryRecallHit> =
+        sharedRecallBanks(reader, everyBank).flatMap { other ->
             search(readOnlyTool(other, withEmbedder = true))
                 .groupBy { it.node.id }.values.map { group -> group.maxBy(MemoryRecallHit::score) }
                 .sortedWith(compareByDescending<MemoryRecallHit> { it.score }.thenBy { it.node.id.value })
@@ -2803,6 +2809,8 @@ class MemoryLayerController(
     private suspend fun queryHintsFor(request: AgentTaskRequest): MemoryQueryHints {
         val objective = request.objective
         if (objective.isBlank()) return MemoryQueryHints()
+        // The hints are the first read before a prompt, so the recaller's heredity is recorded here too.
+        registerRecaller(request)
         val code = extractCodeSemanticHints(objective)
         // Never wait on loading the language data at task start; the clerks load it in the background.
         val analysis = MemoryLanguageResources.loadedOrNull()?.let { resources -> runCatchingCancellable { MemoryTextAnalyzer(resources).analyze(objective) }.getOrNull() }
@@ -2819,7 +2827,7 @@ class MemoryLayerController(
         val words = (listOf(objective) + entities + actions + symbols)
             .flatMap { com.hereliesaz.geministrator.orchestration.queryWords(it) }
             .toSet()
-        val frequencies = collectiveFrequencies(words)
+        val frequencies = heredityFrequencies(memoryWorkflowOf(request), words)
         return MemoryQueryHints(
             entities = entities,
             actions = actions,
@@ -2841,17 +2849,17 @@ class MemoryLayerController(
         val asked = queryPlan.queries.flatMap { com.hereliesaz.geministrator.orchestration.queryWords(it.text) }.toSet()
         val terms = ranked.take(FEEDBACK_RESULTS).flatMap { MemorySalienceFeatures.terms(it.node.text) }
             .filterNot { it in asked }.toSet()
-        return collectiveFrequencies(terms).filterValues { frequency ->
+        return heredityFrequencies(memoryWorkflowOf(request), terms).filterValues { frequency ->
             frequency.memories > 0 && frequency.memories <= maxOf(
                 attentionPolicy.commonWordMinimumMemories.toFloat(), attentionPolicy.commonWordShare * frequency.total)
         }.entries.sortedBy { it.value.memories }.take(FEEDBACK_TERMS).associate { it.key to it.value.memories }
     }
 
-    /** Count terms once per physical source, without reader or role affinity or duplicate ancestry. */
-    private suspend fun collectiveFrequencies(words: Set<String>): Map<String, MemoryTermFrequency> {
+    /** Count terms once per physical bank of [workflow]'s heredity, without role affinity or duplicate ancestry. */
+    private suspend fun heredityFrequencies(workflow: String, words: Set<String>): Map<String, MemoryTermFrequency> {
         val counts = words.associateWith { MemoryTermFrequency(0, 0) }.toMutableMap()
         if (counts.isEmpty()) return counts
-        for (bank in banks.known()) {
+        for (bank in heredityReach(listOf(workflow))) {
             if (summaryOf(bank) == null) continue
             // The same tool recall uses for this bank, so its index is held once: termFrequency reads only the lexical half of it.
             val tool = readOnlyTool(bank, withEmbedder = true)
@@ -2883,6 +2891,17 @@ class MemoryLayerController(
         drainSoon()
     }
 
+    /**
+     * Records where a prompt's recaller stands (project, parents, repository) before it recalls: a session is bound only after
+     * its provider starts, and recall reaches no further than the heredity on record, so the first prompt needs it too.
+     */
+    private suspend fun registerRecaller(request: AgentTaskRequest) {
+        val context = request.orchestrationContext
+        if (context.projectId == null && context.repositoryId == null && context.parentWorkflowRunIds.isEmpty()) return
+        registerWorkflow(memoryWorkflowOf(request), context.projectId?.value,
+            context.parentWorkflowRunIds.map { it.value }, context.repositoryId)
+    }
+
     private suspend fun recallForPrompt(
         request: AgentTaskRequest,
         queryPlan: com.hereliesaz.geministrator.orchestration.MemoryQueryPlan,
@@ -2891,16 +2910,7 @@ class MemoryLayerController(
         bankSupplied: Boolean = false,
     ): MemoryPromptRecall {
         val agentId = request.taskRunId.value
-        // A session is bound only after its provider starts, so the repository link is recorded here too: the first
-        // prompt of a project's first session already recalls by the repository.
-        request.orchestrationContext.repositoryId?.let { repository ->
-            registerWorkflow(
-                memoryWorkflowOf(request),
-                request.orchestrationContext.projectId?.value,
-                request.orchestrationContext.parentWorkflowRunIds.map { it.value },
-                repository,
-            )
-        }
+        registerRecaller(request)
         // A new provider launch is not the next turn of an existing session. In particular it
         // cannot consume that session's pending recalled text or novelty state under a reused task ID.
         val (session, agentAttention) = cueMutex.withLock {
@@ -3116,7 +3126,7 @@ class MemoryLayerController(
         val own = tagCandidates(workflow, text, agentId)
         // Which bank each tag from outside the lineage came from, for the delivery records.
         val bankOfNode = HashMap<MemoryNodeId, String>()
-        val hits = (own + sharedRecallBanks(listOf(workflow)).flatMap { bank ->
+        val hits = (own + sharedRecallBanks(workflow).flatMap { bank ->
             tagCandidates(bank, text, agentId, physicalOnly = true).onEach { if (it.node.id !in bankOfNode) bankOfNode[it.node.id] = bank }
         })
             .groupBy { it.node.id }.values.map { group -> group.maxBy { it.score } }
@@ -3257,7 +3267,7 @@ class MemoryLayerController(
                 ),
             ).hits
         }
-        // The same collective corpus participates at every recall depth.
+        // Every recall depth has the same heredity reach.
         val own = withProvenance(workflow, search(layerFor(workflow).tool, null))
         val shared = readOnlyHits(workflow) { search(it, null) }
             .groupBy { it.node.id }.values.map { group -> group.maxBy { it.score } }
@@ -3329,12 +3339,19 @@ class MemoryLayerController(
             // A run with no bank has no memory authors; reading would only create an empty one.
             if (runId in banks.known()) com.hereliesaz.geministrator.memoryAuthorsOf(lineageStore(runId).read()) else emptyMap()
         }
-        MemoryRuntimeBridge.bisociationCandidates = { goal, runIds ->
+        MemoryRuntimeBridge.bisociationCandidates = { goal, runIds, projectId ->
             val known = banks.known()
             val continued = runIds.filter { it in known }
-            // A goal that continues no run reads every bank, as the Bisociate action does; the reach is the keeper's setting.
-            // One lineage is read and let go at a time, never every bank's snapshot held together.
-            BisociateAction.plannerPairsOf(continued.ifEmpty { known }, goal, BisociationReachStore.device.reach) { lineageStore(it).read() }
+            // These go into the planner's prompt, so they stop at heredity: the continued runs' lineages, then the banks of the
+            // project and repository. A goal that continues no run has the latter only, and without a project none.
+            val inherited = runIds.ifEmpty { listOf("") }.flatMap {
+                val (project, repository) = lineage.heredityLevelsOf(it, projectId)
+                project + repository
+            }.distinct().filter { it in known && it !in continued }
+            // One bank or lineage is read and let go at a time, never every snapshot held together.
+            BisociateAction.plannerPairsOf(continued + inherited, goal, BisociationReachStore.device.reach) {
+                if (it in continued) lineageStore(it).read() else banks.store(it).read()
+            }
         }
         MemoryRuntimeBridge.habitLearningOn = { true }
         MemoryRuntimeBridge.habitFormationSettings = { settings.value.habitFormation }
