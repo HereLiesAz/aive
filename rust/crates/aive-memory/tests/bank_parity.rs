@@ -57,36 +57,47 @@ fn a_fresh_bank_holds_exactly_the_rust_native_schema() {
     );
 }
 
-/// A bank in the retired Kotlin layout (schema 1) is refused with an error that says what to do; nothing is migrated, nothing is written.
+/// A bank in the retired Kotlin layout (schema 1) is never migrated: a reader is refused and told what to do, and a writer keeps
+/// the file under another name and starts empty.
 #[test]
-fn a_bank_in_the_retired_kotlin_layout_is_refused_with_a_re_import_message() {
+fn a_bank_in_the_retired_kotlin_layout_is_set_aside_by_a_writer_and_refused_to_a_reader() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("memory.db");
-    {
-        let c = Connection::open(&path).unwrap();
+    let aside = dir.path().join("memory.db.schema1");
+    let retired = |at: &std::path::Path| {
+        let c = Connection::open(at).unwrap();
         c.execute_batch(
             "CREATE TABLE memory_meta (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL); PRAGMA user_version = 1",
         )
         .unwrap();
-    }
-    for open in [
-        SqlMemoryStore::open(&path, false),
-        SqlMemoryStore::open_read_only(&path, false),
-    ] {
-        match open {
-            Err(MemoryError::Corrupt(m)) => {
-                assert!(m.contains("retired Kotlin layout"), "{m}");
-                assert!(m.contains("re-import"), "{m}");
-            }
-            other => panic!("expected the retired-layout error, got {other:?}"),
+    };
+    let version = |at: &std::path::Path| {
+        Connection::open(at)
+            .unwrap()
+            .query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap()
+    };
+    let refused = |open: Result<SqlMemoryStore>| match open {
+        Err(MemoryError::Corrupt(m)) => {
+            assert!(m.contains("retired Kotlin layout"), "{m}");
+            assert!(m.contains("re-import"), "{m}");
         }
-    }
-    let c = Connection::open(&path).unwrap();
-    assert_eq!(
-        c.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0))
-            .unwrap(),
-        1
-    );
+        other => panic!("expected the retired-layout error, got {other:?}"),
+    };
+
+    retired(&path);
+    refused(SqlMemoryStore::open_read_only(&path, false));
+    assert!(!aside.exists());
+
+    drop(SqlMemoryStore::open(&path, false).unwrap());
+    assert_eq!(version(&path), 2);
+    assert_eq!(version(&aside), 1);
+
+    // A second retired file must not overwrite the one already kept.
+    std::fs::remove_file(&path).unwrap();
+    retired(&path);
+    refused(SqlMemoryStore::open(&path, false));
+    assert_eq!(version(&aside), 1);
 }
 
 #[test]

@@ -8,7 +8,8 @@
 //!
 //! The file is in WAL mode with `synchronous=NORMAL` (a commit is one append, not two syncs), every statement is prepared once per
 //! connection, and the junction tables (`memory_term`, `memory_node_episode`, `memory_vector`) are `WITHOUT ROWID`, keyed the way they are read.
-//! A bank in the retired Kotlin layout (`user_version` 1) is refused with an error asking for a re-import: there is no migration (pre-1.0).
+//! A bank in the retired Kotlin layout (`user_version` 1) is not migrated (pre-1.0): a writer sets the file aside and starts an empty
+//! bank, and a read-only open is refused with an error asking for a re-import.
 //! JSON survives only as the export format: `read_raw` re-encodes the rows as the JSON bodies Kotlin decodes.
 
 use super::codec::{cmp_utf16, decode_vector, encode_vector, java_string_hash};
@@ -125,6 +126,38 @@ impl Drop for SqlMemoryStore {
     }
 }
 
+/// Moves a bank in the retired Kotlin layout (schema 1), with its WAL files, to `<name>.schema1`, so a writer starts an empty
+/// bank in its place. Nothing is migrated and nothing is deleted. An earlier set-aside file is never overwritten: the bank is
+/// then left where it is and refused. Readers move nothing.
+fn set_retired_bank_aside(path: &Path) -> Result<()> {
+    // Two openers of one path must not both move it: the second would move the first's new bank.
+    static MOVING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _moving = MOVING.lock().unwrap_or_else(|p| p.into_inner());
+    if !path.is_file() {
+        return Ok(());
+    }
+    let version: i64 =
+        Connection::open(path)?.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    let named = |suffix: &str| {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        std::path::PathBuf::from(name)
+    };
+    if version != 1 || named(".schema1").exists() {
+        return Ok(());
+    }
+    for (from, to) in [
+        ("-wal", ".schema1-wal"),
+        ("-shm", ".schema1-shm"),
+        ("", ".schema1"),
+    ] {
+        if named(from).exists() {
+            std::fs::rename(named(from), named(to))?;
+        }
+    }
+    Ok(())
+}
+
 fn corrupt(what: &str, e: impl std::fmt::Display) -> MemoryError {
     MemoryError::Corrupt(format!("{what}: {e}"))
 }
@@ -159,6 +192,7 @@ impl SqlMemoryStore {
                 std::fs::create_dir_all(parent)?;
             }
         }
+        set_retired_bank_aside(path)?;
         let conn = Connection::open(path)?;
         conn.execute_batch(PRAGMAS)?;
         // Readers of the same file (recall, whole-bank reads) hold a read lock for a moment: wait for it rather than fail the commit.

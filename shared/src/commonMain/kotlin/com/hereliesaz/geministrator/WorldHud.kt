@@ -613,27 +613,30 @@ private fun Wordmark(style: TextStyle) {
 }
 
 /** The trail of where the keeper is; the last part is the one underlined. */
+// The parts sit on one baseline, not centred: a part that is a link is a 48dp touch box with its text at the top, so
+// centring left the links riding above the chevrons and the current part.
 @Composable
-private fun CrumbTrail(parts: List<Pair<String, Ref?>>) {
+internal fun CrumbTrail(parts: List<Pair<String, Ref?>>) {
     // While the keeper looks at an earlier tick of the run (the timeline), the trail says so: the way back to the live run is its Hive crumb.
     val scrub = LocalTimelineScrub.current
     val viewing = scrub?.tick
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row {
         for ((i, pair) in parts.withIndex()) {
             val (part, ref) = pair
             val last = i == parts.lastIndex
-            if (i > 0) Text("›", style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim), modifier = Modifier.padding(horizontal = 10.dp))
-            Column(Modifier.width(IntrinsicSize.Max)) {
+            if (i > 0) Text("›", style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim), modifier = Modifier.alignByBaseline().padding(horizontal = 10.dp))
+            Column(Modifier.alignByBaseline().width(IntrinsicSize.Max)) {
                 val crumbStyle = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = if (last) Ink else Dim)
                 if (ref != null && !last) RefText(part, ref, crumbStyle, maxLines = 1) else Text(part, style = crumbStyle, maxLines = 1)
                 if (last) Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
             }
         }
         if (viewing != null) {
-            Text("·", style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim), modifier = Modifier.padding(horizontal = 10.dp))
+            Text("·", style = TextStyle(fontFamily = serif(), fontSize = 16.sp, color = Dim), modifier = Modifier.alignByBaseline().padding(horizontal = 10.dp))
             Text(
                 stringResource(Res.string.timeline_viewing, viewing, LocalTimelineLast.current),
                 style = TextStyle(fontFamily = serif(FontWeight.Bold), fontSize = 15.sp, color = Ink), maxLines = 1,
+                modifier = Modifier.alignByBaseline(),
             )
         }
     }
