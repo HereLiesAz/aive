@@ -593,7 +593,8 @@ jobs:
         # No credentials are needed.
         if: matrix.platform != 'linux'
         shell: bash
-        timeout-minutes: 30
+        # The Windows leg has taken over 20 minutes without hanging (the dataset generator tests are slow there).
+        timeout-minutes: 50
         run: ./gradlew :shared:desktopTest :desktopApp:test
 
       - name: Package native installer

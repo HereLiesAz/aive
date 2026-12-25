@@ -385,7 +385,9 @@ tasks.register<JavaExec>("benchAiveFfi") {
 }
 
 // Name each test as it starts, so a run that hangs past the CI step limit says which test it was in; assertion messages in full.
+// JUnit 4 has no per-test time limit for a whole suite, so the task has one: a hung test fails the run, and the log names it.
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    timeout.set(java.time.Duration.ofMinutes(40))
     testLogging {
         events("started", "failed", "skipped")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
