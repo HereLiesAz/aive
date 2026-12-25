@@ -81,12 +81,24 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [x] Security fixes and audit.
 - [x] Documents brought up to date.
 - [ ] CI green, then merge.
-- [ ] Owner: headless trusted repositories; mesh build or retire; web-call/mail triggers.
+- [x] Owner ruled 2026-12-25: headless repositories stay unlinked; mesh moved into the pool; web-call/mail triggers restored.
 
 ## Reward learning & self-improvement (`docs/architecture/REWARD_LEARNING.md`, `SELF_IMPROVEMENT.md`)
 - [~] Score ledger (early + end-of-run): all 5 `ScoreArea` call sites wired and overall summary rendered in `EvolvePanel` (uncompiled until CI).
 - [~] App-side choice ledger & tuning: `ChoiceOutcomeLedger.rankedCandidates` and `selectCandidate` added with tests (uncompiled until CI); router/dispatch wiring and local model training still open.
 - [~] Queen planning memory: `MemoryRuntimeBridge.heredityBanks` feeds project/repository banks into `planAndDecide` (uncompiled until CI).
 - [~] Recall before a prompt stops at heredity (owner, 2026-12-25); `RecallReachPolicy` removed (uncompiled until CI).
-- [~] Self-improvement UI gaps: habit proposals wired via `HabitOffersPanel` and `RoleHistory` shown in `EvolvePanel`; manual Hall Monitor review pause button still open.
+- [~] Self-improvement UI gaps: habit proposals wired via `HabitOffersPanel` and `RoleHistory` shown in `EvolvePanel`; no manual Hall Monitor pause button (owner).
 - [ ] Self-improvement open decisions (`SELF_IMPROVEMENT.md` §6, OWNER-ONLY).
+
+## Review: owner rulings (2026-12-25, #1970-#1977, not compiled)
+- [x] Web-call and new-mail schedules restored; web calls loopback only (#1970).
+- [x] Keeper's run verdict; point values tuned by run outcomes (#1971).
+- [x] Reports sent daily behind their own switch, off by default (#1972).
+- [x] Recall before a prompt stops at heredity (#1973).
+- [x] Review findings on #1967/#1968 (#1974).
+- [x] Engine quarantine checked by the Queen (#1975).
+- [x] MCP script sandbox on Android 13+, timed in the Log tab (#1976).
+- [x] Mesh: sealing and task splitting moved into the relay pool; mesh removed (#1977).
+- [ ] CI green.
+- [ ] Owner: stalled-handoff definition; two-device pool test; sandbox timings from a phone.
