@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.mcp
 
 import io.roastedroot.quickjs4j.core.Builtins
 import io.roastedroot.quickjs4j.core.Engine
+import io.roastedroot.quickjs4j.core.JsonCodec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -18,17 +19,22 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import run.endive.log.Logger
 import run.endive.runtime.ByteArrayMemory
+import run.endive.runtime.ByteBufferMemory
 import run.endive.wasm.types.MemoryLimits
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * The desktop script sandbox (docs/architecture/MCP_HOST.md, "Code execution"): QuickJS compiled
- * to WebAssembly (quickjs4j), run by Endive, the pure-JVM WebAssembly runtime formerly called
- * Chicory. No native code and no JNI.
+ * The script sandbox of the desktop and Android (docs/architecture/MCP_HOST.md, "Code execution"):
+ * QuickJS compiled to WebAssembly (quickjs4j), run by Endive, the pure-JVM WebAssembly runtime
+ * formerly called Chicory. No native code and no JNI. Both the guest's JavaScript and Endive's
+ * translation of the WebAssembly to JVM bytecode happen without generating classes at run time
+ * (quickjs4j ships the translated classes), which is why it also runs where only dex can be loaded.
  *
  * The guest gets WASI with stdout and stderr only (into a bounded buffer): no preopened
  * directories, no environment, no arguments, and WASI preview 1 has no sockets. Its one host
@@ -44,22 +50,26 @@ import java.util.concurrent.atomic.AtomicReference
  * runs out — Endive's compiled code checks for interruption. Cancelling the caller interrupts it
  * too. Instruction metering (fuel) is not offered by Endive's compiled mode, so guest time stands
  * in for it.
+ *
+ * @param byteBufferMemory keep the guest's memory in a `ByteBuffer` rather than a `ByteArray` read
+ * through `VarHandle`s. Android sets it (`androidScriptSandbox`): `VarHandle` is new there (API 33)
+ * and little exercised. The limits are the same either way.
  */
-class QuickJsScriptSandbox : ScriptSandboxRuntime {
+class QuickJsScriptSandbox(private val byteBufferMemory: Boolean = false) : ScriptSandboxRuntime {
     override val description: String = "QuickJS (WebAssembly) on Endive"
 
     override suspend fun run(script: String, limits: ScriptLimits, bridge: ScriptBridge): ScriptRunResult {
         val clock = GuestClock()
         val stopped = AtomicReference<String?>(null)
         val done = CompletableDeferred<ScriptRunResult>()
-        val guest = Thread({
+        val guest = Thread(null, {
             val result = try {
                 execute(script, limits, bridge, clock)
             } catch (failure: Throwable) {
                 ScriptRunResult.Failed(failure.message ?: failure::class.java.simpleName)
             }
             done.complete(result)
-        }, "aive-script-sandbox").apply { isDaemon = true }
+        }, "aive-script-sandbox", GUEST_STACK_BYTES).apply { isDaemon = true }
         clock.start()
         guest.start()
         try {
@@ -107,9 +117,14 @@ class QuickJsScriptSandbox : ScriptSandboxRuntime {
         val failure = try {
             Engine.builder()
                 .addBuiltins(builtins)
+                // Both defaults are unfit for Android: the codec is found by ServiceLoader and needs
+                // Jackson, and the logger uses java.lang.System.Logger, which Android does not have.
+                .withJsonCodec(StringCodec)
+                .withLogger(SilentLogger)
                 .withMemoryFactory { requested ->
                     val maximum = minOf(requested.maximumPages(), capPages).coerceAtLeast(requested.initialPages())
-                    ByteArrayMemory(MemoryLimits(requested.initialPages(), maximum))
+                    val capped = MemoryLimits(requested.initialPages(), maximum)
+                    if (byteBufferMemory) ByteBufferMemory(capped) else ByteArrayMemory(capped)
                 }
                 .withStdout(log)
                 .withStderr(log)
@@ -148,7 +163,9 @@ class QuickJsScriptSandbox : ScriptSandboxRuntime {
                 log = log.text(),
             )
             else -> {
-                val message = failure.message ?: failure::class.java.simpleName
+                // The class name leads, so a failure of the engine itself can be told from a script's.
+                val name = failure::class.java.simpleName
+                val message = failure.message?.let { "$name: $it" } ?: name
                 ScriptRunResult.Failed(
                     reason = message,
                     limitExceeded = message.contains("out of memory", ignoreCase = true),
@@ -156,6 +173,25 @@ class QuickJsScriptSandbox : ScriptSandboxRuntime {
                 )
             }
         }
+    }
+
+    /**
+     * The only values that cross the host functions are strings (and "no argument"), so kotlinx
+     * serialization is enough and quickjs4j's Jackson codec is not shipped.
+     */
+    private object StringCodec : JsonCodec {
+        override fun toJson(value: Any?, type: Class<*>): String =
+            if (value == null) "null" else JsonPrimitive(value.toString()).toString()
+
+        override fun fromJsonArray(json: String, types: List<Class<*>>): List<Any?> =
+            (Json.parseToJsonElement(json) as JsonArray).map { (it as? JsonPrimitive)?.contentOrNull }
+    }
+
+    /** Endive's WASI messages have nowhere useful to go, and may quote guest data. */
+    private object SilentLogger : Logger {
+        override fun log(level: Logger.Level, msg: String, throwable: Throwable?) = Unit
+
+        override fun isLoggable(level: Logger.Level): Boolean = false
     }
 
     /** Guest time is wall time minus time spent waiting in the bridge. */
@@ -203,8 +239,9 @@ class QuickJsScriptSandbox : ScriptSandboxRuntime {
             if (room > 0) super.write(b, off, minOf(len, room))
         }
 
+        /** Not `toString(charset)`: Android has that overload only from API 33. */
         @Synchronized
-        fun text(): String = toString(Charsets.UTF_8)
+        fun text(): String = String(toByteArray(), Charsets.UTF_8)
     }
 
     companion object {
@@ -212,6 +249,11 @@ class QuickJsScriptSandbox : ScriptSandboxRuntime {
         private const val WASM_PAGE_BYTES = 65_536L
         private const val WATCH_INTERVAL_MILLIS = 25L
         private const val STOP_GRACE_MILLIS = 2_000L
+        /**
+         * The guest thread's stack. QuickJS recursion is Java recursion once translated, and a
+         * thread's default stack on Android is about 1 MB.
+         */
+        private const val GUEST_STACK_BYTES = 8L * 1024 * 1024
         /** Far above any result the model is shown; bounds what is parsed afterwards. */
         private const val MAX_FINISH_CHARS = 1_000_000
         /** Calls of one batch that are in flight at once. */

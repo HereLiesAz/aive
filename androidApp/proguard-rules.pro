@@ -70,3 +70,13 @@
 -keep class org.bouncycastle.jcajce.provider.asymmetric.EdEC$Mappings { *; }
 -keep class org.bouncycastle.jcajce.provider.asymmetric.edec.** { *; }
 -dontwarn org.openjsse.**
+
+# The MCP script sandbox. quickjs4j loads JavyPluginModule.meta by a name relative to its own class, so its
+# package must keep its name; the translated QuickJS and the Endive runtime are kept whole so R8 neither
+# renames nor rewrites them.
+-keep class io.roastedroot.quickjs4j.** { *; }
+-keep class run.endive.** { *; }
+# Endive's default logger (never used: the sandbox passes its own) and its build-time-only annotations.
+-dontwarn java.lang.System$Logger
+-dontwarn java.lang.System$Logger$Level
+-dontwarn run.endive.annotations.**

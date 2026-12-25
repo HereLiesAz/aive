@@ -127,6 +127,15 @@ class MainActivity : ComponentActivity() {
             elicitation = mcpElicitation,
         )
     }
+    // Code execution with MCP: the desktop's script sandbox over the same tools and consent, off until
+    // the keeper turns it on; null runtime (not offered) below Android 13 (docs/architecture/MCP_HOST.md).
+    private val codeExecution by lazy {
+        com.hereliesaz.geministrator.mcp.CodeExecutionToolSource(
+            inner = mcpHost,
+            runtime = com.hereliesaz.geministrator.mcp.androidScriptSandbox(),
+            settings = com.hereliesaz.geministrator.mcp.CodeExecutionSettings(),
+        )
+    }
     /** Local Git folders, imported into app storage and worked on through JGit. */
     private val localRepositories by lazy { AndroidLocalRepositoryStore(applicationContext) }
     private val azphaltHost by lazy { AndroidAzphaltHost(this, repositoryHttpClient) }
@@ -405,7 +414,7 @@ class MainActivity : ComponentActivity() {
                         repositoryCredentials = repositoryCredentials,
                         repositoryHttpClient = repositoryHttpClient,
                         installedGeminiApi = installedGeminiApi,
-                        mcpTools = mcpHost,
+                        mcpTools = codeExecution,
                     ) + listOfNotNull(
                         // Small text tasks on the memory clerks' installed model, when the keeper turns it on.
                         onDeviceTextProviderOrNull(onDeviceSmallTasksEnabled, memoryRuntime.onDeviceTextGenerator),
@@ -620,6 +629,7 @@ class MainActivity : ComponentActivity() {
                         updateSettled = updateChecked,
                         breedPurchases = breedPurchases,
                         mcpHost = mcpHost,
+                        codeExecution = codeExecution,
                         mcpConsent = mcpConsent,
                         mcpElicitation = mcpElicitation,
                         providers = providers,

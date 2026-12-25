@@ -69,6 +69,31 @@ class CodeExecutionToolSourceTest {
     }
 
     @Test
+    fun eachRunLeavesOneDiagnosticsLineWithoutScriptOrResults() = runTest {
+        val lines = mutableListOf<String>()
+        var fail = false
+        val runtime = FakeRuntime { _, _, bridge ->
+            bridge.call("m1_search", "{}")
+            if (fail) ScriptRunResult.Failed("TypeError: SECRET-REASON") else ScriptRunResult.Completed("\"SECRET-VALUE\"")
+        }
+        val source = CodeExecutionToolSource(McpToolSource { CountingToolbox() }, runtime, enabled(), diagnostics = { lines += it })
+        val toolbox = assertNotNull(source.toolbox("run"))
+
+        toolbox.call(CodeExecutionToolSource.TOOL_NAME, script("return 'SECRET-SCRIPT';"))
+        fail = true
+        toolbox.call(CodeExecutionToolSource.TOOL_NAME, script("return 'SECRET-SCRIPT';"))
+
+        assertEquals(2, lines.size, lines.toString())
+        assertTrue(lines[0].startsWith("run_script completed after "), lines[0])
+        assertTrue(lines[1].startsWith("run_script failed (TypeError) after "), lines[1])
+        assertTrue(lines.all { "1 tool calls" in it && "SECRET" !in it && "BULK" !in it }, lines.toString())
+        assertEquals(
+            "stopped by a limit (it ran out of memory)",
+            CodeExecutionToolSource.describe(ScriptRunResult.Failed("Error: SECRET out of memory", limitExceeded = true)),
+        )
+    }
+
+    @Test
     fun noMcpToolsOrNoRuntimeMeansNoSandbox() = runTest {
         val runtime = FakeRuntime { _, _, _ -> ScriptRunResult.Completed("1") }
         assertNull(CodeExecutionToolSource(McpToolSource { null }, runtime, enabled()).toolbox("run"))
