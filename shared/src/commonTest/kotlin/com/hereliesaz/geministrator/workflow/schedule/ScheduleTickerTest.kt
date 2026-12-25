@@ -242,6 +242,21 @@ class ScheduleTickerTest {
     }
 
     @Test
+    fun aResumedStartIsVettedSoAChangedHiveIsNotStarted() = runTest {
+        val store = InMemoryWorkflowScheduleStore()
+        store.put(due().copy(lastStartedAtEpochMillis = base + 2 * hour, lastNote = STARTING_NOTE, definitionFingerprint = "old"))
+        val started = mutableListOf<String>()
+        val ticker = ScheduleTicker(store, { base + 2 * hour + 60_000L }, { false }, { started += it.workflowId }, {}, vet = { HiveVetting("new") })
+
+        ticker.tick()
+
+        assertEquals(emptyList(), started)
+        val held = store.all().single()
+        assertEquals(false, held.enabled)
+        assertEquals(ScheduleVetting.CHANGED_NOTE, held.lastNote)
+    }
+
+    @Test
     fun aClaimedSlotThatNeverStartedIsMarkedMissedAfterTheGraceWindow() = runTest {
         val f = Fixture(base + 10 * hour)
         f.store.put(due().copy(lastStartedAtEpochMillis = base + 2 * hour, lastNote = STARTING_NOTE))
