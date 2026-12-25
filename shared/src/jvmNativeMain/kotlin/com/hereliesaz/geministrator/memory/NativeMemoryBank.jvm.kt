@@ -18,7 +18,7 @@ private inline fun <T> bankCall(call: () -> T): T {
     } catch (invalid: FfiException.MemoryInvalid) {
         throw IllegalArgumentException(invalid.reason, invalid)
     } catch (corrupt: FfiException.MemoryCorrupt) {
-        throw MemoryStoreCorruptionException("Memory database holds an unreadable record and must be repaired.", corrupt)
+        throw MemoryStoreCorruptionException("Memory database holds an unreadable record and must be repaired. ${corrupt.reason}", corrupt)
     } catch (refused: FfiException) {
         throw NativeCoreUnavailable("the native core refused the call: ${refused.message}", refused)
     }

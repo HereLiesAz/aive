@@ -34,6 +34,9 @@ has not been compiled or tested on the machine that wrote it; CI is the check.
 - **After the merge.** On Windows the worktree guard took a rooted link target (`\etc\hosts`) for one inside the worktree;
   it is followed from the drive's root now. The macOS installer job takes its JDK from Zulu.
   `tokenizers` is back on 0.23.2: the DJL port does not compile against 1.0.0, which stopped the Android release.
+- **Old memory banks.** A bank left in the retired Kotlin layout made every read fail ("holds an unreadable record"). It is now
+  kept beside the new one as `<name>.schema1` and an empty bank is started; the error names Rust's reason.
+- **Breadcrumbs.** The linked parts no longer sit higher than the chevrons and the current part.
 
 ## 0.91 to 0.105 — from 2026-11-19
 
