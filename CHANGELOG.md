@@ -14,6 +14,9 @@ The minor line went from 0.91 to 0.92 on 2026-11-26 (`0.92.5.1`); the entries be
   one line to the Log tab (`Script sandbox`: how it ended, milliseconds, tool calls; never the script or results), so it can be
   measured. Desktop now ships `quickjs4j-core` without Jackson. A phone still starts no local MCP server programs; it dials
   them over HTTP.
+- **One script step can be split across your devices** (Kotlin not compiled here; CI). A distributed local-sandbox JavaScript
+  step with `slices` (2 to 8) runs one slice here and one on each paired device that can, reading `aive.slice`; progress and
+  artifacts are merged and one failed slice fails the step. Nothing else can be sliced, and no screen sets `slices` yet.
 - **The compute relay can no longer read your tasks** (Kotlin not compiled here; CI). Task envelopes, progress and results are
   sealed end to end to the devices you **paired**: compare the pairing codes in **Settings › Other devices** and switch pairing on
   at both ends (`aive serve`: `AIVE_COMPUTE_PAIRED_NODES`, which replaces `AIVE_COMPUTE_ALLOWED_NODES`). Protocol version 3, with

@@ -74,7 +74,7 @@ class DesktopDistributedComputeSession(
     private val gateway = RelayDistributedComputeGateway(client, currentNode.nodeId)
 
     val executorIntegrations: TaskExecutorIntegrationRegistry =
-        baseIntegrations.withIntegration(DistributedComputeExecutorIntegration(gateway))
+        baseIntegrations.withIntegration(DistributedComputeExecutorIntegration(gateway, baseIntegrations) { currentNode })
 
     private val worker = DistributedComputeWorker(
         client = client,

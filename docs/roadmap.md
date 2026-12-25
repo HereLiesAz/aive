@@ -154,7 +154,8 @@ Open in some document or in the code, and missing above. Found by search and tar
 - [ ] MCP, owner decisions: per-role server selection (a new control, and whether it only narrows what a swarm is offered); durable task ids (what takes a task's result when the run that asked is gone).
 - [x] The CLI daemon joins a compute pool when the environment switches it on (`AIVE_COMPUTE=1`, [CLI](CLI.md#compute-pool)). Written, not yet compiled or run.
 - [ ] Owner decision: how the keeper links a repository to the headless engine; until then its pool worker has nothing it may run.
-- [x] Compute mesh retired (owner 2026-12-25): its end-to-end encryption is in the relay pool, and `shared/.../mesh/` and its coordinator are deleted. Not yet compiled or run.
+- [x] Compute mesh retired (owner 2026-12-25): its end-to-end encryption and task splitting are in the relay pool, and `shared/.../mesh/` and its coordinator are deleted. Not yet compiled or run.
+- [ ] Split tasks: no screen sets `slices`, and desktop workers do not offer `script`, so remote slices reach Android only.
 - [ ] Genealogy findings trigger nothing. BITCOS kernels and tokenizer. Orchestration prompts 12 to 18.
 
 **Memory**

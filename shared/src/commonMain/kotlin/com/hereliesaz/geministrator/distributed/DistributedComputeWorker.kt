@@ -99,6 +99,7 @@ class SystemExecutorDistributedWorkloadRunner(
             taskRun = delegatedTaskRun,
             executor = envelope.delegatedExecutor,
             nowEpochMillis = nowEpochMillis(),
+            slice = envelope.slice,
         )
 
         var execution = integration.dispatch(context())
@@ -143,8 +144,12 @@ class SystemExecutorDistributedWorkloadRunner(
         if (WorkflowGraphValidator.validate(definition).isNotEmpty()) return "the submitted workflow does not validate"
         val declared = definition.tasks.firstOrNull { it.id == envelope.task.id }
             ?: return "the task is not part of the submitted workflow"
-        if ((declared.executor as? TaskExecutor.Distributed)?.delegate != envelope.delegatedExecutor) {
+        val placement = declared.executor as? TaskExecutor.Distributed
+        if (placement?.delegate != envelope.delegatedExecutor) {
             return "the task is not a distributed placement of the requested executor"
+        }
+        if (envelope.slice != null && envelope.slice.count > placement.slices) {
+            return "the task does not declare that many slices"
         }
         val delegate = envelope.delegatedExecutor
         // Approval state arrives in the envelope, which any pool-token holder can forge, so a

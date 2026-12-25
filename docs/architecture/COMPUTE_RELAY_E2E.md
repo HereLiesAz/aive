@@ -19,6 +19,7 @@ The relay hands out public keys, so a hostile relay could hand out its own. Each
 
 For one payload: a random 256-bit content key encrypts it with AES-256-GCM; for each recipient a fresh ephemeral ECDH, HKDF-SHA-256 and AES-256-GCM wrap the content key; the sender signs subject, sender, ciphertext and wrapped keys. The subject (the lease ID, or `<lease>#progress` / `<lease>#result`) is bound into both ciphers and the signature, and the receiver requires the one it expects, so a payload cannot be moved to another lease or passed off as a result.
 
+- A slice of a split task is an ordinary lease; its number and count are inside the seal. The relay can see that leases with a common ID prefix and `:slice<i>` suffix belong together.
 - A lease is sealed to every paired, enrolled, unrevoked device. What the worker reads must agree with the routing the relay used (lease ID and origin).
 - Progress and results are sealed to the origin alone. A device that cannot seal to the origin sends neither; there is no plaintext fallback.
 

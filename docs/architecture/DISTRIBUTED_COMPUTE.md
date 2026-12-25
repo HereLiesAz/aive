@@ -53,6 +53,15 @@ Everything one device sends another through the relay (the lease envelope, progr
 
 The relay is what hands out public keys, so a device uses another's keys only after the user has **paired** the two. Settings > Other devices shows this device's node ID and pairing code (a hash of its own two public keys, computed locally) and, for each other enrolled device, the code of the keys the relay lists for it. Compare the two screens and switch **Paired** on, **on both devices**. A device seals to, accepts from and returns results to paired devices only; if a listed key later differs from the confirmed code, the device counts as unpaired and the list says so. `aive serve` prints its own code and takes `AIVE_COMPUTE_PAIRED_NODES` ([CLI](../CLI.md#compute-pool)). The format and what the relay still sees are in [COMPUTE_RELAY_E2E](COMPUTE_RELAY_E2E.md).
 
+## Splitting a task
+
+`TaskExecutor.Distributed.slices` (1 to 8, default 1) divides one task across this device and paired ones. Only a JavaScript script in the local sandbox can be divided; any other executor with `slices > 1` does not load. The script reads `aive.slice` (`{index, count}`, from 0) and does only that piece; when `aive.slice` is null it must do the whole task, which happens when fewer than two devices can take part. No screen sets `slices` yet: it comes from the workflow definition.
+
+- The device count used is the smaller of `slices` and the devices available: this one (when it can run the script and meets the requirements) plus paired devices online that can take the lease. Desktop workers do not offer `script`, so remote slices go to Android workers.
+- This device keeps slice 0 and runs it inline. Each other slice is its own lease, pinned to one device (`requiredNodeIds`), and also carries the artifacts of the task's released dependencies (redaction applied). The slice number travels sealed; a worker refuses more slices than the task declares.
+- Progress is the average of the slices. The task completes when all have, with every slice's artifacts in slice order (IDs prefixed `slice<i>:`, metadata `slice` = `i/n`). One failure fails the task and cancels the others; cancelling the run cancels all. A retry runs every slice again.
+- A slice whose device leaves before finishing is taken over by this device, when it can run it. After a restart the local slice runs again, so a slice's script must be safe to repeat.
+
 ## Delegation targets
 
 `ComputeDelegationTarget` is `Local`, `AnyRemote`, or `Node(nodeId)`. Delegation can be applied to a whole workflow, to every task of a role, or to one task. `AnyRemote` clears required/preferred node IDs; `Node` pins both to that node. Returning to `Local` unwraps the delegate (restoring the implicit role-agent executor where it matched the task's role). `HumanApproval` tasks are never delegated.

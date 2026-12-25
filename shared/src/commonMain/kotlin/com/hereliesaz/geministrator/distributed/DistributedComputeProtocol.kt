@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskExecutor
+import com.hereliesaz.geministrator.domain.WorkSlice
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
@@ -113,6 +114,8 @@ data class DistributedTaskEnvelope(
     val requirements: DistributedComputeRequirements,
     val submittedAtEpochMillis: Long,
     val leaseDurationMillis: Long = 30_000,
+    /** Which piece of a split task this lease is; null for the whole task. Sealed with the rest, so the relay does not see it. */
+    val slice: WorkSlice? = null,
 ) {
     init {
         require(leaseId.isNotBlank()) { "leaseId must not be blank" }

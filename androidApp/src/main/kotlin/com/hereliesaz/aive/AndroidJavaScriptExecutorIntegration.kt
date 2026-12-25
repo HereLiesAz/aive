@@ -156,7 +156,9 @@ internal class AndroidJavaScriptExecutorIntegration(
             surfaceRuntime.apply(
                 surfaces = context.role?.surfaces.orEmpty(),
                 mutations = result.surfaceMutations,
-                executionKey = "local-js:${context.taskRun.id.value}:${context.taskRun.attempt}",
+                // Slices of one task may run on one device; each must apply its own mutations.
+                executionKey = "local-js:${context.taskRun.id.value}:${context.taskRun.attempt}" +
+                    context.slice?.let { ":slice${it.index}" }.orEmpty(),
             )
         }
         return TaskExecutorExecution(

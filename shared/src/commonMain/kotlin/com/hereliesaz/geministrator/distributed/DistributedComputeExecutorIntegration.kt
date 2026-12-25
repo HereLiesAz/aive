@@ -1,45 +1,49 @@
 package com.hereliesaz.geministrator.distributed
 
 import com.hereliesaz.geministrator.Sha256
+import com.hereliesaz.geministrator.runCatchingCancellable
+import com.hereliesaz.geministrator.domain.ArtifactId
+import com.hereliesaz.geministrator.domain.ArtifactRef
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.WorkSlice
+import com.hereliesaz.geministrator.domain.releasedDependencies
 import com.hereliesaz.geministrator.workflow.TaskExecutorContext
 import com.hereliesaz.geministrator.workflow.TaskExecutorExecution
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegration
+import com.hereliesaz.geministrator.workflow.TaskExecutorIntegrationRegistry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
+/**
+ * Places a [TaskExecutor.Distributed] task on the pool.
+ *
+ * A task with `slices > 1` is split: one slice runs on this device when it can ([localIntegrations]) and each of the others is
+ * a lease of its own, pinned to one paired device, so no two devices race for a slice. Progress is averaged, the task completes
+ * when every slice has, and any slice failing fails the task. With fewer than two devices able to take part, the task is sent whole.
+ */
 class DistributedComputeExecutorIntegration(
     private val gateway: DistributedComputeGateway,
+    /** This device's own integrations (without the distributed one), for the slice it keeps; null means it keeps none. */
+    private val localIntegrations: TaskExecutorIntegrationRegistry? = null,
+    /** This device's descriptor, held to the task's requirements before it keeps a slice. */
+    private val localNode: () -> ComputeNodeDescriptor? = { null },
 ) : TaskExecutorIntegration {
+    /** The local slice's outcome by split id. Lost with the process, in which case the slice simply runs again. */
+    private val localOutcomes = mutableMapOf<String, TaskExecutorExecution>()
+
+    /** Which device each remote slice lease was pinned to, so a slice whose device left can come back here. */
+    private val pinnedPeers = mutableMapOf<String, String>()
+
     override fun supports(executor: TaskExecutor): Boolean =
         executor is TaskExecutor.Distributed && gateway.isAvailable()
 
     override suspend fun dispatch(context: TaskExecutorContext): TaskExecutorExecution {
         val distributed = context.executor as? TaskExecutor.Distributed
             ?: error("DistributedComputeExecutorIntegration requires TaskExecutor.Distributed")
+        if (distributed.slices > 1) dispatchSlices(context, distributed)?.let { return it }
         val leaseId = leaseId(context)
-        // Strip artifacts from all other tasks' TaskRuns to avoid broadcasting the full
-        // WorkflowRun's artifact payloads to every worker node. Only the dispatched task's
-        // artifacts are needed for execution.
-        val dispatchedTaskId = context.task.id
-        val strippedTaskRuns = context.run.taskRuns.mapValues { (taskId, taskRun) ->
-            if (taskId == dispatchedTaskId) taskRun else taskRun.copy(artifacts = emptyList())
-        }
-        val strippedRun = context.run.copy(taskRuns = strippedTaskRuns)
-        gateway.submit(
-            DistributedTaskEnvelope(
-                leaseId = leaseId,
-                originNodeId = gateway.localNodeId,
-                project = context.project,
-                definition = context.definition,
-                run = strippedRun,
-                task = context.task,
-                taskRun = context.taskRun,
-                role = context.role,
-                delegatedExecutor = distributed.delegate,
-                requirements = distributed.requirements,
-                submittedAtEpochMillis = context.nowEpochMillis,
-            ),
-        )
+        gateway.submit(envelope(context, distributed, leaseId, distributed.requirements, slice = null))
         return TaskExecutorExecution(
             status = TaskRunStatus.Running,
             externalRunId = leaseId,
@@ -49,6 +53,7 @@ class DistributedComputeExecutorIntegration(
 
     override suspend fun reconcile(context: TaskExecutorContext): TaskExecutorExecution {
         val leaseId = context.taskRun.externalRunId ?: leaseId(context)
+        SplitRun.parse(leaseId)?.let { return reconcileSlices(context, it) }
         val state = gateway.leaseState(leaseId)
             ?: return TaskExecutorExecution(
                 status = TaskRunStatus.Running,
@@ -56,70 +61,256 @@ class DistributedComputeExecutorIntegration(
                 progress = context.taskRun.progress,
                 progressMessage = "Waiting for relay state",
             )
+        return execution(leaseId, state)
+    }
 
-        return when (state.phase) {
-            DistributedLeasePhase.Publishing,
-            DistributedLeasePhase.Pending,
-            -> TaskExecutorExecution(
-                status = TaskRunStatus.Running,
-                externalRunId = leaseId,
-                progress = state.progress,
-                progressMessage = state.progressMessage ?: "Waiting for an eligible compute node",
+    /** Only a lease's origin may cancel it, and this node is that origin. Cancelling twice is harmless. */
+    override suspend fun cancel(context: TaskExecutorContext) {
+        val externalRunId = context.taskRun.externalRunId ?: return
+        val reason = "Workflow run ${context.run.id.value} was cancelled"
+        val split = SplitRun.parse(externalRunId)
+        if (split == null) {
+            gateway.cancel(externalRunId, reason)
+            return
+        }
+        split.remoteIndices().forEach { gateway.cancel(split.leaseId(it), reason) }
+        forget(split)
+    }
+
+    /** Null when this task cannot be split right now: fewer than two devices could take a slice. */
+    private suspend fun dispatchSlices(context: TaskExecutorContext, distributed: TaskExecutor.Distributed): TaskExecutorExecution? {
+        val local = localSliceRunner(context, distributed) != null
+        val peers = gateway.eligiblePeers(distributed.requirements, distributed.delegate.distributedKind())
+        val count = minOf(distributed.slices, peers.size + if (local) 1 else 0)
+        if (count < 2) return null
+        val split = SplitRun(count, local, leaseId(context))
+        val published = mutableListOf<String>()
+        try {
+            split.remoteIndices().forEachIndexed { position, index ->
+                val sliceLeaseId = split.leaseId(index)
+                val peer = peers[position]
+                pinnedPeers[sliceLeaseId] = peer
+                gateway.submit(
+                    envelope(context, distributed, sliceLeaseId, distributed.requirements.copy(requiredNodeIds = setOf(peer)), WorkSlice(index, count)),
+                )
+                published += sliceLeaseId
+            }
+        } catch (failure: Throwable) {
+            published.forEach { runCatchingCancellable { gateway.cancel(it, "The task could not be split") } }
+            forget(split)
+            throw failure
+        }
+        if (local) localOutcomes[split.id] = runLocalSlice(context, distributed, WorkSlice(0, count))
+        return reconcileSlices(context, split)
+    }
+
+    private suspend fun reconcileSlices(context: TaskExecutorContext, split: SplitRun): TaskExecutorExecution {
+        val distributed = context.executor as? TaskExecutor.Distributed
+            ?: error("DistributedComputeExecutorIntegration requires TaskExecutor.Distributed")
+        val slices = (0 until split.count).map { index ->
+            val slice = WorkSlice(index, split.count)
+            if (index == 0 && split.local) {
+                localOutcomes[split.id] ?: runLocalSlice(context, distributed, slice).also { localOutcomes[split.id] = it }
+            } else {
+                val sliceLeaseId = split.leaseId(index)
+                val key = "${split.id}#$index"
+                localOutcomes[key] ?: run {
+                    val state = gateway.leaseState(sliceLeaseId)
+                    val pinned = pinnedPeers[sliceLeaseId]
+                    // Its device left before claiming it: this device takes the slice if it can.
+                    if (state?.phase in UNCLAIMED && pinned != null &&
+                        pinned !in gateway.eligiblePeers(distributed.requirements, distributed.delegate.distributedKind()) &&
+                        localSliceRunner(context, distributed) != null
+                    ) {
+                        gateway.cancel(sliceLeaseId, "Its device left the pool")
+                        runLocalSlice(context, distributed, slice).also { localOutcomes[key] = it }
+                    } else if (state == null) {
+                        TaskExecutorExecution(status = TaskRunStatus.Running, progressMessage = "Waiting for relay state")
+                    } else {
+                        execution(sliceLeaseId, state)
+                    }
+                }
+            }
+        }
+        val externalRunId = split.id
+        val failedIndex = slices.indexOfFirst { it.status == TaskRunStatus.Failed }
+        if (failedIndex >= 0) {
+            split.remoteIndices()
+                .filter { slices[it].status != TaskRunStatus.Completed && it != failedIndex }
+                .forEach { runCatchingCancellable { gateway.cancel(split.leaseId(it), "Another slice of this task failed") } }
+            val artifacts = merged(slices)
+            forget(split)
+            return TaskExecutorExecution(
+                status = TaskRunStatus.Failed,
+                externalRunId = externalRunId,
+                artifacts = artifacts,
+                progressMessage = "Slice ${failedIndex + 1}/${split.count}: " + (slices[failedIndex].progressMessage ?: "failed"),
             )
-
-            DistributedLeasePhase.Claimed -> TaskExecutorExecution(
-                status = TaskRunStatus.Running,
-                externalRunId = leaseId,
-                progress = state.progress,
-                progressMessage = "Running on " + (state.workerNodeId ?: "remote node"),
-            )
-
-            DistributedLeasePhase.Running -> TaskExecutorExecution(
-                status = TaskRunStatus.Running,
-                externalRunId = leaseId,
-                progress = state.progress,
-                progressMessage = state.progressMessage,
-            )
-
-            DistributedLeasePhase.Verifying -> TaskExecutorExecution(
-                status = TaskRunStatus.Verifying,
-                externalRunId = leaseId,
-                progress = state.progress,
-                progressMessage = state.progressMessage,
-            )
-
-            DistributedLeasePhase.Completed -> TaskExecutorExecution(
+        }
+        val done = slices.count { it.status == TaskRunStatus.Completed }
+        if (done == split.count) {
+            // The local outcome is kept until the run stops asking, so a repeated reconcile does not run the slice again.
+            return TaskExecutorExecution(
                 status = TaskRunStatus.Completed,
-                externalRunId = leaseId,
-                artifacts = state.artifacts,
+                externalRunId = externalRunId,
+                artifacts = merged(slices),
                 progress = 1f,
-                progressMessage = attributed(state.progressMessage ?: "Remote execution completed", state.workerNodeId),
+                progressMessage = "Completed in ${split.count} slices",
             )
+        }
+        val progress = slices.map { if (it.status == TaskRunStatus.Completed) 1f else it.progress ?: 0f }.average().toFloat()
+        return TaskExecutorExecution(
+            status = TaskRunStatus.Running,
+            externalRunId = externalRunId,
+            progress = progress.coerceIn(0f, 1f),
+            progressMessage = "$done of ${split.count} slices done",
+        )
+    }
 
-            DistributedLeasePhase.Failed -> TaskExecutorExecution(
-                status = TaskRunStatus.Failed,
-                externalRunId = leaseId,
-                artifacts = state.artifacts,
-                progress = state.progress,
-                progressMessage = attributed(
-                    state.failureMessage ?: state.progressMessage ?: "Remote execution failed",
-                    state.workerNodeId,
-                ),
-            )
-
-            DistributedLeasePhase.Cancelled -> TaskExecutorExecution(
-                status = TaskRunStatus.Failed,
-                externalRunId = leaseId,
-                progress = state.progress,
-                progressMessage = state.progressMessage ?: "Remote execution was cancelled",
+    /** Every slice's artifacts in slice order. IDs are prefixed because each device numbers its own from zero. */
+    private fun merged(slices: List<TaskExecutorExecution>): List<ArtifactRef> = slices.flatMapIndexed { index, execution ->
+        execution.artifacts.map { artifact ->
+            artifact.copy(
+                id = ArtifactId("slice$index:${artifact.id.value}"),
+                metadata = artifact.metadata + ("slice" to "${index + 1}/${slices.size}"),
             )
         }
     }
 
-    /** Only the lease's origin may cancel it, and this node is that origin. Cancelling twice is harmless. */
-    override suspend fun cancel(context: TaskExecutorContext) {
-        val leaseId = context.taskRun.externalRunId ?: return
-        gateway.cancel(leaseId, "Workflow run ${context.run.id.value} was cancelled")
+    private fun localSliceRunner(context: TaskExecutorContext, distributed: TaskExecutor.Distributed): TaskExecutorIntegration? {
+        val node = localNode()
+        // The task's requirements bind this device too; what it shares with others (kinds, accepting work) does not.
+        if (node != null && !node.copy(acceptsWork = true, supportedExecutorKinds = emptySet())
+                .canRun(distributed.requirements, distributed.delegate.distributedKind())
+        ) {
+            return null
+        }
+        return localIntegrations?.integrationFor(distributed.delegate, context.project)
+    }
+
+    private suspend fun runLocalSlice(
+        context: TaskExecutorContext,
+        distributed: TaskExecutor.Distributed,
+        slice: WorkSlice,
+    ): TaskExecutorExecution = try {
+        val integration = localSliceRunner(context, distributed) ?: error("This device can no longer run its slice")
+        val delegated = context.copy(
+            executor = distributed.delegate,
+            task = context.task.copy(executor = distributed.delegate),
+            taskRun = context.taskRun.copy(executor = distributed.delegate, externalRunId = null, artifacts = emptyList()),
+            slice = slice,
+        )
+        var execution = integration.dispatch(delegated)
+        while (execution.status == TaskRunStatus.Running || execution.status == TaskRunStatus.Verifying) {
+            delay(LOCAL_POLL_MILLIS)
+            execution = integration.reconcile(
+                delegated.copy(taskRun = delegated.taskRun.copy(externalRunId = execution.externalRunId, artifacts = execution.artifacts)),
+            )
+        }
+        execution
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Throwable) {
+        TaskExecutorExecution(status = TaskRunStatus.Failed, progressMessage = failure.message ?: "Local slice failed")
+    }
+
+    private fun envelope(
+        context: TaskExecutorContext,
+        distributed: TaskExecutor.Distributed,
+        leaseId: String,
+        requirements: DistributedComputeRequirements,
+        slice: WorkSlice?,
+    ): DistributedTaskEnvelope {
+        // Strip artifacts from all other tasks' TaskRuns to avoid broadcasting the full WorkflowRun's artifact payloads.
+        // A slice also needs what it is to divide: the artifacts of the task's released dependencies, redaction applied.
+        val dependencies = if (slice == null) emptySet() else context.definition.releasedDependencies(context.task).toSet()
+        val excluded = context.definition.payloadRedactionPolicy.excludedArtifactKinds
+        val strippedTaskRuns = context.run.taskRuns.mapValues { (taskId, taskRun) ->
+            when (taskId) {
+                context.task.id -> taskRun
+                in dependencies -> taskRun.copy(
+                    artifacts = taskRun.artifacts.filterNot { it.kind in excluded }.map(::withoutLocalPaths),
+                )
+                else -> taskRun.copy(artifacts = emptyList())
+            }
+        }
+        return DistributedTaskEnvelope(
+            leaseId = leaseId,
+            originNodeId = gateway.localNodeId,
+            project = context.project,
+            definition = context.definition,
+            run = context.run.copy(taskRuns = strippedTaskRuns),
+            task = context.task,
+            taskRun = context.taskRun,
+            role = context.role,
+            delegatedExecutor = distributed.delegate,
+            requirements = requirements,
+            submittedAtEpochMillis = context.nowEpochMillis,
+            slice = slice,
+        )
+    }
+
+    private fun execution(leaseId: String, state: DistributedLeaseState): TaskExecutorExecution = when (state.phase) {
+        DistributedLeasePhase.Publishing,
+        DistributedLeasePhase.Pending,
+        -> TaskExecutorExecution(
+            status = TaskRunStatus.Running,
+            externalRunId = leaseId,
+            progress = state.progress,
+            progressMessage = state.progressMessage ?: "Waiting for an eligible compute node",
+        )
+
+        DistributedLeasePhase.Claimed -> TaskExecutorExecution(
+            status = TaskRunStatus.Running,
+            externalRunId = leaseId,
+            progress = state.progress,
+            progressMessage = "Running on " + (state.workerNodeId ?: "remote node"),
+        )
+
+        DistributedLeasePhase.Running -> TaskExecutorExecution(
+            status = TaskRunStatus.Running,
+            externalRunId = leaseId,
+            progress = state.progress,
+            progressMessage = state.progressMessage,
+        )
+
+        DistributedLeasePhase.Verifying -> TaskExecutorExecution(
+            status = TaskRunStatus.Verifying,
+            externalRunId = leaseId,
+            progress = state.progress,
+            progressMessage = state.progressMessage,
+        )
+
+        DistributedLeasePhase.Completed -> TaskExecutorExecution(
+            status = TaskRunStatus.Completed,
+            externalRunId = leaseId,
+            artifacts = state.artifacts,
+            progress = 1f,
+            progressMessage = attributed(state.progressMessage ?: "Remote execution completed", state.workerNodeId),
+        )
+
+        DistributedLeasePhase.Failed -> TaskExecutorExecution(
+            status = TaskRunStatus.Failed,
+            externalRunId = leaseId,
+            artifacts = state.artifacts,
+            progress = state.progress,
+            progressMessage = attributed(
+                state.failureMessage ?: state.progressMessage ?: "Remote execution failed",
+                state.workerNodeId,
+            ),
+        )
+
+        DistributedLeasePhase.Cancelled -> TaskExecutorExecution(
+            status = TaskRunStatus.Failed,
+            externalRunId = leaseId,
+            progress = state.progress,
+            progressMessage = state.progressMessage ?: "Remote execution was cancelled",
+        )
+    }
+
+    private fun forget(split: SplitRun) {
+        localOutcomes.keys.removeAll { it == split.id || it.startsWith("${split.id}#") }
+        split.remoteIndices().forEach { pinnedPeers.remove(split.leaseId(it)) }
     }
 
     /** Names the node that ran the lease. The relay reports it from that node's authenticated session. */
@@ -131,4 +322,28 @@ class DistributedComputeExecutorIntegration(
         listOf(context.run.id.value, context.taskRun.id.value, context.taskRun.attempt.toString())
             .joinToString("\n").encodeToByteArray(),
     ).take(32)
+
+    /**
+     * A split task's external run ID, `split:<slices>:<L|R>:<base lease ID>` (L: slice 0 stays on this device), which is all that
+     * is needed to find its leases again after a restart.
+     */
+    private data class SplitRun(val count: Int, val local: Boolean, val baseId: String) {
+        val id: String get() = "split:$count:${if (local) "L" else "R"}:$baseId"
+        fun leaseId(index: Int): String = "$baseId:slice$index"
+        fun remoteIndices(): IntRange = (if (local) 1 else 0) until count
+
+        companion object {
+            fun parse(externalRunId: String): SplitRun? {
+                val parts = externalRunId.split(":", limit = 4)
+                if (parts.size != 4 || parts[0] != "split") return null
+                val count = parts[1].toIntOrNull() ?: return null
+                return SplitRun(count, parts[2] == "L", parts[3])
+            }
+        }
+    }
+
+    private companion object {
+        const val LOCAL_POLL_MILLIS = 500L
+        val UNCLAIMED = setOf(DistributedLeasePhase.Publishing, DistributedLeasePhase.Pending)
+    }
 }

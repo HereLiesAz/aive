@@ -531,6 +531,9 @@ interface DistributedComputeGateway {
     fun leaseState(leaseId: String): DistributedLeaseState?
     suspend fun submit(envelope: DistributedTaskEnvelope)
     suspend fun cancel(leaseId: String, reason: String? = null)
+
+    /** Paired devices online now that could run such a lease, best first: who a slice of a split task can go to. */
+    fun eligiblePeers(requirements: DistributedComputeRequirements, executorKind: String): List<String> = emptyList()
 }
 
 class RelayDistributedComputeGateway(
@@ -544,6 +547,14 @@ class RelayDistributedComputeGateway(
     override suspend fun submit(envelope: DistributedTaskEnvelope) = client.publish(envelope)
 
     override suspend fun cancel(leaseId: String, reason: String?) = client.cancel(leaseId, reason)
+
+    override fun eligiblePeers(requirements: DistributedComputeRequirements, executorKind: String): List<String> {
+        val paired = client.pairedNodeIds()
+        return client.onlineNodes.value.values
+            .filter { it.nodeId != localNodeId && it.nodeId in paired && it.canRun(requirements, executorKind) }
+            .sortedWith(compareByDescending<ComputeNodeDescriptor> { it.preferenceScore(requirements) }.thenBy { it.nodeId })
+            .map { it.nodeId }
+    }
 }
 
 @OptIn(ExperimentalTime::class)

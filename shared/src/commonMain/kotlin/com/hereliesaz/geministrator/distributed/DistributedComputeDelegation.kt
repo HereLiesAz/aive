@@ -64,6 +64,7 @@ fun TaskDefinition.withComputeDelegation(target: ComputeDelegationTarget): TaskD
                     delegate = delegate,
                     requirements = requirements,
                     label = "Any available device",
+                    slices = existing?.slices ?: 1,
                 ),
             )
         }
@@ -78,6 +79,7 @@ fun TaskDefinition.withComputeDelegation(target: ComputeDelegationTarget): TaskD
                     delegate = delegate,
                     requirements = requirements,
                     label = "Assigned device",
+                    slices = existing?.slices ?: 1,
                 ),
             )
         }
