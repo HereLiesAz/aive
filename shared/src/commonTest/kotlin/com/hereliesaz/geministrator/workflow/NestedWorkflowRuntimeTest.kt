@@ -407,6 +407,35 @@ class NestedWorkflowRuntimeTest {
         assertEquals(listOf("deploy-1"), fixture.deployments.cancelled)
     }
 
+    @Test
+    fun anEscalationInTheChildSurfacesOnTheParentAndIsDecidedThere() = runBlocking {
+        val fixture = Fixture()
+        fixture.persistence.definitions.put(childDefinition())
+        val parent = fixture.parentDefinition(childDefinition())
+        var state = fixture.launch(parent)
+        repeat(2) { state = fixture.cycle(parent, state) }
+        val childRunId = WorkflowRunId(assertNotNull(state.run.taskRuns.getValue(parentTask).externalRunId))
+        val child = assertNotNull(fixture.persistence.runs.get(childRunId))
+        fixture.persistence.runs.put(
+            child.copy(
+                taskRuns = child.taskRuns + (childTask to child.taskRuns.getValue(childTask).copy(status = TaskRunStatus.Escalated)),
+                updatedAtEpochMillis = child.updatedAtEpochMillis + 1,
+            ),
+        )
+
+        state = fixture.cycle(parent, state)
+        assertEquals(TaskRunStatus.Escalated, state.run.taskRuns.getValue(parentTask).nestedDecision())
+
+        var decidedIn: TaskDefinitionId? = null
+        assertTrue(
+            fixture.client.decidePending(childRunId.value) { point ->
+                decidedIn = point.taskDefinitionId
+                point.state
+            },
+        )
+        assertEquals(childTask, decidedIn)
+    }
+
     private fun chainedChildDefinition() = childDefinition().let { child ->
         val first = child.tasks.single()
         child.copy(tasks = listOf(first, first.copy(id = TaskDefinitionId("then"), dependsOn = setOf(first.id))))

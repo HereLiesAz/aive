@@ -8,6 +8,8 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.persistence.RepositoryWorkflowEventSink
 import com.hereliesaz.geministrator.workflow.ApprovalGateCoordinator
 import com.hereliesaz.geministrator.workflow.WorkflowApprovalService
+import com.hereliesaz.geministrator.workflow.WorkflowRuntimeState
+import com.hereliesaz.geministrator.workflow.nestedDecision
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -74,17 +76,38 @@ suspend fun ApplicationRuntime.decideFailureEscalation(
         val taskRun = requireNotNull(run.taskRuns[taskDefinitionId]) {
             "Task ${taskDefinitionId.value} has no runtime state"
         }
-        require(taskRun.status == TaskRunStatus.Escalated) {
-            "Task ${taskDefinitionId.value} is not awaiting an escalation decision"
+        val now = Clock.System.now().toEpochMilliseconds()
+        if (taskRun.nestedDecision() == TaskRunStatus.Escalated) {
+            // The escalation is the child run's: it is decided there, and the next cycle carries it back up.
+            val childRunId = requireNotNull(taskRun.externalRunId)
+            val client = requireNotNull(nestedWorkflows) { "Nested workflows are unavailable" }
+            val decided = client.decidePending(childRunId) { point ->
+                val child = point.state.run
+                val escalated = requireNotNull(child.taskRuns[point.taskDefinitionId])
+                decideFailureEscalationLocked(
+                    run = child,
+                    gateId = ApprovalGateId("failure:${child.id.value}:${point.taskDefinitionId.value}:${escalated.attempt}"),
+                    approved = approved,
+                    decidedByRoleId = null,
+                    note = note,
+                    nowEpochMillis = now,
+                )
+                WorkflowRuntimeState(requireNotNull(persistence.runs.get(child.id)), point.state.handles)
+            }
+            require(decided) { "Nested workflow run $childRunId has no escalation to decide" }
+        } else {
+            require(taskRun.status == TaskRunStatus.Escalated) {
+                "Task ${taskDefinitionId.value} is not awaiting an escalation decision"
+            }
+            decideFailureEscalationLocked(
+                run = run,
+                gateId = ApprovalGateId("failure:${run.id.value}:${taskDefinitionId.value}:${taskRun.attempt}"),
+                approved = approved,
+                decidedByRoleId = null,
+                note = note,
+                nowEpochMillis = now,
+            )
         }
-        decideFailureEscalationLocked(
-            run = run,
-            gateId = ApprovalGateId("failure:${run.id.value}:${taskDefinitionId.value}:${taskRun.attempt}"),
-            approved = approved,
-            decidedByRoleId = null,
-            note = note,
-            nowEpochMillis = Clock.System.now().toEpochMilliseconds(),
-        )
     }
     refresh()
 }

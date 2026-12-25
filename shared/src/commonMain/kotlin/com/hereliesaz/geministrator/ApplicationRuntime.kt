@@ -133,6 +133,7 @@ import com.hereliesaz.geministrator.workflow.newestOf
 import com.hereliesaz.geministrator.workflow.knownCostUsd
 import com.hereliesaz.geministrator.workflow.WorkflowRunNestedWorkflowClient
 import com.hereliesaz.geministrator.workflow.hasUnsettledFailure
+import com.hereliesaz.geministrator.workflow.nestedDecision
 import com.hereliesaz.geministrator.workflow.WorkflowRuntimeState
 import com.hereliesaz.geministrator.workflow.uniqueLaunchStamp
 import com.hereliesaz.geministrator.workflow.awaitsNestedHumanApproval
@@ -194,7 +195,7 @@ class ApplicationRuntime private constructor(
     val publisher: WorkflowRuntimePublisher,
     private val runtimeScope: CoroutineScope,
     private val roles: List<RoleDefinition>,
-    private val nestedWorkflows: WorkflowRunNestedWorkflowClient? = null,
+    internal val nestedWorkflows: WorkflowRunNestedWorkflowClient? = null,
     /** The keeper's approval habits and delegations; null turns progressive delegation off. */
     val delegations: ProgressiveDelegationStore? = null,
     /** How much the queen tells the keeper in Messages; read at each publish, so a change applies at the next cycle. */
@@ -1425,20 +1426,46 @@ class ApplicationRuntime private constructor(
      */
     private suspend fun approveTaskLocked(taskDefinitionId: TaskDefinitionId, byDelegation: Boolean) {
         val snapshot = requireNotNull(current) { "No active workflow is loaded" }
+        val taskRun = requireNotNull(snapshot.state.run.taskRuns[taskDefinitionId]) {
+            "Task ${taskDefinitionId.value} has no runtime state"
+        }
+        if (taskRun.nestedDecision() != null) {
+            require(!byDelegation) { "Nested approvals are never delegated" }
+            // The gate lives in the child run; the next cycle carries the decision back up.
+            val childRunId = requireNotNull(taskRun.externalRunId)
+            val client = requireNotNull(nestedWorkflows) { "Nested workflows are unavailable" }
+            val decided = if (taskRun.awaitsNestedHumanApproval()) {
+                client.approvePendingHumanApproval(childRunId)
+            } else {
+                client.decidePending(childRunId) { point ->
+                    approveIn(
+                        Current(point.project, point.definition, point.state),
+                        point.coordinator,
+                        point.taskDefinitionId,
+                        byDelegation = false,
+                    )
+                }
+            }
+            require(decided) { "Nested workflow run $childRunId has nothing waiting for approval" }
+            return
+        }
+        val nextState = approveIn(snapshot, coordinator, taskDefinitionId, byDelegation)
+        replaceCurrent(snapshot.copy(state = nextState))
+        publishCurrent()
+    }
+
+    /** The approval itself, in [snapshot]'s run (the active one, or a nested child) through that run's [coordinator]. */
+    private suspend fun approveIn(
+        snapshot: Current,
+        coordinator: WorkflowRuntimeCoordinator,
+        taskDefinitionId: TaskDefinitionId,
+        byDelegation: Boolean,
+    ): WorkflowRuntimeState {
         val task = requireNotNull(snapshot.definition.tasks.firstOrNull { it.id == taskDefinitionId }) {
             "Task ${taskDefinitionId.value} is not defined"
         }
         val taskRun = requireNotNull(snapshot.state.run.taskRuns[taskDefinitionId]) {
             "Task ${taskDefinitionId.value} has no runtime state"
-        }
-        if (taskRun.awaitsNestedHumanApproval()) {
-            require(!byDelegation) { "Nested human approvals are never delegated" }
-            // The gate lives in the child run; the next cycle carries the decision back up.
-            val childRunId = requireNotNull(taskRun.externalRunId)
-            require(nestedWorkflows?.approvePendingHumanApproval(childRunId) == true) {
-                "Nested workflow run $childRunId has no pending human approval"
-            }
-            return
         }
         require(taskRun.status == TaskRunStatus.AwaitingApproval) {
             "Task ${taskDefinitionId.value} is not awaiting approval"
@@ -1592,8 +1619,7 @@ class ApplicationRuntime private constructor(
             }
         }
 
-        replaceCurrent(snapshot.copy(state = nextState))
-        publishCurrent()
+        return nextState
     }
 
     /** The delegation [taskDefinitionId]'s plan gate falls under, or null when it can never be delegated. */
