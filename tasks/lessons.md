@@ -392,3 +392,9 @@ On 2026-12-26 I asked about window height in layout terms; the owner could not t
 ## Compose tests: give loose rows a Column
 
 `SubScreens` draws rows with no container. In a bare `setContent` they stack and a click lands on the last one.
+
+## A direction is about what is drawn, not where it is anchored
+
+On 2026-12-26 the owner said the timeline goes on the left and branches right. I flipped coordinates: the activity bars moved to the left screen edge, still left of the rail's line, and I never looked at the result.
+
+- When moving or mirroring a drawing, place every element against its own reference (the line), test that geometry, and look at it rendered before calling it done.
