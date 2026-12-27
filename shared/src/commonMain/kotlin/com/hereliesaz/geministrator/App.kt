@@ -1270,6 +1270,7 @@ fun App(
                                 hatching = { stableHost.stable.lastHatching?.let { hatchingParts(it, stableHost.catalog) } },
                                 dismissHatching = { stableHost.dismissHatching() },
                                 children = { evolveChildrenOf(active.persistence.roles.all()) },
+                                proposalChanges = improvementStore.changes,
                                 proposals = {
                                     val candidates = com.hereliesaz.geministrator.template.DeviceTemplates.revisions()
                                         .filter { it.status == com.hereliesaz.geministrator.template.TemplateStatus.Candidate }.mapNotNull { it.proposalId }.toSet()

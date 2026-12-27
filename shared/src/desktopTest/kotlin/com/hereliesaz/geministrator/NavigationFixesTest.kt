@@ -12,6 +12,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
+import kotlinx.coroutines.CompletableDeferred
 import com.russhwolf.settings.MapSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -129,5 +132,18 @@ class NavigationFixesTest {
         assertEquals(HiveEditorBack.LeavePicking, hiveEditorBack(picking = true, saving = false))
         assertEquals(HiveEditorBack.Cancel, hiveEditorBack(picking = false, saving = false))
         assertEquals(HiveEditorBack.Stay, hiveEditorBack(picking = false, saving = true))
+    }
+
+    @Test
+    fun aSecondSendWhileTrainingIsStartingDoesNotStartAnother() = runComposeUiTest {
+        var starts = 0
+        val pending = CompletableDeferred<Boolean>()
+        val actions = WorldPlaceActions(runs = { emptyList() }, openRun = {}, train = { _, _ -> starts++; pending.await() })
+        setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Train, actions, null, null, TrainTarget("qa", "Vesta"), {}) }
+        onNode(hasSetTextAction()).performTextInput("regression tests")
+        onNodeWithTag("world-train-send").performClick()
+        onNodeWithTag("world-train-send").performClick()
+        runOnIdle { assertEquals(1, starts) }
+        pending.complete(true)
     }
 }

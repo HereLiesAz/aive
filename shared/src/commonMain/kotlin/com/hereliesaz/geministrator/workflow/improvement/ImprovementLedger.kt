@@ -4,6 +4,8 @@ import com.hereliesaz.geministrator.persistence.refuseIfUnreadable
 import com.hereliesaz.geministrator.persistence.readQuarantining
 import com.hereliesaz.geministrator.persistence.ChunkedStringSettings
 import com.russhwolf.settings.Settings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -371,7 +373,12 @@ class SettingsImprovementStore(
     private fun write(state: ImprovementState) {
         settings.refuseIfUnreadable(key) { json.decodeFromString(ImprovementState.serializer(), it) }
         settings.putString(key, json.encodeToString(ImprovementState.serializer(), state))
+        written.value++
     }
+
+    /** Counts the writes, so what shows proposals (the rail's badge) looks again. */
+    val changes: StateFlow<Int> get() = written
+    private val written = MutableStateFlow(0)
 
     companion object {
         const val DEFAULT_KEY = "aive.improvement-ledger.v1"

@@ -9,6 +9,16 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ImprovementLedgerTest {
+    @Test
+    fun aWriteIsCountedSoTheRailLooksAgain() = runTest {
+        val store = SettingsImprovementStore(InMemorySettings())
+        val (cycle, proposals) = readCycle("run-1", cycleText, 100L)
+        store.ingest(cycle, proposals)
+        assertEquals(1, store.changes.value)
+        store.merge { it }
+        assertEquals(1, store.changes.value, "nothing written, nothing to look at")
+    }
+
     private val cycleText = """
         some chatter that is ignored
         IMPROVEMENT | role-instruction | qa-engineer | Ask for the failing command | Always quote the command that failed. | Fewer retries on verification; measure retried steps for qa-engineer | Remove the added line

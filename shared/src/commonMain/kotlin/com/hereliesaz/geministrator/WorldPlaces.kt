@@ -106,6 +106,8 @@ import com.hereliesaz.geministrator.resources.world_train_caption
 import com.hereliesaz.geministrator.resources.world_train_failed
 import com.hereliesaz.geministrator.resources.world_train_placeholder
 import com.hereliesaz.geministrator.resources.world_train_send
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -138,6 +140,8 @@ internal class WorldPlaceActions(
     val dismissHatching: () -> Unit = {},
     /** What the improvement loop, the role history and the habits layer propose (the queen's own suggestions are Asks): waiting, and adopted (so it can be put back). */
     val proposals: suspend () -> List<ProposalRow> = { emptyList() },
+    /** Changes whenever [proposals] may answer differently. */
+    val proposalChanges: StateFlow<Int> = MutableStateFlow(0),
     /** Decides a proposal: adopt, dismiss or put an adopted one back. Null when it went; else a few words on why it did not. */
     val decide: suspend (id: String, verb: ProposalVerb) -> String? = { _, _ -> null },
     /** Adopts the child [roleId]: it is enabled and joins the roster for the runs that start after. False when it could not be. */
@@ -547,11 +551,14 @@ internal suspend fun trainAnnounced(scope: CoroutineScope, start: suspend () -> 
 private fun TrainPanel(actions: WorldPlaceActions, target: TrainTarget, onClose: () -> Unit, modifier: Modifier) {
     var domain by remember(target.roleId) { mutableStateOf("") }
     var outcome by remember(target.roleId) { mutableStateOf<Boolean?>(null) }
+    // One start at a time: a second send while the first is pending would open a second run.
+    var sending by remember(target.roleId) { mutableStateOf(false) }
     val scope = rememberLoggedScope()
     val send = stringResource(Res.string.world_train_send)
     val submit = {
         val clean = domain.trim()
-        if (clean.isNotEmpty()) scope.launch {
+        if (clean.isNotEmpty() && !sending) scope.launch {
+            sending = true
             outcome = try {
                 actions.train(target.roleId, clean)
             } catch (cancelled: CancellationException) {
@@ -561,6 +568,7 @@ private fun TrainPanel(actions: WorldPlaceActions, target: TrainTarget, onClose:
             }
             // That it began is said in the world's notice: this dialog shuts as soon as the training run is on show.
             if (outcome == true) domain = ""
+            sending = false
         }
     }
     PlaceCard(modifier, stringResource(Res.string.world_train_caption, target.name), onClose) {

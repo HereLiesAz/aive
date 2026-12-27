@@ -315,7 +315,8 @@ internal fun SpatialWorld(
     // One dialog at a time: a place's opens over Settings' and shuts it.
     LaunchedEffect(placeState.open) { if (placeState.open != null) settingsOpen = false }
     // Children hatched and proposals made: with the stable's own, what waits in Evolve's Decisions (the rail badges it).
-    val offered by produceState(0 to emptyList<ProposalRow>(), places, liveWorkflow?.run?.id, liveWorkflow?.run?.status, placeState.revision, placeState.open) {
+    val proposalChanges = places?.proposalChanges?.collectAsState()?.value
+    val offered by produceState(0 to emptyList<ProposalRow>(), places, liveWorkflow?.run?.id, liveWorkflow?.run?.status, placeState.revision, placeState.open, proposalChanges) {
         value = try {
             places?.children?.invoke().orEmpty().size to places?.proposals?.invoke().orEmpty()
         } catch (cancel: CancellationException) {
