@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.workflow.improvement.ProposalStatus
+import com.hereliesaz.geministrator.workflow.improvement.ImprovementSource
+import com.hereliesaz.geministrator.workflow.improvement.ImprovementProposal
 import com.hereliesaz.geministrator.resources.hatch_a_breed
 import com.hereliesaz.geministrator.resources.hatch_join
 import com.hereliesaz.geministrator.resources.hatch_line
@@ -226,6 +229,20 @@ internal fun HatchingParts.words(): String {
  * after all, and the rest to be adopted or dismissed.
  */
 internal data class ProposalRow(val id: String, val kind: String, val summary: String, val expected: String, val adopted: Boolean, /** An adopted new generation of a template, still a candidate beside its parent: it can be put in use. */ val candidate: Boolean = false, val shelved: Boolean = false)
+
+/**
+ * Evolve's suggestions, newest first: everything but what the Queen and the habit offers show elsewhere, and what was superseded.
+ * Dismissed and reverted ones stay, shelved.
+ */
+internal fun evolveRows(proposals: List<ImprovementProposal>, candidates: Set<String>): List<ProposalRow> = proposals
+    .filter { it.source != ImprovementSource.Queen && it.source != ImprovementSource.Habit && it.status != ProposalStatus.Superseded }
+    .sortedByDescending { it.createdAtEpochMillis }
+    .map {
+        ProposalRow(
+            it.id, it.kind.label, it.summary, it.expectedEffect, adopted = it.status == ProposalStatus.Adopted, candidate = it.id in candidates,
+            shelved = it.status == ProposalStatus.Dismissed || it.status == ProposalStatus.Reverted,
+        )
+    }
 
 /** The sides of the suggestions screen: not yet decided, turned down or put back, and in place. */
 internal enum class SuggestionTab(val title: StringResource, val empty: StringResource) {

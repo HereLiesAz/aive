@@ -220,6 +220,19 @@ class ImprovementAdoptionTest {
     }
 
     @Test
+    fun evolveListsWhatWasDismissedOrRevertedAsAvailable() {
+        val rows = evolveRows(
+            ProposalStatus.entries.map { proposal(it.name, ImprovementKind.HiveStep, "h/t", "x").copy(status = it) } +
+                proposal("offer", ImprovementKind.HiveStep, "h/t", "x", ImprovementSource.Habit),
+            emptySet(),
+        )
+        assertEquals(
+            mapOf("Proposed" to SuggestionTab.New, "Adopted" to SuggestionTab.Adopted, "Dismissed" to SuggestionTab.Available, "Reverted" to SuggestionTab.Available),
+            rows.associate { it.id to suggestionTabOf(it) },
+        )
+    }
+
+    @Test
     fun aDismissedProposalCanStillBeAdopted() = runTest {
         val (hive, task) = installBugFix()
         waiting(proposal("p1", ImprovementKind.HiveStep, "${hive.id.value}/$task", "Reproduce it first."))

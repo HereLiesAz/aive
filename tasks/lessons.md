@@ -421,3 +421,5 @@ Every push cancels the running CI. Stacked pushes hid a broken Android file for 
 
 - A layout that answers a problem on one screen (side tabs) goes on every screen of its kind in the same change.
 - A custom Layout never indexes outside state by measurable position; the key rides on the measurable (`layoutId`).
+
+- A scripted replace that expects N matches must fail on any other count, and a filter the screen depends on gets a test of its own: two look-alike filters in `App.kt` were once edited the wrong way round, and every test passed rows in ready-made.
