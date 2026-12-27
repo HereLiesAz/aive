@@ -15,6 +15,9 @@ import com.hereliesaz.geministrator.resources.adopt_noted
 import com.hereliesaz.geministrator.resources.adopt_revert_conflict
 import com.hereliesaz.geministrator.resources.adopt_save_failed
 import com.hereliesaz.geministrator.resources.adopt_stale
+import com.hereliesaz.geministrator.resources.places_nothing_waiting
+import com.hereliesaz.geministrator.resources.places_waiting
+import com.hereliesaz.geministrator.resources.places_decisions
 import com.hereliesaz.geministrator.resources.places_adopted_mark
 import com.hereliesaz.geministrator.resources.places_blocker_field
 import com.hereliesaz.geministrator.resources.places_blocker_hint
@@ -270,12 +273,11 @@ internal fun WorldPlacePanel(
         HudPlace.Evolve -> {
             // Opens on what needs attention: a package file waiting (the Store), or the Sources when they failed.
             val start = if (settings?.store?.pendingImport != null) SettingsSection.Store else if (settings?.problem == true) SettingsSection.Sources else null
-            val ways: @Composable (@Composable () -> Unit) -> Unit = { below ->
-                if (settings != null) SectionMenu(stringResource(Res.string.places_ways_in), settings, SettingsGroup.Evolve, null, startOn = start, below = below)
-                else below()
+            val ways: @Composable (MenuScreen?) -> Unit = { extra ->
+                SectionMenu(stringResource(Res.string.places_ways_in), settings ?: SettingsActions(), SettingsGroup.Evolve, null, startOn = start, extra = extra)
             }
             if (actions != null) EvolvePanel(actions, onClose, modifier, ways)
-            else if (settings != null) PlaceCard(modifier, stringResource(Res.string.hud_place_evolve), onClose) { ways {} }
+            else if (settings != null) PlaceCard(modifier, stringResource(Res.string.hud_place_evolve), onClose) { ways(null) }
         }
     }
 }
@@ -567,7 +569,7 @@ internal fun evolveChildrenOf(roles: List<RoleDefinition>): List<EvolveChild> {
  */
 @Composable
 private fun EvolvePanel(
-    actions: WorldPlaceActions, onClose: () -> Unit, modifier: Modifier, ways: @Composable (@Composable () -> Unit) -> Unit = { it() },
+    actions: WorldPlaceActions, onClose: () -> Unit, modifier: Modifier, ways: @Composable (MenuScreen?) -> Unit,
 ) {
     val state = LocalWorldPlace.current
     var reload by remember { mutableIntStateOf(0) }
@@ -605,8 +607,10 @@ private fun EvolvePanel(
     val stableActions = LocalStable.current
     val choosingStarter = stableActions?.let { needsStarter(it.stable(), it.catalog()) } == true
     PlaceCard(modifier, stringResource(Res.string.hud_place_evolve), onClose) {
-        // The ways into a model come first; what the swarm hatched and learned follows the list, and no page opened from it.
-        ways {
+        // Nothing but the list stands on Evolve's first screen: what waits on the keeper has a screen of its own.
+        val waiting = children.size + proposals.count { !it.adopted } + (if (choosingStarter) 1 else 0) + (if (hatched != null) 1 else 0)
+        val summary = if (waiting > 0) stringResource(Res.string.places_waiting, waiting) else stringResource(Res.string.places_nothing_waiting)
+        ways(MenuScreen(stringResource(Res.string.places_decisions), summary, "evolve-open-decisions") {
             scoreSummary?.let { summary ->
                 Text(summary, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 13.sp, lineHeight = 18.sp, color = HudDim), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
             }
@@ -627,7 +631,7 @@ private fun EvolvePanel(
                     HudAction(stringResource(Res.string.world_evolve_seen), { actions.dismissHatching(); state?.let { it.revision++ } }, glyph = HudGlyph.Check, tag = "evolve-hatching-seen")
                 }
             }
-            Column(Modifier.listScroll(360.dp)) {
+            Column {
                 for (child in children) SectionItem {
                     Text(child.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (child.parents.isNotEmpty()) Text(stringResource(Res.string.world_evolve_of, child.parents.joinToString(" · ")).uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -676,6 +680,6 @@ private fun EvolvePanel(
                 }
             }
             said?.let { Text(it, style = hudCaps(9)) }
-        }
+        })
     }
 }

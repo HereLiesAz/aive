@@ -669,6 +669,9 @@
     <string name="places_hive_not_opened">Couldn't open that hive.</string>
     <string name="places_replan_failed">The re-plan failed.</string>
     <string name="places_revise_failed">The revision failed.</string>
+    <string name="places_decisions">Decisions</string>
+    <string name="places_waiting">%1$d waiting</string>
+    <string name="places_nothing_waiting">Nothing waiting</string>
     <string name="places_not_decided">It could not be decided.</string>
     <string name="places_adopted_mark">  ·  ADOPTED</string>
     <string name="adopt_noted">Noted: the app does not apply this kind by itself; it is yours to do by hand.</string>

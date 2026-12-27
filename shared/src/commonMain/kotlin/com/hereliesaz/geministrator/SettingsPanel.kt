@@ -150,16 +150,17 @@ internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modif
 
 /**
  * A dialog's list of sections, each a row that opens its own screen in place of the list (with a way back), never an accordion that unfolds
- * a long list under a row. [startOn] opens a screen at once (the Sources when they failed, the Store when a package file waits). [below] is what
- * the surrounding dialog shows under the list: it goes away while a screen is open.
+ * a long list under a row. [startOn] opens a screen at once (the Sources when they failed, the Store when a package file waits). [extra] is a screen
+ * of the surrounding dialog's own, listed first (inline menus only).
  */
 @Composable
 internal fun SectionMenu(
     title: String, settings: SettingsActions, group: SettingsGroup, onClose: (() -> Unit)?, modifier: Modifier = Modifier,
-    startOn: SettingsSection? = null, header: @Composable () -> Unit = {}, below: @Composable () -> Unit = {},
+    startOn: SettingsSection? = null, header: @Composable () -> Unit = {}, extra: MenuScreen? = null,
 ) {
     val sections = settings.sectionsIn(group)
     var open by remember(sections, startOn) { mutableStateOf(startOn?.takeIf { it in sections }) }
+    var extraOpen by remember { mutableStateOf(false) }
     val shown = open
     // A menu with a way to close is a dialog of its own: the one frame, its header (back, the page's name, close) fixed above the scrolling page.
     if (onClose != null) {
@@ -179,10 +180,14 @@ internal fun SectionMenu(
     }
     // Inside another dialog's frame (the Swarm and Evolve places list their sections under what they show): the list, and a page in its place.
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val current = shown
-        if (current == null) {
+            val current = shown
+        if (extra != null && extraOpen) {
+            MenuScreenHeader(extra.title) { extraOpen = false }
+            Column(Modifier.fillMaxWidth().listScroll(460.dp)) { extra.content() }
+        } else if (current == null) {
             header()
             Column(Modifier.fillMaxWidth().listScroll(420.dp)) {
+                extra?.let { NavRow(it.title, it.summary, { extraOpen = true }, tag = it.tag) }
                 sections.forEach { section ->
                     NavRow(
                         stringResource(section.title), sectionSummary(section, settings), { open = section },
@@ -190,15 +195,23 @@ internal fun SectionMenu(
                     )
                 }
             }
-            Column(Modifier.fillMaxWidth()) { below() }
         } else {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                BackFromHere { open = null }
-                HudBackButton({ open = null }, tag = "settings-back")
-                Text(stringResource(current.title), style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), modifier = Modifier.weight(1f))
-            }
+            MenuScreenHeader(stringResource(current.title)) { open = null }
             Column(Modifier.fillMaxWidth().listScroll(460.dp)) { SectionScreen(current, settings) }
         }
+    }
+}
+
+/** A screen a dialog lists among its menu's sections that is not a setting: its row, and what it shows. */
+internal class MenuScreen(val title: String, val summary: String, val tag: String, val content: @Composable () -> Unit)
+
+/** The way back and the name of a screen opened inside another dialog's frame. */
+@Composable
+private fun MenuScreenHeader(title: String, back: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        BackFromHere(back)
+        HudBackButton(back, tag = "settings-back")
+        Text(title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), modifier = Modifier.weight(1f))
     }
 }
 

@@ -67,43 +67,26 @@ class EvolvePanelTest {
         }
     }
 
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test
-    fun proposalsAreListedWithTheVerbsThatFitThem() {
+    fun decisionsHaveTheirOwnScreen() = androidx.compose.ui.test.runComposeUiTest {
         val actions = WorldPlaceActions(
             runs = { emptyList() }, openRun = {}, train = { _, _ -> false },
             proposals = {
                 listOf(
-                    ProposalRow("p1", "role-instruction", "Ask the reviewer to quote the line it objects to", "Fewer vague reviews.", adopted = false),
-                    ProposalRow("p2", "hive-shape", "Run the checks before the review", "", adopted = true),
+                    ProposalRow("p1", "role-instruction", "Quote the line", "", adopted = false),
+                    ProposalRow("p2", "hive-shape", "Run the checks first", "", adopted = true),
                 )
             },
         )
-        val bytes = ImageComposeScene(width = 460, height = 460, density = Density(1f)) {
-            LoadAzphaltFonts()
-            Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
-                WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, onClose = {}, modifier = Modifier.width(400.dp))
-            }
-        }.use { scene ->
-            scene.render(0L); scene.render(100_000_000L)
-            requireNotNull(scene.render(200_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
-        }
-        ScreenshotChecks.check("evolve proposals", bytes, 460, 460)
-        System.getenv("AIVE_SHOTS")?.let { File(it, "evolve-proposals.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
-    }
-
-    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
-    @Test
-    fun theDecisionsStayOnEvolvesFirstScreen() = androidx.compose.ui.test.runComposeUiTest {
-        val actions = WorldPlaceActions(
-            runs = { emptyList() }, openRun = {}, train = { _, _ -> false },
-            proposals = { listOf(ProposalRow("p1", "role-instruction", "Quote the line", "", adopted = false)) },
-        )
         setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, SettingsActions(localAgents = true), null, null, onClose = {}) }
-        onNodeWithTag("evolve-adopt-p1").assertExists()
+        onNodeWithTag("evolve-adopt-p1").assertDoesNotExist()
         onNodeWithTag("settings-open-localagents").performClick()
         onNodeWithTag("evolve-adopt-p1").assertDoesNotExist()
         onNodeWithTag("settings-back").performClick()
-        onNodeWithTag("evolve-adopt-p1").assertExists()
+        onNodeWithTag("evolve-open-decisions").performClick()
+        for (tag in listOf("evolve-adopt-p1", "evolve-dismiss-p1", "evolve-revert-p2")) onNodeWithTag(tag).assertExists()
+        onNodeWithTag("settings-open-localagents").assertDoesNotExist()
     }
 
     @Test

@@ -376,3 +376,9 @@ On 2026-12-21 I reported CI and deploy state from the native Actions list alone;
 On 2026-12-25 I wrote that `PLAY_SERVICE_ACCOUNT_JSON` belongs in the `aive` environment; the owner corrected it. One service account serves every app.
 
 - Put it at the repository level of HereLiesAz/workflows. Signing keys are a separate question; do not move them with it.
+
+## A menu screen is a list
+
+On 2026-12-26 Evolve's decisions stood under its menu; I moved them to the first screen only. The owner asked why they had no screen of their own: content under a menu sets a precedent.
+
+- A dialog's first screen holds rows only. Anything else gets its own screen, with a row (and a count) leading to it.
