@@ -32,11 +32,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.queen_card_name
+import com.hereliesaz.geministrator.resources.timeline_at_asked
+import com.hereliesaz.geministrator.resources.timeline_at_failed
+import com.hereliesaz.geministrator.resources.timeline_at_finished
+import com.hereliesaz.geministrator.resources.timeline_at_made
+import com.hereliesaz.geministrator.resources.timeline_at_started
 import com.hereliesaz.geministrator.resources.timeline_file_mark
 import com.hereliesaz.geministrator.resources.timeline_focus_tick
 import com.hereliesaz.geministrator.resources.timeline_fork_here
@@ -50,7 +57,7 @@ import org.jetbrains.compose.resources.stringResource
  * ([ChatTreeState]): opening a node in the chat opens it here, and a tap on a lane here opens or shuts the same node in the chat. Every file a
  * creature made is a hollow square on its lane at the tick it was recorded; a tap on one selects its creature (the creature's card). The
  * activity of the journal is the faint bars behind it. Dragging (or tapping) the rail puts the playhead on a tick and the world shows that
- * tick, read-only; the Hive crumb goes back to the live run. No text but the focused mark's, no round shapes, no handle.
+ * tick, read-only; the Hive crumb goes back to the live run. Every step is named beside where it started. No round shapes, no handle.
  */
 @Composable
 internal fun RunTimeline(
@@ -177,14 +184,29 @@ internal fun RunTimeline(
                 drawLine(ink, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx())
             }
         }
-        // The focused file's name, or the tick being viewed: the only words on the rail.
+        // Every step by name, beside where it started. Words only: stacked this close they are too small to be tap targets. The viewed tick's words and button keep their room.
+        val steps = timelineSteps(timeline)
+        val tops = stackedLabels(steps.map { railY(it.start).value - 8f }, STEP_NAME_GAP, railHeight.value)
+        tops.forEachIndexed { i, top ->
+            val playY = playTick?.let { railY(it).value }
+            if (playY != null && top + STEP_NAME_GAP > playY - 8f && top < playY + 64f) return@forEachIndexed
+            val step = steps[i]
+            Text(
+                step.title,
+                style = TextStyle(fontFamily = hudSerif(), fontSize = 11.sp, color = HudInk.copy(alpha = 0.75f)),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(AbsoluteAlignment.TopLeft).wrapContentWidth(AbsoluteAlignment.Left, unbounded = true)
+                    .absoluteOffset(x = width + 6.dp, y = top.dp).widthIn(max = STEP_NAME_WIDTH),
+            )
+        }
+        // The focused file's name, or what had just happened at the tick being viewed.
         val labelTick = playTick
         val label = focus?.let { stringResource(Res.string.timeline_file_mark, it.label) }
         val focused = focus
         val labelY = focused?.tick ?: labelTick
         if (labelY != null) {
             Text(
-                label ?: stringResource(Res.string.timeline_focus_tick, labelTick ?: 0L),
+                label ?: momentText(timelineMoment(timeline, labelTick ?: 0L), labelTick ?: 0L),
                 style = TextStyle(fontFamily = hudSerif(), fontSize = 12.sp, color = HudInk),
                 maxLines = 1, softWrap = false,
                 modifier = Modifier.align(AbsoluteAlignment.TopLeft).wrapContentWidth(AbsoluteAlignment.Left, unbounded = true)
@@ -199,6 +221,22 @@ internal fun RunTimeline(
                 tag = "timeline-fork-here",
             )
         }
+    }
+}
+
+private const val STEP_NAME_GAP = 16f
+private val STEP_NAME_WIDTH = 160.dp
+
+/** "Reader failed", or the bare tick before anything has happened. */
+@Composable
+private fun momentText(moment: Pair<TimelineNode, TimelineMark>?, tick: Long): String {
+    val (node, mark) = moment ?: return stringResource(Res.string.timeline_focus_tick, tick)
+    return when (mark.kind) {
+        TimelineMarkKind.Start -> stringResource(Res.string.timeline_at_started, node.title)
+        TimelineMarkKind.Finish -> stringResource(Res.string.timeline_at_finished, node.title)
+        TimelineMarkKind.Fail -> stringResource(Res.string.timeline_at_failed, node.title)
+        TimelineMarkKind.Ask -> stringResource(Res.string.timeline_at_asked, node.title)
+        TimelineMarkKind.File -> stringResource(Res.string.timeline_at_made, node.title, mark.label)
     }
 }
 

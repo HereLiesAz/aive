@@ -1,5 +1,7 @@
 package com.hereliesaz.aive
 
+import java.io.File
+import com.hereliesaz.geministrator.PromptImages
 import android.app.Application
 import androidx.work.Configuration
 
@@ -10,6 +12,12 @@ import androidx.work.Configuration
  * WorkManager is created only when something first asks for it.
  */
 class AiveApplication : Application(), Configuration.Provider {
+    override fun onCreate() {
+        super.onCreate()
+        // Here, not in the activity: a run can resume in the background and needs its goal's pictures.
+        PromptImages.store = AndroidPromptImages(File(filesDir, "prompt-images"))
+    }
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
 }

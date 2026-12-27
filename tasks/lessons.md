@@ -398,3 +398,23 @@ On 2026-12-26 I asked about window height in layout terms; the owner could not t
 On 2026-12-26 the owner said the timeline goes on the left and branches right. I flipped coordinates: the activity bars moved to the left screen edge, still left of the rail's line, and I never looked at the result.
 
 - When moving or mirroring a drawing, place every element against its own reference (the line), test that geometry, and look at it rendered before calling it done.
+
+## Check a service is still alive before proposing it
+
+On 2026-12-27 I proposed adding Jules from third-party "limits" pages; Google had announced its shutdown (gone 2026-12-31).
+
+- Before recommending an outside service, search "<name> shut down" and read its own changelog.
+
+## A sign-in workaround means reusing the session, not avoiding it
+
+On 2026-12-27 I proposed an extension that types into the site's tab so Aive never sees a cookie. Az meant: take the cookie and use it.
+
+- Aive's web accounts work by holding the session cookie. A new way in gets that cookie; do not redesign around not having it.
+
+## Say what it is
+
+A timeline of unlabelled ticks is decoration that covers things. Every mark on screen names what it stands for, and nothing overlays a panel. Likewise a prompt box needs a way to hand it things: check the everyday path, not only the plumbing.
+
+## Let a build finish
+
+Every push cancels the running CI. Stacked pushes hid a broken Android file for eight commits. After a scripted block removal, print the whole file. Batch fixes; push once; read the result.

@@ -25,6 +25,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.random.Random
 
+/** The route of a site that has no private one: always refused, so the page is asked. */
+private object PageOnlyRoute : WebPrivateRoute {
+    override suspend fun ask(prompt: String, cookies: String): String = throw WebRouteRefused("no private route")
+}
+
 /**
  * The site's own chat service, spoken the way its web page speaks it, with the keeper's session cookies. None of these is a documented API:
  * each is what the site's page does today, written from how the unofficial clients for them work, and NOT verified against the live sites
@@ -44,6 +49,8 @@ internal object WebPrivateRoutes {
             WebVendor.Claude -> ClaudeWebRoute(http)
             WebVendor.ChatGpt -> ChatGptWebRoute(http)
             WebVendor.Gemini -> GeminiWebRoute(http)
+            // No private route is written for these: the hidden page asks.
+            WebVendor.Grok, WebVendor.Perplexity, WebVendor.Mistral, WebVendor.Kimi -> PageOnlyRoute
         }
     }
 }

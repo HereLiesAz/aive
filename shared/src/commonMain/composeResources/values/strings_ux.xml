@@ -996,7 +996,7 @@
     <string name="hive_deleted_description">This swarm was deleted. Its past swarms stay in history and can be viewed, not resumed.</string>
     <string name="log_not_in_shape">The answer was not in a shape the app could use. Try again, or turn another Source on.</string>
     <string name="log_try_later">Try again later, or turn another Source on.</string>
-    <string name="catalog_web_description">%1$s, through your own signed-in account on its website, so it uses your subscription and nothing is billed per call. Sign in once; the session is kept in this device's secure store and can be signed out at any time. It answers like the chat page does: no tools, no structured output, and its usage is limited by your plan. This is not an official API: the site may change, ask for a check, or object to automated use of an account. Used only by roles that prefer it.</string>
+    <string name="catalog_web_description">%1$s, through your own signed-in account on its website, so it uses your subscription and nothing is billed per call. Sign in once; the session is kept in this device's secure store and can be signed out at any time. It answers like the chat page does: no tools, no structured output, and its usage is limited by your plan. This is not an official API: the site may change, ask for a check, or object to automated use of an account. Once signed in, it takes the place of the same company's API key for every step it can do; the key stays as the fallback.</string>
     <string name="catalog_cli_description">The %1$s command-line tool, run headless on this device under its own sign-in. Used only by roles that prefer it.</string>
     <string name="catalog_a2a_description">A remote agent spoken to over A2A (Agent Card %1$s). It receives the task, its role instructions and approved context. Used only by roles that prefer it.</string>
     <string name="catalog_local_model_description">Runs on this device, installed from the Shop: no key, no network, nothing leaves the phone. Small and slow next to a hosted model, and it needs about %1$d GB of free memory while it works. Used only by roles that prefer it.</string>
@@ -1218,4 +1218,27 @@
     <string name="rowlead_claims">What agents told one another as fact</string>
     <string name="rowlead_objections">Disputes still open</string>
     <string name="rowlead_retention">How long notes between agents are kept</string>
+    <string name="option_not_installed">Not installed · tap to install</string>
+    <string name="option_no_install">Not installed</string>
+    <string name="option_installing">Installing…</string>
+    <string name="option_install_failed">Install failed · tap to try again</string>
+    <string name="option_installed_on">Installed · on</string>
+    <string name="option_installed_off">Installed · off · tap to turn on</string>
+    <string name="option_test_failed">Installed · last test failed</string>
+    <string name="option_not_signed_in">Installed · not signed in</string>
+    <string name="option_connect">Not connected · tap to connect</string>
+    <string name="option_connected">Connected</string>
+    <string name="option_connected_off">Connected · off</string>
+    <string name="option_no_key">No key · tap to add one</string>
+    <string name="option_key_saved">Key saved · tap to replace</string>
+    <string name="option_key_rejected">Key rejected · tap to replace</string>
+    <string name="option_sign_in">Not signed in · tap to sign in</string>
+    <string name="option_signed_in">Signed in</string>
+    <string name="option_signed_in_off">Signed in · off</string>
+    <string name="option_session_expired">Session expired · tap to sign in</string>
+    <string name="option_signing_in">Waiting for you to sign in…</string>
+    <string name="catalog_guest_description">%1$s on its website as a visitor: no key and no account. It answers one question at a time: no tools, no structured output, and the site caps how much a visitor may ask. The site may ask for a check or a sign-in instead.</string>
+    <string name="catalog_antigravity_agent_description">Google's Antigravity agent working in a cloud sandbox of its own, on your Gemini API key: connect it here after adding that key. Google offers a free allowance while it is in preview; a key with billing turned on may be charged.</string>
+    <string name="settings_sources_use_browser">Use my browser sign-in</string>
+    <string name="settings_sources_pairing_code">Paste into the Aive extension in your browser: %1$s</string>
 </resources>

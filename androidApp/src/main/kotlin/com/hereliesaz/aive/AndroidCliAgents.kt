@@ -12,6 +12,7 @@ import com.hereliesaz.geministrator.providers.cli.CliProbe
 import com.hereliesaz.geministrator.providers.cli.CliRunBuild
 import com.hereliesaz.geministrator.providers.cli.CliRunMode
 import com.hereliesaz.geministrator.providers.cli.CliRunRequest
+import com.hereliesaz.geministrator.providers.cli.CliRunLog
 import com.hereliesaz.geministrator.providers.cli.CliRunResult
 import com.hereliesaz.geministrator.providers.cli.CliRunResultParser
 import com.hereliesaz.geministrator.providers.cli.CliRunScript
@@ -89,7 +90,7 @@ internal class AndroidCliAgents(
                 state is CliRuntimeState.Working -> state.stage + (state.percent?.let { " ($it%)" } ?: "") + "..."
                 state is CliRuntimeState.Failed -> state.reason
                 path == null && state == CliRuntimeState.NotPrepared ->
-                    "Press Install. The first time, it downloads a private Linux runtime for this app (about 30 MB, then packages: several hundred MB in all). " + recipe.note
+                    "The first time, it downloads a private Linux runtime for this app (about 30 MB, then packages: several hundred MB in all). " + recipe.note
                 path == null -> (installFailures[spec.id]?.let { "The last install failed: $it " }.orEmpty()) + "Not installed yet. " + recipe.note
                 else -> recipe.note
             }.trim().ifBlank { null }
@@ -190,7 +191,7 @@ internal class AndroidCliAgents(
             val nonce = runtime.newNonce()
             val script = CliRunScript.installScript(nonce, recipe.aptPackages, recipe.npmSpec, update = false)
                 ?: return CliTestResult(false, "That install is not a plain package name.", now(), 0)
-            val result = runtime.runScript(script, INSTALL_TIMEOUT_MILLIS, onLine = progress::line)
+            val result = runtime.installScript(script, INSTALL_TIMEOUT_MILLIS, onLine = progress::line)
             progress.flush()
             val outcome = CliRunResultParser.parseInstall(result.output, nonce)
             forgetProbe()
@@ -280,9 +281,21 @@ internal suspend fun runCliRequest(runtime: AndroidCliRuntime, request: CliRunRe
     }
     val token = repositoryToken?.takeIf { request.useRepositoryToken && it.isNotBlank() }
     val environment = (if (token != null) mapOf(CliRunScript.TOKEN_VARIABLE to token) else emptyMap()) + if (request.signedIn) signIn else emptyMap()
+    var finished: RuntimeExecResult? = null
     val ran = try {
-        runtime.runScript(script, (request.timeoutSeconds + 180) * 1000L, environment)
+        runtime.runScript(script, (request.timeoutSeconds + 180) * 1000L, environment).also { finished = it }
     } finally {
+        // Cancelled, timed out or done: what it printed is kept either way.
+        val end = finished
+        val outcome = when {
+            end == null -> "cancelled or never started"
+            end.startFailure != null -> "did not start: ${end.startFailure}"
+            end.timedOut -> "timed out"
+            else -> CliRunResultParser.parse(end.output, request.nonce, request.spec.outputFormat).let { "${it.status} (exit ${it.exitCode}) ${it.reason}" }
+        }
+        val header = listOf("agent: ${request.spec.displayName}", "run: ${request.runId}", "mode: ${request.mode}", "outcome: $outcome")
+        val streams = runtime.takeRunLog(request.runId) + ("runtime" to end?.output.orEmpty())
+        runtime.saveRunLog("${System.currentTimeMillis()}-${request.spec.id}-${request.runId}.log", CliRunLog.compose(header, streams))
         runtime.removeRun(request.runId)
     }
     if (ran.startFailure != null) return failedResult("Could not start the Linux runtime: ${ran.startFailure}")

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.workflow
 
+import com.hereliesaz.geministrator.WebVendor
 import com.hereliesaz.geministrator.SourceOrder
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
@@ -324,6 +325,11 @@ class AgentProviderRegistry(
             return !repositoryAccessRequired && estimate <= provider.maxInputTokens && provider.isAvailable()
         }
 
+        // A signed-in web account takes the place of its company's API key (docs/Web-Sessions.md): wherever the key's Source is a
+        // candidate or the role's choice, the account is a candidate too, ahead of it. A step it cannot do stays with the key.
+        fun webAccountOf(api: AgentProviderId): AgentProvider? =
+            WebVendor.standingInFor(api.value)?.let { providersById[AgentProviderId(it.providerId)] }
+
         // Explicit-only providers join the candidates only as the role's preferred provider.
         val ordered = buildList {
             request.preferredProviderId?.let { providersById[it] }?.takeIf(::onDeviceFits)?.let(::add)
@@ -333,6 +339,8 @@ class AgentProviderRegistry(
             providersById.values.forEach { provider ->
                 if (provider !in this && !provider.explicitOnly && provider !is OnDeviceTextAgentProvider) add(provider)
             }
+            (mapNotNull { webAccountOf(it.id) } + listOfNotNull(request.preferredProviderId?.let(::webAccountOf)))
+                .forEach { if (it !in this) add(it) }
         }
 
         val eligibleProviders = mutableListOf<Pair<AgentProvider, Set<AgentCapability>>>()
@@ -356,6 +364,13 @@ class AgentProviderRegistry(
         // for a failure, and not by the router's circuit breaker. The task is started on it, and fails with
         // its own reason and through the creature's own retry and escalation policy if it is still unwell
         // (ProviderFailover: "a pinned creature reports the failure instead of switching silently").
+        val mayStandIn = request.resolvedProviderId == null
+        suspend fun standInFor(api: AgentProviderId): AgentProvider? {
+            val web = webAccountOf(api)?.takeIf { web -> mayStandIn && eligibleProviders.any { it.first === web } } ?: return null
+            return web.takeUnless { healthMutex.withLock { bench.isBenched(it.id.value) } }
+        }
+        request.preferredProviderId?.let { standInFor(it) }?.let { web -> return web.also { notePicked(it) } }
+
         request.preferredProviderId
             ?.let { pin -> eligibleProviders.firstOrNull { (provider, _) -> provider.id == pin } }
             ?.let { pinned -> return pinned.also { notePicked(it.first) }.first }
@@ -431,6 +446,17 @@ class AgentProviderRegistry(
             val ranked = eligibleProviders.sortedBy { (provider, _) -> provider.billing.ordinal }
             eligibleProviders.clear()
             eligibleProviders.addAll(ranked)
+        }
+
+        // Last, after every other ordering: each healthy signed-in account moves to just before the key it stands in for.
+        eligibleProviders.map { it.first }.forEach { api ->
+            val web = standInFor(api.id) ?: return@forEach
+            val entry = eligibleProviders.first { it.first === web }
+            val at = eligibleProviders.indexOfFirst { it.first === api }
+            if (eligibleProviders.indexOf(entry) > at) {
+                eligibleProviders.remove(entry)
+                eligibleProviders.add(at, entry)
+            }
         }
 
         if (eligibleProviders.isNotEmpty()) {

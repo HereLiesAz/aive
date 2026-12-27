@@ -2,6 +2,29 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## 0.105 — web accounts replace API keys; every CLI has an install (2026-12-27)
+
+**Not compiled or run locally**; CI is the check. No site was signed in to and no CLI was installed.
+
+- **Grok, Perplexity, Le Chat and Kimi accounts** join Claude, ChatGPT and Gemini (Android and desktop; the site's page, unseen).
+- **A signed-in account is used instead of that company's API key**; the key is the fallback.
+- **Install** is offered for Grok (npm), Antigravity, Cursor, Muse, Aider and Goose (the vendor's script), and OpenCode on a phone.
+- **Kilo** is no longer offered on a phone: npm refuses its package on Android.
+- **Guest chats.** ChatGPT and Perplexity can be asked as a visitor, with no key and no account. NOT verified against the live sites.
+- **Antigravity agent.** Google's cloud agent, on your Gemini key, on the Gemini page. NOT run against the service.
+- **Sign in from your own browser (desktop).** An extension (browser-extension/) hands a chat site's session cookie from Chrome, Edge, Brave or Firefox to Aive, for sites that refuse to sign you in inside an app. NOT tried against a live site.
+- **Android sign-in identifies as Chrome** in its client hints as well as its user agent. NOT tried on a device.
+- **Phone CLI agents run side by side**, up to four; they ran one at a time. NOT tried on a device.
+- **+ Attach on the prompt.** Files or a whole folder go with the goal as text (other binary files by name only); the repository choice sits beside them.
+- **Photos reach models that can see them.** OpenAI, Claude, Gemini and OpenAI-compatible services get every attached picture with the goal, as many as are picked: they are converted and shrunk as needed to fit (a model that refuses them is asked again without). On-device, CLI and web-chat agents see only the file name. Not seen on a device.
+- **A Files screen** in the Swarm menu: every file added to a goal and everything the hives made, searchable, each openable.
+- **The timeline names its steps.** Each step is written beside where it started, the viewed tick says what happened there, and on a phone the rail stands aside while a panel is open.
+- **Phone sign-ins.** Codex is handed `CODEX_API_KEY`, Qwen Code is told which auth type its key is, Gemini CLI trusts the fresh clone, and Codex runs without a repository. Checked with fake keys in a Termux container: each reaches its vendor.
+- **Phone installs.** The runtime upgrades its libraries while preparing (node could not start otherwise), Gemini CLI gets the environment it needs to start, Amp is pinned to its last JavaScript release, and Copilot CLI is no longer offered on phones (no Android build). Tried in an x86_64 Termux container under proot, not on a phone.
+- **Phone run logs.** Every CLI run on Android saves what it printed to Downloads/Aive/logs. NOT tried on a device.
+- **Options are their own buttons.** On a Source's page and under Local agents, tapping a row installs, connects, signs in or opens its
+  settings, and the row's mark and words say which state it is in: not installed, installing, installed, off or failed.
+
 ## 0.105 — timeline ticks branch right (2026-12-27)
 
 - The rail's faint activity bars start at its line and run right; they hung off its left, into the screen's edge (Gradle not run, CI).

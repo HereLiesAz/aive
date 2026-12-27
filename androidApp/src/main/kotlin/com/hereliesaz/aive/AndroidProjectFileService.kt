@@ -1,5 +1,10 @@
 package com.hereliesaz.aive
 
+import java.io.ByteArrayOutputStream
+import com.hereliesaz.geministrator.AttachmentKind
+import com.hereliesaz.geministrator.PromptAttachments
+import com.hereliesaz.geministrator.PromptAttachment
+import android.provider.DocumentsContract
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -63,6 +68,87 @@ internal class AndroidProjectFileService(
     ) { uri ->
         pendingMemoryCreate?.complete(uri)
         pendingMemoryCreate = null
+    }
+
+    private var pendingAttachments: CompletableDeferred<List<Uri>>? = null
+
+    private val attachFilesLauncher = activity.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        pendingAttachments?.complete(uris)
+        pendingAttachments = null
+    }
+
+    private val attachFolderLauncher = activity.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        pendingAttachments?.complete(listOfNotNull(uri))
+        pendingAttachments = null
+    }
+
+    override val canAttach: Boolean get() = true
+
+    override suspend fun chooseAttachments(kind: AttachmentKind): List<PromptAttachment> {
+        if (pendingAttachments != null) return emptyList()
+        val deferred = CompletableDeferred<List<Uri>>()
+        pendingAttachments = deferred
+        withContext(Dispatchers.Main.immediate) {
+            when (kind) {
+                AttachmentKind.Folder -> attachFolderLauncher.launch(null)
+                AttachmentKind.Files -> attachFilesLauncher.launch(arrayOf("*/*"))
+                // The document picker, not the photo picker: that one stops at a fixed count.
+                AttachmentKind.Photos -> attachFilesLauncher.launch(arrayOf("image/*"))
+            }
+        }
+        val picked = deferred.await()
+        return withContext(Dispatchers.IO) {
+            if (kind != AttachmentKind.Folder) {
+                picked.mapNotNull { uri -> attachment(uri, descriptorForUri(uri).displayName) }
+            } else {
+                picked.firstOrNull()?.let { tree -> folderAttachments(tree) }.orEmpty()
+            }
+        }
+    }
+
+    private fun attachment(uri: Uri, name: String): PromptAttachment? = runCatching {
+        resolver.openInputStream(uri)?.use { input ->
+            val bytes = ByteArrayOutputStream()
+            val buffer = ByteArray(64 * 1024)
+            while (bytes.size() < PromptAttachments.MAX_FILE_BYTES) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                bytes.write(buffer, 0, read)
+            }
+            PromptAttachments.read(name, bytes.toByteArray())
+        }
+    }.getOrNull()
+
+    private fun folderAttachments(tree: Uri): List<PromptAttachment> {
+        val out = mutableListOf<PromptAttachment>()
+        var others = 0
+        val waiting = ArrayDeque(listOf(DocumentsContract.getTreeDocumentId(tree) to ""))
+        val columns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        while (waiting.isNotEmpty()) {
+            val (folderId, path) = waiting.removeFirst()
+            runCatching {
+                resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId), columns, null, null, null)?.use { rows ->
+                    while (rows.moveToNext()) {
+                        val id = rows.getString(0)
+                        val name = rows.getString(1)
+                        if (rows.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (name !in PromptAttachments.SKIPPED_FOLDERS) waiting.add(id to "$path$name/")
+                        } else {
+                            val picture = rows.getString(2)?.startsWith("image/") == true
+                            if (picture || others < PromptAttachments.MAX_FOLDER_FILES) {
+                                if (!picture) others++
+                                attachment(DocumentsContract.buildDocumentUriUsingTree(tree, id), path + name)?.let(out::add)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return out
     }
 
     override suspend fun detected(): List<ProjectFileDescriptor> = withContext(Dispatchers.IO) {

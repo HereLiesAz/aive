@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -87,8 +88,21 @@ internal class DesktopWebSessions(
         }
     }
 
-    override suspend fun <T> withChat(vendor: WebVendor, read: suspend (AiModePage) -> T): T = withContext(Dispatchers.IO) {
-        val jar = store.readSession(vendor.providerId) ?: throw WebSessionExpired(vendor)
+    override val takesBrowserSession: Boolean get() = true
+
+    override suspend fun signInFromBrowser(vendor: WebVendor, onCode: (String) -> Unit): WebSignInResult =
+        BrowserSessionReceiver(vendor).use { receiver ->
+            withContext(Dispatchers.Main) { onCode(receiver.code) }
+            val jar = withTimeoutOrNull(SIGN_IN_MILLIS) { receiver.received.await() }
+            when {
+                jar == null -> WebSignInResult(false, "Nothing came from your browser in ${SIGN_IN_MILLIS / 60_000} minutes.")
+                !store.writeSession(vendor.providerId, jar) -> WebSignInResult(false, "This computer has no protected place to keep a session (the keychain, Secret Service or Windows DPAPI), so nothing was kept.")
+                else -> WebSignInResult(true)
+            }
+        }
+
+    override suspend fun <T> withChat(vendor: WebVendor, guest: Boolean, read: suspend (AiModePage) -> T): T = withContext(Dispatchers.IO) {
+        val jar = if (guest) "" else store.readSession(vendor.providerId) ?: throw WebSessionExpired(vendor)
         val running = launch(headless = true, startUrl = "about:blank")
         try {
             val page = openPage(running, "about:blank")
@@ -105,7 +119,7 @@ internal class DesktopWebSessions(
                         })
                     }
                 }
-                page.call("Network.setCookies", buildJsonObject { put("cookies", cookies) })
+                if (cookies.isNotEmpty()) page.call("Network.setCookies", buildJsonObject { put("cookies", cookies) })
                 page.call("Page.navigate", buildJsonObject { put("url", vendor.chatUrl) })
                 read(DesktopChatPage(page))
             } finally {

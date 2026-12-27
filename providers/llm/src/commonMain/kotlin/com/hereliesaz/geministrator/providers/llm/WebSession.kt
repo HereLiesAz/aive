@@ -17,9 +17,10 @@ interface WebSessionPlatform : WebSessionAccounts {
 
     /**
      * Runs [read] on the chat page of [vendor] in an unseen browser view that carries the kept session, and discards the view (and every
-     * cookie it was given) when [read] returns. A view whose page asked to sign in again reports it through [WebChatDriver].
+     * cookie it was given) when [read] returns. A view whose page asked to sign in again reports it through [WebChatDriver]. With [guest]
+     * the view carries no session at all, kept or not.
      */
-    suspend fun <T> withChat(vendor: WebVendor, read: suspend (AiModePage) -> T): T
+    suspend fun <T> withChat(vendor: WebVendor, guest: Boolean = false, read: suspend (AiModePage) -> T): T
 }
 
 /** The chat site could not answer; [message] says why in words fit for the keeper. Its wording is what the error classifier reads. */
@@ -101,6 +102,32 @@ class WebSessionApi internal constructor(
         }
         val text = platform.withChat(vendor) { page -> WebChatDriver.ask(vendor, page, question, timeoutMillis, now, pause) }
         lastRoute = WebRoute.Page
+        return TextGenerationResult(text = text)
+    }
+}
+
+/**
+ * A [TextGenerationApi] over a chat site visited with no account ([com.hereliesaz.geministrator.ProviderCatalog.GUEST_CHATS]): the unseen
+ * page, asked one question. Nothing is billed and no session is read or kept.
+ */
+class GuestChatApi(
+    private val vendor: WebVendor,
+    private val platform: WebSessionPlatform,
+    private val now: () -> Long,
+    private val pause: suspend (Long) -> Unit = { delay(it) },
+    private val timeoutMillis: Long = 150_000L,
+) : TextGenerationApi {
+    override val modelId: String = vendor.providerId + "-guest"
+    override val billsPerToken: Boolean = false
+
+    override suspend fun generate(prompt: String): TextGenerationResult {
+        val question = prompt.trim()
+        require(question.isNotEmpty()) { "${vendor.displayName} needs a question" }
+        val text = try {
+            platform.withChat(vendor, guest = true) { page -> WebChatDriver.ask(vendor, page, question, timeoutMillis, now, pause) }
+        } catch (wall: WebSessionExpired) {
+            throw WebSessionUnavailable("${vendor.displayName} asked this visitor to sign in: it is not taking guests here now.")
+        }
         return TextGenerationResult(text = text)
     }
 }

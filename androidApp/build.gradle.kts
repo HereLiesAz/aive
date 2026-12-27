@@ -350,6 +350,7 @@ dependencies {
     implementation(libs.jgit) { exclude(group = "net.java.dev.jna", module = "jna") }
     implementation(projects.providers.llm)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.webkit)
     implementation(libs.play.billing.ktx)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.javascriptengine)

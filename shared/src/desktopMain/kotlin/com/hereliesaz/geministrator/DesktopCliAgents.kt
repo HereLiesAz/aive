@@ -27,6 +27,7 @@ class DesktopCliAgents(
 ) : CliAgentHost {
     private val versions = mutableMapOf<String, String?>()
     private val tests = mutableMapOf<String, CliTestResult>()
+    private val installing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /**
      * Where each CLI is, without running it. A program's `--version` is asked only for a CLI the keeper turned on or tested:
@@ -44,6 +45,8 @@ class DesktopCliAgents(
             passKeys = settings.passKeys(spec.id),
             lastTest = tests[spec.id],
             allowProjectConfig = settings.allowProjectConfig(spec.id),
+            canInstall = installCommand(spec) != null,
+            busy = spec.id in installing,
         )
     }
 
@@ -62,28 +65,37 @@ class DesktopCliAgents(
         onChanged()
     }
 
-    /** `npm install -g <the spec's package>`, the one command, run in an empty folder; then the program is looked for again. */
+    private val windows get() = System.getProperty("os.name").orEmpty().startsWith("Windows")
+
+    /** `npm install -g <the spec's package>`, or else the vendor's own script; null where this computer has neither. */
+    private fun installCommand(spec: CliAgentSpec): List<String>? =
+        spec.npmPackage?.let { listOf(if (windows) "npm.cmd" else "npm", "install", "-g", it) } ?: spec.installScript?.command(windows)
+
+    /** The one [installCommand], run in an empty folder; then the program is looked for again. */
     override suspend fun install(id: String): CliTestResult {
         val spec = CliAgentSpecs.byId(id) ?: return CliTestResult(false, "Unknown CLI.", now(), 0)
-        val pkg = spec.npmPackage ?: return CliTestResult(false, "${spec.displayName} is installed from its vendor's own instructions, not from here.", now(), 0)
+        val command = installCommand(spec)
+            ?: return CliTestResult(false, "${spec.displayName} is installed from its vendor's own instructions, not from here.", now(), 0)
+        val tool = command.first().removeSuffix(".cmd")
+        if (!installing.add(id)) return CliTestResult(false, "${spec.displayName} is already installing.", now(), 0)
         val folder = Files.createTempDirectory("aive-cli-install-").toFile()
         val started = now()
         return try {
-            val npm = if (System.getProperty("os.name").orEmpty().startsWith("Windows")) "npm.cmd" else "npm"
-            val process = runner.run(listOf(npm, "install", "-g", pkg), folder, cliEnvironmentFor(spec, settings, environment()), null, INSTALL_TIMEOUT_MILLIS) { }
+            val process = runner.run(command, folder, cliEnvironmentFor(spec, settings, environment()), null, INSTALL_TIMEOUT_MILLIS) { }
             val millis = now() - started
             when {
-                process.startFailure != null -> CliTestResult(false, "Could not run npm: ${process.startFailure}. Install Node.js, or install ${spec.displayName} yourself.", now(), millis)
+                process.startFailure != null -> CliTestResult(false, "Could not run $tool: ${process.startFailure}. Install ${if (tool == "npm") "Node.js" else tool}, or install ${spec.displayName} yourself.", now(), millis)
                 process.timedOut -> CliTestResult(false, "Installing took longer than ${INSTALL_TIMEOUT_MILLIS / 1000} seconds.", now(), millis)
-                process.exitCode != 0 -> CliTestResult(false, "npm exit ${process.exitCode}: " + clean(process.stderrTail.ifBlank { "no output" }), now(), millis)
-                locate(spec) == null -> CliTestResult(false, "npm finished but ${spec.displayName} is not on this computer's path yet.", now(), millis)
-                else -> CliTestResult(true, "Installed $pkg.", now(), millis)
+                process.exitCode != 0 -> CliTestResult(false, "$tool exit ${process.exitCode}: " + clean(process.stderrTail.ifBlank { "no output" }), now(), millis)
+                locate(spec) == null -> CliTestResult(false, "$tool finished but ${spec.displayName} is not on this computer's path yet.", now(), millis)
+                else -> CliTestResult(true, "Installed ${spec.displayName}.", now(), millis)
             }
         } catch (failure: kotlinx.coroutines.CancellationException) {
             throw failure
         } catch (failure: Exception) {
             CliTestResult(false, failure.message ?: "The install failed.", now(), now() - started)
         } finally {
+            installing.remove(id)
             folder.deleteRecursively()
         }.also { tests[id] = it }
     }

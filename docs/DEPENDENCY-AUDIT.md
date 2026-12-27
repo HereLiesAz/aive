@@ -28,6 +28,7 @@ Scope: everything the Gradle build resolves (`gradle/libs.versions.toml`, the Gr
 | `androidx.work:work-runtime-ktx` | 2.10.1 | 2.12.0 | **upgraded** (cluster 3, done) | Stable; needs compileSdk 36+ (we use 37). |
 | `androidx.core:core` (hard-coded in `androidApp`) | 1.19.1 | 1.20.0 | **upgraded** (cluster 3, done) | Stable. |
 | `androidx.javascriptengine` | 1.1.1 | 1.1.1 | stay | 1.2.0-alpha01 is the only newer build. |
+| `androidx.webkit` | — | 1.18.0 | added | User-agent client hints for the web sign-in views. 1.19.0-alpha not taken. |
 | `androidx.test:runner` | 1.7.0 | 1.7.0 | stay | 1.8.0-alpha04 is the only newer build. |
 | `kotlinx-coroutines` (core, guava, test) | 1.11.0 | 1.11.0 | stay | Newest stable; 1.12.0-rc01 is a release candidate. |
 | `kotlinx-serialization-json` | 1.13.0 | 1.13.0 | stay | Newest stable. |

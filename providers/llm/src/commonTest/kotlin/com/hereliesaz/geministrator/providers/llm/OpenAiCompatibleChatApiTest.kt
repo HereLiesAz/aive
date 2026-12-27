@@ -214,7 +214,9 @@ class OpenAiCompatibleChatApiTest {
             StoreLlmProviders.put(llm)
             val spec = HostedLlmProviders.entry(llm.providerId)!!
             assertEquals(llm.baseUrl, spec.baseUrl)
-            assertEquals(llm.providerId, HostedLlmProviders.entries.last().id)
+            // After every built-in; the keyless guest chats still come after it.
+            val ids = HostedLlmProviders.entries.map { it.id }
+            assertEquals(true, ids.indexOf(llm.providerId) >= HostedLlmProviders.builtInEntries.size)
             val providers = HostedLlmProviders.configured(mapOf(llm.providerId to ProviderCatalog.ANONYMOUS_CREDENTIAL))
             assertEquals(listOf(AgentProviderId(llm.providerId)), providers.map { it.id })
             StoreLlmProviders.remove(llm.packageId)

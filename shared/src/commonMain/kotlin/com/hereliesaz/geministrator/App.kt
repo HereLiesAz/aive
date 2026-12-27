@@ -1211,6 +1211,7 @@ fun App(
                             }
                         },
                     ),
+                    attach = projectFileService?.takeIf { it.canAttach }?.let { files -> { kind: AttachmentKind -> files.chooseAttachments(kind) } },
                     repositories = pickableRepositorySources(availableRepositorySources, connectedRepositoryServiceIds, onPickLocalRepository != null)
                         .takeIf { it.isNotEmpty() }?.let { RepositoryPicker(it, onSearchRepositories, onPickLocalRepository) },
                     runtimeState = runtimeState,

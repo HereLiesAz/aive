@@ -147,6 +147,33 @@ internal fun yAtTick(tick: Long, height: Float, last: Long): Float = if (last <=
 internal fun nearestMark(marks: List<TimelineMark>, tick: Long, slop: Long): TimelineMark? =
     marks.filter { kotlin.math.abs(it.tick - tick) <= slop }.minByOrNull { kotlin.math.abs(it.tick - tick) }
 
+// ---- What the rail says -----------------------------------------------------------------------------------------------------
+
+/** Every step the journal has begun, folded in the chat or not, in the order they started: each is named on the rail. */
+internal fun timelineSteps(timeline: Timeline): List<TimelineNode> {
+    fun all(n: TimelineNode): List<TimelineNode> = listOf(n) + n.children.flatMap(::all)
+    return all(timeline.root).filter { it.start >= 0 }.sortedBy { it.start }
+}
+
+/**
+ * Where names wanted at [wanted] (rising) stand so that each has [gap] of its own inside [height]: pushed down past the one above,
+ * then back up from the foot. With more names than room the first keep their places and the rest are left out (the list is shorter).
+ */
+internal fun stackedLabels(wanted: List<Float>, gap: Float, height: Float): List<Float> {
+    if (gap <= 0f || height < gap) return emptyList()
+    val count = minOf(wanted.size, (height / gap).toInt())
+    val out = FloatArray(count)
+    for (i in 0 until count) out[i] = maxOf(wanted[i].coerceAtLeast(0f), if (i == 0) 0f else out[i - 1] + gap)
+    for (i in count - 1 downTo 0) out[i] = minOf(out[i], if (i == count - 1) height - gap else out[i + 1] - gap)
+    return out.toList()
+}
+
+/** The last thing that happened at or before [tick], with the step it happened to. */
+internal fun timelineMoment(timeline: Timeline, tick: Long): Pair<TimelineNode, TimelineMark>? {
+    fun all(n: TimelineNode): List<TimelineNode> = listOf(n) + n.children.flatMap(::all)
+    return all(timeline.root).flatMap { node -> node.marks.map { node to it } }.filter { it.second.tick <= tick }.maxByOrNull { it.second.tick }
+}
+
 // ---- Where the rail stands ---------------------------------------------------------------------------------------------------
 
 /** The two layouts the world has: a desktop window's three columns, and the immersive phone and tablet one with the chat as a sheet from the bottom. */

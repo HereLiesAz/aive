@@ -3,13 +3,20 @@ package com.hereliesaz.geministrator
 import kotlin.concurrent.Volatile
 
 /**
- * The consumer chat apps reached through the keeper's own signed-in account (docs/Web-Sessions.md): Claude, ChatGPT and Gemini on the web.
- * This is how the unofficial desktop and phone apps for them work: there is no API key. They hold the session cookies a browser gets when
- * a person signs in, and either talk to the site's own chat service with them (the private route) or drive the page itself (the hidden page).
+ * The consumer chat apps reached through the keeper's own signed-in account (docs/Web-Sessions.md). This is how the unofficial desktop and
+ * phone apps for them work: there is no API key. They hold the session cookies a browser gets when a person signs in, and either talk to the
+ * site's own chat service with them (the private route, where one is written) or drive the page itself (the hidden page).
+ *
+ * One entry is one site's whole adapter: its addresses, the cookie that says signed in, the API Source it stands in for and the selectors the
+ * hidden page is read with. Adding a site is adding an entry. The selectors and cookie names are NOT verified against the live sites.
  */
 enum class WebVendor(
     val providerId: String,
     val displayName: String,
+    /** Whose service it is, as its Source page says it. */
+    val who: String,
+    /** The API-key Source this account takes the place of, or null where the company has none here. */
+    val apiSourceId: String?,
     /** Where a signed-in page opens (a new chat). */
     val chatUrl: String,
     /** Where the keeper signs in. */
@@ -18,19 +25,63 @@ enum class WebVendor(
     val cookieUrls: List<String>,
     /** Name prefixes of the cookie a signed-in visit carries (as of today). Seen: signed in. Not seen: signed out, or the site renamed it. */
     val sessionCookies: List<String>,
+    /** The question box. */
+    val boxSelector: String,
+    /** Each answer on the page; the last one is read. */
+    val answerSelector: String,
+    /** What is on the page only while an answer is being written. */
+    val busySelector: String,
 ) {
     Claude(
-        ProviderCatalog.CLAUDE_WEB_ID, "Claude", "https://claude.ai/new", "https://claude.ai/login",
-        listOf("https://claude.ai"), listOf("sessionKey"),
+        ProviderCatalog.CLAUDE_WEB_ID, "Claude", "Anthropic's Claude", ProviderCatalog.ANTHROPIC_ID,
+        "https://claude.ai/new", "https://claude.ai/login", listOf("https://claude.ai"), listOf("sessionKey"),
+        "div[contenteditable=true], textarea",
+        "[data-is-streaming], .font-claude-response, .font-claude-message",
+        "button[aria-label*='Stop'], button[aria-label*='stop']",
     ),
     ChatGpt(
-        ProviderCatalog.CHATGPT_WEB_ID, "ChatGPT", "https://chatgpt.com/", "https://chatgpt.com/auth/login",
-        listOf("https://chatgpt.com"), listOf("__Secure-next-auth.session-token"),
+        ProviderCatalog.CHATGPT_WEB_ID, "ChatGPT", "OpenAI's ChatGPT", ProviderCatalog.OPENAI_ID,
+        "https://chatgpt.com/", "https://chatgpt.com/auth/login", listOf("https://chatgpt.com"), listOf("__Secure-next-auth.session-token"),
+        "#prompt-textarea, div[contenteditable=true], textarea",
+        "[data-message-author-role=assistant]",
+        "[data-testid=stop-button], button[aria-label*='Stop']",
     ),
     Gemini(
-        ProviderCatalog.GEMINI_WEB_ID, "Gemini", "https://gemini.google.com/app",
+        ProviderCatalog.GEMINI_WEB_ID, "Gemini", "Google's Gemini", ProviderCatalog.GEMINI_ID, "https://gemini.google.com/app",
         "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fgemini.google.com%2Fapp",
         listOf("https://gemini.google.com", "https://accounts.google.com"), listOf("__Secure-1PSID", "SAPISID"),
+        "rich-textarea .ql-editor, div[contenteditable=true], textarea",
+        "model-response message-content, .model-response-text, message-content",
+        "button[aria-label*='Stop'], mat-icon[fonticon=stop], .stop-icon",
+    ),
+    Grok(
+        ProviderCatalog.GROK_WEB_ID, "Grok", "xAI's Grok", ProviderCatalog.XAI_ID,
+        "https://grok.com/", "https://grok.com/", listOf("https://grok.com"), listOf("sso"),
+        "textarea, div[contenteditable=true]",
+        ".message-bubble .response-content-markdown, .response-content-markdown",
+        "button[aria-label*='Stop']",
+    ),
+    Perplexity(
+        ProviderCatalog.PERPLEXITY_WEB_ID, "Perplexity", "Perplexity", ProviderCatalog.PERPLEXITY_ID,
+        "https://www.perplexity.ai/", "https://www.perplexity.ai/", listOf("https://www.perplexity.ai"),
+        listOf("__Secure-next-auth.session-token", "__Secure-pplx.session"),
+        "#ask-input, textarea, div[contenteditable=true]",
+        "[id^=markdown-content], .prose",
+        "button[aria-label*='Stop']",
+    ),
+    Mistral(
+        ProviderCatalog.MISTRAL_WEB_ID, "Le Chat", "Mistral's Le Chat", ProviderCatalog.MISTRAL_ID,
+        "https://chat.mistral.ai/chat", "https://chat.mistral.ai/chat", listOf("https://chat.mistral.ai", "https://auth.mistral.ai"), listOf("ory_session_"),
+        "div[contenteditable=true], textarea",
+        "[data-message-author-role=assistant]",
+        "button[aria-label*='Stop']",
+    ),
+    Kimi(
+        ProviderCatalog.KIMI_WEB_ID, "Kimi", "Moonshot's Kimi", null,
+        "https://www.kimi.com/", "https://www.kimi.com/", listOf("https://www.kimi.com"), listOf("kimi-auth"),
+        ".chat-input-editor, div[contenteditable=true], textarea",
+        ".chat-content-item-assistant .markdown, .segment-assistant .markdown",
+        ".send-button-container.stop, button[aria-label*='Stop']",
     ),
     ;
 
@@ -39,6 +90,9 @@ enum class WebVendor(
 
     companion object {
         fun byProviderId(id: String): WebVendor? = entries.firstOrNull { it.providerId == id }
+
+        /** The signed-in account that takes the place of the API Source [apiSourceId], or null when there is none. */
+        fun standingInFor(apiSourceId: String): WebVendor? = entries.firstOrNull { it.apiSourceId == apiSourceId }
 
         /** The cookie names in a `Cookie` header value (`a=1; b=2`). */
         fun cookieNames(cookieHeader: String): List<String> =
@@ -77,6 +131,15 @@ interface WebSessionAccounts {
      * in this device's secure store. Returns once the window closes.
      */
     suspend fun signIn(vendor: WebVendor): WebSignInResult
+
+    /** This platform can take a session from the keeper's own browser, through Aive's extension (browser-extension/). */
+    val takesBrowserSession: Boolean get() = false
+
+    /**
+     * Waits for the extension to hand over [vendor]'s session cookies and keeps them as a sign-in would, for sites that refuse to sign
+     * anyone in inside an app's window. [onCode] gets the pairing code the keeper pastes into the extension.
+     */
+    suspend fun signInFromBrowser(vendor: WebVendor, onCode: (String) -> Unit): WebSignInResult = WebSignInResult(false)
 
     /** Forgets the kept session for [vendor] (and anything the platform's page left behind). */
     fun signOut(vendor: WebVendor)

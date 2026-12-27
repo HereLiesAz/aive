@@ -85,7 +85,7 @@ class CliAgentProviderTest {
                 }
             }
             assertTrue(install(true))
-            assertEquals(listOf("update", "install", "npm"), log.readLines())
+            assertEquals(listOf("update", "dist-upgrade", "install", "npm"), log.readLines())
             val partial = File(cache, "partial")
             assertTrue(partial.delete())
             log.delete()

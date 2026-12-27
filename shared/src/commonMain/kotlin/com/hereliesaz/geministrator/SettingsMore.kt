@@ -75,7 +75,6 @@ import com.hereliesaz.geministrator.resources.more_agent_token_hint
 import com.hereliesaz.geministrator.resources.more_agent_token_field
 import com.hereliesaz.geministrator.resources.more_bot_token
 import com.hereliesaz.geministrator.resources.more_platform_bot_token
-import com.hereliesaz.geministrator.resources.more_not_installed
 import com.hereliesaz.geministrator.resources.more_signed_in_with
 import com.hereliesaz.geministrator.resources.more_not_signed_in
 import com.hereliesaz.geministrator.resources.more_cli_signin_label
@@ -99,7 +98,14 @@ import com.hereliesaz.geministrator.resources.more_the_token_comes_from_the_env
 import com.hereliesaz.geministrator.resources.more_unpair
 import com.hereliesaz.geministrator.resources.more_forget_token
 import com.hereliesaz.geministrator.resources.more_stop_saving_here
-import com.hereliesaz.geministrator.resources.more_install
+import com.hereliesaz.geministrator.resources.option_install_failed
+import com.hereliesaz.geministrator.resources.option_installed_off
+import com.hereliesaz.geministrator.resources.option_installed_on
+import com.hereliesaz.geministrator.resources.option_installing
+import com.hereliesaz.geministrator.resources.option_no_install
+import com.hereliesaz.geministrator.resources.option_not_installed
+import com.hereliesaz.geministrator.resources.option_not_signed_in
+import com.hereliesaz.geministrator.resources.option_test_failed
 import com.hereliesaz.geministrator.resources.more_details_hide
 import com.hereliesaz.geministrator.resources.more_details_show
 import com.hereliesaz.geministrator.resources.more_sign_in2
@@ -517,31 +523,65 @@ internal fun installOutlivingTheScreen(host: com.hereliesaz.geministrator.provid
     installScope.launch { host.install(id) }
 
 /**
- * One local agent: when it is not installed, its name, what to do about it and Install where there is a way; when it is, its switch and,
- * while it is on, its test, key and project-settings options. The Sources page of a vendor and Evolve › Local agents both draw it.
+ * One local agent, as one row that is its own button: tapped when missing it installs (and is switched on once it has), tapped when off it
+ * switches on, and tapped when on it opens its settings. The row says which of those it is. The Sources page of a vendor and Evolve › Local
+ * agents both draw it.
  */
 @Composable
 internal fun CliAgentEntry(
     status: com.hereliesaz.geministrator.providers.cli.CliAgentStatus,
     host: com.hereliesaz.geministrator.providers.cli.CliAgentHost,
+    title: String? = null,
+    say: String? = null,
     onChanged: () -> Unit,
 ) {
     val scope = rememberLoggedScope()
     val reload = onChanged
         val id = status.spec.id
         var testing by remember(id) { mutableStateOf(false) }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (status.path == null) {
-                Text(status.spec.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
-                Text(status.note ?: stringResource(Res.string.more_not_installed), style = deviceDim)
-                status.noteDetails?.let { details ->
-                    var open by remember(id) { mutableStateOf(false) }
-                    HudAction(stringResource(if (open) Res.string.more_details_hide else Res.string.more_details_show), { open = !open }, tag = "cli-details-$id")
-                    if (open) Text(details, style = deviceDim)
+        var installing by remember(id) { mutableStateOf(false) }
+        var open by remember(id) { mutableStateOf(false) }
+        val state = cliRowState(status, installing)
+        val words = stringResource(
+            when (state) {
+                CliRowState.NotInstalled -> Res.string.option_not_installed
+                CliRowState.CannotInstall -> Res.string.option_no_install
+                CliRowState.Installing -> Res.string.option_installing
+                CliRowState.InstallFailed -> Res.string.option_install_failed
+                CliRowState.On -> Res.string.option_installed_on
+                CliRowState.Off -> Res.string.option_installed_off
+                CliRowState.TestFailed -> Res.string.option_test_failed
+                CliRowState.NotSignedIn -> Res.string.option_not_signed_in
+            },
+        )
+        val tap: (() -> Unit)? = when (state) {
+            CliRowState.CannotInstall, CliRowState.Installing -> null
+            CliRowState.NotInstalled, CliRowState.InstallFailed -> {
+                {
+                    installing = true
+                    scope.launch {
+                        installOutlivingTheScreen(host, id).join()
+                        if (host.statuses().any { it.spec.id == id && it.path != null }) host.setEnabled(id, true)
+                        installing = false
+                        reload()
+                    }
                 }
-                if (status.canInstall && !status.busy) HudAction(stringResource(Res.string.more_install), { scope.launch { installOutlivingTheScreen(host, id).join(); reload() } }, tag = "cli-install-$id")
-            } else {
-                DeviceSwitch(status.spec.displayName, status.enabled, "cli-enabled-$id", detail = listOfNotNull(status.version, status.note).joinToString("  ·  ").ifBlank { null }) { host.setEnabled(id, it); reload() }
+            }
+            CliRowState.Off -> { { host.setEnabled(id, true); reload() } }
+            CliRowState.On, CliRowState.TestFailed, CliRowState.NotSignedIn -> { { open = !open } }
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            OptionRow(title ?: status.spec.displayName, listOfNotNull(words, status.version).joinToString("  ·  "), state.mark, "cli-row-$id", tap, say)
+            if (status.path == null) {
+                status.lastTest?.takeIf { !it.ok && state == CliRowState.InstallFailed }?.let { Text(it.summary, style = deviceDim) }
+                status.note?.let { Text(it, style = deviceDim) }
+                status.noteDetails?.let { details ->
+                    var shown by remember(id) { mutableStateOf(false) }
+                    HudAction(stringResource(if (shown) Res.string.more_details_hide else Res.string.more_details_show), { shown = !shown }, tag = "cli-details-$id")
+                    if (shown) Text(details, style = deviceDim)
+                }
+            } else if (open) {
+                DeviceSwitch(status.spec.displayName, status.enabled, "cli-enabled-$id", detail = status.note) { host.setEnabled(id, it); reload() }
                 if (status.enabled) {
                     status.signIn?.let { signIn ->
                         var pasted by remember(id) { mutableStateOf("") }

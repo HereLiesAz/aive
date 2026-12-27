@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator
 
+import java.io.File
+import com.hereliesaz.geministrator.PromptImages
+import com.hereliesaz.geministrator.AttachmentKind
 import com.hereliesaz.geministrator.memory.ChatArchiveDocument
 import com.hereliesaz.geministrator.memory.MEMORY_BACKUP_EXTENSION
 import com.hereliesaz.geministrator.memory.asMemoryBackupFileName
@@ -17,6 +20,9 @@ internal class DesktopProjectFileService(
     private val preferences: Preferences = Preferences.userRoot().node(PREFERENCES_NODE),
     private val home: String = System.getProperty("user.home"),
 ) : ProjectFileService {
+    init {
+        PromptImages.store = DesktopPromptImages(File(home, ".aive/prompt-images"))
+    }
 
     override suspend fun detected(): List<ProjectFileDescriptor> {
         val detected = linkedMapOf<String, ProjectFileDescriptor>()
@@ -93,6 +99,43 @@ internal class DesktopProjectFileService(
             descriptor = requireNotNull(descriptor(path)),
             content = Files.readString(path),
         )
+    }
+
+    override val canAttach: Boolean get() = true
+
+    override suspend fun chooseAttachments(kind: AttachmentKind): List<PromptAttachment> {
+        val folder = kind == AttachmentKind.Folder
+        val chooser = JFileChooser().apply {
+            fileSelectionMode = if (folder) JFileChooser.DIRECTORIES_ONLY else JFileChooser.FILES_ONLY
+            isMultiSelectionEnabled = !folder
+            if (kind == AttachmentKind.Photos) {
+                fileFilter = FileNameExtensionFilter("Photos", "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "bmp", "tif", "tiff")
+                isAcceptAllFileFilterUsed = false
+            }
+        }
+        if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return emptyList()
+        // Off the UI thread: a big folder or a slow mount must not freeze the window.
+        return withContext(Dispatchers.IO) { readAttachments(chooser, folder) }
+    }
+
+    private fun readAttachments(chooser: JFileChooser, folder: Boolean): List<PromptAttachment> {
+        val files = if (folder) {
+            chooser.selectedFile.walkTopDown()
+                .onEnter { it == chooser.selectedFile || it.name !in PromptAttachments.SKIPPED_FOLDERS }
+                .filter { it.isFile }
+        } else {
+            chooser.selectedFiles.asSequence()
+        }
+        var others = 0
+        return files.filter { file ->
+            // Only a walked folder is capped, and never for its pictures.
+            !folder || file.extension.lowercase() in PICTURE_EXTENSIONS || others++ < PromptAttachments.MAX_FOLDER_FILES
+        }.mapNotNull { file ->
+            runCatching {
+                val name = if (folder) file.relativeTo(chooser.selectedFile).invariantSeparatorsPath else file.name
+                PromptAttachments.read(name, file.inputStream().use { it.readNBytes(PromptAttachments.MAX_FILE_BYTES) })
+            }.getOrNull()
+        }.toList()
     }
 
     override suspend fun saveSetupFileAs(fileName: String, content: String): ProjectFileDescriptor? {
@@ -234,6 +277,7 @@ internal class DesktopProjectFileService(
     }
 
     private companion object {
+        val PICTURE_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "bmp", "tif", "tiff")
         const val PREFERENCES_NODE = "com/hereliesaz/aive/project-files"
         const val RECENT_KEY = "recent"
         const val LAST_KEY = "last"

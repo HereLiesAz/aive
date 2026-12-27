@@ -49,6 +49,12 @@ interface ProjectFileService {
     suspend fun read(descriptor: ProjectFileDescriptor): ProjectFileReadResult?
     suspend fun chooseAndRead(): ProjectFileReadResult?
 
+    /** Whether [chooseAttachments] has a picker here. */
+    val canAttach: Boolean get() = false
+
+    /** What to put on a goal: picked files or photos, or everything under one picked folder. Empty on cancellation. */
+    suspend fun chooseAttachments(kind: AttachmentKind): List<PromptAttachment> = emptyList()
+
     /**
      * Save picker for a `.aivesetup` file ([SETUP_FILE_MIME_TYPE]). Null when the user cancelled or
      * the platform has no save picker. Setup files are not remembered as project files.

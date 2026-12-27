@@ -188,12 +188,14 @@ class WebSessionTest {
     ) : WebSessionPlatform {
         override val userAgent = "UA"
         var pageRuns = 0
+        var guestRuns = 0
         override fun signedIn(vendor: WebVendor) = cookies != null
         override suspend fun signIn(vendor: WebVendor) = WebSignInResult(true)
         override fun signOut(vendor: WebVendor) { cookies = null }
         override fun cookieHeader(vendor: WebVendor) = cookies
-        override suspend fun <T> withChat(vendor: WebVendor, read: suspend (AiModePage) -> T): T {
+        override suspend fun <T> withChat(vendor: WebVendor, guest: Boolean, read: suspend (AiModePage) -> T): T {
             pageRuns++
+            if (guest) guestRuns++
             return read(page)
         }
     }
@@ -208,6 +210,13 @@ class WebSessionTest {
 
     private fun api(platform: WebSessionPlatform, route: WebPrivateRoute) =
         WebSessionApi(WebVendor.Claude, platform, route, timeoutMillis = 120_000L, now = { clock }, pause = { clock += it })
+
+    @Test
+    fun `a guest is asked on the page with no session kept`() = runTest {
+        val platform = FakePlatform(cookies = null)
+        assertEquals("page answer", GuestChatApi(WebVendor.ChatGpt, platform, now = { clock }, pause = { clock += it }).generate("hi").text)
+        assertEquals(1, platform.guestRuns)
+    }
 
     @Test
     fun `an ask goes by the private route when it works, and the page is never opened`() = runTest {

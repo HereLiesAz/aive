@@ -8,6 +8,8 @@ import com.hereliesaz.geministrator.resources.catalog_a2a_description
 import com.hereliesaz.geministrator.resources.catalog_cli_description
 import com.hereliesaz.geministrator.resources.catalog_external_session_description
 import com.hereliesaz.geministrator.resources.catalog_web_description
+import com.hereliesaz.geministrator.resources.catalog_guest_description
+import com.hereliesaz.geministrator.resources.catalog_antigravity_agent_description
 import com.hereliesaz.geministrator.resources.catalog_endpoint_credential
 import com.hereliesaz.geministrator.resources.catalog_a2a_credential
 import com.hereliesaz.geministrator.resources.catalog_ai_horde_id_credential
@@ -140,15 +142,20 @@ object ProviderCatalog {
     var googleAiModeAvailable: Boolean = false
 
     /**
-     * The three consumer chat apps reached through the keeper's own signed-in session (providers/llm WebSession): Claude, ChatGPT and
-     * Gemini on the web. Not built-in entries: see [webSessionEntries]. Their use is covered by the keeper's subscription, not billed per call.
+     * The consumer chat apps reached through the keeper's own signed-in session (providers/llm WebSession): one per
+     * [WebVendor]. Not built-in entries: see [webSessionEntries]. Their use is covered by the keeper's subscription, not billed per call.
      */
     const val CLAUDE_WEB_ID = "claude-web"
     const val CHATGPT_WEB_ID = "chatgpt-web"
     const val GEMINI_WEB_ID = "gemini-web"
 
-    /** Ids of the web-session Sources, in the order they are listed. */
-    val WEB_SESSION_IDS: List<String> = listOf(CLAUDE_WEB_ID, CHATGPT_WEB_ID, GEMINI_WEB_ID)
+    const val GROK_WEB_ID = "grok-web"
+    const val PERPLEXITY_WEB_ID = "perplexity-web"
+    const val MISTRAL_WEB_ID = "mistral-web"
+    const val KIMI_WEB_ID = "kimi-web"
+
+    /** Ids of the web-session Sources, in the order they are listed ([WebVendor]). */
+    val WEB_SESSION_IDS: List<String> get() = WebVendor.entries.map { it.providerId }
 
     /** True for a web-session Source's id. */
     fun isWebSession(id: String): Boolean = id in WEB_SESSION_IDS
@@ -156,6 +163,16 @@ object ProviderCatalog {
     /** Set once at start-up by a platform that can sign in to a chat site and keep the session; the web-session Sources are listed only then. */
     @kotlin.concurrent.Volatile
     var webSessionsAvailable: Boolean = false
+
+    /** Google's Antigravity agent through the Gemini API, on the Gemini key (providers/llm AntigravityAgentApi). */
+    const val ANTIGRAVITY_AGENT_ID = "antigravity-agent"
+
+    /** Chat sites that answer a visitor with no account, driven unseen with no session at all (providers/llm GuestChatApi). */
+    const val CHATGPT_GUEST_ID = "chatgpt-guest"
+    const val PERPLEXITY_GUEST_ID = "perplexity-guest"
+
+    /** Each guest Source and the site it visits. */
+    val GUEST_CHATS: Map<String, WebVendor> get() = mapOf(CHATGPT_GUEST_ID to WebVendor.ChatGpt, PERPLEXITY_GUEST_ID to WebVendor.Perplexity)
 
     /** Stored for a [ProviderCatalogEntry.keyOptional] provider linked without a key. */
     const val ANONYMOUS_CREDENTIAL = "anonymous"
@@ -477,7 +494,7 @@ object ProviderCatalog {
      * remote A2A agents connected by Agent Card (docs/A2A.md), which are never chosen automatically.
      */
     val entries: List<ProviderCatalogEntry>
-        get() = builtInEntries + StoreLlmProviders.all().map(::storeEntry) + InstalledLocalLlms.all().map(::localEntry) + com.hereliesaz.geministrator.providers.MyEndpoints.all().map(::endpointEntry) + A2aAgentConnections.all().map(::a2aEntry) + browserEntries() + webSessionEntries()
+        get() = builtInEntries + StoreLlmProviders.all().map(::storeEntry) + InstalledLocalLlms.all().map(::localEntry) + com.hereliesaz.geministrator.providers.MyEndpoints.all().map(::endpointEntry) + A2aAgentConnections.all().map(::a2aEntry) + browserEntries() + webSessionEntries() + guestEntries() + antigravityEntry()
 
     /** True for a remote A2A agent's id ([A2aAgentConnection.providerId]). */
     fun isA2aAgent(id: String): Boolean = id.startsWith(A2aAgentConnection.PROVIDER_ID_PREFIX)
@@ -528,17 +545,43 @@ object ProviderCatalog {
         )
 
     /**
-     * Claude, ChatGPT and Gemini as the keeper's own signed-in web accounts: the way the unofficial desktop and phone apps for them work.
+     * Each [WebVendor] as the keeper's own signed-in web account: the way the unofficial desktop and phone apps for them work.
      * Aive signs in to the site once (in a browser window the keeper types their password into; Aive never sees it), keeps the session in
      * the device's secure store, and talks to the site's own chat service the way its web page does, falling back to a page it drives
      * unseen. Only where the platform can keep a session, never connected by default.
      */
     private fun webSessionEntries(): List<ProviderCatalogEntry> =
-        if (!webSessionsAvailable) emptyList() else listOf(
-            webEntry(CLAUDE_WEB_ID, "Claude (your account)", "https://claude.ai", "Anthropic's Claude"),
-            webEntry(CHATGPT_WEB_ID, "ChatGPT (your account)", "https://chatgpt.com", "OpenAI's ChatGPT"),
-            webEntry(GEMINI_WEB_ID, "Gemini (your account)", "https://gemini.google.com", "Google's Gemini"),
-        )
+        if (!webSessionsAvailable) emptyList() else WebVendor.entries.map {
+            webEntry(it.providerId, it.displayName + " (your account)", it.cookieUrls.first(), it.who)
+        }
+
+    /** Each [GUEST_CHATS] site with no account: free, on the site's own terms. Only where the platform has a page to drive. */
+    private fun guestEntries(): List<ProviderCatalogEntry> =
+        if (!webSessionsAvailable) emptyList() else GUEST_CHATS.map { (id, vendor) ->
+            ProviderCatalogEntry(
+                id = id,
+                displayName = vendor.displayName + " (guest)",
+                apiKeyUrl = vendor.cookieUrls.first(),
+                credentialLabel = "",
+                description = "${vendor.who} on its website as a visitor: no key and no account. It answers one question at a time: no tools, " +
+                    "no structured output, and the site caps how much a visitor may ask. The site may ask for a check or a sign-in instead.",
+                descriptionRes = Res.string.catalog_guest_description,
+                descriptionArgs = listOf(vendor.who),
+                keyOptional = true,
+            )
+        }
+
+    /** Never connected by default: the keeper adds it, and it spends the Gemini key's quota. */
+    private fun antigravityEntry() = ProviderCatalogEntry(
+        id = ANTIGRAVITY_AGENT_ID,
+        displayName = "Antigravity agent (your Gemini key)",
+        apiKeyUrl = "https://aistudio.google.com/apikey",
+        credentialLabel = "",
+        description = "Google's Antigravity agent working in a cloud sandbox of its own, on your Gemini API key: connect it here after adding " +
+            "that key. Google offers a free allowance while it is in preview; a key with billing turned on may be charged.",
+        descriptionRes = Res.string.catalog_antigravity_agent_description,
+        keyOptional = true,
+    )
 
     private fun webEntry(id: String, name: String, site: String, who: String) = ProviderCatalogEntry(
         id = id,
@@ -548,7 +591,8 @@ object ProviderCatalog {
         description = "$who, through your own signed-in account on its website, so it uses your subscription and nothing is billed per call. " +
             "Sign in once; the session is kept in this device's secure store and can be signed out at any time. It answers like the chat page does: " +
             "no tools, no structured output, and its usage is limited by your plan. This is not an official API: the site may change, ask for a " +
-            "check, or object to automated use of an account. Used only by roles that prefer it.",
+            "check, or object to automated use of an account. Once signed in, it takes the place of the same company's API key for every step " +
+            "it can do; the key stays as the fallback.",
         descriptionRes = Res.string.catalog_web_description,
         descriptionArgs = listOf(who),
         keyOptional = true,

@@ -9,6 +9,8 @@ import io.ktor.client.HttpClient
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.RandomAccessFile
+import com.hereliesaz.geministrator.providers.cli.CliRunLog
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
@@ -33,8 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.hereliesaz.geministrator.providers.cli.CliRuntimeGate
 import kotlinx.coroutines.withContext
 
 /**
@@ -103,6 +104,8 @@ internal class AndroidCliRuntime(
     private val scope: CoroutineScope,
     private val supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList(),
     private val hostEnvironment: () -> Map<String, String> = { System.getenv() },
+    /** Where a run's log is put for the keeper (name, text). */
+    private val keepLog: (String, String) -> Unit = { _, _ -> },
 ) {
     private val downloader = AndroidResumableFileDownloader(httpClient)
     private val random = SecureRandom()
@@ -117,11 +120,11 @@ internal class AndroidCliRuntime(
     private val archive = File(dataRoot, "download/bootstrap-aarch64.zip")
     private val prootTmp = File(dataRoot, "proot-tmp")
     private val readyMarker = File(dataRoot, "ready")
-    private val readyContent = AndroidCliRuntimePins.BOOTSTRAP_SHA256 + ":" + CliRunScript.BASE_PACKAGES.joinToString(",")
+    private val readyContent = AndroidCliRuntimePins.BOOTSTRAP_SHA256 + ":" + CliRunScript.BASE_PACKAGES.joinToString(",") + ":upgraded"
 
     private val prepareLock = Any()
     private var prepareJob: Job? = null
-    private val runMutex = Mutex()
+    private val gate = CliRuntimeGate()
 
     init {
         mutableState.value = initialState()
@@ -183,7 +186,7 @@ internal class AndroidCliRuntime(
             val nonce = newNonce()
             val script = CliRunScript.installScript(nonce, CliRunScript.BASE_PACKAGES, null, update = true)
                 ?: throw IOException("The base package list is not valid.")
-            val result = runScript(script, INSTALL_TIMEOUT_MILLIS)
+            val result = installScript(script, INSTALL_TIMEOUT_MILLIS)
             val outcome = CliRunResultParser.parseInstall(result.output, nonce)
             if (result.startFailure != null) throw IOException("Could not start the runtime: ${result.startFailure}")
             if (!outcome.ok) {
@@ -339,7 +342,14 @@ internal class AndroidCliRuntime(
      * on this process only, never in an argument or on disk. One script at a time, so two runs never fight over the proot temp folder.
      */
     suspend fun runScript(script: String, timeoutMillis: Long, extraEnvironment: Map<String, String> = emptyMap(), onLine: ((String) -> Unit)? = null): RuntimeExecResult =
-        runMutex.withLock {
+        gate.run { execScript(script, timeoutMillis, extraEnvironment, onLine) }
+
+    /** As [runScript], for a script that installs: one install at a time. */
+    suspend fun installScript(script: String, timeoutMillis: Long, onLine: ((String) -> Unit)? = null): RuntimeExecResult =
+        gate.install { execScript(script, timeoutMillis, emptyMap(), onLine) }
+
+    private suspend fun execScript(script: String, timeoutMillis: Long, extraEnvironment: Map<String, String>, onLine: ((String) -> Unit)?): RuntimeExecResult =
+        run {
             val folder = File(home, ".aive-scripts")
             val file = File(folder, newNonce() + ".sh")
             try {
@@ -457,8 +467,9 @@ internal class AndroidCliRuntime(
 
     private suspend fun execGuest(guest: List<String>, timeoutMillis: Long, extraEnvironment: Map<String, String> = emptyMap(), onLine: ((String) -> Unit)? = null): RuntimeExecResult {
         unavailableReason()?.let { return RuntimeExecResult(-1, "", false, it) }
-        prootTmp.mkdirs()
-        val builder = guestBuilder(guest, emptyList(), prootTmp, extraEnvironment)
+        // A temp folder for each proot, so runs side by side never touch one another's.
+        val tmp = File(prootTmp, newNonce()).also { it.mkdirs() }
+        val builder = guestBuilder(guest, emptyList(), tmp, extraEnvironment)
         return withContext(Dispatchers.IO) {
             val process = try {
                 builder.start()
@@ -484,6 +495,7 @@ internal class AndroidCliRuntime(
             } finally {
                 // Cancelled or finished: nothing of it is left running (proot's --kill-on-exit ends the guest with it).
                 if (process.isAlive) process.destroyForcibly()
+                runCatching { deleteTree(tmp) }
             }
         }
     }
@@ -510,6 +522,30 @@ internal class AndroidCliRuntime(
     }
 
     /** Deletes a run's folder from the guest's home, for a run that was stopped before its own script could clean up. */
+    /** What run [runId] printed, by stream name (the end of each), and removes it from the runtime. */
+    fun takeRunLog(runId: String): List<Pair<String, String>> {
+        val folder = File(home, ".aive-logs/" + CliRunScript.safeRunId(runId))
+        val streams = listOf("clone" to "clone.out", "stdout" to "out", "stderr" to "err").map { (name, file) ->
+            name to runCatching { tailOf(File(folder, file), CliRunLog.MAX_SECTION_CHARS + 1) }.getOrDefault("")
+        }
+        runCatching { deleteTree(folder) }
+        return streams
+    }
+
+    private fun tailOf(file: File, max: Int): String {
+        if (!file.isFile) return ""
+        RandomAccessFile(file, "r").use { handle ->
+            val size = minOf(handle.length(), max.toLong())
+            handle.seek(handle.length() - size)
+            val bytes = ByteArray(size.toInt())
+            handle.readFully(bytes)
+            return bytes.decodeToString()
+        }
+    }
+
+    /** Saves a run's log where the keeper can pull it. */
+    fun saveRunLog(name: String, text: String) = keepLog(name, text)
+
     fun removeRun(runId: String) {
         runCatching { deleteTree(File(home, ".aive-cli/" + CliRunScript.safeRunId(runId))) }
     }
@@ -518,7 +554,7 @@ internal class AndroidCliRuntime(
     suspend fun remove() {
         synchronized(prepareLock) { prepareJob?.cancel() }
         prepareJob?.join()
-        runMutex.withLock {
+        gate.alone {
             withContext(Dispatchers.IO) {
                 listOf(root, staging, previous, File(dataRoot, "download"), prootTmp, File(dataRoot, "proot-tmp-service")).forEach { deleteTree(it) }
                 readyMarker.delete()

@@ -105,21 +105,21 @@ class StoreLlmProvidersTest {
             prompts = "may-train",
             operator = "Kilo Code",
         )
-        val builtIns = ProviderCatalog.builtInEntries.size
+        val before = ProviderCatalog.entries.size
         StoreLlmProviders.put(kilo)
 
         val entry = assertNotNull(ProviderCatalog.entry("azphalt:com.hereliesaz.azphalt.llm.kilo"))
         assertTrue(entry.keyOptional)
         assertTrue("may log prompts and train on them" in entry.description)
-        assertEquals(builtIns + 1, ProviderCatalog.entries.size)
+        assertEquals(before + 1, ProviderCatalog.entries.size)
         // Store models come after every built-in, so planning still prefers a built-in provider.
-        assertEquals(entry.id, ProviderCatalog.entries.last().id)
+        assertTrue(ProviderCatalog.entries.indexOfFirst { it.id == entry.id } >= ProviderCatalog.builtInEntries.size)
         // A built-in id is never shadowed.
         assertEquals("Kilo Gateway", ProviderCatalog.entry(ProviderCatalog.KILO_ID)!!.displayName)
 
         StoreLlmProviders.remove(kilo.packageId)
         assertNull(ProviderCatalog.entry(entry.id))
-        assertEquals(builtIns, ProviderCatalog.entries.size)
+        assertEquals(before, ProviderCatalog.entries.size)
     }
 
     @Test

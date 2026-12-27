@@ -3,6 +3,11 @@
     <string name="timeline_rail">Story of this swarm. Drag to look at an earlier step.</string>
     <string name="timeline_viewing">viewing tick %1$d of %2$d</string>
     <string name="timeline_focus_tick">Tick %1$d</string>
+    <string name="timeline_at_started">%1$s started</string>
+    <string name="timeline_at_finished">%1$s finished</string>
+    <string name="timeline_at_failed">%1$s failed</string>
+    <string name="timeline_at_asked">%1$s asked you</string>
+    <string name="timeline_at_made">%1$s made %2$s</string>
     <string name="timeline_file_mark">File %1$s</string>
     <string name="timeline_fork_here">Fork here</string>
     <string name="timeline_fork_title">Fork from tick %1$d</string>

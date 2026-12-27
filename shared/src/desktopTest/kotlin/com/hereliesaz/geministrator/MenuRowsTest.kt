@@ -52,7 +52,7 @@ class MenuRowsTest {
             WorldPlacePanel(HudPlace.Swarm, actions, SettingsActions(schedules = schedules), WorkflowRunId("a"), null, onClose = {})
         }
         waitForIdle()
-        val rows = listOf("work-orchestrate", "work-merge", "work-past", "work-missing", "settings-open-schedules")
+        val rows = listOf("work-orchestrate", "work-merge", "work-past", "work-files", "work-missing", "settings-open-schedules")
         rows.forEach { onNodeWithTag(it).assertExists() }
         onNodeWithTag("work-run-a").assertDoesNotExist()
         onNodeWithTag("replan").assertDoesNotExist()
