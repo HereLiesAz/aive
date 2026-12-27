@@ -13,6 +13,7 @@ All notable changes to **The Aive** are documented here from the current product
 - **Guest chats.** ChatGPT and Perplexity can be asked as a visitor, with no key and no account. NOT verified against the live sites.
 - **Antigravity agent.** Google's cloud agent, on your Gemini key, on the Gemini page. NOT run against the service.
 - **Sign in from your own browser (desktop).** An extension (browser-extension/) hands a chat site's session cookie from Chrome, Edge, Brave or Firefox to Aive, for sites that refuse to sign you in inside an app. NOT tried against a live site.
+- **Android sign-in identifies as Chrome** in its client hints as well as its user agent. NOT tried on a device.
 - **Options are their own buttons.** On a Source's page and under Local agents, tapping a row installs, connects, signs in or opens its
   settings, and the row's mark and words say which state it is in: not installed, installing, installed, off or failed.
 

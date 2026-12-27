@@ -49,7 +49,7 @@ internal class WebSignInActivity : ComponentActivity() {
         val view = WebView(this).also { web = it }
         view.settings.javaScriptEnabled = true
         view.settings.domStorageEnabled = true
-        view.settings.userAgentString = pending.userAgent
+        view.settings.identifyAsChrome(pending.userAgent)
         val cookies = CookieManager.getInstance()
         cookies.setAcceptCookie(true)
         cookies.setAcceptThirdPartyCookies(view, true)

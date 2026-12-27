@@ -82,6 +82,8 @@ another Source and benches this one); the page is never used to get around it.
 `chatgpt-guest` and `perplexity-guest` drive the same unseen page with no session: no key, no account, nothing stored. The site caps
 what a visitor may ask and may demand a sign-in, which is reported as such. Not verified against the live sites.
 
+On Android the sign-in and chat views identify as Chrome (user agent and client hints, `ChromeIdentity.kt`). Google may still refuse.
+
 ## Sign in from your own browser (desktop)
 
 For a site that will not sign you in inside Aive's window. Aive uses the session cookie your own browser already holds. Chrome, Edge,

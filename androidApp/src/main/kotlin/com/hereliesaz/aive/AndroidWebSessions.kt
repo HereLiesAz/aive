@@ -85,7 +85,7 @@ internal class AndroidWebSessions(
             try {
                 view.settings.javaScriptEnabled = true
                 view.settings.domStorageEnabled = true
-                view.settings.userAgentString = userAgent
+                view.settings.identifyAsChrome(userAgent)
                 cookies.removeAllCookies(null)
                 for (pair in jar.split(';').map { it.trim() }.filter { '=' in it }) {
                     for (url in vendor.cookieUrls) cookies.setCookie(url, "$pair; Path=/; Secure")
