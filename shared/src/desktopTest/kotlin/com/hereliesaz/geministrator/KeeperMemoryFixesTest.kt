@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
@@ -75,7 +76,8 @@ class KeeperMemoryFixesTest {
 
     @Test
     fun habitFormationIsSetBeforeAnySwarmHasRemembered() = runComposeUiTest {
-        setContent { LoadAzphaltFonts(); MemoryHabitsPanel(MemoryKeeperActions(controller(), null, null)) }
+        // In a column, as a frame has it: loose rows would stack and the click would land on the last.
+        setContent { LoadAzphaltFonts(); Column { MemoryHabitsPanel(MemoryKeeperActions(controller(), null, null)) } }
         onNodeWithTag("memory-page-formation").performClick()
         onNodeWithTag("habit-formation-runs-more").assertExists()
     }

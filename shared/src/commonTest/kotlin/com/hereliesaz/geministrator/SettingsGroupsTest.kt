@@ -16,7 +16,7 @@ class SettingsGroupsTest {
     @Test
     fun theSourcesAndTheOtherWaysIntoAModelAreInEvolve() {
         assertEquals(
-            setOf(SettingsSection.Sources, SettingsSection.LocalAgents, SettingsSection.Tools, SettingsSection.Agents, SettingsSection.Store),
+            setOf(SettingsSection.Sources, SettingsSection.LocalAgents, SettingsSection.Tools, SettingsSection.Agents, SettingsSection.Specialists, SettingsSection.Store),
             inGroup(SettingsGroup.Evolve).toSet(),
         )
     }

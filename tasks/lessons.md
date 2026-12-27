@@ -382,3 +382,13 @@ On 2026-12-25 I wrote that `PLAY_SERVICE_ACCOUNT_JSON` belongs in the `aive` env
 On 2026-12-26 Evolve's decisions stood under its menu; I moved them to the first screen only. The owner asked why they had no screen of their own: content under a menu sets a precedent.
 
 - A dialog's first screen holds rows only. Anything else gets its own screen, with a row (and a count) leading to it.
+
+## Ask in plain words, or not at all
+
+On 2026-12-26 I asked about window height in layout terms; the owner could not tell what was being asked.
+
+- Ask only what changes the work, in everyday words, naming what they would see. Otherwise take the default.
+
+## Compose tests: give loose rows a Column
+
+`SubScreens` draws rows with no container. In a bare `setContent` they stack and a click lands on the last one.

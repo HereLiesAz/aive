@@ -18,7 +18,7 @@
 - [x] Confirm removals; one header; scroll resets per screen; messages by their control; empty states
 - [x] Plain names and labels; summary lines
 - [x] "%%"; scroll arrow; breadcrumb
-- [ ] Window height: no 450dp cap; menus fill the column between header and rail. Az to decide whether wide windows may run past the rail
+- [x] Window height: no 450dp cap; menus fill the column between header and rail. Wide windows: left as is (Az)
 
 # Todo (mirror of `docs/roadmap.md`, "The complete list", 2026-12-21)
 

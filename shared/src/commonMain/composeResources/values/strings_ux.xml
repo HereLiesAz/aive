@@ -1114,7 +1114,7 @@
     <string name="sources_menu_list_summary">Connect, switch and order them</string>
     <string name="sources_menu_failing">%1$d not working</string>
     <string name="sources_menu_endpoint">Add endpoint</string>
-    <string name="sources_menu_endpoint_summary">A model you run or reach yourself</string>
+    <string name="sources_menu_endpoint_summary">A model you host or reach yourself</string>
     <string name="sources_menu_spend_summary">Stop a swarm at a cost</string>
     <string name="sources_menu_subscriptions">Subscriptions</string>
     <string name="sources_menu_subscriptions_on">Used first</string>
