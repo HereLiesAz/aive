@@ -162,6 +162,9 @@ internal val TIMELINE_ROOT_INSET = 14.dp
 /** Where a lane [depth] levels down stands, from the rail's left edge (in pixels): each level of nesting is one [step] further right. */
 internal fun timelineLaneX(depth: Int, inset: Float, step: Float): Float = inset + depth * step
 
+/** Where the faint activity bars start and how long one is (pixels): from the queen's lane rightwards, never off the screen's side of it. */
+internal fun timelineBar(value: Long, top: Long, inset: Float, full: Float): Pair<Float, Float> = inset to full * value / top
+
 /** Under the breadcrumbs on a phone or tablet. */
 internal val TIMELINE_TOP_IMMERSIVE = hudBandBottom(false) + 8.dp
 

@@ -2,6 +2,14 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## 0.105 — timeline ticks branch right (2026-12-27)
+
+- The rail's faint activity bars start at its line and run right; they hung off its left, into the screen's edge (Gradle not run, CI).
+
+## 0.105 — otherwise v0.7.5 (2026-12-27)
+
+- **`otherwise` is `v0.7.5`, from `v0.7.4`** (`gradle/libs.versions.toml`, `docs/Bisociation.md`; Gradle not run, CI).
+
 ## 0.105 — live desktop pass fixes (2026-12-27)
 
 **Not compiled or run locally**; CI is the check.
