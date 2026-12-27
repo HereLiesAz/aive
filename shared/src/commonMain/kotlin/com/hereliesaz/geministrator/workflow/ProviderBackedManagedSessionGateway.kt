@@ -175,7 +175,7 @@ class ProviderBackedManagedSessionGateway(
     override suspend fun createSession(request: ManagedSessionRequest): ManagedSessionHandle {
         val selection = request.providerSelection
         if (!selection.failoverAllowed || selection.constraints is com.hereliesaz.geministrator.domain.ProviderConstraints.RequireProvider ||
-            !providerRegistry.hasAlternatives()) return startSession(request, null)
+            !providerRegistry.hasAlternatives()) return startPinned(request)
         // Auto provider with more than one connected: a failure that is the provider's own moves the
         // same task to the next healthy one. Each provider is tried once; the bound is their number.
         val tried = selection.excludedProviderIds.toMutableSet()
@@ -222,6 +222,36 @@ class ProviderBackedManagedSessionGateway(
         }
     }
 
+    /**
+     * A creature pinned to a company's API Source whose signed-in web account was picked in its place (docs/Web-Sessions.md) keeps the key
+     * as its one fallback: if the account fails, the pin itself is tried. Any other pinned start is made once.
+     */
+    private suspend fun startPinned(request: ManagedSessionRequest): ManagedSessionHandle {
+        val selection = request.providerSelection
+        val pin = selection.preferredProviderId
+        if (pin == null || providerRegistry.provider(pin) == null) return startSession(request, null)
+        val chosen = selectProvider(selection.copy(repository = request.taskRequest.repository), "No registered provider can satisfy this task")
+        if (!standsInFor(chosen.id, selection)) return startSession(request, chosen)
+        return try {
+            startSession(request, chosen)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            providerRegistry.recordFailure(chosen.id, failure.providerFailureMessage("Unable to start provider session")) ?: throw failure
+            startSession(
+                request.copy(providerSelection = selection.copy(resolvedProviderId = null, excludedProviderIds = selection.excludedProviderIds + chosen.id)),
+                null,
+            )
+        }
+    }
+
+    /** True when [id] is the web account of the API Source [selection] pins. A task constraint naming a provider is never stood in for. */
+    private fun standsInFor(id: AgentProviderId, selection: ProviderSelectionRequest): Boolean {
+        val pin = selection.preferredProviderId ?: return false
+        return selection.constraints !is com.hereliesaz.geministrator.domain.ProviderConstraints.RequireProvider &&
+            com.hereliesaz.geministrator.WebVendor.standingInFor(pin.value)?.providerId == id.value
+    }
+
     override suspend fun adviseFailover(
         failedProviderId: AgentProviderId,
         reason: String?,
@@ -233,6 +263,13 @@ class ProviderBackedManagedSessionGateway(
             providerRegistry.recordFailure(failedProviderId, reason)
         } ?: return FailoverAdvice.NotApplicable
         if (!providerRegistry.hasAlternatives()) return FailoverAdvice.NotApplicable
+        val pin = selection.preferredProviderId
+        if (standsInFor(failedProviderId, selection) && pin != null && pin !in selection.excludedProviderIds && providerRegistry.provider(pin) != null) {
+            // The account that stood in for the pinned key failed: the key itself takes the step, and nothing else does.
+            val note = ProviderFailover.note(failure, providerRegistry.displayName(pin))
+            providerRegistry.recordFailoverNote(note)
+            return FailoverAdvice.Restart(note)
+        }
         if (!selection.failoverAllowed || selection.constraints is com.hereliesaz.geministrator.domain.ProviderConstraints.RequireProvider) {
             return FailoverAdvice.Stop(ProviderFailover.pinnedMessage(failure))
         }

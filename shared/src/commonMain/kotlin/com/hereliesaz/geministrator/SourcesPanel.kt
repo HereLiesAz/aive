@@ -631,9 +631,10 @@ private fun WebAccountRow(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OptionRow(route.title, words, mark, "source-signin-${entry.id}", { if (linked && !expired) open = !open else signIn() }, route.say)
         said?.let { Text(it, style = hudCaps(10)) }
-        if (linked && open) {
+        // An expired session's row signs in, so its switch and sign out are drawn without being asked for.
+        if (linked && (open || expired)) {
             if (switch) MemberSwitch(entry)
-            HudAction(stringResource(Res.string.settings_sources_sign_in_again), signIn, glyph = HudGlyph.Link, tag = "source-resignin-${entry.id}")
+            if (!expired) HudAction(stringResource(Res.string.settings_sources_sign_in_again), signIn, glyph = HudGlyph.Link, tag = "source-resignin-${entry.id}")
             ConfirmAction(stringResource(Res.string.settings_sources_sign_out), stringResource(Res.string.confirm_sign_out_source, vendor.displayName), "source-signout-${entry.id}", glyph = HudGlyph.Close) { platform.signOut(vendor); actions.disconnect(entry.id) }
         }
     }
