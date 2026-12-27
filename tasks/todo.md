@@ -1,3 +1,23 @@
+# Menu audit (2026-12-26): three PRs, each merged when its checks pass
+
+## A. Broken, and the leftovers from #1996
+- [ ] A package file opens Store, and its review stays
+- [ ] Back and Escape step out of a sub-screen; hive editor handles Android Back
+- [ ] Desktop ask cards and the fork form scroll
+- [ ] Attention value shown and persisted; Bisociate goes somewhere; swarm import names its target
+- [ ] Habit formation always reachable; a repeated Memory link works; Past hives searches all runs
+- [ ] Artifact folder choice saves; "Training has begun" is seen; source tab kept; spend stop opens Sources
+- [ ] The empty screenshot tests draw their screens; Evolve's draws the child cards
+- [ ] Decisions has an empty line and a badge; stale text in Keepers-Room and SpatialWorld
+
+## B. A menu's first screen is rows only
+- [ ] Swarm, Sources, Tools, Remote agents, Local agents, Store, Decisions, This device
+- [ ] Habits, Write and import, Recall, Banks, Agents' notes, Creature card, Queen card, hive editor, Schedules
+
+## C. Consistency and the live pass
+- [ ] Confirm removals; one header; scroll resets per screen; messages by their control; empty states
+- [ ] Plain names and labels; "%%"; window height; scroll arrow; breadcrumb; summary lines
+
 # Todo (mirror of `docs/roadmap.md`, "The complete list", 2026-12-21)
 
 The roadmap is the one list; this is its short checklist. DONE has evidence in the roadmap; OWNER-ONLY names a step only the owner can take.
