@@ -2,6 +2,15 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## 0.105 — web accounts replace API keys; every CLI has an install (2026-12-27)
+
+**Not compiled or run locally**; CI is the check. No site was signed in to and no CLI was installed.
+
+- **Grok, Perplexity, Le Chat and Kimi accounts** join Claude, ChatGPT and Gemini (Android and desktop; the site's page, unseen).
+- **A signed-in account is used instead of that company's API key**; the key is the fallback.
+- **Install** is offered for Grok (npm), Antigravity, Cursor, Muse, Aider and Goose (the vendor's script), and OpenCode on a phone.
+- **Kilo** is no longer offered on a phone: npm refuses its package on Android.
+
 ## 0.105 — timeline ticks branch right (2026-12-27)
 
 - The rail's faint activity bars start at its line and run right; they hung off its left, into the screen's edge (Gradle not run, CI).

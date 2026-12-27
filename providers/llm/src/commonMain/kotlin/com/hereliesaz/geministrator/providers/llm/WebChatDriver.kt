@@ -35,23 +35,11 @@ internal object WebChatDriver {
         return JSON.stringify({ text: last ? (last.innerText || '') : '', busy: busy });
     })()"""
 
-    fun boxSelector(vendor: WebVendor): String = when (vendor) {
-        WebVendor.Claude -> "div[contenteditable=true], textarea"
-        WebVendor.ChatGpt -> "#prompt-textarea, div[contenteditable=true], textarea"
-        WebVendor.Gemini -> "rich-textarea .ql-editor, div[contenteditable=true], textarea"
-    }
+    fun boxSelector(vendor: WebVendor): String = vendor.boxSelector
 
-    fun answerSelector(vendor: WebVendor): String = when (vendor) {
-        WebVendor.Claude -> "[data-is-streaming], .font-claude-response, .font-claude-message"
-        WebVendor.ChatGpt -> "[data-message-author-role=assistant]"
-        WebVendor.Gemini -> "model-response message-content, .model-response-text, message-content"
-    }
+    fun answerSelector(vendor: WebVendor): String = vendor.answerSelector
 
-    fun busySelector(vendor: WebVendor): String = when (vendor) {
-        WebVendor.Claude -> "button[aria-label*='Stop'], button[aria-label*='stop']"
-        WebVendor.ChatGpt -> "[data-testid=stop-button], button[aria-label*='Stop']"
-        WebVendor.Gemini -> "button[aria-label*='Stop'], mat-icon[fonticon=stop], .stop-icon"
-    }
+    fun busySelector(vendor: WebVendor): String = vendor.busySelector
 
     private fun literal(text: String): String = kotlinx.serialization.json.JsonPrimitive(text).toString()
 

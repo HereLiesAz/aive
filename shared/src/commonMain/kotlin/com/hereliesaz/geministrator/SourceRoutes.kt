@@ -13,10 +13,11 @@ internal data class SourceRoute(val kind: SourceRouteKind, val title: String, va
 
 /**
  * The vendors whose page holds every way in to them: their own Source (a key), their signed-in web account, their command-line agents, and any free
- * link of theirs. Claude, ChatGPT, Gemini, Grok and Kilo, so far; a vendor with one way in is just its Source.
+ * link of theirs. Claude, ChatGPT, Gemini, Grok, Kilo, Perplexity and Mistral, so far; a vendor with one way in is just its Source.
  */
 internal val SOURCE_VENDORS: List<String> = listOf(
     ProviderCatalog.ANTHROPIC_ID, ProviderCatalog.OPENAI_ID, ProviderCatalog.GEMINI_ID, ProviderCatalog.XAI_ID, ProviderCatalog.KILO_ID,
+    ProviderCatalog.PERPLEXITY_ID, ProviderCatalog.MISTRAL_ID,
 )
 
 /**
@@ -35,12 +36,7 @@ internal fun vendorIds(sourceId: String): List<String> = listOf(sourceId) + memb
 internal fun vendorOf(id: String): String? = SOURCE_VENDORS.firstOrNull { it != id && id in vendorIds(it) }
 
 /** The web-account Source of a vendor's own Source (Anthropic's is Claude on the web), or null for a vendor with no chat site Aive signs in to. */
-internal fun webAccountFor(sourceId: String): String? = when (sourceId) {
-    ProviderCatalog.ANTHROPIC_ID -> ProviderCatalog.CLAUDE_WEB_ID
-    ProviderCatalog.OPENAI_ID -> ProviderCatalog.CHATGPT_WEB_ID
-    ProviderCatalog.GEMINI_ID -> ProviderCatalog.GEMINI_WEB_ID
-    else -> null
-}
+internal fun webAccountFor(sourceId: String): String? = WebVendor.standingInFor(sourceId)?.providerId
 
 /**
  * The command-line agents that sign in to the same vendor's subscription as a Source (docs/Local-CLI-Agents.md): Claude Code is Anthropic's,

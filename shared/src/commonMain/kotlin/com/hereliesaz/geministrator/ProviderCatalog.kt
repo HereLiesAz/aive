@@ -140,15 +140,20 @@ object ProviderCatalog {
     var googleAiModeAvailable: Boolean = false
 
     /**
-     * The three consumer chat apps reached through the keeper's own signed-in session (providers/llm WebSession): Claude, ChatGPT and
-     * Gemini on the web. Not built-in entries: see [webSessionEntries]. Their use is covered by the keeper's subscription, not billed per call.
+     * The consumer chat apps reached through the keeper's own signed-in session (providers/llm WebSession): one per
+     * [WebVendor]. Not built-in entries: see [webSessionEntries]. Their use is covered by the keeper's subscription, not billed per call.
      */
     const val CLAUDE_WEB_ID = "claude-web"
     const val CHATGPT_WEB_ID = "chatgpt-web"
     const val GEMINI_WEB_ID = "gemini-web"
 
-    /** Ids of the web-session Sources, in the order they are listed. */
-    val WEB_SESSION_IDS: List<String> = listOf(CLAUDE_WEB_ID, CHATGPT_WEB_ID, GEMINI_WEB_ID)
+    const val GROK_WEB_ID = "grok-web"
+    const val PERPLEXITY_WEB_ID = "perplexity-web"
+    const val MISTRAL_WEB_ID = "mistral-web"
+    const val KIMI_WEB_ID = "kimi-web"
+
+    /** Ids of the web-session Sources, in the order they are listed ([WebVendor]). */
+    val WEB_SESSION_IDS: List<String> get() = WebVendor.entries.map { it.providerId }
 
     /** True for a web-session Source's id. */
     fun isWebSession(id: String): Boolean = id in WEB_SESSION_IDS
@@ -528,17 +533,15 @@ object ProviderCatalog {
         )
 
     /**
-     * Claude, ChatGPT and Gemini as the keeper's own signed-in web accounts: the way the unofficial desktop and phone apps for them work.
+     * Each [WebVendor] as the keeper's own signed-in web account: the way the unofficial desktop and phone apps for them work.
      * Aive signs in to the site once (in a browser window the keeper types their password into; Aive never sees it), keeps the session in
      * the device's secure store, and talks to the site's own chat service the way its web page does, falling back to a page it drives
      * unseen. Only where the platform can keep a session, never connected by default.
      */
     private fun webSessionEntries(): List<ProviderCatalogEntry> =
-        if (!webSessionsAvailable) emptyList() else listOf(
-            webEntry(CLAUDE_WEB_ID, "Claude (your account)", "https://claude.ai", "Anthropic's Claude"),
-            webEntry(CHATGPT_WEB_ID, "ChatGPT (your account)", "https://chatgpt.com", "OpenAI's ChatGPT"),
-            webEntry(GEMINI_WEB_ID, "Gemini (your account)", "https://gemini.google.com", "Google's Gemini"),
-        )
+        if (!webSessionsAvailable) emptyList() else WebVendor.entries.map {
+            webEntry(it.providerId, it.displayName + " (your account)", it.cookieUrls.first(), it.who)
+        }
 
     private fun webEntry(id: String, name: String, site: String, who: String) = ProviderCatalogEntry(
         id = id,
@@ -548,7 +551,8 @@ object ProviderCatalog {
         description = "$who, through your own signed-in account on its website, so it uses your subscription and nothing is billed per call. " +
             "Sign in once; the session is kept in this device's secure store and can be signed out at any time. It answers like the chat page does: " +
             "no tools, no structured output, and its usage is limited by your plan. This is not an official API: the site may change, ask for a " +
-            "check, or object to automated use of an account. Used only by roles that prefer it.",
+            "check, or object to automated use of an account. Once signed in, it takes the place of the same company's API key for every step " +
+            "it can do; the key stays as the fallback.",
         descriptionRes = Res.string.catalog_web_description,
         descriptionArgs = listOf(who),
         keyOptional = true,

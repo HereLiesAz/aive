@@ -49,6 +49,25 @@ data class AndroidCliInstall(
 }
 
 /**
+ * A vendor's own install script, for a CLI that npm does not carry: fetched from the vendor over HTTPS and run by the shell, which is the
+ * vendor's documented way to install it. Run only when the keeper presses Install.
+ */
+data class CliInstallScript(
+    val unixUrl: String,
+    /** The PowerShell script, or null where the vendor has none. */
+    val windowsUrl: String? = null,
+    /** `NAME=value` given to the Unix script, to keep it from asking questions nothing can answer. */
+    val unixSetting: String = "",
+) {
+    /** The one command for this operating system, or null where there is no script for it. */
+    fun command(windows: Boolean): List<String>? = if (windows) {
+        windowsUrl?.let { listOf("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "irm '$it' | iex") }
+    } else {
+        listOf("bash", "-c", "set -o pipefail; curl -fsSL '$unixUrl' | ${if (unixSetting.isEmpty()) "" else "$unixSetting "}bash")
+    }
+}
+
+/**
  * One LLM CLI the app can drive headless (docs/Local-CLI-Agents.md). The app runs the vendor's own CLI
  * under the login the keeper already has on this computer, so it needs and keeps no API key for it.
  *
@@ -87,6 +106,8 @@ data class CliAgentSpec(
     val npmPackage: String? = null,
     /** How to install it in the phone's hidden runtime, or null when there is no known route (it is then not offered on a phone). */
     val androidInstall: AndroidCliInstall? = null,
+    /** The vendor's install script, used on a computer where [npmPackage] is null. */
+    val installScript: CliInstallScript? = null,
     private val build: (CliAgentSpec, CliRunMode, String) -> List<String>,
 ) {
     /** The arguments (after the program) for [mode], without the prompt; [workingDirectory] is where it runs. Pure. */
@@ -251,6 +272,7 @@ object CliAgentSpecs {
      * pipe; the Test button shows it.
      */
     val Antigravity = CliAgentSpec(
+        installScript = CliInstallScript("https://antigravity.google/cli/install.sh", "https://antigravity.google/cli/install.ps1"),
         id = "cli-antigravity", displayName = "Antigravity", binaries = listOf("agy"),
         androidInstall = AndroidCliInstall(
             AndroidCliInstall.Source.Npm, "@bash0816/agy-termux", version = "1.4.12", runtimePackages = listOf("nodejs-lts"),
@@ -270,6 +292,7 @@ object CliAgentSpecs {
      * denies its shell and web tools on the command line, and never passes `--always-approve`.
      */
     val Grok = CliAgentSpec(
+        npmPackage = "@xai-official/grok",
         id = "cli-grok", displayName = "Grok Build", binaries = listOf("grok"),
         versionArgs = listOf("version"),
         promptChannel = CliPromptChannel.Argument, outputFormat = CliOutputFormat.PlainText,
@@ -315,6 +338,7 @@ object CliAgentSpecs {
      * app never does; there is no read-only flag, so a read-only run relies on that refusal and on Cursor's own permission rules.
      */
     val Cursor = CliAgentSpec(
+        installScript = CliInstallScript("https://cursor.com/install", "https://cursor.com/install?win32=true"),
         id = "cli-cursor", displayName = "Cursor", binaries = listOf("agent", "cursor-agent"),
         promptChannel = CliPromptChannel.Argument, outputFormat = CliOutputFormat.PlainText,
         capabilities = setOf(AgentCapability.RepositoryRead, AgentCapability.RepositoryWrite, AgentCapability.PlanGeneration, AgentCapability.PlanApproval),
@@ -351,6 +375,7 @@ object CliAgentSpecs {
      * what the installed version does with these flags.
      */
     val Muse = CliAgentSpec(
+        installScript = CliInstallScript("https://dev.meta.ai/install.sh", "https://dev.meta.ai/install.ps1"),
         id = "cli-muse", displayName = "Muse Code", binaries = listOf("muse"),
         promptChannel = CliPromptChannel.Argument, outputFormat = CliOutputFormat.PlainText,
         capabilities = setOf(AgentCapability.RepositoryRead, AgentCapability.PlanGeneration, AgentCapability.PlanApproval),
@@ -365,9 +390,7 @@ object CliAgentSpecs {
     val Kilo = CliAgentSpec(
         id = "cli-kilo", displayName = "Kilo Code", binaries = listOf("kilo"),
         npmPackage = "@kilocode/cli",
-        androidInstall = AndroidCliInstall(
-            AndroidCliInstall.Source.Npm, "@kilocode/cli", runtimePackages = listOf("nodejs-lts"), note = "Not checked on Android.",
-        ),
+        // No phone recipe: the npm package names darwin, linux and win32 only, so npm refuses to install it on Android.
         promptChannel = CliPromptChannel.Argument, outputFormat = CliOutputFormat.PlainText,
         capabilities = setOf(AgentCapability.RepositoryRead, AgentCapability.PlanGeneration, AgentCapability.PlanApproval),
         sandboxNote = "Headless, a request for a permission is rejected and the run ends, so it reads and answers; the app never passes --auto. " +
@@ -380,6 +403,7 @@ object CliAgentSpecs {
     val OpenCode = CliAgentSpec(
         id = "cli-opencode", displayName = "OpenCode", binaries = listOf("opencode"),
         npmPackage = "opencode-ai",
+        androidInstall = AndroidCliInstall(AndroidCliInstall.Source.TermuxPackage, "opencode", note = "Installed from the Termux package repository. Not checked on a phone."),
         promptChannel = CliPromptChannel.Argument, outputFormat = CliOutputFormat.PlainText,
         capabilities = setOf(AgentCapability.RepositoryRead, AgentCapability.PlanGeneration, AgentCapability.PlanApproval),
         sandboxNote = "Run with its own permission settings, which the app cannot narrow from the command line; declared for reading and planning only. " +
@@ -393,6 +417,7 @@ object CliAgentSpecs {
      * read-only run is a `--dry-run`. The app never passes `--yes-always`, so a confirmation is declined.
      */
     val Aider = CliAgentSpec(
+        installScript = CliInstallScript("https://aider.chat/install.sh", "https://aider.chat/install.ps1"),
         id = "cli-aider", displayName = "Aider", binaries = listOf("aider"),
         promptChannel = CliPromptChannel.Argument, outputFormat = CliOutputFormat.PlainText,
         capabilities = setOf(AgentCapability.RepositoryRead, AgentCapability.RepositoryWrite, AgentCapability.PlanGeneration, AgentCapability.PlanApproval),
@@ -413,6 +438,9 @@ object CliAgentSpecs {
      * against every version, and the Test button shows what the installed one did.
      */
     val Goose = CliAgentSpec(
+        installScript = CliInstallScript(
+            "https://github.com/block/goose/releases/latest/download/download_cli.sh", unixSetting = "CONFIGURE=false",
+        ),
         id = "cli-goose", displayName = "Goose", binaries = listOf("goose"),
         promptChannel = CliPromptChannel.Stdin, outputFormat = CliOutputFormat.PlainText,
         capabilities = setOf(AgentCapability.RepositoryRead, AgentCapability.PlanGeneration, AgentCapability.PlanApproval),

@@ -1,4 +1,4 @@
-# Web sessions: Claude, ChatGPT and Gemini through your own account
+# Web sessions: chat sites through your own account
 
 The unofficial desktop and phone apps for Claude, ChatGPT and Gemini make no API calls. They hold the session a browser gets when a person signs in,
 and either speak the site's own chat service with it or drive the site's page. The Aive does the same, as three Sources that are separate from the
@@ -10,6 +10,12 @@ phone (no account or device in the build sandbox). The three private routes are 
 each page's own markup. Either can break the day a site changes, and the page fallback exists for that reason.
 
 ## What it is
+
+- **Sites.** Claude, ChatGPT and Gemini (private route, then the page); Grok, Perplexity, Le Chat (Mistral) and Kimi (the page only). Each is one
+  `WebVendor` entry: addresses, session cookie, page selectors and the API Source it stands in for. DeepSeek, Qwen, Z.ai and Copilot are not there: they
+  keep their login in the page's local storage, which this design does not keep.
+- **Instead of the API.** A signed-in, enabled account takes its company's API key's place for every step it can do, including a role set to that
+  key's Source. The key is the fallback: for a step that needs more than chat, and when the account fails or is benched.
 
 - **Where.** Android (a WebView) and desktop (the keeper's own Chromium-based browser). Not in the headless CLI.
 - **Billing.** `ProviderBilling.Subscription`: your plan pays, nothing is metered, and the spend caps never count it. It is not `keyless` (it is not a free

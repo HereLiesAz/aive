@@ -20,9 +20,13 @@ object CliLocator {
         val wellKnown = listOfNotNull(
             "/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin",
             "$home/.local/bin", "$home/.claude/local", "$home/.npm-global/bin", "$home/.bun/bin", "$home/.volta/bin",
-            "$home/.cargo/bin", "$home/go/bin",
+            "$home/.cargo/bin", "$home/go/bin", "$home/.grok/bin",
             environment["APPDATA"]?.let { "$it\\npm" },
             environment["LOCALAPPDATA"]?.let { "$it\\Programs" },
+            // Where the vendors' Windows scripts put Antigravity, Cursor and Muse.
+            environment["LOCALAPPDATA"]?.let { "$it\\agy\\bin" },
+            environment["LOCALAPPDATA"]?.let { "$it\\cursor-agent" },
+            environment["LOCALAPPDATA"]?.let { "$it\\Programs\\muse" },
         )
         return (path + wellKnown).asSequence()
             .flatMap { dir -> names.asSequence().map { File(dir, it) } }

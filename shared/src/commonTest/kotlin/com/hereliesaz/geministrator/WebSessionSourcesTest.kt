@@ -58,7 +58,7 @@ class WebSessionSourcesTest {
         // A vendor with no chat site gets no such link.
         assertTrue(
             sourceRoutes(
-                assertNotNull(ProviderCatalog.entry(ProviderCatalog.XAI_ID)),
+                assertNotNull(ProviderCatalog.entry(ProviderCatalog.KILO_ID)),
                 canSaveKey = true, canConnectFree = true, localAgents = emptyMap(), canSignIn = true,
             ).none { it.kind == SourceRouteKind.WebAccountLink },
         )
