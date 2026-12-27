@@ -15,6 +15,7 @@ All notable changes to **The Aive** are documented here from the current product
 - **Sign in from your own browser (desktop).** An extension (browser-extension/) hands a chat site's session cookie from Chrome, Edge, Brave or Firefox to Aive, for sites that refuse to sign you in inside an app. NOT tried against a live site.
 - **Android sign-in identifies as Chrome** in its client hints as well as its user agent. NOT tried on a device.
 - **Phone CLI agents run side by side**, up to four; they ran one at a time. NOT tried on a device.
+- **Phone run logs.** Every CLI run on Android saves what it printed to Downloads/Aive/logs. NOT tried on a device.
 - **Options are their own buttons.** On a Source's page and under Local agents, tapping a row installs, connects, signs in or opens its
   settings, and the row's mark and words say which state it is in: not installed, installing, installed, off or failed.
 

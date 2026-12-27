@@ -127,6 +127,9 @@ object CliRunScript {
     /** Where the run lives inside the runtime. */
     fun runFolder(runId: String): String = "$RUNTIME_HOME/.aive-cli/${safeRunId(runId)}"
 
+    /** Where what the run prints is written as it prints it; it outlives the run folder, and the host reads and removes it. */
+    fun logFolder(runId: String): String = "$RUNTIME_HOME/.aive-logs/${safeRunId(runId)}"
+
     fun build(request: CliRunRequest): CliRunBuild {
         val spec = request.spec
         if (!nonceShape.matches(request.nonce)) return CliRunBuild.Refused("The run's nonce is not 16 to 64 hex digits.")
@@ -171,6 +174,7 @@ object CliRunScript {
         assign("HOMEEXPECT", RUNTIME_HOME)
         assign("PATHVALUE", RUNTIME_PATH)
         assign("RUN", folder)
+        assign("LOGDIR", logFolder(request.runId))
         assign("REPOURL", url.orEmpty())
         assign("BASEREF", baseRef.orEmpty())
         assign("BRANCH", request.branch)
@@ -293,12 +297,15 @@ printf '\nAIVE-INSTALL-END %s\n' "§NONCE"
     private const val BODY = """
 set -u
 umask 077
+OUT="§LOGDIR/out"
+ERR="§LOGDIR/err"
+ANS="§OUT"
 sect() { printf 'AIVE-%s-BEGIN %s\n' "§1" "§NONCE"; if [ -f "§2" ]; then "§3" -c "§4" "§2"; fi; printf '\nAIVE-%s-END %s\n' "§1" "§NONCE"; }
 compact() {
-  [ -f "§RUN/out" ] && [ "§(wc -c < "§RUN/out")" -gt $ANSWER_MAX_BYTES ] || return 0
+  [ -f "§OUT" ] && [ "§(wc -c < "§OUT")" -gt $ANSWER_MAX_BYTES ] || return 0
   ATRUNC=1
   [ "§JSONOUT" = 1 ] && command -v node >/dev/null 2>&1 || return 0
-  node -e '$COMPACT_JS' "§RUN/out" >"§RUN/short" 2>/dev/null && [ -s "§RUN/short" ] && mv -f -- "§RUN/short" "§RUN/out"
+  node -e '$COMPACT_JS' "§OUT" >"§RUN/short" 2>/dev/null && [ -s "§RUN/short" ] && ANS="§RUN/short"
 }
 fin() {
   R="§(printf '%s' "§{2:-}" | tr '\r\n' '  ' | cut -c1-300)"
@@ -312,8 +319,8 @@ fin() {
     printf 'patch-truncated=%s\n' "§{PTRUNC:-0}"
     printf 'answer-truncated=%s\n' "§{ATRUNC:-0}"
     printf 'reason=%s\n' "§R"
-    sect ANSWER "§RUN/out" tail $ANSWER_MAX_BYTES
-    sect STDERR "§RUN/err" tail $STDERR_MAX_BYTES
+    sect ANSWER "§ANS" tail $ANSWER_MAX_BYTES
+    sect STDERR "§ERR" tail $STDERR_MAX_BYTES
     sect PATCH "§RUN/patch" head $PATCH_MAX_BYTES
     printf 'AIVE-RESULT-END %s\n' "§NONCE"
   }
@@ -326,11 +333,12 @@ badlink() {
     case "§r" in "§TREEREAL"|"§TREEREAL"/*) ;; *) printf '%s\n' "§{l#"§TREE"/}"; break ;; esac
   done
 }
-doclone() { timeout -k 5 300 "§{G[@]}" clone "§{CL[@]}" -- "§REPOURL" "§TREE" >"§RUN/clone.out" 2>&1; }
+doclone() { timeout -k 5 300 "§{G[@]}" clone "§{CL[@]}" -- "§REPOURL" "§TREE" >"§LOGDIR/clone.out" 2>&1; }
 [ "§HOME" = "§HOMEEXPECT" ] || fin refused "The runtime's home folder is not where The Aive expects it."
 case "§RUN" in "§HOME"/.aive-cli/?*) ;; *) fin refused "The run folder is not under the runtime's home." ;; esac
 mkdir -p -- "§HOME/.aive-cli" && chmod 700 "§HOME/.aive-cli" && rm -rf -- "§RUN" && mkdir -- "§RUN" && mkdir -- "§RUN/tmp" || fin failed "Could not make a work folder in the runtime."
 trap 'rm -rf -- "§RUN"' EXIT
+mkdir -p -- "§LOGDIR" || fin failed "Could not make a log folder in the runtime."
 TREE="§RUN/tree"
 BIN=""
 for b in "§{BINS[@]}"; do
@@ -345,9 +353,9 @@ if [ -n "§REPOURL" ]; then
   CL=(--depth 1 --no-tags --single-branch)
   if [ -n "§BASEREF" ]; then CL+=(--branch "§BASEREF"); fi
   if [ -n "§TOKENHOST" ] && [ -n "§{AIVE_GIT_TOKEN:-}" ]; then
-    ( export GIT_CONFIG_COUNT=1 "GIT_CONFIG_KEY_0=http.https://§TOKENHOST/.extraHeader" "GIT_CONFIG_VALUE_0=Authorization: Basic §(printf 'x-access-token:%s' "§AIVE_GIT_TOKEN" | base64 -w0)"; doclone ) || fin failed "The runtime's git could not clone the repository: §(tail -c 250 "§RUN/clone.out")"
+    ( export GIT_CONFIG_COUNT=1 "GIT_CONFIG_KEY_0=http.https://§TOKENHOST/.extraHeader" "GIT_CONFIG_VALUE_0=Authorization: Basic §(printf 'x-access-token:%s' "§AIVE_GIT_TOKEN" | base64 -w0)"; doclone ) || fin failed "The runtime's git could not clone the repository: §(tail -c 250 "§LOGDIR/clone.out")"
   else
-    doclone || fin failed "The runtime's git could not clone the repository (a private repository needs the token option): §(tail -c 250 "§RUN/clone.out")"
+    doclone || fin failed "The runtime's git could not clone the repository (a private repository needs the token option): §(tail -c 250 "§LOGDIR/clone.out")"
   fi
   unset AIVE_GIT_TOKEN
   TREEREAL="§(realpath -- "§TREE")"
@@ -375,7 +383,7 @@ done
 ARGV=("§{ARGS[@]}")
 if [ "§STDINPROMPT" = 1 ]; then INFILE="§RUN/prompt"; else INFILE=/dev/null; ARGV+=("§(cat "§RUN/prompt")"); fi
 cd "§TREE" || fin failed "Could not enter the work folder."
-env -i "§{E[@]}" timeout -k 10 "§TIMEOUT" "§BIN" "§{ARGV[@]}" <"§INFILE" >"§RUN/out" 2>"§RUN/err"
+env -i "§{E[@]}" timeout -k 10 "§TIMEOUT" "§BIN" "§{ARGV[@]}" <"§INFILE" >"§OUT" 2>"§ERR"
 EXITCODE=§?
 if [ "§EXITCODE" = 124 ] || [ "§EXITCODE" = 137 ]; then fin failed "§DNAME timed out and was stopped."; fi
 if [ "§EXITCODE" != 0 ]; then fin failed "§DNAME failed (exit §EXITCODE)."; fi

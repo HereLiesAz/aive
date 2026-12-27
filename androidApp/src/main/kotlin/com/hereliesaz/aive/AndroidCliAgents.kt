@@ -12,6 +12,7 @@ import com.hereliesaz.geministrator.providers.cli.CliProbe
 import com.hereliesaz.geministrator.providers.cli.CliRunBuild
 import com.hereliesaz.geministrator.providers.cli.CliRunMode
 import com.hereliesaz.geministrator.providers.cli.CliRunRequest
+import com.hereliesaz.geministrator.providers.cli.CliRunLog
 import com.hereliesaz.geministrator.providers.cli.CliRunResult
 import com.hereliesaz.geministrator.providers.cli.CliRunResultParser
 import com.hereliesaz.geministrator.providers.cli.CliRunScript
@@ -280,9 +281,21 @@ internal suspend fun runCliRequest(runtime: AndroidCliRuntime, request: CliRunRe
     }
     val token = repositoryToken?.takeIf { request.useRepositoryToken && it.isNotBlank() }
     val environment = (if (token != null) mapOf(CliRunScript.TOKEN_VARIABLE to token) else emptyMap()) + if (request.signedIn) signIn else emptyMap()
+    var finished: RuntimeExecResult? = null
     val ran = try {
-        runtime.runScript(script, (request.timeoutSeconds + 180) * 1000L, environment)
+        runtime.runScript(script, (request.timeoutSeconds + 180) * 1000L, environment).also { finished = it }
     } finally {
+        // Cancelled, timed out or done: what it printed is kept either way.
+        val end = finished
+        val outcome = when {
+            end == null -> "cancelled or never started"
+            end.startFailure != null -> "did not start: ${end.startFailure}"
+            end.timedOut -> "timed out"
+            else -> CliRunResultParser.parse(end.output, request.nonce, request.spec.outputFormat).let { "${it.status} (exit ${it.exitCode}) ${it.reason}" }
+        }
+        val header = listOf("agent: ${request.spec.displayName}", "run: ${request.runId}", "mode: ${request.mode}", "outcome: $outcome")
+        val streams = runtime.takeRunLog(request.runId) + ("runtime" to end?.output.orEmpty())
+        runtime.saveRunLog("${System.currentTimeMillis()}-${request.spec.id}-${request.runId}.log", CliRunLog.compose(header, streams))
         runtime.removeRun(request.runId)
     }
     if (ran.startFailure != null) return failedResult("Could not start the Linux runtime: ${ran.startFailure}")

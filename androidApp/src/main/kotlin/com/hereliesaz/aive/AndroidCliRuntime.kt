@@ -9,6 +9,8 @@ import io.ktor.client.HttpClient
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.RandomAccessFile
+import com.hereliesaz.geministrator.providers.cli.CliRunLog
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
@@ -102,6 +104,8 @@ internal class AndroidCliRuntime(
     private val scope: CoroutineScope,
     private val supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList(),
     private val hostEnvironment: () -> Map<String, String> = { System.getenv() },
+    /** Where a run's log is put for the keeper (name, text). */
+    private val keepLog: (String, String) -> Unit = { _, _ -> },
 ) {
     private val downloader = AndroidResumableFileDownloader(httpClient)
     private val random = SecureRandom()
@@ -518,6 +522,30 @@ internal class AndroidCliRuntime(
     }
 
     /** Deletes a run's folder from the guest's home, for a run that was stopped before its own script could clean up. */
+    /** What run [runId] printed, by stream name (the end of each), and removes it from the runtime. */
+    fun takeRunLog(runId: String): List<Pair<String, String>> {
+        val folder = File(home, ".aive-logs/" + CliRunScript.safeRunId(runId))
+        val streams = listOf("clone" to "clone.out", "stdout" to "out", "stderr" to "err").map { (name, file) ->
+            name to runCatching { tailOf(File(folder, file), CliRunLog.MAX_SECTION_CHARS + 1) }.getOrDefault("")
+        }
+        runCatching { deleteTree(folder) }
+        return streams
+    }
+
+    private fun tailOf(file: File, max: Int): String {
+        if (!file.isFile) return ""
+        RandomAccessFile(file, "r").use { handle ->
+            val size = minOf(handle.length(), max.toLong())
+            handle.seek(handle.length() - size)
+            val bytes = ByteArray(size.toInt())
+            handle.readFully(bytes)
+            return bytes.decodeToString()
+        }
+    }
+
+    /** Saves a run's log where the keeper can pull it. */
+    fun saveRunLog(name: String, text: String) = keepLog(name, text)
+
     fun removeRun(runId: String) {
         runCatching { deleteTree(File(home, ".aive-cli/" + CliRunScript.safeRunId(runId))) }
     }

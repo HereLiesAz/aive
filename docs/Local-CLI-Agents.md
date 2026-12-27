@@ -141,3 +141,9 @@ Open points: proot may prove too slow for npm and git; the alternative is HG2Gui
 Up to four CLI runs share the Linux runtime at once, each in its own proot process, run folder and proot temp folder; the root
 filesystem and home are shared. Installs take turns but do not stop runs, so updating a CLI that is running may break that run
 (`CliRuntimeGate`).
+
+## Run logs (phone)
+
+Every run, however it ends, leaves one file in `Downloads/Aive/logs` (`adb pull /sdcard/Download/Aive/logs`): the outcome, the clone's
+output, everything the CLI printed and the script's result, with secrets scrubbed (best effort). The newest 100 are kept. Below Android 10
+they are in the app's external files folder. A run cut off by the app itself being killed leaves no file.

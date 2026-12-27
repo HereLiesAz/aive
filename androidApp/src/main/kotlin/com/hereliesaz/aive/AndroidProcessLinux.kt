@@ -31,6 +31,7 @@ internal class AndroidProcessLinux private constructor(context: Context) {
     val runtime: AndroidCliRuntime? = if (!CLI_RUNTIME_AVAILABLE) null else AndroidCliRuntime(
         nativeLibraryDir = File(context.applicationInfo.nativeLibraryDir),
         dataRoot = File(context.filesDir, "cli-runtime"),
+        keepLog = { name, text -> CliRunLogs.save(context, name, text) },
         // Its own client: an activity closes the one it made when it is destroyed.
         httpClient = HttpClient(OkHttp) {
             install(HttpTimeout) {
