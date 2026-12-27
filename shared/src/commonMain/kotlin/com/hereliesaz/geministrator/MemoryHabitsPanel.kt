@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.rowlead_offers
+import com.hereliesaz.geministrator.resources.rowlead_formation
+import com.hereliesaz.geministrator.resources.rowlead_formed
+import com.hereliesaz.geministrator.resources.rowlead_replay
+import com.hereliesaz.geministrator.resources.rowlead_library
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -155,17 +160,17 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions, offers: HabitOfferAc
     SubScreens(
         listOfNotNull(
             offers?.let {
-                MenuScreen(stringResource(Res.string.memhabits_offers_row), null, "memory-page-offers") { HabitOffersPanel(it) }
+                MenuScreen(stringResource(Res.string.memhabits_offers_row), stringResource(Res.string.rowlead_offers), "memory-page-offers") { HabitOffersPanel(it) }
             },
-            MenuScreen(stringResource(Res.string.memhabits_formed_row), needsSwarm, "memory-page-habits") {
+            MenuScreen(stringResource(Res.string.memhabits_formed_row), needsSwarm ?: stringResource(Res.string.rowlead_formed), "memory-page-habits") {
                 ofSwarm { FormedHabits(controller, it, snapshot) }
             },
-            MenuScreen(stringResource(Res.string.habits_replay_title), needsSwarm, "memory-page-replay") {
+            MenuScreen(stringResource(Res.string.habits_replay_title), needsSwarm ?: stringResource(Res.string.rowlead_replay), "memory-page-replay") {
                 ofSwarm { ReplayScreen(controller, it, snapshot) }
             },
             // The formation numbers are yours whatever has formed so far, so they need no swarm.
-            MenuScreen(stringResource(Res.string.memhabits_formation_row), null, "memory-page-formation") { FormationSettingsRows() },
-            MenuScreen(stringResource(Res.string.habits_library_title), needsSwarm, "memory-page-library") {
+            MenuScreen(stringResource(Res.string.memhabits_formation_row), stringResource(Res.string.rowlead_formation), "memory-page-formation") { FormationSettingsRows() },
+            MenuScreen(stringResource(Res.string.habits_library_title), needsSwarm ?: stringResource(Res.string.rowlead_library), "memory-page-library") {
                 ofSwarm { ProcedureLibrary(keeper, controller, it, snapshot) }
             },
         ),

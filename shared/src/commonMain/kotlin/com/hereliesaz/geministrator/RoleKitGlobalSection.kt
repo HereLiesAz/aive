@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_remove_written
+import com.hereliesaz.geministrator.resources.common_remove
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,18 +40,24 @@ internal fun RoleKitGlobalSection() {
     val roles by produceState<List<RoleKitGlobalRole>>(emptyList(), reload) { value = runCatching { host.roles() }.getOrDefault(emptyList()) }
     var asking by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     var said by remember { mutableStateOf<List<String>>(emptyList()) }
+    var removing by remember { mutableStateOf<String?>(null) }
     val scope = rememberLoggedScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.rolekit_detail), style = deviceDim)
         roles.forEach { role ->
             DeviceSwitch(role.name, role.installed, "rolekit-${role.roleId}") { on ->
                 if (on) scope.launch { asking = role.roleId to host.preview(role.roleId) }
-                else scope.launch { said = host.remove(role.roleId); reload++ }
+                else removing = role.roleId
             }
             if (role.installed) {
                 HudAction(stringResource(Res.string.rolekit_check), { scope.launch { said = host.check(role.roleId) } }, tag = "rolekit-check-${role.roleId}")
-                HudAction(stringResource(Res.string.rolekit_remove), { scope.launch { said = host.remove(role.roleId); reload++ } }, tag = "rolekit-remove-${role.roleId}")
+                HudAction(stringResource(Res.string.rolekit_remove), { removing = role.roleId }, tag = "rolekit-remove-${role.roleId}")
             }
+            // The switch and the button both ask: either way the files written are deleted.
+            if (removing == role.roleId) ConfirmPrompt(
+                stringResource(Res.string.confirm_remove_written, role.name), stringResource(Res.string.common_remove), "rolekit-remove-${role.roleId}",
+                onNo = { removing = null },
+            ) { removing = null; scope.launch { said = host.remove(role.roleId); reload++ } }
         }
         asking?.let { (roleId, lines) ->
             if (lines.isEmpty()) Text(stringResource(Res.string.rolekit_nothing), style = deviceDim)

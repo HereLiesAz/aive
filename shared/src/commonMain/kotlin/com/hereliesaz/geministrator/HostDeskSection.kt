@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_remove_program
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,7 +83,7 @@ internal fun HostDeskSection() {
         sessions.forEach { s ->
             Text(stringResource(Res.string.hostdesk_session, s.label, s.roleName, s.state, s.tasksTaken, s.resultsSent), style = deviceDim)
             s.kitNote?.let { Text(it, style = deviceDim) }
-            HudAction(stringResource(Res.string.hostdesk_remove), { scope.launch { said = desk.remove(s.id); reload++ } }, tag = "hostdesk-remove-${s.id}")
+            ConfirmAction(stringResource(Res.string.hostdesk_remove), stringResource(Res.string.confirm_remove_program, s.label), "hostdesk-remove-${s.id}") { scope.launch { said = desk.remove(s.id); reload++ } }
         }
         said?.let { Text(it, style = deviceDim) }
         if (recent.isNotEmpty()) {

@@ -131,19 +131,19 @@ internal enum class SettingsSection(val title: StringResource, val group: Settin
     MemoryBackup(Res.string.memsec_backup, SettingsGroup.Memory),
     MemoryQueue(Res.string.memsec_queue, SettingsGroup.Memory, Res.string.memsec_queue_lead),
     MemoryAgents(Res.string.memsec_agents, SettingsGroup.Memory, Res.string.memsec_agents_lead),
-    Sources(Res.string.settings_section_sources, SettingsGroup.Evolve),
-    LocalAgents(Res.string.settings_section_local_agents, SettingsGroup.Evolve),
-    Tools(Res.string.settings_section_tools, SettingsGroup.Evolve),
-    Agents(Res.string.settings_section_remote_agents, SettingsGroup.Evolve),
-    Specialists(Res.string.specialists_title, SettingsGroup.Evolve),
-    Store(Res.string.settings_section_store, SettingsGroup.Evolve),
-    Device(Res.string.settings_section_device, SettingsGroup.Settings),
-    Compute(Res.string.settings_section_other_devices, SettingsGroup.Settings),
-    Chat(Res.string.settings_section_chat_bots, SettingsGroup.Settings),
-    Telemetry(Res.string.settings_section_traces, SettingsGroup.Settings),
-    Entire(Res.string.settings_section_entire, SettingsGroup.Settings),
-    Setup(Res.string.settings_section_setup_file, SettingsGroup.Settings),
-    Log(Res.string.settings_section_log, SettingsGroup.Settings),
+    Sources(Res.string.settings_section_sources, SettingsGroup.Evolve, Res.string.sectionlead_sources),
+    LocalAgents(Res.string.settings_section_local_agents, SettingsGroup.Evolve, Res.string.sectionlead_localagents),
+    Tools(Res.string.settings_section_tools, SettingsGroup.Evolve, Res.string.sectionlead_tools),
+    Agents(Res.string.settings_section_remote_agents, SettingsGroup.Evolve, Res.string.sectionlead_agents),
+    Specialists(Res.string.specialists_title, SettingsGroup.Evolve, Res.string.sectionlead_specialists),
+    Store(Res.string.settings_section_store, SettingsGroup.Evolve, Res.string.sectionlead_store),
+    Device(Res.string.settings_section_device, SettingsGroup.Settings, Res.string.sectionlead_device),
+    Compute(Res.string.settings_section_other_devices, SettingsGroup.Settings, Res.string.sectionlead_compute),
+    Chat(Res.string.settings_section_chat_bots, SettingsGroup.Settings, Res.string.sectionlead_chat),
+    Telemetry(Res.string.settings_section_traces, SettingsGroup.Settings, Res.string.sectionlead_telemetry),
+    Entire(Res.string.settings_section_entire, SettingsGroup.Settings, Res.string.sectionlead_entire),
+    Setup(Res.string.settings_section_setup_file, SettingsGroup.Settings, Res.string.sectionlead_setup),
+    Log(Res.string.settings_section_log, SettingsGroup.Settings, Res.string.sectionlead_log),
 }
 
 /** Settings itself: the few things that are about this device and the app, each its own screen. */
@@ -169,9 +169,12 @@ internal fun SectionMenu(
     val target = startOn?.takeIf { it in sections }
     var open by remember { mutableStateOf(target) }
     var extraOpen by remember { mutableStateOf(false) }
+    // Whether the screen on show was reached by a jump rather than a tap on its row: a jump to failed Sources goes on to their list.
+    var jumped by remember { mutableStateOf(target != null) }
     // A jump to a section (the Sources when they failed, a package for the Store) leaves the dialog's own screen.
-    LaunchedEffect(target, jump) { if (target != null) { open = target; extraOpen = false } }
+    LaunchedEffect(target, jump) { if (target != null) { open = target; extraOpen = false; jumped = true } }
     val shown = open?.takeIf { it in sections }
+    val jumpedBy = jump.takeIf { jumped }
     // A menu with a way to close is a dialog of its own: the one frame, its header (back, the page's name, close) fixed above the scrolling page.
     if (onClose != null) {
         if (shown != null) BackFromHere { open = null }
@@ -180,11 +183,11 @@ internal fun SectionMenu(
                 header()
                 sections.forEach { section ->
                     NavRow(
-                        stringResource(section.title), sectionSummary(section, settings), { open = section },
+                        stringResource(section.title), sectionSummary(section, settings), { open = section; jumped = false },
                         tag = "settings-open-${section.name.lowercase()}",
                     )
                 }
-            } else SectionScreen(shown, settings)
+            } else SectionScreen(shown, settings, jumpedBy)
         }
         return
     }
@@ -200,23 +203,23 @@ internal fun SectionMenu(
                 extra?.let { NavRow(it.title, it.summary, { extraOpen = true }, tag = it.tag) }
                 sections.forEach { section ->
                     NavRow(
-                        stringResource(section.title), sectionSummary(section, settings), { open = section },
+                        stringResource(section.title), sectionSummary(section, settings), { open = section; jumped = false },
                         tag = "settings-open-${section.name.lowercase()}",
                     )
                 }
             }
         } else {
             PageHeader(stringResource(current.title)) { open = null }
-            Column(Modifier.fillMaxWidth().listScroll(460.dp)) { SectionScreen(current, settings) }
+            Column(Modifier.fillMaxWidth().listScroll(460.dp)) { SectionScreen(current, settings, jumpedBy) }
         }
     }
 }
 
-/** One section's own screen. */
+/** One section's own screen. [jump] counts the jumps that led here; null when its row was tapped. */
 @Composable
-internal fun SectionScreen(section: SettingsSection, settings: SettingsActions) {
+internal fun SectionScreen(section: SettingsSection, settings: SettingsActions, jump: Int? = null) {
     when (section) {
-        SettingsSection.Sources -> settings.sources?.let { SourcesMenu(it) }
+        SettingsSection.Sources -> settings.sources?.let { SourcesMenu(it, jump) }
         SettingsSection.Tools -> settings.tools?.let { ToolsSection(it) }
         SettingsSection.Repositories -> settings.repositories?.let { RepositoriesSection(it) }
         SettingsSection.Device -> settings.device?.let { DeviceSection(it) }

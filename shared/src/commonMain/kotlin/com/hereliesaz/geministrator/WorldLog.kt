@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_clear_log
 import com.hereliesaz.geministrator.resources.log_repeat_count
 import com.hereliesaz.geministrator.resources.log_shorten
 import com.hereliesaz.geministrator.resources.log_read_all
@@ -612,6 +613,7 @@ internal fun LogSection() {
     val log = LocalWorldLog.current
     var keep by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(WorldLogKeeping.keeping) }
     var said by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var cleared by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val dim = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
     // Resolved here: the switch's handler is not composable.
     val savedNow = stringResource(Res.string.log_keep_saved_now)
@@ -629,6 +631,7 @@ internal fun LogSection() {
                 said = if (it) savedNow else savedGone
             }, stringResource(Res.string.log_keep_switch_name), tag = "log-keep")
         } }
+        said?.let { Text(it, style = hudCaps(10)) }
         Text(stringResource(Res.string.log_keep_detail, WorldLogKeeping.KEPT_LINES), style = dim)
         var reload by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(WorldLogKeeping.reloadLines) }
         HudAction(stringResource(Res.string.log_reload_label, reload), {
@@ -636,12 +639,12 @@ internal fun LogSection() {
             WorldLogKeeping.setReloadLines(reload)
         }, glyph = HudGlyph.Link, tag = "log-reload")
         Text(stringResource(Res.string.log_reload_detail), style = dim)
-        HudAction(stringResource(Res.string.log_clear), {
+        ConfirmAction(stringResource(Res.string.log_clear), stringResource(Res.string.confirm_clear_log), "log-clear", glyph = HudGlyph.Close) {
             log?.lines?.clear()
             WorldLogKeeping.clearSaved()
-            said = clearedWord
-        }, glyph = HudGlyph.Close, tag = "log-clear")
-        said?.let { Text(it, style = hudCaps(10)) }
+            cleared = true
+        }
+        if (cleared) Text(clearedWord, style = hudCaps(10))
     }
 }
 

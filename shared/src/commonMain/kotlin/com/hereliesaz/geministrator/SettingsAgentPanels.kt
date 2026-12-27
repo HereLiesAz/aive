@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.specialists_role_pick
+import com.hereliesaz.geministrator.resources.specialists_not_added
+import com.hereliesaz.geministrator.resources.confirm_forget_claim
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +74,8 @@ internal class SpecialistActions(
     /** The tools a role names (what the picker offers), and keeping only the checked ones of it for an identity. Null where not wired. */
     val roleTools: (suspend (roleId: String) -> List<String>)? = null,
     val restrictTools: (suspend (id: String, roleId: String, checked: Set<String>) -> Unit)? = null,
+    /** The roles one can be provisioned as, id to the name the keeper reads; where there are none to pick from, the id is typed. */
+    val roles: suspend () -> List<Pair<String, String>> = { emptyList() },
 )
 
 private fun basisLabel(basis: DeclaredBasis): StringResource = when (basis) {
@@ -96,9 +101,9 @@ internal fun AgentClaimsPanel(claims: AgentClaimActions) {
             if (row.refs.isNotEmpty()) Text(stringResource(Res.string.agentclaims_refs, row.refs.joinToString(", ")), style = deviceDim)
             if (row.supportedBy.isNotEmpty() || row.contradictedBy.isNotEmpty()) Text(
                 stringResource(Res.string.agentclaims_links, row.supportedBy.size, row.contradictedBy.size), style = deviceDim)
-            HudAction(stringResource(Res.string.agentclaims_forget), {
+            ConfirmAction(stringResource(Res.string.agentclaims_forget), stringResource(Res.string.confirm_forget_claim), "agent-claim-forget-${row.id}") {
                 scope.launch { runCatchingCancellable { claims.forget(row.id) }; reload++ }
-            }, tag = "agent-claim-forget-${row.id}")
+            }
             }
         }
     }
@@ -113,11 +118,14 @@ internal fun SpecialistsPanel(specialists: SpecialistActions) {
     var reload by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("") }
+    var roles by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var refused by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(reload) {
         rows = runCatchingCancellable {
             specialistRows(specialists.profiles(), specialists.provisioned(), specialists.relationships(), specialists.skills())
         }.getOrDefault(emptyList())
+        roles = runCatchingCancellable { specialists.roles() }.getOrDefault(emptyList())
         restrictions = runCatchingCancellable { specialists.restrictions() }.getOrDefault(emptyList())
         limits = restrictions.filter { it.noTools }.map { it.id }.toSet()
         roleTools = specialists.roleTools?.let { load ->
@@ -129,7 +137,7 @@ internal fun SpecialistsPanel(specialists: SpecialistActions) {
         if (rows != null && rows.orEmpty().isEmpty()) Text(stringResource(Res.string.specialists_none), style = deviceDim)
         rows.orEmpty().forEach { row ->
             SectionItem {
-            Text(stringResource(Res.string.specialists_row, specialistLabel(row), row.roleId, row.answered, row.failed,
+            Text(stringResource(Res.string.specialists_row, specialistLabel(row), roles.firstOrNull { it.first == row.roleId }?.second ?: row.roleId, row.answered, row.failed,
                 row.notesSent, row.notesReceived), style = deviceDim)
             row.skills.forEach { Text(stringResource(Res.string.specialists_skill, it.kind, it.completed, it.verified), style = deviceDim) }
             specialists.restrict?.let { restrict ->
@@ -156,13 +164,19 @@ internal fun SpecialistsPanel(specialists: SpecialistActions) {
             }
             }
         }
-        HudField(name, { name = it }, stringResource(Res.string.specialists_name_hint), stringResource(Res.string.specialists_name_hint))
-        HudField(role, { role = it }, stringResource(Res.string.specialists_role_hint), stringResource(Res.string.specialists_role_hint))
+        HudField(name, { name = it; refused = false }, stringResource(Res.string.specialists_name_hint), stringResource(Res.string.specialists_name_hint))
+        if (roles.isEmpty()) HudField(role, { role = it; refused = false }, stringResource(Res.string.specialists_role_hint), stringResource(Res.string.specialists_role_hint))
+        else {
+            HudCaption(stringResource(Res.string.specialists_role_pick))
+            roles.forEach { (id, words) -> ChoiceRow(words, role == id, { role = id; refused = false }, tag = "specialist-role-$id") }
+        }
         HudAction(stringResource(Res.string.specialists_provision), {
             scope.launch {
-                if (runCatchingCancellable { specialists.provision(name, role.trim()) }.getOrDefault(false)) { name = ""; role = "" }
+                refused = !runCatchingCancellable { specialists.provision(name, role.trim()) }.getOrDefault(false)
+                if (!refused) { name = ""; role = "" }
                 reload++
             }
         }, enabled = name.isNotBlank() && role.isNotBlank(), tag = "specialist-provision")
+        if (refused) Text(stringResource(Res.string.specialists_not_added), style = deviceDim)
     }
 }

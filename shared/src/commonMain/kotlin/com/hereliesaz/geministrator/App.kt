@@ -12,7 +12,6 @@ import com.hereliesaz.geministrator.resources.app_setup_nothing_chosen
 import com.hereliesaz.geministrator.resources.app_setup_nothing_saved
 import com.hereliesaz.geministrator.resources.app_setup_saved_to
 import com.hereliesaz.geministrator.resources.app_starting_starter
-import com.hereliesaz.geministrator.memory.stageWords
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
@@ -1492,7 +1491,7 @@ fun App(
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
                         queen = QueenActions({ queenLevelStore.level }, { queenLevelStore.set(it) }),
-                        memory = memoryLayer?.let { layer -> MemoryActions(layer.settings, { change -> scope.launch { layer.updateSettings(change) } }, MemoryKeeperActions(layer, projectFileService, ArtifactFolderHost.service), runtime?.let { rt -> PeerThreadActions { rt.cognitiveEvents(200) } }, runtime?.let { rt -> AgentClaimActions({ rt.collectiveEvidence.snapshot() }, { rt.collectiveEvidence.forget(it) }) }, runtime?.let { rt -> SpecialistActions(rt::collectiveSpecialistProfiles, rt::provisionedSpecialists, rt::specialistRelationships, rt::specialistSkills, rt::provisionSpecialist, rt::specialistRestrictions, rt::restrictSpecialist, rt::specialistRoleTools, rt::restrictSpecialistTools) }, runtime?.let { rt -> DissentActions(rt::openDissentDisputes, rt::resolveDissent) }, runtime?.let { rt -> PeerRetentionActions(rt::peerRetention, rt::setPeerRetention) }, habitOffers = HabitOfferActions(
+                        memory = memoryLayer?.let { layer -> MemoryActions(layer.settings, { change -> scope.launch { layer.updateSettings(change) } }, MemoryKeeperActions(layer, projectFileService, ArtifactFolderHost.service), runtime?.let { rt -> PeerThreadActions { rt.cognitiveEvents(200) } }, runtime?.let { rt -> AgentClaimActions({ rt.collectiveEvidence.snapshot() }, { rt.collectiveEvidence.forget(it) }) }, runtime?.let { rt -> SpecialistActions(rt::collectiveSpecialistProfiles, rt::provisionedSpecialists, rt::specialistRelationships, rt::specialistSkills, rt::provisionSpecialist, rt::specialistRestrictions, rt::restrictSpecialist, rt::specialistRoleTools, rt::restrictSpecialistTools, rt::specialistRoleChoices) }, runtime?.let { rt -> DissentActions(rt::openDissentDisputes, rt::resolveDissent) }, runtime?.let { rt -> PeerRetentionActions(rt::peerRetention, rt::setPeerRetention) }, habitOffers = HabitOfferActions(
                             offers = {
                                 improvementStore.state().proposals
                                     .filter { it.source == com.hereliesaz.geministrator.workflow.improvement.ImprovementSource.Habit && (it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Proposed || it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Adopted) }
@@ -1562,7 +1561,7 @@ fun App(
                                                     }
                                                 } }
                                                 if (hosted.isEmpty()) applyNow()
-                                                else SetupImportResult("", hostedMemory = PendingHostedMemory(hosted.map { it.stageWords() }, applyNow))
+                                                else SetupImportResult("", hostedMemory = PendingHostedMemory(hosted.map { getString(stageLabelResource(it)) }, applyNow))
                                             }
                                         } catch (failure: CancellationException) {
                                             throw failure

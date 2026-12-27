@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_remove_written
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,7 +68,7 @@ internal fun PluginSourceSection() {
         installed.forEach { p ->
             Text(p.label, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
             HudAction(stringResource(Res.string.rolekit_check), { scope.launch { said = host.check(p.slug) } }, tag = "plugin-check-${p.slug}")
-            HudAction(stringResource(Res.string.rolekit_remove), { scope.launch { said = host.remove(p.slug); reload++ } }, tag = "plugin-remove-${p.slug}")
+            ConfirmAction(stringResource(Res.string.rolekit_remove), stringResource(Res.string.confirm_remove_written, p.label), "plugin-remove-${p.slug}") { scope.launch { said = host.remove(p.slug); reload++ } }
         }
         said.forEach { Text(it, style = deviceDim) }
     }

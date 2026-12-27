@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_remove_source
+import com.hereliesaz.geministrator.resources.confirm_sign_out_source
 import com.hereliesaz.geministrator.resources.sources_tab_available
 import com.hereliesaz.geministrator.resources.more_sources_allow_per_call
 import com.hereliesaz.geministrator.resources.more_sources_per_call_off
@@ -221,12 +223,17 @@ private fun emptySourceTab(tab: SourceTab): String = when (tab) {
 
 /** The Sources' menu: rows only, each a screen of its own (the Sources, an endpoint of your own, the spend caps, the subscriptions). */
 @Composable
-internal fun SourcesMenu(actions: SourcesActions) {
+internal fun SourcesMenu(actions: SourcesActions, jump: Int? = null) {
     val cliHost = com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current
     var preference by remember { mutableStateOf(com.hereliesaz.geministrator.providers.SourcePreferenceStore.current) }
     val failing = actions.failed.keys.map { vendorOf(it) ?: it }.toSet().size
+    // Jumped to because a Source failed: the list opens at once, not the rows, and again on a later jump.
+    val toList = jump != null && actions.listed && (actions.problem || actions.failed.isNotEmpty())
+    val openScreen = remember { mutableStateOf("sources-open-list".takeIf { toList }) }
+    androidx.compose.runtime.LaunchedEffect(jump) { if (toList) openScreen.value = "sources-open-list" }
     SubScreens(
-        listOfNotNull(
+        openTag = openScreen,
+        screens = listOfNotNull(
             MenuScreen(
                 stringResource(Res.string.sources_menu_list),
                 if (failing > 0) stringResource(Res.string.sources_menu_failing, failing) else stringResource(Res.string.sources_menu_list_summary),
@@ -531,7 +538,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
                                 HudAction(stringResource(Res.string.settings_sources_connect), { actions.connectFree?.invoke(target) }, glyph = HudGlyph.Link, tag = "source-connect-$target")
                             } else {
                                 MemberSwitch(member)
-                                HudAction(stringResource(Res.string.settings_sources_remove_this), { ProviderEnablement.set(target, true); actions.disconnect(target) }, glyph = HudGlyph.Close, tag = "source-disconnect-$target")
+                                ConfirmAction(stringResource(Res.string.settings_sources_remove_this), stringResource(Res.string.confirm_remove_source, member.displayName), "source-disconnect-$target", glyph = HudGlyph.Close) { ProviderEnablement.set(target, true); actions.disconnect(target) }
                             }
                             actions.failed[target]?.let { Text(stringResource(failureLabelFor(member, it)), style = hudCaps(10)) }
                         }
@@ -539,13 +546,16 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
                 }
             }
         }
-        if (linked) HudAction(stringResource(Res.string.settings_sources_remove_this), {
+        if (linked) ConfirmAction(
+            stringResource(Res.string.settings_sources_remove_this), stringResource(Res.string.confirm_remove_source, entry.displayName),
+            "source-disconnect-${entry.id}", glyph = HudGlyph.Close,
+        ) {
             ProviderEnablement.set(entry.id, true)
             // A web account's kept session goes with it.
             WebVendor.byProviderId(entry.id)?.let { vendor -> webPlatform?.signOut(vendor) }
             actions.disconnect(entry.id)
             onBack()
-        }, glyph = HudGlyph.Close, tag = "source-disconnect-${entry.id}")
+        }
     }
 }
 
@@ -587,7 +597,7 @@ private fun WebSignInControls(
             else stringResource(Res.string.settings_sources_sign_in_to, vendor.displayName),
             signIn, glyph = HudGlyph.Link, tag = "source-signin-${entry.id}",
         )
-        if (linked) HudAction(stringResource(Res.string.settings_sources_sign_out), { platform.signOut(vendor); actions.disconnect(entry.id) }, glyph = HudGlyph.Close, tag = "source-signout-${entry.id}")
+        if (linked) ConfirmAction(stringResource(Res.string.settings_sources_sign_out), stringResource(Res.string.confirm_sign_out_source, vendor.displayName), "source-signout-${entry.id}", glyph = HudGlyph.Close) { platform.signOut(vendor); actions.disconnect(entry.id) }
         said?.let { Text(it, style = hudCaps(10)) }
     }
 }

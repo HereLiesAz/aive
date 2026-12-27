@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.domain.keeperName
 import com.hereliesaz.geministrator.domain.QuarantineStatus
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.queen.QuarantineRuling
@@ -702,6 +703,10 @@ class ApplicationRuntime private constructor(
     /** The tools a role names in its own ceiling (empty when it names none); what the picker may offer. */
     internal suspend fun specialistRoleTools(roleId: String): List<String> =
         activeRoles(resolveRoleCollection(persistence.roles.all())).firstOrNull { it.id.value == roleId }?.toolCeiling.orEmpty()
+
+    /** The roles a specialist can be provisioned as: id to the name the keeper reads. */
+    internal suspend fun specialistRoleChoices(): List<Pair<String, String>> =
+        activeRoles(resolveRoleCollection(persistence.roles.all())).map { it.id.value to it.keeperName() }.sortedBy { it.second }
 
     /** Keeper-initiated: keep only the [checked] tools of the identity's role (see [com.hereliesaz.geministrator.limitFromChoices]); narrowing only. */
     internal suspend fun restrictSpecialistTools(id: String, roleId: String, checked: Set<String>) {

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_stop_trying
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -92,7 +93,7 @@ internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
                     style = deviceDim,
                 )
                 HudAction(stringResource(Res.string.mempanel_queue_retry), { work { controller.retry(row.id) } }, tag = "memory-queue-retry-${row.id.value}")
-                HudAction(stringResource(Res.string.mempanel_queue_discard), { work { controller.discard(row.id) } }, tag = "memory-queue-discard-${row.id.value}")
+                ConfirmAction(stringResource(Res.string.mempanel_queue_discard), stringResource(Res.string.confirm_stop_trying), "memory-queue-discard-${row.id.value}") { work { controller.discard(row.id) } }
                 }
             }
             Text(stringResource(Res.string.mempanel_queue_discard_note), style = deviceDim)

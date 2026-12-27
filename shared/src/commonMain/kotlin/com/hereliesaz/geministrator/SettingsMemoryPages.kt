@@ -36,7 +36,7 @@ internal fun MemoryPage(section: SettingsSection, memory: MemoryActions) {
             SettingsSection.MemoryEngines -> keeper?.let { MemoryEnginesList(it.controller, now) }
             SettingsSection.MemoryPolicy -> SubScreens(
                 listOfNotNull(
-                    MenuScreen(stringResource(Res.string.bisoc_roles_label), null, "memory-page-writers") { WriterRoles() },
+                    MenuScreen(stringResource(Res.string.bisoc_roles_label), stringResource(Res.string.rowlead_writers), "memory-page-writers") { WriterRoles() },
                     MenuScreen(
                         stringResource(Res.string.memsort_label),
                         stringResource(if (now.creaturesSortMemory) Res.string.affordance_on else Res.string.affordance_off),
@@ -49,7 +49,7 @@ internal fun MemoryPage(section: SettingsSection, memory: MemoryActions) {
                         ) { on -> memory.update { it.copy(creaturesSortMemory = on) } }
                     },
                     keeper?.let {
-                        MenuScreen(stringResource(Res.string.memmodel_policy_title), null, "memory-page-consolidation") {
+                        MenuScreen(stringResource(Res.string.memmodel_policy_title), stringResource(Res.string.rowlead_consolidation), "memory-page-consolidation") {
                             MemoryConsolidationControls(it.controller, now)
                         }
                     },
@@ -68,10 +68,10 @@ internal fun MemoryPage(section: SettingsSection, memory: MemoryActions) {
             SettingsSection.MemoryQueue -> keeper?.let { MemoryQueuePages(it) }
             SettingsSection.MemoryAgents -> SubScreens(
                 listOfNotNull(
-                    memory.peers?.let { MenuScreen(stringResource(Res.string.peerthreads_title), null, "memory-page-threads") { PeerThreadsPanel(it) } },
-                    memory.claims?.let { MenuScreen(stringResource(Res.string.agentclaims_title), null, "memory-page-claims") { AgentClaimsPanel(it) } },
-                    memory.dissent?.let { MenuScreen(stringResource(Res.string.dissent_title), null, "memory-page-objections") { DissentPanel(it) } },
-                    memory.peerRetention?.let { MenuScreen(stringResource(Res.string.peerretention_title), null, "memory-page-retention") { PeerRetentionPanel(it) } },
+                    memory.peers?.let { MenuScreen(stringResource(Res.string.peerthreads_title), stringResource(Res.string.rowlead_threads), "memory-page-threads") { PeerThreadsPanel(it) } },
+                    memory.claims?.let { MenuScreen(stringResource(Res.string.agentclaims_title), stringResource(Res.string.rowlead_claims), "memory-page-claims") { AgentClaimsPanel(it) } },
+                    memory.dissent?.let { MenuScreen(stringResource(Res.string.dissent_title), stringResource(Res.string.rowlead_objections), "memory-page-objections") { DissentPanel(it) } },
+                    memory.peerRetention?.let { MenuScreen(stringResource(Res.string.peerretention_title), stringResource(Res.string.rowlead_retention), "memory-page-retention") { PeerRetentionPanel(it) } },
                 ),
             )
             else -> Unit
@@ -99,15 +99,15 @@ private fun MemoryWritePages(keeper: MemoryKeeperActions) {
         listOfNotNull(
             // A chat export is a file: with no file picker there is nothing to offer.
             keeper.files?.let {
-                MenuScreen(stringResource(Res.string.memadd_import_title), null, "memory-page-chat") { ChatImportControls(keeper) }
+                MenuScreen(stringResource(Res.string.memadd_import_title), stringResource(Res.string.rowlead_chat), "memory-page-chat") { ChatImportControls(keeper) }
             },
-            MenuScreen(stringResource(Res.string.memadd_write_title), null, "memory-page-write") {
+            MenuScreen(stringResource(Res.string.memadd_write_title), stringResource(Res.string.rowlead_write), "memory-page-write") {
                 ShownSwarm(keeper.controller)
                 WriteMemoryControls(keeper)
             },
-            MenuScreen(stringResource(Res.string.mempanel_import_title), null, "memory-page-swarm-import") { MemoryImportPanel(keeper) },
-            MenuScreen(stringResource(Res.string.bisociate_title), null, "memory-page-bisociate") { BisociatePanel(keeper) },
-            MenuScreen(stringResource(Res.string.mechprop_title), null, "memory-page-mechanisms") {
+            MenuScreen(stringResource(Res.string.mempanel_import_title), stringResource(Res.string.rowlead_swarm), "memory-page-swarm-import") { MemoryImportPanel(keeper) },
+            MenuScreen(stringResource(Res.string.bisociate_title), stringResource(Res.string.rowlead_bisociate), "memory-page-bisociate") { BisociatePanel(keeper) },
+            MenuScreen(stringResource(Res.string.mechprop_title), stringResource(Res.string.rowlead_mechanisms), "memory-page-mechanisms") {
                 ShownSwarm(keeper.controller)
                 MechanismProposalsPanel(keeper)
             },
@@ -124,7 +124,7 @@ private fun MemoryBankPages(keeper: MemoryKeeperActions) {
     SubScreens(
         listOf(
             MenuScreen(stringResource(Res.string.mempanel_bank_title), shown, "memory-page-bank") { MemoryBankPanel(keeper) },
-            MenuScreen(stringResource(Res.string.mempanel_bank_expand_title), null, "memory-page-widen") { MemoryWidenPanel(keeper) },
+            MenuScreen(stringResource(Res.string.mempanel_bank_expand_title), stringResource(Res.string.rowlead_widen), "memory-page-widen") { MemoryWidenPanel(keeper) },
             MenuScreen(stringResource(Res.string.mempanel_inspect_title), shown, "memory-page-inspect") { MemoryInspectPanel(keeper) },
         ),
     )
@@ -135,11 +135,11 @@ private fun MemoryBankPages(keeper: MemoryKeeperActions) {
 private fun MemoryQueuePages(keeper: MemoryKeeperActions) {
     SubScreens(
         listOfNotNull(
-            MenuScreen(stringResource(Res.string.mempanel_queue_title), null, "memory-page-queue") { MemoryQueuePanel(keeper) },
+            MenuScreen(stringResource(Res.string.mempanel_queue_title), stringResource(Res.string.rowlead_queue), "memory-page-queue") { MemoryQueuePanel(keeper) },
             if (keeper.controller.responsibilities.isEmpty()) null
-            else MenuScreen(stringResource(Res.string.memresp_title), null, "memory-page-responsibilities") { MemoryResponsibilitiesPanel(keeper) },
-            MenuScreen(stringResource(Res.string.mempanel_cost_title), null, "memory-page-cost") { MemorySummaryCost(keeper) },
-            MenuScreen(stringResource(Res.string.memqueue_delivered_title), null, "memory-page-delivered") { DeliveredMemoryCounts(keeper) },
+            else MenuScreen(stringResource(Res.string.memresp_title), stringResource(Res.string.rowlead_responsibilities), "memory-page-responsibilities") { MemoryResponsibilitiesPanel(keeper) },
+            MenuScreen(stringResource(Res.string.mempanel_cost_title), stringResource(Res.string.rowlead_cost), "memory-page-cost") { MemorySummaryCost(keeper) },
+            MenuScreen(stringResource(Res.string.memqueue_delivered_title), stringResource(Res.string.rowlead_delivered), "memory-page-delivered") { DeliveredMemoryCounts(keeper) },
         ),
     )
 }

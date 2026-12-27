@@ -1,5 +1,9 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_forget_client
+import com.hereliesaz.geministrator.resources.confirm_erase_crashlog
+import com.hereliesaz.geministrator.resources.confirm_remove_model
+import com.hereliesaz.geministrator.resources.device_remote_relay_address
 import com.hereliesaz.geministrator.share.MaintainerShare
 import com.hereliesaz.geministrator.share.ShareRows
 import com.hereliesaz.geministrator.resources.device_adapter_installed
@@ -239,6 +243,7 @@ internal fun TextSizeRow() {
                 ) {
                     Text(
                         (if (chosen) "✓ " else "") + stringResource(Res.string.textsize_option, step),
+                        maxLines = 1, softWrap = false,
                         style = TextStyle(fontFamily = hudSerif(if (chosen) FontWeight.Bold else FontWeight.Medium), fontSize = 15.sp, color = HudInk),
                     )
                 }
@@ -263,7 +268,7 @@ private fun LocalCrashLogRows(log: LocalCrashLogSetting) {
             }, tag = "device-crashlog-show")
             if (looked && shown != null) {
                 HudAction(stringResource(Res.string.device_crashlog_copy), { clipboard.setText(androidx.compose.ui.text.AnnotatedString(shown.orEmpty())) }, tag = "device-crashlog-copy")
-                HudAction(stringResource(Res.string.device_crashlog_clear), { log.clear(); shown = null; looked = true }, tag = "device-crashlog-clear")
+                ConfirmAction(stringResource(Res.string.device_crashlog_clear), stringResource(Res.string.confirm_erase_crashlog), "device-crashlog-clear") { log.clear(); shown = null; looked = true }
             }
         }
         if (looked) Text(shown ?: stringResource(Res.string.device_crashlog_empty), style = deviceDim, modifier = Modifier.testTag("device-crashlog-text"))
@@ -283,11 +288,14 @@ internal fun DeviceSwitch(name: String, on: Boolean, tag: String, detail: String
 
 /** A model that can be fetched or removed: its name and state, and the one verb that fits the state. */
 @Composable
-private fun ModelRow(name: String, state: String, verb: String, tag: String, onVerb: () -> Unit, busy: Boolean = false) {
+private fun ModelRow(name: String, state: String, verb: String, tag: String, onVerb: () -> Unit, busy: Boolean = false, confirm: String? = null) {
     SectionItem {
         Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(state, style = deviceDim)
-        if (!busy) HudAction(verb, onVerb, tag = tag)
+        if (!busy) {
+            if (confirm == null) HudAction(verb, onVerb, tag = tag)
+            else ConfirmAction(verb, confirm, tag, onConfirm = onVerb)
+        }
     }
 }
 
@@ -297,7 +305,7 @@ private fun PlannerRow(planner: LocalPlannerSetting) {
     when (val s = planner.status) {
         LocalPlannerStatus.NotInstalled -> ModelRow(name, stringResource(Res.string.device_planner_install_detail, planner.downloadSize), stringResource(Res.string.device_install), "device-planner", planner.onInstall)
         is LocalPlannerStatus.Installing -> ModelRow(name, stringResource(Res.string.device_fetching, s.progress), "", "device-planner", {}, busy = true)
-        LocalPlannerStatus.Installed -> ModelRow(name, stringResource(Res.string.device_installed), stringResource(Res.string.device_remove), "device-planner", planner.onRemove)
+        LocalPlannerStatus.Installed -> ModelRow(name, stringResource(Res.string.device_installed), stringResource(Res.string.device_remove), "device-planner", planner.onRemove, confirm = stringResource(Res.string.confirm_remove_model, name))
         is LocalPlannerStatus.Failed -> ModelRow(name, stringResource(Res.string.device_failed, plainFailureLine(s.message)), stringResource(Res.string.device_try_again), "device-planner", planner.onInstall)
     }
 }
@@ -312,6 +320,7 @@ private fun SpecialistsRow(sp: LocalOrchestrationSpecialistSetting) {
         LocalOrchestrationSpecialistStatus.Installed -> ModelRow(
             name, released + (sp.appIntegration?.let { if (it.installed) stringResource(Res.string.device_adapter_installed) else it.gateSummary?.let { g -> " $g" } ?: "" } ?: ""),
             stringResource(Res.string.device_remove), "device-specialists", sp.onRemove,
+            confirm = stringResource(Res.string.confirm_remove_model, name),
         )
         is LocalOrchestrationSpecialistStatus.Failed -> ModelRow(name, stringResource(Res.string.device_failed, plainFailureLine(s.message)), stringResource(Res.string.device_try_again), "device-specialists", sp.onInstall)
     }
@@ -350,7 +359,7 @@ private fun AgentServerRows(server: A2aServerSetting) {
             lan.allowedClients.forEach { addr ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.device_lan_allowed, addr), style = deviceDim, modifier = Modifier.weight(1f))
-                    HudAction(stringResource(Res.string.device_lan_forget), { lan.onForgetClient(addr) }, tag = "device-forget-$addr")
+                    ConfirmAction(stringResource(Res.string.device_lan_forget), stringResource(Res.string.confirm_forget_client, addr), "device-forget-$addr") { lan.onForgetClient(addr) }
                 }
             }
         }
@@ -362,7 +371,7 @@ private fun RemoteRows(remote: RemoteAccessSetting) {
     DeviceSwitch(stringResource(Res.string.device_remote), remote.enabled, "device-remote", detail = remote.status ?: stringResource(Res.string.device_remote_detail), onChange = remote.onEnabledChange)
     if (!remote.enabled) {
         var relay by remember(remote.relayUrl) { mutableStateOf(remote.relayUrl) }
-        HudField(relay, { relay = it; remote.onRelayUrlChange(it) }, remote.defaultRelayUrl, stringResource(Res.string.compute_relay_address))
+        HudField(relay, { relay = it; remote.onRelayUrlChange(it) }, remote.defaultRelayUrl, stringResource(Res.string.device_remote_relay_address))
         return
     }
     remote.pairingCode?.let { code ->

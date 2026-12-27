@@ -1,5 +1,11 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_remove_endpoint
+import com.hereliesaz.geministrator.resources.confirm_unpair_bot
+import com.hereliesaz.geministrator.resources.confirm_forget_bot_token
+import com.hereliesaz.geministrator.resources.confirm_sign_out_agent
+import com.hereliesaz.geministrator.resources.more_entire_unanswered
+import com.hereliesaz.geministrator.resources.more_entire_retry
 import com.hereliesaz.geministrator.resources.more_agent_bad_address_long
 import com.hereliesaz.geministrator.resources.more_agent_token_not_kept
 import com.hereliesaz.geministrator.resources.more_agent_trouble_bad_address
@@ -245,13 +251,18 @@ internal class EntireActions(val entire: EntireIntegration)
 @Composable
 internal fun EntireSection(actions: EntireActions) {
     var reload by remember { mutableStateOf(0) }
-    val status by produceState<EntireStatus?>(null, reload) { value = runCatching { actions.entire.status() }.getOrNull() }
+    // Null while it is being asked; a failure is a failure, not a wait that never ends.
+    val status by produceState<Result<EntireStatus>?>(null, reload) { value = null; value = runCatching { actions.entire.status() } }
     val scope = rememberLoggedScope()
     var said by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val s = status
+        val s = status?.getOrNull()
         when {
-            s == null -> Text(stringResource(Res.string.more_looking), style = deviceDim)
+            status == null -> Text(stringResource(Res.string.more_looking), style = deviceDim)
+            s == null -> {
+                Text(stringResource(Res.string.more_entire_unanswered), style = deviceDim)
+                HudAction(stringResource(Res.string.more_entire_retry), { reload++ }, tag = "entire-retry")
+            }
             !s.installed -> Text(stringResource(Res.string.more_entire_missing, ENTIRE_INSTALL_URL), style = deviceDim)
             else -> {
                 Text(s.version.orEmpty(), style = deviceDim)
@@ -395,8 +406,8 @@ private fun ChatBotRow(host: ChatBotHost, platform: ChatPlatform) {
         } else {
             DeviceSwitch(stringResource(Res.string.more_chat_listen), status.enabled, "chat-enabled-$tag", detail = chatLinkWords(status.link)) { host.setEnabled(platform, it) }
             status.pairingCode?.let { Text(stringResource(Res.string.more_chat_pair_code, it), style = deviceDim) }
-            if (status.paired) HudAction(stringResource(Res.string.more_unpair), { host.unpair(platform) }, tag = "chat-unpair-$tag")
-            if (host.canStoreTokens) HudAction(stringResource(Res.string.more_forget_token), { host.clearToken(platform) }, tag = "chat-forget-$tag")
+            if (status.paired) ConfirmAction(stringResource(Res.string.more_unpair), stringResource(Res.string.confirm_unpair_bot, platform.displayName), "chat-unpair-$tag") { host.unpair(platform) }
+            if (host.canStoreTokens) ConfirmAction(stringResource(Res.string.more_forget_token), stringResource(Res.string.confirm_forget_bot_token, platform.displayName), "chat-forget-$tag") { host.clearToken(platform) }
         }
     }
 }
@@ -534,7 +545,7 @@ internal fun CliAgentEntry(
                             val cleaned = com.hereliesaz.geministrator.providers.cli.CliPhoneSignIn.clean(pasted)
                             if (cleaned != null) HudAction(stringResource(Res.string.more_sign_in2), { host.setSignIn(id, cleaned); pasted = ""; reload() }, tag = "cli-signin-$id")
                         } else {
-                            HudAction(stringResource(Res.string.more_sign_out), { host.setSignIn(id, null); reload() }, tag = "cli-signout-$id")
+                            ConfirmAction(stringResource(Res.string.more_sign_out), stringResource(Res.string.confirm_sign_out_agent, status.spec.displayName), "cli-signout-$id") { host.setSignIn(id, null); reload() }
                         }
                     }
                     status.lastTest?.let { Text(stringResource(if (it.ok) Res.string.more_test_answered else Res.string.more_test_silent, it.summary), style = deviceDim) }
@@ -654,14 +665,20 @@ internal fun MyEndpointsBlock(actions: SourcesActions) {
     var model by remember { mutableStateOf("") }
     var key by remember { mutableStateOf("") }
     var said by remember { mutableStateOf<String?>(null) }
+    var removing by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         endpoints.forEach { endpoint ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.more_endpoint_line, endpoint.name, endpoint.baseUrl), style = deviceDim, modifier = Modifier.weight(1f), maxLines = 2)
-                HudIconButton(HudGlyph.Close, stringResource(Res.string.more_remove_named, endpoint.name), {
-                    actions.disconnect(endpoint.providerId)
-                    com.hereliesaz.geministrator.providers.MyEndpoints.remove(endpoint.providerId)
-                }, tag = "endpoint-remove-${endpoint.slug}")
+                HudIconButton(HudGlyph.Close, stringResource(Res.string.more_remove_named, endpoint.name), { removing = endpoint.providerId }, tag = "endpoint-remove-${endpoint.slug}")
+            }
+            if (removing == endpoint.providerId) ConfirmPrompt(
+                stringResource(Res.string.confirm_remove_endpoint, endpoint.name), stringResource(Res.string.common_remove),
+                "endpoint-remove-${endpoint.slug}", onNo = { removing = null },
+            ) {
+                removing = null
+                actions.disconnect(endpoint.providerId)
+                com.hereliesaz.geministrator.providers.MyEndpoints.remove(endpoint.providerId)
             }
         }
         Text(stringResource(Res.string.more_a_model_you_run_or_reach_oll), style = deviceDim)

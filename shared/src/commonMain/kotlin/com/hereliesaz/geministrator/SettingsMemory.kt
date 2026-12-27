@@ -58,22 +58,23 @@ private val sectionTitle: TextStyle
 internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
     val scope = rememberLoggedScope()
     val usage by keeper.controller.rawUsage.collectAsState()
-    var said by remember { mutableStateOf<Said?>(null) }
+    // What came of the last thing asked, and whether it was the backup's: said under its own group, not at the foot of the page.
+    var said by remember { mutableStateOf<Pair<Boolean, Said>?>(null) }
     var pending by remember { mutableStateOf<Pending?>(null) }
     var passphrase by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
     /** Runs [work] off the click, one at a time; whatever it answers is shown, and a failure says so without detail. */
-    fun launchWork(work: suspend () -> Said?) {
+    fun launchWork(backup: Boolean = false, work: suspend () -> Said?) {
         if (busy) return
         busy = true
         scope.launch {
             said = try {
-                work()
+                work()?.let { backup to it }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                Said(Res.string.memctl_failed)
+                backup to Said(Res.string.memctl_failed)
             } finally {
                 busy = false
             }
@@ -86,23 +87,6 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
                 if (usage.episodes == 0) stringResource(Res.string.memctl_held_none)
                 else stringResource(Res.string.memctl_held, usage.episodes),
                 style = deviceDim,
-            )
-        }
-
-        // The one question that waits for a yes: restoring (which only adds).
-        when (val ask = pending) {
-            null -> Unit
-            Pending.Restore -> Confirm(
-                stringResource(Res.string.memctl_restore_confirm), stringResource(Res.string.memctl_restore_yes), "memory-restore-yes",
-                onNo = { pending = null },
-                onYes = {
-                    pending = null
-                    launchWork {
-                        val files = keeper.files ?: return@launchWork Said(Res.string.memctl_backup_unavailable)
-                        val outcome = MemoryBackup.restore(keeper.controller, LocalFileMemoryBackupDestination(files), passphrase)
-                        outcome.said()
-                    }
-                },
             )
         }
 
@@ -141,6 +125,7 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
                 }
             }
         }, enabled = !busy, tag = "memory-export-json")
+        said?.takeIf { !it.first }?.second?.let { Text(stringResource(it.res, *it.args.toTypedArray()), style = deviceDim) }
         }
 
         // Sealed backup and restore, to a file the keeper saves anywhere.
@@ -156,18 +141,33 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
             )
             if (passphrase.isNotEmpty() && !busy) {
                 HudAction(stringResource(Res.string.memctl_backup_now), {
-                    launchWork {
+                    launchWork(backup = true) {
                         val files = keeper.files ?: return@launchWork Said(Res.string.memctl_backup_unavailable)
                         MemoryBackup.backUp(keeper.controller, LocalFileMemoryBackupDestination(files), passphrase, keeper.now()).said()
                     }
                 }, tag = "memory-backup")
                 HudAction(stringResource(Res.string.memctl_restore), { pending = Pending.Restore }, tag = "memory-restore")
             }
+            // The one question that waits for a yes, under the button that asked it: restoring (which only adds).
+            when (pending) {
+                null -> Unit
+                Pending.Restore -> Confirm(
+                    stringResource(Res.string.memctl_restore_confirm), stringResource(Res.string.memctl_restore_yes), "memory-restore-yes",
+                    onNo = { pending = null },
+                    onYes = {
+                        pending = null
+                        launchWork(backup = true) {
+                            val files = keeper.files ?: return@launchWork Said(Res.string.memctl_backup_unavailable)
+                            val outcome = MemoryBackup.restore(keeper.controller, LocalFileMemoryBackupDestination(files), passphrase)
+                            outcome.said()
+                        }
+                    },
+                )
+            }
+            said?.takeIf { it.first }?.second?.let { Text(stringResource(it.res, *it.args.toTypedArray()), style = deviceDim) }
             Text(stringResource(Res.string.memctl_backup_clouds), style = deviceDim)
         }
         }
-
-        said?.let { Text(stringResource(it.res, *it.args.toTypedArray()), style = deviceDim) }
     }
 }
 

@@ -1,5 +1,8 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_discard_schedules
+import com.hereliesaz.geministrator.resources.confirm_remove_schedule
+import com.hereliesaz.geministrator.resources.schedules_run_requested
 import com.hereliesaz.geministrator.resources.schedules_every_day_at
 import com.hereliesaz.geministrator.resources.schedules_every_hour
 import com.hereliesaz.geministrator.resources.schedules_every_n_hours
@@ -153,7 +156,8 @@ internal fun SchedulesSection(actions: SchedulesActions) {
     val schedules = read.orEmpty()
     val unreadable by produceState(false, reload) { value = runCatching { actions.store.unreadable() }.getOrDefault(false) }
     val scope = rememberLoggedScope()
-    var said by remember { mutableStateOf<String?>(null) }
+    // What a switch was refused for, and by which schedule: said under that one.
+    var said by remember { mutableStateOf<Pair<String, String>?>(null) }
     var making by remember { mutableStateOf(false) }
     // A new schedule has a screen of its own.
     if (making) {
@@ -164,7 +168,7 @@ internal fun SchedulesSection(actions: SchedulesActions) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (unreadable) {
             Text(stringResource(Res.string.schedules_the_saved_schedules_could_no), style = deviceDim)
-            HudAction(stringResource(Res.string.schedules_discard_them), { scope.launch { actions.store.discardUnreadable(); reload++ } }, tag = "schedules-discard")
+            ConfirmAction(stringResource(Res.string.schedules_discard_them), stringResource(Res.string.confirm_discard_schedules), "schedules-discard") { scope.launch { actions.store.discardUnreadable(); reload++ } }
         }
         schedules.forEach { schedule ->
             SectionItem {
@@ -174,7 +178,7 @@ internal fun SchedulesSection(actions: SchedulesActions) {
                         schedule.enabled,
                         { on ->
                             scope.launch {
-                                said = setScheduleOn(actions, schedule, on)
+                                said = setScheduleOn(actions, schedule, on)?.let { schedule.id to it }
                                 reload++
                             }
                         },
@@ -187,16 +191,17 @@ internal fun SchedulesSection(actions: SchedulesActions) {
                 }
                 Text(starts + "  ·  " + schedule.objective, style = deviceDim, maxLines = 2)
                 if (schedule.trigger.kind == ScheduleTrigger.Kind.Webhook) WebCallRows(actions.webCall, schedule)
+                said?.takeIf { it.first == schedule.id }?.let { Text(it.second, style = deviceDim) }
+                if (schedule.runNowRequested) Text(stringResource(Res.string.schedules_run_requested), style = deviceDim)
                 schedule.lastNote?.let { Text(scheduleNoteLine(it), style = deviceDim) }
                 Row {
                     HudAction(stringResource(Res.string.schedules_run_now), { scope.launch { actions.store.update(schedule.id) { it.copy(runNowRequested = true) }; reload++ } }, tag = "schedule-run-${schedule.id}")
-                    HudAction(stringResource(Res.string.schedules_remove), { scope.launch { actions.store.remove(schedule.id); reload++ } }, tag = "schedule-remove-${schedule.id}")
+                    ConfirmAction(stringResource(Res.string.schedules_remove), stringResource(Res.string.confirm_remove_schedule, schedule.name), "schedule-remove-${schedule.id}") { scope.launch { actions.store.remove(schedule.id); reload++ } }
                 }
             }
         }
         if (read == null) Text(stringResource(Res.string.places_loading), style = deviceDim)
         else if (schedules.isEmpty() && !unreadable) Text(stringResource(Res.string.schedules_nothing_is_scheduled), style = deviceDim)
-        said?.let { Text(it, style = deviceDim) }
         val add = actions.addCodingSuite
         if (add != null && !unreadable && codingSuiteSchedulesMissing(schedules)) {
             HudAction(stringResource(Res.string.schedules_add_coding_suite), { scope.launch { add(); reload++ } }, tag = "schedules-add-coding-suite")

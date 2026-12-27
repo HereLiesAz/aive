@@ -2,6 +2,14 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## 0.105 — live desktop pass fixes (2026-12-27)
+
+**Not compiled or run locally**; CI is the check.
+
+- **Text size** buttons read "100%", not "100%%" (Compose resources do not unescape `%%`), and stay on one line.
+- **Scroll arrows** no longer lie over words: the content fades out under a showing arrow, which sits closer to its edge.
+- **Breadcrumb** names where you are: Hive › Memory, Evolve or Settings while that is open, not always Swarm.
+
 ## 0.105 — menus are rows (2026-12-27)
 
 **Not compiled or run locally**; CI is the check.
@@ -30,6 +38,13 @@ has not been compiled or tested on the machine that wrote it; CI is the check.
 - **Rows-only menus.** Swarm, Schedules, the hive editor, the Queen card, This device, the Memory pages and Agents'
   notes now open on rows too, each a screen under one header. Specialists moved to Evolve; widening a neighborhood asks
   first.
+- **Removals ask first.** An endpoint of your own, a schedule and unreadable schedules, the log, the crash log, a claim,
+  a bot's pairing and token, a Source and a sign-out, a repository token, a pool device, a LAN caller, the on-device and
+  memory models, a parked memory, a host program, written role kits and plugins, and unsent notes.
+- **Menu words and messages.** Results sit by their control (schedule switch and **Run it**, restore and backup, model
+  install and removal, adding a specialist, the log); Entire says when it gets no answer and offers to ask again; memory
+  stages, on-device models and responsibilities have plain names; a specialist's role is picked from a list; "Artifacts"
+  is **Artifact folder**; every row has a summary line; the jump to a failed Source opens the Source list itself.
 - **Android build.** Termux replaced `proot_5.1.107.105`; the pin is now `5.1.107.106` (hash, layout and the `libtalloc.so.2`
   patch point checked against the downloaded package; not run on a phone).
 - **Run control.** A vetoed release no longer loops, a refused start no longer starves the tasks behind it, and a rewind can
