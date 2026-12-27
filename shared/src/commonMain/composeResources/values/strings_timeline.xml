@@ -9,7 +9,8 @@
     <string name="timeline_at_asked">%1$s asked you</string>
     <string name="timeline_at_made">%1$s made %2$s</string>
     <string name="timeline_file_mark">File %1$s</string>
-    <string name="timeline_fork_here">Fork here</string>
+    <string name="timeline_fork_from">Fork from here</string>
+    <string name="timeline_fork_summary">A new swarm from this tick</string>
     <string name="timeline_fork_title">Fork from tick %1$d</string>
     <string name="timeline_fork_intro">A new swarm that keeps what had finished by this tick and does the rest again with what you change below. The swarm you are looking at is left as it is.</string>
     <string name="timeline_fork_objective">Objective</string>

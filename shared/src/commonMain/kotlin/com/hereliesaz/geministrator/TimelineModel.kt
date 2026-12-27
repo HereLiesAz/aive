@@ -195,30 +195,29 @@ internal fun timelineBar(value: Long, top: Long, inset: Float, full: Float): Pai
 /** Under the breadcrumbs on a phone or tablet. */
 internal val TIMELINE_TOP_IMMERSIVE = hudBandBottom(false) + 8.dp
 
-/** How far the rail fades out above the chat on a phone or tablet. */
-internal val TIMELINE_FADE = 28.dp
+/** Room kept inside the rail's bounds at each end, so the first and last marks are drawn whole. */
+internal val TIMELINE_END_PAD = 10.dp
 
 /** The rail is not drawn when less than this is left for it. */
 internal val TIMELINE_MIN_HEIGHT = 96.dp
 
 /**
- * Where the rail stands on its side edge: [top] from the window's top, [bottom] kept clear at the window's bottom, and [fade], the stretch at its
- * lower end that fades out (0 for none). A pure function of the layout and the room, so the two layouts are tested.
+ * Where the rail stands on its side edge: [top] from the window's top and [bottom] kept clear at the window's bottom. The whole journal is
+ * inside them, both ends on screen. A pure function of the layout and the room, so the two layouts are tested.
  *
  * Desktop: the chat is the middle column alone, not a sheet, so the rail runs the full height of the edge, from under the wordmark and
  * breadcrumbs to the toolbar (the side columns' own bounds, [DESKTOP_COLUMN_TOP] and [desktopColumnBottom]), whatever the chat's height.
- * Immersive: it starts under the breadcrumbs and ends at the top of the chat sheet, [promptsInset] being where the prompts end from the screen's
- * bottom (`LocalHudBottomInset`: the bars or the keyboard, the rail, the box and the chat), and fades out over the last [TIMELINE_FADE] so it never
- * meets the chat or the prompt box. With the chat closed ([chatHidden]) [promptsInset] is the bars and the rail alone and the rail runs down to it.
+ * Immersive: it starts under the breadcrumbs and ends a gap above where the prompts end, [promptsInset] from the screen's bottom
+ * (`LocalHudBottomInset`: the bars or the keyboard, the rail, the box and the chat; with the chat closed, the bars and the rail alone).
  */
-internal data class TimelineBounds(val top: Dp, val bottom: Dp, val fade: Dp) {
+internal data class TimelineBounds(val top: Dp, val bottom: Dp) {
     fun height(window: Dp): Dp = (window - top - bottom).coerceAtLeast(0.dp)
     fun shown(window: Dp): Boolean = height(window) >= TIMELINE_MIN_HEIGHT
 }
 
-internal fun timelineBounds(layout: TimelineLayout, railShown: Boolean, promptsInset: Dp, chatHidden: Boolean = false): TimelineBounds = when (layout) {
-    TimelineLayout.Desktop -> TimelineBounds(hudBandBottom(true), desktopColumnBottom(railShown), 0.dp)
-    TimelineLayout.Immersive -> TimelineBounds(TIMELINE_TOP_IMMERSIVE, promptsInset + (if (chatHidden) 0.dp else ChatMargins.PANEL_GAP), TIMELINE_FADE)
+internal fun timelineBounds(layout: TimelineLayout, railShown: Boolean, promptsInset: Dp): TimelineBounds = when (layout) {
+    TimelineLayout.Desktop -> TimelineBounds(hudBandBottom(true), desktopColumnBottom(railShown))
+    TimelineLayout.Immersive -> TimelineBounds(TIMELINE_TOP_IMMERSIVE, promptsInset + ChatMargins.PANEL_GAP)
 }
 
 // ---- State -----------------------------------------------------------------------------------------------------------------
@@ -234,20 +233,29 @@ internal class ChatTreeState {
 
 internal val LocalChatTreeState = androidx.compose.runtime.compositionLocalOf<ChatTreeState?> { null }
 
+/** One event of the rail as its card tells it: the tick it was picked at and what happened, to whom (null before anything had). */
+internal data class TimelineEvent(val tick: Long, val moment: Pair<TimelineNode, TimelineMark>?)
+
 /** Where the keeper has scrubbed to. [tick] null is the live run; reaching the end of the journal is the live run. */
 internal class TimelineScrub {
     var tick by mutableStateOf<Long?>(null)
         private set
     /** The fork form is open for the tick being viewed. */
     var forking by mutableStateOf(false)
+    /** The event whose information is open ([inspect]), or null. */
+    var inspected by mutableStateOf<TimelineEvent?>(null)
+
+    /** Opens what is known about the event at [at] (the selected one, tapped again). */
+    fun inspect(at: Long, moment: Pair<TimelineNode, TimelineMark>?) { inspected = TimelineEvent(at, moment) }
 
     fun scrubTo(target: Long, last: Long) {
         tick = if (last <= 0L || target >= last) null else target.coerceAtLeast(0L)
+        inspected = null
         if (tick == null) forking = false
     }
 
     /** Back to the live run (the Hive crumb). */
-    fun live() { tick = null; forking = false }
+    fun live() { tick = null; forking = false; inspected = null }
 }
 
 internal val LocalTimelineScrub = androidx.compose.runtime.compositionLocalOf<TimelineScrub?> { null }

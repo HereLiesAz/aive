@@ -3,9 +3,12 @@ package com.hereliesaz.geministrator
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
@@ -16,18 +19,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -46,7 +45,6 @@ import com.hereliesaz.geministrator.resources.timeline_at_made
 import com.hereliesaz.geministrator.resources.timeline_at_started
 import com.hereliesaz.geministrator.resources.timeline_file_mark
 import com.hereliesaz.geministrator.resources.timeline_focus_tick
-import com.hereliesaz.geministrator.resources.timeline_fork_here
 import com.hereliesaz.geministrator.resources.timeline_rail
 import com.hereliesaz.geministrator.workflow.runActivity
 import org.jetbrains.compose.resources.stringResource
@@ -57,13 +55,13 @@ import org.jetbrains.compose.resources.stringResource
  * ([ChatTreeState]): opening a node in the chat opens it here, and a tap on a lane here opens or shuts the same node in the chat. Every file a
  * creature made is a hollow square on its lane at the tick it was recorded; a tap on one selects its creature (the creature's card). The
  * activity of the journal is the faint bars behind it. Dragging (or tapping) the rail puts the playhead on a tick and the world shows that
- * tick, read-only; the Hive crumb goes back to the live run. Every step is named beside where it started. No round shapes, no handle.
+ * tick, read-only; the Hive crumb goes back to the live run. Tapping the selected event again (its place on the rail or its words) opens what is
+ * known about it ([TimelineEventCard]), where a fork starts. Every step is named beside where it started. No round shapes, no handle, no button.
  */
 @Composable
 internal fun RunTimeline(
     presentation: LiveWorkflowPresentation,
     events: List<WorkflowEvent>,
-    bounds: TimelineBounds,
     scrub: TimelineScrub,
     modifier: Modifier = Modifier,
 ) {
@@ -90,12 +88,17 @@ internal fun RunTimeline(
     val barsOf: (Int) -> List<Long> = { buckets -> runCatching { runActivity(events, buckets) }.getOrDefault(emptyList()) }
     val rail = stringResource(Res.string.timeline_rail)
 
-    BoxWithConstraints(modifier.width(width).fillMaxHeight()) {
+    fun momentOf(mark: TimelineMark): Pair<TimelineNode, TimelineMark>? {
+        fun all(n: TimelineNode): List<TimelineNode> = listOf(n) + n.children.flatMap(::all)
+        return all(timeline.root).firstOrNull { it.id == mark.taskId }?.let { it to mark }
+    }
+    val timelineNow by rememberUpdatedState(timeline)
+
+    BoxWithConstraints(modifier.width(width).fillMaxHeight().padding(vertical = TIMELINE_END_PAD)) {
         val railHeight = maxHeight
         fun railY(tick: Long): Dp = railHeight * (tick.coerceIn(0L, timeline.last).toFloat() / timeline.last)
         Canvas(
             Modifier.fillMaxHeight().width(width)
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                 .semantics { contentDescription = rail }
                 .pointerInput(timeline.last) {
                     fun hit(at: Offset): Pair<TimelineLane?, TimelineMark?> {
@@ -115,8 +118,14 @@ internal fun RunTimeline(
                     }
                     detectTapGestures { at ->
                         val (lane, mark) = hit(at)
+                        val selected = scrub.tick
+                        val near = with(density) { 14.dp.toPx() }
                         when {
                             mark != null -> { focus = mark; refs?.go(Ref.Creature(mark.taskId)) }
+                            selected != null && kotlin.math.abs(yAtTick(selected, size.height.toFloat(), timeline.last) - at.y) <= near -> {
+                                focus = null
+                                scrub.inspect(selected, timelineMoment(timelineNow, selected))
+                            }
                             lane != null && lane.node.children.isNotEmpty() -> shared.chosen[lane.node.id] = !lane.open
                             else -> { focus = null; scrub.scrubTo(tickAtY(at.y, size.height.toFloat(), timeline.last), timeline.last) }
                         }
@@ -127,8 +136,7 @@ internal fun RunTimeline(
                         onDragStart = { at -> focus = null; scrub.scrubTo(tickAtY(at.y, size.height.toFloat(), timeline.last), timeline.last) },
                         onDrag = { change, _ -> change.consume(); scrub.scrubTo(tickAtY(change.position.y, size.height.toFloat(), timeline.last), timeline.last) },
                     )
-                }
-                .drawFade(bounds.fade),
+                },
         ) {
             val h = size.height
             val inset = TIMELINE_ROOT_INSET.toPx()
@@ -184,12 +192,12 @@ internal fun RunTimeline(
                 drawLine(ink, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx())
             }
         }
-        // Every step by name, beside where it started. Words only: stacked this close they are too small to be tap targets. The viewed tick's words and button keep their room.
+        // Every step by name, beside where it started. Words only: stacked this close they are too small to be tap targets. The viewed tick's words keep their room.
         val steps = timelineSteps(timeline)
         val tops = stackedLabels(steps.map { railY(it.start).value - 8f }, STEP_NAME_GAP, railHeight.value)
         tops.forEachIndexed { i, top ->
             val playY = playTick?.let { railY(it).value }
-            if (playY != null && top + STEP_NAME_GAP > playY - 8f && top < playY + 64f) return@forEachIndexed
+            if (playY != null && top + STEP_NAME_GAP > playY - 8f && top < playY + 16f) return@forEachIndexed
             val step = steps[i]
             Text(
                 step.title,
@@ -205,31 +213,36 @@ internal fun RunTimeline(
         val focused = focus
         val labelY = focused?.tick ?: labelTick
         if (labelY != null) {
-            Text(
-                label ?: momentText(timelineMoment(timeline, labelTick ?: 0L), labelTick ?: 0L),
-                style = TextStyle(fontFamily = hudSerif(), fontSize = 12.sp, color = HudInk),
-                maxLines = 1, softWrap = false,
-                modifier = Modifier.align(AbsoluteAlignment.TopLeft).wrapContentWidth(AbsoluteAlignment.Left, unbounded = true)
-                    .absoluteOffset(x = width + 6.dp, y = railY(labelY) - 8.dp),
-            )
-        }
-        if (playTick != null) {
-            HudAction(
-                stringResource(Res.string.timeline_fork_here), { scrub.forking = true },
-                modifier = Modifier.align(AbsoluteAlignment.TopLeft).wrapContentWidth(AbsoluteAlignment.Left, unbounded = true)
-                    .absoluteOffset(x = width + 8.dp, y = (railY(playTick) + 16.dp).coerceAtMost(railHeight - 48.dp).coerceAtLeast(0.dp)),
-                tag = "timeline-fork-here",
-            )
+            val at = labelTick ?: focused?.tick ?: 0L
+            // The selected event's words are the way into it: no button.
+            Box(
+                Modifier.align(AbsoluteAlignment.TopLeft).wrapContentWidth(AbsoluteAlignment.Left, unbounded = true)
+                    .absoluteOffset(x = width + 6.dp, y = railY(labelY) - EVENT_TARGET / 2).heightIn(min = EVENT_TARGET)
+                    .tappable({
+                        val moment = focused?.let(::momentOf) ?: timelineMoment(timeline, at)
+                        scrub.scrubTo(focused?.tick ?: at, timeline.last)
+                        scrub.inspect(focused?.tick ?: at, moment)
+                    })
+                    .testTag("timeline-event"),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    label ?: momentText(timelineMoment(timeline, at), at),
+                    style = TextStyle(fontFamily = hudSerif(), fontSize = 12.sp, color = HudInk),
+                    maxLines = 1, softWrap = false,
+                )
+            }
         }
     }
 }
 
 private const val STEP_NAME_GAP = 16f
 private val STEP_NAME_WIDTH = 160.dp
+private val EVENT_TARGET = 32.dp
 
 /** "Reader failed", or the bare tick before anything has happened. */
 @Composable
-private fun momentText(moment: Pair<TimelineNode, TimelineMark>?, tick: Long): String {
+internal fun momentText(moment: Pair<TimelineNode, TimelineMark>?, tick: Long): String {
     val (node, mark) = moment ?: return stringResource(Res.string.timeline_focus_tick, tick)
     return when (mark.kind) {
         TimelineMarkKind.Start -> stringResource(Res.string.timeline_at_started, node.title)
@@ -240,16 +253,3 @@ private fun momentText(moment: Pair<TimelineNode, TimelineMark>?, tick: Long): S
     }
 }
 
-/** Fades the last [fade] of the rail's height into nothing, so it goes quietly behind the chat. */
-private fun Modifier.drawFade(fade: Dp): Modifier = if (fade <= 0.dp) this else this.then(
-    Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithFade(fade),
-)
-
-private fun Modifier.drawWithFade(fade: Dp): Modifier = this.drawWithContent {
-    drawContent()
-    val fadePx = fade.toPx().coerceAtMost(size.height)
-    if (fadePx > 0f) drawRect(
-        Brush.verticalGradient(0f to Color.Black, (1f - fadePx / size.height) to Color.Black, 1f to Color.Transparent),
-        blendMode = BlendMode.DstIn,
-    )
-}

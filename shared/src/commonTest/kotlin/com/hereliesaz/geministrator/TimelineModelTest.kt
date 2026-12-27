@@ -120,18 +120,16 @@ class TimelineModelTest {
         assertEquals(tall, short, "the chat's height is not in it")
         assertEquals(DESKTOP_COLUMN_TOP, tall.top)
         assertEquals(desktopColumnBottom(true), tall.bottom)
-        assertEquals(0.dp, tall.fade)
         assertEquals(window - DESKTOP_COLUMN_TOP - desktopColumnBottom(true), tall.height(window))
     }
 
-    @Test fun onAPhoneTheRailStopsAtTheTopOfTheChatAndFadesBehindIt() {
+    @Test fun onAPhoneTheRailStopsAGapAboveWhatTheChatLeaves() {
         val window = 800.dp
         val low = timelineBounds(TimelineLayout.Immersive, railShown = true, promptsInset = 200.dp)
         val high = timelineBounds(TimelineLayout.Immersive, railShown = true, promptsInset = 450.dp)
         assertEquals(TIMELINE_TOP_IMMERSIVE, low.top)
         assertEquals(208.dp, low.bottom)
         assertTrue(high.height(window) < low.height(window), "a taller chat shortens the rail")
-        assertTrue(low.fade > 0.dp)
         assertTrue(low.height(window) <= window - low.top - 200.dp, "never reaches the chat")
         assertFalse(timelineBounds(TimelineLayout.Immersive, true, 700.dp).shown(window), "no room, no rail")
         assertTrue(low.shown(window))
@@ -175,10 +173,20 @@ class TimelineModelTest {
         assertEquals(created.id, seen.id, "the same run, drawn as it was")
     }
 
-    @Test fun withTheChatClosedTheImmersiveRailRunsDownToTheBarsAlone() {
-        val open = timelineBounds(TimelineLayout.Immersive, railShown = true, promptsInset = 80.dp)
-        val closed = timelineBounds(TimelineLayout.Immersive, railShown = true, promptsInset = 80.dp, chatHidden = true)
-        assertEquals(80.dp, closed.bottom)
-        assertTrue(closed.bottom < open.bottom)
+    @Test fun bothEndsOfTheRailClearTheBarsWhenTheChatIsClosed() {
+        val closed = timelineBounds(TimelineLayout.Immersive, railShown = true, promptsInset = 80.dp)
+        assertTrue(closed.bottom > 80.dp, "a gap above the bars, so the last mark and name are whole")
+    }
+
+    @Test fun anInspectedEventClosesWhenThePlayheadMoves() {
+        val s = TimelineScrub()
+        s.scrubTo(3, 10)
+        s.inspect(3, null)
+        assertEquals(3L, s.inspected?.tick)
+        s.scrubTo(5, 10)
+        assertNull(s.inspected)
+        s.inspect(5, null)
+        s.live()
+        assertNull(s.inspected)
     }
 }

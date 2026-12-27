@@ -275,6 +275,11 @@ internal fun SpatialHiveField(
         val zoomAllowed = true
         val obstacles by rememberUpdatedState(remember(frame) { frame.obstacles() })
         val widest by rememberUpdatedState(onWidest)
+        // And what would only be in the way of the view is stepped around (SpatialCameraSidestep.kt).
+        val occluders by rememberUpdatedState(remember(frame) { runCatching { frame.occluders() }.getOrElse { frame.obstacles() } })
+        val surfaceNow by rememberUpdatedState(surfaceSize)
+        val lensNow by rememberUpdatedState(lensFrame)
+        val sidestep = remember { SpatialSidestep() }
         LaunchedEffect(driver) {
             driver?.commands?.collect { command ->
                 if (command == SpatialCameraCommand.Centre) { memoryId = null; swarmFocusId = null }
@@ -293,12 +298,20 @@ internal fun SpatialHiveField(
         }
         LaunchedEffect(reduced) {
             var previous = 0L
+            var left: SpatialCameraPose? = null
             while (true) {
                 withFrameNanos { now ->
                     val elapsed = if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceIn(0f, .1f)
                     previous = now
-                    val next = camera.withFit(currentFit).avoiding(obstacles).advance(elapsed, AzphaltMotion.motionScale)
+                    // A pose other than the one this loop left is the keeper's hand (or a command) on the camera.
+                    if (left != null && camera.pose != left) sidestep.touched()
+                    var next = camera.withFit(currentFit).avoiding(obstacles).advance(elapsed, AzphaltMotion.motionScale)
+                    if (!reduced && surfaceNow.height > 0) next = sidestep.step(
+                        next, occluders, elapsed, surfaceNow.width.toFloat() / surfaceNow.height, surfaceNow.height / density,
+                        lensNow.first, lensNow.second,
+                    )
                     if (next != camera) camera = next
+                    left = camera.pose
                     clock = currentEpochMillis()
                     // One call into Rust advances the motion phase and every beat clock, and returns the frame's lights; a native core that stops
                     // answering is reported like a world that could not be built.
