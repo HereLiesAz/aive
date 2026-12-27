@@ -434,7 +434,7 @@ private fun AttachBar(
     val pick = { kind: AttachmentKind ->
         scope.launch {
             val picked = attach?.invoke(kind).orEmpty()
-            draft.attachments = (draft.attachments + picked).distinctBy { it.name }.take(PromptAttachments.MAX_FILES)
+            draft.attachments = (draft.attachments + picked).distinct()
             if (picked.isNotEmpty()) open = false
         }
         Unit

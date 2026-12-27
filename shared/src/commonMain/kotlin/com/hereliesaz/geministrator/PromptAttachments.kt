@@ -11,19 +11,19 @@ enum class AttachmentKind { Files, Folder, Photos }
 
 /** Files travel inside the goal itself, so every agent and provider gets them the same way. */
 object PromptAttachments {
-    const val MAX_FILES = 200
+    /** The most files, pictures aside, read from one picked folder. */
+    const val MAX_FOLDER_FILES = 200
     const val MAX_FILE_CHARS = 60_000
     const val MAX_TOTAL_CHARS = 200_000
     /** The most of a file a picker needs to read. */
-    const val MAX_FILE_BYTES = PromptImages.MAX_IMAGE_BYTES + 1
+    const val MAX_FILE_BYTES = 64_000_000
     /** Folders a picked folder is read without: what tools make, not what was written. */
     val SKIPPED_FOLDERS = setOf(".git", ".gradle", ".idea", "node_modules", "build", "dist", "target")
 
     /** [bytes] (the start of a file) as an attachment. */
     fun read(name: String, bytes: ByteArray): PromptAttachment {
-        if (PromptImages.mediaType(bytes) != null) {
-            val marker = if (bytes.size <= PromptImages.MAX_IMAGE_BYTES) PromptImages.keep(bytes) else null
-            return PromptAttachment(name, marker, image = true)
+        if (PromptImages.isPicture(bytes)) {
+            return PromptAttachment(name, PromptImages.sendable(bytes)?.let(PromptImages::keep), image = true)
         }
         val text = bytes.decodeToString()
         val binary = '\u0000' in text || text.count { it == '\uFFFD' } > 3
@@ -43,7 +43,7 @@ object PromptAttachments {
                 if (file.image && text != null) {
                     append("(a picture, sent along to models that can see it)\n").append(text)
                 } else if (text == null) {
-                    append("(not a text file or a small enough picture: only its name is here)")
+                    append("(not text, or a picture this device cannot read: only its name is here)")
                 } else {
                     val kept = text.take(minOf(MAX_FILE_CHARS, room))
                     room -= kept.length

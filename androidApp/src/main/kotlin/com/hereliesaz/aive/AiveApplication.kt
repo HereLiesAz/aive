@@ -2,7 +2,6 @@ package com.hereliesaz.aive
 
 import java.io.File
 import com.hereliesaz.geministrator.PromptImages
-import com.hereliesaz.geministrator.PromptImageStore
 import android.app.Application
 import androidx.work.Configuration
 
@@ -16,12 +15,8 @@ class AiveApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         // Here, not in the activity: a run can resume in the background and needs its goal's pictures.
-        val folder = File(filesDir, "prompt-images")
-        PromptImages.store = object : PromptImageStore {
-            override fun save(id: String, bytes: ByteArray) {
-                folder.mkdirs()
-                File(folder, id).writeBytes(bytes)
-            }
+        PromptImages.store = AndroidPromptImages(File(filesDir, "prompt-images"))
+    }
 
             override fun load(id: String): ByteArray? = File(folder, id).takeIf { it.isFile }?.readBytes()
         }

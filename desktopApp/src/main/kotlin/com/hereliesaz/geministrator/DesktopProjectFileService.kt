@@ -1,11 +1,6 @@
 package com.hereliesaz.geministrator
 
-import com.hereliesaz.geministrator.PromptImageStore
 import java.io.File
-import java.io.ByteArrayOutputStream
-import java.awt.image.BufferedImage
-import java.awt.Image
-import javax.imageio.ImageIO
 import com.hereliesaz.geministrator.PromptImages
 import com.hereliesaz.geministrator.AttachmentKind
 import com.hereliesaz.geministrator.memory.ChatArchiveDocument
@@ -26,15 +21,7 @@ internal class DesktopProjectFileService(
     private val home: String = System.getProperty("user.home"),
 ) : ProjectFileService {
     init {
-        val folder = File(home, ".aive/prompt-images")
-        PromptImages.store = object : PromptImageStore {
-            override fun save(id: String, bytes: ByteArray) {
-                folder.mkdirs()
-                File(folder, id).writeBytes(bytes)
-            }
-
-            override fun load(id: String): ByteArray? = File(folder, id).takeIf { it.isFile }?.readBytes()
-        }
+        PromptImages.store = DesktopPromptImages(File(home, ".aive/prompt-images"))
     }
 
     override suspend fun detected(): List<ProjectFileDescriptor> {
@@ -122,7 +109,7 @@ internal class DesktopProjectFileService(
             fileSelectionMode = if (folder) JFileChooser.DIRECTORIES_ONLY else JFileChooser.FILES_ONLY
             isMultiSelectionEnabled = !folder
             if (kind == AttachmentKind.Photos) {
-                fileFilter = FileNameExtensionFilter("Photos", "jpg", "jpeg", "png", "gif", "webp")
+                fileFilter = FileNameExtensionFilter("Photos", "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "bmp", "tif", "tiff")
                 isAcceptAllFileFilterUsed = false
             }
         }
@@ -139,26 +126,16 @@ internal class DesktopProjectFileService(
         } else {
             chooser.selectedFiles.asSequence()
         }
-        return files.take(PromptAttachments.MAX_FILES).mapNotNull { file ->
+        var others = 0
+        return files.filter { file ->
+            // Only a walked folder is capped, and never for its pictures.
+            !folder || file.extension.lowercase() in PICTURE_EXTENSIONS || others++ < PromptAttachments.MAX_FOLDER_FILES
+        }.mapNotNull { file ->
             runCatching {
                 val name = if (folder) file.relativeTo(chooser.selectedFile).invariantSeparatorsPath else file.name
-                val bytes = file.inputStream().use { it.readNBytes(PromptAttachments.MAX_FILE_BYTES) }
-                PromptAttachments.read(name, shrunk(file, bytes) ?: bytes)
+                PromptAttachments.read(name, file.inputStream().use { it.readNBytes(PromptAttachments.MAX_FILE_BYTES) })
             }.getOrNull()
         }.toList()
-    }
-
-    /** A picture too big to send, made into a smaller JPEG; null to leave [bytes] be. */
-    private fun shrunk(file: File, bytes: ByteArray): ByteArray? {
-        if (PromptImages.mediaType(bytes) == null || bytes.size <= PromptImages.MAX_IMAGE_BYTES) return null
-        val source = ImageIO.read(file) ?: return null
-        val scale = minOf(1.0, 1568.0 / maxOf(source.width, source.height))
-        val small = BufferedImage((source.width * scale).toInt(), (source.height * scale).toInt(), BufferedImage.TYPE_INT_RGB)
-        small.createGraphics().apply {
-            drawImage(source.getScaledInstance(small.width, small.height, Image.SCALE_SMOOTH), 0, 0, null)
-            dispose()
-        }
-        return ByteArrayOutputStream().also { ImageIO.write(small, "jpg", it) }.toByteArray()
     }
 
     override suspend fun saveSetupFileAs(fileName: String, content: String): ProjectFileDescriptor? {
@@ -300,6 +277,7 @@ internal class DesktopProjectFileService(
     }
 
     private companion object {
+        val PICTURE_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "bmp", "tif", "tiff")
         const val PREFERENCES_NODE = "com/hereliesaz/aive/project-files"
         const val RECENT_KEY = "recent"
         const val LAST_KEY = "last"

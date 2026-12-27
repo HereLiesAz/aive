@@ -10,6 +10,9 @@ data class PromptImage(val mediaType: String, val base64: String)
 interface PromptImageStore {
     fun save(id: String, bytes: ByteArray)
     fun load(id: String): ByteArray?
+
+    /** [bytes], a picture in any format this device reads, as a JPEG of at most [maxBytes]; null if it cannot be read. */
+    fun convert(bytes: ByteArray, maxBytes: Int): ByteArray? = null
 }
 
 /**
@@ -17,9 +20,12 @@ interface PromptImageStore {
  * that can send pictures looks the markers up when it builds a request.
  */
 object PromptImages {
-    /** The largest picture every vision API takes once encoded; a picker shrinks a bigger one before keeping it. */
-    const val MAX_IMAGE_BYTES = 3_700_000
-    const val MAX_PER_REQUEST = 8
+    /** What a kept picture is brought down to; one already smaller, in a format the models take, is left as it is. */
+    const val KEPT_BYTES = 1_000_000
+    /** What one request's pictures may weigh together before base64 (Gemini takes 20 MB inline); more pictures, smaller each. */
+    const val REQUEST_BYTES = 12_000_000
+    /** The long edge a converted picture starts from: more is paid for and thrown away. */
+    const val LONG_EDGE = 1568
 
     var store: PromptImageStore = object : PromptImageStore {
         private val kept = mutableMapOf<String, ByteArray>()
@@ -42,6 +48,21 @@ object PromptImages {
         }
     }
 
+    /** Whether [bytes] are a picture: one of [mediaType]'s, or one that has to be converted first (HEIC, AVIF, BMP, TIFF). */
+    fun isPicture(bytes: ByteArray): Boolean {
+        if (mediaType(bytes) != null) return true
+        if (bytes.size < 12) return false
+        val head = CharArray(12) { (bytes[it].toInt() and 0xFF).toChar() }.concatToString()
+        return (head.startsWith("BM") && (6..9).all { bytes[it] == 0.toByte() }) ||
+            (head.substring(4, 8) == "ftyp" && head.substring(8, 12) in setOf("heic", "heix", "mif1", "msf1", "avif")) ||
+            head.startsWith("II*\u0000") || head.startsWith("MM\u0000*")
+    }
+
+    /** [bytes] as a picture to keep: converted and shrunk where need be; null when this device cannot make it sendable. */
+    fun sendable(bytes: ByteArray): ByteArray? =
+        if (mediaType(bytes) != null && bytes.size <= KEPT_BYTES) bytes
+        else store.convert(bytes, KEPT_BYTES) ?: bytes.takeIf { mediaType(it) != null }
+
     /** Keeps [bytes] and returns the marker that stands for them. */
     fun keep(bytes: ByteArray): String {
         var hash = -3750763034362895579L
@@ -51,12 +72,14 @@ object PromptImages {
         return "[aive-image:$id]"
     }
 
-    /** The pictures [prompt] names that are still kept, each once. */
+    /** Every picture [prompt] names that is still kept, each once, all of them made to fit one request together. */
     @OptIn(ExperimentalEncodingApi::class)
-    fun inPrompt(prompt: String): List<PromptImage> =
-        marker.findAll(prompt).map { it.groupValues[1] }.distinct()
-            .mapNotNull { id -> store.load(id) }
-            .mapNotNull { bytes -> mediaType(bytes)?.let { PromptImage(it, Base64.encode(bytes)) } }
-            .take(MAX_PER_REQUEST)
-            .toList()
+    fun inPrompt(prompt: String): List<PromptImage> {
+        val kept = marker.findAll(prompt).map { it.groupValues[1] }.distinct().mapNotNull { store.load(it) }.toList()
+        val share = if (kept.sumOf { it.size.toLong() } <= REQUEST_BYTES) null else REQUEST_BYTES / kept.size
+        return kept.mapNotNull { full ->
+            val bytes = if (share != null && full.size > share) store.convert(full, share) ?: full else full
+            mediaType(bytes)?.let { PromptImage(it, Base64.encode(bytes)) }
+        }
+    }
 }

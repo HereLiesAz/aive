@@ -1,12 +1,6 @@
 package com.hereliesaz.aive
 
 import java.io.ByteArrayOutputStream
-import android.os.Build
-import android.graphics.ImageDecoder
-import android.graphics.BitmapFactory
-import android.graphics.Bitmap
-import androidx.activity.result.PickVisualMediaRequest
-import com.hereliesaz.geministrator.PromptImages
 import com.hereliesaz.geministrator.AttachmentKind
 import com.hereliesaz.geministrator.PromptAttachments
 import com.hereliesaz.geministrator.PromptAttachment
@@ -88,13 +82,6 @@ internal class AndroidProjectFileService(
         pendingAttachments = null
     }
 
-    private val attachPhotosLauncher = activity.registerForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(PromptImages.MAX_PER_REQUEST),
-    ) { uris ->
-        pendingAttachments?.complete(uris)
-        pendingAttachments = null
-    }
-
     override val canAttach: Boolean get() = true
 
     override suspend fun chooseAttachments(kind: AttachmentKind): List<PromptAttachment> {
@@ -105,13 +92,14 @@ internal class AndroidProjectFileService(
             when (kind) {
                 AttachmentKind.Folder -> attachFolderLauncher.launch(null)
                 AttachmentKind.Files -> attachFilesLauncher.launch(arrayOf("*/*"))
-                AttachmentKind.Photos -> attachPhotosLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                // The document picker, not the photo picker: that one stops at a fixed count.
+                AttachmentKind.Photos -> attachFilesLauncher.launch(arrayOf("image/*"))
             }
         }
         val picked = deferred.await()
         return withContext(Dispatchers.IO) {
             if (kind != AttachmentKind.Folder) {
-                picked.take(PromptAttachments.MAX_FILES).mapNotNull { uri -> attachment(uri, descriptorForUri(uri).displayName) }
+                picked.mapNotNull { uri -> attachment(uri, descriptorForUri(uri).displayName) }
             } else {
                 picked.firstOrNull()?.let { tree -> folderAttachments(tree) }.orEmpty()
             }
@@ -120,60 +108,41 @@ internal class AndroidProjectFileService(
 
     private fun attachment(uri: Uri, name: String): PromptAttachment? = runCatching {
         resolver.openInputStream(uri)?.use { input ->
-            val buffer = ByteArray(PromptAttachments.MAX_FILE_BYTES)
-            var size = 0
-            while (size < buffer.size) {
-                val read = input.read(buffer, size, buffer.size - size)
+            val bytes = ByteArrayOutputStream()
+            val buffer = ByteArray(64 * 1024)
+            while (bytes.size() < PromptAttachments.MAX_FILE_BYTES) {
+                val read = input.read(buffer)
                 if (read < 0) break
-                size += read
+                bytes.write(buffer, 0, read)
             }
-            val bytes = buffer.copyOf(size)
-            // A picture nothing here can decode (an SVG) travels as the file it is.
-            PromptAttachments.read(name, runCatching { shrunk(uri, bytes) }.getOrNull() ?: bytes)
+            PromptAttachments.read(name, bytes.toByteArray())
         }
     }.getOrNull()
 
-    /** A photo too big to send, or in a format the models do not take, made into a smaller JPEG; null to leave [bytes] be. */
-    private fun shrunk(uri: Uri, bytes: ByteArray): ByteArray? {
-        val picture = resolver.getType(uri)?.startsWith("image/") == true
-        if (!picture || (PromptImages.mediaType(bytes) != null && bytes.size <= PromptImages.MAX_IMAGE_BYTES)) return null
-        val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            // ImageDecoder turns the photo the way it was taken.
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val scale = LONG_EDGE.toFloat() / maxOf(info.size.width, info.size.height)
-                if (scale < 1f) decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
-            }
-        } else {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            var sample = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > LONG_EDGE * 2) sample *= 2
-            val options = BitmapFactory.Options().apply { inSampleSize = sample }
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
-        }
-        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
-    }
-
     private fun folderAttachments(tree: Uri): List<PromptAttachment> {
         val out = mutableListOf<PromptAttachment>()
+        var others = 0
         val waiting = ArrayDeque(listOf(DocumentsContract.getTreeDocumentId(tree) to ""))
         val columns = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_MIME_TYPE,
         )
-        while (waiting.isNotEmpty() && out.size < PromptAttachments.MAX_FILES) {
+        while (waiting.isNotEmpty()) {
             val (folderId, path) = waiting.removeFirst()
             runCatching {
                 resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId), columns, null, null, null)?.use { rows ->
-                    while (rows.moveToNext() && out.size < PromptAttachments.MAX_FILES) {
+                    while (rows.moveToNext()) {
                         val id = rows.getString(0)
                         val name = rows.getString(1)
                         if (rows.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
                             if (name !in PromptAttachments.SKIPPED_FOLDERS) waiting.add(id to "$path$name/")
                         } else {
-                            attachment(DocumentsContract.buildDocumentUriUsingTree(tree, id), path + name)?.let(out::add)
+                            val picture = rows.getString(2)?.startsWith("image/") == true
+                            if (picture || others < PromptAttachments.MAX_FOLDER_FILES) {
+                                if (!picture) others++
+                                attachment(DocumentsContract.buildDocumentUriUsingTree(tree, id), path + name)?.let(out::add)
+                            }
                         }
                     }
                 }
@@ -507,9 +476,6 @@ internal class AndroidProjectFileService(
     }
 
     private companion object {
-        /** The long edge the vision APIs read at; more is paid for and thrown away. */
-        const val LONG_EDGE = 1568
-
         const val PREFERENCES_NAME = "aive.project-files.v1"
         const val RECENT_LOCATIONS_KEY = "recent"
         const val RECENT_ORDER_KEY = "recent_order"

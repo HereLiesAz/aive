@@ -24,6 +24,12 @@ class PromptAttachmentsTest {
     }
 
     @Test
+    fun everyPictureGoesHoweverMany() {
+        val pictures = (0 until 40).map { PromptAttachments.read("$it.png", byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, it.toByte())) }
+        assertEquals(40, PromptImages.inPrompt(PromptAttachments.compose("go", pictures)).size)
+    }
+
+    @Test
     fun whatDoesNotFitIsSaid() {
         val goal = PromptAttachments.compose("go", listOf(PromptAttachment("big", "x".repeat(PromptAttachments.MAX_FILE_CHARS + 1))))
         assertTrue(goal.endsWith("(cut: the rest did not fit)"))
