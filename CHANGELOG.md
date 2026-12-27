@@ -15,6 +15,9 @@ All notable changes to **The Aive** are documented here from the current product
 - **Sign in from your own browser (desktop).** An extension (browser-extension/) hands a chat site's session cookie from Chrome, Edge, Brave or Firefox to Aive, for sites that refuse to sign you in inside an app. NOT tried against a live site.
 - **Android sign-in identifies as Chrome** in its client hints as well as its user agent. NOT tried on a device.
 - **Phone CLI agents run side by side**, up to four; they ran one at a time. NOT tried on a device.
+- **The timeline names its steps.** Each step is written beside where it started, the viewed tick says what happened there, and on a phone the rail stands aside while a panel is open.
+- **Phone sign-ins.** Codex is handed `CODEX_API_KEY`, Qwen Code is told which auth type its key is, Gemini CLI trusts the fresh clone, and Codex runs without a repository. Checked with fake keys in a Termux container: each reaches its vendor.
+- **Phone installs.** The runtime upgrades its libraries while preparing (node could not start otherwise), Gemini CLI gets the environment it needs to start, Amp is pinned to its last JavaScript release, and Copilot CLI is no longer offered on phones (no Android build). Tried in an x86_64 Termux container under proot, not on a phone.
 - **Phone run logs.** Every CLI run on Android saves what it printed to Downloads/Aive/logs. NOT tried on a device.
 - **Options are their own buttons.** On a Source's page and under Local agents, tapping a row installs, connects, signs in or opens its
   settings, and the row's mark and words say which state it is in: not installed, installing, installed, off or failed.

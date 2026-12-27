@@ -69,6 +69,7 @@ object CliRunScript {
     const val RUNTIME_PREFIX = "/data/data/com.termux/files/usr"
     const val RUNTIME_HOME = "/data/data/com.termux/files/home"
     const val RUNTIME_PATH = "$RUNTIME_PREFIX/bin"
+    private const val TERMUX_VERSION = "0.118.3"
 
     /** APT archives live in the guest app cache, outside usr; list state stays inside usr. */
     private const val APT_ARCHIVES = "/data/data/com.termux/cache/apt/archives"
@@ -153,7 +154,7 @@ object CliRunScript {
 
         val folder = runFolder(request.runId)
         val tree = "$folder/tree"
-        val fixed = spec.fixedArguments(request.mode, tree)
+        val fixed = spec.fixedArguments(request.mode, tree) + if (request.signedIn) CliPhoneSignIn.of(spec)?.arguments.orEmpty() else emptyList()
         CliAgentSpecs.violation(fixed)?.let { return CliRunBuild.Refused("${spec.displayName} was not started: its command line contains $it, which the app never passes.") }
 
         val stdin = spec.promptChannel == CliPromptChannel.Stdin
@@ -282,6 +283,10 @@ fi
 if [ "§CODE" = 0 ] && [ "§UPDATE" = 1 ]; then
   timeout -k 10 600 apt-get "§{APT_DIR_OPTIONS[@]}" update 2>&1 | tee -a "§LOG"; CODE=§{PIPESTATUS[0]}
 fi
+# What is already installed is brought level first: a newer package built against a newer library otherwise cannot start (node and libcrypto).
+if [ "§CODE" = 0 ] && [ "§UPDATE" = 1 ]; then
+  timeout -k 10 1500 apt-get "§{APT_DIR_OPTIONS[@]}" dist-upgrade -y -o Dpkg::Options::=--force-confold 2>&1 | tee -a "§LOG"; CODE=§{PIPESTATUS[0]}
+fi
 if [ "§CODE" = 0 ] && [ "§{#APTPKGS[@]}" -gt 0 ]; then
   timeout -k 10 1500 apt-get "§{APT_DIR_OPTIONS[@]}" install -y -o Dpkg::Options::=--force-confold -- "§{APTPKGS[@]}" 2>&1 | tee -a "§LOG"; CODE=§{PIPESTATUS[0]}
 fi
@@ -376,7 +381,8 @@ else
   TREEREAL="§(realpath -- "§TREE")"
 fi
 printf '%s' "§PROMPT" > "§RUN/prompt"
-E=("PATH=§PATHVALUE" "HOME=§HOME" "TMPDIR=§RUN/tmp" "LANG=C.UTF-8" "NO_COLOR=1" "TERM=dumb")
+# PREFIX and TERMUX_VERSION are how a program knows it is in Termux: Gemini CLI will not start on Android without them.
+E=("PATH=§PATHVALUE" "HOME=§HOME" "TMPDIR=§RUN/tmp" "LANG=C.UTF-8" "NO_COLOR=1" "TERM=dumb" "PREFIX=$RUNTIME_PREFIX" "TERMUX_VERSION=$TERMUX_VERSION")
 for v in "§{ENVNAMES[@]}"; do
   if [ -n "§{!v:-}" ]; then E+=("§v=§{!v}"); fi
 done

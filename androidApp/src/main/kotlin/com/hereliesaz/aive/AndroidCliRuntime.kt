@@ -120,7 +120,7 @@ internal class AndroidCliRuntime(
     private val archive = File(dataRoot, "download/bootstrap-aarch64.zip")
     private val prootTmp = File(dataRoot, "proot-tmp")
     private val readyMarker = File(dataRoot, "ready")
-    private val readyContent = AndroidCliRuntimePins.BOOTSTRAP_SHA256 + ":" + CliRunScript.BASE_PACKAGES.joinToString(",")
+    private val readyContent = AndroidCliRuntimePins.BOOTSTRAP_SHA256 + ":" + CliRunScript.BASE_PACKAGES.joinToString(",") + ":upgraded"
 
     private val prepareLock = Any()
     private var prepareJob: Job? = null

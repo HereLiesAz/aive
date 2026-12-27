@@ -210,13 +210,13 @@ object CliAgentSpecs {
             AgentCapability.PlanApproval, AgentCapability.TestAuthoring, AgentCapability.ShellExecution, AgentCapability.Testing,
         ),
         authEnvironment = listOf("CODEX_HOME"),
-        optionalKeyEnvironment = listOf("OPENAI_API_KEY"),
+        optionalKeyEnvironment = listOf("CODEX_API_KEY", "OPENAI_API_KEY"),
         sandboxNote = "Its own sandbox (workspace-write) lets it run commands inside the worktree and write only there; read-only when it may not edit. " +
             "Whether those commands can reach the network follows Codex's own configuration, which the app does not set.",
         projectConfig = listOf(".codex/"),
         build = { _, mode, dir ->
             listOf(
-                "exec", "--json", "--color", "never", "--sandbox", if (mode == CliRunMode.EditFiles) "workspace-write" else "read-only",
+                "exec", "--json", "--color", "never", "--skip-git-repo-check", "--sandbox", if (mode == CliRunMode.EditFiles) "workspace-write" else "read-only",
                 "-C", dir, "-",
             )
         },
@@ -244,7 +244,8 @@ object CliAgentSpecs {
             "A repository that tracks Gemini settings is refused unless you allow project settings.",
         projectConfig = listOf(".gemini/"),
         build = { _, mode, _ ->
-            listOf("--approval-mode", if (mode == CliRunMode.EditFiles) "auto_edit" else "default", "-p", STDIN_TASK_SENTENCE)
+            // A fresh clone is a folder Gemini has never been told to trust, and headless it stops there.
+            listOf("--skip-trust", "--approval-mode", if (mode == CliRunMode.EditFiles) "auto_edit" else "default", "-p", STDIN_TASK_SENTENCE)
         },
     )
 
@@ -317,9 +318,7 @@ object CliAgentSpecs {
      */
     val Copilot = CliAgentSpec(
         npmPackage = "@github/copilot",
-        androidInstall = AndroidCliInstall(
-            AndroidCliInstall.Source.Npm, "@github/copilot", runtimePackages = listOf("nodejs-lts"), note = "Not checked on Android; it may need a native part Android lacks.",
-        ),
+        // No Android install: its native terminal module has no Android build, in the latest release or older ones.
         id = "cli-copilot", displayName = "GitHub Copilot CLI", binaries = listOf("copilot"),
         promptChannel = CliPromptChannel.Argument, outputFormat = CliOutputFormat.PlainText,
         capabilities = Gemini.capabilities,
@@ -354,7 +353,8 @@ object CliAgentSpecs {
         id = "cli-amp", displayName = "Amp", binaries = listOf("amp"),
         npmPackage = "@sourcegraph/amp",
         androidInstall = AndroidCliInstall(
-            AndroidCliInstall.Source.Npm, "@sourcegraph/amp", runtimePackages = listOf("nodejs-lts"), note = "Not checked on Android.",
+            AndroidCliInstall.Source.Npm, "@sourcegraph/amp", version = "0.0.1778732631-gc5875c", runtimePackages = listOf("nodejs-lts"),
+            note = "Pinned to the last release that is JavaScript: newer ones ship a native program with no Android build. Older than the current release.",
         ),
         promptChannel = CliPromptChannel.Argument, outputFormat = CliOutputFormat.PlainText,
         capabilities = setOf(AgentCapability.RepositoryRead, AgentCapability.PlanGeneration, AgentCapability.PlanApproval),

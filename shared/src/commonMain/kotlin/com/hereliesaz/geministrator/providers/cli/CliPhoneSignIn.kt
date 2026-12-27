@@ -12,6 +12,8 @@ data class CliSignIn(
     val label: String,
     /** Where the keeper gets the secret, in plain words. */
     val help: String,
+    /** Added to the command line of a run that carries the secret. */
+    val arguments: List<String> = emptyList(),
 )
 
 object CliPhoneSignIn {
@@ -20,11 +22,14 @@ object CliPhoneSignIn {
             "CLAUDE_CODE_OAUTH_TOKEN", "Sign-in token",
             "On a computer where Claude Code is signed in, run `claude setup-token` and paste what it prints. It uses your subscription.",
         ),
-        "cli-codex" to CliSignIn("OPENAI_API_KEY", "API key", "An OpenAI API key. It bills every call to that key."),
+        "cli-codex" to CliSignIn("CODEX_API_KEY", "API key", "An OpenAI API key. It bills every call to that key."),
         "cli-gemini" to CliSignIn("GEMINI_API_KEY", "API key", "A Gemini API key from Google AI Studio (it has a free tier)."),
-        "cli-qwen" to CliSignIn("OPENAI_API_KEY", "API key", "An API key for the OpenAI-compatible service Qwen Code is set to use."),
+        "cli-qwen" to CliSignIn(
+            "OPENAI_API_KEY", "API key", "An Alibaba Model Studio (DashScope) API key.",
+            // Without this Qwen Code ignores the key and says no auth type is selected.
+            arguments = listOf("--auth-type", "openai"),
+        ),
         "cli-amp" to CliSignIn("AMP_API_KEY", "API key", "An Amp access token from your Amp account settings."),
-        "cli-copilot" to CliSignIn("COPILOT_GITHUB_TOKEN", "Access token", "A GitHub fine-grained token with the Copilot Requests permission."),
     )
 
     /** The sign-in [spec] takes on a phone, or null when none is known (its own login cannot be done there). */

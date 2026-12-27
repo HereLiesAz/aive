@@ -232,6 +232,8 @@ class CliRunScriptTest {
         assertEquals(listOf("codex"), CliAgentSpecs.Codex.androidInstall?.aptPackages)
         assertEquals(listOf("opencode"), CliAgentSpecs.OpenCode.androidInstall?.aptPackages)
         assertNull(CliAgentSpecs.Kilo.androidInstall, "its npm package refuses Android")
+        assertNull(CliAgentSpecs.Copilot.androidInstall, "its terminal module has no Android build")
+        assertEquals("@sourcegraph/amp@0.0.1778732631-gc5875c", CliAgentSpecs.Amp.androidInstall?.npmSpec)
         // Every CLI can be installed on a computer: by npm, or by its vendor's script.
         CliAgentSpecs.all.forEach { assertTrue(it.npmPackage != null || it.installScript?.command(windows = false) != null, it.id) }
         assertNull(CliAgentSpecs.Goose.installScript?.command(windows = true))
