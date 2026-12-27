@@ -183,6 +183,8 @@
     <string name="hive_edit_card_copied">Copied. The card has no keys, paths or memory in it.</string>
     <string name="hive_edit_card_refused">This hive cannot be made into a card (a card holds at most 12 steps, with safe names).</string>
     <string name="hive_dep_undo">Undo</string>
+    <string name="schedules_less">Less: %1$s</string>
+    <string name="schedules_more">More: %1$s</string>
     <string name="schedules_the_saved_schedules_could_no">The saved schedules could not be read, so none will start.</string>
     <string name="schedules_discard_them">Discard them</string>
     <string name="schedules_run_now">Run it</string>

@@ -32,7 +32,7 @@ class AffordanceLintTest {
     @Test
     fun noIconButtonDrawsAnEdge() {
         for ((file, start) in listOf("WorldControls.kt" to "internal fun HudIconButton(", "WorldHud.kt" to "private fun IconButton(")) {
-            val body = File("src/commonMain/kotlin/com/hereliesaz/geministrator/$file").readText().substringAfter(start).substringBefore("\n}\n")
+            val body = File("src/commonMain/kotlin/com/hereliesaz/geministrator/$file").readLines().joinToString("\n").substringAfter(start).substringBefore("\n}\n")
             assertTrue("border(" !in body && "controlEdge" !in body, "$file: an icon button is its glyph, with no outline")
         }
         val lone = Regex("""HudAction\("[^A-Za-z0-9"]{1,2}"""")

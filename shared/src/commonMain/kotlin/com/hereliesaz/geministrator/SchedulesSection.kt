@@ -2,6 +2,8 @@ package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.resources.confirm_discard_schedules
 import com.hereliesaz.geministrator.resources.confirm_remove_schedule
+import com.hereliesaz.geministrator.resources.schedules_less
+import com.hereliesaz.geministrator.resources.schedules_more
 import com.hereliesaz.geministrator.resources.schedules_run_requested
 import com.hereliesaz.geministrator.resources.schedules_every_day_at
 import com.hereliesaz.geministrator.resources.schedules_every_hour
@@ -334,9 +336,9 @@ private fun NewSchedule(actions: SchedulesActions, made: () -> Unit) {
 private fun Stepper(label: String, value: String, less: () -> Unit, more: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = deviceDim, modifier = Modifier.weight(1f))
-        HudIconButton(HudGlyph.Minus, "$label −", less)
+        HudIconButton(HudGlyph.Minus, stringResource(Res.string.schedules_less, label), less)
         Text(value, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
-        HudIconButton(HudGlyph.Plus, "$label +", more)
+        HudIconButton(HudGlyph.Plus, stringResource(Res.string.schedules_more, label), more)
     }
 }
 
