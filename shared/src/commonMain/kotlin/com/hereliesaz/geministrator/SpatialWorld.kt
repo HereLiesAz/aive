@@ -517,7 +517,7 @@ internal fun SpatialWorld(
                     val bounds = timelineBounds(layout, railShown, promptsTop, chatHidden = mailbox.hidden)
                     if (bounds.shown(maxHeight)) RunTimeline(
                         liveWorkflow, runEvents, bounds, scrub,
-                        Modifier.align(Alignment.TopStart).padding(top = bounds.top).height(bounds.height(maxHeight)),
+                        Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).padding(top = bounds.top).height(bounds.height(maxHeight)),
                     )
                 }
                 // Forking from the tick being looked at: the form for what changes.

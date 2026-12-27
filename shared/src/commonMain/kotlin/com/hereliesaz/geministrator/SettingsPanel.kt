@@ -150,12 +150,13 @@ internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modif
 
 /**
  * A dialog's list of sections, each a row that opens its own screen in place of the list (with a way back), never an accordion that unfolds
- * a long list under a row. [startOn] opens a screen at once (the Sources when they failed, the Store when a package file waits).
+ * a long list under a row. [startOn] opens a screen at once (the Sources when they failed, the Store when a package file waits). [below] is what
+ * the surrounding dialog shows under the list: it goes away while a screen is open.
  */
 @Composable
 internal fun SectionMenu(
     title: String, settings: SettingsActions, group: SettingsGroup, onClose: (() -> Unit)?, modifier: Modifier = Modifier,
-    startOn: SettingsSection? = null, header: @Composable () -> Unit = {},
+    startOn: SettingsSection? = null, header: @Composable () -> Unit = {}, below: @Composable () -> Unit = {},
 ) {
     val sections = settings.sectionsIn(group)
     var open by remember(sections, startOn) { mutableStateOf(startOn?.takeIf { it in sections }) }
@@ -189,6 +190,7 @@ internal fun SectionMenu(
                     )
                 }
             }
+            Column(Modifier.fillMaxWidth()) { below() }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 BackFromHere { open = null }

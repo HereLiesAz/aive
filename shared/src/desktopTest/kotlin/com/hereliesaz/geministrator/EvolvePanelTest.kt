@@ -9,6 +9,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -87,6 +89,21 @@ class EvolvePanelTest {
         }
         ScreenshotChecks.check("evolve proposals", bytes, 460, 460)
         System.getenv("AIVE_SHOTS")?.let { File(it, "evolve-proposals.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun theDecisionsStayOnEvolvesFirstScreen() = androidx.compose.ui.test.runComposeUiTest {
+        val actions = WorldPlaceActions(
+            runs = { emptyList() }, openRun = {}, train = { _, _ -> false },
+            proposals = { listOf(ProposalRow("p1", "role-instruction", "Quote the line", "", adopted = false)) },
+        )
+        setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, SettingsActions(localAgents = true), null, null, onClose = {}) }
+        onNodeWithTag("evolve-adopt-p1").assertExists()
+        onNodeWithTag("settings-open-localagents").performClick()
+        onNodeWithTag("evolve-adopt-p1").assertDoesNotExist()
+        onNodeWithTag("settings-back").performClick()
+        onNodeWithTag("evolve-adopt-p1").assertExists()
     }
 
     @Test

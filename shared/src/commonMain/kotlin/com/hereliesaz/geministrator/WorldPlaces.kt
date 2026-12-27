@@ -270,9 +270,12 @@ internal fun WorldPlacePanel(
         HudPlace.Evolve -> {
             // Opens on what needs attention: a package file waiting (the Store), or the Sources when they failed.
             val start = if (settings?.store?.pendingImport != null) SettingsSection.Store else if (settings?.problem == true) SettingsSection.Sources else null
-            val ways: @Composable () -> Unit = { settings?.let { SectionMenu(stringResource(Res.string.places_ways_in), it, SettingsGroup.Evolve, null, startOn = start) } }
+            val ways: @Composable (@Composable () -> Unit) -> Unit = { below ->
+                if (settings != null) SectionMenu(stringResource(Res.string.places_ways_in), settings, SettingsGroup.Evolve, null, startOn = start, below = below)
+                else below()
+            }
             if (actions != null) EvolvePanel(actions, onClose, modifier, ways)
-            else if (settings != null) PlaceCard(modifier, stringResource(Res.string.hud_place_evolve), onClose) { ways() }
+            else if (settings != null) PlaceCard(modifier, stringResource(Res.string.hud_place_evolve), onClose) { ways {} }
         }
     }
 }
@@ -563,7 +566,9 @@ internal fun evolveChildrenOf(roles: List<RoleDefinition>): List<EvolveChild> {
  * until the keeper adopts it (breeding is the adoption: the child joins the roster for the runs that start after).
  */
 @Composable
-private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifier: Modifier, extra: @Composable () -> Unit = {}) {
+private fun EvolvePanel(
+    actions: WorldPlaceActions, onClose: () -> Unit, modifier: Modifier, ways: @Composable (@Composable () -> Unit) -> Unit = { it() },
+) {
     val state = LocalWorldPlace.current
     var reload by remember { mutableIntStateOf(0) }
     val children by produceState<List<EvolveChild>>(emptyList(), reload) {
@@ -600,76 +605,77 @@ private fun EvolvePanel(actions: WorldPlaceActions, onClose: () -> Unit, modifie
     val stableActions = LocalStable.current
     val choosingStarter = stableActions?.let { needsStarter(it.stable(), it.catalog()) } == true
     PlaceCard(modifier, stringResource(Res.string.hud_place_evolve), onClose) {
-        // The ways into a model come first, always in view; what the swarm hatched and learned follows.
-        extra()
-        scoreSummary?.let { summary ->
-            Text(summary, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 13.sp, lineHeight = 18.sp, color = HudDim), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
-        }
-        // The first creature: one breed the keeper keeps, free and without limit; every agent wears it until given another.
-        if (stableActions != null && choosingStarter) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            Text(stringResource(Res.string.places_choose_your_first_creature), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
-            Text(stringResource(Res.string.places_every_agent_wears_it_until_y), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
-            Column(Modifier.listScroll(300.dp)) {
-                for (choice in starterChoices(stableActions.catalog())) StableCreatureRow(choice, chosen = false, enabled = true, tag = "starter-${choice.key}") {
-                    stableActions.chooseStarter(choice.key); state?.let { it.revision++ }
+        // The ways into a model come first; what the swarm hatched and learned follows the list, and no page opened from it.
+        ways {
+            scoreSummary?.let { summary ->
+                Text(summary, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 13.sp, lineHeight = 18.sp, color = HudDim), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+            }
+            // The first creature: one breed the keeper keeps, free and without limit; every agent wears it until given another.
+            if (stableActions != null && choosingStarter) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Text(stringResource(Res.string.places_choose_your_first_creature), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+                Text(stringResource(Res.string.places_every_agent_wears_it_until_y), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+                Column(Modifier.listScroll(300.dp)) {
+                    for (choice in starterChoices(stableActions.catalog())) StableCreatureRow(choice, chosen = false, enabled = true, tag = "starter-${choice.key}") {
+                        stableActions.chooseStarter(choice.key); state?.let { it.revision++ }
+                    }
                 }
             }
-        }
-        // What the stable hatched when a run cleared: said once, then seen.
-        hatched?.let { words ->
-            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                Text(words, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
-                HudAction(stringResource(Res.string.world_evolve_seen), { actions.dismissHatching(); state?.let { it.revision++ } }, glyph = HudGlyph.Check, tag = "evolve-hatching-seen")
+            // What the stable hatched when a run cleared: said once, then seen.
+            hatched?.let { words ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Text(words, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
+                    HudAction(stringResource(Res.string.world_evolve_seen), { actions.dismissHatching(); state?.let { it.revision++ } }, glyph = HudGlyph.Check, tag = "evolve-hatching-seen")
+                }
             }
-        }
-        Column(Modifier.listScroll(360.dp)) {
-            for (child in children) SectionItem {
-                Text(child.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (child.parents.isNotEmpty()) Text(stringResource(Res.string.world_evolve_of, child.parents.joinToString(" · ")).uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (child.description.isNotBlank()) Text(child.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                for ((label, text) in child.lines) Text("${stringResource(label)}: $text", style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                HudAction(stringResource(Res.string.world_evolve_adopt), {
-                    scope.launch {
-                        val adopted = try {
-                            actions.adopt(child.roleId)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            false
-                        }
-                        if (adopted) {
-                            reload++
-                            state?.let { it.revision++ }
-                        }
-                    }
-                }, glyph = HudGlyph.Check, tag = "evolve-adopt-${child.roleId}")
-            }
-            for (p in proposals) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Text(p.summary, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(p.kind.uppercase() + if (p.adopted) stringResource(Res.string.places_adopted_mark) else "", style = hudCaps(9), maxLines = 1)
-                if (p.expected.isNotBlank()) Text(p.expected, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val verbs = if (p.adopted) listOfNotNull(ProposalVerb.Use.takeIf { p.candidate }, ProposalVerb.Revert) else listOf(ProposalVerb.Adopt, ProposalVerb.Dismiss)
-                    for (verb in verbs) HudAction(
-                        when (verb) { ProposalVerb.Adopt -> stringResource(Res.string.world_evolve_adopt); ProposalVerb.Dismiss -> stringResource(Res.string.world_evolve_dismiss); ProposalVerb.Revert -> stringResource(Res.string.world_evolve_revert); ProposalVerb.Use -> stringResource(Res.string.world_evolve_use) },
-                        {
-                            scope.launch {
-                                said = try {
-                                    actions.decide(p.id, verb)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    couldNotDecide
-                                }
+            Column(Modifier.listScroll(360.dp)) {
+                for (child in children) SectionItem {
+                    Text(child.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (child.parents.isNotEmpty()) Text(stringResource(Res.string.world_evolve_of, child.parents.joinToString(" · ")).uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (child.description.isNotBlank()) Text(child.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    for ((label, text) in child.lines) Text("${stringResource(label)}: $text", style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    HudAction(stringResource(Res.string.world_evolve_adopt), {
+                        scope.launch {
+                            val adopted = try {
+                                actions.adopt(child.roleId)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                false
+                            }
+                            if (adopted) {
                                 reload++
                                 state?.let { it.revision++ }
                             }
-                        },
-                        tag = "evolve-${verb.name.lowercase()}-${p.id}",
-                    )
+                        }
+                    }, glyph = HudGlyph.Check, tag = "evolve-adopt-${child.roleId}")
+                }
+                for (p in proposals) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                    Text(p.summary, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(p.kind.uppercase() + if (p.adopted) stringResource(Res.string.places_adopted_mark) else "", style = hudCaps(9), maxLines = 1)
+                    if (p.expected.isNotBlank()) Text(p.expected, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val verbs = if (p.adopted) listOfNotNull(ProposalVerb.Use.takeIf { p.candidate }, ProposalVerb.Revert) else listOf(ProposalVerb.Adopt, ProposalVerb.Dismiss)
+                        for (verb in verbs) HudAction(
+                            when (verb) { ProposalVerb.Adopt -> stringResource(Res.string.world_evolve_adopt); ProposalVerb.Dismiss -> stringResource(Res.string.world_evolve_dismiss); ProposalVerb.Revert -> stringResource(Res.string.world_evolve_revert); ProposalVerb.Use -> stringResource(Res.string.world_evolve_use) },
+                            {
+                                scope.launch {
+                                    said = try {
+                                        actions.decide(p.id, verb)
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        couldNotDecide
+                                    }
+                                    reload++
+                                    state?.let { it.revision++ }
+                                }
+                            },
+                            tag = "evolve-${verb.name.lowercase()}-${p.id}",
+                        )
+                    }
                 }
             }
+            said?.let { Text(it, style = hudCaps(9)) }
         }
-        said?.let { Text(it, style = hudCaps(9)) }
     }
 }

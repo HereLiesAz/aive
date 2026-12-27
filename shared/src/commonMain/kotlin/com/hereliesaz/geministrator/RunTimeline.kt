@@ -4,8 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
@@ -15,7 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -186,15 +186,15 @@ internal fun RunTimeline(
                 label ?: stringResource(Res.string.timeline_focus_tick, labelTick ?: 0L),
                 style = TextStyle(fontFamily = hudSerif(), fontSize = 12.sp, color = HudInk),
                 maxLines = 1, softWrap = false,
-                modifier = Modifier.align(Alignment.TopStart).wrapContentWidth(Alignment.Start, unbounded = true)
-                    .offset(x = width + 6.dp, y = railY(labelY) - 8.dp),
+                modifier = Modifier.align(AbsoluteAlignment.TopLeft).wrapContentWidth(AbsoluteAlignment.Left, unbounded = true)
+                    .absoluteOffset(x = width + 6.dp, y = railY(labelY) - 8.dp),
             )
         }
         if (playTick != null) {
             HudAction(
                 stringResource(Res.string.timeline_fork_here), { scrub.forking = true },
-                modifier = Modifier.align(Alignment.TopStart).wrapContentWidth(Alignment.Start, unbounded = true)
-                    .offset(x = width + 8.dp, y = (railY(playTick) + 16.dp).coerceAtMost(railHeight - 48.dp).coerceAtLeast(0.dp)),
+                modifier = Modifier.align(AbsoluteAlignment.TopLeft).wrapContentWidth(AbsoluteAlignment.Left, unbounded = true)
+                    .absoluteOffset(x = width + 8.dp, y = (railY(playTick) + 16.dp).coerceAtMost(railHeight - 48.dp).coerceAtLeast(0.dp)),
                 tag = "timeline-fork-here",
             )
         }
