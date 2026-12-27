@@ -241,7 +241,7 @@ class OpenAiCompatibleChatApi(
             }
             try {
                 send()
-            } catch (refused: HttpStatusFailure) {
+            } catch (refused: StreamRejected) {
                 if (images.isEmpty() || refused.status !in PICTURE_REFUSALS) throw refused
                 images = emptyList()
                 send()
