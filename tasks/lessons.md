@@ -414,3 +414,7 @@ On 2026-12-27 I proposed an extension that types into the site's tab so Aive nev
 ## Say what it is
 
 A timeline of unlabelled ticks is decoration that covers things. Every mark on screen names what it stands for, and nothing overlays a panel. Likewise a prompt box needs a way to hand it things: check the everyday path, not only the plumbing.
+
+## Let a build finish
+
+Every push cancels the running CI. Stacked pushes hid a broken Android file for eight commits. After a scripted block removal, print the whole file. Batch fixes; push once; read the result.

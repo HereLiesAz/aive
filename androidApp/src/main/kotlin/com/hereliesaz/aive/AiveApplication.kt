@@ -18,10 +18,6 @@ class AiveApplication : Application(), Configuration.Provider {
         PromptImages.store = AndroidPromptImages(File(filesDir, "prompt-images"))
     }
 
-            override fun load(id: String): ByteArray? = File(folder, id).takeIf { it.isFile }?.readBytes()
-        }
-    }
-
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
 }

@@ -119,7 +119,7 @@ class StoreLlmProvidersTest {
 
         StoreLlmProviders.remove(kilo.packageId)
         assertNull(ProviderCatalog.entry(entry.id))
-        assertEquals(builtIns, ProviderCatalog.entries.size)
+        assertEquals(before, ProviderCatalog.entries.size)
     }
 
     @Test
