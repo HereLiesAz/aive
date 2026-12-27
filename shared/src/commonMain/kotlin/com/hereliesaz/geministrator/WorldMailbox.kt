@@ -1,7 +1,6 @@
 package com.hereliesaz.geministrator
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -25,7 +24,6 @@ import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hud_cd_mailbox
 import com.hereliesaz.geministrator.resources.hud_cd_mailbox_waiting
-import com.hereliesaz.geministrator.resources.mailbox_clear_filter
 import com.hereliesaz.geministrator.resources.mailbox_needs_you
 import com.hereliesaz.geministrator.resources.mailbox_nothing_is_waiting_for_you
 import org.jetbrains.compose.resources.stringResource
@@ -115,11 +113,9 @@ internal fun NeedsYouChip() {
     if (!mailbox.showsBack) return
     val label = stringResource(Res.string.mailbox_needs_you)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // The way back to the full chat is the dialogs' own back arrow, at the top left; the chip is the label and clears it too.
+        // The way back to the full chat is the dialogs' own back arrow, at the top left; beside it, a label saying what is shown. Not a button.
         HudBackButton({ mailbox.clearFilter() }, tag = "chat-filter-back")
-        Box(Modifier.border(1.5.dp, HudInk.copy(alpha = 0.9f), RectangleShape).tappable({ mailbox.clearFilter() }, label = stringResource(Res.string.mailbox_clear_filter)).padding(horizontal = 8.dp)) {
-            Text("${label.uppercase()} ${mailbox.waiting}  ✕", style = hudCaps(10, HudInk))
-        }
+        Text("${label.uppercase()} ${mailbox.waiting}", style = hudCaps(10, HudInk))
     }
     if (mailbox.waiting == 0) Text(stringResource(Res.string.mailbox_nothing_is_waiting_for_you), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim))
 }

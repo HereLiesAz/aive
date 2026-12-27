@@ -9,6 +9,7 @@ All notable changes to **The Aive** are documented here from the current product
 - **Attach is a plus** at the start of the prompt, replacing the "Attach" button under it.
 - **The send arrow points east.**
 - **Icon buttons have no outline** anywhere; the schedule steppers' − and + are icon buttons too.
+- **"Needs you" is a label**, not a button; the back arrow beside it clears the filter.
 
 ## 0.105 — web accounts replace API keys; every CLI has an install (2026-12-27)
 
