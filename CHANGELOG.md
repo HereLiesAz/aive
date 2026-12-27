@@ -7,6 +7,8 @@ All notable changes to **The Aive** are documented here from the current product
 A read-only audit of `main` at `1250d14`, and the fixes for it on this branch. **Gradle was not run locally**: the Kotlin here
 has not been compiled or tested on the machine that wrote it; CI is the check.
 
+- **Android build.** Termux replaced `proot_5.1.107.105`; the pin is now `5.1.107.106` (hash, layout and the `libtalloc.so.2`
+  patch point checked against the downloaded package; not run on a phone).
 - **Run control.** A vetoed release no longer loops, a refused start no longer starves the tasks behind it, and a rewind can
   clear a clock (native ABI 59). A ruled Nanny report does not freeze the run again, and a practice run keeps the frozen one.
   A failed provider call on a plan decision is retried as decided. Pause, spend stop, failure and provenance follow into
@@ -36,6 +38,8 @@ has not been compiled or tested on the machine that wrote it; CI is the check.
   `tokenizers` is back on 0.23.2: the DJL port does not compile against 1.0.0, which stopped the Android release.
 - **Old memory banks.** A bank left in the retired Kotlin layout made every read fail ("holds an unreadable record"). It is now
   kept beside the new one as `<name>.schema1` and an empty bank is started; the error names Rust's reason.
+- **Timeline.** The rail stands on the left edge and branches to the right; it was on the right edge, running into it.
+- **Evolve.** What the swarm hatched and proposes has a screen of its own, **Decisions**; it stood under Evolve's menu and under every page opened from it.
 - **Breadcrumbs.** The linked parts no longer sit higher than the chevrons and the current part.
 
 ## 0.91 to 0.105 — from 2026-11-19

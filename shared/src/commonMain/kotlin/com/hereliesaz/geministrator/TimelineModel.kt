@@ -156,6 +156,12 @@ internal enum class TimelineLayout { Desktop, Immersive }
 internal val TIMELINE_RAIL_WIDTH = 20.dp
 internal val TIMELINE_LANE_STEP = 8.dp
 
+/** How far in from the rail's left edge the queen's lane stands. */
+internal val TIMELINE_ROOT_INSET = 14.dp
+
+/** Where a lane [depth] levels down stands, from the rail's left edge (in pixels): each level of nesting is one [step] further right. */
+internal fun timelineLaneX(depth: Int, inset: Float, step: Float): Float = inset + depth * step
+
 /** Under the breadcrumbs on a phone or tablet. */
 internal val TIMELINE_TOP_IMMERSIVE = hudBandBottom(false) + 8.dp
 
