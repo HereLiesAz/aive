@@ -33,7 +33,8 @@ internal fun ConfirmPrompt(question: String, yes: String, tag: String, onNo: () 
 /** A removal said in a word: tapped, it asks [question]; [onConfirm] runs only on the yes. */
 @Composable
 internal fun ConfirmAction(label: String, question: String, tag: String, glyph: HudGlyph? = null, yes: String = label, onConfirm: () -> Unit) {
-    var asking by remember { mutableStateOf(false) }
+    // Keyed by the target: when a row above goes, an open question must not pass to the row that takes its place.
+    var asking by remember(tag) { mutableStateOf(false) }
     Column {
         HudAction(label, { asking = true }, glyph = glyph, tag = tag)
         if (asking) ConfirmPrompt(question, yes, tag, onNo = { asking = false }) { asking = false; onConfirm() }

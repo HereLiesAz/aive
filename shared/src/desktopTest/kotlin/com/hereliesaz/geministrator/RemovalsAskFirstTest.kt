@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -59,5 +61,15 @@ class RemovalsAskFirstTest {
         onNodeWithTag("settings-open-sources").performClick()
         waitForIdle()
         onNodeWithTag("sources-open-list").assertExists()
+    }
+
+    @Test
+    fun anOpenQuestionDoesNotPassToTheRowThatTakesItsPlace() = runComposeUiTest {
+        val rows = mutableStateListOf("a", "b", "c")
+        setContent { LoadAzphaltFonts(); Column { rows.forEach { id -> ConfirmAction("Remove $id", "Remove $id?", "row-$id") { rows.remove(id) } } } }
+        onNodeWithTag("row-a").performClick()
+        onNodeWithTag("row-b").performClick()
+        onNodeWithTag("row-a-confirm").performClick()
+        onNodeWithTag("row-c-confirm").assertDoesNotExist()
     }
 }
