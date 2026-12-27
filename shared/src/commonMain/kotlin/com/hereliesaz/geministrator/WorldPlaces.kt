@@ -29,6 +29,10 @@ import com.hereliesaz.geministrator.resources.places_hive_unavailable
 import com.hereliesaz.geministrator.resources.places_more_swarm
 import com.hereliesaz.geministrator.resources.places_more_memory
 import com.hereliesaz.geministrator.resources.places_not_decided
+import com.hereliesaz.geministrator.resources.places_not_adopted
+import com.hereliesaz.geministrator.resources.places_adopt_and_use
+import com.hereliesaz.geministrator.resources.places_queen_score
+import com.hereliesaz.geministrator.resources.places_queen_score_summary
 import com.hereliesaz.geministrator.resources.places_replan_failed
 import com.hereliesaz.geministrator.resources.places_revise_failed
 import com.hereliesaz.geministrator.resources.places_ways_in
@@ -39,6 +43,19 @@ import com.hereliesaz.geministrator.resources.places_revise_hint
 import com.hereliesaz.geministrator.resources.places_revise
 import com.hereliesaz.geministrator.resources.places_replanned
 import com.hereliesaz.geministrator.resources.places_replan
+import com.hereliesaz.geministrator.resources.places_replanning
+import com.hereliesaz.geministrator.resources.places_loading
+import com.hereliesaz.geministrator.resources.places_orchestrate_lead
+import com.hereliesaz.geministrator.resources.places_no_hives_to_start
+import com.hereliesaz.geministrator.resources.places_merge_lead
+import com.hereliesaz.geministrator.resources.places_past_hives
+import com.hereliesaz.geministrator.resources.places_past_hives_count
+import com.hereliesaz.geministrator.resources.places_no_past_hives
+import com.hereliesaz.geministrator.resources.places_no_match
+import com.hereliesaz.geministrator.resources.places_missing_and_replan
+import com.hereliesaz.geministrator.resources.places_missing_count
+import com.hereliesaz.geministrator.resources.places_nothing_missing
+import com.hereliesaz.geministrator.resources.places_add_missing
 import com.hereliesaz.geministrator.resources.places_still_missing
 import com.hereliesaz.geministrator.resources.places_done
 import com.hereliesaz.geministrator.resources.places_drop
@@ -82,7 +99,6 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.resources.Res
-import com.hereliesaz.geministrator.resources.bisociate_from_here
 import com.hereliesaz.geministrator.resources.hud_place_evolve
 import com.hereliesaz.geministrator.resources.hud_place_swarm
 import com.hereliesaz.geministrator.resources.world_evolve_adopt
@@ -92,7 +108,6 @@ import com.hereliesaz.geministrator.resources.world_evolve_revert
 import com.hereliesaz.geministrator.resources.world_evolve_seen
 import com.hereliesaz.geministrator.resources.world_merge_placeholder
 import com.hereliesaz.geministrator.resources.world_orchestrate_placeholder
-import com.hereliesaz.geministrator.resources.world_work_done
 import com.hereliesaz.geministrator.resources.world_work_merge
 import com.hereliesaz.geministrator.resources.world_work_orchestrate
 import com.hereliesaz.geministrator.resources.world_work_search
@@ -277,9 +292,10 @@ internal fun WorldPlacePanel(
     CompositionLocalProvider(LocalBackSurface provides BackSurface.Place) {
     when (place) {
         HudPlace.Swarm -> {
-            val more: @Composable () -> Unit = { settings?.let { SectionMenu(stringResource(Res.string.places_more_swarm), it, SettingsGroup.Swarm, null) } }
-            if (actions != null) WorkPanel(actions, liveRunId, onClose, modifier, onEditHive, startInOrchestrate, more)
-            else if (settings != null && settings.sectionsIn(SettingsGroup.Swarm).isNotEmpty()) PlaceCard(modifier, stringResource(Res.string.hud_place_swarm), onClose) { more() }
+            if (actions != null) WorkPanel(actions, liveRunId, onClose, modifier, onEditHive, startInOrchestrate, settings)
+            else if (settings != null && settings.sectionsIn(SettingsGroup.Swarm).isNotEmpty()) PlaceCard(modifier, stringResource(Res.string.hud_place_swarm), onClose) {
+                SectionMenu(stringResource(Res.string.places_more_swarm), settings, SettingsGroup.Swarm, null)
+            }
         }
         HudPlace.Train -> if (actions != null && trainTarget != null) TrainPanel(actions, trainTarget, onClose, modifier)
         HudPlace.Memory -> if (settings != null && settings.sectionsIn(SettingsGroup.Memory).isNotEmpty()) {
@@ -323,15 +339,17 @@ internal fun filterRuns(runs: List<Pair<Project, WorkflowRun>>, query: String): 
 }
 
 /**
- * The hives this keeper has run, newest first: the one on show is in full ink, and tapping another opens it. A search line appears once
- * there are enough to look through; **Merge** (with two or more runs) picks runs to continue from together and asks what the merged hive should do.
+ * The Swarm menu: rows only, each a screen of its own. Orchestrate starts a hive; Merge (with two or more past hives) continues from several
+ * at once; Past hives searches and opens what was run; Still missing and re-plan is about the hive on show; then what belongs to the hives
+ * (repositories, schedules, artifacts). [startInOrchestrate] opens Orchestrate at once (coming back from the hive editor).
  */
 @Composable
 private fun WorkPanel(
     actions: WorldPlaceActions, liveRunId: WorkflowRunId?, onClose: () -> Unit,
-    modifier: Modifier, onEditHive: (HiveEditorSeed) -> Unit, startInOrchestrate: Boolean, extra: @Composable () -> Unit = {},
+    modifier: Modifier, onEditHive: (HiveEditorSeed) -> Unit, startInOrchestrate: Boolean, settings: SettingsActions?,
 ) {
-    val kept by produceState<List<Pair<Project, WorkflowRun>>>(emptyList(), liveRunId) {
+    // Null while they are still being read.
+    val kept by produceState<List<Pair<Project, WorkflowRun>>?>(null, liveRunId) {
         value = try {
             actions.runs().flatMap { (project, runs) -> runs.map { project to it } }.sortedByDescending { it.second.updatedAtEpochMillis }
         } catch (cancelled: CancellationException) {
@@ -340,7 +358,7 @@ private fun WorkPanel(
             emptyList()
         }
     }
-    val hives by produceState<List<HiveChoice>>(emptyList(), actions) {
+    val hives by produceState<List<HiveChoice>?>(null, actions) {
         value = try {
             actions.hives()
         } catch (cancelled: CancellationException) {
@@ -349,186 +367,253 @@ private fun WorkPanel(
             emptyList()
         }
     }
-    var orchestrating by remember { mutableStateOf(startInOrchestrate) }
-    var chosen by remember { mutableStateOf<HiveChoice?>(null) }
-    var hiveObjective by remember { mutableStateOf("") }
-    var openingEditor by remember { mutableStateOf(false) }
-    var editorError by remember { mutableStateOf<String?>(null) }
-    val hiveUnavailable = stringResource(Res.string.places_hive_unavailable)
-    val hiveNotOpened = stringResource(Res.string.places_hive_not_opened)
-    val editorScope = rememberLoggedScope()
-    val placeState = LocalWorldPlace.current
-    var query by remember { mutableStateOf("") }
-    var merging by remember { mutableStateOf(false) }
-    var picked by remember { mutableStateOf<List<WorkflowRunId>>(emptyList()) }
-    var objective by remember { mutableStateOf("") }
-    val shown = shownRuns(kept, query)
-    PlaceCard(modifier, stringResource(Res.string.hud_place_swarm), onClose, actions = {
-        if (hives.isNotEmpty()) HudAction(if (orchestrating) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_orchestrate), { orchestrating = !orchestrating; chosen = null; hiveObjective = "" }, tag = "work-orchestrate")
-        if (kept.size >= 2) HudAction(if (merging) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_merge), { merging = !merging; picked = emptyList(); objective = "" }, tag = "work-merge")
-    }) {
-        // Orchestrate: pick a hive, say what it should do, and it starts (planned and reviewed first where it holds an Orchestrator).
-        if (orchestrating) {
-            Column(Modifier.listScroll(240.dp)) {
-                for (hive in hives) ChoiceItem(chosen?.id == hive.id, { chosen = hive; editorError = null }, hive.name, tag = "work-hive-${hive.id}") {
-                    Text(hive.name, style = TextStyle(fontFamily = hudSerif(if (chosen?.id == hive.id) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium), fontSize = 18.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (hive.description.isNotBlank()) Text(hive.description, style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            chosen?.let { hive ->
-                val editor = actions.editor
-                if (editor != null) {
-                    HudAction(stringResource(Res.string.places_edit_a_copy), {
-                        if (!openingEditor) {
-                            openingEditor = true
-                            editorError = null
-                            editorScope.launch {
-                                try {
-                                    val seed = editor.load(hive.id)
-                                    if (seed != null && chosen?.id == hive.id && orchestrating) onEditHive(seed)
-                                    else if (seed == null) editorError = hiveUnavailable
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    editorError = hiveNotOpened
-                                } finally {
-                                    openingEditor = false
-                                }
-                            }
-                        }
-                    }, enabled = !openingEditor, tag = "work-edit-hive-copy")
-                    editorError?.let { Text(it, color = HudInk) }
-                }
-                val send = stringResource(Res.string.world_train_send)
-                val go = { if (!openingEditor && hiveObjective.isNotBlank()) { actions.orchestrate(hive.id, hiveObjective.trim()); onClose() } }
-                HudField(
-                    hiveObjective, { hiveObjective = it }, stringResource(Res.string.world_orchestrate_placeholder, hive.name), send, onSend = go,
-                    trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (!openingEditor && hiveObjective.isNotBlank()) HudIconButton(HudGlyph.Send, send, go, tag = "work-orchestrate-send") } },
-                )
-            }
-        }
-        if (liveRunId != null) StillMissing(actions, liveRunId)
-        if (kept.size > SEARCH_FROM) HudField(query, { query = it }, stringResource(Res.string.world_work_search), stringResource(Res.string.world_work_search))
-        Column(Modifier.listScroll(320.dp)) {
-            for ((project, run) in shown) {
-                val isPicked = run.id in picked
-                val openOrPick = { if (merging) picked = if (isPicked) picked - run.id else picked + run.id else { actions.openRun(run.id); onClose() } }
-                val lines: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
-                    Text(
-                        project.name,
-                        style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = if (run.id == liveRunId || isPicked) HudInk else HudInk.copy(alpha = .8f)),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(runStatusWord(run.status).uppercase() + "  ·  " + run.objective.lineSequence().firstOrNull().orEmpty(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!merging && run.objective.isNotBlank()) HudAction(stringResource(Res.string.bisociate_from_here), { BisociateSeed.offer(run.objective); placeState?.openMemory(SettingsSection.MemoryWrite) }, tag = "work-bisociate-${run.id.value}")
-                }
-                if (merging) ChoiceItem(isPicked, openOrPick, project.name, tag = "work-run-${run.id.value}", content = lines)
-                else TapItem(openOrPick, project.name, tag = "work-run-${run.id.value}", content = lines)
-            }
-        }
-        // Two or more runs picked: what the merged hive should do, sent with the send glyph.
-        val first = kept.firstOrNull { it.second.id == picked.firstOrNull() }?.first
-        if (merging && picked.size >= 2 && first != null) {
-            val send = stringResource(Res.string.world_train_send)
-            val submit = { if (objective.isNotBlank()) { actions.launchFrom(first, objective.trim(), picked); onClose() } }
-            HudField(
-                objective, { objective = it }, stringResource(Res.string.world_merge_placeholder), send, onSend = submit,
-                trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (objective.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "work-merge-send") } },
-            )
-        }
-        extra()
-    }
-}
-
-/**
- * What the live hive still needs (its blockers): each unmet one with **Done** and **Drop**, and a line to name another. The queen and the
- * Nanny add them as they find them; this is where the keeper settles them or adds their own. Drawn only for the hive on show.
- */
-@Composable
-private fun StillMissing(actions: WorldPlaceActions, runId: WorkflowRunId) {
-    var revision by remember { mutableIntStateOf(0) }
-    val blockers by produceState<List<com.hereliesaz.geministrator.queen.Blocker>>(emptyList(), runId, revision) {
-        value = try {
-            actions.blockers(runId)
+    // What is asked of the live hive is kept here, not on its screen: a re-plan under way goes on when the keeper steps back to the rows.
+    val asked = remember(liveRunId) { StillMissingState() }
+    val askScope = rememberLoggedScope()
+    val unmet by produceState<List<com.hereliesaz.geministrator.queen.Blocker>?>(null, liveRunId, asked.revision) {
+        value = if (liveRunId == null) emptyList() else try {
+            actions.blockers(liveRunId).filter { it.unmet }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             emptyList()
         }
     }
-    val scope = rememberLoggedScope()
-    var line by remember(runId) { mutableStateOf("") }
-    var outcome by remember(runId) { mutableStateOf<Boolean?>(null) }
+    val loading = stringResource(Res.string.places_loading)
+    val orchestrate = MenuScreen(
+        stringResource(Res.string.world_work_orchestrate),
+        hives?.let { stringResource(if (it.isEmpty()) Res.string.places_no_hives_to_start else Res.string.places_orchestrate_lead) } ?: loading,
+        "work-orchestrate",
+    ) { StartHive(actions, hives, onEditHive, onClose) }
+    val merge = if ((kept?.size ?: 0) < 2) null else MenuScreen(
+        stringResource(Res.string.world_work_merge), stringResource(Res.string.places_merge_lead), "work-merge",
+    ) { MergeHives(actions, kept.orEmpty(), liveRunId, onClose) }
+    val past = MenuScreen(
+        stringResource(Res.string.places_past_hives),
+        kept?.let { if (it.isEmpty()) stringResource(Res.string.places_no_past_hives) else stringResource(Res.string.places_past_hives_count, it.size) } ?: loading,
+        "work-past",
+    ) { PastHives(actions, kept, liveRunId, onClose) }
+    val missing = if (liveRunId == null) null else MenuScreen(
+        stringResource(Res.string.places_missing_and_replan),
+        unmet?.let { if (it.isEmpty()) stringResource(Res.string.places_nothing_missing) else stringResource(Res.string.places_missing_count, it.size) } ?: loading,
+        "work-missing",
+    ) { StillMissing(actions, liveRunId, unmet, asked, askScope) }
+    val sections = settings?.let { there ->
+        there.sectionsIn(SettingsGroup.Swarm).map { section ->
+            MenuScreen(stringResource(section.title), sectionSummary(section, there).orEmpty(), "settings-open-${section.name.lowercase()}") {
+                SectionScreen(section, there)
+            }
+        }
+    }.orEmpty()
+    PlaceCard(modifier, stringResource(Res.string.hud_place_swarm), onClose) {
+        SubScreens(listOfNotNull(orchestrate, merge, past, missing) + sections, startOn = if (startInOrchestrate) "work-orchestrate" else null)
+    }
+}
+
+/** Orchestrate: pick a hive, say what it should do, and it starts (planned and reviewed first where it holds an Orchestrator). */
+@Composable
+private fun StartHive(actions: WorldPlaceActions, hives: List<HiveChoice>?, onEditHive: (HiveEditorSeed) -> Unit, onClose: () -> Unit) {
+    var chosen by remember { mutableStateOf<HiveChoice?>(null) }
+    var hiveObjective by remember { mutableStateOf("") }
+    var openingEditor by remember { mutableStateOf(false) }
+    var editorError by remember { mutableStateOf<String?>(null) }
+    val hiveUnavailable = stringResource(Res.string.places_hive_unavailable)
+    val hiveNotOpened = stringResource(Res.string.places_hive_not_opened)
+    // Leaving this screen cancels a copy still being opened.
+    val editorScope = rememberLoggedScope()
+    if (hives == null) Text(stringResource(Res.string.places_loading), style = deviceDim)
+    else if (hives.isEmpty()) Text(stringResource(Res.string.places_no_hives_to_start), style = deviceDim)
+    Column {
+        for (hive in hives.orEmpty()) ChoiceItem(chosen?.id == hive.id, { chosen = hive; editorError = null }, hive.name, tag = "work-hive-${hive.id}") {
+            Text(hive.name, style = TextStyle(fontFamily = hudSerif(if (chosen?.id == hive.id) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium), fontSize = 18.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (hive.description.isNotBlank()) Text(hive.description, style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    chosen?.let { hive ->
+        val editor = actions.editor
+        if (editor != null) {
+            HudAction(stringResource(Res.string.places_edit_a_copy), {
+                if (!openingEditor) {
+                    openingEditor = true
+                    editorError = null
+                    editorScope.launch {
+                        try {
+                            val seed = editor.load(hive.id)
+                            if (seed != null && chosen?.id == hive.id) onEditHive(seed)
+                            else if (seed == null) editorError = hiveUnavailable
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            editorError = hiveNotOpened
+                        } finally {
+                            openingEditor = false
+                        }
+                    }
+                }
+            }, enabled = !openingEditor, tag = "work-edit-hive-copy")
+            editorError?.let { Text(it, color = HudInk) }
+        }
+        val send = stringResource(Res.string.world_train_send)
+        val go = { if (!openingEditor && hiveObjective.isNotBlank()) { actions.orchestrate(hive.id, hiveObjective.trim()); onClose() } }
+        HudField(
+            hiveObjective, { hiveObjective = it }, stringResource(Res.string.world_orchestrate_placeholder, hive.name), send, onSend = go,
+            trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (!openingEditor && hiveObjective.isNotBlank()) HudIconButton(HudGlyph.Send, send, go, tag = "work-orchestrate-send") } },
+        )
+    }
+}
+
+/** One past hive's two lines: its project, then how it stands and what it was asked. */
+@Composable
+private fun RunLines(project: Project, run: WorkflowRun, lit: Boolean) {
+    Text(
+        project.name,
+        style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = if (lit) HudInk else HudInk.copy(alpha = .8f)),
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+    Text(runStatusWord(run.status).uppercase() + "  ·  " + run.objective.lineSequence().firstOrNull().orEmpty(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** The search line (once there are enough to look through) and the line said when nothing is listed. */
+@Composable
+private fun RunSearch(kept: List<Pair<Project, WorkflowRun>>?, query: String, onQuery: (String) -> Unit) {
+    if (kept == null) Text(stringResource(Res.string.places_loading), style = deviceDim)
+    else if (kept.isEmpty()) Text(stringResource(Res.string.places_no_past_hives), style = deviceDim)
+    else {
+        if (kept.size > SEARCH_FROM) HudField(query, onQuery, stringResource(Res.string.world_work_search), stringResource(Res.string.world_work_search))
+        if (shownRuns(kept, query).isEmpty()) Text(stringResource(Res.string.places_no_match), style = deviceDim)
+    }
+}
+
+/** The hives this keeper has run, newest first: the one on show is in full ink, and tapping another opens it. */
+@Composable
+private fun PastHives(actions: WorldPlaceActions, kept: List<Pair<Project, WorkflowRun>>?, liveRunId: WorkflowRunId?, onClose: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    RunSearch(kept, query) { query = it }
+    Column {
+        for ((project, run) in shownRuns(kept.orEmpty(), query)) {
+            TapItem({ actions.openRun(run.id); onClose() }, project.name, tag = "work-run-${run.id.value}") { RunLines(project, run, run.id == liveRunId) }
+        }
+    }
+}
+
+/** Merge: pick two or more past hives and say what the merged one should do; it starts in the first one's project. */
+@Composable
+private fun MergeHives(actions: WorldPlaceActions, kept: List<Pair<Project, WorkflowRun>>, liveRunId: WorkflowRunId?, onClose: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var picked by remember { mutableStateOf<List<WorkflowRunId>>(emptyList()) }
+    var objective by remember { mutableStateOf("") }
+    RunSearch(kept, query) { query = it }
+    Column {
+        for ((project, run) in shownRuns(kept, query)) {
+            val isPicked = run.id in picked
+            ChoiceItem(isPicked, { picked = if (isPicked) picked - run.id else picked + run.id }, project.name, tag = "work-run-${run.id.value}") {
+                RunLines(project, run, run.id == liveRunId || isPicked)
+            }
+        }
+    }
+    // Two or more picked: what the merged hive should do, sent with the send glyph.
+    val first = kept.firstOrNull { it.second.id == picked.firstOrNull() }?.first
+    if (picked.size >= 2 && first != null) {
+        val send = stringResource(Res.string.world_train_send)
+        val submit = { if (objective.isNotBlank()) { actions.launchFrom(first, objective.trim(), picked); onClose() } }
+        HudField(
+            objective, { objective = it }, stringResource(Res.string.world_merge_placeholder), send, onSend = submit,
+            trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (objective.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "work-merge-send") } },
+        )
+    }
+}
+
+/** What the keeper has typed to the live hive and what came of it, kept while its screen is left and opened again. */
+private class StillMissingState {
+    var revision by mutableIntStateOf(0)
+    var line by mutableStateOf("")
+    var added by mutableStateOf<Boolean?>(null)
+    var replanning by mutableStateOf(false)
+    var replanResult by mutableStateOf<String?>(null)
+    var objection by mutableStateOf("")
+    var reviseResult by mutableStateOf<String?>(null)
+    var revising by mutableStateOf(false)
+}
+
+/**
+ * What the live hive still needs: a re-plan, an objection to its plan, each unmet blocker with **Done** and **Drop**, and a line to name
+ * another. The queen and the Nanny add blockers as they find them; this is where the keeper settles them or adds their own.
+ */
+@Composable
+private fun StillMissing(
+    actions: WorldPlaceActions, runId: WorkflowRunId, unmet: List<com.hereliesaz.geministrator.queen.Blocker>?,
+    asked: StillMissingState, scope: CoroutineScope,
+) {
     val send = stringResource(Res.string.world_train_send)
     val add = {
-        val clean = line.trim()
+        val clean = asked.line.trim()
         if (clean.isNotEmpty()) scope.launch {
-            outcome = try { actions.addBlocker(runId, clean) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
-            if (outcome == true) { line = ""; revision++ }
+            asked.added = try { actions.addBlocker(runId, clean) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
+            if (asked.added == true) { asked.line = ""; asked.revision++ }
         }
     }
     fun settle(id: String, state: com.hereliesaz.geministrator.queen.BlockerState) {
         scope.launch {
             try { actions.settleBlocker(runId, id, state) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
-            revision++
+            asked.revision++
         }
     }
-    val unmet = blockers.filter { it.unmet }
-    var replanning by remember(runId) { mutableStateOf(false) }
-    var replanResult by remember(runId) { mutableStateOf<String?>(null) }
     val replanDone = stringResource(Res.string.places_replanned)
     val replanFailed = stringResource(Res.string.places_replan_failed)
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+    Column(Modifier.fillMaxWidth()) {
         actions.replan?.let { replan ->
-            if (!replanning) HudAction(stringResource(Res.string.places_replan), {
-                replanning = true
-                replanResult = null
+            HudCaption(stringResource(Res.string.places_replan))
+            if (asked.replanning) Text(stringResource(Res.string.places_replanning), style = deviceDim)
+            else HudAction(stringResource(Res.string.places_replan), {
+                asked.replanning = true
+                asked.replanResult = null
                 scope.launch {
-                    replanResult = try { replan(runId) ?: replanDone } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { replanFailed }
-                    replanning = false
-                    revision++
+                    asked.replanResult = try { replan(runId) ?: replanDone } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { replanFailed }
+                    asked.replanning = false
+                    asked.revision++
                 }
             }, tag = "replan")
-            replanResult?.let { Text(it, style = hudCaps(9)) }
+            asked.replanResult?.let { Text(it, style = hudCaps(9)) }
         }
         actions.revise?.let { revise ->
-            var objection by remember(runId) { mutableStateOf("") }
-            var reviseResult by remember(runId) { mutableStateOf<String?>(null) }
-            var revising by remember(runId) { mutableStateOf(false) }
             val reviseDone = stringResource(Res.string.places_revised)
             val reviseFailed = stringResource(Res.string.places_revise_failed)
             val reviseSend = {
-                val clean = objection.trim()
-                if (clean.isNotEmpty() && !revising) {
-                    revising = true
-                    reviseResult = null
+                val clean = asked.objection.trim()
+                if (clean.isNotEmpty() && !asked.revising) {
+                    asked.revising = true
+                    asked.reviseResult = null
                     scope.launch {
-                        reviseResult = try { revise(clean)?.also { } ?: reviseDone } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { reviseFailed }
-                        if (reviseResult == reviseDone) objection = ""
-                        revising = false
-                        revision++
+                        asked.reviseResult = try { revise(clean) ?: reviseDone } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { reviseFailed }
+                        if (asked.reviseResult == reviseDone) asked.objection = ""
+                        asked.revising = false
+                        asked.revision++
                     }
                 }
             }
+            HudCaption(stringResource(Res.string.places_revise), Modifier.padding(top = 10.dp))
             HudField(
-                objection, { objection = it }, stringResource(Res.string.places_revise_hint), stringResource(Res.string.places_revise_hint), onSend = reviseSend,
-                trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (objection.isNotBlank() && !revising) HudIconButton(HudGlyph.Send, stringResource(Res.string.places_revise), reviseSend, tag = "revise-send") } },
+                asked.objection, { asked.objection = it }, stringResource(Res.string.places_revise_hint), stringResource(Res.string.places_revise_hint), onSend = reviseSend,
+                trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (asked.objection.isNotBlank() && !asked.revising) HudIconButton(HudGlyph.Send, stringResource(Res.string.places_revise), reviseSend, tag = "revise-send") } },
             )
-            reviseResult?.let { Text(it, style = hudCaps(9)) }
+            asked.reviseResult?.let { Text(it, style = hudCaps(9)) }
         }
-        if (unmet.isNotEmpty()) HudCaption(stringResource(Res.string.places_still_missing))
-        for (blocker in unmet) Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        HudCaption(stringResource(Res.string.places_still_missing), Modifier.padding(top = 10.dp))
+        if (unmet == null) Text(stringResource(Res.string.places_loading), style = deviceDim)
+        else if (unmet.isEmpty()) Text(stringResource(Res.string.places_nothing_missing), style = deviceDim)
+        for (blocker in unmet.orEmpty()) Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Text(blocker.sentence, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
             androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 HudAction(stringResource(Res.string.places_done), { settle(blocker.id, com.hereliesaz.geministrator.queen.BlockerState.Done) }, glyph = HudGlyph.Check, tag = "blocker-done-${blocker.id}")
                 HudAction(stringResource(Res.string.places_drop), { settle(blocker.id, com.hereliesaz.geministrator.queen.BlockerState.Dropped) }, tag = "blocker-drop-${blocker.id}")
             }
         }
+        HudCaption(stringResource(Res.string.places_add_missing), Modifier.padding(top = 10.dp))
         HudField(
-            line, { line = it; outcome = null }, stringResource(Res.string.places_blocker_hint), stringResource(Res.string.places_blocker_field), onSend = add,
-            trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (line.isNotBlank()) HudIconButton(HudGlyph.Send, send, add, tag = "blocker-add") } },
+            asked.line, { asked.line = it; asked.added = null }, stringResource(Res.string.places_blocker_hint), stringResource(Res.string.places_blocker_field), onSend = add,
+            trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (asked.line.isNotBlank()) HudIconButton(HudGlyph.Send, send, add, tag = "blocker-add") } },
         )
-        if (outcome == false) Text(stringResource(Res.string.places_not_added_it_is_already_ther), style = hudCaps(9))
+        if (asked.added == false) Text(stringResource(Res.string.places_not_added_it_is_already_ther), style = hudCaps(9))
     }
 }
 
@@ -646,8 +731,8 @@ private fun EvolvePanel(
             null
         }
     }
-    var said by remember { mutableStateOf<String?>(null) }
     val couldNotDecide = stringResource(Res.string.places_not_decided)
+    val couldNotAdopt = stringResource(Res.string.places_not_adopted)
     val scope = rememberLoggedScope()
     val hatched = actions.hatching()?.words()
     val stableActions = LocalStable.current
@@ -658,75 +743,93 @@ private fun EvolvePanel(
         val summary = if (waiting > 0) stringResource(Res.string.places_waiting, waiting) else stringResource(Res.string.places_nothing_waiting)
         ways(MenuScreen(stringResource(Res.string.places_decisions), summary, "evolve-open-decisions") {
             if (waiting == 0) Text(stringResource(Res.string.places_decisions_empty), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
-            scoreSummary?.let { summary ->
-                Text(summary, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 13.sp, lineHeight = 18.sp, color = HudDim), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+            val openScreen = remember { mutableStateOf<String?>(null) }
+            val score = scoreSummary?.let { words ->
+                MenuScreen(stringResource(Res.string.places_queen_score), stringResource(Res.string.places_queen_score_summary), "evolve-open-score") {
+                    Text(words, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 13.sp, lineHeight = 18.sp, color = HudDim), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                }
             }
             // The first creature: one breed the keeper keeps, free and without limit; every agent wears it until given another.
-            if (stableActions != null && choosingStarter) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                Text(stringResource(Res.string.places_choose_your_first_creature), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
-                Text(stringResource(Res.string.places_every_agent_wears_it_until_y), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
-                Column(Modifier.listScroll(300.dp)) {
-                    for (choice in starterChoices(stableActions.catalog())) StableCreatureRow(choice, chosen = false, enabled = true, tag = "starter-${choice.key}") {
-                        stableActions.chooseStarter(choice.key); state?.let { it.revision++ }
+            val starter = stableActions?.takeIf { choosingStarter }?.let { stable ->
+                MenuScreen(stringResource(Res.string.places_choose_your_first_creature), stringResource(Res.string.places_every_agent_wears_it_until_y), "evolve-open-starter") {
+                    Text(stringResource(Res.string.places_every_agent_wears_it_until_y), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+                    Column(Modifier.listScroll(300.dp)) {
+                        for (choice in starterChoices(stable.catalog())) StableCreatureRow(choice, chosen = false, enabled = true, tag = "starter-${choice.key}") {
+                            stable.chooseStarter(choice.key); state?.let { it.revision++ }
+                        }
                     }
                 }
             }
-            // What the stable hatched when a run cleared: said once, then seen.
-            hatched?.let { words ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                    Text(words, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
-                    HudAction(stringResource(Res.string.world_evolve_seen), { actions.dismissHatching(); state?.let { it.revision++ } }, glyph = HudGlyph.Check, tag = "evolve-hatching-seen")
+            // Listed while there is anything in it, and kept while it is on show, so the last answer's message is still read there.
+            val queue = MenuScreen(stringResource(Res.string.places_adopt_and_use), summary, "evolve-open-waiting") {
+                // What the last answer came to, and about which thing: said beside its control, and gone with this screen.
+                var said by remember { mutableStateOf<Pair<String, String>?>(null) }
+                val standing = children.map { it.roleId } + proposals.map { it.id }
+                said?.takeIf { it.first !in standing }?.let { Text(it.second, style = hudCaps(9)) }
+                // What the stable hatched when a run cleared: said once, then seen.
+                hatched?.let { words ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Text(words, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
+                        HudAction(stringResource(Res.string.world_evolve_seen), { actions.dismissHatching(); state?.let { it.revision++ } }, glyph = HudGlyph.Check, tag = "evolve-hatching-seen")
+                    }
                 }
-            }
-            Column {
-                for (child in children) SectionItem {
-                    Text(child.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (child.parents.isNotEmpty()) Text(stringResource(Res.string.world_evolve_of, child.parents.joinToString(" · ")).uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (child.description.isNotBlank()) Text(child.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    for ((label, text) in child.lines) Text("${stringResource(label)}: $text", style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    HudAction(stringResource(Res.string.world_evolve_adopt), {
-                        scope.launch {
-                            val adopted = try {
-                                actions.adopt(child.roleId)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                false
-                            }
-                            if (adopted) {
-                                reload++
-                                state?.let { it.revision++ }
-                            }
-                        }
-                    }, glyph = HudGlyph.Check, tag = "evolve-adopt-${child.roleId}")
-                }
-                for (p in proposals) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    Text(p.summary, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text(p.kind.uppercase() + if (p.adopted) stringResource(Res.string.places_adopted_mark) else "", style = hudCaps(9), maxLines = 1)
-                    if (p.expected.isNotBlank()) Text(p.expected, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val verbs = if (p.adopted) listOfNotNull(ProposalVerb.Use.takeIf { p.candidate }, ProposalVerb.Revert) else listOf(ProposalVerb.Adopt, ProposalVerb.Dismiss)
-                        for (verb in verbs) HudAction(
-                            when (verb) { ProposalVerb.Adopt -> stringResource(Res.string.world_evolve_adopt); ProposalVerb.Dismiss -> stringResource(Res.string.world_evolve_dismiss); ProposalVerb.Revert -> stringResource(Res.string.world_evolve_revert); ProposalVerb.Use -> stringResource(Res.string.world_evolve_use) },
-                            {
-                                scope.launch {
-                                    said = try {
-                                        actions.decide(p.id, verb)
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        couldNotDecide
-                                    }
+                Column {
+                    for (child in children) SectionItem {
+                        Text(child.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (child.parents.isNotEmpty()) Text(stringResource(Res.string.world_evolve_of, child.parents.joinToString(" · ")).uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (child.description.isNotBlank()) Text(child.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        for ((label, text) in child.lines) Text("${stringResource(label)}: $text", style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        HudAction(stringResource(Res.string.world_evolve_adopt), {
+                            said = null
+                            scope.launch {
+                                val adopted = try {
+                                    actions.adopt(child.roleId)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    false
+                                }
+                                if (adopted) {
                                     reload++
                                     state?.let { it.revision++ }
+                                } else {
+                                    said = child.roleId to couldNotAdopt
                                 }
-                            },
-                            tag = "evolve-${verb.name.lowercase()}-${p.id}",
-                        )
+                            }
+                        }, glyph = HudGlyph.Check, tag = "evolve-adopt-${child.roleId}")
+                        said?.takeIf { it.first == child.roleId }?.let { Text(it.second, style = hudCaps(9)) }
+                    }
+                    for (p in proposals) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Text(p.summary, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(p.kind.uppercase() + if (p.adopted) stringResource(Res.string.places_adopted_mark) else "", style = hudCaps(9), maxLines = 1)
+                        if (p.expected.isNotBlank()) Text(p.expected, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val verbs = if (p.adopted) listOfNotNull(ProposalVerb.Use.takeIf { p.candidate }, ProposalVerb.Revert) else listOf(ProposalVerb.Adopt, ProposalVerb.Dismiss)
+                            for (verb in verbs) HudAction(
+                                when (verb) { ProposalVerb.Adopt -> stringResource(Res.string.world_evolve_adopt); ProposalVerb.Dismiss -> stringResource(Res.string.world_evolve_dismiss); ProposalVerb.Revert -> stringResource(Res.string.world_evolve_revert); ProposalVerb.Use -> stringResource(Res.string.world_evolve_use) },
+                                {
+                                    said = null
+                                    scope.launch {
+                                        val words = try {
+                                            actions.decide(p.id, verb)
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            couldNotDecide
+                                        }
+                                        said = words?.let { p.id to it }
+                                        reload++
+                                        state?.let { it.revision++ }
+                                    }
+                                },
+                                tag = "evolve-${verb.name.lowercase()}-${p.id}",
+                            )
+                        }
+                        said?.takeIf { it.first == p.id }?.let { Text(it.second, style = hudCaps(9)) }
                     }
                 }
-            }
-            said?.let { Text(it, style = hudCaps(9)) }
+            }.takeIf { children.isNotEmpty() || proposals.isNotEmpty() || hatched != null || openScreen.value == "evolve-open-waiting" }
+            SubScreens(listOfNotNull(queue, starter, score), openTag = openScreen)
         })
     }
 }

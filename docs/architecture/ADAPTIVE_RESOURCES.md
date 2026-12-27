@@ -4,7 +4,7 @@ Status: **design, partly built**. The keeper's ruling of 2026-12-15: the app tur
 
 ## The rule
 
-The keeper's own settings are ceilings. The app only turns things down from them, and back up to them when the device recovers; it never raises an option past what the keeper set, and it never turns on something the keeper left off. "Adjust to this device" (Settings > This device) switches the whole thing off, which leaves every option at what the keeper set.
+The keeper's own settings are ceilings. The app only turns things down from them, and back up to them when the device recovers; it never raises an option past what the keeper set, and it never turns on something the keeper left off. "Adjust to this device" (Settings > This device > Appearance) switches the whole thing off, which leaves every option at what the keeper set.
 
 ## What it reads (`DeviceConditions`)
 

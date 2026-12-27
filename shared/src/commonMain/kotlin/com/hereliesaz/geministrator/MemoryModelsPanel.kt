@@ -1,5 +1,15 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_remove_model
+import com.hereliesaz.geministrator.resources.memstage_sectioner
+import com.hereliesaz.geministrator.resources.memstage_salience
+import com.hereliesaz.geministrator.resources.memstage_nouns
+import com.hereliesaz.geministrator.resources.memstage_verbs
+import com.hereliesaz.geministrator.resources.memstage_phrases
+import com.hereliesaz.geministrator.resources.memstage_summaries
+import com.hereliesaz.geministrator.resources.memstage_categories
+import com.hereliesaz.geministrator.resources.memstage_links
+import com.hereliesaz.geministrator.resources.memstage_condense
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,6 +32,7 @@ import com.hereliesaz.geministrator.memory.MemoryAttentionChoice
 import com.hereliesaz.geministrator.memory.MemoryEngineKind
 import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.MemoryLayerSettings
+import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
 import com.hereliesaz.geministrator.memory.MemoryModelRow
 import com.hereliesaz.geministrator.memory.MemoryModelState
 import com.hereliesaz.geministrator.memory.MemoryPolicyField
@@ -32,7 +43,6 @@ import com.hereliesaz.geministrator.memory.configurableStages
 import com.hereliesaz.geministrator.memory.memoryModelRows
 import com.hereliesaz.geministrator.memory.offeredEngines
 import com.hereliesaz.geministrator.memory.stageNote
-import com.hereliesaz.geministrator.memory.stageWords
 import com.hereliesaz.geministrator.memory.MemoryClerkCatalog
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.memmodel_attention_even
@@ -93,7 +103,7 @@ internal fun MemoryModelsList(controller: MemoryLayerController) {
     val manager = controller.localModels
     val statuses by (manager?.models ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
     val rows = memoryModelRows(statuses)
-    var told by remember { mutableStateOf<Told?>(null) }
+    var told by remember { mutableStateOf<Pair<String, Told>?>(null) }
     // The dialog's frame carries the glass (DialogFrame); the page has no background of its own.
     Column(Modifier.fillMaxWidth()) {
         Text(stringResource(Res.string.memmodel_models_lead), style = deviceDim)
@@ -110,23 +120,29 @@ internal fun MemoryModelsList(controller: MemoryLayerController) {
                     MemoryModelState.Installing -> stringResource(Res.string.memmodel_state_installing)
                     MemoryModelState.NotInstalled, MemoryModelState.NotReleased -> stringResource(Res.string.memmodel_state_not_installed)
                 }
+                // A model that serves a stage is named for the job, not by the file it is downloaded as.
+                val stage = MemoryMicroAgentRole.entries.firstOrNull { it.name == row.id }
+                val name = stage?.let { stageLabel(it) } ?: row.name
                 SectionItem {
-                Text(stringResource(Res.string.memmodel_row, row.eyebrow, row.name), style = deviceDim)
+                Text(if (stage != null) name else stringResource(Res.string.memmodel_row, row.eyebrow, row.name), style = deviceDim)
                 Text(state, style = deviceDim)
                 row.error?.let { Text(stringResource(Res.string.memmodel_failed, plainFailureLine(it)), style = deviceDim) }
                 if (row.canInstall) {
                     HudAction(stringResource(Res.string.memmodel_install), {
-                        scope.launch { told = changeModel(controller, row, install = true) }
+                        told = null
+                        scope.launch { told = changeModel(controller, row, install = true)?.let { row.id to it } }
                     }, tag = "memory-model-install-${row.id}")
                 }
                 if (row.canRemove) {
-                    HudAction(stringResource(Res.string.memmodel_remove), {
-                        scope.launch { told = changeModel(controller, row, install = false) }
-                    }, tag = "memory-model-remove-${row.id}")
+                    ConfirmAction(stringResource(Res.string.memmodel_remove), stringResource(Res.string.confirm_remove_model, name), "memory-model-remove-${row.id}") {
+                        told = null
+                        scope.launch { told = changeModel(controller, row, install = false)?.let { row.id to it } }
+                    }
                 }
+                // What the last tap came to, under the model it was about.
+                told?.takeIf { it.first == row.id }?.second?.let { Text(stringResource(it.res, *it.args.toTypedArray()), style = deviceDim) }
                 }
             }
-            told?.let { Text(stringResource(it.res, *it.args.toTypedArray()), style = deviceDim) }
         }
     }
 }
@@ -145,7 +161,7 @@ internal fun MemoryEnginesList(controller: MemoryLayerController, settings: Memo
             val chosen = settings.engineFor(role)
             SectionItem {
             val choices = offeredEngines(role, hasLocalModels = manager != null, clerkReleased = MemoryClerkCatalog.released(role) != null)
-            Text(stringResource(Res.string.memmodel_stage_now, role.stageWords(), engineLabel(chosen.kind)), style = deviceDim)
+            Text(stringResource(Res.string.memmodel_stage_now, stageLabel(role), engineLabel(chosen.kind)), style = deviceDim)
             assembly.resolved[role]?.let { running ->
                 if (running != chosen.kind) Text(stringResource(Res.string.memmodel_stage_running, engineLabel(running)), style = deviceDim)
             }
@@ -164,14 +180,11 @@ internal fun MemoryEnginesList(controller: MemoryLayerController, settings: Memo
     }
 }
 
-/** The consolidation settings and the default attention level, below the recall switches on the policy page. */
+/** The consolidation numbers, a screen of Recall and consolidation. */
 @Composable
-internal fun MemoryPolicyControls(controller: MemoryLayerController, settings: MemoryLayerSettings) {
+internal fun MemoryConsolidationControls(controller: MemoryLayerController, settings: MemoryLayerSettings) {
     val scope = rememberLoggedScope()
-    val attention = MemoryAttentionChoice.nearest(settings.attentionLevel)
     Column(Modifier.fillMaxWidth()) {
-        // Consolidation policy.
-        SectionHeader(stringResource(Res.string.memmodel_policy_title))
         Text(stringResource(Res.string.memmodel_policy_lead), style = deviceDim)
         MemoryPolicyField.entries.forEach { field ->
             val value = field.read(settings.policy)
@@ -194,9 +207,14 @@ internal fun MemoryPolicyControls(controller: MemoryLayerController, settings: M
             }, enabled = field.canNudge(settings.policy, +1), tag = "memory-policy-${field.name}-more")
             }
         }
+    }
+}
 
-        // Default attention level.
-        SectionHeader(stringResource(Res.string.memmodel_attention_title))
+/** The default attention level, a screen of Recall and consolidation. */
+@Composable
+internal fun MemoryAttentionControls(controller: MemoryLayerController, settings: MemoryLayerSettings) {
+    val attention = MemoryAttentionChoice.nearest(settings.attentionLevel)
+    Column(Modifier.fillMaxWidth()) {
         Text(stringResource(Res.string.memmodel_attention_lead), style = deviceDim)
         Text(stringResource(Res.string.memmodel_attention_now, attentionLabel(attention)), style = deviceDim)
         MemoryAttentionChoice.entries.filter { it != attention }.forEach { choice ->
@@ -223,6 +241,22 @@ private suspend fun changeModel(controller: MemoryLayerController, row: MemoryMo
     return if (row.isEmbedder) Told(if (install) Res.string.memmodel_embedder_on else Res.string.memmodel_embedder_off) else null
 }
 
+/** A memory stage in plain words. */
+@Composable
+internal fun stageLabel(role: MemoryMicroAgentRole): String = stringResource(stageLabelResource(role))
+
+internal fun stageLabelResource(role: MemoryMicroAgentRole): StringResource = when (role) {
+    MemoryMicroAgentRole.Sectioner -> Res.string.memstage_sectioner
+    MemoryMicroAgentRole.SalienceFilter -> Res.string.memstage_salience
+    MemoryMicroAgentRole.NounTagger -> Res.string.memstage_nouns
+    MemoryMicroAgentRole.VerbTagger -> Res.string.memstage_verbs
+    MemoryMicroAgentRole.PhraseSynthesizer -> Res.string.memstage_phrases
+    MemoryMicroAgentRole.SummarySynthesizer -> Res.string.memstage_summaries
+    MemoryMicroAgentRole.CategoryClassifier -> Res.string.memstage_categories
+    MemoryMicroAgentRole.AssociationLinker -> Res.string.memstage_links
+    MemoryMicroAgentRole.CondensationRewriter -> Res.string.memstage_condense
+}
+
 @Composable
 private fun engineLabel(kind: MemoryEngineKind): String = when (kind) {
     MemoryEngineKind.Programmatic -> stringResource(Res.string.memmodel_engine_programmatic)
@@ -231,7 +265,7 @@ private fun engineLabel(kind: MemoryEngineKind): String = when (kind) {
 }
 
 @Composable
-private fun attentionLabel(choice: MemoryAttentionChoice): String = when (choice) {
+internal fun attentionLabel(choice: MemoryAttentionChoice): String = when (choice) {
     MemoryAttentionChoice.Low -> stringResource(Res.string.memmodel_attention_low)
     MemoryAttentionChoice.Even -> stringResource(Res.string.memmodel_attention_even)
     MemoryAttentionChoice.High -> stringResource(Res.string.memmodel_attention_high)

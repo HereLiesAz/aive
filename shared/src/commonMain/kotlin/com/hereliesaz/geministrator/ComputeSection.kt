@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_remove_node
 import com.hereliesaz.geministrator.resources.compute_external_power
 import com.hereliesaz.geministrator.resources.compute_metered
 import com.hereliesaz.geministrator.resources.compute_not_set_up
@@ -117,7 +118,7 @@ internal fun ComputeSection(compute: ComputeActions) {
         state.enrolledNodes.filterNot { it.revoked }.forEach { node ->
             SectionItem { Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(node.displayName + if (node.nodeId == config.nodeId) " " + stringResource(Res.string.compute_this_device) else "", style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
-                if (node.nodeId != config.nodeId) HudAction(stringResource(Res.string.compute_remove), { compute.onRevoke(node.nodeId) }, tag = "compute-revoke-${node.nodeId}")
+                if (node.nodeId != config.nodeId) ConfirmAction(stringResource(Res.string.compute_remove), stringResource(Res.string.confirm_remove_node, node.displayName), "compute-revoke-${node.nodeId}") { compute.onRevoke(node.nodeId) }
             } }
             if (node.nodeId != config.nodeId) {
                 val code = pairingCode(node.publicKey, node.encryptionPublicKey)

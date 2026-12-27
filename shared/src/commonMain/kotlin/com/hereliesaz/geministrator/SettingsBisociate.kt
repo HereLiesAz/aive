@@ -1,9 +1,6 @@
 package com.hereliesaz.geministrator
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -34,7 +31,6 @@ import com.hereliesaz.geministrator.resources.bisociate_reach_near
 import com.hereliesaz.geministrator.resources.bisociate_show_prompt
 import com.hereliesaz.geministrator.resources.bisociate_reach_usual
 import com.hereliesaz.geministrator.resources.bisociate_reach_wide
-import com.hereliesaz.geministrator.resources.bisociate_title
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -55,11 +51,13 @@ internal object BisociateSeed {
 
     fun offer(value: String) { pending = value; revision++ }
 
+    /** Text is waiting to be taken: the page that lists this panel opens on it. */
+    val waiting: Boolean get() = pending != null
+
     /** The text waiting to be taken, or null when none is: it is handed out once, so a later visit does not refill the field. */
     fun take(): String? = pending.also { pending = null }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun BisociatePanel(keeper: MemoryKeeperActions) {
     val scope = rememberLoggedScope()
@@ -69,13 +67,10 @@ internal fun BisociatePanel(keeper: MemoryKeeperActions) {
     var working by remember { mutableStateOf(false) }
     var shownPrompt by remember { mutableStateOf<String?>(null) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    // The panel sits below the import blocks of its page, so text sent here also brings it into view.
-    val inView = remember { BringIntoViewRequester() }
     LaunchedEffect(BisociateSeed.revision) {
-        BisociateSeed.take()?.let { draft = it; lines = null; shownPrompt = null; inView.bringIntoView() }
+        BisociateSeed.take()?.let { draft = it; lines = null; shownPrompt = null }
     }
-    Column(Modifier.fillMaxWidth().bringIntoViewRequester(inView), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.bisociate_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.bisociate_lead), style = deviceDim)
         Text(stringResource(Res.string.bisociate_current, stringResource(reachLabel(reach))), style = deviceDim)
         BisociationReach.entries.forEach { choice ->

@@ -2,7 +2,7 @@ package com.hereliesaz.geministrator.hostbridge
 
 import androidx.compose.runtime.compositionLocalOf
 
-/** What the Host desk shows about letting a program on another computer join (Settings › Local agents). */
+/** What the Host desk shows about letting a program on another computer join (Evolve › Local agents). */
 data class RemoteJoinState(
     val running: Boolean,
     val port: Int,

@@ -88,7 +88,7 @@ class NavigationFixesTest {
         ProviderEnablement.useStore(DurableUiStateStore(MapSettings()))
         ProviderEnablement.set(entry.id, false)
         try {
-            val sources = SourcesActions(setOf(entry.id), emptyMap(), problem = false, saveKey = { _, _ -> }, connectFree = null, disconnect = {})
+            val sources = SourcesActions(setOf(entry.id), emptyMap(), problem = false, saveKey = { _, _ -> true }, connectFree = null, disconnect = {})
             setContent { LoadAzphaltFonts(); SourcesList(sources) }
             val disabled = isSelectable() and hasText("DISABLED", substring = true)
             onNode(disabled).performClick()
@@ -130,10 +130,12 @@ class NavigationFixesTest {
     }
 
     @Test
-    fun backInTheHiveEditorLeavesPickingBeforeItCancels() {
-        assertEquals(HiveEditorBack.LeavePicking, hiveEditorBack(picking = true, saving = false))
-        assertEquals(HiveEditorBack.Cancel, hiveEditorBack(picking = false, saving = false))
-        assertEquals(HiveEditorBack.Stay, hiveEditorBack(picking = false, saving = true))
+    fun backInTheHiveEditorStepsUpOneLevelAndAsksBeforeDroppingAChangedCopy() {
+        assertEquals(HiveEditorBack.Up, hiveEditorBack(HiveEditorScreen.Prerequisite, saving = false, changed = true))
+        assertEquals(HiveEditorBack.Up, hiveEditorBack(HiveEditorScreen.Discard, saving = false, changed = true))
+        assertEquals(HiveEditorBack.Confirm, hiveEditorBack(HiveEditorScreen.Root, saving = false, changed = true))
+        assertEquals(HiveEditorBack.Cancel, hiveEditorBack(HiveEditorScreen.Root, saving = false, changed = false))
+        assertEquals(HiveEditorBack.Stay, hiveEditorBack(HiveEditorScreen.Root, saving = true, changed = true))
     }
 
     @Test

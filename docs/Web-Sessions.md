@@ -60,7 +60,7 @@ another Source and benches this one); the page is never used to get around it.
 
 - These are not official APIs. Each site's terms may forbid automated use of an account, a site may ask for a human check, rate limit more tightly than
   its own page does, or ban an account that looks automated. The Source's own description says so before the keeper signs in. The vendors' command-line agents
-  (Settings › Local agents) are the sanctioned way to use the same subscription; prefer them where they run.
+  (Evolve › Local agents) are the sanctioned way to use the same subscription; prefer them where they run.
 - Google may refuse to sign in inside an embedded view; the Android window presents a browser identity without the embedded-view marker, which usually passes.
 - A kept session is as powerful as the account. It sits in the platform's protected store and is read at the moment it is used.
 

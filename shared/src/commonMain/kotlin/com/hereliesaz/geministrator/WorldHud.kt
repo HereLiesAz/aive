@@ -91,7 +91,6 @@ import com.hereliesaz.geministrator.resources.hud_hint_pan
 import com.hereliesaz.geministrator.resources.hud_hint_zoom
 import com.hereliesaz.geministrator.resources.hud_memory_label
 import com.hereliesaz.geministrator.resources.hud_memory_notes
-import com.hereliesaz.geministrator.resources.hud_menu_memory
 import com.hereliesaz.geministrator.resources.hud_needs_you
 import com.hereliesaz.geministrator.resources.hud_place_swarm
 import com.hereliesaz.geministrator.resources.hud_place_evolve
@@ -503,11 +502,11 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             AppMark(24.dp); Spacer(Modifier.width(14.dp))
             Wordmark(capsStyle(15, Ink))
-            if (wide) { Spacer(Modifier.width(28.dp)); Crumb(model.crumb) }
+            if (wide) { Spacer(Modifier.width(28.dp)); Crumb(model.place, model.crumb) }
             Spacer(Modifier.weight(1f))
             MailboxButton()
         }
-        if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { Crumb(model.crumb) }
+        if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { Crumb(model.place, model.crumb) }
         // The places are the rail along the bottom, on every layout: a second run of round buttons down the left made two navigations on a tablet and a wide page.
         // The selected creature's own card: where the desktop has it (right) on a wide window, a sheet over the bar on a phone.
         val card = model.card
@@ -516,10 +515,6 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                 CardTitleRow(c) { Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 26.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Text(card.subtitle.uppercase(), style = capsStyle(9), modifier = Modifier.padding(bottom = 6.dp))
                 CreatureCardBody(card, c)
-                val memoryLabel = stringResource(Res.string.hud_menu_memory)
-                Row(Modifier.fillMaxWidth().tappable({ c.place(HudPlace.Memory) }, label = memoryLabel).padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph(HudGlyph.Layers, 16.dp); Spacer(Modifier.width(14.dp)); Text(memoryLabel, style = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = Ink), modifier = Modifier.weight(1f)); Chevron()
-                }
             }
             if (wide) Column(
                 Modifier.align(Alignment.TopEnd).padding(top = hudBandBottom(true) + 12.dp, end = 24.dp, bottom = 96.dp).width(DialogWidths.SideCard)
@@ -600,9 +595,20 @@ private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
     }
 }
 
+/**
+ * The trail to where the keeper is. In the Swarm it is Hive › Swarm, then the [selected] creature; in any other place, or in Settings, it is
+ * Hive › that place's name (the Swarm's creature is not where they are).
+ */
 @Composable
-private fun Crumb(selected: String) =
-    CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive) to Ref.Hive, stringResource(Res.string.hud_place_swarm) to Ref.Place(HudPlace.Swarm), selected to null))
+private fun Crumb(place: HudPlace, selected: String? = null) {
+    val hive = stringResource(Res.string.hud_crumb_hive) to Ref.Hive
+    val parts: List<Pair<String, Ref?>> = when {
+        LocalSettingsOpen.current -> listOf(hive, stringResource(Res.string.hud_settings) to null)
+        place != HudPlace.Swarm -> listOf(hive, place.label() to null)
+        else -> listOfNotNull(hive, stringResource(Res.string.hud_place_swarm) to Ref.Place(HudPlace.Swarm), selected?.let { it to null })
+    }
+    CrumbTrail(parts)
+}
 
 /** The app's monochrome icon, white, in the top-left corner. */
 @Composable
@@ -669,11 +675,11 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
             Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppMark(24.dp); Spacer(Modifier.width(14.dp))
                 Wordmark(capsStyle(15, Ink))
-                if (wide) { Spacer(Modifier.width(28.dp)); CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive) to Ref.Hive, stringResource(Res.string.hud_place_swarm) to null)) }
+                if (wide) { Spacer(Modifier.width(28.dp)); Crumb(active) }
                 Spacer(Modifier.weight(1f))
                 MailboxButton()
             }
-            if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { CrumbTrail(listOf(stringResource(Res.string.hud_crumb_hive) to Ref.Hive, stringResource(Res.string.hud_place_swarm) to null)) }
+            if (!wide) Box(Modifier.padding(start = 22.dp, top = 64.dp)) { Crumb(active) }
         }
         // Only when there is somewhere else to go.
         if (places.size > 1 || LocalSourcesOpener.current != null) HudRail(places, active, onPlace, Modifier.align(Alignment.BottomCenter))

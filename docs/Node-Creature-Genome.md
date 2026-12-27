@@ -304,7 +304,7 @@ The design gives the keeper real controls over the ecology. What exists in the w
 |---|---|
 | **Review:** look at a creature's work yourself; its Echo falls 25 | Planned. No keeper review is recorded, so nothing counts it. |
 | **Import an agent:** bring a stranger from the Store | Planned with the store panel (C8). |
-| **Raise budget** | Settings › Sources: the global spend caps per run and per hour. There is no per-role cap in the runtime. |
+| **Raise budget** | Evolve › Sources › Spend caps: the global spend caps per run and per hour. There is no per-role cap in the runtime. |
 | **Consolidate:** run memory consolidation now | No control. The memory layer consolidates by itself. |
 | **Move:** put a creature on another provider | The card's Role tab sets the Source the role prefers (or any); it applies to runs that start after. |
 | **Directed mutation:** rewrite a creature's instructions | The card's Role tab sets the keeper's standing instructions. |

@@ -56,7 +56,7 @@ cut-off calls and a stray `</think>`, with `argumentsJson` typing the all-text v
 The same model as a GGUF file, for llama.cpp: `Q4_K_M` (1.1 GB) and Liquid's quantisation-aware-distilled `QAD-Q4_0` (1.05 GB), each its own package so
 installing one does not pull the other. Each is a model asset of type `gguf`, pinned to a commit of `LiquidAI/LFM3-1.7B-GGUF` by https URL, SHA-256 and
 exact size, with the same licence file as the LiteRT-LM packages. The Android installer accepts the type, checks that every `.gguf` file starts with the
-format's magic bytes, and keeps the file under `azphalt/models`. **On a phone, Settings > Store lists a GGUF package with "Run on this phone"**, which
+format's magic bytes, and keeps the file under `azphalt/models`. **On a phone, Evolve > Store > Installed lists a GGUF package with "Run on this phone"**, which
 starts llama.cpp's server from the Linux runtime (Termux's `llama-cpp` is upstream v1.1.0, which knows the `lfm3` architecture) and lists it as a free
 Source of your own: see [Local-GGUF.md](Local-GGUF.md). The desktop has no model installer, so it has nothing to run from the Store; a computer that already
 runs llama.cpp or Ollama connects it as My own endpoint. Not run on a phone here.
@@ -106,6 +106,6 @@ prompts. No keyless use. Whether the server turns the XML into `tool_calls` is u
 
 Built as a keyed `HostedLlmProviderSpec` (`liquid`, default `lfm3-1.7b`) over the shared OpenAI-compatible chat API, so tool calls
 go through the server's `tool_calls` if it produces them. It cannot read the XML itself, so if the server returns the model's raw
-`<tool_call>` text instead, that text reaches the creature unread (to be checked against a live key). Linked with a key pasted in Settings › Sources, or `LIQUID_API_KEY` on desktop and headless. Its price is not on the price list (no price was read from Liquid's own
+`<tool_call>` text instead, that text reaches the creature unread (to be checked against a live key). Linked with a key pasted in Evolve › Sources, or `LIQUID_API_KEY` on desktop and headless. Its price is not on the price list (no price was read from Liquid's own
 page this session), so a dollar cap stops a run that spends on it, as for every unpriced hosted model.
 

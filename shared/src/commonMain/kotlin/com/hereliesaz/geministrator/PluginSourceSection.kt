@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_remove_written
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +24,6 @@ import com.hereliesaz.geministrator.resources.plugin_commit
 import com.hereliesaz.geministrator.resources.plugin_detail
 import com.hereliesaz.geministrator.resources.plugin_folder
 import com.hereliesaz.geministrator.resources.plugin_look
-import com.hereliesaz.geministrator.resources.plugin_title
 import com.hereliesaz.geministrator.resources.plugin_write
 import com.hereliesaz.geministrator.resources.rolekit_check
 import com.hereliesaz.geministrator.resources.rolekit_remove
@@ -36,7 +36,7 @@ private const val EXAMPLE_PLUGIN_COMMIT = "0123456789abcdef0123456789abcdef01234
 private const val EXAMPLE_PLUGIN_FOLDER = "plugins/my-plugin"
 
 /**
- * Settings › Local agents › Plugins from a git repository: the address, the full commit id and a folder; Look inside shows, in plain words,
+ * Evolve › Local agents › Plugins from a git repository: the address, the full commit id and a folder; Look inside shows, in plain words,
  * what the plugin holds (hooks and servers are listed and never installed); nothing is copied until the listed files are answered yes.
  */
 @Composable
@@ -52,7 +52,6 @@ internal fun PluginSourceSection() {
     var said by remember { mutableStateOf<List<String>>(emptyList()) }
     val scope = rememberLoggedScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.plugin_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(stringResource(Res.string.plugin_detail), style = deviceDim)
         HudField(url, { url = it }, EXAMPLE_PLUGIN_URL, stringResource(Res.string.plugin_address))
         HudField(commit, { commit = it.trim() }, EXAMPLE_PLUGIN_COMMIT, stringResource(Res.string.plugin_commit))
@@ -69,7 +68,7 @@ internal fun PluginSourceSection() {
         installed.forEach { p ->
             Text(p.label, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
             HudAction(stringResource(Res.string.rolekit_check), { scope.launch { said = host.check(p.slug) } }, tag = "plugin-check-${p.slug}")
-            HudAction(stringResource(Res.string.rolekit_remove), { scope.launch { said = host.remove(p.slug); reload++ } }, tag = "plugin-remove-${p.slug}")
+            ConfirmAction(stringResource(Res.string.rolekit_remove), stringResource(Res.string.confirm_remove_written, p.label), "plugin-remove-${p.slug}") { scope.launch { said = host.remove(p.slug); reload++ } }
         }
         said.forEach { Text(it, style = deviceDim) }
     }

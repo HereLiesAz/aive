@@ -369,7 +369,7 @@ class AgentProviderRegistry(
             ?.let { pinned ->
                 val supported = readableCapabilities(pinned)?.supported
                 val why = when {
-                    supported == null || supported.isEmpty() -> "it is off or not installed (Settings › Local agents)"
+                    supported == null || supported.isEmpty() -> "it is off or not installed (Evolve › Local agents)"
                     supported.containsAll(required) && !pinned.supportsRepository(request.repository) ->
                         "it needs a linked repository it can reach (a Local Git folder on a computer): choose a folder under Repository when you start the goal"
                     else -> null
@@ -484,7 +484,7 @@ class AgentProviderRegistry(
         val perCallHint = preference().let { pref ->
             if (pref.subscriptionFirst && !pref.allowPerCall && request.preferredProviderId == null &&
                 providersById.values.any { it.billing == ProviderBilling.PerCall }
-            ) ". Sources that bill every call are switched off (Settings › Local agents)" else ""
+            ) ". Sources that bill every call are switched off (Evolve › Sources › Subscriptions)" else ""
         }
         error("No agent provider satisfies required capabilities $required$repositorySuffix$explicitOnlyHint$unreadableHint$perCallHint")
     }

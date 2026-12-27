@@ -1,5 +1,18 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.memresp_awake
+import com.hereliesaz.geministrator.resources.memresp_napping
+import com.hereliesaz.geministrator.resources.memresp_sleeping
+import com.hereliesaz.geministrator.resources.memresp_closed
+import com.hereliesaz.geministrator.resources.memresp_minutes_ago
+import com.hereliesaz.geministrator.resources.memresp_name_habits
+import com.hereliesaz.geministrator.resources.memresp_name_recollection
+import com.hereliesaz.geministrator.resources.memresp_name_sort
+import com.hereliesaz.geministrator.resources.memresp_name_procedures
+import com.hereliesaz.geministrator.resources.memresp_name_meaning
+import com.hereliesaz.geministrator.memory.SleepState
+import com.hereliesaz.geministrator.memory.MemoryResponsibilityDefaults
+import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,7 +26,6 @@ import com.hereliesaz.geministrator.memory.MemoryResponsibility
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.memresp_never
 import com.hereliesaz.geministrator.resources.memresp_row
-import com.hereliesaz.geministrator.resources.memresp_title
 import com.hereliesaz.geministrator.resources.memresp_lead
 import org.jetbrains.compose.resources.stringResource
 
@@ -38,11 +50,28 @@ internal fun MemoryResponsibilitiesPanel(keeper: MemoryKeeperActions) {
     val rows = responsibilityRows(keeper.controller.responsibilities, keeper.now())
     if (rows.isEmpty()) return
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        HudCaption(stringResource(Res.string.memresp_title))
-        Text(stringResource(Res.string.memresp_lead, sleep.name), style = deviceDim)
+        Text(stringResource(Res.string.memresp_lead, stringResource(sleepWords(sleep))), style = deviceDim)
         rows.forEach { row ->
-            val last = row.lastRanMinutesAgo?.let { "$it min ago" } ?: stringResource(Res.string.memresp_never)
-            SectionItem { Text(stringResource(Res.string.memresp_row, row.id, row.description, row.everyMinutes.toString(), row.budgetUnits.toString(), last, row.lastUnitsSpent.toString()), style = deviceDim) }
+            val last = row.lastRanMinutesAgo?.let { stringResource(Res.string.memresp_minutes_ago, it.toString()) } ?: stringResource(Res.string.memresp_never)
+            val name = responsibilityName(row.id)?.let { stringResource(it) } ?: row.id
+            SectionItem { Text(stringResource(Res.string.memresp_row, name, row.description, row.everyMinutes.toString(), row.budgetUnits.toString(), last, row.lastUnitsSpent.toString()), style = deviceDim) }
         }
     }
+}
+
+private fun sleepWords(state: SleepState): StringResource = when (state) {
+    SleepState.Awake -> Res.string.memresp_awake
+    SleepState.Napping -> Res.string.memresp_napping
+    SleepState.Sleeping -> Res.string.memresp_sleeping
+    SleepState.DeepRem -> Res.string.memresp_closed
+}
+
+/** A responsibility's name in plain words; null for one this screen has no words for. */
+private fun responsibilityName(id: String): StringResource? = when (id) {
+    MemoryResponsibilityDefaults.HABIT_REVIEW -> Res.string.memresp_name_habits
+    MemoryResponsibilityDefaults.RECOLLECTION_LINK -> Res.string.memresp_name_recollection
+    MemoryResponsibilityDefaults.MEMORY_SORT -> Res.string.memresp_name_sort
+    MemoryResponsibilityDefaults.PROCEDURE_REVIEW -> Res.string.memresp_name_procedures
+    MemoryResponsibilityDefaults.SEMANTIC_ASSOCIATOR -> Res.string.memresp_name_meaning
+    else -> null
 }

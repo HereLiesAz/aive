@@ -203,13 +203,18 @@ internal fun <T> SideTabRail(tabs: List<T>, shown: T, label: @Composable (T) -> 
     }
 }
 
-/** The tabs rail and the open tab's content, under the card's header. The actions waiting on the keeper stay below on every tab. */
+/**
+ * The tabs rail and the open tab's content, under the card's header. Only the actions waiting on the keeper stay below on every tab; running
+ * again and assigning work belong to Overview.
+ */
 @Composable
 internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = CardTab.Overview) {
     val editor = LocalRoleEditor.current
     val tabs = cardTabs(card.facts, canEdit = editor != null, hasNotes = card.notes.isNotEmpty())
     var tab by remember(card.id) { mutableStateOf(startOn) }
     val shown = tab.takeIf { it in tabs } ?: CardTab.Overview
+    // Held here so a look at another tab keeps what was typed. Keyed to the creature: it is never sent to the next one selected.
+    val assign = remember(card.id) { AssignDraft() }
     Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
     if (tabs.size > 1) { SideTabRail(tabs, shown, { stringResource(it.title) }) { tab = it }; Spacer(Modifier.width(14.dp)) }
     Column(Modifier.weight(1f)) {
@@ -245,6 +250,11 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
                     }
                 }
             }
+            if (card.canRerun && c.rerun != null) {
+                Spacer(Modifier.height(12.dp))
+                HudAction(stringResource(Res.string.card_rerun), { c.rerun.invoke() }, glyph = HudGlyph.Play, tag = "card-rerun")
+            }
+            if (card.canMessage && c.message != null) AssignWork(assign, c.message)
         }
         CardTab.Steps -> card.facts.stepLines.forEach { fact -> CardLine(stringResource(fact.label)) { Text(fact.valueRes?.let { stringResource(it, fact.value) } ?: fact.value, style = cardSerif) } }
         CardTab.Role -> if (editor != null) card.facts.edit?.let { RoleEditor(it, editor) }
@@ -260,12 +270,6 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
     }
     }
     }
-    if (card.canRerun && c.rerun != null) {
-        Spacer(Modifier.height(12.dp))
-        HudAction(stringResource(Res.string.card_rerun), { c.rerun.invoke() }, glyph = HudGlyph.Play, tag = "card-rerun")
-    }
-    // Keyed to the creature: what was typed for one is never sent to the next one selected.
-    if (card.canMessage && c.message != null) androidx.compose.runtime.key(card.id) { AssignWork(c.message) }
     if (card.actions.isNotEmpty()) {
         Spacer(Modifier.height(16.dp))
         Text(stringResource(Res.string.card_needs_you), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
@@ -274,17 +278,21 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
     }
 }
 
+/** What is being typed for one creature, and whether it was sent. */
+private class AssignDraft {
+    var text by mutableStateOf("")
+    var sent by mutableStateOf(false)
+}
+
 /** Words for a working creature: what to do next, sent to its live session. Kept in the field only until sent, and not sent empty. */
 @Composable
-private fun AssignWork(send: (String) -> Unit) {
-    var text by remember { mutableStateOf("") }
-    var sent by remember { mutableStateOf(false) }
-    fun go() { val words = text.trim(); if (words.isNotEmpty()) { send(words); text = ""; sent = true } }
+private fun AssignWork(draft: AssignDraft, send: (String) -> Unit) {
+    fun go() { val words = draft.text.trim(); if (words.isNotEmpty()) { send(words); draft.text = ""; draft.sent = true } }
     Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
         Text(stringResource(Res.string.card_assign), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
-        HudField(text, { text = it.take(MAX_ASSIGN_CHARS); sent = false }, stringResource(Res.string.card_assign_hint), stringResource(Res.string.card_assign_field), onSend = ::go)
-        if (text.isNotBlank()) HudAction(stringResource(Res.string.card_send), ::go, glyph = HudGlyph.Arrow, tag = "card-assign")
-        if (sent) Text(stringResource(Res.string.card_sent), style = hudCaps(9), modifier = Modifier.padding(top = 4.dp))
+        HudField(draft.text, { draft.text = it.take(MAX_ASSIGN_CHARS); draft.sent = false }, stringResource(Res.string.card_assign_hint), stringResource(Res.string.card_assign_field), onSend = ::go)
+        if (draft.text.isNotBlank()) HudAction(stringResource(Res.string.card_send), ::go, glyph = HudGlyph.Arrow, tag = "card-assign")
+        if (draft.sent) Text(stringResource(Res.string.card_sent), style = hudCaps(9), modifier = Modifier.padding(top = 4.dp))
     }
 }
 

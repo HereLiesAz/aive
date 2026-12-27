@@ -46,7 +46,6 @@ internal fun DissentPanel(dissent: DissentActions) {
     LaunchedEffect(reload) { disputes = runCatchingCancellable { dissent.disputes() }.getOrDefault(emptyList()) }
     val groups = disputes?.let { openDissentGroups(it) }.orEmpty()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.dissent_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(stringResource(Res.string.dissent_lead), style = deviceDim)
         if (disputes != null && groups.isEmpty()) Text(stringResource(Res.string.dissent_none), style = deviceDim)
         groups.forEach { group ->

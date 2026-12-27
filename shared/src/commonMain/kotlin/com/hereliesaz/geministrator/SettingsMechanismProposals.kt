@@ -23,6 +23,7 @@ import com.hereliesaz.geministrator.resources.mechprop_dismiss
 import com.hereliesaz.geministrator.resources.mechprop_lead
 import com.hereliesaz.geministrator.resources.mechprop_row
 import com.hereliesaz.geministrator.resources.mechprop_title
+import com.hereliesaz.geministrator.resources.memwrite_mechanisms_none
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -34,9 +35,11 @@ internal fun MechanismProposalsPanel(keeper: MemoryKeeperActions) {
     var revision by remember { mutableIntStateOf(0) }
     var open by remember { mutableStateOf<List<MechanismProposal>>(emptyList()) }
     LaunchedEffect(revision) { open = runCatchingCancellable { MechanismProposalStore.device.list() }.getOrDefault(emptyList()) }
-    if (open.isEmpty()) return
+    if (open.isEmpty()) {
+        Text(stringResource(Res.string.memwrite_mechanisms_none), style = deviceDim)
+        return
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.mechprop_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(stringResource(Res.string.mechprop_lead), style = deviceDim)
         open.forEach { proposal ->
             SectionItem {

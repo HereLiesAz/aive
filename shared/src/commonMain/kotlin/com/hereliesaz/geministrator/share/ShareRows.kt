@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.share
 
+import com.hereliesaz.geministrator.resources.confirm_remove_notes
+import com.hereliesaz.geministrator.ConfirmAction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -73,7 +75,7 @@ internal fun ShareRows(share: MaintainerShare) {
         }
         if (waiting > 0) {
             Text(stringResource(Res.string.share_waiting, waiting), style = deviceDim)
-            HudAction(stringResource(Res.string.share_clear_notes), { share.clearNotes(); revision++ }, tag = "device-share-clear")
+            ConfirmAction(stringResource(Res.string.share_clear_notes), stringResource(Res.string.confirm_remove_notes), "device-share-clear") { share.clearNotes(); revision++ }
         }
         if (shown) {
             val pending by produceState<PendingShare?>(null, revision) { value = share.preview() }

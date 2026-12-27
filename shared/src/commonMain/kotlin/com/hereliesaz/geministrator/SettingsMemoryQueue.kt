@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_stop_trying
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,11 +11,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.memory.MemoryElapsedUnit
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.mempanel_cost_calls
+import com.hereliesaz.geministrator.resources.mempanel_cost_engine
+import com.hereliesaz.geministrator.resources.mempanel_cost_made
+import com.hereliesaz.geministrator.resources.mempanel_cost_none
 import com.hereliesaz.geministrator.resources.mempanel_queue_banked
 import com.hereliesaz.geministrator.resources.mempanel_queue_discard
 import com.hereliesaz.geministrator.resources.mempanel_queue_discard_note
@@ -29,7 +32,6 @@ import com.hereliesaz.geministrator.resources.mempanel_queue_since_days
 import com.hereliesaz.geministrator.resources.mempanel_queue_since_hours
 import com.hereliesaz.geministrator.resources.mempanel_queue_since_minutes
 import com.hereliesaz.geministrator.resources.mempanel_queue_since_now
-import com.hereliesaz.geministrator.resources.mempanel_queue_title
 import com.hereliesaz.geministrator.resources.mempanel_queue_waiting
 import com.hereliesaz.geministrator.resources.mempanel_queue_working
 import kotlinx.coroutines.CancellationException
@@ -40,9 +42,6 @@ import org.jetbrains.compose.resources.stringResource
  * Settings > Memory: the consolidation queue (docs/Memory-layer.md). The activity line and the entries parked after
  * failing their attempts, each with retry and stop, and retry all. The controller does the work; the pure pieces are MemoryQueueLogic.kt.
  */
-
-private val queueTitle: TextStyle
-    @Composable get() = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk)
 
 @Composable
 internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
@@ -65,7 +64,6 @@ internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.mempanel_queue_title), style = queueTitle)
         Text(
             when (val line = activityLine(activity, snapshot, keeper.now())) {
                 is ActivityLine.Working -> stringResource(Res.string.mempanel_queue_working, line.step, line.steps)
@@ -95,12 +93,32 @@ internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
                     style = deviceDim,
                 )
                 HudAction(stringResource(Res.string.mempanel_queue_retry), { work { controller.retry(row.id) } }, tag = "memory-queue-retry-${row.id.value}")
-                HudAction(stringResource(Res.string.mempanel_queue_discard), { work { controller.discard(row.id) } }, tag = "memory-queue-discard-${row.id.value}")
+                ConfirmAction(stringResource(Res.string.mempanel_queue_discard), stringResource(Res.string.confirm_stop_trying), "memory-queue-discard-${row.id.value}") { work { controller.discard(row.id) } }
                 }
             }
             Text(stringResource(Res.string.mempanel_queue_discard_note), style = deviceDim)
             if (parked.size > 1) {
                 HudAction(stringResource(Res.string.mempanel_queue_retry_all), { work { controller.retryAllParked() } }, tag = "memory-queue-retry-all")
+            }
+        }
+    }
+}
+
+/** What summarizing has cost since this start (summaryMetrics). Read-only. */
+@Composable
+internal fun MemorySummaryCost(keeper: MemoryKeeperActions) {
+    val metrics by keeper.controller.summaryMetrics.collectAsState()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!hasSummaryCost(metrics)) {
+            Text(stringResource(Res.string.mempanel_cost_none), style = deviceDim)
+        } else {
+            Text(stringResource(Res.string.mempanel_cost_calls, metrics.modelCalls, metrics.modelFailures, metrics.embeddingCalls, metrics.embeddingFailures), style = deviceDim)
+            Text(
+                stringResource(Res.string.mempanel_cost_made, metrics.summaries, metrics.pairSummaries, metrics.pairSummaryViolations, metrics.treeNodes, summarySeconds(metrics).toInt()),
+                style = deviceDim,
+            )
+            metrics.byEngine.entries.sortedBy { it.key }.forEach { (engine, count) ->
+                SectionItem { Text(stringResource(Res.string.mempanel_cost_engine, engine, count), style = deviceDim) }
             }
         }
     }

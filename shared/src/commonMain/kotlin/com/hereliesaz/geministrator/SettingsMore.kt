@@ -1,5 +1,11 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_remove_endpoint
+import com.hereliesaz.geministrator.resources.confirm_unpair_bot
+import com.hereliesaz.geministrator.resources.confirm_forget_bot_token
+import com.hereliesaz.geministrator.resources.confirm_sign_out_agent
+import com.hereliesaz.geministrator.resources.more_entire_unanswered
+import com.hereliesaz.geministrator.resources.more_entire_retry
 import com.hereliesaz.geministrator.resources.more_agent_bad_address_long
 import com.hereliesaz.geministrator.resources.more_agent_token_not_kept
 import com.hereliesaz.geministrator.resources.more_agent_trouble_bad_address
@@ -50,11 +56,6 @@ import com.hereliesaz.geministrator.resources.more_cli_pass_keys
 import com.hereliesaz.geministrator.resources.more_cli_pass_keys_detail
 import com.hereliesaz.geministrator.resources.more_entire_record
 import com.hereliesaz.geministrator.resources.more_entire_record_detail
-import com.hereliesaz.geministrator.resources.more_sources_allow_per_call
-import com.hereliesaz.geministrator.resources.more_sources_per_call_off
-import com.hereliesaz.geministrator.resources.more_sources_per_call_on
-import com.hereliesaz.geministrator.resources.more_sources_subscriptions_first
-import com.hereliesaz.geministrator.resources.more_sources_subscriptions_first_detail
 import com.hereliesaz.geministrator.resources.more_traces_content_detail
 import com.hereliesaz.geministrator.resources.more_traces_endpoint_first
 import com.hereliesaz.geministrator.resources.more_traces_include_content
@@ -114,8 +115,6 @@ import com.hereliesaz.geministrator.resources.app_setup_saved_to
 import com.hereliesaz.geministrator.resources.more_import
 import com.hereliesaz.geministrator.resources.more_allow_the_move
 import com.hereliesaz.geministrator.resources.more_pairing_moved
-import com.hereliesaz.geministrator.resources.more_add_my_own_endpoint
-import com.hereliesaz.geministrator.resources.more_my_own_endpoint
 import com.hereliesaz.geministrator.resources.more_a_model_you_run_or_reach_oll
 import com.hereliesaz.geministrator.resources.more_entire_missing
 import com.hereliesaz.geministrator.resources.more_entire_account
@@ -128,7 +127,28 @@ import com.hereliesaz.geministrator.resources.memsort_detail_off
 import com.hereliesaz.geministrator.resources.memsort_detail_on
 import com.hereliesaz.geministrator.resources.memsort_label
 import com.hereliesaz.geministrator.resources.more_add
-import com.hereliesaz.geministrator.resources.more_not_now
+import com.hereliesaz.geministrator.resources.agents_menu_add
+import com.hereliesaz.geministrator.resources.agents_menu_add_summary
+import com.hereliesaz.geministrator.resources.agents_menu_count
+import com.hereliesaz.geministrator.resources.agents_menu_list
+import com.hereliesaz.geministrator.resources.agents_menu_none
+import com.hereliesaz.geministrator.resources.agents_none
+import com.hereliesaz.geministrator.resources.agents_remove_body
+import com.hereliesaz.geministrator.resources.common_remove
+import com.hereliesaz.geministrator.resources.confirm_cancel
+import com.hereliesaz.geministrator.resources.mcp_remove_title
+import com.hereliesaz.geministrator.resources.hostdesk_title
+import com.hereliesaz.geministrator.resources.local_menu_agents
+import com.hereliesaz.geministrator.resources.local_menu_agents_summary
+import com.hereliesaz.geministrator.resources.local_menu_hostdesk_summary
+import com.hereliesaz.geministrator.resources.local_menu_plugin_summary
+import com.hereliesaz.geministrator.resources.local_menu_remotejoin_summary
+import com.hereliesaz.geministrator.resources.local_menu_rolekit_summary
+import com.hereliesaz.geministrator.resources.local_runtime_remove_body
+import com.hereliesaz.geministrator.resources.places_waiting
+import com.hereliesaz.geministrator.resources.plugin_title
+import com.hereliesaz.geministrator.resources.remotejoin_title
+import com.hereliesaz.geministrator.resources.rolekit_title
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -188,8 +208,8 @@ internal class MemoryActions(
     /** The habits offered as a step in a hive, adopted or dismissed here (MemoryHabitOffers.kt); they are not listed in Evolve. */
     val habitOffers: HabitOfferActions? = null,
 ) {
-    /** The agents' page is offered when any of what it holds is at hand. */
-    val hasAgentPages: Boolean get() = peers != null || claims != null || specialists != null || dissent != null || peerRetention != null
+    /** The agents' page is offered when any of what it holds is at hand ([specialists] is a section of Evolve). */
+    val hasAgentPages: Boolean get() = peers != null || claims != null || dissent != null || peerRetention != null
 }
 
 /** Where run traces go, if anywhere (docs/PRIVACY.md): off until the keeper gives an endpoint and turns it on. */
@@ -231,13 +251,18 @@ internal class EntireActions(val entire: EntireIntegration)
 @Composable
 internal fun EntireSection(actions: EntireActions) {
     var reload by remember { mutableStateOf(0) }
-    val status by produceState<EntireStatus?>(null, reload) { value = runCatching { actions.entire.status() }.getOrNull() }
+    // Null while it is being asked; a failure is a failure, not a wait that never ends.
+    val status by produceState<Result<EntireStatus>?>(null, reload) { value = null; value = runCatching { actions.entire.status() } }
     val scope = rememberLoggedScope()
     var said by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val s = status
+        val s = status?.getOrNull()
         when {
-            s == null -> Text(stringResource(Res.string.more_looking), style = deviceDim)
+            status == null -> Text(stringResource(Res.string.more_looking), style = deviceDim)
+            s == null -> {
+                Text(stringResource(Res.string.more_entire_unanswered), style = deviceDim)
+                HudAction(stringResource(Res.string.more_entire_retry), { reload++ }, tag = "entire-retry")
+            }
             !s.installed -> Text(stringResource(Res.string.more_entire_missing, ENTIRE_INSTALL_URL), style = deviceDim)
             else -> {
                 Text(s.version.orEmpty(), style = deviceDim)
@@ -262,37 +287,68 @@ internal class AgentsActions(
 @Composable
 internal fun AgentsSection(agents: AgentsActions) {
     val connected by A2aAgentConnections.connections.collectAsState()
-    var address by remember { mutableStateOf("") }
-    var token by remember { mutableStateOf("") }
-    var said by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberLoggedScope()
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    var removing by remember { mutableStateOf<String?>(null) }
+    val openScreen = remember { mutableStateOf<String?>(null) }
+    val list = MenuScreen(
+        stringResource(Res.string.agents_menu_list),
+        if (connected.isEmpty()) stringResource(Res.string.agents_menu_none) else stringResource(Res.string.agents_menu_count, connected.size),
+        "agent-open-list",
+    ) {
+        if (connected.isEmpty()) Text(stringResource(Res.string.agents_none), style = deviceDim)
         connected.forEach { connection ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(connection.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
                     Text(connection.cardUrl, style = deviceDim)
                 }
-                HudIconButton(HudGlyph.Close, stringResource(Res.string.more_remove_named, connection.name), { agents.disconnect(connection.providerId); A2aAgentConnections.remove(connection.providerId) }, tag = "agent-remove-${connection.slug}")
+                HudIconButton(HudGlyph.Close, stringResource(Res.string.more_remove_named, connection.name), { removing = connection.providerId }, tag = "agent-remove-${connection.slug}")
+            }
+            // Removing forgets its address and token, so it asks once, under the agent.
+            if (removing == connection.providerId) {
+                Text(stringResource(Res.string.mcp_remove_title, connection.name), style = deviceDim)
+                Text(stringResource(Res.string.agents_remove_body), style = deviceDim)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    HudAction(stringResource(Res.string.common_remove), {
+                        removing = null
+                        agents.disconnect(connection.providerId)
+                        A2aAgentConnections.remove(connection.providerId)
+                    }, tag = "agent-remove-confirm-${connection.slug}")
+                    HudAction(stringResource(Res.string.confirm_cancel), { removing = null }, tag = "agent-remove-cancel-${connection.slug}")
+                }
             }
         }
-        HudField(address, { address = it; said = null }, stringResource(Res.string.more_agent_address), stringResource(Res.string.more_agent_address_field))
-        HudField(token, { token = it }, stringResource(Res.string.more_agent_token_hint), stringResource(Res.string.more_agent_token_field), hidden = true)
-        HudAction(
-            if (busy) stringResource(Res.string.more_agent_reading_card) else stringResource(Res.string.more_agent_let_in),
-            {
-                busy = true
-                scope.launch {
-                    said = connectAgent(agents, address, token)
-                    if (said == null) { address = ""; token = "" }
-                    busy = false
-                }
-            },
-            enabled = address.isNotBlank() && !busy, tag = "agent-add",
-        )
-        said?.let { Text(it, style = deviceDim) }
     }
+    val add = MenuScreen(stringResource(Res.string.agents_menu_add), stringResource(Res.string.agents_menu_add_summary), "agent-open-add") {
+        AddAgent(agents) { openScreen.value = null }
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SubScreens(listOf(list, add), openTag = openScreen)
+    }
+}
+
+/** Letting a remote agent in: its address, and a token where it asks for one. [onAdded] once it is in. */
+@Composable
+private fun AddAgent(agents: AgentsActions, onAdded: () -> Unit) {
+    var address by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var said by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberLoggedScope()
+    HudField(address, { address = it; said = null }, stringResource(Res.string.more_agent_address), stringResource(Res.string.more_agent_address_field))
+    HudField(token, { token = it }, stringResource(Res.string.more_agent_token_hint), stringResource(Res.string.more_agent_token_field), hidden = true)
+    HudAction(
+        if (busy) stringResource(Res.string.more_agent_reading_card) else stringResource(Res.string.more_agent_let_in),
+        {
+            busy = true
+            scope.launch {
+                said = connectAgent(agents, address, token)
+                busy = false
+                if (said == null) onAdded()
+            }
+        },
+        enabled = address.isNotBlank() && !busy, tag = "agent-add",
+    )
+    said?.let { Text(it, style = deviceDim) }
 }
 
 /** Reads the card, keeps the connection and links it; the words for what went wrong, or null when it is in. */
@@ -350,8 +406,8 @@ private fun ChatBotRow(host: ChatBotHost, platform: ChatPlatform) {
         } else {
             DeviceSwitch(stringResource(Res.string.more_chat_listen), status.enabled, "chat-enabled-$tag", detail = chatLinkWords(status.link)) { host.setEnabled(platform, it) }
             status.pairingCode?.let { Text(stringResource(Res.string.more_chat_pair_code, it), style = deviceDim) }
-            if (status.paired) HudAction(stringResource(Res.string.more_unpair), { host.unpair(platform) }, tag = "chat-unpair-$tag")
-            if (host.canStoreTokens) HudAction(stringResource(Res.string.more_forget_token), { host.clearToken(platform) }, tag = "chat-forget-$tag")
+            if (status.paired) ConfirmAction(stringResource(Res.string.more_unpair), stringResource(Res.string.confirm_unpair_bot, platform.displayName), "chat-unpair-$tag") { host.unpair(platform) }
+            if (host.canStoreTokens) ConfirmAction(stringResource(Res.string.more_forget_token), stringResource(Res.string.confirm_forget_bot_token, platform.displayName), "chat-forget-$tag") { host.clearToken(platform) }
         }
     }
 }
@@ -388,10 +444,42 @@ internal fun ArtifactsSection(actions: ArtifactsActions) {
     }
 }
 
-/** The vendors' command-line agents this computer can drive (docs/Local-CLI-Agents.md); the host arrives as a composition local. */
+/**
+ * The vendors' command-line agents this computer can drive (docs/Local-CLI-Agents.md) and what hangs on them, as rows: the agents, role
+ * kits, plugins, what other programs ask, and joining from another computer, each only where the platform has it.
+ */
 @Composable
 internal fun LocalAgentsSection() {
     val host = com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current ?: return
+    val desk = com.hereliesaz.geministrator.hostbridge.LocalHostDesk.current
+    val asking by produceState(0, desk) {
+        while (desk != null) { value = runCatching { desk.waiting().size }.getOrDefault(0); kotlinx.coroutines.delay(3_000) }
+    }
+    val rows = listOfNotNull(
+        MenuScreen(stringResource(Res.string.local_menu_agents), stringResource(Res.string.local_menu_agents_summary), "local-open-agents") {
+            CliAgents(host)
+        },
+        MenuScreen(stringResource(Res.string.rolekit_title), stringResource(Res.string.local_menu_rolekit_summary), "local-open-rolekits") {
+            RoleKitGlobalSection()
+        }.takeIf { com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost.current != null },
+        MenuScreen(stringResource(Res.string.plugin_title), stringResource(Res.string.local_menu_plugin_summary), "local-open-plugins") {
+            PluginSourceSection()
+        }.takeIf { com.hereliesaz.geministrator.providers.cli.LocalPluginSourceHost.current != null },
+        MenuScreen(
+            stringResource(Res.string.hostdesk_title),
+            if (asking > 0) stringResource(Res.string.places_waiting, asking) else stringResource(Res.string.local_menu_hostdesk_summary),
+            "local-open-hostdesk",
+        ) { HostDeskSection() }.takeIf { desk != null },
+        MenuScreen(stringResource(Res.string.remotejoin_title), stringResource(Res.string.local_menu_remotejoin_summary), "local-open-remotejoin") {
+            RemoteJoinSection()
+        }.takeIf { com.hereliesaz.geministrator.hostbridge.LocalRemoteJoin.current != null },
+    )
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { SubScreens(rows) }
+}
+
+/** The agents themselves, and the hidden runtime under them where the host keeps one. */
+@Composable
+private fun CliAgents(host: com.hereliesaz.geministrator.providers.cli.CliAgentHost) {
     var reload by remember { mutableStateOf(0) }
     val statuses by produceState<List<com.hereliesaz.geministrator.providers.cli.CliAgentStatus>>(emptyList(), reload) { value = runCatching { host.statuses() }.getOrDefault(emptyList()) }
     // The host is preparing something (an install, a download): ask again every couple of seconds until it is done.
@@ -399,42 +487,38 @@ internal fun LocalAgentsSection() {
         if (statuses.any { it.busy }) { kotlinx.coroutines.delay(2_000); reload++ }
     }
     val scope = rememberLoggedScope()
-    var preference by remember { mutableStateOf(com.hereliesaz.geministrator.providers.SourcePreferenceStore.current) }
-    fun change(next: com.hereliesaz.geministrator.providers.SourcePreference) {
-        com.hereliesaz.geministrator.providers.SourcePreferenceStore.set(next)
-        preference = next
-    }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        DeviceSwitch(
-            stringResource(Res.string.more_sources_subscriptions_first), preference.subscriptionFirst, "sources-subscription-first",
-            detail = stringResource(Res.string.more_sources_subscriptions_first_detail),
-        ) { change(preference.copy(subscriptionFirst = it)) }
-        if (preference.subscriptionFirst) {
-            DeviceSwitch(
-                stringResource(Res.string.more_sources_allow_per_call), preference.allowPerCall, "sources-allow-per-call",
-                detail = if (preference.allowPerCall) stringResource(Res.string.more_sources_per_call_on) else stringResource(Res.string.more_sources_per_call_off),
-            ) { change(preference.copy(allowPerCall = it)) }
+    var removingRuntime by remember { mutableStateOf(false) }
+    // An agent that cannot be installed or found here is one line with the rest of its kind, not a row each: twenty inert entries
+    // saying the same thing (seen on a phone) bury the few the keeper can use.
+    val (usable, unavailable) = statuses.partition { it.path != null || it.canInstall }
+    usable.forEach { status -> CliAgentEntry(status, host) { reload++ } }
+    unavailable.groupBy { unavailableReason(it) }.forEach { (reason, group) ->
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(group.joinToString(", ") { it.spec.displayName }, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
+            Text(reason, style = deviceDim)
         }
-        // An agent that cannot be installed or found here is one line with the rest of its kind, not a row each: twenty inert entries
-        // saying the same thing (seen on a phone) bury the few the keeper can use.
-        val (usable, unavailable) = statuses.partition { it.path != null || it.canInstall }
-        usable.forEach { status -> CliAgentEntry(status, host) { reload++ } }
-        unavailable.groupBy { unavailableReason(it) }.forEach { (reason, group) ->
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(group.joinToString(", ") { it.spec.displayName }, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
-                Text(reason, style = deviceDim)
+    }
+    host.removeRuntimeLabel?.let { label ->
+        HudAction(label, { removingRuntime = true }, tag = "cli-remove-runtime")
+        if (removingRuntime) {
+            Text(stringResource(Res.string.local_runtime_remove_body), style = deviceDim)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                HudAction(stringResource(Res.string.common_remove), { removingRuntime = false; scope.launch { host.removeRuntime(); reload++ } }, tag = "cli-remove-runtime-confirm")
+                HudAction(stringResource(Res.string.confirm_cancel), { removingRuntime = false }, tag = "cli-remove-runtime-cancel")
             }
         }
-        host.removeRuntimeLabel?.let { label -> HudAction(label, { scope.launch { host.removeRuntime(); reload++ } }, tag = "cli-remove-runtime") }
-        RoleKitGlobalSection()
-        PluginSourceSection()
-        HostDeskSection()
     }
 }
 
+// An install runs for minutes and is killed when cancelled: leaving the screen that started it must not be what cancels it.
+private val installScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default + loggingExceptionHandler("CliInstall"))
+
+internal fun installOutlivingTheScreen(host: com.hereliesaz.geministrator.providers.cli.CliAgentHost, id: String): kotlinx.coroutines.Job =
+    installScope.launch { host.install(id) }
+
 /**
  * One local agent: when it is not installed, its name, what to do about it and Install where there is a way; when it is, its switch and,
- * while it is on, its test, key and project-settings options. The Sources page of a vendor and Settings › Local agents both draw it.
+ * while it is on, its test, key and project-settings options. The Sources page of a vendor and Evolve › Local agents both draw it.
  */
 @Composable
 internal fun CliAgentEntry(
@@ -455,7 +539,7 @@ internal fun CliAgentEntry(
                     HudAction(stringResource(if (open) Res.string.more_details_hide else Res.string.more_details_show), { open = !open }, tag = "cli-details-$id")
                     if (open) Text(details, style = deviceDim)
                 }
-                if (status.canInstall && !status.busy) HudAction(stringResource(Res.string.more_install), { scope.launch { host.install(id); reload() } }, tag = "cli-install-$id")
+                if (status.canInstall && !status.busy) HudAction(stringResource(Res.string.more_install), { scope.launch { installOutlivingTheScreen(host, id).join(); reload() } }, tag = "cli-install-$id")
             } else {
                 DeviceSwitch(status.spec.displayName, status.enabled, "cli-enabled-$id", detail = listOfNotNull(status.version, status.note).joinToString("  ·  ").ifBlank { null }) { host.setEnabled(id, it); reload() }
                 if (status.enabled) {
@@ -467,7 +551,7 @@ internal fun CliAgentEntry(
                             val cleaned = com.hereliesaz.geministrator.providers.cli.CliPhoneSignIn.clean(pasted)
                             if (cleaned != null) HudAction(stringResource(Res.string.more_sign_in2), { host.setSignIn(id, cleaned); pasted = ""; reload() }, tag = "cli-signin-$id")
                         } else {
-                            HudAction(stringResource(Res.string.more_sign_out), { host.setSignIn(id, null); reload() }, tag = "cli-signout-$id")
+                            ConfirmAction(stringResource(Res.string.more_sign_out), stringResource(Res.string.confirm_sign_out_agent, status.spec.displayName), "cli-signout-$id") { host.setSignIn(id, null); reload() }
                         }
                     }
                     status.lastTest?.let { Text(stringResource(if (it.ok) Res.string.more_test_answered else Res.string.more_test_silent, it.summary), style = deviceDim) }
@@ -582,45 +666,42 @@ internal fun SetupSection(setup: SetupActions) {
 @Composable
 internal fun MyEndpointsBlock(actions: SourcesActions) {
     val endpoints by com.hereliesaz.geministrator.providers.MyEndpoints.endpoints.collectAsState()
-    var open by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var model by remember { mutableStateOf("") }
     var key by remember { mutableStateOf("") }
     var said by remember { mutableStateOf<String?>(null) }
+    var removing by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         endpoints.forEach { endpoint ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.more_endpoint_line, endpoint.name, endpoint.baseUrl), style = deviceDim, modifier = Modifier.weight(1f), maxLines = 2)
-                HudIconButton(HudGlyph.Close, stringResource(Res.string.more_remove_named, endpoint.name), {
-                    actions.disconnect(endpoint.providerId)
-                    com.hereliesaz.geministrator.providers.MyEndpoints.remove(endpoint.providerId)
-                }, tag = "endpoint-remove-${endpoint.slug}")
+                HudIconButton(HudGlyph.Close, stringResource(Res.string.more_remove_named, endpoint.name), { removing = endpoint.providerId }, tag = "endpoint-remove-${endpoint.slug}")
+            }
+            if (removing == endpoint.providerId) ConfirmPrompt(
+                stringResource(Res.string.confirm_remove_endpoint, endpoint.name), stringResource(Res.string.common_remove),
+                "endpoint-remove-${endpoint.slug}", onNo = { removing = null },
+            ) {
+                removing = null
+                actions.disconnect(endpoint.providerId)
+                com.hereliesaz.geministrator.providers.MyEndpoints.remove(endpoint.providerId)
             }
         }
-        if (!open) {
-            HudAction(stringResource(Res.string.more_add_my_own_endpoint), { open = true }, tag = "endpoint-new")
-        } else {
-            HudCaption(stringResource(Res.string.more_my_own_endpoint))
-            Text(stringResource(Res.string.more_a_model_you_run_or_reach_oll), style = deviceDim)
-            HudField(name, { name = it; said = null }, stringResource(Res.string.more_endpoint_name), stringResource(Res.string.more_endpoint_name_field))
-            HudField(address, { address = it; said = null }, stringResource(Res.string.more_endpoint_address), stringResource(Res.string.more_endpoint_address_field))
-            HudField(model, { model = it; said = null }, stringResource(Res.string.more_endpoint_model), stringResource(Res.string.more_endpoint_model_field))
-            HudField(key, { key = it }, stringResource(Res.string.more_endpoint_key_hint), stringResource(Res.string.more_endpoint_key_field), hidden = true)
-            Row {
-                if (name.isNotBlank() && address.isNotBlank() && model.isNotBlank()) HudAction(stringResource(Res.string.more_add), {
-                    said = try {
-                        val added = com.hereliesaz.geministrator.providers.MyEndpoints.add(name, address, model)
-                        if (key.isNotBlank()) actions.saveKey?.invoke(added.providerId, key.trim()) else actions.connectFree?.invoke(added.providerId)
-                        open = false; name = ""; address = ""; model = ""; key = ""
-                        null
-                    } catch (failure: IllegalArgumentException) {
-                        failure.message
-                    }
-                }, tag = "endpoint-add")
-                HudAction(stringResource(Res.string.more_not_now), { open = false }, tag = "endpoint-cancel")
+        Text(stringResource(Res.string.more_a_model_you_run_or_reach_oll), style = deviceDim)
+        HudField(name, { name = it; said = null }, stringResource(Res.string.more_endpoint_name), stringResource(Res.string.more_endpoint_name_field))
+        HudField(address, { address = it; said = null }, stringResource(Res.string.more_endpoint_address), stringResource(Res.string.more_endpoint_address_field))
+        HudField(model, { model = it; said = null }, stringResource(Res.string.more_endpoint_model), stringResource(Res.string.more_endpoint_model_field))
+        HudField(key, { key = it }, stringResource(Res.string.more_endpoint_key_hint), stringResource(Res.string.more_endpoint_key_field), hidden = true)
+        if (name.isNotBlank() && address.isNotBlank() && model.isNotBlank()) HudAction(stringResource(Res.string.more_add), {
+            said = try {
+                val added = com.hereliesaz.geministrator.providers.MyEndpoints.add(name, address, model)
+                if (key.isNotBlank()) actions.saveKey?.invoke(added.providerId, key.trim()) else actions.connectFree?.invoke(added.providerId)
+                name = ""; address = ""; model = ""; key = ""
+                null
+            } catch (failure: IllegalArgumentException) {
+                failure.message
             }
-            said?.let { Text(it, style = deviceDim) }
-        }
+        }, tag = "endpoint-add")
+        said?.let { Text(it, style = deviceDim) }
     }
 }

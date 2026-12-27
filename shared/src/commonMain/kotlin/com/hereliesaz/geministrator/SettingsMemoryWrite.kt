@@ -120,23 +120,16 @@ private fun WriteMemoryOutcome.line(): MemoryLine = when (this) {
     WriteMemoryOutcome.Failed -> MemoryLine(Res.string.memadd_write_failed)
 }
 
-private val addSectionTitle: TextStyle
-    @Composable get() = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk)
-
-/** Settings > Memory: Import chat history, and a field to write a memory by hand. */
+/** Settings > Memory > Write and import: bring in a chat export. */
 @Composable
-internal fun MemoryImportWriteControls(keeper: MemoryKeeperActions) {
+internal fun ChatImportControls(keeper: MemoryKeeperActions) {
     val scope = rememberLoggedScope()
     var importing by remember { mutableStateOf(false) }
     var importSaid by remember { mutableStateOf<MemoryLine?>(null) }
-    var draft by remember { mutableStateOf("") }
-    var writing by remember { mutableStateOf(false) }
-    var writeSaid by remember { mutableStateOf<MemoryLine?>(null) }
     val files = keeper.files
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (files != null) SectionItem {
-            Text(stringResource(Res.string.memadd_import_title), style = addSectionTitle)
             Text(stringResource(Res.string.memadd_import_lead), style = deviceDim)
             HudAction(
                 stringResource(if (importing) Res.string.memadd_import_working else Res.string.memadd_import_action),
@@ -167,9 +160,18 @@ internal fun MemoryImportWriteControls(keeper: MemoryKeeperActions) {
             )
             importSaid?.let { Text(stringResource(it.res, *it.args.toTypedArray()), style = deviceDim) }
         }
+    }
+}
 
+/** Settings > Memory > Write and import: a field to write a memory by hand. */
+@Composable
+internal fun WriteMemoryControls(keeper: MemoryKeeperActions) {
+    val scope = rememberLoggedScope()
+    var draft by remember { mutableStateOf("") }
+    var writing by remember { mutableStateOf(false) }
+    var writeSaid by remember { mutableStateOf<MemoryLine?>(null) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionItem {
-        Text(stringResource(Res.string.memadd_write_title), style = addSectionTitle)
         Text(stringResource(Res.string.memadd_write_lead), style = deviceDim)
         HudField(draft, { draft = it }, stringResource(Res.string.memadd_write_hint), stringResource(Res.string.memadd_write_field))
         HudAction(

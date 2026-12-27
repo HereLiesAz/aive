@@ -11,6 +11,8 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -80,11 +82,32 @@ class SettingsMoreTest {
     @Test
     fun eachDrawnSectionHoldsItsOwnControl() {
         val settings = SettingsActions(memory = memory, telemetry = telemetry, agents = agents)
-        for ((section, tag) in listOf(SettingsSection.MemoryPolicy to "memory-creatures-sort", SettingsSection.Telemetry to "telemetry-enabled", SettingsSection.Agents to "agent-add")) {
+        for ((section, tag) in listOf(SettingsSection.MemoryPolicy to "memory-creatures-sort", SettingsSection.Telemetry to "telemetry-enabled", SettingsSection.Agents to "agent-open-add")) {
             androidx.compose.ui.test.runComposeUiTest {
                 setContent { LoadAzphaltFonts(); SectionScreen(section, settings) }
+                // Recall and consolidation is rows: the sorting switch is on a screen of its own.
+                if (section == SettingsSection.MemoryPolicy) onNodeWithTag("memory-page-sorting").performClick()
                 onNodeWithTag(tag).assertExists()
             }
+        }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun remoteAgentsAreAListAndAFormAndRemovalAsksFirst() {
+        com.hereliesaz.geministrator.a2a.A2aAgentConnections.useSettings(MapSettings())
+        val added = com.hereliesaz.geministrator.a2a.A2aAgentConnections.add("https://agent.example")
+        androidx.compose.ui.test.runComposeUiTest {
+            setContent { LoadAzphaltFonts(); Column { SectionScreen(SettingsSection.Agents, SettingsActions(agents = agents)) } }
+            onNodeWithTag("agent-add").assertDoesNotExist()
+            onNodeWithTag("agent-open-add").performClick()
+            onNodeWithTag("agent-add").assertExists()
+            onNodeWithTag("settings-back").performClick()
+            onNodeWithTag("agent-open-list").performClick()
+            onNodeWithTag("agent-remove-${added.slug}").performClick()
+            assertEquals(1, com.hereliesaz.geministrator.a2a.A2aAgentConnections.all().size)
+            onNodeWithTag("agent-remove-confirm-${added.slug}").performClick()
+            assertEquals(0, com.hereliesaz.geministrator.a2a.A2aAgentConnections.all().size)
         }
     }
 

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.confirm_disconnect_repo
 import com.hereliesaz.geministrator.resources.repo_token_not_kept
 import org.jetbrains.compose.resources.stringResource
 import com.hereliesaz.geministrator.resources.repo_connect
@@ -65,7 +66,7 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
         }
         Text(service.descriptionText(), style = dim)
         if (connected) {
-            HudAction(stringResource(Res.string.repo_disconnect), { repositories.disconnect(service.id) }, tag = "repo-disconnect-${service.id}")
+            ConfirmAction(stringResource(Res.string.repo_disconnect), stringResource(Res.string.confirm_disconnect_repo, service.displayName), "repo-disconnect-${service.id}") { repositories.disconnect(service.id) }
         } else {
             HudField(token, { token = it; problem = null }, service.credentialLabelText(), service.credentialLabelText(), hidden = true)
             problem?.let { Text(it, style = dim) }
