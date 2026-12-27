@@ -107,7 +107,7 @@ class LocalAgentsVisibleTest {
             }
         }
         var job: kotlinx.coroutines.Job? = null
-        val screen = launch { job = installOutlivingTheScreen(slow, "any").also { it.join() } }
+        val screen = launch { installOutlivingTheScreen(slow, "any").also { job = it }.join() }
         kotlinx.coroutines.yield()
         screen.cancel()
         release.complete(Unit)

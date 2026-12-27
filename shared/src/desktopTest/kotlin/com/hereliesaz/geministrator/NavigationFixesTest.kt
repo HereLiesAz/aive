@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
@@ -161,6 +162,8 @@ class NavigationFixesTest {
         onNodeWithText("Quote the failure").assertDoesNotExist()
         rows = listOf(ProposalRow("p", "Role", "Quote the failure", "Fewer retries", adopted = false))
         changes.value++
-        waitUntil { onAllNodesWithText("Quote the failure", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil { onAllNodesWithTag("evolve-open-waiting").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("evolve-open-waiting").performClick()
+        onNodeWithText("Quote the failure").assertExists()
     }
 }
