@@ -1,5 +1,10 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.ui.text.style.TextOverflow
+import com.hereliesaz.geministrator.resources.hive_attach_clear
+import com.hereliesaz.geministrator.resources.hive_attach_folder
+import com.hereliesaz.geministrator.resources.hive_attach_files
+import com.hereliesaz.geministrator.resources.hive_attach
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.WindowInsets
 import com.hereliesaz.geministrator.resources.chat_close
@@ -122,6 +127,8 @@ internal fun WorldPrompts(
     asks: WorldAsks? = null,
     /** Choosing a repository for a goal; null where there is no source to choose from. */
     repositories: RepositoryPicker? = null,
+    /** Picking files or a folder to put on a goal; null where the platform has no picker. */
+    attach: (suspend (folder: Boolean) -> List<PromptAttachment>)? = null,
     /** What the queen is doing while the hive is set up; the feed gives way to it, so a goal sent is never met with silence. */
     launchStatus: String? = null,
     /** A desktop window has room: the dialogs (Settings, asks, the plan, the queen's cards) are drawn by [WorldPromptDialogs] in a dock of their own, not in this column. */
@@ -369,7 +376,7 @@ internal fun WorldPrompts(
                     log.keeperSaid(clean)
                     // Kept until the run it starts appears: a launch that fails leaves what was asked in the field.
                     objective = clean
-                    onLaunch(clean, listOfNotNull(run?.id), repository)
+                    onLaunch(PromptAttachments.compose(clean, draft.attachments), listOfNotNull(run?.id), repository)
                 }
             }
             HudCard {
@@ -387,7 +394,7 @@ internal fun WorldPrompts(
                     },
                 )
                 // A finished swarm's feed continues it, in its own project and repository; a first feeding may carry one.
-                if (repositories != null && run == null) RepositoryChooser(repositories, repository) { repository = it }
+                AttachBar(draft, attach, repositories.takeIf { run == null }, repository) { repository = it }
             }
         }
     }
@@ -398,6 +405,7 @@ internal fun WorldPrompts(
 internal class FeedDraft {
     var objective by mutableStateOf("")
     var repository by mutableStateOf<com.hereliesaz.geministrator.domain.RepositoryRef?>(null)
+    var attachments by mutableStateOf(emptyList<PromptAttachment>())
     private var spentBy: WorkflowRunId? = null
 
     /** A launch that went through shows a new run: the draft it came from is spent. */
@@ -406,6 +414,43 @@ internal class FeedDraft {
         spentBy = current
         objective = ""
         repository = null
+        attachments = emptyList()
+    }
+}
+
+/** The "+" under the feed: what can be put on the goal, and what has been. */
+@Composable
+private fun AttachBar(
+    draft: FeedDraft,
+    attach: (suspend (folder: Boolean) -> List<PromptAttachment>)?,
+    repositories: RepositoryPicker?,
+    repository: com.hereliesaz.geministrator.domain.RepositoryRef?,
+    onRepository: (com.hereliesaz.geministrator.domain.RepositoryRef?) -> Unit,
+) {
+    if (attach == null && repositories == null) return
+    var open by remember { mutableStateOf(false) }
+    val scope = rememberLoggedScope()
+    val pick = { folder: Boolean ->
+        scope.launch {
+            val picked = attach?.invoke(folder).orEmpty()
+            draft.attachments = (draft.attachments + picked).distinctBy { it.name }.take(PromptAttachments.MAX_FILES)
+            if (picked.isNotEmpty()) open = false
+        }
+        Unit
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        HudAction(stringResource(Res.string.hive_attach), { open = !open }, tag = "world-attach")
+        if (open && attach != null) {
+            HudAction(stringResource(Res.string.hive_attach_files), { pick(false) }, tag = "world-attach-files")
+            HudAction(stringResource(Res.string.hive_attach_folder), { pick(true) }, tag = "world-attach-folder")
+        }
+    }
+    if (repositories != null && (open || repository != null)) RepositoryChooser(repositories, repository, onRepository)
+    val files = draft.attachments
+    if (files.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+        val names = files.take(3).joinToString { it.name } + if (files.size > 3) " +${files.size - 3}" else ""
+        Text(names, style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        HudIconButton(HudGlyph.Close, stringResource(Res.string.hive_attach_clear), { draft.attachments = emptyList() }, tag = "world-attach-clear")
     }
 }
 

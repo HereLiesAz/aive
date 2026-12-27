@@ -410,3 +410,7 @@ On 2026-12-27 I proposed adding Jules from third-party "limits" pages; Google ha
 On 2026-12-27 I proposed an extension that types into the site's tab so Aive never sees a cookie. Az meant: take the cookie and use it.
 
 - Aive's web accounts work by holding the session cookie. A new way in gets that cookie; do not redesign around not having it.
+
+## Say what it is
+
+A timeline of unlabelled ticks is decoration that covers things. Every mark on screen names what it stands for, and nothing overlays a panel. Likewise a prompt box needs a way to hand it things: check the everyday path, not only the plumbing.

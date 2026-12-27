@@ -575,4 +575,8 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="schedules_mail_filter_hint">Only mail matching (optional)</string>
     <string name="schedules_mail_filter_field">Mail filter</string>
     <string name="schedules_mail_needs">Needs a connected mail tool that lists messages. Only the sender and subject go to the hive.</string>
+    <string name="hive_attach">+ Attach</string>
+    <string name="hive_attach_files">Files</string>
+    <string name="hive_attach_folder">Folder</string>
+    <string name="hive_attach_clear">Remove attached files</string>
 </resources>

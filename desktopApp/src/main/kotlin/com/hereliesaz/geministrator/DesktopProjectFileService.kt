@@ -95,6 +95,29 @@ internal class DesktopProjectFileService(
         )
     }
 
+    override val canAttach: Boolean get() = true
+
+    override suspend fun chooseAttachments(folder: Boolean): List<PromptAttachment> {
+        val chooser = JFileChooser().apply {
+            fileSelectionMode = if (folder) JFileChooser.DIRECTORIES_ONLY else JFileChooser.FILES_ONLY
+            isMultiSelectionEnabled = !folder
+        }
+        if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return emptyList()
+        val files = if (folder) {
+            chooser.selectedFile.walkTopDown()
+                .onEnter { it == chooser.selectedFile || it.name !in PromptAttachments.SKIPPED_FOLDERS }
+                .filter { it.isFile }
+        } else {
+            chooser.selectedFiles.asSequence()
+        }
+        return files.take(PromptAttachments.MAX_FILES).mapNotNull { file ->
+            runCatching {
+                val name = if (folder) file.relativeTo(chooser.selectedFile).invariantSeparatorsPath else file.name
+                PromptAttachments.read(name, file.inputStream().use { it.readNBytes(PromptAttachments.MAX_FILE_BYTES) })
+            }.getOrNull()
+        }.toList()
+    }
+
     override suspend fun saveSetupFileAs(fileName: String, content: String): ProjectFileDescriptor? {
         val chooser = setupChooser().apply {
             dialogTitle = "Save The Aive setup file"

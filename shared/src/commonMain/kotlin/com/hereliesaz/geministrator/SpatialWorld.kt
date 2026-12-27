@@ -125,6 +125,8 @@ internal fun SpatialWorld(
     onMessageTask: ((taskId: String, text: String) -> Unit)? = null,
     /** Choosing a repository for a first goal; null where there is nothing to choose from. */
     repositories: RepositoryPicker? = null,
+    /** Picking files or a folder to put on a goal; null where there is no picker. */
+    attach: (suspend (folder: Boolean) -> List<PromptAttachment>)? = null,
     onQueenSuggestion: (String, Boolean) -> Unit,
     onQueenTakeover: (String, Boolean) -> Unit,
     /** The keeper's verdict on a finished run; null where none is kept. */
@@ -469,7 +471,7 @@ internal fun SpatialWorld(
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 verdict = verdict,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
-                settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, onFixSources = { placeState.openEvolve(SettingsSection.Sources) }, asks = asks, repositories = repositories,
+                settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, onFixSources = { placeState.openEvolve(SettingsSection.Sources) }, asks = asks, repositories = repositories, attach = attach,
                 launchStatus = launchStatus,
                 dialogsApart = isDesktopApp(), chatMaxWidth = chatWidth,
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.

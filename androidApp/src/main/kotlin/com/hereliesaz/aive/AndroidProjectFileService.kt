@@ -1,5 +1,8 @@
 package com.hereliesaz.aive
 
+import com.hereliesaz.geministrator.PromptAttachments
+import com.hereliesaz.geministrator.PromptAttachment
+import android.provider.DocumentsContract
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -63,6 +66,77 @@ internal class AndroidProjectFileService(
     ) { uri ->
         pendingMemoryCreate?.complete(uri)
         pendingMemoryCreate = null
+    }
+
+    private var pendingAttachments: CompletableDeferred<List<Uri>>? = null
+
+    private val attachFilesLauncher = activity.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        pendingAttachments?.complete(uris)
+        pendingAttachments = null
+    }
+
+    private val attachFolderLauncher = activity.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        pendingAttachments?.complete(listOfNotNull(uri))
+        pendingAttachments = null
+    }
+
+    override val canAttach: Boolean get() = true
+
+    override suspend fun chooseAttachments(folder: Boolean): List<PromptAttachment> {
+        if (pendingAttachments != null) return emptyList()
+        val deferred = CompletableDeferred<List<Uri>>()
+        pendingAttachments = deferred
+        withContext(Dispatchers.Main.immediate) {
+            if (folder) attachFolderLauncher.launch(null) else attachFilesLauncher.launch(arrayOf("*/*"))
+        }
+        val picked = deferred.await()
+        return withContext(Dispatchers.IO) {
+            if (!folder) {
+                picked.take(PromptAttachments.MAX_FILES).mapNotNull { uri -> attachment(uri, descriptorForUri(uri).displayName) }
+            } else {
+                picked.firstOrNull()?.let { tree -> folderAttachments(tree) }.orEmpty()
+            }
+        }
+    }
+
+    private fun attachment(uri: Uri, name: String): PromptAttachment? = runCatching {
+        resolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(PromptAttachments.MAX_FILE_BYTES)
+            var size = 0
+            while (size < buffer.size) {
+                val read = input.read(buffer, size, buffer.size - size)
+                if (read < 0) break
+                size += read
+            }
+            PromptAttachments.read(name, buffer.copyOf(size))
+        }
+    }.getOrNull()
+
+    private fun folderAttachments(tree: Uri): List<PromptAttachment> {
+        val out = mutableListOf<PromptAttachment>()
+        val waiting = ArrayDeque(listOf(DocumentsContract.getTreeDocumentId(tree) to ""))
+        val columns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        while (waiting.isNotEmpty() && out.size < PromptAttachments.MAX_FILES) {
+            val (folderId, path) = waiting.removeFirst()
+            runCatching {
+                resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId), columns, null, null, null)?.use { rows ->
+                    while (rows.moveToNext() && out.size < PromptAttachments.MAX_FILES) {
+                        val id = rows.getString(0)
+                        val name = rows.getString(1)
+                        if (rows.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (name !in PromptAttachments.SKIPPED_FOLDERS) waiting.add(id to "$path$name/")
+                        } else {
+                            attachment(DocumentsContract.buildDocumentUriUsingTree(tree, id), path + name)?.let(out::add)
+                        }
+                    }
+                }
+            }
+        }
+        return out
     }
 
     override suspend fun detected(): List<ProjectFileDescriptor> = withContext(Dispatchers.IO) {
