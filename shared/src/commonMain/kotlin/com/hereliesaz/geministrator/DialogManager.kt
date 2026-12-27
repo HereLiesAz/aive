@@ -138,20 +138,23 @@ internal class DialogManager {
     /** [id] is gone; its owner closed it. */
     fun dismiss(id: DialogId) { slots.remove(id) }
 
-    /** The ways back a window has opened inside itself (a section, a page), innermost last. A window with one has a parent standing. */
-    private val backs = mutableStateMapOf<DialogId, List<() -> Unit>>()
+    /**
+     * The ways back a window has opened inside itself (a section, a page), innermost last. A window with one has a parent standing. Keyed by
+     * its [DialogId] where it is docked, else by the [BackSurface] it is (Settings, or a place or the queen's card in a desktop column).
+     */
+    private val backs = mutableStateMapOf<Any, List<() -> Unit>>()
 
     /** Whether [id] has a parent window to go back to. */
-    fun hasParent(id: DialogId): Boolean = backs[id].orEmpty().isNotEmpty()
+    fun hasParent(id: Any): Boolean = backs[id].orEmpty().isNotEmpty()
 
     /** [id] opened a child page inside itself; [back] returns to the page it came from. Returns what undoes it. */
-    fun pushBack(id: DialogId, back: () -> Unit): () -> Unit {
+    fun pushBack(id: Any, back: () -> Unit): () -> Unit {
         backs[id] = backs[id].orEmpty() + back
         return { backs[id] = backs[id].orEmpty() - back }
     }
 
     /** Goes back one page in [id]; false when there is none. */
-    fun back(id: DialogId): Boolean {
+    fun back(id: Any): Boolean {
         val back = backs[id].orEmpty().lastOrNull() ?: return false
         back(); return true
     }
@@ -182,14 +185,17 @@ internal val LocalDialogs = compositionLocalOf<DialogManager?> { null }
 /** The dock window the content being composed stands in, when it stands in one. */
 internal val LocalDockedDialog = compositionLocalOf<DialogId?> { null }
 
+/** The surface the content being composed is, for Back and Escape, where it stands in no dock window. */
+internal val LocalBackSurface = compositionLocalOf<BackSurface?> { null }
+
 /**
- * Says that this part of a window is a child page of it, and [onBack] returns to the page before: while it is composed, a sweep to the right
- * on a docked window goes back instead of closing it, and TalkBack gets a Back action. Where the window is not docked it does nothing.
+ * Says that this part of a window is a child page of it, and [onBack] returns to the page before: while it is composed, system Back and Escape
+ * step back instead of closing the window, a sweep to the right on a docked window does the same, and TalkBack gets a Back action.
  */
 @Composable
 internal fun BackFromHere(onBack: () -> Unit) {
     val manager = LocalDialogs.current ?: return
-    val id = LocalDockedDialog.current ?: return
+    val id: Any = LocalDockedDialog.current ?: LocalBackSurface.current ?: return
     val latest = rememberUpdatedState(onBack)
     DisposableEffect(manager, id) { val undo = manager.pushBack(id) { latest.value() }; onDispose { undo() } }
 }

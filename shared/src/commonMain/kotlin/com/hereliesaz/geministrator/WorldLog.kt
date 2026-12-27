@@ -394,7 +394,7 @@ internal fun WorldLogView(log: WorldLog, modifier: Modifier = Modifier, presenta
     val follow: (LogTarget) -> Unit = { target ->
         when (target) {
             is LogTarget.Creature -> { place?.open = null; mailbox?.pick?.invoke(target.id) }
-            LogTarget.Sources -> place?.open = HudPlace.Evolve
+            LogTarget.Sources -> place?.openEvolve(SettingsSection.Sources)
             is LogTarget.Action -> target.onClick()
         }
     }

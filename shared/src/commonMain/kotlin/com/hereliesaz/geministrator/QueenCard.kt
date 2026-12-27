@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,7 @@ private enum class QueenPage { HowMuch }
 @Composable
 internal fun QueenCard(queen: QueenActions, onClose: () -> Unit, modifier: Modifier = Modifier) {
     var page by remember { mutableStateOf<QueenPage?>(null) }
+    CompositionLocalProvider(LocalBackSurface provides BackSurface.Queen) {
     DialogFrame(stringResource(Res.string.queen_card_name), modifier, onBack = if (page != null) ({ page = null }) else null, onClose = onClose) {
         Text(stringResource(Res.string.queen_card_role), style = hudCaps(10))
         when (page) {
@@ -59,9 +61,11 @@ internal fun QueenCard(queen: QueenActions, onClose: () -> Unit, modifier: Modif
                 NavRow(stringResource(Res.string.queen_card_how_much), stringResource(queenLevelWords(queen.level()).first), { page = QueenPage.HowMuch }, tag = "queen-page-how-much")
             }
             QueenPage.HowMuch -> {
+                BackFromHere { page = null }
                 HudCaption(stringResource(Res.string.queen_card_how_much))
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { QueenSection(queen) }
             }
         }
+    }
     }
 }

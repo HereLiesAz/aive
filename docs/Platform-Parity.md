@@ -139,7 +139,7 @@ A desktop window (`isDesktopApp()`) has three columns, and the chat shares heigh
 |---|---|---|
 | Left | The popup windows: the open place's panel (`WorldPlacePanel`), then what the world presents as windows, in the order they opened: a creature's card, a note, the camera's controls, the Memory search (`DialogManager` + `DesktopWindowStack`) | `SpatialWorld.kt`, `DesktopColumns.kt` |
 | Middle | The chat alone (`WorldPrompts`, `dialogsApart`; its height is the detent fraction of the room under the HUD's top) | `WorldPrompts.kt`, `ChatDetents.kt` |
-| Right | The dialogs that hold lists of options: Settings, what waits on the keeper (asks, the plan, MCP consent), the queen's card (`WorldPromptDialogs`, `QueenCard`) | `SpatialWorld.kt` |
+| Right | The dialogs that hold lists of options: Settings, what waits on the keeper (asks, the plan, MCP consent), the queen's card (`SettingsPanel`, `WorldPromptDialogs`, `QueenCard`) | `SpatialWorld.kt` |
 
 The left and right are each window's *preferred* side. `placeDesktopItems` (pure, tested) decides the side it stands on: when a column would press its windows below their floors, or leave them all cramped (together wanting more than the column's height), its newest window that fits whole in the other column moves there; it comes back once its own side has 24dp to spare, and an item keeps its side otherwise (no flapping). When both columns are full nothing moves and each shrinks its windows towards their floors. `DesktopSideColumns` draws every window once, keyed by id, in one layout, so a window keeps its state when it changes side; Escape order does not depend on the side.
 

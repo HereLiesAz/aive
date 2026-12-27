@@ -260,6 +260,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         }) else {
             val asked = confirmListing
             if (asked != null) {
+                BackFromHere { confirmListing = null }
                 Text(stringResource(Res.string.settings_store_are_you_sure), style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
                 Text(
                     if (asked.kind == "workflow" || asked.kind == "role") stringResource(Res.string.settings_store_remove_named_hives, asked.name)
@@ -532,6 +533,7 @@ private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, 
 @Composable
 private fun PreparedTextAsset(prepared: AzphaltStoreService.PreparedTextAsset, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val trust = prepared.verification
+    BackFromHere(onCancel)
     Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
     Text(stringResource(Res.string.settings_store_data_package), style = hudCaps(9))
     Text(

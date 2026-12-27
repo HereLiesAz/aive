@@ -13,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
@@ -48,8 +47,8 @@ internal fun TimelineForkCard(presentation: LiveWorkflowPresentation, tick: Long
         val used = presentation.definition.tasks.mapNotNull { it.roleId }.distinct()
         used.mapNotNull { id -> presentation.roles.firstOrNull { it.id == id } }
     }
-    HudCard(modifier) {
-        Text(stringResource(Res.string.timeline_fork_title, tick), style = TextStyle(fontFamily = hudSerif(), fontSize = 22.sp, color = HudInk, fontWeight = FontWeight.Medium))
+    // A dialog's frame: its body scrolls in the height it is given, so Fork and Cancel stay reachable however many roles the hive has.
+    DialogFrame(stringResource(Res.string.timeline_fork_title, tick), modifier, onClose = onCancel) {
         Text(stringResource(Res.string.timeline_fork_intro), style = TextStyle(fontFamily = hudSerif(), fontSize = 15.sp, color = HudDim))
         HudCaption(stringResource(Res.string.timeline_fork_objective))
         HudField(objective, { objective = it; empty = false }, stringResource(Res.string.timeline_fork_objective_hint), stringResource(Res.string.timeline_fork_objective))

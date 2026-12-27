@@ -719,7 +719,7 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
 engine with the reason it fell back, the consolidation fields (attempts, packet size, similarity to condense, batch
 size) as bounded steps, installing or removing the embedder (a successful install sets the linking stage to the
 local model so the neural embedding space is used; a removal returns it to the built-in space), the released
-generative clerk (the Summary Synthesizer) and the others shown as not released, raw history per neighborhood, and the default attention level (kept until the app closes).
+generative clerk (the Summary Synthesizer) and the others shown as not released, raw history per neighborhood, and the default attention level (kept on this device).
 
 **Operations and their surfaces.** Each of these is a section of Settings > Memory (written without being compiled or run):
 

@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -61,7 +62,8 @@ class SettingsMoreTest {
                 LoadAzphaltFonts()
                 Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
                     Column(Modifier.width(360.dp).background(Color(0xD9061A1C)).padding(16.dp)) {
-                        SettingsPanel(settings, onClose = {}, startOn = section)
+                        // The section's own screen: these are not in the Settings menu, which would draw an empty list instead.
+                        SectionScreen(section, settings)
                     }
                 }
             }.use { scene ->
@@ -71,6 +73,18 @@ class SettingsMoreTest {
             ScreenshotChecks.check("settings $name", bytes, 440, 340)
             assertTrue(bytes.isNotEmpty())
             System.getenv("AIVE_SHOTS")?.let { File(it, "settings-$name.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+        }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun eachDrawnSectionHoldsItsOwnControl() {
+        val settings = SettingsActions(memory = memory, telemetry = telemetry, agents = agents)
+        for ((section, tag) in listOf(SettingsSection.MemoryPolicy to "memory-creatures-sort", SettingsSection.Telemetry to "telemetry-enabled", SettingsSection.Agents to "agent-add")) {
+            androidx.compose.ui.test.runComposeUiTest {
+                setContent { LoadAzphaltFonts(); SectionScreen(section, settings) }
+                onNodeWithTag(tag).assertExists()
+            }
         }
     }
 

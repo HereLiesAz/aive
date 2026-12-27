@@ -124,9 +124,16 @@ class ArtifactFoldersTest {
         ArtifactSaver.save("p", definition, run, 1, first, onlyUnsaved = true)
         ArtifactSaver.save("p", definition, run, 1, first + entry("b", "Implement", "two"), onlyUnsaved = true)
         assertEquals(listOf("Implement - one.md", "Implement - two.md"), recorder.written.map { it.third })
-        // A keeper's own Save is not skipped.
+        // Without onlyUnsaved nothing is skipped.
         ArtifactSaver.save("p", definition, run, 1, first)
         assertEquals(3, recorder.written.size)
+    }
+
+    @Test
+    fun choosingAFolderTurnsSavingOn() {
+        ArtifactFolderSettings.setAutomatic("p", false)
+        ArtifactFolderSettings.setFolder("p", ArtifactFolderRef("/chosen", "chosen"))
+        assertTrue(ArtifactFolderSettings.automatic("p"))
     }
 
     @Test

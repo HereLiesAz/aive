@@ -1,6 +1,9 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -44,16 +47,19 @@ private fun reachLabel(reach: BisociationReach): StringResource = when (reach) {
     BisociationReach.Wide -> Res.string.bisociate_reach_wide
 }
 
-/** A note or goal sent here from elsewhere (a goal row, an open memory); the panel takes it as its text when [revision] changes. */
+/** A note or goal sent here from elsewhere (a goal row, an open memory); the panel [take]s it as its text, once, when [revision] changes. */
 internal object BisociateSeed {
-    var text by mutableStateOf("")
-        private set
+    private var pending: String? = null
     var revision by mutableIntStateOf(0)
         private set
 
-    fun offer(value: String) { text = value; revision++ }
+    fun offer(value: String) { pending = value; revision++ }
+
+    /** The text waiting to be taken, or null when none is: it is handed out once, so a later visit does not refill the field. */
+    fun take(): String? = pending.also { pending = null }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun BisociatePanel(keeper: MemoryKeeperActions) {
     val scope = rememberLoggedScope()
@@ -63,8 +69,12 @@ internal fun BisociatePanel(keeper: MemoryKeeperActions) {
     var working by remember { mutableStateOf(false) }
     var shownPrompt by remember { mutableStateOf<String?>(null) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    LaunchedEffect(BisociateSeed.revision) { if (BisociateSeed.revision > 0) { draft = BisociateSeed.text; lines = null; shownPrompt = null } }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // The panel sits below the import blocks of its page, so text sent here also brings it into view.
+    val inView = remember { BringIntoViewRequester() }
+    LaunchedEffect(BisociateSeed.revision) {
+        BisociateSeed.take()?.let { draft = it; lines = null; shownPrompt = null; inView.bringIntoView() }
+    }
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(inView), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.bisociate_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(stringResource(Res.string.bisociate_lead), style = deviceDim)
         Text(stringResource(Res.string.bisociate_current, stringResource(reachLabel(reach))), style = deviceDim)

@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -44,7 +45,7 @@ class LocalAgentsVisibleTest {
             CompositionLocalProvider(LocalCliAgentHost provides host) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
                     Column(Modifier.width(360.dp).background(Color(0xD9061A1C)).padding(16.dp)) {
-                        SettingsPanel(settings, onClose = {}, startOn = SettingsSection.LocalAgents)
+                        SectionScreen(SettingsSection.LocalAgents, settings)
                     }
                 }
             }
@@ -54,5 +55,15 @@ class LocalAgentsVisibleTest {
         }
         ScreenshotChecks.check("local agents", bytes, 440, 520)
         System.getenv("AIVE_SHOTS")?.let { File(it, "local-agents.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun theSectionHoldsItsSourcePreference() = androidx.compose.ui.test.runComposeUiTest {
+        setContent {
+            LoadAzphaltFonts()
+            CompositionLocalProvider(LocalCliAgentHost provides host) { SectionScreen(SettingsSection.LocalAgents, SettingsActions(localAgents = true)) }
+        }
+        onNodeWithTag("sources-subscription-first").assertExists()
     }
 }

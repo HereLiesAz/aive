@@ -19,7 +19,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.memory.MemoryAttentionChoice
-import com.hereliesaz.geministrator.memory.MemoryAttentionState
 import com.hereliesaz.geministrator.memory.MemoryEngineKind
 import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.MemoryLayerSettings
@@ -169,7 +168,7 @@ internal fun MemoryEnginesList(controller: MemoryLayerController, settings: Memo
 @Composable
 internal fun MemoryPolicyControls(controller: MemoryLayerController, settings: MemoryLayerSettings) {
     val scope = rememberLoggedScope()
-    var attention by remember { mutableStateOf(MemoryAttentionChoice.nearest(MemoryAttentionState().baselineLevel)) }
+    val attention = MemoryAttentionChoice.nearest(settings.attentionLevel)
     Column(Modifier.fillMaxWidth()) {
         // Consolidation policy.
         SectionHeader(stringResource(Res.string.memmodel_policy_title))
@@ -201,10 +200,7 @@ internal fun MemoryPolicyControls(controller: MemoryLayerController, settings: M
         Text(stringResource(Res.string.memmodel_attention_lead), style = deviceDim)
         Text(stringResource(Res.string.memmodel_attention_now, attentionLabel(attention)), style = deviceDim)
         MemoryAttentionChoice.entries.filter { it != attention }.forEach { choice ->
-            HudAction(attentionLabel(choice), {
-                controller.setDefaultAttentionLevel(choice.level)
-                attention = choice
-            }, tag = "memory-attention-${choice.name.lowercase()}")
+            HudAction(attentionLabel(choice), { controller.setDefaultAttentionLevel(choice.level) }, tag = "memory-attention-${choice.name.lowercase()}")
         }
     }
 }

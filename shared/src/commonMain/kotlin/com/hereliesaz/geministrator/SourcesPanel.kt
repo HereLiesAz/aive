@@ -211,6 +211,8 @@ internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier)
     val endpointsNow by com.hereliesaz.geministrator.providers.MyEndpoints.endpoints.collectAsState()
     // A tap on a Source opens its page: every way there is to hook into it.
     var detailId by remember { mutableStateOf<String?>(null) }
+    // The tab the keeper picked, held up here so it is still picked after a Source's page is shut.
+    var chosen by remember { mutableStateOf<SourceTab?>(null) }
     // Command-line agents with no vendor Source are Sources of their own; read again whenever a page closes, since its controls change them.
     val cliStatuses = rememberCliStatuses(com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current, detailId).first
     val cliRows = standaloneCliAgents(cliStatuses)
@@ -233,7 +235,6 @@ internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier)
         SourceDetail(detail, actions, onBack = { detailId = null }, onOpen = { detailId = it }, modifier = modifier)
         return
     }
-    var chosen by remember { mutableStateOf<SourceTab?>(null) }
     val shown = chosen ?: if (grouped[SourceTab.Enabled].orEmpty().isNotEmpty()) SourceTab.Enabled else SourceTab.Available
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (actions.listed) {

@@ -521,8 +521,11 @@ class MemoryLayerController(
         cueSessions.getOrPut(agentId) { CueSession(MemoryCueWatcher(attentionPolicy), request) }
     }
 
-    /** Turns the dial for agents that have not started yet. */
-    fun setDefaultAttentionLevel(level: Float) { attention.defaultLevel = level }
+    /** Turns the dial for agents that have not started yet, and keeps it ([MemoryLayerSettings.attentionLevel]). */
+    fun setDefaultAttentionLevel(level: Float) {
+        attention.defaultLevel = level
+        settingsStore.update { it.copy(attentionLevel = level) }
+    }
 
     /** Turns one running agent's dial persistently. */
     suspend fun setAttentionLevel(taskRunId: String, level: Float) {
@@ -538,6 +541,7 @@ class MemoryLayerController(
 
 
     init {
+        attention.defaultLevel = settingsStore.state.value.attentionLevel.coerceIn(0f, 1f)
         scope.launch { publish() }
     }
 
@@ -1000,6 +1004,7 @@ class MemoryLayerController(
             val next = collectiveCaptureMutex.withLock { settingsStore.update(transform) }
             // Changing settings never touches the replay ledger: approvals, counters and templates persist.
             mutableEngines.value = next.assembleAgents(engineProvider, nowEpochMillis)
+            attention.defaultLevel = next.attentionLevel.coerceIn(0f, 1f)
             resetLayers()
         }
         drainSoon()
