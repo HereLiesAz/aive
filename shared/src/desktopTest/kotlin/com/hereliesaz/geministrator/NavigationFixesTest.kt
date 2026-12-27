@@ -159,7 +159,7 @@ class NavigationFixesTest {
         setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, {}) }
         onNodeWithTag("evolve-open-decisions").performClick()
         onNodeWithText("Quote the failure").assertDoesNotExist()
-        rows = listOf(ProposalRow("p", "Role", "Quote the failure", "Fewer retries"))
+        rows = listOf(ProposalRow("p", "Role", "Quote the failure", "Fewer retries", adopted = false))
         changes.value++
         waitUntil { onAllNodesWithText("Quote the failure", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }

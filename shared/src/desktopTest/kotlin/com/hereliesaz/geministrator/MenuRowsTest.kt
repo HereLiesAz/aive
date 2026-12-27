@@ -19,6 +19,8 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.queen.QueenLevel
+import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.card_fact_attempt
 import com.hereliesaz.geministrator.workflow.schedule.InMemoryWorkflowScheduleStore
 import kotlin.test.Test
 
@@ -94,7 +96,7 @@ class MenuRowsTest {
 
     @Test
     fun runningAgainStandsOnOverviewAlone() = runComposeUiTest {
-        val facts = CreatureCardFacts(stepLines = listOf(CardFact(com.hereliesaz.geministrator.resources.Res.string.card_fact_attempt, "2")))
+        val facts = CreatureCardFacts(stepLines = listOf(CardFact(Res.string.card_fact_attempt, "2")))
         val card = HudCard(
             id = "build", facts = facts, title = "Analyst", subtitle = "", description = "", state = "Done", stateColor = Color.Gray, focus = "",
             linked = 0, actions = emptyList(), canRerun = true,
