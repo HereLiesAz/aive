@@ -21,7 +21,6 @@ import com.hereliesaz.geministrator.resources.places_nothing_waiting
 import com.hereliesaz.geministrator.resources.places_waiting
 import com.hereliesaz.geministrator.resources.places_decisions
 import com.hereliesaz.geministrator.resources.places_decisions_empty
-import com.hereliesaz.geministrator.resources.places_adopted_mark
 import com.hereliesaz.geministrator.resources.places_blocker_field
 import com.hereliesaz.geministrator.resources.places_blocker_hint
 import com.hereliesaz.geministrator.resources.places_child_authority
@@ -33,6 +32,12 @@ import com.hereliesaz.geministrator.resources.places_more_memory
 import com.hereliesaz.geministrator.resources.places_not_decided
 import com.hereliesaz.geministrator.resources.places_not_adopted
 import com.hereliesaz.geministrator.resources.places_adopt_and_use
+import com.hereliesaz.geministrator.resources.places_suggestions_adopted_empty
+import com.hereliesaz.geministrator.resources.places_suggestions_adopted
+import com.hereliesaz.geministrator.resources.places_suggestions_available_empty
+import com.hereliesaz.geministrator.resources.places_suggestions_available
+import com.hereliesaz.geministrator.resources.places_suggestions_new_empty
+import com.hereliesaz.geministrator.resources.places_suggestions_new
 import com.hereliesaz.geministrator.resources.places_queen_score
 import com.hereliesaz.geministrator.resources.places_queen_score_summary
 import com.hereliesaz.geministrator.resources.places_replan_failed
@@ -68,6 +73,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.collectAsState
@@ -130,6 +138,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
@@ -212,8 +221,21 @@ internal fun HatchingParts.words(): String {
     return stringResource(Res.string.hatch_line, generation, who, what, guest)
 }
 
-/** One proposal as Evolve lists it. [adopted] ones offer to be put back; the others to be adopted or dismissed. */
-internal data class ProposalRow(val id: String, val kind: String, val summary: String, val expected: String, val adopted: Boolean, /** An adopted new generation of a template, still a candidate beside its parent: it can be put in use. */ val candidate: Boolean = false)
+/**
+ * One proposal as Evolve lists it. [adopted] ones offer to be put back, [shelved] ones (dismissed or put back before) to be adopted
+ * after all, and the rest to be adopted or dismissed.
+ */
+internal data class ProposalRow(val id: String, val kind: String, val summary: String, val expected: String, val adopted: Boolean, /** An adopted new generation of a template, still a candidate beside its parent: it can be put in use. */ val candidate: Boolean = false, val shelved: Boolean = false)
+
+/** The sides of the suggestions screen: not yet decided, turned down or put back, and in place. */
+internal enum class SuggestionTab(val title: StringResource, val empty: StringResource) {
+    New(Res.string.places_suggestions_new, Res.string.places_suggestions_new_empty),
+    Available(Res.string.places_suggestions_available, Res.string.places_suggestions_available_empty),
+    Adopted(Res.string.places_suggestions_adopted, Res.string.places_suggestions_adopted_empty),
+}
+
+internal fun suggestionTabOf(row: ProposalRow): SuggestionTab =
+    if (row.adopted) SuggestionTab.Adopted else if (row.shelved) SuggestionTab.Available else SuggestionTab.New
 
 internal enum class ProposalVerb { Adopt, Dismiss, Revert, Use }
 
@@ -698,7 +720,7 @@ internal fun evolveChildrenOf(roles: List<RoleDefinition>): List<EvolveChild> {
  * hatching not yet seen. The rail badges Evolve with it.
  */
 internal fun decisionsWaiting(children: Int, proposals: List<ProposalRow>, choosingStarter: Boolean, hatched: Boolean): Int =
-    children + proposals.count { !it.adopted || it.candidate } + (if (choosingStarter) 1 else 0) + (if (hatched) 1 else 0)
+    children + proposals.count { suggestionTabOf(it) == SuggestionTab.New || it.candidate } + (if (choosingStarter) 1 else 0) + (if (hatched) 1 else 0)
 
 /**
  * Evolve: the children the swarms hatched, waiting to be adopted. A child is born of one or two roles when a run clears, and is disabled
@@ -772,68 +794,89 @@ private fun EvolvePanel(
             val queue = MenuScreen(stringResource(Res.string.places_adopt_and_use), summary, "evolve-open-waiting") {
                 // What the last answer came to, and about which thing: said beside its control, and gone with this screen.
                 var said by remember { mutableStateOf<Pair<String, String>?>(null) }
-                val standing = children.map { it.roleId } + proposals.map { it.id }
+                // Hatched children wait with the new suggestions. It opens on what waits: a candidate to put in use is under Adopted.
+                var picked by remember { mutableStateOf<SuggestionTab?>(null) }
+                val grouped = proposals.groupBy(::suggestionTabOf)
+                val counts = SuggestionTab.entries.associateWith { grouped[it].orEmpty().size + if (it == SuggestionTab.New) children.size else 0 }
+                val shown = picked ?: if (counts[SuggestionTab.New] == 0 && hatched == null && proposals.any { it.candidate }) SuggestionTab.Adopted else SuggestionTab.New
+                val rows = grouped[shown].orEmpty()
+                val newborn = if (shown == SuggestionTab.New) children else emptyList()
+                // Words about something that has left this side are said at the top of it.
+                val standing = newborn.map { it.roleId } + rows.map { it.id }
                 said?.takeIf { it.first !in standing }?.let { Text(it.second, style = hudCaps(9)) }
-                // What the stable hatched when a run cleared: said once, then seen.
-                hatched?.let { words ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        Text(words, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
-                        HudAction(stringResource(Res.string.world_evolve_seen), { actions.dismissHatching(); state?.let { it.revision++ } }, glyph = HudGlyph.Check, tag = "evolve-hatching-seen")
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                    SideTabRail(SuggestionTab.entries, shown, { stringResource(it.title) + " " + counts[it] }, tag = { "evolve-tab-${it.name.lowercase()}" }) { picked = it }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                    // What the stable hatched when a run cleared: said once, then seen.
+                    if (shown == SuggestionTab.New) hatched?.let { words ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Text(words, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
+                            HudAction(stringResource(Res.string.world_evolve_seen), { actions.dismissHatching(); state?.let { it.revision++ } }, glyph = HudGlyph.Check, tag = "evolve-hatching-seen")
+                        }
                     }
-                }
-                Column {
-                    for (child in children) SectionItem {
-                        Text(child.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (child.parents.isNotEmpty()) Text(stringResource(Res.string.world_evolve_of, child.parents.joinToString(" · ")).uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (child.description.isNotBlank()) Text(child.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        for ((label, text) in child.lines) Text("${stringResource(label)}: $text", style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        HudAction(stringResource(Res.string.world_evolve_adopt), {
-                            said = null
-                            scope.launch {
-                                val adopted = try {
-                                    actions.adopt(child.roleId)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    false
-                                }
-                                if (adopted) {
-                                    reload++
-                                    state?.let { it.revision++ }
-                                } else {
-                                    said = child.roleId to couldNotAdopt
-                                }
-                            }
-                        }, glyph = HudGlyph.Check, tag = "evolve-adopt-${child.roleId}")
-                        said?.takeIf { it.first == child.roleId }?.let { Text(it.second, style = hudCaps(9)) }
-                    }
-                    for (p in proposals) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                        Text(p.summary, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        Text(p.kind.uppercase() + if (p.adopted) stringResource(Res.string.places_adopted_mark) else "", style = hudCaps(9), maxLines = 1)
-                        if (p.expected.isNotBlank()) Text(p.expected, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            val verbs = if (p.adopted) listOfNotNull(ProposalVerb.Use.takeIf { p.candidate }, ProposalVerb.Revert) else listOf(ProposalVerb.Adopt, ProposalVerb.Dismiss)
-                            for (verb in verbs) HudAction(
-                                when (verb) { ProposalVerb.Adopt -> stringResource(Res.string.world_evolve_adopt); ProposalVerb.Dismiss -> stringResource(Res.string.world_evolve_dismiss); ProposalVerb.Revert -> stringResource(Res.string.world_evolve_revert); ProposalVerb.Use -> stringResource(Res.string.world_evolve_use) },
-                                {
-                                    said = null
-                                    scope.launch {
-                                        val words = try {
-                                            actions.decide(p.id, verb)
-                                        } catch (cancelled: CancellationException) {
-                                            throw cancelled
-                                        } catch (_: Exception) {
-                                            couldNotDecide
-                                        }
-                                        said = words?.let { p.id to it }
+                    Column {
+                        if (rows.isEmpty() && newborn.isEmpty() && (shown != SuggestionTab.New || hatched == null)) {
+                            Text(stringResource(shown.empty), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+                        }
+                        for (child in newborn) SectionItem {
+                            Text(child.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (child.parents.isNotEmpty()) Text(stringResource(Res.string.world_evolve_of, child.parents.joinToString(" · ")).uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (child.description.isNotBlank()) Text(child.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            for ((label, text) in child.lines) Text("${stringResource(label)}: $text", style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            HudAction(stringResource(Res.string.world_evolve_adopt), {
+                                said = null
+                                scope.launch {
+                                    val adopted = try {
+                                        actions.adopt(child.roleId)
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        false
+                                    }
+                                    if (adopted) {
                                         reload++
                                         state?.let { it.revision++ }
+                                    } else {
+                                        said = child.roleId to couldNotAdopt
                                     }
-                                },
-                                tag = "evolve-${verb.name.lowercase()}-${p.id}",
-                            )
+                                }
+                            }, glyph = HudGlyph.Check, tag = "evolve-adopt-${child.roleId}")
+                            said?.takeIf { it.first == child.roleId }?.let { Text(it.second, style = hudCaps(9)) }
                         }
-                        said?.takeIf { it.first == p.id }?.let { Text(it.second, style = hudCaps(9)) }
+                        for (p in rows) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Text(p.summary, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Text(p.kind.uppercase(), style = hudCaps(9), maxLines = 1)
+                            if (p.expected.isNotBlank()) Text(p.expected, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val verbs = when (shown) {
+                                    SuggestionTab.New -> listOf(ProposalVerb.Adopt, ProposalVerb.Dismiss)
+                                    SuggestionTab.Available -> listOf(ProposalVerb.Adopt)
+                                    SuggestionTab.Adopted -> listOfNotNull(ProposalVerb.Use.takeIf { p.candidate }, ProposalVerb.Revert)
+                                }
+                                for (verb in verbs) HudAction(
+                                    when (verb) { ProposalVerb.Adopt -> stringResource(Res.string.world_evolve_adopt); ProposalVerb.Dismiss -> stringResource(Res.string.world_evolve_dismiss); ProposalVerb.Revert -> stringResource(Res.string.world_evolve_revert); ProposalVerb.Use -> stringResource(Res.string.world_evolve_use) },
+                                    {
+                                        said = null
+                                        scope.launch {
+                                            val words = try {
+                                                actions.decide(p.id, verb)
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
+                                            } catch (_: Exception) {
+                                                couldNotDecide
+                                            }
+                                            said = words?.let { p.id to it }
+                                            reload++
+                                            state?.let { it.revision++ }
+                                        }
+                                    },
+                                    tag = "evolve-${verb.name.lowercase()}-${p.id}",
+                                )
+                            }
+                            said?.takeIf { it.first == p.id }?.let { Text(it.second, style = hudCaps(9)) }
+                        }
+                    }
                     }
                 }
             }.takeIf { children.isNotEmpty() || proposals.isNotEmpty() || hatched != null || openScreen.value == "evolve-open-waiting" }

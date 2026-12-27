@@ -84,11 +84,14 @@ internal class ImprovementAdoption(
         }
 
     suspend fun adopt(id: String): AdoptionResult = decisions.withLock {
-        val proposal = waiting(id, ProposalStatus.Proposed) ?: return@withLock AdoptionResult.AlreadyDecided
+        // Undecided, or turned down or put back before: any of those can be adopted.
+        val proposal = store.state().proposals.firstOrNull { it.id == id && it.status in ADOPTABLE } ?: return@withLock AdoptionResult.AlreadyDecided
+        val was = proposal.status
         val roles = roles()
         val hives = authoredHives()
         val at = now()
-        if (proposal.source == ImprovementSource.RoleHistory && proposal.sourceRef != null) {
+        // The mechanism that made it has closed its own copy once decided, so a second adoption is applied from here.
+        if (was == ProposalStatus.Proposed && proposal.source == ImprovementSource.RoleHistory && proposal.sourceRef != null) {
             // Decided by the mechanism that made it: its own check that the role is still as it was drafted against.
             val ledger = roleLedger()
             val before = roles.firstOrNull { it.id.value == proposal.target }?.instructions
@@ -114,7 +117,7 @@ internal class ImprovementAdoption(
             is ImprovementApplier.Plan.TemplateRevision -> {
                 val store = templates ?: return@withLock AdoptionResult.Cannot("No template store is available.")
                 if (plan.stale) {
-                    this.store.decide(proposal.id) { it.copy(status = ProposalStatus.Superseded, decidedAtEpochMillis = at, note = "The template changed since it was drafted.") }
+                    this.store.decide(proposal.id, was) { it.copy(status = ProposalStatus.Superseded, decidedAtEpochMillis = at, note = "The template changed since it was drafted.") }
                     return@withLock AdoptionResult.Stale
                 }
                 // The keeper's adoption is the selection: the revision is recorded only if its version is still free.
@@ -126,13 +129,13 @@ internal class ImprovementAdoption(
                     return@withLock AdoptionResult.SaveFailed(plainFailureLineOutsideComposition(failure.message))
                 }
                 if (!recordedRevision) return@withLock AdoptionResult.Stale
-                val decided = this.store.decide(proposal.id) { it.copy(status = ProposalStatus.Adopted, decidedAtEpochMillis = at, appliedBefore = plan.before, appliedAfter = plan.after) }
+                val decided = this.store.decide(proposal.id, was) { it.copy(status = ProposalStatus.Adopted, decidedAtEpochMillis = at, appliedBefore = plan.before, appliedAfter = plan.after) }
                 appLog("Improvement", "Adopted: ${proposal.summary} (${plan.kind.label} ${plan.templateId})")
                 recorded(AdoptionResult.Done, decided)
             }
             is ImprovementApplier.Plan.RoleInstructions -> {
                 save { saveRole(plan.roleId, plan.after) }?.let { return@withLock it }
-                val decided = store.decide(proposal.id) { it.copy(status = ProposalStatus.Adopted, decidedAtEpochMillis = at, appliedBefore = plan.before, appliedAfter = plan.after) }
+                val decided = store.decide(proposal.id, was) { it.copy(status = ProposalStatus.Adopted, decidedAtEpochMillis = at, appliedBefore = plan.before, appliedAfter = plan.after) }
                 appLog("Improvement", "Adopted: ${proposal.summary} (role ${plan.roleId})")
                 recorded(AdoptionResult.Done, decided)
             }
@@ -143,12 +146,12 @@ internal class ImprovementAdoption(
                 // stop examining itself is refused, with the reasons, before anything is saved.
                 ImprovementApplier.loopViolations(hive, plan, roles).takeIf { it.isNotEmpty() }?.let { return@withLock AdoptionResult.BreaksLoop(it) }
                 save { library.saveAuthored(ImprovementApplier.applyTo(hive, plan)) }?.let { return@withLock it }
-                val decided = store.decide(proposal.id) { it.copy(status = ProposalStatus.Adopted, decidedAtEpochMillis = at, appliedBefore = plan.before, appliedAfter = plan.after) }
+                val decided = store.decide(proposal.id, was) { it.copy(status = ProposalStatus.Adopted, decidedAtEpochMillis = at, appliedBefore = plan.before, appliedAfter = plan.after) }
                 appLog("Improvement", "Adopted: ${proposal.summary} (${plan.hiveId}/${plan.taskId})")
                 recorded(AdoptionResult.Done, decided)
             }
             is ImprovementApplier.Plan.Manual -> {
-                val decided = store.decide(proposal.id) { it.copy(status = ProposalStatus.Adopted, decidedAtEpochMillis = at, note = plan.why) }
+                val decided = store.decide(proposal.id, was) { it.copy(status = ProposalStatus.Adopted, decidedAtEpochMillis = at, note = plan.why) }
                 appLog("Improvement", "Noted: ${proposal.summary}")
                 recorded(AdoptionResult.Noted, decided)
             }
@@ -167,7 +170,7 @@ internal class ImprovementAdoption(
             com.hereliesaz.geministrator.workflow.improvement.ImprovementKind.TaskTemplate -> {
                 // Retiring archives the branch (it stays in the lineage); only the newest line can be put back.
                 val store = templates ?: return@withLock AdoptionResult.RevertConflict
-                val revision = store.revisions().firstOrNull { it.proposalId == proposal.id } ?: return@withLock AdoptionResult.RevertConflict
+                val revision = store.revisions().lastOrNull { it.proposalId == proposal.id } ?: return@withLock AdoptionResult.RevertConflict
                 val catalog = com.hereliesaz.geministrator.template.TemplateCatalog(
                     com.hereliesaz.geministrator.template.BuiltInTemplates.bases(roles()),
                     store.revisions(),
@@ -243,6 +246,8 @@ internal class ImprovementAdoption(
     }
 
     companion object {
+        private val ADOPTABLE = setOf(ProposalStatus.Proposed, ProposalStatus.Dismissed, ProposalStatus.Reverted)
+
         /**
          * Asks the ticker to start the loop's schedule once, at its next look. It is **not** turned on: a schedule that was
          * off stays off, and one that is on keeps its own cadence. False when there is no such schedule.

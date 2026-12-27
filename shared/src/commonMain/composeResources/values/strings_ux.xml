@@ -696,7 +696,12 @@
     <string name="places_nothing_waiting">Nothing waiting</string>
     <string name="places_decisions_empty">Nothing is waiting on you.</string>
     <string name="places_not_decided">It could not be decided.</string>
-    <string name="places_adopted_mark">  ·  ADOPTED</string>
+    <string name="places_suggestions_new">New</string>
+    <string name="places_suggestions_available">Available</string>
+    <string name="places_suggestions_adopted">Adopted</string>
+    <string name="places_suggestions_new_empty">Nothing new.</string>
+    <string name="places_suggestions_available_empty">Nothing dismissed or reverted.</string>
+    <string name="places_suggestions_adopted_empty">Nothing adopted yet.</string>
     <string name="adopt_noted">Noted: the app does not apply this kind by itself; it is yours to do by hand.</string>
     <string name="adopt_stale">The role changed since this was drafted, so it was set aside.</string>
     <string name="adopt_already_decided">It was already decided.</string>
