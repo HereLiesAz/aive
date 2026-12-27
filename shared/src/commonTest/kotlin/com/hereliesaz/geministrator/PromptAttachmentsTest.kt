@@ -30,6 +30,14 @@ class PromptAttachmentsTest {
     }
 
     @Test
+    fun whatWasPutOnAGoalCanBeReadBackOut() {
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 9)
+        val files = listOf(PromptAttachment("n.txt", "one\n\ntwo"), PromptAttachments.read("a.png", png), PromptAttachment("z.bin", null))
+        assertEquals(files, PromptAttachments.parse(PromptAttachments.compose("go", files)))
+        assertTrue(PromptAttachments.parse("go").isEmpty())
+    }
+
+    @Test
     fun whatDoesNotFitIsSaid() {
         val goal = PromptAttachments.compose("go", listOf(PromptAttachment("big", "x".repeat(PromptAttachments.MAX_FILE_CHARS + 1))))
         assertTrue(goal.endsWith("(cut: the rest did not fit)"))

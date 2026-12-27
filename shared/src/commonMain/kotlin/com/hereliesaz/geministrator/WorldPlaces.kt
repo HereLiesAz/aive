@@ -15,6 +15,8 @@ import com.hereliesaz.geministrator.resources.adopt_noted
 import com.hereliesaz.geministrator.resources.adopt_revert_conflict
 import com.hereliesaz.geministrator.resources.adopt_save_failed
 import com.hereliesaz.geministrator.resources.adopt_stale
+import com.hereliesaz.geministrator.resources.files_lead
+import com.hereliesaz.geministrator.resources.files_title
 import com.hereliesaz.geministrator.resources.places_nothing_waiting
 import com.hereliesaz.geministrator.resources.places_waiting
 import com.hereliesaz.geministrator.resources.places_decisions
@@ -398,6 +400,10 @@ private fun WorkPanel(
         unmet?.let { if (it.isEmpty()) stringResource(Res.string.places_nothing_missing) else stringResource(Res.string.places_missing_count, it.size) } ?: loading,
         "work-missing",
     ) { StillMissing(actions, liveRunId, unmet, asked, askScope) }
+    val files = remember(kept) { kept?.let(::hiveFiles) }
+    val fileScreen = MenuScreen(
+        stringResource(Res.string.files_title), stringResource(Res.string.files_lead), "work-files",
+    ) { FilesScreen(files) }
     val sections = settings?.let { there ->
         there.sectionsIn(SettingsGroup.Swarm).map { section ->
             MenuScreen(stringResource(section.title), sectionSummary(section, there).orEmpty(), "settings-open-${section.name.lowercase()}") {
@@ -406,7 +412,7 @@ private fun WorkPanel(
         }
     }.orEmpty()
     PlaceCard(modifier, stringResource(Res.string.hud_place_swarm), onClose) {
-        SubScreens(listOfNotNull(orchestrate, merge, past, missing) + sections, startOn = if (startInOrchestrate) "work-orchestrate" else null)
+        SubScreens(listOfNotNull(orchestrate, merge, past, fileScreen, missing) + sections, startOn = if (startInOrchestrate) "work-orchestrate" else null)
     }
 }
 

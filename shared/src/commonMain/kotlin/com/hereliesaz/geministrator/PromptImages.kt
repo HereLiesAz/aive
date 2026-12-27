@@ -72,6 +72,9 @@ object PromptImages {
         return "[aive-image:$id]"
     }
 
+    /** The kept bytes of the first picture [text] names, or null. */
+    fun bytes(text: String): ByteArray? = marker.find(text)?.let { store.load(it.groupValues[1]) }
+
     /** Every picture [prompt] names that is still kept, each once, all of them made to fit one request together. */
     @OptIn(ExperimentalEncodingApi::class)
     fun inPrompt(prompt: String): List<PromptImage> {

@@ -17,6 +17,7 @@ All notable changes to **The Aive** are documented here from the current product
 - **Phone CLI agents run side by side**, up to four; they ran one at a time. NOT tried on a device.
 - **+ Attach on the prompt.** Files or a whole folder go with the goal as text (other binary files by name only); the repository choice sits beside them.
 - **Photos reach models that can see them.** OpenAI, Claude, Gemini and OpenAI-compatible services get every attached picture with the goal, as many as are picked: they are converted and shrunk as needed to fit (a model that refuses them is asked again without). On-device, CLI and web-chat agents see only the file name. Not seen on a device.
+- **A Files screen** in the Swarm menu: every file added to a goal and everything the hives made, searchable, each openable.
 - **The timeline names its steps.** Each step is written beside where it started, the viewed tick says what happened there, and on a phone the rail stands aside while a panel is open.
 - **Phone sign-ins.** Codex is handed `CODEX_API_KEY`, Qwen Code is told which auth type its key is, Gemini CLI trusts the fresh clone, and Codex runs without a repository. Checked with fake keys in a Termux container: each reaches its vendor.
 - **Phone installs.** The runtime upgrades its libraries while preparing (node could not start otherwise), Gemini CLI gets the environment it needs to start, Amp is pinned to its last JavaScript release, and Copilot CLI is no longer offered on phones (no Android build). Tried in an x86_64 Termux container under proot, not on a phone.
