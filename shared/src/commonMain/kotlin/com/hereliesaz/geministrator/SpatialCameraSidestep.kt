@@ -5,7 +5,7 @@ import kotlin.math.exp
 import kotlin.math.min
 
 /*
- * Stepping around what is in the way: when what is in front of what the camera looks at covers more than a quarter of the screen, the
+ * Stepping around what is in the way: when the background scenery in front of what the camera looks at covers more than a quarter of the screen, the
  * camera orbits, slowly, until it no longer does. It does not wait for the keeper to let go: under their hand it is part of their own orbit,
  * going the way they are turning. [SpatialCameraState.avoiding] keeps the eye out of things; this keeps them out of the view.
  */
@@ -21,10 +21,9 @@ private const val SIDESTEP_LOOK_DEGREES = 15f
 private const val SHARE_SAMPLES = 16
 
 /**
- * The fraction of a screen of [aspect] (width over height) and [heightDp] that is hidden from what the camera looks at: what the scenery in
- * front of it covers all together, however small each piece is, or what one creature covers, whichever is more. Creatures are not added up:
- * they are the swarm being looked at. Nothing behind what is looked at counts, nor what is looked at. Lens blur widens a thing, by no more
- * than its own size: beyond that it is a haze that hides nothing.
+ * The fraction of a screen of [aspect] (width over height) and [heightDp] that [things] hide from what the camera looks at, all together,
+ * however small each is. Nothing behind what is looked at counts, nor what is looked at. Lens blur widens a thing, by no more than its own
+ * size: beyond that it is a haze that hides nothing.
  */
 internal fun SpatialRenderCamera.blockedShare(things: List<SpatialObstacle>, aspect: Float, heightDp: Float): Float {
     if (aspect <= 0f || heightDp <= 0f) return 0f
@@ -35,7 +34,6 @@ internal fun SpatialRenderCamera.blockedShare(things: List<SpatialObstacle>, asp
     val infinityDisc = SpatialLens.infinityDiscDp(s1, focalMm, SpatialLens.F_NUMBER)
     val together = BooleanArray(SHARE_SAMPLES * SHARE_SAMPLES)
     var hidden = 0
-    var alone = 0
     for (thing in things) {
         if ((thing.center - gaze).length() <= thing.radius) continue
         val d = thing.center - view.eye
@@ -51,20 +49,17 @@ internal fun SpatialRenderCamera.blockedShare(things: List<SpatialObstacle>, asp
         val y = dot(d, view.up) / (z * tanHalf)
         // Only the samples the disc's box reaches.
         fun sample(at: Float) = (((at + 1f) * SHARE_SAMPLES - 1f) / 2f).toInt().coerceIn(0, SHARE_SAMPLES - 1)
-        var covered = 0
         for (i in sample((x - r) / aspect)..sample((x + r) / aspect)) for (j in sample(y - r)..sample(y + r)) {
             val dx = (-1f + (2 * i + 1f) / SHARE_SAMPLES) * aspect - x
             val dy = -1f + (2 * j + 1f) / SHARE_SAMPLES - y
             if (dx * dx + dy * dy > r * r) continue
-            covered++
-            if (thing.scenery && !together[i * SHARE_SAMPLES + j]) {
+            if (!together[i * SHARE_SAMPLES + j]) {
                 together[i * SHARE_SAMPLES + j] = true
                 hidden++
             }
         }
-        if (!thing.scenery) alone = maxOf(alone, covered)
     }
-    return maxOf(alone, hidden).toFloat() / (SHARE_SAMPLES * SHARE_SAMPLES)
+    return hidden.toFloat() / (SHARE_SAMPLES * SHARE_SAMPLES)
 }
 
 /** The orbit that steps around a blocker, kept between frames so it eases in and out. */
@@ -110,14 +105,13 @@ internal class SpatialSidestep {
 }
 
 /**
- * What can stand in the way of the view: every creature and note, and the decorative cells, lights and suspended motes the world is built
- * with. A mote is tiny, but one against the lens fills the screen.
+ * What can stand in the way of the view: the background scenery the world is built with (decorative cells, lights and suspended motes; a mote
+ * against the lens fills the screen). Creatures and notes are the swarm being looked at, and are never in the way of it.
  */
 internal fun SpatialRenderFrame.occluders(): List<SpatialObstacle> {
-    val seed = substrateSeed ?: return obstacles()
+    val seed = substrateSeed ?: return emptyList()
     val at = (bodies + spores).map { it.position }
-    return obstacles() +
-        (nearCells(at, seed, quality) + substrateDeepLayout(at, seed, quality)).map { SpatialObstacle(it.position, it.size, scenery = true) } +
-        substrateBokeh(quality, seed).map { SpatialObstacle(it.position, it.radius, scenery = true) } +
-        (0..2).flatMap { band -> substrateMotes(band, quality).map { SpatialObstacle(it.position, SUBSTRATE_MOTE_RADII[band], scenery = true) } }
+    return (nearCells(at, seed, quality) + substrateDeepLayout(at, seed, quality)).map { SpatialObstacle(it.position, it.size) } +
+        substrateBokeh(quality, seed).map { SpatialObstacle(it.position, it.radius) } +
+        (0..2).flatMap { band -> substrateMotes(band, quality).map { SpatialObstacle(it.position, SUBSTRATE_MOTE_RADII[band]) } }
 }

@@ -6,7 +6,7 @@ All notable changes to **The Aive** are documented here from the current product
 
 - A task is sent to the device only when the model can run now: too little free memory to load it, or a hot device, routes the task elsewhere instead of failing and retrying.
 - Self-improvement suggestions are split into **New**, **Available** (dismissed or reverted, still adoptable) and **Adopted**.
-- The camera now steps around by how much of the screen is covered: many small pieces of scenery count together, motes included.
+- The camera now steps around by how much of the screen is covered: many small pieces of scenery count together, motes included. Creatures and notes no longer set it off.
 - A tool-permission card's buttons read **Deny**, **Approve** and **Always**.
 
 ## Timeline on screen, and a camera that steps aside (2026-12-27)
