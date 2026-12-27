@@ -66,7 +66,8 @@ class EvolvePanelTest {
         val actions = WorldPlaceActions(runs = { emptyList() }, openRun = {}, train = { _, _ -> false }, children = { evolveChildrenOf(listOf(parentA, parentB, child)) })
         setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, onClose = {}) }
         onNodeWithText("Analyst child").assertDoesNotExist()
-        onNodeWithTag("evolve-open-decisions").performClick()
+        // The only tab there is: no rail, its screen is the window.
+        onNodeWithTag("evolve-open-decisions").assertDoesNotExist()
         onNodeWithText("Analyst child").assertDoesNotExist()
         onNodeWithTag("evolve-open-waiting").performClick()
         onNodeWithText("Analyst child").assertIsDisplayed()
@@ -125,7 +126,8 @@ class EvolvePanelTest {
             children = { evolveChildrenOf(listOf(parentA, parentB, child)) }, queenScoreSummary = { "Score 3" },
         )
         setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, onClose = {}) }
-        onNodeWithTag("evolve-open-decisions").performClick()
+        // The only tab there is: no rail, its screen is the window.
+        onNodeWithTag("evolve-open-decisions").assertDoesNotExist()
         onNodeWithText("Score 3").assertDoesNotExist()
         onNodeWithTag("evolve-open-score").performClick()
         onNodeWithText("Score 3").assertIsDisplayed()

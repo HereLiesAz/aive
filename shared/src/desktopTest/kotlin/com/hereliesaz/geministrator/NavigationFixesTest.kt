@@ -106,7 +106,8 @@ class NavigationFixesTest {
     @Test
     fun decisionsSaysWhenNothingWaits() = runComposeUiTest {
         setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, noRuns, null, null, null, onClose = {}) }
-        onNodeWithTag("evolve-open-decisions").performClick()
+        // The only tab there is: no rail, its screen is the window.
+        onNodeWithTag("evolve-open-decisions").assertDoesNotExist()
         onNodeWithText("Nothing is waiting on you.").assertExists()
     }
 
@@ -160,7 +161,8 @@ class NavigationFixesTest {
         val changes = MutableStateFlow(0)
         val actions = WorldPlaceActions(runs = { emptyList() }, openRun = {}, train = { _, _ -> false }, proposals = { rows }, proposalChanges = changes)
         setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, {}) }
-        onNodeWithTag("evolve-open-decisions").performClick()
+        // The only tab there is: no rail, its screen is the window.
+        onNodeWithTag("evolve-open-decisions").assertDoesNotExist()
         onNodeWithText("Quote the failure").assertDoesNotExist()
         rows = listOf(ProposalRow("p", "Role", "Quote the failure", "Fewer retries", adopted = false))
         changes.value++
