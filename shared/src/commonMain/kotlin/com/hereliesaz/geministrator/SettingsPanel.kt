@@ -180,7 +180,7 @@ internal fun SectionMenu(
     }
     // Inside another dialog's frame (the Swarm and Evolve places list their sections under what they show): the list, and a page in its place.
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val current = shown
+        val current = shown
         if (extra != null && extraOpen) {
             MenuScreenHeader(extra.title) { extraOpen = false }
             Column(Modifier.fillMaxWidth().listScroll(460.dp)) { extra.content() }
