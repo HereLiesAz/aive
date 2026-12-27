@@ -76,3 +76,8 @@ another Source and benches this one); the page is never used to get around it.
 `WebSessionRoutes.kt` (the three private routes and their parsers), `WebChatDriver.kt` and `ChatPageScripts.kt` (the page route),
 `androidApp/…/AndroidWebSessions.kt` and `WebSignInActivity.kt`, `desktopApp/…/DesktopWebSessions.kt`. Tests: `WebSessionTest`, `WebSessionSourcesTest`,
 `DesktopWebSessionsTest`.
+
+## Guest chats
+
+`chatgpt-guest` and `perplexity-guest` drive the same unseen page with no session: no key, no account, nothing stored. The site caps
+what a visitor may ask and may demand a sign-in, which is reported as such. Not verified against the live sites.

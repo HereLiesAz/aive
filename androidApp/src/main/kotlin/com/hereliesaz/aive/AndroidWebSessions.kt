@@ -76,9 +76,9 @@ internal class AndroidWebSessions(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    override suspend fun <T> withChat(vendor: WebVendor, read: suspend (AiModePage) -> T): T = webCookieGate.withLock {
+    override suspend fun <T> withChat(vendor: WebVendor, guest: Boolean, read: suspend (AiModePage) -> T): T = webCookieGate.withLock {
         withContext(Dispatchers.Main) {
-            val jar = store.readSession(vendor.providerId) ?: throw WebSessionExpired(vendor)
+            val jar = if (guest) "" else store.readSession(vendor.providerId) ?: throw WebSessionExpired(vendor)
             val cookies = CookieManager.getInstance()
             cookies.setAcceptCookie(true)
             val view = WebView(appContext)

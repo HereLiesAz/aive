@@ -10,6 +10,7 @@ All notable changes to **The Aive** are documented here from the current product
 - **A signed-in account is used instead of that company's API key**; the key is the fallback.
 - **Install** is offered for Grok (npm), Antigravity, Cursor, Muse, Aider and Goose (the vendor's script), and OpenCode on a phone.
 - **Kilo** is no longer offered on a phone: npm refuses its package on Android.
+- **Guest chats.** ChatGPT and Perplexity can be asked as a visitor, with no key and no account. NOT verified against the live sites.
 - **Options are their own buttons.** On a Source's page and under Local agents, tapping a row installs, connects, signs in or opens its
   settings, and the row's mark and words say which state it is in: not installed, installing, installed, off or failed.
 

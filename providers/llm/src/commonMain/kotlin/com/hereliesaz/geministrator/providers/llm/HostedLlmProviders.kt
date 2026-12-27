@@ -213,10 +213,10 @@ object HostedLlmProviders {
      * last, after the keyless built-ins, for the same reason those do.
      */
     val entries: List<HostedLlmProviderSpec>
-        get() = builtInEntries + storeEntries() + localEntries() + endpointEntries() + a2aEntries() + browserEntries() + webSessionEntries()
+        get() = builtInEntries + storeEntries() + localEntries() + endpointEntries() + a2aEntries() + browserEntries() + webSessionEntries() + guestEntries()
 
     fun entry(id: String): HostedLlmProviderSpec? =
-        builtInById[id] ?: storeEntries().firstOrNull { it.id == id } ?: localEntries().firstOrNull { it.id == id } ?: endpointEntries().firstOrNull { it.id == id } ?: a2aEntries().firstOrNull { it.id == id } ?: browserEntries().firstOrNull { it.id == id } ?: webSessionEntries().firstOrNull { it.id == id }
+        builtInById[id] ?: storeEntries().firstOrNull { it.id == id } ?: localEntries().firstOrNull { it.id == id } ?: endpointEntries().firstOrNull { it.id == id } ?: a2aEntries().firstOrNull { it.id == id } ?: browserEntries().firstOrNull { it.id == id } ?: webSessionEntries().firstOrNull { it.id == id } ?: guestEntries().firstOrNull { it.id == id }
 
     /** The keeper's own OpenAI-compatible endpoints ([com.hereliesaz.geministrator.providers.MyEndpoints]). */
     private fun endpointEntries(): List<HostedLlmProviderSpec> = com.hereliesaz.geministrator.providers.MyEndpoints.all().map { endpoint ->
@@ -290,6 +290,21 @@ object HostedLlmProviders {
             )
         }
 
+    /** A chat site visited with no account ([GuestChatApi]). */
+    const val GUEST_CHAT_PROTOCOL = "guest-chat"
+
+    private fun guestEntries(): List<HostedLlmProviderSpec> =
+        if (WebSessionHost.platform == null) emptyList() else ProviderCatalog.GUEST_CHATS.map { (id, vendor) ->
+            HostedLlmProviderSpec(
+                id = id,
+                displayName = vendor.displayName + " (guest)",
+                baseUrl = vendor.chatUrl,
+                defaultModel = "",
+                protocols = listOf(GUEST_CHAT_PROTOCOL),
+                keyOptional = true,
+            )
+        }
+
     private fun storeEntries(): List<HostedLlmProviderSpec> = StoreLlmProviders.all().map { llm ->
         HostedLlmProviderSpec(
             id = llm.providerId,
@@ -344,6 +359,17 @@ object HostedLlmProviders {
                 // The subscription pays: nothing per call, and no free gateway either.
                 billingOverride = com.hereliesaz.geministrator.providers.ProviderBilling.Subscription,
                 keylessOverride = false,
+            )
+        }
+        GUEST_CHAT_PROTOCOL in spec.protocols -> {
+            val platform = checkNotNull(WebSessionHost.platform) { "${spec.displayName} needs a browser view, which this device does not provide" }
+            val vendor = checkNotNull(ProviderCatalog.GUEST_CHATS[spec.id]) { "${spec.displayName} is not a known guest chat" }
+            val started = kotlin.time.TimeSource.Monotonic.markNow()
+            TextLlmProvider(
+                id = AgentProviderId(spec.id),
+                displayName = spec.displayName,
+                api = GuestChatApi(vendor, platform, now = { started.elapsedNow().inWholeMilliseconds }),
+                tools = null,
             )
         }
         "moyai-session" in spec.protocols -> MoyaiProvider(

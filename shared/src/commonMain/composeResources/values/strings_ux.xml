@@ -1237,4 +1237,5 @@
     <string name="option_signed_in_off">Signed in · off</string>
     <string name="option_session_expired">Session expired · tap to sign in</string>
     <string name="option_signing_in">Waiting for you to sign in…</string>
+    <string name="catalog_guest_description">%1$s on its website as a visitor: no key and no account. It answers one question at a time: no tools, no structured output, and the site caps how much a visitor may ask. The site may ask for a check or a sign-in instead.</string>
 </resources>

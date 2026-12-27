@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.resources.catalog_a2a_description
 import com.hereliesaz.geministrator.resources.catalog_cli_description
 import com.hereliesaz.geministrator.resources.catalog_external_session_description
 import com.hereliesaz.geministrator.resources.catalog_web_description
+import com.hereliesaz.geministrator.resources.catalog_guest_description
 import com.hereliesaz.geministrator.resources.catalog_endpoint_credential
 import com.hereliesaz.geministrator.resources.catalog_a2a_credential
 import com.hereliesaz.geministrator.resources.catalog_ai_horde_id_credential
@@ -161,6 +162,13 @@ object ProviderCatalog {
     /** Set once at start-up by a platform that can sign in to a chat site and keep the session; the web-session Sources are listed only then. */
     @kotlin.concurrent.Volatile
     var webSessionsAvailable: Boolean = false
+
+    /** Chat sites that answer a visitor with no account, driven unseen with no session at all (providers/llm GuestChatApi). */
+    const val CHATGPT_GUEST_ID = "chatgpt-guest"
+    const val PERPLEXITY_GUEST_ID = "perplexity-guest"
+
+    /** Each guest Source and the site it visits. */
+    val GUEST_CHATS: Map<String, WebVendor> get() = mapOf(CHATGPT_GUEST_ID to WebVendor.ChatGpt, PERPLEXITY_GUEST_ID to WebVendor.Perplexity)
 
     /** Stored for a [ProviderCatalogEntry.keyOptional] provider linked without a key. */
     const val ANONYMOUS_CREDENTIAL = "anonymous"
@@ -482,7 +490,7 @@ object ProviderCatalog {
      * remote A2A agents connected by Agent Card (docs/A2A.md), which are never chosen automatically.
      */
     val entries: List<ProviderCatalogEntry>
-        get() = builtInEntries + StoreLlmProviders.all().map(::storeEntry) + InstalledLocalLlms.all().map(::localEntry) + com.hereliesaz.geministrator.providers.MyEndpoints.all().map(::endpointEntry) + A2aAgentConnections.all().map(::a2aEntry) + browserEntries() + webSessionEntries()
+        get() = builtInEntries + StoreLlmProviders.all().map(::storeEntry) + InstalledLocalLlms.all().map(::localEntry) + com.hereliesaz.geministrator.providers.MyEndpoints.all().map(::endpointEntry) + A2aAgentConnections.all().map(::a2aEntry) + browserEntries() + webSessionEntries() + guestEntries()
 
     /** True for a remote A2A agent's id ([A2aAgentConnection.providerId]). */
     fun isA2aAgent(id: String): Boolean = id.startsWith(A2aAgentConnection.PROVIDER_ID_PREFIX)
@@ -541,6 +549,22 @@ object ProviderCatalog {
     private fun webSessionEntries(): List<ProviderCatalogEntry> =
         if (!webSessionsAvailable) emptyList() else WebVendor.entries.map {
             webEntry(it.providerId, it.displayName + " (your account)", it.cookieUrls.first(), it.who)
+        }
+
+    /** Each [GUEST_CHATS] site with no account: free, on the site's own terms. Only where the platform has a page to drive. */
+    private fun guestEntries(): List<ProviderCatalogEntry> =
+        if (!webSessionsAvailable) emptyList() else GUEST_CHATS.map { (id, vendor) ->
+            ProviderCatalogEntry(
+                id = id,
+                displayName = vendor.displayName + " (guest)",
+                apiKeyUrl = vendor.cookieUrls.first(),
+                credentialLabel = "",
+                description = "${vendor.who} on its website as a visitor: no key and no account. It answers one question at a time: no tools, " +
+                    "no structured output, and the site caps how much a visitor may ask. The site may ask for a check or a sign-in instead.",
+                descriptionRes = Res.string.catalog_guest_description,
+                descriptionArgs = listOf(vendor.who),
+                keyOptional = true,
+            )
         }
 
     private fun webEntry(id: String, name: String, site: String, who: String) = ProviderCatalogEntry(

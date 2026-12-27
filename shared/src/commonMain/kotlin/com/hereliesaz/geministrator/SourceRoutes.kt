@@ -27,6 +27,7 @@ internal val SOURCE_VENDORS: List<String> = listOf(
 internal fun memberSourcesOf(sourceId: String): List<String> = buildList {
     webAccountFor(sourceId)?.let(::add)
     if (sourceId == ProviderCatalog.GEMINI_ID) add(ProviderCatalog.GOOGLE_AI_MODE_ID)
+    ProviderCatalog.GUEST_CHATS.forEach { (id, vendor) -> if (vendor.apiSourceId == sourceId) add(id) }
 }
 
 /** Every Source id [sourceId]'s page owns: itself, its member Sources and its command-line agents. */

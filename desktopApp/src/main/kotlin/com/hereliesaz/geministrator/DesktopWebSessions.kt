@@ -87,8 +87,8 @@ internal class DesktopWebSessions(
         }
     }
 
-    override suspend fun <T> withChat(vendor: WebVendor, read: suspend (AiModePage) -> T): T = withContext(Dispatchers.IO) {
-        val jar = store.readSession(vendor.providerId) ?: throw WebSessionExpired(vendor)
+    override suspend fun <T> withChat(vendor: WebVendor, guest: Boolean, read: suspend (AiModePage) -> T): T = withContext(Dispatchers.IO) {
+        val jar = if (guest) "" else store.readSession(vendor.providerId) ?: throw WebSessionExpired(vendor)
         val running = launch(headless = true, startUrl = "about:blank")
         try {
             val page = openPage(running, "about:blank")
@@ -105,7 +105,7 @@ internal class DesktopWebSessions(
                         })
                     }
                 }
-                page.call("Network.setCookies", buildJsonObject { put("cookies", cookies) })
+                if (cookies.isNotEmpty()) page.call("Network.setCookies", buildJsonObject { put("cookies", cookies) })
                 page.call("Page.navigate", buildJsonObject { put("url", vendor.chatUrl) })
                 read(DesktopChatPage(page))
             } finally {
