@@ -190,7 +190,7 @@ internal fun SectionMenu(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val current = shown
         if (extra != null && extraOpen) {
-            MenuScreenHeader(extra.title) { extraOpen = false }
+            PageHeader(extra.title) { extraOpen = false }
             Column(Modifier.fillMaxWidth().listScroll(460.dp)) { extra.content() }
         } else if (current == null) {
             header()
@@ -204,22 +204,9 @@ internal fun SectionMenu(
                 }
             }
         } else {
-            MenuScreenHeader(stringResource(current.title)) { open = null }
+            PageHeader(stringResource(current.title)) { open = null }
             Column(Modifier.fillMaxWidth().listScroll(460.dp)) { SectionScreen(current, settings) }
         }
-    }
-}
-
-/** A screen a dialog lists among its menu's sections that is not a setting: its row, and what it shows. */
-internal class MenuScreen(val title: String, val summary: String, val tag: String, val content: @Composable () -> Unit)
-
-/** The way back and the name of a screen opened inside another dialog's frame. */
-@Composable
-private fun MenuScreenHeader(title: String, back: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        BackFromHere(back)
-        HudBackButton(back, tag = "settings-back")
-        Text(title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), modifier = Modifier.weight(1f))
     }
 }
 

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -75,19 +77,24 @@ internal fun DialogFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val closeLabel = stringResource(Res.string.settings_close_named, title)
+    // A screen opened inside this frame takes over its header: its name, its way back, and none of the window's own actions.
+    val pages = remember { PageStack() }
+    val page = pages.top
+    // Each screen starts at its own top.
+    val scroll = remember(page, title) { ScrollState(0) }
     Column(modifier.fillMaxWidth().sheetHeight().dialogSurface()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = DIALOG_PAD, vertical = DIALOG_HEADER_PAD), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) HudBackButton(onBack, tag = "dialog-back")
-            Text(title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), modifier = Modifier.weight(1f))
-            actions()
+            if (page != null) HudBackButton(page.back, tag = page.tag) else if (onBack != null) HudBackButton(onBack, tag = "dialog-back")
+            Text(page?.title ?: title, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), modifier = Modifier.weight(1f))
+            if (page == null) actions()
             if (onClose != null) HudIconButton(HudGlyph.Close, closeLabel, onClose, tag = "dialog-close")
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(HudLine))
         Column(
-            Modifier.weight(1f, fill = false).fillMaxWidth().scrollWithArrows().padding(horizontal = DIALOG_PAD, vertical = 12.dp),
+            Modifier.weight(1f, fill = false).fillMaxWidth().scrollWithArrows(scroll).padding(horizontal = DIALOG_PAD, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            CompositionLocalProvider(LocalSheetScrolls provides true, LocalInsideSurface provides true) { content() }
+            CompositionLocalProvider(LocalSheetScrolls provides true, LocalInsideSurface provides true, LocalPageStack provides pages) { content() }
         }
     }
 }
