@@ -510,6 +510,12 @@ private fun CliAgents(host: com.hereliesaz.geministrator.providers.cli.CliAgentH
     }
 }
 
+// An install runs for minutes and is killed when cancelled: leaving the screen that started it must not be what cancels it.
+private val installScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default + loggingExceptionHandler("CliInstall"))
+
+internal fun installOutlivingTheScreen(host: com.hereliesaz.geministrator.providers.cli.CliAgentHost, id: String): kotlinx.coroutines.Job =
+    installScope.launch { host.install(id) }
+
 /**
  * One local agent: when it is not installed, its name, what to do about it and Install where there is a way; when it is, its switch and,
  * while it is on, its test, key and project-settings options. The Sources page of a vendor and Evolve › Local agents both draw it.
@@ -533,7 +539,7 @@ internal fun CliAgentEntry(
                     HudAction(stringResource(if (open) Res.string.more_details_hide else Res.string.more_details_show), { open = !open }, tag = "cli-details-$id")
                     if (open) Text(details, style = deviceDim)
                 }
-                if (status.canInstall && !status.busy) HudAction(stringResource(Res.string.more_install), { scope.launch { host.install(id); reload() } }, tag = "cli-install-$id")
+                if (status.canInstall && !status.busy) HudAction(stringResource(Res.string.more_install), { scope.launch { installOutlivingTheScreen(host, id).join(); reload() } }, tag = "cli-install-$id")
             } else {
                 DeviceSwitch(status.spec.displayName, status.enabled, "cli-enabled-$id", detail = listOfNotNull(status.version, status.note).joinToString("  ·  ").ifBlank { null }) { host.setEnabled(id, it); reload() }
                 if (status.enabled) {

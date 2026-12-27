@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,5 +93,25 @@ class LocalAgentsVisibleTest {
         onNodeWithTag("sources-subscription-first").assertDoesNotExist()
         onNodeWithTag("sources-open-subscriptions").performClick()
         onNodeWithTag("sources-subscription-first").assertExists()
+    }
+
+    @Test
+    fun anInstallGoesOnAfterTheScreenThatStartedItIsLeft() = kotlinx.coroutines.runBlocking {
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var finished = false
+        val slow = object : CliAgentHost by host {
+            override suspend fun install(id: String): com.hereliesaz.geministrator.providers.cli.CliTestResult {
+                release.await()
+                finished = true
+                return com.hereliesaz.geministrator.providers.cli.CliTestResult(true, "done", 0, 0)
+            }
+        }
+        var job: kotlinx.coroutines.Job? = null
+        val screen = launch { job = installOutlivingTheScreen(slow, "any").also { it.join() } }
+        kotlinx.coroutines.yield()
+        screen.cancel()
+        release.complete(Unit)
+        job!!.join()
+        kotlin.test.assertTrue(finished)
     }
 }
