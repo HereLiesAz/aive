@@ -9,6 +9,7 @@ import com.hereliesaz.geministrator.resources.catalog_cli_description
 import com.hereliesaz.geministrator.resources.catalog_external_session_description
 import com.hereliesaz.geministrator.resources.catalog_web_description
 import com.hereliesaz.geministrator.resources.catalog_guest_description
+import com.hereliesaz.geministrator.resources.catalog_antigravity_agent_description
 import com.hereliesaz.geministrator.resources.catalog_endpoint_credential
 import com.hereliesaz.geministrator.resources.catalog_a2a_credential
 import com.hereliesaz.geministrator.resources.catalog_ai_horde_id_credential
@@ -162,6 +163,9 @@ object ProviderCatalog {
     /** Set once at start-up by a platform that can sign in to a chat site and keep the session; the web-session Sources are listed only then. */
     @kotlin.concurrent.Volatile
     var webSessionsAvailable: Boolean = false
+
+    /** Google's Antigravity agent through the Gemini API, on the Gemini key (providers/llm AntigravityAgentApi). */
+    const val ANTIGRAVITY_AGENT_ID = "antigravity-agent"
 
     /** Chat sites that answer a visitor with no account, driven unseen with no session at all (providers/llm GuestChatApi). */
     const val CHATGPT_GUEST_ID = "chatgpt-guest"
@@ -490,7 +494,7 @@ object ProviderCatalog {
      * remote A2A agents connected by Agent Card (docs/A2A.md), which are never chosen automatically.
      */
     val entries: List<ProviderCatalogEntry>
-        get() = builtInEntries + StoreLlmProviders.all().map(::storeEntry) + InstalledLocalLlms.all().map(::localEntry) + com.hereliesaz.geministrator.providers.MyEndpoints.all().map(::endpointEntry) + A2aAgentConnections.all().map(::a2aEntry) + browserEntries() + webSessionEntries() + guestEntries()
+        get() = builtInEntries + StoreLlmProviders.all().map(::storeEntry) + InstalledLocalLlms.all().map(::localEntry) + com.hereliesaz.geministrator.providers.MyEndpoints.all().map(::endpointEntry) + A2aAgentConnections.all().map(::a2aEntry) + browserEntries() + webSessionEntries() + guestEntries() + antigravityEntry()
 
     /** True for a remote A2A agent's id ([A2aAgentConnection.providerId]). */
     fun isA2aAgent(id: String): Boolean = id.startsWith(A2aAgentConnection.PROVIDER_ID_PREFIX)
@@ -566,6 +570,18 @@ object ProviderCatalog {
                 keyOptional = true,
             )
         }
+
+    /** Never connected by default: the keeper adds it, and it spends the Gemini key's quota. */
+    private fun antigravityEntry() = ProviderCatalogEntry(
+        id = ANTIGRAVITY_AGENT_ID,
+        displayName = "Antigravity agent (your Gemini key)",
+        apiKeyUrl = "https://aistudio.google.com/apikey",
+        credentialLabel = "",
+        description = "Google's Antigravity agent working in a cloud sandbox of its own, on your Gemini API key: connect it here after adding " +
+            "that key. Google offers a free allowance while it is in preview; a key with billing turned on may be charged.",
+        descriptionRes = Res.string.catalog_antigravity_agent_description,
+        keyOptional = true,
+    )
 
     private fun webEntry(id: String, name: String, site: String, who: String) = ProviderCatalogEntry(
         id = id,

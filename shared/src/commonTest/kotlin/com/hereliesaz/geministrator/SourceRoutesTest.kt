@@ -71,7 +71,7 @@ class SourceRoutesTest {
     fun aVendorsPageOwnsItsKeyItsAccountItsFreeLinkAndItsAgents() {
         assertEquals(listOf("anthropic", "claude-web", "cli-claude"), vendorIds(ProviderCatalog.ANTHROPIC_ID))
         assertEquals(listOf("openai", "chatgpt-web", "chatgpt-guest", "cli-codex"), vendorIds(ProviderCatalog.OPENAI_ID))
-        assertEquals(listOf("gemini", "gemini-web", "google-ai-mode", "cli-gemini", "cli-antigravity"), vendorIds(ProviderCatalog.GEMINI_ID))
+        assertEquals(listOf("gemini", "gemini-web", "google-ai-mode", "antigravity-agent", "cli-gemini", "cli-antigravity"), vendorIds(ProviderCatalog.GEMINI_ID))
         assertEquals(listOf("xai", "grok-web", "cli-grok"), vendorIds(ProviderCatalog.XAI_ID))
         assertEquals(listOf("kilo", "cli-kilo"), vendorIds(ProviderCatalog.KILO_ID))
     }

@@ -213,10 +213,10 @@ object HostedLlmProviders {
      * last, after the keyless built-ins, for the same reason those do.
      */
     val entries: List<HostedLlmProviderSpec>
-        get() = builtInEntries + storeEntries() + localEntries() + endpointEntries() + a2aEntries() + browserEntries() + webSessionEntries() + guestEntries()
+        get() = builtInEntries + storeEntries() + localEntries() + endpointEntries() + a2aEntries() + browserEntries() + webSessionEntries() + guestEntries() + antigravityEntry
 
     fun entry(id: String): HostedLlmProviderSpec? =
-        builtInById[id] ?: storeEntries().firstOrNull { it.id == id } ?: localEntries().firstOrNull { it.id == id } ?: endpointEntries().firstOrNull { it.id == id } ?: a2aEntries().firstOrNull { it.id == id } ?: browserEntries().firstOrNull { it.id == id } ?: webSessionEntries().firstOrNull { it.id == id } ?: guestEntries().firstOrNull { it.id == id }
+        builtInById[id] ?: storeEntries().firstOrNull { it.id == id } ?: localEntries().firstOrNull { it.id == id } ?: endpointEntries().firstOrNull { it.id == id } ?: a2aEntries().firstOrNull { it.id == id } ?: browserEntries().firstOrNull { it.id == id } ?: webSessionEntries().firstOrNull { it.id == id } ?: guestEntries().firstOrNull { it.id == id } ?: antigravityEntry.takeIf { it.id == id }
 
     /** The keeper's own OpenAI-compatible endpoints ([com.hereliesaz.geministrator.providers.MyEndpoints]). */
     private fun endpointEntries(): List<HostedLlmProviderSpec> = com.hereliesaz.geministrator.providers.MyEndpoints.all().map { endpoint ->
@@ -289,6 +289,18 @@ object HostedLlmProviders {
                 keyOptional = true,
             )
         }
+
+    /** Google's Antigravity agent on the Gemini key ([AntigravityAgentApi]). */
+    const val ANTIGRAVITY_AGENT_PROTOCOL = "antigravity-agent"
+
+    private val antigravityEntry = HostedLlmProviderSpec(
+        id = ProviderCatalog.ANTIGRAVITY_AGENT_ID,
+        displayName = "Antigravity agent",
+        baseUrl = "https://generativelanguage.googleapis.com/v1beta",
+        defaultModel = "",
+        protocols = listOf(ANTIGRAVITY_AGENT_PROTOCOL),
+        keyOptional = true,
+    )
 
     /** A chat site visited with no account ([GuestChatApi]). */
     const val GUEST_CHAT_PROTOCOL = "guest-chat"
@@ -372,6 +384,15 @@ object HostedLlmProviders {
                 tools = null,
             )
         }
+        ANTIGRAVITY_AGENT_PROTOCOL in spec.protocols -> {
+            val key = credential.trim().takeUnless { it == ProviderCatalog.ANONYMOUS_CREDENTIAL }.orEmpty()
+            TextLlmProvider(
+                id = AgentProviderId(spec.id),
+                displayName = spec.displayName,
+                api = AntigravityAgentApi({ key }, spec.baseUrl),
+                tools = null,
+            )
+        }
         "moyai-session" in spec.protocols -> MoyaiProvider(
             id = AgentProviderId(spec.id),
             displayName = spec.displayName,
@@ -439,7 +460,9 @@ object HostedLlmProviders {
         credentials: Map<String, String>,
         tools: McpToolSource? = null,
     ): List<AgentProvider> = entries.mapNotNull { spec ->
-        val credential = credentials[spec.id]?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
+        val connected = credentials[spec.id]?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
+        // The Antigravity agent has no key of its own: once connected it runs on Gemini's.
+        val credential = if (spec.id == ProviderCatalog.ANTIGRAVITY_AGENT_ID) credentials[ProviderCatalog.GEMINI_ID]?.trim()?.takeIf(String::isNotEmpty) ?: connected else connected
         runCatching { create(spec, credential, tools = tools) }.getOrNull()
     }
 }
