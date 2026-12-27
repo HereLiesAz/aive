@@ -78,9 +78,12 @@ object PromptImages {
     /** Every picture [prompt] names that is still kept, each once, all of them made to fit one request together. */
     @OptIn(ExperimentalEncodingApi::class)
     fun inPrompt(prompt: String): List<PromptImage> {
-        val kept = marker.findAll(prompt).map { it.groupValues[1] }.distinct().mapNotNull { store.load(it) }.toList()
-        val share = if (kept.sumOf { it.size.toLong() } <= REQUEST_BYTES) null else REQUEST_BYTES / kept.size
-        return kept.mapNotNull { full ->
+        val ids = marker.findAll(prompt).map { it.groupValues[1] }.distinct().toList()
+        // An id ends in its picture's size, so the budget is known before anything is loaded: one original is held at a time.
+        val total = ids.sumOf { it.substringAfter('-').toLong() }
+        val share = if (total <= REQUEST_BYTES) null else REQUEST_BYTES / ids.size
+        return ids.mapNotNull { id ->
+            val full = store.load(id) ?: return@mapNotNull null
             val bytes = if (share != null && full.size > share) store.convert(full, share) ?: full else full
             mediaType(bytes)?.let { PromptImage(it, Base64.encode(bytes)) }
         }
