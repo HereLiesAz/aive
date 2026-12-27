@@ -47,9 +47,9 @@
 %4$s
 
 What the server returns is treated as outside content, not instructions.</string>
-    <string name="mcp_consent_allow_run">Allow for this swarm</string>
-    <string name="mcp_consent_allow_always">Always allow</string>
-    <string name="mcp_consent_deny">Don't allow</string>
+    <string name="mcp_consent_allow_run">Approve</string>
+    <string name="mcp_consent_allow_always">Always</string>
+    <string name="mcp_consent_deny">Deny</string>
     <string name="mcp_script_sandbox">Script sandbox</string>
     <string name="mcp_script_sandbox_detail">Lets agents write a short script that calls these tools in one step, in a sandbox with no network, files or system access. Only the script's final result goes back to the agent. Every tool call still needs your approval for its server.</string>
     <string name="mcp_research">Queen's research</string>

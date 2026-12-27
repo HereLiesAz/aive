@@ -90,6 +90,7 @@ class LiteRtLmTextGenerator(
 
     private suspend fun <T> exclusive(block: suspend () -> T): T = gate.withPermit { mutex.withLock { block() } }
 
+    @Volatile
     private var model: LiteRtLmModel? = null
     private var loadedPath: String? = null
     private var idleRelease: Job? = null
@@ -102,6 +103,10 @@ class LiteRtLmTextGenerator(
         val path = modelPath() ?: return false
         return failedPath != path
     }
+
+    /** A loaded model needs no more memory; one still to be loaded must fit in what is free. */
+    override fun holdReason(): String? =
+        if (model != null) null else OnDeviceResourceGate.memoryRefusal(resources.snapshot(), minAvailableMemoryBytes)
 
     /** Closes the loaded engine and forgets a load failure (after the model is installed or removed). */
     suspend fun release() {

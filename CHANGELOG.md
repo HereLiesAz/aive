@@ -2,6 +2,11 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## No on-device model, no on-device task (2026-12-27)
+
+- A task is sent to the device only when the model can run now: too little free memory to load it, or a hot device, routes the task elsewhere instead of failing and retrying.
+- A tool-permission card's buttons read **Deny**, **Approve** and **Always**.
+
 ## Timeline on screen, and a camera that steps aside (2026-12-27)
 
 - The whole timeline fits between the breadcrumbs and whatever is below it, both ends drawn.

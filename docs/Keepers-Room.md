@@ -42,7 +42,7 @@ Drawn above the rail, only when there is something to decide, a card each:
 - **The queen's suggestions.** **Go ahead** or **No thanks**; nothing changes until one is tapped.
 - **The Antagonist's takeover.** When the Antagonist has argued that a role is incapable and asked to do its work for the rest of the swarm, the queen decides whether that is hers to grant or the keeper's. If it is the keeper's, it waits here: **Let it take over** or **No**. The gate cannot be delegated and is found again after a restart. One takeover per swarm, never carried to the next. The Antagonist then works within its own budget plus what is left of the role's.
 - **Rest, Stop and the spend stop.** **Rest** keeps anything new from starting (the pill then reads **Rested · Wake**); **Stop** ends the swarm; **Lift the spend stop** appears when the run waits on a spend cap.
-- **An MCP server asks.** To call a tool: **Allow for this swarm**, **Don't allow** or **Always allow**. For input: a form or a link, with **Send**, **Decline** and **Cancel**. The call holds until the card is answered, and the gates hold the question, so a layout change loses nothing.
+- **An MCP server asks.** To call a tool: **Deny**, **Approve** (for this swarm) or **Always**. For input: a form or a link, with **Send**, **Decline** and **Cancel**. The call holds until the card is answered, and the gates hold the question, so a layout change loses nothing.
 - **The platform asks.** An Android update to install, a crash report that was sent (`PlatformAsk`).
 
 An agent's own question (a choice, a confirmation, a short value) makes its creature wait on the keeper and is drawn as a card in this stack (`AgentQuestionCards.kt`, [Agent-UI.md](Agent-UI.md)); the keeper's answer goes back to the agent.

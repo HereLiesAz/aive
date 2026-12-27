@@ -129,6 +129,23 @@ class LiteRtLmTextGeneratorTest {
     }
 
     @Test
+    fun tooLittleMemoryHoldsWorkBeforeItIsRouted() = runTest {
+        var free = 100L * 1024 * 1024
+        val probe = OnDeviceResourceProbe { OnDeviceResourceSnapshot(availableMemoryBytes = free) }
+        val model = FakeModel { it.onFinished() }
+        val g = TestScopeHolder(backgroundScope).generator(FakeLoader(model), resources = probe)
+        val provider = OnDeviceTextAgentProvider(g)
+        assertTrue(g.isReady())
+        assertFalse(provider.isAvailable())
+        free = 8L * 1024 * 1024 * 1024
+        assertTrue(provider.isAvailable())
+        // Once loaded, the model's own memory no longer counts against it.
+        g.generate("s", "u", 8)
+        free = 100L * 1024 * 1024
+        assertTrue(provider.isAvailable())
+    }
+
+    @Test
     fun aLoadFailureMarksItNotReadyUntilReleased() = runTest {
         val loader = FakeLoader(null, OnDeviceRuntimeUnavailableException("no native"))
         val g = TestScopeHolder(backgroundScope).generator(loader)

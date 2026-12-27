@@ -512,7 +512,11 @@ class AgentProviderRegistry(
                 providersById.values.any { it.billing == ProviderBilling.PerCall }
             ) ". Sources that bill every call are switched off (Evolve › Sources › Subscriptions)" else ""
         }
-        error("No agent provider satisfies required capabilities $required$repositorySuffix$explicitOnlyHint$unreadableHint$perCallHint")
+        val deviceHint = providersById.values
+            .firstNotNullOfOrNull { (it as? OnDeviceTextAgentProvider)?.holdReason() }
+            ?.let { ". $it" }
+            .orEmpty()
+        error("No agent provider satisfies required capabilities $required$repositorySuffix$explicitOnlyHint$unreadableHint$perCallHint$deviceHint")
     }
 }
 
