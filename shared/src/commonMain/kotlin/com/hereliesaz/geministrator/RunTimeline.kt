@@ -34,7 +34,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.events.WorkflowEvent
@@ -185,7 +184,7 @@ internal fun RunTimeline(
                 drawLine(ink, Offset(0f, y), Offset(size.width, y), strokeWidth = 2.dp.toPx())
             }
         }
-        // Every step by name, beside where it started; a tap goes to its creature. The viewed tick's words and button keep their room.
+        // Every step by name, beside where it started. Words only: stacked this close they are too small to be tap targets. The viewed tick's words and button keep their room.
         val steps = timelineSteps(timeline)
         val tops = stackedLabels(steps.map { railY(it.start).value - 8f }, STEP_NAME_GAP, railHeight.value)
         tops.forEachIndexed { i, top ->
@@ -197,8 +196,7 @@ internal fun RunTimeline(
                 style = TextStyle(fontFamily = hudSerif(), fontSize = 11.sp, color = HudInk.copy(alpha = 0.75f)),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(AbsoluteAlignment.TopLeft).wrapContentWidth(AbsoluteAlignment.Left, unbounded = true)
-                    .absoluteOffset(x = width + 6.dp, y = top.dp).widthIn(max = STEP_NAME_WIDTH)
-                    .clickable { refs?.go(Ref.Creature(step.id)) },
+                    .absoluteOffset(x = width + 6.dp, y = top.dp).widthIn(max = STEP_NAME_WIDTH),
             )
         }
         // The focused file's name, or what had just happened at the tick being viewed.
