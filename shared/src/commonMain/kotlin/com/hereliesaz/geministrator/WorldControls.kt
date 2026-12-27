@@ -62,14 +62,13 @@ internal fun HudCard(modifier: Modifier = Modifier, content: @Composable () -> U
     ) { content() }
 }
 
-/** A line glyph that does something, with a name for a screen reader. */
+/** A line glyph that does something, with a name for a screen reader. No edge: an icon button is its glyph (docs/UI-Conventions.md). */
 @Composable
 internal fun HudIconButton(glyph: HudGlyph, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, tag: String? = null) {
     Box(
         modifier.size(48.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .tappable(onClick, label = description)
-            .semantics { contentDescription = description }
-            .padding(4.dp).border(1.dp, HudInk.copy(alpha = .55f), RectangleShape),
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { Glyph(glyph, 20.dp, HudInk) }
 }
@@ -125,14 +124,16 @@ internal fun HudSwitch(on: Boolean, onChange: (Boolean) -> Unit, description: St
     }
 }
 
-/** A line of text to type, ended by a hairline; [trailing] sits at its right (the send glyph, say). */
+/** A line of text to type, ended by a hairline; [leading] sits at its left (the attach plus), [trailing] at its right (the send glyph, say). */
 @Composable
 internal fun HudField(
     value: String, onChange: (String) -> Unit, placeholder: String, description: String, modifier: Modifier = Modifier,
     hidden: Boolean = false, onSend: (() -> Unit)? = null, underline: Boolean = true, trailing: @Composable () -> Unit = {},
+    leading: @Composable () -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth()) {
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        leading()
         BasicTextField(
             value = value, onValueChange = onChange,
             textStyle = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk, fontWeight = FontWeight.Medium),

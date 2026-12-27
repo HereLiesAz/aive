@@ -386,6 +386,12 @@ internal fun WorldPrompts(
                     // The keyboard's send acts on what was typed only; the suggestion is sent by its arrow.
                     onSend = { if (objective.isNotBlank()) launch(objective) }, underline = false,
                     modifier = Modifier.tourTarget(TourTargetId.GOAL_FIELD),
+                    // The plus that opens what can be put on the goal, at the start of the input.
+                    leading = {
+                        if (attach != null || (run == null && repositories != null)) {
+                            HudIconButton(HudGlyph.Plus, stringResource(Res.string.hive_attach), { draft.attachOpen = !draft.attachOpen }, tag = "world-attach")
+                        }
+                    },
                     // Always there, so the field does not shift: it sends what was typed, or the suggestion while nothing is.
                     trailing = {
                         Box(Modifier.size(40.dp).tourTarget(TourTargetId.FEED_IT_BUTTON), contentAlignment = Alignment.Center) {
@@ -407,6 +413,7 @@ internal class FeedDraft {
     var objective by mutableStateOf("")
     var repository by mutableStateOf<com.hereliesaz.geministrator.domain.RepositoryRef?>(null)
     var attachments by mutableStateOf(emptyList<PromptAttachment>())
+    var attachOpen by mutableStateOf(false)
     private var spentBy: WorkflowRunId? = null
 
     /** A launch that went through shows a new run: the draft it came from is spent. */
@@ -419,7 +426,7 @@ internal class FeedDraft {
     }
 }
 
-/** The "+" under the feed: what can be put on the goal, and what has been. */
+/** Under the feed: what the plus at the start of the input offers to put on the goal, and what has been put on it. */
 @Composable
 private fun AttachBar(
     draft: FeedDraft,
@@ -429,18 +436,17 @@ private fun AttachBar(
     onRepository: (com.hereliesaz.geministrator.domain.RepositoryRef?) -> Unit,
 ) {
     if (attach == null && repositories == null) return
-    var open by remember { mutableStateOf(false) }
+    val open = draft.attachOpen
     val scope = rememberLoggedScope()
     val pick = { kind: AttachmentKind ->
         scope.launch {
             val picked = attach?.invoke(kind).orEmpty()
             draft.attachments = (draft.attachments + picked).distinct()
-            if (picked.isNotEmpty()) open = false
+            if (picked.isNotEmpty()) draft.attachOpen = false
         }
         Unit
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        HudAction(stringResource(Res.string.hive_attach), { open = !open }, tag = "world-attach")
         if (open && attach != null) {
             HudAction(stringResource(Res.string.hive_attach_files), { pick(AttachmentKind.Files) }, tag = "world-attach-files")
             HudAction(stringResource(Res.string.hive_attach_photos), { pick(AttachmentKind.Photos) }, tag = "world-attach-photos")

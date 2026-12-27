@@ -2,6 +2,15 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## 0.105 — plus to attach, east-pointing send, no outlined icons (2026-12-27)
+
+**Not compiled or run locally**; CI is the check.
+
+- **Attach is a plus** at the start of the prompt, replacing the "Attach" button under it.
+- **The send arrow points east.**
+- **Icon buttons have no outline** anywhere; the schedule steppers' − and + are icon buttons too.
+- **"Needs you" is a label**, not a button; the back arrow beside it clears the filter.
+
 ## 0.105 — web accounts replace API keys; every CLI has an install (2026-12-27)
 
 **Not compiled or run locally**; CI is the check. No site was signed in to and no CLI was installed.

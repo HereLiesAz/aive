@@ -334,9 +334,9 @@ private fun NewSchedule(actions: SchedulesActions, made: () -> Unit) {
 private fun Stepper(label: String, value: String, less: () -> Unit, more: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = deviceDim, modifier = Modifier.weight(1f))
-        HudAction("−", less)
+        HudIconButton(HudGlyph.Minus, "$label −", less)
         Text(value, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
-        HudAction("+", more, modifier = Modifier)
+        HudIconButton(HudGlyph.Plus, "$label +", more)
     }
 }
 
