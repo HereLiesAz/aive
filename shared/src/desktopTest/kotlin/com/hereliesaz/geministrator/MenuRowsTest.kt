@@ -80,7 +80,7 @@ class MenuRowsTest {
     fun theHiveEditorOpensOnRowsAndStepsBackOneLevelAtATime() = runComposeUiTest {
         setContent {
             LoadAzphaltFonts()
-            HiveDependencyEditor(HiveEditorSeed(definition, listOf(role)), HiveEditorActions({ null }, { _, _ -> }), onCancel = {}, onSaved = {})
+            HiveDependencyEditor(HiveEditorSeed(definition, listOf(role)), HiveEditorActions({ null }, { _, _ -> }), onCancel = {}, onSaved = {}, world = false)
         }
         listOf("hive-edit-steps", "hive-edit-add-step", "hive-edit-keep").forEach { onNodeWithTag(it).assertExists() }
         onNodeWithTag("hive-edit-save").assertDoesNotExist()

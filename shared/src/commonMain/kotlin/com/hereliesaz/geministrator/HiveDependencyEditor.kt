@@ -103,6 +103,8 @@ internal fun HiveDependencyEditor(
     onCancel: () -> Unit,
     onSaved: () -> Unit,
     modifier: Modifier = Modifier,
+    // Whether the hive is drawn behind the panel. A test of the panel alone says no: the field's frame loop never goes idle.
+    world: Boolean = spatialHiveSupported,
 ) {
     val draft = remember(seed) { HiveDependencyDraft(seed.definition) }
     val definition = draft.definition
@@ -207,7 +209,7 @@ internal fun HiveDependencyEditor(
     PlatformBackHandler(enabled = true) { back() }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
-        if (spatialHiveSupported && !renderFailed) {
+        if (world && !renderFailed) {
             SpatialHiveField(
                 projection, strands, tissue, display, selected?.value,
                 onAgent = { pick(TaskDefinitionId(it)) },
