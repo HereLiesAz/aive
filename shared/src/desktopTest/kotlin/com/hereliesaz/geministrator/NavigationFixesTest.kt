@@ -130,7 +130,8 @@ class NavigationFixesTest {
         val settled = ProposalRow("b", "hive-shape", "B", "", adopted = true)
         val unused = ProposalRow("c", "hive-shape", "C", "", adopted = true, candidate = true)
         assertEquals(0, decisionsWaiting(0, listOf(settled), choosingStarter = false, hatched = false))
-        assertEquals(5, decisionsWaiting(1, listOf(open, settled, unused), choosingStarter = true, hatched = true))
+        val turnedDown = ProposalRow("d", "hive-shape", "D", "", adopted = false, shelved = true)
+        assertEquals(5, decisionsWaiting(1, listOf(open, settled, unused, turnedDown), choosingStarter = true, hatched = true))
     }
 
     @Test

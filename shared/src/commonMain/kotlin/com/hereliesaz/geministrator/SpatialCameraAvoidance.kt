@@ -3,7 +3,7 @@ package com.hereliesaz.geministrator
 import kotlin.math.sqrt
 
 /** Something in the world the eye must not enter or sit against, nor look through to reach the gaze. */
-internal data class SpatialObstacle(val center: SpatialPoint, val radius: Float)
+internal data class SpatialObstacle(val center: SpatialPoint, val radius: Float, /** Built decoration, counted together for what it hides; a creature or note is counted alone. */ val scenery: Boolean = false)
 
 private const val CLEAR_MARGIN = .7f
 private const val CLEAR_MIN = 2.6f

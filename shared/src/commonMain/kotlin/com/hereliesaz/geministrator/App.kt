@@ -1274,10 +1274,7 @@ fun App(
                                 proposals = {
                                     val candidates = com.hereliesaz.geministrator.template.DeviceTemplates.revisions()
                                         .filter { it.status == com.hereliesaz.geministrator.template.TemplateStatus.Candidate }.mapNotNull { it.proposalId }.toSet()
-                                    improvementStore.state().proposals
-                                        .filter { it.source != com.hereliesaz.geministrator.workflow.improvement.ImprovementSource.Queen && it.source != com.hereliesaz.geministrator.workflow.improvement.ImprovementSource.Habit && (it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Proposed || it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Adopted) }
-                                        .sortedByDescending { it.createdAtEpochMillis }
-                                        .map { ProposalRow(it.id, it.kind.label, it.summary, it.expectedEffect, adopted = it.status == com.hereliesaz.geministrator.workflow.improvement.ProposalStatus.Adopted, candidate = it.id in candidates) }
+                                    evolveRows(improvementStore.state().proposals, candidates)
                                 },
                                 blockers = { runId -> active.blockersOf(runId) },
                                 addBlocker = { runId, sentence -> active.addKeeperBlocker(runId, sentence) },

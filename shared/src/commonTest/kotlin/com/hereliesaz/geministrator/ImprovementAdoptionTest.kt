@@ -99,9 +99,9 @@ class ImprovementAdoptionTest {
     fun m2_aDecisionOnAProposalThatIsGoneOrAlreadyDecidedChangesNothingAndSaysSo() = runTest {
         val (hive, task) = installBugFix()
         waiting(proposal("p1", ImprovementKind.HiveStep, "suite-bug-fix/$task", "New."))
-        store.decide("p1") { it.copy(status = ProposalStatus.Dismissed) }
+        store.decide("p1") { it.copy(status = ProposalStatus.Superseded) }
 
-        assertEquals(AdoptionResult.AlreadyDecided, adoption.adopt("p1"), "dismissed in the meantime")
+        assertEquals(AdoptionResult.AlreadyDecided, adoption.adopt("p1"), "set aside in the meantime")
         assertEquals(AdoptionResult.AlreadyDecided, adoption.adopt("evicted"), "no longer in the ledger")
         assertEquals(AdoptionResult.AlreadyDecided, adoption.dismiss("evicted"))
         assertEquals(hive.tasks.first().objective, host.entries().first { it.definition.id == hive.id }.definition.tasks.first().objective, "nothing was written")
@@ -217,6 +217,30 @@ class ImprovementAdoptionTest {
         assertEquals(ScheduleDecision.Idle, ticker.tick())
         assertEquals(1, started.size)
         assertFalse(ImprovementAdoption.runCycleNow(InMemoryWorkflowScheduleStore()), "no loop schedule, nothing to run")
+    }
+
+    @Test
+    fun evolveListsWhatWasDismissedOrRevertedAsAvailable() {
+        val rows = evolveRows(
+            ProposalStatus.entries.map { proposal(it.name, ImprovementKind.HiveStep, "h/t", "x").copy(status = it) } +
+                proposal("offer", ImprovementKind.HiveStep, "h/t", "x", ImprovementSource.Habit),
+            emptySet(),
+        )
+        assertEquals(
+            mapOf("Proposed" to SuggestionTab.New, "Adopted" to SuggestionTab.Adopted, "Dismissed" to SuggestionTab.Available, "Reverted" to SuggestionTab.Available),
+            rows.associate { it.id to suggestionTabOf(it) },
+        )
+    }
+
+    @Test
+    fun aDismissedProposalCanStillBeAdopted() = runTest {
+        val (hive, task) = installBugFix()
+        waiting(proposal("p1", ImprovementKind.HiveStep, "${hive.id.value}/$task", "Reproduce it first."))
+        assertEquals(AdoptionResult.Done, adoption.dismiss("p1"))
+        assertEquals(AdoptionResult.Done, adoption.adopt("p1"))
+        assertEquals(ProposalStatus.Adopted, statusOf("p1").status)
+        assertEquals(AdoptionResult.Done, adoption.revert("p1"))
+        assertEquals(AdoptionResult.Done, adoption.adopt("p1"), "a reverted one too")
     }
 
     @Test

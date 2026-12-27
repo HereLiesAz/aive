@@ -955,7 +955,7 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
     fun motes(seed: Int = 0) {
         opticalMultiplier = 1f; glass = true
         val ember = rgb(.93f,.58f,.43f); val aqua = rgb(.50f,.73f,.75f); val violet = rgb(.30f,.18f,.50f)
-        val radii = floatArrayOf(.03f, .07f, .14f)
+        val radii = SUBSTRATE_MOTE_RADII
         val blur = floatArrayOf(0f, 1.6f, 3.2f)
         for (band in 0..2) for (mote in substrateMotes(band, quality)) {
             val r = radii[band]; val c = mote.position

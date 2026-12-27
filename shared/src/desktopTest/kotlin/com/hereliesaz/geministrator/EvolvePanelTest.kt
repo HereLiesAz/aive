@@ -93,6 +93,7 @@ class EvolvePanelTest {
                 listOf(
                     ProposalRow("p1", "role-instruction", "Quote the line", "", adopted = false),
                     ProposalRow("p2", "hive-shape", "Run the checks first", "", adopted = true),
+                    ProposalRow("p3", "hive-shape", "Name the file", "", adopted = false, shelved = true),
                 )
             },
         )
@@ -103,7 +104,14 @@ class EvolvePanelTest {
         onNodeWithTag("evolve-open-decisions").performClick()
         onNodeWithTag("evolve-adopt-p1").assertDoesNotExist()
         onNodeWithTag("evolve-open-waiting").performClick()
-        for (tag in listOf("evolve-adopt-p1", "evolve-dismiss-p1", "evolve-revert-p2")) onNodeWithTag(tag).assertExists()
+        for (tag in listOf("evolve-adopt-p1", "evolve-dismiss-p1")) onNodeWithTag(tag).assertExists()
+        onNodeWithTag("evolve-revert-p2").assertDoesNotExist()
+        onNodeWithTag("evolve-tab-available").performClick()
+        onNodeWithTag("evolve-adopt-p3").assertExists()
+        onNodeWithTag("evolve-dismiss-p3").assertDoesNotExist()
+        onNodeWithTag("evolve-tab-adopted").performClick()
+        onNodeWithTag("evolve-revert-p2").assertExists()
+        onNodeWithTag("evolve-adopt-p1").assertDoesNotExist()
         onNodeWithTag("settings-open-localagents").assertDoesNotExist()
     }
 
