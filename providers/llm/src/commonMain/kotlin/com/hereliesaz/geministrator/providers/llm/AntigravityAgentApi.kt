@@ -57,7 +57,8 @@ class AntigravityAgentApi(
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) { cancel(id, key) }
             throw cancelled
-        } catch (failure: IllegalStateException) {
+        } catch (failure: Exception) {
+            // A dropped connection too: nothing will read the task, so it is stopped.
             cancel(id, key)
             throw failure
         }

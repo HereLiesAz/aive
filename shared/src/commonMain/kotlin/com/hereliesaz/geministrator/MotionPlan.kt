@@ -52,6 +52,15 @@ internal object MotionFit {
     private var windowFrames = 0
     private var steady = 0
 
+    /** Back to having seen no frame: the state is shared by the process, so a test must not inherit another's. */
+    fun reset() {
+        scale = 1f
+        averages.clear()
+        windowMillis = 0f
+        windowFrames = 0
+        steady = 0
+    }
+
     /** One frame took [frameMillis] at motion [appliedScale] (what is actually drawn, after every limit). Returns the new plan when it changes. */
     fun observe(frameMillis: Float, appliedScale: Float, powerSaver: Boolean = false): Float? {
         if (!frameMillis.isFinite() || frameMillis <= 0f || appliedScale < AzphaltMotion.STILL_BELOW) return null

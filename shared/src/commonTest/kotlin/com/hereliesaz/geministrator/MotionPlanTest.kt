@@ -41,10 +41,12 @@ class MotionPlanTest {
 
     @Test
     fun slowFramesStepMotionDownAtOnce() {
+        MotionFit.reset()
         var changed: Float? = null
         // A window of 40 ms frames at full motion with the default cost: base 32, nothing fits.
         repeat(60) { if (changed == null) changed = MotionFit.observe(40f, 1f) }
         assertNotNull(changed)
         assertTrue(changed!! < 0.5f)
+        MotionFit.reset()
     }
 }
