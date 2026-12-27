@@ -69,15 +69,18 @@ internal object ChatDetents {
     fun ceiling(available: Dp): Dp = (available - RESERVE).coerceAtLeast(0.dp)
 
     /**
-     * The height cap at [index] within [available] (the room under the HUD's top, less [CHROME]). When windows stand over the chat they want
-     * [windowsWant] and are never pressed below [windowsFloor]: the chat and they share what is left above the controls, the larger trimmed
-     * to one level, so opening a window resizes the chat (never below [YIELD_FLOOR]) and closing it gives the height back.
+     * The height cap at [index] within [available] (the room under the HUD's top, less [CHROME]). When windows stand over the chat and want
+     * [windowsWant] (never pressed below [windowsFloor]) more than [index] leaves them, the chat steps down to the tallest detent that
+     * leaves them all of it, else to the lowest (less again, never below [YIELD_FLOOR], where their floor needs it). The chosen detent
+     * itself is not changed, so closing the windows gives the height back.
      */
     fun height(index: Int, available: Dp, windowsWant: Dp = 0.dp, windowsFloor: Dp = 0.dp): Dp {
-        val want = minOf(available * fractions[index.coerceIn(fractions.indices)], ceiling(available))
-        if (windowsWant <= 0.dp) return want
+        val chosen = index.coerceIn(fractions.indices)
+        fun at(i: Int) = minOf(available * fractions[i], ceiling(available))
+        if (windowsWant <= 0.dp) return at(chosen)
         val shared = (available - RESERVE - WINDOW_GAP).coerceAtLeast(0.dp)
-        return shareRoom(shared, listOf(want, windowsWant), listOf(YIELD_FLOOR, windowsFloor)).first()
+        (chosen downTo 0).firstOrNull { at(it) + windowsWant <= shared }?.let { return at(it) }
+        return minOf(at(0), shareRoom(shared, listOf(at(chosen), windowsWant), listOf(YIELD_FLOOR, windowsFloor)).first())
     }
 
     /**

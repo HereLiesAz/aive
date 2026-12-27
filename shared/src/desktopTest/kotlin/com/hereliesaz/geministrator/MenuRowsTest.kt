@@ -24,7 +24,7 @@ import com.hereliesaz.geministrator.resources.card_fact_attempt
 import com.hereliesaz.geministrator.workflow.schedule.InMemoryWorkflowScheduleStore
 import kotlin.test.Test
 
-/** Each menu's first screen is rows, and what they lead to is on a screen of its own. */
+/** A destination is side tabs; a menu inside one is rows, and what they lead to is on a screen of its own. */
 @OptIn(ExperimentalTestApi::class)
 class MenuRowsTest {
     private val role = BuiltInRoles.ImplementationEngineer
@@ -43,7 +43,7 @@ class MenuRowsTest {
     )
 
     @Test
-    fun theSwarmMenuIsRowsAndEachOpensItsOwnScreen() = runComposeUiTest {
+    fun theSwarmWindowIsSideTabs() = runComposeUiTest {
         val actions = WorldPlaceActions(
             runs = { listOf(pastRun("a"), pastRun("b")) }, openRun = {}, train = { _, _ -> false }, replan = { null },
         )
@@ -58,11 +58,11 @@ class MenuRowsTest {
         onNodeWithTag("replan").assertDoesNotExist()
         onNodeWithTag("work-past").performClick()
         onNodeWithTag("work-run-a").assertExists()
-        onNodeWithTag("work-missing").assertDoesNotExist()
-        onNodeWithTag("settings-back").performClick()
+        // The rail stays beside what a tab shows.
         onNodeWithTag("work-missing").performClick()
         onNodeWithTag("replan").assertExists()
-        onNodeWithTag("work-past").assertDoesNotExist()
+        onNodeWithTag("work-run-a").assertDoesNotExist()
+        onNodeWithTag("work-past").assertExists()
     }
 
     @Test

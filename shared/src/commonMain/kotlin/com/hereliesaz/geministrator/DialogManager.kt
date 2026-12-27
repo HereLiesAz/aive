@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
@@ -234,8 +235,9 @@ internal fun DialogDock(manager: DialogManager, modifier: Modifier = Modifier) {
         val wanted = if (natural.isEmpty()) 0.dp else natural.fold(0.dp) { sum, h -> sum + h } + DIALOG_GAP * (natural.size - 1)
         if (abs((wanted - manager.wanted).value) > .5f) manager.wanted = wanted
         val heights = dialogHeights(constraints.maxHeight.toDp(), natural)
-        val ids = manager.open
-        val placed = measurables.mapIndexed { i, m -> val w = minOf(width, DialogWidths.of(ids[i]).roundToPx()); m.measure(Constraints(minWidth = w, maxWidth = w, maxHeight = heights[i].roundToPx())) }
+        // Each window's id rides on its own measurable: one closed between composing and measuring (a BoxWithConstraints above drops its
+        // PresentDialog during layout) leaves the manager's list shorter than what is composed, so the list is never indexed here.
+        val placed = measurables.mapIndexed { i, m -> val w = minOf(width, DialogWidths.of(m.layoutId as DialogId).roundToPx()); m.measure(Constraints(minWidth = w, maxWidth = w, maxHeight = heights[i].roundToPx())) }
         layout(width, constraints.maxHeight) {
             var y = constraints.maxHeight
             for (p in placed.asReversed()) { y -= p.height; p.place(0, y); y -= gap }
@@ -249,6 +251,7 @@ private fun DockedDialog(manager: DialogManager, id: DialogId, content: @Composa
     val back = stringResource(Res.string.settings_back)
     Box(
         Modifier
+            .layoutId(id)
             // A sweep sideways puts the window away; vertical drags are never taken, so what scrolls inside keeps them (see [SideSwipe]).
             .sideSwipe { side -> manager.swiped(id, side) }
             .semantics {

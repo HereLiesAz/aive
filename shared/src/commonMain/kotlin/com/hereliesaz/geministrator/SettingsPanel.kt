@@ -155,65 +155,34 @@ internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modif
 }
 
 /**
- * A dialog's list of sections, each a row that opens its own screen in place of the list (with a way back), never an accordion that unfolds
- * a long list under a row. [startOn] opens a screen at once (the Sources when they failed, the Store when a package file waits), and again
- * each time it or [jump] changes; when it goes back to null the screen on show stays. [extra] is a screen of the surrounding dialog's own,
- * listed first (inline menus only).
+ * A destination's window: its sections as side tabs ([TabScreens]). [startOn] is the tab open at once (the Sources when they failed, the
+ * Store when a package file waits), and again each time it or [jump] changes; when it goes back to null the tab on show stays. [extra] is a
+ * screen of the surrounding window's own, listed first. With [onClose] it is a window of its own; without, it stands in another's frame.
  */
 @Composable
 internal fun SectionMenu(
     title: String, settings: SettingsActions, group: SettingsGroup, onClose: (() -> Unit)?, modifier: Modifier = Modifier,
-    startOn: SettingsSection? = null, header: @Composable () -> Unit = {}, extra: MenuScreen? = null, jump: Int = 0,
+    startOn: SettingsSection? = null, extra: MenuScreen? = null, jump: Int = 0,
 ) {
     val sections = settings.sectionsIn(group)
     val target = startOn?.takeIf { it in sections }
-    var open by remember { mutableStateOf(target) }
-    var extraOpen by remember { mutableStateOf(false) }
-    // Whether the screen on show was reached by a jump rather than a tap on its row: a jump to failed Sources goes on to their list.
+    val chosen = remember { mutableStateOf(target?.let(::sectionTag)) }
+    // Whether the tab on show was reached by a jump rather than a tap: a jump to failed Sources goes on to their list.
     var jumped by remember { mutableStateOf(target != null) }
-    // A jump to a section (the Sources when they failed, a package for the Store) leaves the dialog's own screen.
-    LaunchedEffect(target, jump) { if (target != null) { open = target; extraOpen = false; jumped = true } }
-    val shown = open?.takeIf { it in sections }
+    LaunchedEffect(target, jump) { if (target != null) { chosen.value = sectionTag(target); jumped = true } }
     val jumpedBy = jump.takeIf { jumped }
-    // A menu with a way to close is a dialog of its own: the one frame, its header (back, the page's name, close) fixed above the scrolling page.
-    if (onClose != null) {
-        if (shown != null) BackFromHere { open = null }
-        DialogFrame(shown?.let { stringResource(it.title) } ?: title, modifier, onBack = if (shown != null) ({ open = null }) else null, onClose = onClose) {
-            if (shown == null) {
-                header()
-                sections.forEach { section ->
-                    NavRow(
-                        stringResource(section.title), sectionSummary(section, settings), { open = section; jumped = false },
-                        tag = "settings-open-${section.name.lowercase()}",
-                    )
-                }
-            } else SectionScreen(shown, settings, jumpedBy)
-        }
-        return
+    val screens = listOfNotNull(extra) + sections.map { section ->
+        MenuScreen(stringResource(section.title), sectionSummary(section, settings), sectionTag(section)) { SectionScreen(section, settings, jumpedBy) }
     }
-    // Inside another dialog's frame (the Swarm and Evolve places list their sections under what they show): the list, and a page in its place.
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val current = shown
-        if (extra != null && extraOpen) {
-            PageHeader(extra.title) { extraOpen = false }
-            Column(Modifier.fillMaxWidth().listScroll(460.dp)) { extra.content() }
-        } else if (current == null) {
-            header()
-            Column(Modifier.fillMaxWidth().listScroll(420.dp)) {
-                extra?.let { NavRow(it.title, it.summary, { extraOpen = true }, tag = it.tag) }
-                sections.forEach { section ->
-                    NavRow(
-                        stringResource(section.title), sectionSummary(section, settings), { open = section; jumped = false },
-                        tag = "settings-open-${section.name.lowercase()}",
-                    )
-                }
-            }
-        } else {
-            PageHeader(stringResource(current.title)) { open = null }
-            Column(Modifier.fillMaxWidth().listScroll(460.dp)) { SectionScreen(current, settings, jumpedBy) }
-        }
+    if (onClose != null) {
+        DialogFrame(title, modifier, onClose = onClose) { TabScreens(screens, chosen) { jumped = false } }
+    } else {
+        Column(modifier.fillMaxWidth()) { TabScreens(screens, chosen) { jumped = false } }
     }
 }
+
+/** The tag a section's tab carries. */
+internal fun sectionTag(section: SettingsSection): String = "settings-open-${section.name.lowercase()}"
 
 /** One section's own screen. [jump] counts the jumps that led here; null when its row was tapped. */
 @Composable

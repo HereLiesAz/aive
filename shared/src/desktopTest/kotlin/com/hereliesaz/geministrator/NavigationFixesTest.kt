@@ -30,45 +30,47 @@ class NavigationFixesTest {
     private val noRuns = WorldPlaceActions(runs = { emptyList() }, openRun = {}, train = { _, _ -> false })
 
     @Test
-    fun aPageOpenedForAPackageStaysWhenThePackageHasBeenTakenUp() = runComposeUiTest {
+    fun aTabOpenedForAPackageStaysWhenThePackageHasBeenTakenUp() = runComposeUiTest {
         var start by mutableStateOf<SettingsSection?>(SettingsSection.LocalAgents)
-        setContent { LoadAzphaltFonts(); SectionMenu("Ways in", localAgents, SettingsGroup.Evolve, null, startOn = start) }
-        onNodeWithTag("settings-back").assertExists()
+        val other = MenuScreen("Other", null, "other") {}
+        setContent { LoadAzphaltFonts(); SectionMenu("Ways in", localAgents, SettingsGroup.Evolve, null, startOn = start, extra = other) }
+        onNodeWithTag("settings-open-localagents").assertIsSelected()
         runOnIdle { start = null }
         waitForIdle()
-        onNodeWithTag("settings-back").assertExists()
+        onNodeWithTag("settings-open-localagents").assertIsSelected()
     }
 
     @Test
-    fun aSecondLinkToTheSamePageOpensItAgain() = runComposeUiTest {
+    fun aSecondLinkToTheSameTabOpensItAgain() = runComposeUiTest {
         val place = WorldPlaceState().apply { openEvolve(SettingsSection.LocalAgents) }
         setContent {
             LoadAzphaltFonts()
-            CompositionLocalProvider(LocalWorldPlace provides place) { WorldPlacePanel(HudPlace.Evolve, null, localAgents, null, null, onClose = {}) }
+            CompositionLocalProvider(LocalWorldPlace provides place) { WorldPlacePanel(HudPlace.Evolve, noRuns, localAgents, null, null, onClose = {}) }
         }
-        assertEquals(HudPlace.Evolve, place.open)
-        onNodeWithTag("settings-back").performClick()
-        onNodeWithTag("settings-back").assertDoesNotExist()
+        onNodeWithTag("evolve-open-decisions").performClick()
+        onNodeWithTag("evolve-open-decisions").assertIsSelected()
         runOnIdle { place.openEvolve(SettingsSection.LocalAgents) }
         waitForIdle()
-        onNodeWithTag("settings-back").assertExists()
+        onNodeWithTag("settings-open-localagents").assertIsSelected()
     }
 
     @Test
     fun backStepsOutOfAPageInAPlaceBeforeItCanCloseThePlace() = runComposeUiTest {
         val dialogs = DialogManager()
+        val actions = WorldPlaceActions(runs = { emptyList() }, openRun = {}, train = { _, _ -> false }, queenScoreSummary = { "Score 3" })
         setContent {
             LoadAzphaltFonts()
-            CompositionLocalProvider(LocalDialogs provides dialogs) { WorldPlacePanel(HudPlace.Evolve, noRuns, localAgents, null, null, onClose = {}) }
+            CompositionLocalProvider(LocalDialogs provides dialogs) { WorldPlacePanel(HudPlace.Evolve, actions, localAgents, null, null, onClose = {}) }
         }
-        for (row in listOf("settings-open-localagents", "evolve-open-decisions")) {
-            onNodeWithTag(row).performClick()
-            waitForIdle()
-            assertTrue(runOnIdle { dialogs.back(BackSurface.Place) }, row)
-            waitForIdle()
-            onNodeWithTag(row).assertExists()
-        }
-        assertEquals(false, runOnIdle { dialogs.back(BackSurface.Place) }, "on the list, Back is the place's own to close")
+        onNodeWithTag("evolve-open-score").performClick()
+        waitForIdle()
+        // The page takes the window: the rail stands aside until it is left.
+        onNodeWithTag("evolve-open-decisions").assertDoesNotExist()
+        assertTrue(runOnIdle { dialogs.back(BackSurface.Place) })
+        waitForIdle()
+        onNodeWithTag("evolve-open-score").assertExists()
+        onNodeWithTag("evolve-open-decisions").assertIsSelected()
+        assertEquals(false, runOnIdle { dialogs.back(BackSurface.Place) }, "on a tab, Back is the place's own to close")
     }
 
     @Test
@@ -76,11 +78,11 @@ class NavigationFixesTest {
         val dialogs = DialogManager()
         val settings = SettingsActions(device = DeviceActions(motion = true))
         setContent { LoadAzphaltFonts(); CompositionLocalProvider(LocalDialogs provides dialogs) { SettingsPanel(settings, onClose = {}) } }
-        onNodeWithTag("settings-open-device").performClick()
+        onNodeWithTag("device-appearance").performClick()
         waitForIdle()
         assertTrue(runOnIdle { dialogs.back(BackSurface.Settings) })
         waitForIdle()
-        onNodeWithTag("settings-open-device").assertExists()
+        onNodeWithTag("device-appearance").assertExists()
     }
 
     @Test

@@ -78,6 +78,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -194,9 +195,9 @@ private val cardSerif: TextStyle @Composable get() = TextStyle(fontFamily = hudS
 
 /** Tabs stood one above another down the side of a dialog, the open one marked by a rule at its edge; the content goes beside them. */
 @Composable
-internal fun <T> SideTabRail(tabs: List<T>, shown: T, label: @Composable (T) -> String, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
+internal fun <T> SideTabRail(tabs: List<T>, shown: T, label: @Composable (T) -> String, modifier: Modifier = Modifier, tag: (T) -> String? = { null }, onPick: (T) -> Unit) {
     Column(modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (t in tabs) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = t == shown, role = Role.Tab) { onPick(t) }, verticalAlignment = Alignment.CenterVertically) {
+        for (t in tabs) Row((tag(t)?.let { Modifier.testTag(it) } ?: Modifier).fillMaxWidth().heightIn(min = 48.dp).selectable(selected = t == shown, role = Role.Tab) { onPick(t) }, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(1.dp).height(20.dp).background(if (t == shown) HudInk else androidx.compose.ui.graphics.Color.Transparent))
             Text(label(t).uppercase(), style = hudCaps(10, if (t == shown) HudInk else HudDim), modifier = Modifier.padding(start = 8.dp))
         }

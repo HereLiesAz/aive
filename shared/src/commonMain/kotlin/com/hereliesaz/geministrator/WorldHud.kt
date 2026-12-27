@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
@@ -538,6 +539,9 @@ private fun placeTour(place: HudPlace): Modifier =
 /** How tall the rail of places is above the system's bottom bar; what the world's prompts stand on. */
 internal val HUD_RAIL_HEIGHT = 72.dp
 
+/** The size of the words under the rail's icons: a length, not a text size, so it never scales. */
+private val RAIL_LABEL = 8.dp
+
 /** The rail never grows wider than this: on a desktop window it is a centred bar, not a band from one edge to the other. Phones are narrower, so it still fills them. */
 internal val HUD_RAIL_MAX_WIDTH = DialogWidths.Rail
 
@@ -568,8 +572,10 @@ private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
     val openSettings = LocalSourcesOpener.current
     val settingsShown = LocalSettingsOpen.current
     val waiting = LocalDecisionsWaiting.current
-    // Every item takes an equal share of the width, so six of them (five places and Settings) still fit a phone; the labels shrink a notch to match.
-    val labelSize = if (places.size + (if (openSettings != null) 1 else 0) > 5) 10 else 11
+    // One size for every label however many there are, fixed in dp so neither text-size setting grows it: the longest (SETTINGS) stays
+    // under its icon on a 360dp phone with six items.
+    val labelSize = with(LocalDensity.current) { RAIL_LABEL.toSp() }
+    @Composable fun label(color: Color) = capsStyle(color = color).copy(fontSize = labelSize, letterSpacing = labelSize * .08f)
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         for (place in places) Column(Modifier.weight(1f).heightIn(min = 48.dp).selectable(selected = railItemActive(active, place, settingsShown), role = Role.Tab) { onPlace(place) }.padding(horizontal = 2.dp).then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
             Box {
@@ -583,13 +589,13 @@ private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Text(place.label().uppercase(), style = capsStyle(labelSize, if (railItemActive(active, place, settingsShown)) Ink else Dim), maxLines = 1, softWrap = false)
+            Text(place.label().uppercase(), style = label(if (railItemActive(active, place, settingsShown)) Ink else Dim), maxLines = 1, softWrap = false)
             Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (railItemActive(active, place, settingsShown)) Ink else Color.Transparent))
         }
         // Settings is a place on the rail like the others: the gear, and the word, wherever the platform has settings to offer.
         if (openSettings != null) Column(Modifier.weight(1f).tappable({ openSettings() }, role = Role.Tab).padding(horizontal = 2.dp).testTag("rail-settings"), horizontalAlignment = Alignment.CenterHorizontally) {
             Glyph(HudGlyph.Gear, 22.dp, if (settingsShown) Ink else Dim); Spacer(Modifier.height(6.dp))
-            Text(stringResource(Res.string.hud_settings).uppercase(), style = capsStyle(labelSize, if (settingsShown) Ink else Dim), maxLines = 1, softWrap = false)
+            Text(stringResource(Res.string.hud_settings).uppercase(), style = label(if (settingsShown) Ink else Dim), maxLines = 1, softWrap = false)
             Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (settingsShown) Ink else Color.Transparent))
         }
     }

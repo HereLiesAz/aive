@@ -8,7 +8,7 @@ One keeper setting, Settings > This device > Appearance > Text size: 85, 100 (de
 
 ## Separation
 
-Items in a section page are drawn with `SectionItem` (12dp above and below, a full-width `SectionDivider` after). A group starts with `SectionHeader` (20dp of room above). The section index rows are `NavRow`. Nothing is rounded.
+Items in a section page are drawn with `SectionItem` (12dp above and below, a full-width `SectionDivider` after). A group starts with `SectionHeader` (20dp of room above). Each navigation destination is side tabs (`TabScreens`: the rail at the left, the chosen screen beside it); a menu inside one is `NavRow`s. The nav bar's labels are one fixed 8dp size. Nothing is rounded.
 
 ## Chat log and the keyboard
 
@@ -68,7 +68,7 @@ The prompts' top edge, measured up from the screen's bottom, is `LocalHudBottomI
 
 ## The chat has one drag, one room and one open state
 
-The handle is read by one `pointerInput` in the screen's frame (`ChatDetentHandle`, `ChatDetents.fingerDy`): the chat follows the finger live and settles at the nearest detent along the fling (`ChatDetents.settle`). Its room is one sum in `WorldPrompts.kt`: the box parent's height less `hudBandTop()` and `ChatDetents.CHROME`; `ChatDetents.ceiling` is the one limit for the detents and the drag. What is open in the chat tree is one `ChatTreeState` (`TimelineModel.kt`), read by the chat and the timeline rail alike; neither keeps a map or a default rule of its own.
+The handle is read by one `pointerInput` in the screen's frame (`ChatDetentHandle`, `ChatDetents.fingerDy`): the chat follows the finger live and settles at the nearest detent along the fling (`ChatDetents.settle`). Its room is one sum in `WorldPrompts.kt`: the box parent's height less `hudBandTop()` and `ChatDetents.CHROME`; `ChatDetents.ceiling` is the one limit for the detents and the drag. What is open in the chat tree is one `ChatTreeState` (`TimelineModel.kt`), read by the chat and the timeline rail alike; neither keeps a map or a default rule of its own. A window that wants more than the chosen detent leaves it steps the chat down to one that leaves it all (`ChatDetents.height`), else to the lowest; the chosen detent is kept and returns when the window closes.
 
 ## One outline
 

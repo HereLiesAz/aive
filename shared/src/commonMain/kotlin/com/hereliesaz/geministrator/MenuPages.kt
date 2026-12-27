@@ -1,6 +1,13 @@
 package com.hereliesaz.geministrator
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,8 +28,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 
 /*
- * The one menu shape: a menu's first screen is rows, each opening a screen of its own, and whatever is open there is one header (back, the
- * screen's name, close), the frame's. A screen opened inside a frame hands the frame its name and way back with [PageHeader]; it draws none.
+ * The two menu shapes. A navigation destination is side tabs (TabScreens): the rail at the left, the chosen screen beside it. A menu inside
+ * one is rows (SubScreens), each opening a screen of its own. Whatever is open there is one header (back, the screen's name, close), the
+ * frame's. A screen opened inside a frame hands the frame its name and way back with [PageHeader]; it draws none.
  */
 
 /** A screen a menu lists: its row ([title], [summary], [tag]) and what it shows. */
@@ -78,3 +86,26 @@ internal fun SubScreens(screens: List<MenuScreen>, startOn: String? = null, open
         key(open.tag) { open.content() }
     }
 }
+
+/**
+ * [screens] as the side tabs of a destination's window. [chosen] is the tag of the tab on show (the first when it names none) and [onPick]
+ * hears a tap. A page opened from inside a tab takes the whole window: the rail stands aside until its back is taken.
+ */
+@Composable
+internal fun TabScreens(screens: List<MenuScreen>, chosen: MutableState<String?>, onPick: () -> Unit = {}) {
+    val shown = screens.firstOrNull { it.tag == chosen.value } ?: screens.firstOrNull() ?: return
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        if (screens.size > 1 && LocalPageStack.current?.top == null) {
+            SideTabRail(screens, shown, { it.title }, Modifier.widthIn(max = TAB_RAIL_MAX), tag = { it.tag }) { chosen.value = it.tag; onPick() }
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // The tab's one line, as the Sources' own tabs have theirs.
+            if (LocalPageStack.current?.top == null) shown.summary?.let { Text(it, style = deviceDim) }
+            key(shown.tag) { shown.content() }
+        }
+    }
+}
+
+/** The widest the rail stands: a longer name wraps. */
+private val TAB_RAIL_MAX = 128.dp
