@@ -128,8 +128,8 @@ internal fun WorldAskCards(asks: WorldAsks?) {
                 style = askText, modifier = Modifier.heightIn(max = 240.dp).scrollWithArrows(),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                HudAction(stringResource(Res.string.mcp_consent_allow_run), { gate.answer(McpConsentDecision.AllowForRun) }, tag = "mcp-consent-allow-run")
                 HudAction(stringResource(Res.string.mcp_consent_deny), { gate.answer(McpConsentDecision.Deny) }, tag = "mcp-consent-deny")
+                HudAction(stringResource(Res.string.mcp_consent_allow_run), { gate.answer(McpConsentDecision.AllowForRun) }, tag = "mcp-consent-allow-run")
                 HudAction(stringResource(Res.string.mcp_consent_allow_always), { gate.answer(McpConsentDecision.AllowAlways) }, tag = "mcp-consent-allow-always")
             }
         }

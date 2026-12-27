@@ -33,6 +33,12 @@ interface OnDeviceTextGenerator {
     /** True while the model is installed; checked before every routing decision. */
     fun isReady(): Boolean
 
+    /**
+     * Why this device would decline a generation started now (hot, or too little free memory to load the model),
+     * or null. Read before routing: a task the device cannot run is never sent to it.
+     */
+    fun holdReason(): String? = null
+
     suspend fun generate(system: String, user: String, maxNewTokens: Int): OnDeviceTextGeneration
 
     /**
@@ -85,8 +91,11 @@ class OnDeviceTextAgentProvider(
     private val sessions = mutableMapOf<ProviderRunId, Session>()
     private var nextSequence = 1L
 
-    /** Whether the model is installed now; a provider whose model was removed takes no work. */
-    fun isAvailable(): Boolean = runCatching { generator.isReady() }.getOrDefault(false)
+    /** Whether the model is installed and this device can run it now; otherwise the provider takes no work. */
+    fun isAvailable(): Boolean = runCatching { generator.isReady() && generator.holdReason() == null }.getOrDefault(false)
+
+    /** Why an installed model cannot run now, for the error that says why nothing took the task; null otherwise. */
+    fun holdReason(): String? = runCatching { generator.holdReason() }.getOrNull()
 
     override val billing: com.hereliesaz.geministrator.providers.ProviderBilling get() = com.hereliesaz.geministrator.providers.ProviderBilling.Free
 

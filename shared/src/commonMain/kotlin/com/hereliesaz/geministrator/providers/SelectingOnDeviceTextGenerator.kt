@@ -29,6 +29,10 @@ class SelectingOnDeviceTextGenerator(
     override fun isReady(): Boolean =
         OnDeviceResourceGate.thermalHold(resources.snapshot()) == null && readyCandidates().isNotEmpty()
 
+    /** The heat hold, else the hold of the runtime that would run: a refusal never moves the work to the next one. */
+    override fun holdReason(): String? =
+        OnDeviceResourceGate.thermalHold(resources.snapshot()) ?: readyCandidates().firstOrNull()?.generator?.holdReason()
+
     override suspend fun generate(system: String, user: String, maxNewTokens: Int): OnDeviceTextGeneration {
         OnDeviceResourceGate.thermalHold(resources.snapshot())?.let { throw OnDeviceGenerationDeclined(it) }
         var unavailable: OnDeviceRuntimeUnavailableException? = null
