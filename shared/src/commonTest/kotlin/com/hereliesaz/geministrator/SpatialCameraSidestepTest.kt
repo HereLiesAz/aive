@@ -30,11 +30,22 @@ class SpatialCameraSidestepTest {
     @Test fun aMoteAgainstTheLensIsInTheWay() {
         val frame = SpatialRenderFrame(emptyList(), emptyList(), emptyList(), substrateSeed = 1)
         val mote = substrateMotes(2, frame.quality).first()
-        assertTrue(SpatialObstacle(mote.position, SUBSTRATE_MOTE_RADII[2]) in frame.occluders())
+        assertTrue(SpatialObstacle(mote.position, SUBSTRATE_MOTE_RADII[2], scenery = true) in frame.occluders())
         val eye = start.pose.eye()
         val close = SpatialObstacle(eye * .93f, SUBSTRATE_MOTE_RADII[2])
         assertTrue(share(start, listOf(close)) > SIDESTEP_SHARE)
         assertTrue(share(run(start, SpatialSidestep(), listOf(close), 30f), listOf(close)) <= SIDESTEP_SHARE)
+    }
+
+    @Test fun whatCountsIsTheScreenCoveredNotTheSizeOfAnyOneThing() {
+        val eye = start.pose.eye()
+        val right = start.renderCamera().basis().right
+        val up = start.renderCamera().basis().up
+        fun crowd(scenery: Boolean) = (-2..2).flatMap { i -> (-3..3).map { j -> SpatialObstacle(eye * .6f + right * (i * .3f) + up * (j * .42f), .15f, scenery) } }
+        val together = crowd(scenery = true)
+        assertTrue(together.all { share(start, listOf(it)) < SIDESTEP_SHARE })
+        assertTrue(share(start, together) > SIDESTEP_SHARE)
+        assertTrue(share(start, crowd(scenery = false)) < SIDESTEP_SHARE, "creatures are the swarm, and are not added up")
     }
 
     @Test fun theOrbitIsEasyGoing() {
