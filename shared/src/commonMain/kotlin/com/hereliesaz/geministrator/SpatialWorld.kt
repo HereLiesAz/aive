@@ -521,16 +521,26 @@ internal fun SpatialWorld(
                 // On a phone or tablet an open panel has the whole width, so the rail stands aside for it.
                 if (liveWorkflow != null && (isDesktopApp() || backSurface == null)) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only((if (isDesktopApp()) WindowInsetsSides.Horizontal + WindowInsetsSides.Top + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal + WindowInsetsSides.Top)))) {
                     val layout = if (isDesktopApp()) TimelineLayout.Desktop else TimelineLayout.Immersive
-                    val bounds = timelineBounds(layout, railShown, promptsTop, chatHidden = mailbox.hidden)
+                    val bounds = timelineBounds(layout, railShown, promptsTop)
                     if (bounds.shown(maxHeight)) RunTimeline(
-                        liveWorkflow, runEvents, bounds, scrub,
+                        liveWorkflow, runEvents, scrub,
                         Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).padding(top = bounds.top).height(bounds.height(maxHeight)),
                     )
                 }
-                // Forking from the tick being looked at: the form for what changes.
+                // What is known about the selected event and, asked for from there, the form that forks from its tick.
+                val event = scrub.inspected
                 val forkAt = scrub.tick
-                if (scrub.forking && forkAt != null && liveWorkflow != null && onForkFromTick != null) PresentDialog(DialogId.Fork, { scrub.forking = false }) {
-                    TimelineForkCard(liveWorkflow, forkAt, onFork = { request -> scrub.live(); onForkFromTick(liveWorkflow.run.id, request) }, onCancel = { scrub.forking = false })
+                val forking = scrub.forking && forkAt != null && liveWorkflow != null && onForkFromTick != null
+                if (event != null || forking) PresentDialog(DialogId.Fork, { scrub.forking = false; scrub.inspected = null }) {
+                    if (forking) {
+                        TimelineForkCard(liveWorkflow!!, forkAt!!, onFork = { request -> scrub.live(); onForkFromTick!!(liveWorkflow.run.id, request) }, onCancel = { scrub.forking = false })
+                    } else if (event != null) {
+                        TimelineEventCard(
+                            event, com.hereliesaz.geministrator.workflow.lastTick(runEvents),
+                            onFork = if (forkAt != null && onForkFromTick != null) ({ scrub.forking = true }) else null,
+                            onClose = { scrub.inspected = null },
+                        )
+                    }
                 }
                 // Before the first feeding the HUD is its chrome: the name, where the keeper is, and the view's own globe.
                 if (liveWorkflow == null) IdleHud(

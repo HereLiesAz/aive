@@ -1,0 +1,107 @@
+package com.hereliesaz.geministrator
+
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.min
+
+/*
+ * Stepping around what is in the way: when one thing in front of what the camera looks at covers more than a quarter of the screen, the
+ * camera orbits, slowly, until it no longer does. It does not wait for the keeper to let go: under their hand it is part of their own orbit,
+ * going the way they are turning. [SpatialCameraState.avoiding] keeps the eye out of things; this keeps them out of the view.
+ */
+
+internal const val SIDESTEP_SHARE = .25f
+/** An orbit under way goes on until the thing is this far out, so it does not rest on the edge of the rule. */
+private const val SIDESTEP_CLEAR = .2f
+private const val SIDESTEP_DEGREES_PER_SECOND = 7f
+private const val SIDESTEP_EASE = 1.5f
+/** How long the way the keeper last turned still says which way to go round. */
+private const val SIDESTEP_LEAN_SECONDS = 1f
+private const val SIDESTEP_LOOK_DEGREES = 15f
+private const val SHARE_SAMPLES = 16
+
+/**
+ * The fraction of a screen of [aspect] (width over height) and [heightDp] that [thing] covers, 0 when it is not in front of what the camera
+ * looks at, or is what it looks at. Its lens blur widens it, by no more than its own size: beyond that it is a haze that hides nothing.
+ */
+internal fun SpatialRenderCamera.screenShare(thing: SpatialObstacle, aspect: Float, heightDp: Float): Float {
+    if (aspect <= 0f || heightDp <= 0f || (thing.center - gaze).length() <= thing.radius) return 0f
+    val view = basis()
+    fun dot(a: SpatialPoint, b: SpatialPoint) = a.x * b.x + a.y * b.y + a.z * b.z
+    val d = thing.center - view.eye
+    val depth = dot(d, view.forward)
+    if (depth + thing.radius <= .1f || depth >= dot(gaze - view.eye, view.forward)) return 0f
+    if (d.length() <= thing.radius) return 1f
+    val z = maxOf(depth, .1f)
+    // In half-screen-heights from the middle.
+    val size = thing.radius / (z * tanHalf)
+    val s1 = (focusPoint - view.eye).length()
+    val disc = SpatialLens.infinityDiscDp(s1, focalMm, SpatialLens.F_NUMBER) * abs(z - s1) / z
+    val r = size + min(min(disc / 2f, SpatialLens.MAX_RADIUS_DP) / (heightDp / 2f), size)
+    // Too small to matter even if it were all on screen.
+    if (3.1416f * r * r < SIDESTEP_CLEAR * 4f * aspect) return 0f
+    val x = dot(d, view.right) / (z * tanHalf)
+    val y = dot(d, view.up) / (z * tanHalf)
+    var covered = 0
+    for (i in 0 until SHARE_SAMPLES) for (j in 0 until SHARE_SAMPLES) {
+        val dx = (-1f + (2 * i + 1f) / SHARE_SAMPLES) * aspect - x
+        val dy = -1f + (2 * j + 1f) / SHARE_SAMPLES - y
+        if (dx * dx + dy * dy <= r * r) covered++
+    }
+    return covered.toFloat() / (SHARE_SAMPLES * SHARE_SAMPLES)
+}
+
+/** The largest share of the screen any one of [things] covers. */
+internal fun SpatialRenderCamera.blockedShare(things: List<SpatialObstacle>, aspect: Float, heightDp: Float): Float =
+    things.maxOfOrNull { screenShare(it, aspect, heightDp) } ?: 0f
+
+/** The orbit that steps around a blocker, kept between frames so it eases in and out. */
+internal class SpatialSidestep {
+    private var speed = 0f
+    private var direction = 0f
+    private var lean = 0f
+    private var sinceHand = 0f
+
+    /** The keeper turned the camera by [azimuth] degrees: go round their way, not against them. */
+    fun turnedByHand(azimuth: Float) {
+        if (abs(azimuth) < .01f) return
+        lean = if (azimuth < 0f) -1f else 1f
+        sinceHand = 0f
+        if (direction != 0f && direction != lean) { direction = lean; speed = 0f }
+    }
+
+    fun step(
+        camera: SpatialCameraState, things: List<SpatialObstacle>, seconds: Float,
+        aspect: Float, heightDp: Float, focalMm: Float, tanHalf: Float,
+    ): SpatialCameraState {
+        if (seconds <= 0f || !seconds.isFinite()) return camera
+        sinceHand += seconds
+        if (sinceHand > SIDESTEP_LEAN_SECONDS) lean = 0f
+        if (camera.mode != SpatialCameraMode.Swarm) return camera
+        fun share(turn: Float) = camera.copy(pose = camera.pose.copy(azimuth = camera.pose.azimuth + turn))
+            .renderCamera().copy(focalMm = focalMm, tanHalf = tanHalf).blockedShare(things, aspect, heightDp)
+        val blocked = share(0f) > if (direction == 0f) SIDESTEP_SHARE else SIDESTEP_CLEAR
+        // The keeper's way if they are turning, else the way that opens the view sooner.
+        if (blocked && direction == 0f) direction = when {
+            lean != 0f -> lean
+            share(-SIDESTEP_LOOK_DEGREES) < share(SIDESTEP_LOOK_DEGREES) -> -1f
+            else -> 1f
+        }
+        if (direction == 0f) return camera
+        val goal = if (blocked) SIDESTEP_DEGREES_PER_SECOND else 0f
+        speed += (goal - speed) * (1f - exp(-seconds * SIDESTEP_EASE))
+        if (!blocked && speed < .2f) { speed = 0f; direction = 0f; return camera }
+        val turn = direction * speed * seconds
+        fun turned(p: SpatialCameraPose) = p.copy(azimuth = ((p.azimuth + turn) % 360f + 540f) % 360f - 180f)
+        return camera.copy(pose = turned(camera.pose), target = turned(camera.target))
+    }
+}
+
+/** What can stand in the way of the view: every creature and note, and the decorative cells and lights the world is built with. */
+internal fun SpatialRenderFrame.occluders(): List<SpatialObstacle> {
+    val seed = substrateSeed ?: return obstacles()
+    val at = (bodies + spores).map { it.position }
+    return obstacles() +
+        (nearCells(at, seed, quality) + substrateDeepLayout(at, seed, quality)).map { SpatialObstacle(it.position, it.size) } +
+        substrateBokeh(quality, seed).map { SpatialObstacle(it.position, it.radius) }
+}

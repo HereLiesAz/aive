@@ -455,7 +455,7 @@ internal fun SpatialRenderFrame.staticMesh(): SpatialWorldMesh {
             val at = (bodies + spores).map { it.position }
             sky()
             // The far water's cells are shapes drawn at many places (SpatialInstances), not built once each.
-            cells.zone(substrateLayout(at, seed).let { near -> if (quality == SpatialQuality.Lean) near.filterIndexed { i, _ -> i % 2 == 0 } else near })
+            cells.zone(nearCells(at, seed, quality))
             cells.deep(substrateDeepLayout(at, seed, quality))
             motes(seed)
         }

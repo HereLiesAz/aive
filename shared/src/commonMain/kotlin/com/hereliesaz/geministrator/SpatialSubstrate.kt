@@ -40,6 +40,10 @@ internal fun substrateLayout(exclusions: List<SpatialPoint>, launchSeed: Int = 0
     return substrateLayoutInKotlin(exclusions, launchSeed)
 }
 
+/** The near cells a world of this [quality] is built with: [SpatialQuality.Lean] takes every other one. */
+internal fun nearCells(exclusions: List<SpatialPoint>, launchSeed: Int, quality: SpatialQuality): List<SubstrateCell> =
+    substrateLayout(exclusions, launchSeed).let { near -> if (quality == SpatialQuality.Lean) near.filterIndexed { i, _ -> i % 2 == 0 } else near }
+
 /** The layout in Kotlin: the oracle the native layout is held to (`jvm_substrate_parity.rs`, `NativeCoreParityTest`). */
 internal fun substrateLayoutInKotlin(exclusions: List<SpatialPoint>, launchSeed: Int = 0): List<SubstrateCell> {
     val cells = mutableListOf<SubstrateCell>()
