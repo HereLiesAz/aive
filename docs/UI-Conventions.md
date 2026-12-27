@@ -82,7 +82,7 @@ Every back is `HudBackButton` (`DialogFrame.kt`): a borderless left-pointing che
 
 - `tappable` modifier: 48dp minimum height, a tint while pressed, a heavy edge while focused, the click label for screen readers.
 - `HudAction`: a bordered button (1.5dp edge at 90% ink, 3:1 or better against the glass; `SectionRulesTest`).
-- `HudIconButton`: a hairline edge round the glyph.
+- `HudIconButton`, and the HUD's own icon buttons: the glyph alone, never an edge, in a 48dp target (`AffordanceLintTest`). A lone symbol (×, +, −) is an icon button, not a `HudAction`.
 - `HudSwitch`: tinted track when on, and the word On or Off beside it.
 - `NavRow`: a bold chevron at the right. `ChoiceRow` and the text-size cells: a filled, checked mark when chosen.
 

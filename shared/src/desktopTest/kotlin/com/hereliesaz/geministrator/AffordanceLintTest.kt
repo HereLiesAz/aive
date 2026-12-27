@@ -30,6 +30,16 @@ class AffordanceLintTest {
     }
 
     @Test
+    fun noIconButtonDrawsAnEdge() {
+        for ((file, start) in listOf("WorldControls.kt" to "internal fun HudIconButton(", "WorldHud.kt" to "private fun IconButton(")) {
+            val body = File("src/commonMain/kotlin/com/hereliesaz/geministrator/$file").readText().substringAfter(start).substringBefore("\n}\n")
+            assertTrue("border(" !in body && "controlEdge" !in body, "$file: an icon button is its glyph, with no outline")
+        }
+        val lone = Regex("""HudAction\("[^A-Za-z0-9"]{1,2}"""")
+        assertEquals(emptyList(), lines().filter { (_, l) -> lone.containsMatchIn(l) }, "a lone symbol is a HudIconButton, not a bordered HudAction")
+    }
+
+    @Test
     fun plainClickableIsOnlyInTheSectionKit() {
         val hits = lines().filter { (name, l) -> name != "SectionKit.kt" && Regex("""\.clickable\s*[({]""").containsMatchIn(l) }.map { it.first }
         assertEquals(emptyList(), hits, "a tap target is `tappable`, not `clickable`")

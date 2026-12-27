@@ -3,7 +3,6 @@ package com.hereliesaz.geministrator
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -236,7 +235,7 @@ private fun capsStyle(size: Int = 10, color: Color = Dim) =
     TextStyle(fontFamily = AzphaltFonts.text, fontSize = size.sp, letterSpacing = (size * .16f).sp, color = color, fontWeight = FontWeight.Medium)
 
 /** The glyphs the HUD uses, drawn by hand as thin strokes in a 24 x 24 box scaled to the canvas. */
-internal enum class HudGlyph { Logo, Search, Graph, Bell, Mail, Gear, Hourglass, Layers, Waves, Check, Arrow, Target, Move, Orbit, ZoomIn, ZoomOut, Play, Chevron, Link, Dumbbell, Tree, Database, Dots, Send, Close, ChevronLeft }
+internal enum class HudGlyph { Logo, Search, Graph, Bell, Mail, Gear, Hourglass, Layers, Waves, Check, Arrow, Target, Move, Orbit, ZoomIn, ZoomOut, Play, Chevron, Link, Dumbbell, Tree, Database, Dots, Send, Close, ChevronLeft, Plus, Minus }
 
 internal fun DrawScope.glyph(g: HudGlyph, color: Color) {
     val u = size.minDimension / 24f
@@ -270,7 +269,9 @@ internal fun DrawScope.glyph(g: HudGlyph, color: Color) {
         HudGlyph.Link -> { ring(7f, 17f, 2.5f); ring(17f, 7f, 2.5f); line(8.8f, 15.2f, 15.2f, 8.8f) }
         HudGlyph.Dumbbell -> { line(7f, 12f, 17f, 12f); line(5f, 8f, 5f, 16f); line(8f, 6f, 8f, 18f); line(16f, 6f, 16f, 18f); line(19f, 8f, 19f, 16f) }
         HudGlyph.Tree -> { ring(12f, 5f, 2f); ring(6f, 19f, 2f); ring(18f, 19f, 2f); line(11f, 7f, 7f, 17f); line(13f, 7f, 17f, 17f) }
-        HudGlyph.Send -> { line(3f, 11f, 21f, 3f); line(21f, 3f, 14f, 21f); line(14f, 21f, 11f, 13f); line(11f, 13f, 3f, 11f); line(11f, 13f, 21f, 3f) }
+        HudGlyph.Send -> { line(3f, 4f, 21f, 12f); line(21f, 12f, 3f, 20f); line(3f, 20f, 6f, 12f); line(6f, 12f, 3f, 4f); line(6f, 12f, 21f, 12f) }
+        HudGlyph.Plus -> { line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f) }
+        HudGlyph.Minus -> { line(5f, 12f, 19f, 12f) }
         HudGlyph.Close -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
         HudGlyph.ChevronLeft -> { line(14f, 8f, 9f, 12f); line(9f, 12f, 14f, 16f) }
         HudGlyph.Database -> { for (y in listOf(6f, 12f, 18f)) { drawOval(color, p(5f, y - 2.5f), Size(14f * u, 5f * u), style = st) } ; line(5f, 6f, 5f, 18f); line(19f, 6f, 19f, 18f) }
@@ -285,7 +286,7 @@ internal fun Glyph(g: HudGlyph, size: Dp = 20.dp, color: Color = Ink, modifier: 
 /** An icon that does something; dimmed and inert when [live] is false. */
 @Composable
 private fun IconButton(g: HudGlyph, live: Boolean, description: String, size: Dp = 20.dp, selected: Boolean = false, onClick: () -> Unit = {}) {
-    // The drawn circle stays size + 18dp; the touch area is never under 48dp (the outer Box), as the platform guidelines ask.
+    // No edge round the glyph (docs/UI-Conventions.md). The drawn box stays size + 18dp; the touch area is never under 48dp (the outer Box), as the platform guidelines ask.
     Box(
         // Stated outright: the Material helper only enforces its minimum where the platform asks for touch targets, and a desktop window does not.
         Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
@@ -294,8 +295,7 @@ private fun IconButton(g: HudGlyph, live: Boolean, description: String, size: Dp
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(size + 18.dp).alpha(if (live) 1f else .38f)
-                .then(if (live) Modifier.border(if (selected) 2.dp else 1.dp, Ink.copy(alpha = if (selected) .9f else .45f), RectangleShape) else Modifier),
+            Modifier.size(size + 18.dp).alpha(if (live) 1f else .38f),
             contentAlignment = Alignment.Center,
         ) { Glyph(g, size, if (selected) Ink else Ink.copy(alpha = .85f)) }
     }
