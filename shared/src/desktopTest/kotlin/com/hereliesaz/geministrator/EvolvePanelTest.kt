@@ -10,6 +10,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -87,6 +88,17 @@ class EvolvePanelTest {
         onNodeWithTag("evolve-open-decisions").performClick()
         for (tag in listOf("evolve-adopt-p1", "evolve-dismiss-p1", "evolve-revert-p2")) onNodeWithTag(tag).assertExists()
         onNodeWithTag("settings-open-localagents").assertDoesNotExist()
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun anAdoptedCandidateStillWaitsToBeUsed() = androidx.compose.ui.test.runComposeUiTest {
+        val actions = WorldPlaceActions(
+            runs = { emptyList() }, openRun = {}, train = { _, _ -> false },
+            proposals = { listOf(ProposalRow("p1", "hive-shape", "A new generation", "", adopted = true, candidate = true)) },
+        )
+        setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, onClose = {}) }
+        onNodeWithText("1 waiting", useUnmergedTree = true).assertExists()
     }
 
     @Test

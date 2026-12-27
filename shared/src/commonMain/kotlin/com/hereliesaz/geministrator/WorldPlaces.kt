@@ -608,7 +608,7 @@ private fun EvolvePanel(
     val choosingStarter = stableActions?.let { needsStarter(it.stable(), it.catalog()) } == true
     PlaceCard(modifier, stringResource(Res.string.hud_place_evolve), onClose) {
         // Nothing but the list stands on Evolve's first screen: what waits on the keeper has a screen of its own.
-        val waiting = children.size + proposals.count { !it.adopted } + (if (choosingStarter) 1 else 0) + (if (hatched != null) 1 else 0)
+        val waiting = children.size + proposals.count { !it.adopted || it.candidate } + (if (choosingStarter) 1 else 0) + (if (hatched != null) 1 else 0)
         val summary = if (waiting > 0) stringResource(Res.string.places_waiting, waiting) else stringResource(Res.string.places_nothing_waiting)
         ways(MenuScreen(stringResource(Res.string.places_decisions), summary, "evolve-open-decisions") {
             scoreSummary?.let { summary ->

@@ -35,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -161,6 +162,8 @@ internal fun SectionMenu(
     val sections = settings.sectionsIn(group)
     var open by remember(sections, startOn) { mutableStateOf(startOn?.takeIf { it in sections }) }
     var extraOpen by remember { mutableStateOf(false) }
+    // A jump to a section (the Sources when they failed, a package for the Store) leaves the dialog's own screen.
+    LaunchedEffect(startOn) { if (startOn != null) extraOpen = false }
     val shown = open
     // A menu with a way to close is a dialog of its own: the one frame, its header (back, the page's name, close) fixed above the scrolling page.
     if (onClose != null) {
