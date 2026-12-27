@@ -102,7 +102,7 @@ object CliRunScript {
     private val refShape = Regex("^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$")
     private val variableShape = Regex("^[A-Za-z_][A-Za-z0-9_]{0,63}$")
     private val binaryShape = Regex("^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
-    private val npmSpecShape = Regex("^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*(@[0-9]+\\.[0-9]+\\.[0-9]+)?$")
+    private val npmSpecShape = Regex("^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*(@[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?)?$")
     private val aptPackageShape = Regex("^[a-z0-9][a-z0-9+.-]*$")
     private const val PATH_CHARS = "[A-Za-z0-9._~%+/-]"
     private val httpsUrl = Regex("^https://([A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?)/[A-Za-z0-9._~%+-]$PATH_CHARS*$")

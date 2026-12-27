@@ -103,6 +103,11 @@ internal class DesktopProjectFileService(
             isMultiSelectionEnabled = !folder
         }
         if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return emptyList()
+        // Off the UI thread: a big folder or a slow mount must not freeze the window.
+        return withContext(Dispatchers.IO) { readAttachments(chooser, folder) }
+    }
+
+    private fun readAttachments(chooser: JFileChooser, folder: Boolean): List<PromptAttachment> {
         val files = if (folder) {
             chooser.selectedFile.walkTopDown()
                 .onEnter { it == chooser.selectedFile || it.name !in PromptAttachments.SKIPPED_FOLDERS }
