@@ -8,7 +8,7 @@ One keeper setting, Settings > This device > Appearance > Text size: 85, 100 (de
 
 ## Separation
 
-Items in a section page are drawn with `SectionItem` (12dp above and below, a full-width `SectionDivider` after). A group starts with `SectionHeader` (20dp of room above). The section index rows are `NavRow`. Nothing is rounded.
+Items in a section page are drawn with `SectionItem` (12dp above and below, a full-width `SectionDivider` after). A group starts with `SectionHeader` (20dp of room above). Each navigation destination is side tabs (`TabScreens`: the rail at the left, the chosen screen beside it); a menu inside one is `NavRow`s. The nav bar's labels are one fixed 8dp size. Nothing is rounded.
 
 ## Chat log and the keyboard
 

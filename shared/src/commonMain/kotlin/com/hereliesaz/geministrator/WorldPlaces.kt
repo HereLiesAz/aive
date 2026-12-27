@@ -283,7 +283,7 @@ internal val LocalWorldPlace = staticCompositionLocalOf<WorldPlaceState?> { null
 /**
  * The panel of the open place, over the world. Each place's dialog holds what belongs to it: the swarm its hives and what they need
  * (repositories, schedules, artifacts), the memory its settings, evolve what the swarm learns and every way into a model (Sources, local
- * agents, tools, remote agents, the Store); Train is its field. Each section is its own screen (SectionMenu).
+ * agents, tools, remote agents, the Store); Train is its field. Each is a side tab of the place's window (SectionMenu, TabScreens).
  */
 @Composable
 internal fun WorldPlacePanel(
@@ -341,9 +341,9 @@ internal fun filterRuns(runs: List<Pair<Project, WorkflowRun>>, query: String): 
 }
 
 /**
- * The Swarm menu: rows only, each a screen of its own. Orchestrate starts a hive; Merge (with two or more past hives) continues from several
- * at once; Past hives searches and opens what was run; Still missing and re-plan is about the hive on show; then what belongs to the hives
- * (repositories, schedules, artifacts). [startInOrchestrate] opens Orchestrate at once (coming back from the hive editor).
+ * The Swarm window, as side tabs: Orchestrate starts a hive; Merge (with two or more past hives) continues from several at once; Past hives
+ * searches and opens what was run; Still missing and re-plan is about the hive on show; then what belongs to the hives (repositories,
+ * schedules, artifacts). [startInOrchestrate] opens on Orchestrate (coming back from the hive editor).
  */
 @Composable
 private fun WorkPanel(
@@ -406,13 +406,14 @@ private fun WorkPanel(
     ) { FilesScreen(files) }
     val sections = settings?.let { there ->
         there.sectionsIn(SettingsGroup.Swarm).map { section ->
-            MenuScreen(stringResource(section.title), sectionSummary(section, there).orEmpty(), "settings-open-${section.name.lowercase()}") {
+            MenuScreen(stringResource(section.title), sectionSummary(section, there), sectionTag(section)) {
                 SectionScreen(section, there)
             }
         }
     }.orEmpty()
+    val chosen = remember { mutableStateOf("work-orchestrate".takeIf { startInOrchestrate }) }
     PlaceCard(modifier, stringResource(Res.string.hud_place_swarm), onClose) {
-        SubScreens(listOfNotNull(orchestrate, merge, past, fileScreen, missing) + sections, startOn = if (startInOrchestrate) "work-orchestrate" else null)
+        TabScreens(listOfNotNull(orchestrate, merge, past, fileScreen, missing) + sections, chosen)
     }
 }
 
@@ -747,7 +748,8 @@ private fun EvolvePanel(
         // Nothing but the list stands on Evolve's first screen: what waits on the keeper has a screen of its own.
         val waiting = decisionsWaiting(children.size, proposals, choosingStarter, hatched != null)
         val summary = if (waiting > 0) stringResource(Res.string.places_waiting, waiting) else stringResource(Res.string.places_nothing_waiting)
-        ways(MenuScreen(stringResource(Res.string.places_decisions), summary, "evolve-open-decisions") {
+        val decisions = stringResource(Res.string.places_decisions) + if (waiting > 0) " $waiting" else ""
+        ways(MenuScreen(decisions, null, "evolve-open-decisions") {
             if (waiting == 0) Text(stringResource(Res.string.places_decisions_empty), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
             val openScreen = remember { mutableStateOf<String?>(null) }
             val score = scoreSummary?.let { words ->

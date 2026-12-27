@@ -53,12 +53,11 @@ class RemovalsAskFirstTest {
     }
 
     @Test
-    fun tappingTheSourcesRowStillOpensTheirMenu() = runComposeUiTest {
+    fun theSourcesTabNotJumpedToShowsTheirMenu() = runComposeUiTest {
         setContent {
             LoadAzphaltFonts()
             DialogFrame("Evolve") { SectionMenu("Ways in", SettingsActions(sources = failed), SettingsGroup.Evolve, null) }
         }
-        onNodeWithTag("settings-open-sources").performClick()
         waitForIdle()
         onNodeWithTag("sources-open-list").assertExists()
     }

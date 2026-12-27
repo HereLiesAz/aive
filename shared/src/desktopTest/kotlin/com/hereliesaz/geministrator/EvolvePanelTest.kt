@@ -99,7 +99,6 @@ class EvolvePanelTest {
         onNodeWithTag("evolve-adopt-p1").assertDoesNotExist()
         onNodeWithTag("settings-open-localagents").performClick()
         onNodeWithTag("evolve-adopt-p1").assertDoesNotExist()
-        onNodeWithTag("settings-back").performClick()
         onNodeWithTag("evolve-open-decisions").performClick()
         onNodeWithTag("evolve-adopt-p1").assertDoesNotExist()
         onNodeWithTag("evolve-open-waiting").performClick()

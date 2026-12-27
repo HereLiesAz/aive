@@ -21,8 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Memory is a short index of pages (SettingsSection.Memory*, drawn by SectionMenu). A page with more than one thing on it is itself only rows,
- * each a screen of its own (SubScreens). This file maps a page to them and words the index's one-line status. Presentation only.
+ * Memory is a window of side tabs, one a page (SettingsSection.Memory*, drawn by SectionMenu). A page with more than one thing on it is itself only rows,
+ * each a screen of its own (SubScreens). This file maps a page to them and words each tab's one-line status. Presentation only.
  */
 
 /** One memory page's own screen: its controls, or the rows leading to them. */
@@ -158,7 +158,7 @@ internal fun ShownSwarm(controller: MemoryLayerController) {
     shownBank(controller)?.let { Text(stringResource(Res.string.memshown_swarm, it), style = deviceDim) }
 }
 
-/** The one line under a section's title in the index, or null for a section with no summary. */
+/** The one line at the top of a section's tab, or null for a section with no summary. */
 @Composable
 internal fun sectionSummary(section: SettingsSection, settings: SettingsActions): String? {
     val memory = settings.memory

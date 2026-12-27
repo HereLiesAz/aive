@@ -418,3 +418,6 @@ A timeline of unlabelled ticks is decoration that covers things. Every mark on s
 ## Let a build finish
 
 Every push cancels the running CI. Stacked pushes hid a broken Android file for eight commits. After a scripted block removal, print the whole file. Batch fixes; push once; read the result.
+
+- A layout that answers a problem on one screen (side tabs) goes on every screen of its kind in the same change.
+- A custom Layout never indexes outside state by measurable position; the key rides on the measurable (`layoutId`).

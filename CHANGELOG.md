@@ -2,6 +2,15 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## Side tabs for every destination (2026-12-27)
+
+**Not compiled or run locally**; CI is the check.
+
+- **Swarm, Memory, Evolve and Settings** are side tabs, as the Sources are: the rail at the left, the chosen screen beside it. A page opened
+  from inside a tab takes the window until Back. Train is one field and has no rail.
+- **Nav bar words** are smaller, one fixed size for all, and no longer grow with the text-size settings.
+- **Fixed a crash** (`IndexOutOfBoundsException` in the dialog dock): a window closed while the screen was being laid out.
+
 ## 0.105 — plus to attach, east-pointing send, no outlined icons (2026-12-27)
 
 **Not compiled or run locally**; CI is the check.
