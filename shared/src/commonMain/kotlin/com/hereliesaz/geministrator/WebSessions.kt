@@ -132,6 +132,15 @@ interface WebSessionAccounts {
      */
     suspend fun signIn(vendor: WebVendor): WebSignInResult
 
+    /** This platform can take a session from the keeper's own browser, through Aive's extension (browser-extension/). */
+    val takesBrowserSession: Boolean get() = false
+
+    /**
+     * Waits for the extension to hand over [vendor]'s session cookies and keeps them as a sign-in would, for sites that refuse to sign
+     * anyone in inside an app's window. [onCode] gets the pairing code the keeper pastes into the extension.
+     */
+    suspend fun signInFromBrowser(vendor: WebVendor, onCode: (String) -> Unit): WebSignInResult = WebSignInResult(false)
+
     /** Forgets the kept session for [vendor] (and anything the platform's page left behind). */
     fun signOut(vendor: WebVendor)
 }

@@ -404,3 +404,9 @@ On 2026-12-26 the owner said the timeline goes on the left and branches right. I
 On 2026-12-27 I proposed adding Jules from third-party "limits" pages; Google had announced its shutdown (gone 2026-12-31).
 
 - Before recommending an outside service, search "<name> shut down" and read its own changelog.
+
+## A sign-in workaround means reusing the session, not avoiding it
+
+On 2026-12-27 I proposed an extension that types into the site's tab so Aive never sees a cookie. Az meant: take the cookie and use it.
+
+- Aive's web accounts work by holding the session cookie. A new way in gets that cookie; do not redesign around not having it.

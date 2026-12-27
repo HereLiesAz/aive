@@ -39,6 +39,7 @@ import com.hereliesaz.geministrator.resources.sources_failure_refused
 import com.hereliesaz.geministrator.resources.sources_failure_server_error
 import com.hereliesaz.geministrator.resources.sources_failure_sign_in_again
 import com.hereliesaz.geministrator.resources.sources_failure_timed_out
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
@@ -71,6 +72,8 @@ import com.hereliesaz.geministrator.resources.settings_sources_order_hint
 import com.hereliesaz.geministrator.resources.settings_sources_remove_this
 import com.hereliesaz.geministrator.resources.settings_sources_save_key
 import com.hereliesaz.geministrator.resources.settings_sources_sign_in_again
+import com.hereliesaz.geministrator.resources.settings_sources_pairing_code
+import com.hereliesaz.geministrator.resources.settings_sources_use_browser
 import com.hereliesaz.geministrator.resources.settings_sources_sign_out
 import com.hereliesaz.geministrator.resources.settings_sources_signin_window_failed
 import com.hereliesaz.geministrator.resources.settings_sources_spend_caps
@@ -596,13 +599,15 @@ private fun WebAccountRow(
     var working by remember(entry.id) { mutableStateOf(false) }
     var open by remember(entry.id) { mutableStateOf(false) }
     var said by remember(entry.id) { mutableStateOf<String?>(null) }
-    val signIn = {
+    var code by remember(entry.id) { mutableStateOf<String?>(null) }
+    val keep = { attempt: suspend () -> WebSignInResult ->
         if (!working) {
             working = true
             said = null
             scope.launch {
-                val result = runCatching { platform.signIn(vendor) }.getOrElse { WebSignInResult(false, it.message?.let { raw -> if (isPlainReason(raw)) raw else null } ?: getString(Res.string.settings_sources_signin_window_failed)) }
+                val result = runCatching { attempt() }.getOrElse { WebSignInResult(false, it.message?.let { raw -> if (isPlainReason(raw)) raw else null } ?: getString(Res.string.settings_sources_signin_window_failed)) }
                 working = false
+                code = null
                 if (result.signedIn) {
                     actions.connectFree?.invoke(entry.id)
                     ProviderEnablement.set(entry.id, true)
@@ -612,6 +617,8 @@ private fun WebAccountRow(
             }
         }
     }
+    val signIn: () -> Unit = { keep { platform.signIn(vendor) } }
+    val fromBrowser: () -> Unit = { keep { platform.signInFromBrowser(vendor) { code = it } } }
     val failure = actions.failed[entry.id]
     val expired = linked && failure == ErrorKind.KeyRejected
     val enabled = ProviderEnablement.isEnabled(entry.id)
@@ -631,6 +638,10 @@ private fun WebAccountRow(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OptionRow(route.title, words, mark, "source-signin-${entry.id}", { if (linked && !expired) open = !open else signIn() }, route.say)
         said?.let { Text(it, style = hudCaps(10)) }
+        code?.let { SelectionContainer { Text(stringResource(Res.string.settings_sources_pairing_code, it), style = hudCaps(10)) } }
+        if (platform.takesBrowserSession && !working && (!linked || expired || open)) {
+            HudAction(stringResource(Res.string.settings_sources_use_browser), fromBrowser, glyph = HudGlyph.Link, tag = "source-browser-${entry.id}")
+        }
         // An expired session's row signs in, so its switch and sign out are drawn without being asked for.
         if (linked && (open || expired)) {
             if (switch) MemberSwitch(entry)

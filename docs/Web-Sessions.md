@@ -81,3 +81,18 @@ another Source and benches this one); the page is never used to get around it.
 
 `chatgpt-guest` and `perplexity-guest` drive the same unseen page with no session: no key, no account, nothing stored. The site caps
 what a visitor may ask and may demand a sign-in, which is reported as such. Not verified against the live sites.
+
+## Sign in from your own browser (desktop)
+
+For a site that will not sign you in inside Aive's window. Aive uses the session cookie your own browser already holds. Chrome, Edge,
+Brave or Firefox (127 or later); Safari is not covered.
+
+1. Add the extension once:
+   - Chrome, Edge, Brave: open the extensions page, turn on Developer mode, "Load unpacked", pick the `browser-extension` folder.
+   - Firefox: `about:debugging`, This Firefox, "Load Temporary Add-on", pick `browser-extension/manifest.json`. Firefox drops it at
+     restart; a permanent install needs the add-on signed by Mozilla.
+2. On the site's row in Sources choose "Use my browser sign-in".
+3. Paste the code shown into the extension's button popup and press Send.
+
+The receiver listens on 127.0.0.1 only, for one sign-in, and answers only the code. The extension can read only the sites in its manifest,
+and only sends when pressed. Not tried against a live site: a site may tie its cookie to the browser that got it and refuse the replay.

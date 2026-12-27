@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Aive sign-in",
+  "version": "1.0",
+  "description": "Hands your own signed-in session for one chat site to Aive on this computer, when you press Send.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "signin@aive.hereliesaz.com",
+      "strict_min_version": "127.0"
+    }
+  },
+  "permissions": [
+    "cookies"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "https://*.claude.ai/*",
+    "https://*.chatgpt.com/*",
+    "https://*.google.com/*",
+    "https://*.grok.com/*",
+    "https://*.perplexity.ai/*",
+    "https://*.mistral.ai/*",
+    "https://*.kimi.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Aive sign-in"
+  }
+}
