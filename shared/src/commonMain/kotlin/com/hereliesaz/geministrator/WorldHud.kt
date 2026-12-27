@@ -575,7 +575,7 @@ private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
     // One size for every label however many there are, fixed in dp so neither text-size setting grows it: the longest (SETTINGS) stays
     // under its icon on a 360dp phone with six items.
     val labelSize = with(LocalDensity.current) { RAIL_LABEL.toSp() }
-    fun label(color: Color) = capsStyle(color = color).copy(fontSize = labelSize, letterSpacing = labelSize * .08f)
+    @Composable fun label(color: Color) = capsStyle(color = color).copy(fontSize = labelSize, letterSpacing = labelSize * .08f)
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         for (place in places) Column(Modifier.weight(1f).heightIn(min = 48.dp).selectable(selected = railItemActive(active, place, settingsShown), role = Role.Tab) { onPlace(place) }.padding(horizontal = 2.dp).then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
             Box {
