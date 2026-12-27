@@ -27,6 +27,9 @@ has not been compiled or tested on the machine that wrote it; CI is the check.
 - **Evolve menus.** Sources, Tools, Remote agents, Local agents, Store and Decisions now open on rows, each a screen of its
   own. The subscription preference moved from Local agents to Sources. Removing a remote agent, the phone's Linux runtime
   and any Store package (language models and models included) asks first; installed data packages are listed under Store.
+- **Rows-only menus.** Swarm, Schedules, the hive editor, the Queen card, This device, the Memory pages and Agents'
+  notes now open on rows too, each a screen under one header. Specialists moved to Evolve; widening a neighborhood asks
+  first.
 - **Android build.** Termux replaced `proot_5.1.107.105`; the pin is now `5.1.107.106` (hash, layout and the `libtalloc.so.2`
   patch point checked against the downloaded package; not run on a phone).
 - **Run control.** A vetoed release no longer loops, a refused start no longer starves the tasks behind it, and a rewind can

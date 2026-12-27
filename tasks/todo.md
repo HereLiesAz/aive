@@ -11,8 +11,8 @@
 - [x] Decisions has an empty line and a badge; stale text in Keepers-Room and SpatialWorld
 
 ## B. A menu's first screen is rows only
-- [ ] Swarm, Sources, Tools, Remote agents, Local agents, Store, Decisions, This device
-- [ ] Habits, Write and import, Recall, Banks, Agents' notes, Creature card, Queen card, hive editor, Schedules
+- [x] Swarm, Sources, Tools, Remote agents, Local agents, Store, Decisions, This device
+- [x] Habits, Write and import, Recall, Banks, Agents' notes, Creature card, Queen card, hive editor, Schedules
 
 ## C. Consistency and the live pass
 - [ ] Confirm removals; one header; scroll resets per screen; messages by their control; empty states
