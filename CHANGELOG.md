@@ -8,6 +8,7 @@ All notable changes to **The Aive** are documented here from the current product
 
 - **Swarm, Memory, Evolve and Settings** are side tabs, as the Sources are: the rail at the left, the chosen screen beside it. A page opened
   from inside a tab takes the window until Back. Train is one field and has no rail.
+- **A window that needs the room** drops the chat to a lower detent; closing it gives the height back.
 - **Nav bar words** are smaller, one fixed size for all, and no longer grow with the text-size settings.
 - **Fixed a crash** (`IndexOutOfBoundsException` in the dialog dock): a window closed while the screen was being laid out.
 

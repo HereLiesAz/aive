@@ -97,7 +97,9 @@ class ChatDetentsTest {
         assertTrue(shared < alone, "the chat did not give way")
         // What the chat leaves is the windows': at least their floor, and no more than they asked for. Nothing is drawn through anything.
         val windowsGet = room - ChatDetents.RESERVE - ChatDetents.WINDOW_GAP - shared
-        assertTrue(windowsGet >= HUD_SHEET_FLOOR && windowsGet <= 300.dp + .01.dp, "the windows got $windowsGet")
+        assertTrue(windowsGet >= 300.dp, "the windows got $windowsGet")
+        // It steps to a detent, not to whatever is left over.
+        assertEquals(ChatDetents.height(0, room), shared)
         // Closing it returns the height.
         assertEquals(alone, ChatDetents.height(2, room, windowsWant = 0.dp, windowsFloor = 0.dp))
     }
@@ -111,6 +113,13 @@ class ChatDetentsTest {
         // The windows' share is never taken below their floor while the chat has height above its own.
         val h = ChatDetents.height(2, 900.dp, windowsWant = 900.dp, windowsFloor = 330.dp)
         assertTrue(900.dp - ChatDetents.RESERVE - ChatDetents.WINDOW_GAP - h >= 330.dp)
+    }
+
+    @Test
+    fun theChatStepsDownOnlyAsFarAsTheWindowsNeed() {
+        val room = 1000.dp
+        assertEquals(ChatDetents.height(1, room), ChatDetents.height(2, room, windowsWant = 200.dp))
+        assertEquals(ChatDetents.height(0, room), ChatDetents.height(2, room, windowsWant = 500.dp))
     }
 
     @Test
