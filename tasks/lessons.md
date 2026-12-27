@@ -398,3 +398,9 @@ On 2026-12-26 I asked about window height in layout terms; the owner could not t
 On 2026-12-26 the owner said the timeline goes on the left and branches right. I flipped coordinates: the activity bars moved to the left screen edge, still left of the rail's line, and I never looked at the result.
 
 - When moving or mirroring a drawing, place every element against its own reference (the line), test that geometry, and look at it rendered before calling it done.
+
+## Check a service is still alive before proposing it
+
+On 2026-12-27 I proposed adding Jules from third-party "limits" pages; Google had announced its shutdown (gone 2026-12-31).
+
+- Before recommending an outside service, search "<name> shut down" and read its own changelog.
