@@ -135,3 +135,9 @@ Open points: proot may prove too slow for npm and git; the alternative is HG2Gui
 - **No follow-up messages.** A CLI runs once per task (`sendMessage` is rejected); a correction is a new task or **Run again from here**.
 - **Repository-less work** (research with no repository linked) is not supported; a CLI needs a Local repository.
 - **Usage** is whatever the CLI reports (Claude Code reports tokens and cost; the others may not).
+
+## Running side by side (phone)
+
+Up to four CLI runs share the Linux runtime at once, each in its own proot process, run folder and proot temp folder; the root
+filesystem and home are shared. Installs take turns but do not stop runs, so updating a CLI that is running may break that run
+(`CliRuntimeGate`).

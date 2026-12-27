@@ -33,8 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.hereliesaz.geministrator.providers.cli.CliRuntimeGate
 import kotlinx.coroutines.withContext
 
 /**
@@ -121,7 +120,7 @@ internal class AndroidCliRuntime(
 
     private val prepareLock = Any()
     private var prepareJob: Job? = null
-    private val runMutex = Mutex()
+    private val gate = CliRuntimeGate()
 
     init {
         mutableState.value = initialState()
@@ -183,7 +182,7 @@ internal class AndroidCliRuntime(
             val nonce = newNonce()
             val script = CliRunScript.installScript(nonce, CliRunScript.BASE_PACKAGES, null, update = true)
                 ?: throw IOException("The base package list is not valid.")
-            val result = runScript(script, INSTALL_TIMEOUT_MILLIS)
+            val result = installScript(script, INSTALL_TIMEOUT_MILLIS)
             val outcome = CliRunResultParser.parseInstall(result.output, nonce)
             if (result.startFailure != null) throw IOException("Could not start the runtime: ${result.startFailure}")
             if (!outcome.ok) {
@@ -339,7 +338,14 @@ internal class AndroidCliRuntime(
      * on this process only, never in an argument or on disk. One script at a time, so two runs never fight over the proot temp folder.
      */
     suspend fun runScript(script: String, timeoutMillis: Long, extraEnvironment: Map<String, String> = emptyMap(), onLine: ((String) -> Unit)? = null): RuntimeExecResult =
-        runMutex.withLock {
+        gate.run { execScript(script, timeoutMillis, extraEnvironment, onLine) }
+
+    /** As [runScript], for a script that installs: one install at a time. */
+    suspend fun installScript(script: String, timeoutMillis: Long, onLine: ((String) -> Unit)? = null): RuntimeExecResult =
+        gate.install { execScript(script, timeoutMillis, emptyMap(), onLine) }
+
+    private suspend fun execScript(script: String, timeoutMillis: Long, extraEnvironment: Map<String, String>, onLine: ((String) -> Unit)?): RuntimeExecResult =
+        run {
             val folder = File(home, ".aive-scripts")
             val file = File(folder, newNonce() + ".sh")
             try {
@@ -457,8 +463,9 @@ internal class AndroidCliRuntime(
 
     private suspend fun execGuest(guest: List<String>, timeoutMillis: Long, extraEnvironment: Map<String, String> = emptyMap(), onLine: ((String) -> Unit)? = null): RuntimeExecResult {
         unavailableReason()?.let { return RuntimeExecResult(-1, "", false, it) }
-        prootTmp.mkdirs()
-        val builder = guestBuilder(guest, emptyList(), prootTmp, extraEnvironment)
+        // A temp folder for each proot, so runs side by side never touch one another's.
+        val tmp = File(prootTmp, newNonce()).also { it.mkdirs() }
+        val builder = guestBuilder(guest, emptyList(), tmp, extraEnvironment)
         return withContext(Dispatchers.IO) {
             val process = try {
                 builder.start()
@@ -484,6 +491,7 @@ internal class AndroidCliRuntime(
             } finally {
                 // Cancelled or finished: nothing of it is left running (proot's --kill-on-exit ends the guest with it).
                 if (process.isAlive) process.destroyForcibly()
+                runCatching { deleteTree(tmp) }
             }
         }
     }
@@ -518,7 +526,7 @@ internal class AndroidCliRuntime(
     suspend fun remove() {
         synchronized(prepareLock) { prepareJob?.cancel() }
         prepareJob?.join()
-        runMutex.withLock {
+        gate.alone {
             withContext(Dispatchers.IO) {
                 listOf(root, staging, previous, File(dataRoot, "download"), prootTmp, File(dataRoot, "proot-tmp-service")).forEach { deleteTree(it) }
                 readyMarker.delete()

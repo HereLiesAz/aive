@@ -158,7 +158,7 @@ internal class AndroidLlamaRunner(
         val nonce = runtime.newNonce()
         val script = CliRunScript.installScript(nonce, listOf(LocalGguf.TERMUX_PACKAGE), null, update = true)
             ?: throw IllegalStateException("The llama.cpp package name is not valid.")
-        val result = runtime.runScript(script, INSTALL_TIMEOUT_MILLIS)
+        val result = runtime.installScript(script, INSTALL_TIMEOUT_MILLIS)
         result.startFailure?.let { throw IllegalStateException("Could not start the runtime: $it") }
         val outcome = CliRunResultParser.parseInstall(result.output, nonce)
         if (!outcome.ok) throw IllegalStateException(

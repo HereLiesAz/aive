@@ -190,7 +190,7 @@ internal class AndroidCliAgents(
             val nonce = runtime.newNonce()
             val script = CliRunScript.installScript(nonce, recipe.aptPackages, recipe.npmSpec, update = false)
                 ?: return CliTestResult(false, "That install is not a plain package name.", now(), 0)
-            val result = runtime.runScript(script, INSTALL_TIMEOUT_MILLIS, onLine = progress::line)
+            val result = runtime.installScript(script, INSTALL_TIMEOUT_MILLIS, onLine = progress::line)
             progress.flush()
             val outcome = CliRunResultParser.parseInstall(result.output, nonce)
             forgetProbe()
