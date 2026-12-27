@@ -164,14 +164,11 @@ internal fun MemoryEnginesList(controller: MemoryLayerController, settings: Memo
     }
 }
 
-/** The consolidation settings and the default attention level, below the recall switches on the policy page. */
+/** The consolidation numbers, a screen of Recall and consolidation. */
 @Composable
-internal fun MemoryPolicyControls(controller: MemoryLayerController, settings: MemoryLayerSettings) {
+internal fun MemoryConsolidationControls(controller: MemoryLayerController, settings: MemoryLayerSettings) {
     val scope = rememberLoggedScope()
-    val attention = MemoryAttentionChoice.nearest(settings.attentionLevel)
     Column(Modifier.fillMaxWidth()) {
-        // Consolidation policy.
-        SectionHeader(stringResource(Res.string.memmodel_policy_title))
         Text(stringResource(Res.string.memmodel_policy_lead), style = deviceDim)
         MemoryPolicyField.entries.forEach { field ->
             val value = field.read(settings.policy)
@@ -194,9 +191,14 @@ internal fun MemoryPolicyControls(controller: MemoryLayerController, settings: M
             }, enabled = field.canNudge(settings.policy, +1), tag = "memory-policy-${field.name}-more")
             }
         }
+    }
+}
 
-        // Default attention level.
-        SectionHeader(stringResource(Res.string.memmodel_attention_title))
+/** The default attention level, a screen of Recall and consolidation. */
+@Composable
+internal fun MemoryAttentionControls(controller: MemoryLayerController, settings: MemoryLayerSettings) {
+    val attention = MemoryAttentionChoice.nearest(settings.attentionLevel)
+    Column(Modifier.fillMaxWidth()) {
         Text(stringResource(Res.string.memmodel_attention_lead), style = deviceDim)
         Text(stringResource(Res.string.memmodel_attention_now, attentionLabel(attention)), style = deviceDim)
         MemoryAttentionChoice.entries.filter { it != attention }.forEach { choice ->
@@ -231,7 +233,7 @@ private fun engineLabel(kind: MemoryEngineKind): String = when (kind) {
 }
 
 @Composable
-private fun attentionLabel(choice: MemoryAttentionChoice): String = when (choice) {
+internal fun attentionLabel(choice: MemoryAttentionChoice): String = when (choice) {
     MemoryAttentionChoice.Low -> stringResource(Res.string.memmodel_attention_low)
     MemoryAttentionChoice.Even -> stringResource(Res.string.memmodel_attention_even)
     MemoryAttentionChoice.High -> stringResource(Res.string.memmodel_attention_high)

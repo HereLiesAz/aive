@@ -51,7 +51,7 @@ The full ledger:
 
 The test bench obeys the same rule: it doesn't roll dice for life events; it replays a stream of **synthetic workflow events** (steps, handoffs, reviews, failures, outages), and the creatures react to that stream exactly as they would to a real one. The bench was a design-time simulation and is not in this repository: its rates and measurements below are the design's, not measured on the app. The app applies the rates its own sections state (the sections from "Current Needs inspector boundary" on).
 
-Of the keeper rows in the ledger, the world has today: **Talk** (approving, rejecting and the Needs you actions; the keeper's own prompts), **Perfuse** (the spend caps per run and per hour, in Settings › Sources) and **Introduce** for connecting a Source (importing an agent waits for the store panel, C8). **Quarantine**, **Separate** and **Sleep now** have no control.
+Of the keeper rows in the ledger, the world has today: **Talk** (approving, rejecting and the Needs you actions; the keeper's own prompts), **Perfuse** (the spend caps per run and per hour, in Evolve › Sources › Spend caps) and **Introduce** for connecting a Source (importing an agent waits for the store panel, C8). **Quarantine**, **Separate** and **Sleep now** have no control.
 
 ### The bench
 
@@ -172,7 +172,7 @@ Nobody has to be told any of this. A person who keeps the creatures healthy is r
 
 ## Starting from one creature
 
-This section is the design. In the world today the keeper can talk to the hive, connect more Sources (Settings › Sources) and rewrite a role (the card's Role tab); placing creatures apart, wild native strains and trading are not built.
+This section is the design. In the world today the keeper can talk to the hive, connect more Sources (Evolve › Sources) and rewrite a role (the card's Role tab); placing creatures apart, wild native strains and trading are not built.
 
 A new keeper begins with a single creature: one provider, one model, one agent. It can only clone itself, and clone lines go septic. Diversity has to come from **outside the line**, and every outside source is a real one. In the order a new keeper meets them:
 

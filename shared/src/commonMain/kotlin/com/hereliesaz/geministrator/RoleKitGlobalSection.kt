@@ -23,13 +23,12 @@ import com.hereliesaz.geministrator.resources.rolekit_confirm
 import com.hereliesaz.geministrator.resources.rolekit_detail
 import com.hereliesaz.geministrator.resources.rolekit_nothing
 import com.hereliesaz.geministrator.resources.rolekit_remove
-import com.hereliesaz.geministrator.resources.rolekit_title
 import com.hereliesaz.geministrator.resources.rolekit_write
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Settings › Local agents › Role kits: one switch per role, off by default. Turning one on first shows exactly what would be written and
+ * Evolve › Local agents › Role kits: one switch per role, off by default. Turning one on first shows exactly what would be written and
  * where, and writes nothing until it is answered yes; turning it off, or Remove, deletes exactly what was recorded.
  */
 @Composable
@@ -41,7 +40,6 @@ internal fun RoleKitGlobalSection() {
     var said by remember { mutableStateOf<List<String>>(emptyList()) }
     val scope = rememberLoggedScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.rolekit_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(stringResource(Res.string.rolekit_detail), style = deviceDim)
         roles.forEach { role ->
             DeviceSwitch(role.name, role.installed, "rolekit-${role.roleId}") { on ->

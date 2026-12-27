@@ -67,6 +67,8 @@ class EvolvePanelTest {
         setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, onClose = {}) }
         onNodeWithText("Analyst child").assertDoesNotExist()
         onNodeWithTag("evolve-open-decisions").performClick()
+        onNodeWithText("Analyst child").assertDoesNotExist()
+        onNodeWithTag("evolve-open-waiting").performClick()
         onNodeWithText("Analyst child").assertIsDisplayed()
         onNodeWithText("Patterns across your work.").assertIsDisplayed()
         onNodeWithTag("evolve-adopt-hatch-run-7").assertIsDisplayed()
@@ -99,6 +101,8 @@ class EvolvePanelTest {
         onNodeWithTag("evolve-adopt-p1").assertDoesNotExist()
         onNodeWithTag("settings-back").performClick()
         onNodeWithTag("evolve-open-decisions").performClick()
+        onNodeWithTag("evolve-adopt-p1").assertDoesNotExist()
+        onNodeWithTag("evolve-open-waiting").performClick()
         for (tag in listOf("evolve-adopt-p1", "evolve-dismiss-p1", "evolve-revert-p2")) onNodeWithTag(tag).assertExists()
         onNodeWithTag("settings-open-localagents").assertDoesNotExist()
     }
@@ -112,6 +116,27 @@ class EvolvePanelTest {
         )
         setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, onClose = {}) }
         onNodeWithText("1 waiting", useUnmergedTree = true).assertExists()
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun aChildThatCouldNotBeAdoptedSaysSoAndTheWordsGoWithTheScreen() = androidx.compose.ui.test.runComposeUiTest {
+        val actions = WorldPlaceActions(
+            runs = { emptyList() }, openRun = {}, train = { _, _ -> false },
+            children = { evolveChildrenOf(listOf(parentA, parentB, child)) }, queenScoreSummary = { "Score 3" },
+        )
+        setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, onClose = {}) }
+        onNodeWithTag("evolve-open-decisions").performClick()
+        onNodeWithText("Score 3").assertDoesNotExist()
+        onNodeWithTag("evolve-open-score").performClick()
+        onNodeWithText("Score 3").assertIsDisplayed()
+        onNodeWithTag("settings-back").performClick()
+        onNodeWithTag("evolve-open-waiting").performClick()
+        onNodeWithTag("evolve-adopt-hatch-run-7").performClick()
+        onNodeWithText("It could not be adopted.").assertIsDisplayed()
+        onNodeWithTag("settings-back").performClick()
+        onNodeWithTag("evolve-open-waiting").performClick()
+        onNodeWithText("It could not be adopted.").assertDoesNotExist()
     }
 
     @Test

@@ -43,9 +43,6 @@ import org.jetbrains.compose.resources.stringResource
  * first. The controller refuses a file that is not a whole graph or holds another swarm's memories.
  */
 
-private val importTitle: TextStyle
-    @Composable get() = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk)
-
 /** A file chosen and read, waiting for the yes. */
 private class ChosenImport(val name: String, val content: String)
 
@@ -62,7 +59,6 @@ internal fun MemoryImportPanel(keeper: MemoryKeeperActions) {
     val target = banks.firstOrNull { it.selected }?.bank
 
     SectionItem {
-        Text(stringResource(Res.string.mempanel_import_title), style = importTitle)
         Text(stringResource(Res.string.mempanel_import_lead), style = deviceDim)
         val files = keeper.files
         if (files == null) {

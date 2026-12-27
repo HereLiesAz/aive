@@ -56,4 +56,16 @@
     <string name="habitoffers_title">Habits offered as steps</string>
     <string name="habitoffers_lead">A habit your swarms formed can become a step in a hive, with an approval in front of it. Adopt it to add the step, or dismiss it.</string>
     <string name="habitoffers_adopted">Adopted</string>
+    <string name="memshown_swarm">Swarm: %1$s</string>
+    <string name="memhabits_offers_row">Offers awaiting a decision</string>
+    <string name="memhabits_offers_none">No habit is waiting for a decision.</string>
+    <string name="memhabits_formed_row">Formed habits</string>
+    <string name="memhabits_replay_none">No habit is ready to be approved for replay.</string>
+    <string name="memhabits_formation_row">Formation</string>
+    <string name="memwrite_mechanisms_none">No suggestion is waiting.</string>
+    <string name="memwiden_none">There is only one neighborhood, so there is nothing to widen.</string>
+    <string name="memwiden_confirm">This is permanent: %1$s will include %2$s from now on, and there is no undo.</string>
+    <string name="memwiden_yes">Widen it for good</string>
+    <string name="meminspect_one">One memory</string>
+    <string name="memqueue_delivered_title">Memories delivered</string>
 </resources>

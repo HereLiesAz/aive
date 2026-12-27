@@ -35,7 +35,6 @@ import com.hereliesaz.geministrator.resources.remotejoin_on
 import com.hereliesaz.geministrator.resources.remotejoin_recent
 import com.hereliesaz.geministrator.resources.remotejoin_settings
 import com.hereliesaz.geministrator.resources.remotejoin_stop
-import com.hereliesaz.geministrator.resources.remotejoin_title
 import com.hereliesaz.geministrator.resources.remotejoin_turn_on
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hostdesk_allow
@@ -45,25 +44,18 @@ import com.hereliesaz.geministrator.resources.hostdesk_nothing
 import com.hereliesaz.geministrator.resources.hostdesk_recent
 import com.hereliesaz.geministrator.resources.hostdesk_remove
 import com.hereliesaz.geministrator.resources.hostdesk_session
-import com.hereliesaz.geministrator.resources.hostdesk_title
 import com.hereliesaz.geministrator.resources.hostdesk_working
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Settings › Local agents › Other programs working with The Aive (docs/MCP.md, "Two-way tie-in"): what a host asked for, in plain words,
+ * Evolve › Local agents › Other programs working with The Aive (docs/MCP.md, "Two-way tie-in"): what a host asked for, in plain words,
  * with Allow and Decline; the sessions that work as a role, with Remove; and the last things that happened. This is the only place a
  * request is answered. The control API has no way to reach it.
  */
 @Composable
 internal fun HostDeskSection() {
-    HostDeskRequests()
-    RemoteJoinSection()
-}
-
-@Composable
-private fun HostDeskRequests() {
     val desk = LocalHostDesk.current ?: return
     var reload by remember { mutableStateOf(0) }
     val waiting by produceState<List<HostDeskItem>>(emptyList(), reload) {
@@ -78,7 +70,6 @@ private fun HostDeskRequests() {
     var said by remember { mutableStateOf<String?>(null) }
     val scope = rememberLoggedScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.hostdesk_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(stringResource(Res.string.hostdesk_detail), style = deviceDim)
         if (waiting.isEmpty()) Text(stringResource(Res.string.hostdesk_nothing), style = deviceDim)
         waiting.forEach { item ->
@@ -102,12 +93,12 @@ private fun HostDeskRequests() {
 }
 
 /**
- * Settings › Local agents › Let a program on another computer join (docs/THREAT_MODEL.md, "Joining from another computer"): a switch that
+ * Evolve › Local agents › Let a program on another computer join (docs/THREAT_MODEL.md, "Joining from another computer"): a switch that
  * is off by default, the addresses allowed (your own networks when empty), a one-time pairing code, the certificate fingerprint to check, and
  * one tap to stop. Turning it on takes a plain-words confirm, and an address outside your own networks takes a second one.
  */
 @Composable
-private fun RemoteJoinSection() {
+internal fun RemoteJoinSection() {
     val control = LocalRemoteJoin.current ?: return
     var reload by remember { mutableStateOf(0) }
     val state by produceState<RemoteJoinState?>(null, reload) {
@@ -126,7 +117,6 @@ private fun RemoteJoinSection() {
     val public = control.allowsPublicAddresses(text)
     val problem = control.allowlistProblem(text)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.remotejoin_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(stringResource(Res.string.remotejoin_detail), style = deviceDim)
         if (!s.running) {
             Text(stringResource(Res.string.remotejoin_addresses), style = deviceDim)

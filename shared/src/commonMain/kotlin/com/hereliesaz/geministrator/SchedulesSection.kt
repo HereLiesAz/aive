@@ -30,7 +30,8 @@ import com.hereliesaz.geministrator.resources.schedules_nothing_is_scheduled
 import com.hereliesaz.geministrator.resources.schedules_schedule_a_hive
 import com.hereliesaz.geministrator.resources.schedules_new_schedule
 import com.hereliesaz.geministrator.resources.schedules_make_it
-import com.hereliesaz.geministrator.resources.schedules_not_now
+import com.hereliesaz.geministrator.resources.places_loading
+import com.hereliesaz.geministrator.resources.places_no_hives_to_start
 import com.hereliesaz.geministrator.resources.schedules_trigger_time
 import com.hereliesaz.geministrator.resources.schedules_trigger_web_call
 import com.hereliesaz.geministrator.resources.schedules_trigger_mail
@@ -147,10 +148,19 @@ internal fun CadenceWords.text(): String = when (this) {
 internal fun SchedulesSection(actions: SchedulesActions) {
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(5_000); reload++ } }
-    val schedules by produceState<List<WorkflowSchedule>>(emptyList(), reload) { value = runCatching { actions.store.all() }.getOrDefault(emptyList()) }
+    // Null while they are first being read.
+    val read by produceState<List<WorkflowSchedule>?>(null, reload) { value = runCatching { actions.store.all() }.getOrDefault(emptyList()) }
+    val schedules = read.orEmpty()
     val unreadable by produceState(false, reload) { value = runCatching { actions.store.unreadable() }.getOrDefault(false) }
     val scope = rememberLoggedScope()
     var said by remember { mutableStateOf<String?>(null) }
+    var making by remember { mutableStateOf(false) }
+    // A new schedule has a screen of its own.
+    if (making) {
+        PageHeader(stringResource(Res.string.schedules_new_schedule), tag = "schedule-back") { making = false }
+        NewSchedule(actions) { making = false; reload++ }
+        return
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (unreadable) {
             Text(stringResource(Res.string.schedules_the_saved_schedules_could_no), style = deviceDim)
@@ -184,13 +194,14 @@ internal fun SchedulesSection(actions: SchedulesActions) {
                 }
             }
         }
-        if (schedules.isEmpty() && !unreadable) Text(stringResource(Res.string.schedules_nothing_is_scheduled), style = deviceDim)
+        if (read == null) Text(stringResource(Res.string.places_loading), style = deviceDim)
+        else if (schedules.isEmpty() && !unreadable) Text(stringResource(Res.string.schedules_nothing_is_scheduled), style = deviceDim)
         said?.let { Text(it, style = deviceDim) }
         val add = actions.addCodingSuite
         if (add != null && !unreadable && codingSuiteSchedulesMissing(schedules)) {
             HudAction(stringResource(Res.string.schedules_add_coding_suite), { scope.launch { add(); reload++ } }, tag = "schedules-add-coding-suite")
         }
-        NewSchedule(actions) { reload++ }
+        HudAction(stringResource(Res.string.schedules_schedule_a_hive), { making = true }, tag = "schedule-new")
     }
 }
 
@@ -238,13 +249,8 @@ private fun WebCallRows(webCall: WebCallSetting?, schedule: WorkflowSchedule) {
 
 /** Makes a schedule, off: a hive, what it should work on, and what starts it. */
 @Composable
-private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    if (!open) {
-        HudAction(stringResource(Res.string.schedules_schedule_a_hive), { open = true }, tag = "schedule-new")
-        return
-    }
-    val hives by produceState<List<HiveChoice>>(emptyList()) { value = runCatching { actions.hives() }.getOrDefault(emptyList()) }
+private fun NewSchedule(actions: SchedulesActions, made: () -> Unit) {
+    val hives by produceState<List<HiveChoice>?>(null) { value = runCatching { actions.hives() }.getOrDefault(emptyList()) }
     var hive by remember { mutableStateOf<HiveChoice?>(null) }
     var objective by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(ScheduleCadence.Kind.Daily) }
@@ -256,8 +262,9 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
     var said by remember { mutableStateOf<String?>(null) }
     val scope = rememberLoggedScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        HudCaption(stringResource(Res.string.schedules_new_schedule))
-        hives.forEach { choice ->
+        if (hives == null) Text(stringResource(Res.string.places_loading), style = deviceDim)
+        else if (hives.orEmpty().isEmpty()) Text(stringResource(Res.string.places_no_hives_to_start), style = deviceDim)
+        hives.orEmpty().forEach { choice ->
             ChoiceItem(hive?.id == choice.id, { hive = choice }, choice.name, tag = "schedule-hive-${choice.id}") {
                 Text(choice.name, style = TextStyle(fontFamily = hudSerif(if (hive?.id == choice.id) FontWeight.Bold else FontWeight.Medium), fontSize = 17.sp, color = HudInk))
             }
@@ -291,33 +298,29 @@ private fun NewSchedule(actions: SchedulesActions, changed: () -> Unit) {
                 Stepper(stringResource(Res.string.schedules_at), hour.toString().padStart(2, '0') + ":00", { hour = (hour + 23) % 24 }, { hour = (hour + 1) % 24 })
             }
         }
-        Row {
-            HudAction(stringResource(Res.string.schedules_make_it), {
-                    val chosen = hive ?: return@HudAction
-                    scope.launch {
-                        val vetting = actions.vet(chosen.id)
-                        if (vetting == null) { said = getString(Res.string.schedules_hive_gone); return@launch }
-                        val cadence = when (kind) {
-                            ScheduleCadence.Kind.EveryHours -> ScheduleCadence.everyHours(hours)
-                            ScheduleCadence.Kind.Daily -> ScheduleCadence.daily(hour)
-                            ScheduleCadence.Kind.Weekly -> ScheduleCadence.weekly(day, hour)
-                        }
-                        val at = actions.now()
-                        actions.store.put(
-                            WorkflowSchedule(
-                                id = "schedule-$at", workflowId = chosen.id, name = chosen.name, objective = objective.trim(),
-                                cadence = cadence, enabled = false, createdAtEpochMillis = at, definitionFingerprint = vetting.fingerprint,
-                                trigger = ScheduleTrigger(kind = trigger, mailFilter = mailFilter.trim()),
-                            ),
-                        )
-                        open = false
-                        changed()
+        HudAction(stringResource(Res.string.schedules_make_it), {
+                val chosen = hive ?: return@HudAction
+                scope.launch {
+                    val vetting = actions.vet(chosen.id)
+                    if (vetting == null) { said = getString(Res.string.schedules_hive_gone); return@launch }
+                    val cadence = when (kind) {
+                        ScheduleCadence.Kind.EveryHours -> ScheduleCadence.everyHours(hours)
+                        ScheduleCadence.Kind.Daily -> ScheduleCadence.daily(hour)
+                        ScheduleCadence.Kind.Weekly -> ScheduleCadence.weekly(day, hour)
                     }
-                },
-                enabled = hive != null && objective.isNotBlank(), tag = "schedule-make",
-            )
-            HudAction(stringResource(Res.string.schedules_not_now), { open = false }, tag = "schedule-cancel")
-        }
+                    val at = actions.now()
+                    actions.store.put(
+                        WorkflowSchedule(
+                            id = "schedule-$at", workflowId = chosen.id, name = chosen.name, objective = objective.trim(),
+                            cadence = cadence, enabled = false, createdAtEpochMillis = at, definitionFingerprint = vetting.fingerprint,
+                            trigger = ScheduleTrigger(kind = trigger, mailFilter = mailFilter.trim()),
+                        ),
+                    )
+                    made()
+                }
+            },
+            enabled = hive != null && objective.isNotBlank(), tag = "schedule-make",
+        )
         said?.let { Text(it, style = deviceDim) }
     }
 }

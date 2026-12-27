@@ -2,8 +2,6 @@ package com.hereliesaz.geministrator
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,12 +18,6 @@ import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.memory.MemoryNode
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.bisociate_from_here
-import com.hereliesaz.geministrator.resources.mempanel_cost_calls
-import com.hereliesaz.geministrator.resources.mempanel_cost_engine
-import com.hereliesaz.geministrator.resources.mempanel_cost_made
-import com.hereliesaz.geministrator.resources.mempanel_cost_none
-import com.hereliesaz.geministrator.resources.mempanel_cost_title
-import com.hereliesaz.geministrator.resources.mempanel_inspect_close
 import com.hereliesaz.geministrator.resources.mempanel_inspect_failed
 import com.hereliesaz.geministrator.resources.mempanel_inspect_history
 import com.hereliesaz.geministrator.resources.mempanel_inspect_history_none
@@ -39,15 +31,15 @@ import com.hereliesaz.geministrator.resources.mempanel_inspect_none
 import com.hereliesaz.geministrator.resources.mempanel_inspect_outline
 import com.hereliesaz.geministrator.resources.mempanel_inspect_outline_none
 import com.hereliesaz.geministrator.resources.mempanel_inspect_pick
-import com.hereliesaz.geministrator.resources.mempanel_inspect_title
+import com.hereliesaz.geministrator.resources.meminspect_one
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /*
  * Settings > Memory: look at one memory of the shown swarm: its earlier wordings (the controller's history), its links with their
- * pair summaries, the summary levels above it and the whole summary tree of its session (MemoryInspection), and what summarizing
- * has cost (summaryMetrics). Read-only. Pure pieces are MemoryInspectLogic.kt.
+ * pair summaries, the summary levels above it and the whole summary tree of its session (MemoryInspection). The list is one screen and the
+ * memory opened from it another, under the frame's one back. Read-only. Pure pieces are MemoryInspectLogic.kt.
  */
 
 private val inspectTitle: TextStyle
@@ -60,9 +52,9 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
     val snapshot by controller.snapshot.collectAsState()
     val selected by controller.selectedBank.collectAsState()
     val known by controller.knownBanks.collectAsState()
-    val metrics by controller.summaryMetrics.collectAsState()
-    var looking by remember { mutableStateOf<MemoryInspected?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    // What is open belongs to the swarm it was read from: another swarm starts at its own list.
+    var looking by remember(selected) { mutableStateOf<MemoryInspected?>(null) }
+    var failed by remember(selected) { mutableStateOf(false) }
     val memories = inspectableMemories(snapshot)
     val place = LocalWorldPlace.current
 
@@ -82,12 +74,9 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val open = looking
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (open != null) { BackFromHere { looking = null }; HudBackButton({ looking = null }, tag = "memory-inspect-back") }
-            Text(stringResource(Res.string.mempanel_inspect_title), style = inspectTitle)
-        }
-        Text(stringResource(Res.string.mempanel_inspect_lead), style = deviceDim)
+        ShownSwarm(controller)
         if (open == null) {
+            Text(stringResource(Res.string.mempanel_inspect_lead), style = deviceDim)
             if (memories.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_none), style = deviceDim)
             memories.forEach { node ->
                 TapItem({ look(node) }, stringResource(Res.string.mempanel_inspect_pick, memoryTitle(node)), tag = "memory-inspect-${node.id.value}") {
@@ -95,6 +84,7 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
                 }
             }
         } else {
+            PageHeader(stringResource(Res.string.meminspect_one), tag = "memory-inspect-back") { looking = null }
             Text(memoryTitle(open.node, max = 200), style = deviceDim)
             HudAction(stringResource(Res.string.bisociate_from_here), { BisociateSeed.offer(open.node.text); place?.openMemory(SettingsSection.MemoryWrite) }, tag = "memory-inspect-bisociate")
 
@@ -120,23 +110,7 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
                 // Depth is shown by indenting with spaces, not by words.
                 SectionItem { Text("  ".repeat(row.level.coerceIn(0, 8)) + memoryTitle(row.node, max = 160), style = deviceDim) }
             }
-
-            HudAction(stringResource(Res.string.mempanel_inspect_close), { looking = null }, tag = "memory-inspect-close")
         }
         if (failed) Text(stringResource(Res.string.mempanel_inspect_failed), style = deviceDim)
-
-        Text(stringResource(Res.string.mempanel_cost_title), style = inspectTitle)
-        if (!hasSummaryCost(metrics)) {
-            Text(stringResource(Res.string.mempanel_cost_none), style = deviceDim)
-        } else {
-            Text(stringResource(Res.string.mempanel_cost_calls, metrics.modelCalls, metrics.modelFailures, metrics.embeddingCalls, metrics.embeddingFailures), style = deviceDim)
-            Text(
-                stringResource(Res.string.mempanel_cost_made, metrics.summaries, metrics.pairSummaries, metrics.pairSummaryViolations, metrics.treeNodes, summarySeconds(metrics).toInt()),
-                style = deviceDim,
-            )
-            metrics.byEngine.entries.sortedBy { it.key }.forEach { (engine, count) ->
-                SectionItem { Text(stringResource(Res.string.mempanel_cost_engine, engine, count), style = deviceDim) }
-            }
-        }
     }
 }

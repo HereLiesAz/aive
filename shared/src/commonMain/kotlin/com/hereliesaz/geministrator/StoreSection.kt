@@ -42,11 +42,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.common_remove
-import com.hereliesaz.geministrator.resources.common_yes
 import com.hereliesaz.geministrator.resources.hive_stop_run
 import com.hereliesaz.geministrator.resources.lineage_cancel_continue
 import com.hereliesaz.geministrator.resources.mcp_add
-import com.hereliesaz.geministrator.resources.queen_takeover_decline
 import com.hereliesaz.geministrator.resources.settings_store_accept_publisher
 import com.hereliesaz.geministrator.resources.settings_store_add_anyway
 import com.hereliesaz.geministrator.resources.settings_store_added_needs_key
@@ -60,10 +58,8 @@ import com.hereliesaz.geministrator.resources.settings_store_answers_as
 import com.hereliesaz.geministrator.resources.settings_store_are_you_sure
 import com.hereliesaz.geministrator.resources.settings_store_brings_files
 import com.hereliesaz.geministrator.resources.settings_store_brings_files_size
-import com.hereliesaz.geministrator.resources.settings_store_could_not_remove
 import com.hereliesaz.geministrator.resources.settings_store_could_not_run
 import com.hereliesaz.geministrator.resources.settings_store_from_file
-import com.hereliesaz.geministrator.resources.settings_store_hives_deleted
 import com.hereliesaz.geministrator.resources.settings_store_install
 import com.hereliesaz.geministrator.resources.settings_store_install_anyway
 import com.hereliesaz.geministrator.resources.settings_store_installed
@@ -104,6 +100,11 @@ import com.hereliesaz.geministrator.resources.settings_store_stopped
 import com.hereliesaz.geministrator.resources.settings_store_terms
 import com.hereliesaz.geministrator.resources.settings_store_the_address_you_give
 import com.hereliesaz.geministrator.resources.settings_store_working
+import com.hereliesaz.geministrator.resources.store_menu_installed_count
+import com.hereliesaz.geministrator.resources.store_menu_nothing_installed
+import com.hereliesaz.geministrator.resources.store_menu_search
+import com.hereliesaz.geministrator.resources.store_menu_search_summary
+import com.hereliesaz.geministrator.resources.store_nothing_installed
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
@@ -142,9 +143,14 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
     val installed by produceState<List<Pair<String, String>>>(emptyList(), reload) {
         value = runCatching { store.service.installed().map { it.packageId to it.version } }.getOrDefault(emptyList())
     }
-    var confirmRemove by remember { mutableStateOf<String?>(null) }
-    // A listing the keeper tapped while installed: asked "Are you sure?" before it is removed.
-    var confirmListing by remember { mutableStateOf<AzphaltPackageSummary?>(null) }
+    // What is to be removed, from a listing or from Installed: asked about once, on one view, before anything goes.
+    var asked by remember { mutableStateOf<StoreRemoval?>(null) }
+    val openScreen = remember { mutableStateOf<String?>(null) }
+    // What a tap came to, and a question not answered, are the screen's own: neither follows the keeper to another.
+    var lastScreen by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(openScreen.value) {
+        if (openScreen.value != lastScreen) { lastScreen = openScreen.value; said = null; asked = null }
+    }
     // Where this device can run a GGUF model (docs/Local-GGUF.md), the installed packages that hold one and what each run is doing.
     val runner = com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost.runner
     val noRuns = remember { kotlinx.coroutines.flow.MutableStateFlow<Map<String, com.hereliesaz.geministrator.providers.gguf.GgufRunState>>(emptyMap()) }
@@ -153,9 +159,10 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         value = if (runner == null) emptyList() else runCatching { store.service.installedModels() }.getOrDefault(emptyList())
     }
     val installedLlms by produceState<List<com.hereliesaz.geministrator.azphalt.InstalledStoreLlm>>(emptyList(), reload) { value = store.service.installedLlms() }
-    val installedTexts by produceState<Set<String>>(emptySet(), reload) {
-        value = runCatching { store.service.installedTextAssets().map { it.first }.toSet() }.getOrDefault(emptySet())
+    val textAssets by produceState<List<Pair<String, String>>>(emptyList(), reload) {
+        value = runCatching { store.service.installedTextAssets() }.getOrDefault(emptyList())
     }
+    val installedTexts = textAssets.map { it.first }.toSet()
     val installedModels by produceState<List<Pair<String, String>>>(emptyList(), reload) {
         value = runCatching { store.service.installedModels().map { it.packageId to it.version } }.getOrDefault(emptyList())
     }
@@ -188,6 +195,156 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
         }
         busy = false
         store.importHandled(request.requestId)
+    }
+    fun remove(target: StoreRemoval) {
+        asked = null
+        scope.launch {
+            busy = true; said = null
+            said = try {
+                val words = when (target.kind) {
+                    StoreRemovalKind.Llm -> { store.service.removeLlm(target.id); getString(Res.string.settings_store_removed, target.name) }
+                    StoreRemovalKind.Text -> { store.service.removeTextAsset(target.id); getString(Res.string.settings_store_removed, target.name) }
+                    StoreRemovalKind.Model -> {
+                        // A model that is running is stopped first, and its endpoint goes with it.
+                        (runStates[target.id] as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Running)?.let { running ->
+                            runner?.stop(target.id)
+                            sources?.let { it.disconnect(running.endpoint.providerId) }
+                        }
+                        store.service.removeModel(target.id); getString(Res.string.settings_store_removed, target.name)
+                    }
+                    StoreRemovalKind.Workflow -> {
+                        val hives = store.service.uninstall(target.id)
+                        getPluralString(Res.plurals.settings_store_removed_hives, hives, target.name, hives)
+                    }
+                }
+                reload++
+                words
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                getString(Res.string.settings_store_listing_not_removed, target.name, plainFailureLineOutsideComposition(failure.message))
+            }
+            busy = false
+        }
+    }
+    val StoreSearch: @Composable () -> Unit = {
+        HudField(query, { query = it }, stringResource(Res.string.settings_store_search), stringResource(Res.string.settings_store_search))
+        Column(Modifier.listScroll(260.dp)) {
+            for (pkg in results.orEmpty()) {
+                val isInstalled = if (pkg.isTextAssetPackage()) pkg.id in installedTexts else storeListingInstalled(pkg.kind, pkg.id, installed.map { it.first }.toSet(), installedModels.map { it.first }.toSet(), installedLlms.map { it.packageId }.toSet())
+                val installedLabel = stringResource(Res.string.settings_store_installed)
+                TapItem(
+                    {
+                        if (storeTap(isInstalled) == StoreTap.ConfirmRemove) {
+                            said = null
+                            asked = StoreRemoval(storeRemovalKind(pkg.kind, pkg.isTextAssetPackage()), pkg.id, pkg.name)
+                        } else scope.launch {
+                            busy = true; said = null
+                            try {
+                                if (pkg.kind == "llm") preparedLlm = store.service.prepareLlmInstall(pkg.id, pkg.latest)
+                                else if (pkg.isTextAssetPackage()) preparedText = store.service.prepareTextAssetInstall(pkg.id, pkg.latest)
+                                else if (pkg.kind == "asset") preparedModel = store.service.prepareModelInstall(pkg.id, pkg.latest)
+                                else prepared = store.service.prepareInstall(pkg.id, pkg.latest)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                said = getString(Res.string.settings_store_listing_not_prepared, pkg.name, plainFailureLineOutsideComposition(failure.message))
+                            }
+                            busy = false
+                        }
+                    }, pkg.name, enabled = !busy, tag = "store-listing-${pkg.id}",
+                ) {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(pkg.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (isInstalled) Text("✓", style = TextStyle(fontSize = 18.sp, color = HudInk), modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = installedLabel }.testTag("store-installed-${pkg.id}"))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(pkg.kind.uppercase(), style = hudCaps(9), maxLines = 1)
+                        // The publisher is a link: it searches the store for what that publisher offers.
+                        pkg.author?.let { who ->
+                            Text("  ·  ", style = hudCaps(9))
+                            Text(who.uppercase(), style = hudCaps(9, HudInk).copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.tappable({ query = who }, label = stringResource(Res.string.settings_store_search_for, who)).padding(vertical = 10.dp))
+                        }
+                        pkg.priceStatus.takeIf { it != "free" }?.let { Text("  ·  " + it.uppercase(), style = hudCaps(9), maxLines = 1) }
+                    }
+                    pkg.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = storeDim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+            if (results != null && results.orEmpty().isEmpty()) {
+                val why = searchFailure
+                Text(if (why == null) stringResource(Res.string.settings_store_nothing_found) else stringResource(Res.string.settings_store_search_failed, why), style = storeDim)
+            }
+        }
+    }
+    val StoreInstalled: @Composable (Int) -> Unit = { total ->
+        if (total == 0) Text(stringResource(Res.string.store_nothing_installed), style = storeDim)
+        installed.forEach { (id, version) ->
+            SectionItem {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
+                    HudAction(stringResource(Res.string.common_remove), { said = null; asked = StoreRemoval(StoreRemovalKind.Workflow, id, id) }, tag = "store-remove-package-$id")
+                }
+            }
+        }
+        installedLlms.forEach { llm ->
+            SectionItem {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${llm.name} ${llm.version}", style = storeDim, modifier = Modifier.weight(1f))
+                    HudAction(stringResource(Res.string.common_remove), { said = null; asked = StoreRemoval(StoreRemovalKind.Llm, llm.packageId, llm.name) }, tag = "store-remove-llm-${llm.packageId}")
+                }
+            }
+        }
+        textAssets.forEach { (id, version) ->
+            SectionItem {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
+                    HudAction(stringResource(Res.string.common_remove), { said = null; asked = StoreRemoval(StoreRemovalKind.Text, id, id) }, tag = "store-remove-data-$id")
+                }
+            }
+        }
+        installedModels.forEach { (id, version) ->
+            SectionItem {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
+                HudAction(stringResource(Res.string.common_remove), { said = null; asked = StoreRemoval(StoreRemovalKind.Model, id, id) }, tag = "store-remove-$id")
+            }
+            // A GGUF model can be run on this phone: llama.cpp in the hidden Linux runtime, answering as a free endpoint of your own.
+            val gguf = modelPackages.firstOrNull { it.packageId == id }?.let { runner?.runnable(it) }
+            if (runner != null && gguf != null) when (val state = runStates[id]) {
+                is com.hereliesaz.geministrator.providers.gguf.GgufRunState.Working -> Text(state.stage.uppercase(), style = hudCaps(9))
+                is com.hereliesaz.geministrator.providers.gguf.GgufRunState.Running -> {
+                    Text(stringResource(Res.string.settings_store_running) + "  ·  " + stringResource(Res.string.settings_store_answers_as, state.endpoint.name), style = hudCaps(9))
+                    HudAction(stringResource(Res.string.hive_stop_run), {
+                        scope.launch {
+                            runner.stop(id)
+                            sources?.let { it.disconnect(state.endpoint.providerId) }
+                            said = getString(Res.string.settings_store_stopped, gguf.name)
+                        }
+                    }, tag = "store-gguf-stop-$id")
+                }
+                else -> {
+                    (state as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Failed)?.let { Text(plainFailureLine(it.reason), style = storeDim) }
+                    val blocked = runner.unavailableReason()
+                    if (blocked != null) Text(blocked, style = storeDim) else HudAction(stringResource(Res.string.settings_store_run_on_phone), {
+                        scope.launch {
+                            said = try {
+                                val started = runner.start(gguf)
+                                // The server's key is this run's own; the Source is linked with it, and switched on.
+                                sources?.saveKey?.invoke(started.endpoint.providerId, started.apiKey)
+                                ProviderEnablement.set(started.endpoint.providerId, true)
+                                getString(Res.string.settings_store_running_now, gguf.name)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                getString(Res.string.settings_store_could_not_run, gguf.name, plainFailureLineOutsideComposition(failure.message))
+                            }
+                        }
+                    }, glyph = HudGlyph.Check, tag = "store-gguf-run-$id")
+                }
+            }
+            }
+        }
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // What a tap did is said first: under a long list (a sheet that scrolls as a whole does not cap it) it would sit out of sight, and a
@@ -258,182 +415,26 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 busy = false
             }
         }) else {
-            val asked = confirmListing
-            if (asked != null) {
-                BackFromHere { confirmListing = null }
-                Text(stringResource(Res.string.settings_store_are_you_sure), style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
-                Text(
-                    if (asked.kind == "workflow" || asked.kind == "role") stringResource(Res.string.settings_store_remove_named_hives, asked.name)
-                    else stringResource(Res.string.settings_store_remove_named, asked.name),
-                    style = storeDim,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HudAction(stringResource(Res.string.common_yes), {
-                        confirmListing = null
-                        scope.launch {
-                            busy = true; said = null
-                            try {
-                            // A tap on what is installed takes it away, by the same paths as Remove below.
-                            said = when (asked.kind) {
-                                "llm" -> { store.service.removeLlm(asked.id); getString(Res.string.settings_store_removed, asked.name) }
-                                "asset" -> if (asked.isTextAssetPackage()) {
-                                    store.service.removeTextAsset(asked.id); getString(Res.string.settings_store_removed, asked.name)
-                                } else {
-                                    (runStates[asked.id] as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Running)?.let { running ->
-                                        runner?.stop(asked.id)
-                                        sources?.let { it.disconnect(running.endpoint.providerId) }
-                                    }
-                                    store.service.removeModel(asked.id); getString(Res.string.settings_store_removed, asked.name)
-                                }
-                                else -> { val hives = store.service.uninstall(asked.id); getPluralString(Res.plurals.settings_store_removed_hives, hives, asked.name, hives) }
-                            }
-                            reload++
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (failure: Exception) {
-                                said = getString(Res.string.settings_store_listing_not_removed, asked.name, plainFailureLineOutsideComposition(failure.message))
-                            }
-                            busy = false
-                        }
-                    }, glyph = HudGlyph.Check, tag = "store-listing-remove-yes")
-                    HudAction(stringResource(Res.string.queen_takeover_decline), { confirmListing = null }, tag = "store-listing-remove-no")
-                }
-            } else {
-            HudField(query, { query = it }, stringResource(Res.string.settings_store_search), stringResource(Res.string.settings_store_search))
-            Column(Modifier.listScroll(260.dp)) {
-                for (pkg in results.orEmpty()) {
-                    val isInstalled = if (pkg.isTextAssetPackage()) pkg.id in installedTexts else storeListingInstalled(pkg.kind, pkg.id, installed.map { it.first }.toSet(), installedModels.map { it.first }.toSet(), installedLlms.map { it.packageId }.toSet())
-                    val installedLabel = stringResource(Res.string.settings_store_installed)
-                    TapItem(
-                        {
-                            scope.launch {
-                                busy = true; said = null
-                                try {
-                                    if (storeTap(isInstalled) == StoreTap.ConfirmRemove) {
-                                        confirmListing = pkg
-                                    } else if (pkg.kind == "llm") preparedLlm = store.service.prepareLlmInstall(pkg.id, pkg.latest)
-                                    else if (pkg.isTextAssetPackage()) preparedText = store.service.prepareTextAssetInstall(pkg.id, pkg.latest)
-                                    else if (pkg.kind == "asset") preparedModel = store.service.prepareModelInstall(pkg.id, pkg.latest)
-                                    else prepared = store.service.prepareInstall(pkg.id, pkg.latest)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (failure: Exception) {
-                                    said = getString(
-                                        if (isInstalled) Res.string.settings_store_listing_not_removed else Res.string.settings_store_listing_not_prepared,
-                                        pkg.name, plainFailureLineOutsideComposition(failure.message),
-                                    )
-                                }
-                                busy = false
-                            }
-                        }, pkg.name, enabled = !busy, tag = "store-listing-${pkg.id}",
+            val total = installed.size + installedModels.size + installedLlms.size + textAssets.size
+            SubScreens(
+                listOf(
+                    MenuScreen(stringResource(Res.string.store_menu_search), stringResource(Res.string.store_menu_search_summary), "store-open-search") {
+                        val question = asked
+                        if (question != null) RemoveQuestion(question, onKeep = { asked = null }, onRemove = { remove(question) })
+                        else StoreSearch()
+                    },
+                    MenuScreen(
+                        stringResource(Res.string.settings_store_installed),
+                        if (total == 0) stringResource(Res.string.store_menu_nothing_installed) else stringResource(Res.string.store_menu_installed_count, total),
+                        "store-open-installed",
                     ) {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Text(pkg.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            if (isInstalled) Text("✓", style = TextStyle(fontSize = 18.sp, color = HudInk), modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = installedLabel }.testTag("store-installed-${pkg.id}"))
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(pkg.kind.uppercase(), style = hudCaps(9), maxLines = 1)
-                            // The publisher is a link: it searches the store for what that publisher offers.
-                            pkg.author?.let { who ->
-                                Text("  ·  ", style = hudCaps(9))
-                                Text(who.uppercase(), style = hudCaps(9, HudInk).copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.tappable({ query = who }, label = stringResource(Res.string.settings_store_search_for, who)).padding(vertical = 10.dp))
-                            }
-                            pkg.priceStatus.takeIf { it != "free" }?.let { Text("  ·  " + it.uppercase(), style = hudCaps(9), maxLines = 1) }
-                        }
-                        pkg.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = storeDim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                    }
-                }
-                if (results != null && results.orEmpty().isEmpty()) {
-                    val why = searchFailure
-                    Text(if (why == null) stringResource(Res.string.settings_store_nothing_found) else stringResource(Res.string.settings_store_search_failed, why), style = storeDim)
-                }
-            }
-            }
-            if (installed.isNotEmpty() || installedModels.isNotEmpty() || installedLlms.isNotEmpty()) {
-                HudCaption(stringResource(Res.string.settings_store_installed))
-                installed.forEach { (id, version) ->
-                    SectionItem {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
-                            if (confirmRemove != id) HudAction(stringResource(Res.string.common_remove), { confirmRemove = id }, tag = "store-remove-package-$id")
-                        }
-                        if (confirmRemove == id) {
-                            Text(stringResource(Res.string.settings_store_hives_deleted), style = storeDim)
-                            Row {
-                                HudAction(stringResource(Res.string.settings_store_remove_it), {
-                                    scope.launch {
-                                        said = try {
-                                            val hives = store.service.uninstall(id)
-                                            getPluralString(Res.plurals.settings_store_removed_hives, hives, id, hives)
-                                        } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { getString(Res.string.settings_store_could_not_remove, plainFailureLineOutsideComposition(failure.message)) }
-                                        confirmRemove = null
-                                        reload++
-                                    }
-                                }, tag = "store-remove-package-confirm-$id")
-                                HudAction(stringResource(Res.string.settings_store_keep_it), { confirmRemove = null }, tag = "store-remove-package-keep-$id")
-                            }
-                        }
-                    }
-                }
-                installedLlms.forEach { llm ->
-                    SectionItem { Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text("${llm.name} ${llm.version}", style = storeDim, modifier = Modifier.weight(1f))
-                        HudAction(stringResource(Res.string.common_remove), { store.service.removeLlm(llm.packageId); reload++ }, tag = "store-remove-llm-${llm.packageId}")
-                    } }
-                }
-                installedModels.forEach { (id, version) ->
-                    SectionItem {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
-                        HudAction(stringResource(Res.string.common_remove), {
-                            scope.launch {
-                                // A model that is running is stopped first, and its endpoint goes with it.
-                                (runStates[id] as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Running)?.let { running ->
-                                    runner?.stop(id)
-                                    sources?.let { it.disconnect(running.endpoint.providerId) }
-                                }
-                                said = try { store.service.removeModel(id); reload++; getString(Res.string.settings_store_removed, id) } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { getString(Res.string.settings_store_could_not_remove, plainFailureLineOutsideComposition(failure.message)) }
-                            }
-                        }, tag = "store-remove-$id")
-                    }
-                    // A GGUF model can be run on this phone: llama.cpp in the hidden Linux runtime, answering as a free endpoint of your own.
-                    val gguf = modelPackages.firstOrNull { it.packageId == id }?.let { runner?.runnable(it) }
-                    if (runner != null && gguf != null) when (val state = runStates[id]) {
-                        is com.hereliesaz.geministrator.providers.gguf.GgufRunState.Working -> Text(state.stage.uppercase(), style = hudCaps(9))
-                        is com.hereliesaz.geministrator.providers.gguf.GgufRunState.Running -> {
-                            Text(stringResource(Res.string.settings_store_running) + "  ·  " + stringResource(Res.string.settings_store_answers_as, state.endpoint.name), style = hudCaps(9))
-                            HudAction(stringResource(Res.string.hive_stop_run), {
-                                scope.launch {
-                                    runner.stop(id)
-                                    sources?.let { it.disconnect(state.endpoint.providerId) }
-                                    said = getString(Res.string.settings_store_stopped, gguf.name)
-                                }
-                            }, tag = "store-gguf-stop-$id")
-                        }
-                        else -> {
-                            (state as? com.hereliesaz.geministrator.providers.gguf.GgufRunState.Failed)?.let { Text(plainFailureLine(it.reason), style = storeDim) }
-                            val blocked = runner.unavailableReason()
-                            if (blocked != null) Text(blocked, style = storeDim) else HudAction(stringResource(Res.string.settings_store_run_on_phone), {
-                                scope.launch {
-                                    said = try {
-                                        val started = runner.start(gguf)
-                                        // The server's key is this run's own; the Source is linked with it, and switched on.
-                                        sources?.saveKey?.invoke(started.endpoint.providerId, started.apiKey)
-                                        ProviderEnablement.set(started.endpoint.providerId, true)
-                                        getString(Res.string.settings_store_running_now, gguf.name)
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (failure: Exception) {
-                                        getString(Res.string.settings_store_could_not_run, gguf.name, plainFailureLineOutsideComposition(failure.message))
-                                    }
-                                }
-                            }, glyph = HudGlyph.Check, tag = "store-gguf-run-$id")
-                        }
-                    }
-                    }
-                }
-            }
+                        val question = asked
+                        if (question != null) RemoveQuestion(question, onKeep = { asked = null }, onRemove = { remove(question) })
+                        else StoreInstalled(total)
+                    },
+                ),
+                openTag = openScreen,
+            )
         }
     }
 }
@@ -450,6 +451,35 @@ internal enum class StoreTap { ConfirmRemove, Prepare }
 
 internal fun storeTap(installed: Boolean): StoreTap = if (installed) StoreTap.ConfirmRemove else StoreTap.Prepare
 
+/** Which of the store's installers takes a package away again. */
+internal enum class StoreRemovalKind { Workflow, Llm, Model, Text }
+
+/** One thing the keeper asked to remove. */
+internal data class StoreRemoval(val kind: StoreRemovalKind, val id: String, val name: String)
+
+/** How a listing of [kind] is removed; [textAsset] is an `asset` that is text data, not a model. */
+internal fun storeRemovalKind(kind: String, textAsset: Boolean): StoreRemovalKind = when {
+    kind == "llm" -> StoreRemovalKind.Llm
+    textAsset -> StoreRemovalKind.Text
+    kind == "asset" -> StoreRemovalKind.Model
+    else -> StoreRemovalKind.Workflow
+}
+
+/** The one question before anything is removed. */
+@Composable
+private fun RemoveQuestion(target: StoreRemoval, onKeep: () -> Unit, onRemove: () -> Unit) {
+    PageHeader(stringResource(Res.string.settings_store_are_you_sure), tag = "store-back", onBack = onKeep)
+    Text(
+        if (target.kind == StoreRemovalKind.Workflow) stringResource(Res.string.settings_store_remove_named_hives, target.name)
+        else stringResource(Res.string.settings_store_remove_named, target.name),
+        style = storeDim,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        HudAction(stringResource(Res.string.settings_store_remove_it), onRemove, glyph = HudGlyph.Check, tag = "store-remove-confirm")
+        HudAction(stringResource(Res.string.settings_store_keep_it), onKeep, tag = "store-remove-keep")
+    }
+}
+
 /** The store's one line of news: working, or what the last tap came to. Kept above the list so it is never scrolled out of sight. */
 @Composable
 internal fun StoreStatus(busy: Boolean, said: String?) {
@@ -464,7 +494,7 @@ private val storeDim: TextStyle
 @Composable
 private fun PreparedInstall(prepared: AzphaltPreparedInstall, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val plan = prepared.plan
-    Row(verticalAlignment = Alignment.CenterVertically) { BackFromHere(onCancel); HudBackButton(onCancel, tag = "store-back"); Text("${plan.name} ${plan.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk)) }
+    PageHeader("${plan.name} ${plan.version}", tag = "store-back", onBack = onCancel)
     Text(plan.packageKind.uppercase() + if (prepared.localImport) "  ·  " + stringResource(Res.string.settings_store_from_file) else "", style = hudCaps(9))
     Text(
         when {
@@ -501,7 +531,7 @@ private fun PreparedInstall(prepared: AzphaltPreparedInstall, busy: Boolean, onC
 @Composable
 private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val trust = prepared.verification
-    Row(verticalAlignment = Alignment.CenterVertically) { BackFromHere(onCancel); HudBackButton(onCancel, tag = "store-back"); Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk)) }
+    PageHeader("${prepared.detail.name} ${prepared.version}", tag = "store-back", onBack = onCancel)
     Text(stringResource(Res.string.settings_store_model) + if (prepared.localImport) "  ·  " + stringResource(Res.string.settings_store_from_file) else "", style = hudCaps(9))
     Text(
         when {
@@ -533,8 +563,7 @@ private fun PreparedModel(prepared: AzphaltPreparedModelInstall, busy: Boolean, 
 @Composable
 private fun PreparedTextAsset(prepared: AzphaltStoreService.PreparedTextAsset, busy: Boolean, onCancel: () -> Unit, onInstall: (untrustedSigner: Boolean, publisherChanged: Boolean) -> Unit) {
     val trust = prepared.verification
-    BackFromHere(onCancel)
-    Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk))
+    PageHeader("${prepared.detail.name} ${prepared.version}", tag = "store-back", onBack = onCancel)
     Text(stringResource(Res.string.settings_store_data_package), style = hudCaps(9))
     Text(
         when {
@@ -566,7 +595,7 @@ private fun PreparedLlm(
     val handling = prepared.llm.dataHandling
     var address by remember { mutableStateOf("") }
     val addressInput = prepared.endpointUrlInput
-    Row(verticalAlignment = Alignment.CenterVertically) { BackFromHere(onCancel); HudBackButton(onCancel, tag = "store-back"); Text("${prepared.detail.name} ${prepared.version}", style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk)) }
+    PageHeader("${prepared.detail.name} ${prepared.version}", tag = "store-back", onBack = onCancel)
     Text(stringResource(Res.string.settings_store_language_model), style = hudCaps(9))
     Text(
         when {

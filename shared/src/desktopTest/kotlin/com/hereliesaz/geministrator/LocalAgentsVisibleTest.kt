@@ -12,6 +12,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -57,13 +58,39 @@ class LocalAgentsVisibleTest {
         System.getenv("AIVE_SHOTS")?.let { File(it, "local-agents.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
     }
 
+    /** Its first screen is rows; the agents are a screen of their own, and the source preference is under Sources. */
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test
-    fun theSectionHoldsItsSourcePreference() = androidx.compose.ui.test.runComposeUiTest {
+    fun theSectionIsRowsAndTheAgentsHaveTheirOwnScreen() = androidx.compose.ui.test.runComposeUiTest {
+        val removable = object : CliAgentHost by host {
+            override val removeRuntimeLabel: String get() = "Remove the runtime"
+        }
         setContent {
             LoadAzphaltFonts()
-            CompositionLocalProvider(LocalCliAgentHost provides host) { SectionScreen(SettingsSection.LocalAgents, SettingsActions(localAgents = true)) }
+            CompositionLocalProvider(LocalCliAgentHost provides removable) {
+                Column { SectionScreen(SettingsSection.LocalAgents, SettingsActions(localAgents = true)) }
+            }
         }
+        onNodeWithTag("cli-remove-runtime").assertDoesNotExist()
+        onNodeWithTag("sources-subscription-first").assertDoesNotExist()
+        onNodeWithTag("local-open-agents").performClick()
+        onNodeWithTag("settings-back").assertExists()
+        onNodeWithTag("cli-remove-runtime").performClick()
+        onNodeWithTag("cli-remove-runtime-confirm").assertExists()
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun theSourcePreferenceHasItsOwnScreenUnderSources() = androidx.compose.ui.test.runComposeUiTest {
+        val sources = SourcesActions(emptySet(), emptyMap(), problem = false, saveKey = null, connectFree = { }, disconnect = {})
+        setContent {
+            LoadAzphaltFonts()
+            CompositionLocalProvider(LocalCliAgentHost provides host) { Column { SectionScreen(SettingsSection.Sources, SettingsActions(sources = sources)) } }
+        }
+        onNodeWithTag("sources-open-list").assertExists()
+        onNodeWithTag("sources-open-endpoint").assertExists()
+        onNodeWithTag("sources-subscription-first").assertDoesNotExist()
+        onNodeWithTag("sources-open-subscriptions").performClick()
         onNodeWithTag("sources-subscription-first").assertExists()
     }
 }

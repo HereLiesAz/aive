@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -129,10 +130,19 @@ class SettingsPanelTest {
         return bytes
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    private fun deviceTokensAreUnderConnections() = runComposeUiTest {
+        setContent { LoadAzphaltFonts(); HudCard { SectionMenu("Settings", SettingsActions(device = device()), SettingsGroup.Settings, onClose = {}, startOn = SettingsSection.Device) } }
+        onNodeWithTag("device-token-copy").assertDoesNotExist()
+        onNodeWithTag("device-connections").performClick()
+        onNodeWithTag("device-token-copy").assertExists()
+        onNodeWithTag("device-token-reset").assertExists()
+    }
+
     @Test
     fun thisDeviceAndTheComputePoolAreDrawn() {
         draw("settings-device", SettingsActions(device = device()), SettingsSection.Device, 760)
-        assertShows(SettingsActions(device = device()), SettingsSection.Device, "device-token-copy", "device-token-reset")
+        deviceTokensAreUnderConnections()
         val compute = ComputeActions(
             DistributedComputeUiState(DistributedComputeConfiguration(relayUrl = "https://relay.example", poolId = "studio", nodeId = "desk", displayName = "Desk", sharingEnabled = true), tokenConfigured = true, connected = true),
             limit = null, onSave = { _, _ -> }, onDisconnect = {}, onRevoke = {},
@@ -142,6 +152,7 @@ class SettingsPanelTest {
         draw("settings-compute-limit", SettingsActions(compute = ComputeActions(DistributedComputeUiState(), PlatformLimit.PlayStore, { _, _ -> }, {}, {})), SettingsSection.Compute, 400)
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun theToolsSectionIsDrawnWithItsServers() {
         val mcp = host()
@@ -157,7 +168,15 @@ class SettingsPanelTest {
             requireNotNull(scene.render(200_000_000L).encodeToData(EncodedImageFormat.PNG)).bytes
         }
         ScreenshotChecks.check("settings tools", bytes, 720, 640)
-        assertShows(SettingsActions(tools = ToolsActions(mcp)), SettingsSection.Tools, "mcp-check-${server.id}", "mcp-remove-${server.id}", "mcp-add-open")
+        assertShows(SettingsActions(tools = ToolsActions(mcp)), SettingsSection.Tools, "mcp-server-${server.id}", "mcp-add-open")
+        runComposeUiTest {
+            setContent { LoadAzphaltFonts(); HudCard { SectionMenu("Settings", SettingsActions(tools = ToolsActions(mcp)), SettingsSection.Tools.group, onClose = {}, startOn = SettingsSection.Tools) } }
+            onNodeWithTag("mcp-remove-${server.id}").assertDoesNotExist()
+            onNodeWithTag("mcp-server-${server.id}").performClick()
+            onNodeWithTag("mcp-check-${server.id}").assertExists()
+            onNodeWithTag("mcp-remove-${server.id}").performClick()
+            onNodeWithTag("mcp-remove-confirm-${server.id}").assertExists()
+        }
         System.getenv("AIVE_SHOTS")?.let { File(it, "settings-tools.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
     }
 }

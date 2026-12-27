@@ -1,6 +1,20 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.resources.sources_tab_available
+import com.hereliesaz.geministrator.resources.more_sources_allow_per_call
+import com.hereliesaz.geministrator.resources.more_sources_per_call_off
+import com.hereliesaz.geministrator.resources.more_sources_per_call_on
+import com.hereliesaz.geministrator.resources.more_sources_subscriptions_first
+import com.hereliesaz.geministrator.resources.more_sources_subscriptions_first_detail
+import com.hereliesaz.geministrator.resources.sources_menu_endpoint
+import com.hereliesaz.geministrator.resources.sources_menu_endpoint_summary
+import com.hereliesaz.geministrator.resources.sources_menu_failing
+import com.hereliesaz.geministrator.resources.sources_menu_list
+import com.hereliesaz.geministrator.resources.sources_menu_list_summary
+import com.hereliesaz.geministrator.resources.sources_menu_spend_summary
+import com.hereliesaz.geministrator.resources.sources_menu_subscriptions
+import com.hereliesaz.geministrator.resources.sources_menu_subscriptions_off
+import com.hereliesaz.geministrator.resources.sources_menu_subscriptions_on
 import com.hereliesaz.geministrator.resources.sources_tab_disabled
 import com.hereliesaz.geministrator.resources.sources_tab_enabled
 import com.hereliesaz.geministrator.resources.sources_failure_failed
@@ -205,6 +219,59 @@ private fun emptySourceTab(tab: SourceTab): String = when (tab) {
     SourceTab.Available -> stringResource(Res.string.settings_sources_empty_available)
 }
 
+/** The Sources' menu: rows only, each a screen of its own (the Sources, an endpoint of your own, the spend caps, the subscriptions). */
+@Composable
+internal fun SourcesMenu(actions: SourcesActions) {
+    val cliHost = com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current
+    var preference by remember { mutableStateOf(com.hereliesaz.geministrator.providers.SourcePreferenceStore.current) }
+    val failing = actions.failed.keys.map { vendorOf(it) ?: it }.toSet().size
+    SubScreens(
+        listOfNotNull(
+            MenuScreen(
+                stringResource(Res.string.sources_menu_list),
+                if (failing > 0) stringResource(Res.string.sources_menu_failing, failing) else stringResource(Res.string.sources_menu_list_summary),
+                "sources-open-list",
+            ) { SourcesList(actions) }.takeIf { actions.listed },
+            MenuScreen(
+                stringResource(Res.string.sources_menu_endpoint), stringResource(Res.string.sources_menu_endpoint_summary), "sources-open-endpoint",
+            ) { MyEndpointsBlock(actions) }.takeIf { actions.listed },
+            actions.spend?.let { store ->
+                MenuScreen(
+                    stringResource(Res.string.settings_sources_spend_caps), stringResource(Res.string.sources_menu_spend_summary), "sources-open-spend",
+                ) { SpendCapsRows(store) }
+            },
+            // Only where there is a command-line agent to put first.
+            MenuScreen(
+                stringResource(Res.string.sources_menu_subscriptions),
+                stringResource(if (preference.subscriptionFirst) Res.string.sources_menu_subscriptions_on else Res.string.sources_menu_subscriptions_off),
+                "sources-open-subscriptions",
+            ) {
+                SubscriptionPreference(preference) { next ->
+                    com.hereliesaz.geministrator.providers.SourcePreferenceStore.set(next)
+                    preference = next
+                }
+            }.takeIf { cliHost != null },
+        ),
+    )
+}
+
+/** Whether work goes to the subscriptions' own agents first, and whether a Source that bills every call may still be used. */
+@Composable
+private fun SubscriptionPreference(
+    preference: com.hereliesaz.geministrator.providers.SourcePreference, change: (com.hereliesaz.geministrator.providers.SourcePreference) -> Unit,
+) {
+    DeviceSwitch(
+        stringResource(Res.string.more_sources_subscriptions_first), preference.subscriptionFirst, "sources-subscription-first",
+        detail = stringResource(Res.string.more_sources_subscriptions_first_detail),
+    ) { change(preference.copy(subscriptionFirst = it)) }
+    if (preference.subscriptionFirst) {
+        DeviceSwitch(
+            stringResource(Res.string.more_sources_allow_per_call), preference.allowPerCall, "sources-allow-per-call",
+            detail = if (preference.allowPerCall) stringResource(Res.string.more_sources_per_call_on) else stringResource(Res.string.more_sources_per_call_off),
+        ) { change(preference.copy(allowPerCall = it)) }
+    }
+}
+
 /** One row per Source, in three tabs (Enabled, Disabled, Available), failed ones first in each. */
 @Composable
 internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier) {
@@ -249,12 +316,9 @@ internal fun SourcesList(actions: SourcesActions, modifier: Modifier = Modifier)
                     } else {
                         rows.forEach { entry -> SourceRow(entry, actions) { detailId = entry.id } }
                     }
-                    // Adding one of your own is making a new Source available.
-                    if (shown == SourceTab.Available) MyEndpointsBlock(actions)
                 }
             }
         }
-        actions.spend?.let { SpendCapsRows(it) }
     }
 }
 
@@ -278,7 +342,6 @@ private fun SpendCapsRows(store: SpendCapStore) {
     val hourCap = parseCap(hour)
     val changed = run.trim() != capText(saved.runCostCapUsd) || hour.trim() != capText(saved.hourlySpendCapUsd)
     Column(Modifier.fillMaxWidth()) {
-        HudCaption(stringResource(Res.string.settings_sources_spend_caps))
         Text(
             stringResource(Res.string.settings_sources_spend_caps_note),
             style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim),
@@ -421,11 +484,7 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
     var editing by remember(entry.id) { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            BackFromHere(onBack)
-            HudBackButton(onBack, tag = "source-back")
-            Text(entry.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 24.sp, color = HudInk), modifier = Modifier.weight(1f))
-        }
+        PageHeader(entry.displayName, tag = "source-back", onBack = onBack)
         Text(entry.descriptionText(), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
         if (failure != null) Text(stringResource(failureLabelFor(failureEntry, failure)), style = hudCaps(10))
         if (failure == ErrorKind.RateLimited || failure == ErrorKind.Blocked) {

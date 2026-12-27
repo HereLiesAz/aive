@@ -1,7 +1,7 @@
 # Running a GGUF model from the Store on a phone
 
 A package of type `gguf` (docs/Liquid-LFM3.md; the Store lists the LFM3 ones) is a model file for llama.cpp. On an Android phone with the Linux runtime
-(docs/Local-CLI-Agents.md, "On a phone"), Settings > Store shows **Run on this phone** under it. The same runtime that runs the vendors' command-line agents
+(docs/Local-CLI-Agents.md, "On a phone"), Evolve > Store > Installed shows **Run on this phone** under it. The same runtime that runs the vendors' command-line agents
 runs the model, so nothing new is bundled in the app.
 
 Status: written and unit-tested for its pure parts (which file is the model, the server's arguments, the memory check, the endpoint's name). **Not run on a

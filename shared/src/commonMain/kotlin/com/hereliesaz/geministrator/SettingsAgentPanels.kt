@@ -52,7 +52,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Settings > Memory: claims the agents sent one another, and the specialists behind them (docs/roadmap.md, shared working memory
+ * Settings > Memory > Agents' notes: claims the agents sent one another. Evolve > Specialists: the specialists behind them (docs/roadmap.md, shared working memory
  * and evidence ledger). Read-only except forgetting a claim and giving a specialist a name. Labels are the sender's own, never a verdict.
  */
 
@@ -73,9 +73,6 @@ internal class SpecialistActions(
     val restrictTools: (suspend (id: String, roleId: String, checked: Set<String>) -> Unit)? = null,
 )
 
-private val panelTitle: TextStyle
-    @Composable get() = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk)
-
 private fun basisLabel(basis: DeclaredBasis): StringResource = when (basis) {
     DeclaredBasis.Observation -> Res.string.agentclaims_basis_observation
     DeclaredBasis.Inference -> Res.string.agentclaims_basis_inference
@@ -90,7 +87,6 @@ internal fun AgentClaimsPanel(claims: AgentClaimActions) {
     LaunchedEffect(reload) { book = runCatchingCancellable { claims.book() }.getOrDefault(EvidenceBook()) }
     val rows = book?.let { peerClaimRows(it) }.orEmpty()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.agentclaims_title), style = panelTitle)
         Text(stringResource(Res.string.agentclaims_lead), style = deviceDim)
         if (book != null && rows.isEmpty()) Text(stringResource(Res.string.agentclaims_none), style = deviceDim)
         rows.forEach { row ->
@@ -129,7 +125,6 @@ internal fun SpecialistsPanel(specialists: SpecialistActions) {
         }.orEmpty()
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.specialists_title), style = panelTitle)
         Text(stringResource(Res.string.specialists_lead), style = deviceDim)
         if (rows != null && rows.orEmpty().isEmpty()) Text(stringResource(Res.string.specialists_none), style = deviceDim)
         rows.orEmpty().forEach { row ->

@@ -24,15 +24,17 @@ import com.hereliesaz.geministrator.resources.mempanel_bank_expand_grows
 import com.hereliesaz.geministrator.resources.mempanel_bank_expand_lead
 import com.hereliesaz.geministrator.resources.mempanel_bank_expand_reason
 import com.hereliesaz.geministrator.resources.mempanel_bank_expand_takes
-import com.hereliesaz.geministrator.resources.mempanel_bank_expand_title
 import com.hereliesaz.geministrator.resources.mempanel_bank_expansion_row
 import com.hereliesaz.geministrator.resources.mempanel_bank_lead
 import com.hereliesaz.geministrator.resources.mempanel_bank_neighborhoods
 import com.hereliesaz.geministrator.resources.mempanel_bank_none
 import com.hereliesaz.geministrator.resources.mempanel_bank_shown
-import com.hereliesaz.geministrator.resources.mempanel_bank_title
 import com.hereliesaz.geministrator.resources.mempanel_bank_unreadable
 import com.hereliesaz.geministrator.resources.memctl_failed
+import com.hereliesaz.geministrator.resources.memctl_cancel
+import com.hereliesaz.geministrator.resources.memwiden_confirm
+import com.hereliesaz.geministrator.resources.memwiden_none
+import com.hereliesaz.geministrator.resources.memwiden_yes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -52,12 +54,51 @@ internal fun MemoryBankPanel(keeper: MemoryKeeperActions) {
     val known by controller.knownBanks.collectAsState()
     val selected by controller.selectedBank.collectAsState()
     val unreadable by controller.unreadableBanks.collectAsState()
+    var failed by remember { mutableStateOf(false) }
+    val rows = bankRows(known, selected, unreadable)
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(Res.string.mempanel_bank_lead), style = deviceDim)
+        if (rows.isEmpty()) Text(stringResource(Res.string.mempanel_bank_none), style = deviceDim)
+        rows.forEach { row ->
+            ChoiceItem(
+                row.selected, {
+                    scope.launch {
+                        failed = try {
+                            controller.selectBank(row.bank)
+                            false
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            true
+                        }
+                    }
+                }, stringResource(Res.string.mempanel_bank_choose, row.bank),
+                tag = "memory-bank-${row.bank}", enabled = !row.selected && !row.unreadable,
+            ) {
+                Text(
+                    if (row.unreadable) stringResource(Res.string.mempanel_bank_unreadable, row.bank)
+                    else if (row.selected) stringResource(Res.string.mempanel_bank_shown, row.bank)
+                    else row.bank,
+                    style = deviceDim,
+                )
+            }
+        }
+        if (failed) Text(stringResource(Res.string.memctl_failed), style = deviceDim)
+    }
+}
+
+/** The record of widened neighborhoods, and widening one more: permanent, so it asks first. */
+@Composable
+internal fun MemoryWidenPanel(keeper: MemoryKeeperActions) {
+    val controller = keeper.controller
+    val scope = rememberLoggedScope()
     val log by controller.lineageLog.collectAsState()
     var grows by remember { mutableStateOf<String?>(null) }
     var takes by remember { mutableStateOf<String?>(null) }
+    var asking by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var doneRow by remember { mutableStateOf<Pair<String, String>?>(null) }
-    val rows = bankRows(known, selected, unreadable)
     val neighborhoods = lineageNeighborhoods(log)
 
     fun work(block: suspend () -> Unit) {
@@ -74,23 +115,6 @@ internal fun MemoryBankPanel(keeper: MemoryKeeperActions) {
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.mempanel_bank_title), style = bankTitle)
-        Text(stringResource(Res.string.mempanel_bank_lead), style = deviceDim)
-        if (rows.isEmpty()) Text(stringResource(Res.string.mempanel_bank_none), style = deviceDim)
-        rows.forEach { row ->
-            ChoiceItem(
-                row.selected, { work { controller.selectBank(row.bank) } }, stringResource(Res.string.mempanel_bank_choose, row.bank),
-                tag = "memory-bank-${row.bank}", enabled = !row.selected && !row.unreadable,
-            ) {
-                Text(
-                    if (row.unreadable) stringResource(Res.string.mempanel_bank_unreadable, row.bank)
-                    else if (row.selected) stringResource(Res.string.mempanel_bank_shown, row.bank)
-                    else row.bank,
-                    style = deviceDim,
-                )
-            }
-        }
-
         val expansions = expansionRows(log)
         if (neighborhoods.isNotEmpty()) {
             Text(stringResource(Res.string.mempanel_bank_neighborhoods), style = bankTitle)
@@ -98,14 +122,14 @@ internal fun MemoryBankPanel(keeper: MemoryKeeperActions) {
                 SectionItem { Text(stringResource(Res.string.mempanel_bank_expansion_row, grew, took), style = deviceDim) }
             }
         }
+        if (neighborhoods.size <= 1) Text(stringResource(Res.string.memwiden_none), style = deviceDim)
         if (neighborhoods.size > 1) {
-            Text(stringResource(Res.string.mempanel_bank_expand_title), style = bankTitle)
             Text(stringResource(Res.string.mempanel_bank_expand_lead), style = deviceDim)
             neighborhoods.forEach { id ->
-                if (id != grows) SectionItem { HudAction(stringResource(Res.string.mempanel_bank_expand_grows, id), { grows = id }, tag = "memory-expand-grows-$id") }
+                if (id != grows) SectionItem { HudAction(stringResource(Res.string.mempanel_bank_expand_grows, id), { grows = id; asking = false }, tag = "memory-expand-grows-$id") }
             }
             neighborhoods.forEach { id ->
-                if (id != takes && id != grows) SectionItem { HudAction(stringResource(Res.string.mempanel_bank_expand_takes, id), { takes = id }, tag = "memory-expand-takes-$id") }
+                if (id != takes && id != grows) SectionItem { HudAction(stringResource(Res.string.mempanel_bank_expand_takes, id), { takes = id; asking = false }, tag = "memory-expand-takes-$id") }
             }
             grows?.let { Text(stringResource(Res.string.mempanel_bank_expand_grows, it), style = deviceDim) }
             takes?.let { Text(stringResource(Res.string.mempanel_bank_expand_takes, it), style = deviceDim) }
@@ -114,14 +138,21 @@ internal fun MemoryBankPanel(keeper: MemoryKeeperActions) {
             if (canExpand(neighborhoods, grows, takes)) {
                 val grew = grows.orEmpty()
                 val took = takes.orEmpty()
-                HudAction(stringResource(Res.string.mempanel_bank_expand_do), {
-                    work {
-                        controller.expandProject(grew, took, by, reason)
-                        doneRow = grew to took
-                        grows = null
-                        takes = null
-                    }
-                }, tag = "memory-expand-do")
+                if (!asking) {
+                    HudAction(stringResource(Res.string.mempanel_bank_expand_do), { asking = true }, tag = "memory-expand-do")
+                } else {
+                    Text(stringResource(Res.string.memwiden_confirm, grew, took), style = deviceDim)
+                    HudAction(stringResource(Res.string.memwiden_yes), {
+                        asking = false
+                        work {
+                            controller.expandProject(grew, took, by, reason)
+                            doneRow = grew to took
+                            grows = null
+                            takes = null
+                        }
+                    }, tag = "memory-expand-yes")
+                    HudAction(stringResource(Res.string.memctl_cancel), { asking = false }, tag = "memory-expand-cancel")
+                }
             }
             doneRow?.let { (grew, took) -> Text(stringResource(Res.string.mempanel_bank_expand_done, grew, took), style = deviceDim) }
         }

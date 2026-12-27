@@ -2,6 +2,18 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## 0.105 — menus are rows (2026-12-27)
+
+**Not compiled or run locally**; CI is the check.
+
+- **Swarm** opens on rows only (Orchestrate, Merge, Past hives, Still missing and re-plan, Repositories, Schedules, Artifacts).
+  Bisociate left the past hives' rows; it stays on a memory note and in Memory's Write and import.
+- **Schedules:** the new-schedule form is its own screen.
+- **Hive editor:** rows, with the selected step, Add a step and Save or export on their own screens; one back control, which asks
+  before dropping a changed copy; roles by the names used elsewhere.
+- **Creature card:** the phone's extra Memory row is gone; Run again and Assign work are on Overview.
+- **Queen card:** two rows, About and How much she says.
+
 ## 0.105 — audit fixes (2026-12-25)
 
 A read-only audit of `main` at `1250d14`, and the fixes for it on this branch. **Gradle was not run locally**: the Kotlin here
@@ -12,6 +24,9 @@ has not been compiled or tested on the machine that wrote it; CI is the check.
   on a memory goes to Bisociate; a swarm import names its target; habit formation is always reachable; Past hives searches
   every run; choosing an artifact folder turns saving on; "Training has begun" is announced; Evolve is badged with what
   waits.
+- **Evolve menus.** Sources, Tools, Remote agents, Local agents, Store and Decisions now open on rows, each a screen of its
+  own. The subscription preference moved from Local agents to Sources. Removing a remote agent, the phone's Linux runtime
+  and any Store package (language models and models included) asks first; installed data packages are listed under Store.
 - **Android build.** Termux replaced `proot_5.1.107.105`; the pin is now `5.1.107.106` (hash, layout and the `libtalloc.so.2`
   patch point checked against the downloaded package; not run on a phone).
 - **Run control.** A vetoed release no longer loops, a refused start no longer starves the tasks behind it, and a rewind can

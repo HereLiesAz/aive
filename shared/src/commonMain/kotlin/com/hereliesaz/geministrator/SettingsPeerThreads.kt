@@ -51,9 +51,6 @@ import org.jetbrains.compose.resources.stringResource
 /** Where the panel reads from; null where no workflow runtime is at hand. */
 internal class PeerThreadActions(val events: suspend () -> List<CognitiveEvent>)
 
-private val threadTitle: TextStyle
-    @Composable get() = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk)
-
 private fun intentLabel(intent: PeerIntent): StringResource = when (intent) {
     PeerIntent.Inquiry -> Res.string.peerthreads_intent_inquiry
     PeerIntent.Observation -> Res.string.peerthreads_intent_observation
@@ -73,7 +70,6 @@ internal fun PeerThreadsPanel(peers: PeerThreadActions) {
     val threads = events?.let { cognitiveThreads(it) }.orEmpty()
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.peerthreads_title), style = threadTitle)
         Text(stringResource(Res.string.peerthreads_lead), style = deviceDim)
         if (events != null && threads.isEmpty()) Text(stringResource(Res.string.peerthreads_none), style = deviceDim)
         events?.takeIf { threads.isNotEmpty() }?.let { cognitiveQueueSummary(it) }?.let { q ->

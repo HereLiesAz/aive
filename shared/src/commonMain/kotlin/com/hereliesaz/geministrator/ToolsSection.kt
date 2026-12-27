@@ -25,6 +25,10 @@ import com.hereliesaz.geministrator.mcp.McpRegistryDirectory
 import com.hereliesaz.geministrator.mcp.McpRegistryLead
 import com.hereliesaz.geministrator.research.ResearchSettings
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.affordance_off
+import com.hereliesaz.geministrator.resources.affordance_on
+import com.hereliesaz.geministrator.resources.tools_menu_add_summary
+import com.hereliesaz.geministrator.resources.tools_menu_builtin
 import com.hereliesaz.geministrator.resources.common_remove
 import com.hereliesaz.geministrator.resources.mcp_add
 import com.hereliesaz.geministrator.resources.mcp_add_server
@@ -79,59 +83,68 @@ internal fun ToolsSection(tools: ToolsActions) {
     val host = tools.host
     val scope = rememberLoggedScope()
     val servers by host.servers.collectAsState()
-    var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<String?>(null) }
     var checks by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val openScreen = remember { mutableStateOf<String?>(null) }
     val checkingText = stringResource(Res.string.mcp_checking)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(Res.string.mcp_servers_lead), style = toolsDim)
-        servers.forEach { server ->
-            SectionItem {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(server.name, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
-                        Text(listOfNotNull(server.location, checks[server.id]).joinToString("  ·  "), style = toolsDim)
+    val sandbox = tools.codeExecution?.takeIf(CodeExecutionToolSource::available)
+    val research = tools.research
+    val sandboxOn = sandbox?.settings?.enabled?.collectAsState()?.value
+    val researchOn = research?.enabled?.collectAsState()?.value
+    val serverRows = servers.map { server ->
+        val status = stringResource(if (server.alwaysAllowed) Res.string.mcp_status_allowed else Res.string.mcp_status_asks)
+        MenuScreen(server.name, listOfNotNull(status, server.location, checks[server.id]).joinToString("  ·  "), "mcp-server-${server.id}") {
+            Text(server.location, style = toolsDim)
+            HudCaption(status)
+            checks[server.id]?.let { Text(it, style = toolsDim) }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                HudAction(stringResource(Res.string.mcp_check), {
+                    checks = checks + (server.id to checkingText)
+                    scope.launch {
+                        val line = host.check(server.id).fold(
+                            onSuccess = { found -> getString(Res.string.mcp_tool_count, found.size) },
+                            onFailure = { failure -> getString(Res.string.mcp_check_failed, plainFailureLineOutsideComposition(failure.message)) },
+                        )
+                        checks = checks + (server.id to line)
                     }
-                    HudCaption(stringResource(if (server.alwaysAllowed) Res.string.mcp_status_allowed else Res.string.mcp_status_asks))
-                }
+                }, tag = "mcp-check-${server.id}")
+                HudAction(
+                    stringResource(if (server.alwaysAllowed) Res.string.mcp_ask_each_run else Res.string.mcp_always_allow),
+                    { scope.launch { host.setAlwaysAllowed(server.id, !server.alwaysAllowed) } }, tag = "mcp-allow-${server.id}",
+                )
+                HudAction(stringResource(Res.string.common_remove), { removing = server.id }, glyph = HudGlyph.Close, tag = "mcp-remove-${server.id}")
+            }
+            // Removing takes the server's tools from the agents and deletes its token, so it asks once, in place.
+            if (removing == server.id) {
+                Text(stringResource(Res.string.mcp_remove_title, server.name), style = toolsInk)
+                Text(stringResource(Res.string.mcp_remove_body), style = toolsDim)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HudAction(stringResource(Res.string.mcp_check), {
-                        checks = checks + (server.id to checkingText)
-                        scope.launch {
-                            val line = host.check(server.id).fold(
-                                onSuccess = { found -> getString(Res.string.mcp_tool_count, found.size) },
-                                onFailure = { failure -> getString(Res.string.mcp_check_failed, plainFailureLineOutsideComposition(failure.message)) },
-                            )
-                            checks = checks + (server.id to line)
-                        }
-                    }, tag = "mcp-check-${server.id}")
-                    HudAction(
-                        stringResource(if (server.alwaysAllowed) Res.string.mcp_ask_each_run else Res.string.mcp_always_allow),
-                        { scope.launch { host.setAlwaysAllowed(server.id, !server.alwaysAllowed) } }, tag = "mcp-allow-${server.id}",
-                    )
-                    HudAction(stringResource(Res.string.common_remove), { removing = server.id }, glyph = HudGlyph.Close, tag = "mcp-remove-${server.id}")
-                }
-                // Removing takes the server's tools from the agents and deletes its token, so it asks once, in the row.
-                if (removing == server.id) {
-                    Text(stringResource(Res.string.mcp_remove_title, server.name), style = toolsInk)
-                    Text(stringResource(Res.string.mcp_remove_body), style = toolsDim)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        HudAction(stringResource(Res.string.common_remove), { removing = null; scope.launch { host.remove(server.id) } }, tag = "mcp-remove-confirm-${server.id}")
-                        HudAction(stringResource(Res.string.confirm_cancel), { removing = null }, tag = "mcp-remove-cancel-${server.id}")
-                    }
+                    HudAction(stringResource(Res.string.common_remove), { removing = null; scope.launch { host.remove(server.id) } }, tag = "mcp-remove-confirm-${server.id}")
+                    HudAction(stringResource(Res.string.confirm_cancel), { removing = null }, tag = "mcp-remove-cancel-${server.id}")
                 }
             }
         }
-        tools.codeExecution?.takeIf(CodeExecutionToolSource::available)?.let { sandbox ->
+    }
+    val switchNames = listOfNotNull(
+        sandboxOn?.let { stringResource(Res.string.mcp_script_sandbox) + " " + stringResource(if (it) Res.string.affordance_on else Res.string.affordance_off) },
+        researchOn?.let { stringResource(Res.string.mcp_research) + " " + stringResource(if (it) Res.string.affordance_on else Res.string.affordance_off) },
+    )
+    val switches = MenuScreen(stringResource(Res.string.tools_menu_builtin), switchNames.joinToString("  ·  "), "mcp-switches") {
+        if (sandbox != null) {
             val on by sandbox.settings.enabled.collectAsState()
             ToolSwitch(stringResource(Res.string.mcp_script_sandbox), stringResource(Res.string.mcp_script_sandbox_detail), on, "mcp-script-sandbox") { sandbox.settings.setEnabled(it) }
         }
-        tools.research?.let { research ->
+        if (research != null) {
             val on by research.enabled.collectAsState()
             ToolSwitch(stringResource(Res.string.mcp_research), stringResource(Res.string.mcp_research_detail), on, "mcp-research") { research.setEnabled(it) }
         }
-        HudAction(stringResource(Res.string.mcp_add_server), { adding = !adding }, glyph = HudGlyph.Link, tag = "mcp-add-open")
-        if (adding) AddServer(host) { adding = false }
+    }.takeIf { switchNames.isNotEmpty() }
+    val add = MenuScreen(stringResource(Res.string.mcp_add_server), stringResource(Res.string.tools_menu_add_summary), "mcp-add-open") {
+        Text(stringResource(Res.string.mcp_servers_lead), style = toolsDim)
+        AddServer(host) { openScreen.value = null }
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SubScreens(serverRows + listOfNotNull(add, switches), openTag = openScreen)
     }
 }
 

@@ -37,6 +37,14 @@ import com.hereliesaz.geministrator.resources.device_server_port
 import com.hereliesaz.geministrator.resources.device_small_tasks
 import com.hereliesaz.geministrator.resources.device_small_tasks_detail
 import com.hereliesaz.geministrator.resources.device_try_again
+import com.hereliesaz.geministrator.resources.device_row_appearance
+import com.hereliesaz.geministrator.resources.device_row_appearance_detail
+import com.hereliesaz.geministrator.resources.device_row_models
+import com.hereliesaz.geministrator.resources.device_row_models_detail
+import com.hereliesaz.geministrator.resources.device_row_connections
+import com.hereliesaz.geministrator.resources.device_row_connections_detail
+import com.hereliesaz.geministrator.resources.device_row_diagnostics
+import com.hereliesaz.geministrator.resources.device_row_diagnostics_detail
 import androidx.compose.ui.platform.testTag
 import com.hereliesaz.geministrator.resources.device_motion_label
 import com.hereliesaz.geministrator.resources.device_motion_percent
@@ -132,57 +140,81 @@ data class ControlApiSetting(
 internal val deviceDim: TextStyle
     @Composable get() = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim)
 
+/** This device is rows: how the app looks, the models it runs, what reaches it, and what is reported or shared. */
 @Composable
 internal fun DeviceSection(device: DeviceActions) {
+    // Only with a model on the device: a switch that does nothing before then is not offered.
+    val small = device.smallTasks?.takeIf { it.modelInstalled }
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        if (device.textSize) TextSizeRow()
-        device.planner?.let { PlannerRow(it) }
-        device.specialists?.let { SpecialistsRow(it) }
-        // Only with a model on the device: a switch that does nothing before then is not offered.
-        device.smallTasks?.takeIf { it.modelInstalled }?.let { small ->
-            DeviceSwitch(
-                stringResource(Res.string.device_small_tasks), small.enabled, "device-small-tasks",
-                detail = listOfNotNull(small.runtimeLabel, small.adapterNote).joinToString(" · ").ifBlank { stringResource(Res.string.device_small_tasks_detail) },
-                onChange = small.onEnabledChange,
+        SubScreens(
+            listOfNotNull(
+                // Always there: adjusting to the device is offered everywhere.
+                MenuScreen(
+                    stringResource(Res.string.device_row_appearance), stringResource(Res.string.device_row_appearance_detail), "device-appearance",
+                ) { AppearanceRows(device) },
+                if (device.planner == null && device.specialists == null && small == null) null
+                else MenuScreen(stringResource(Res.string.device_row_models), stringResource(Res.string.device_row_models_detail), "device-models") {
+                    device.planner?.let { PlannerRow(it) }
+                    device.specialists?.let { SpecialistsRow(it) }
+                    small?.let {
+                        DeviceSwitch(
+                            stringResource(Res.string.device_small_tasks), it.enabled, "device-small-tasks",
+                            detail = listOfNotNull(it.runtimeLabel, it.adapterNote).joinToString(" · ").ifBlank { stringResource(Res.string.device_small_tasks_detail) },
+                            onChange = it.onEnabledChange,
+                        )
+                    }
+                },
+                if (device.agentServer == null && device.controlApi == null && device.remote == null && device.limits.remote == null && device.limits.localAgents == null) null
+                else MenuScreen(stringResource(Res.string.device_row_connections), stringResource(Res.string.device_row_connections_detail), "device-connections") {
+                    device.agentServer?.let { AgentServerRows(it) }
+                    device.controlApi?.let { ControlApiRows(it) }
+                    device.remote?.let { RemoteRows(it) }
+                    device.limits.remote?.let { Text(platformLimitText(it, remote = true), style = deviceDim) }
+                    device.limits.localAgents?.let { Text(platformLimitLocalAgentsText(it), style = deviceDim) }
+                },
+                if (device.crash == null && device.localCrashLog == null && device.share == null) null
+                else MenuScreen(stringResource(Res.string.device_row_diagnostics), stringResource(Res.string.device_row_diagnostics_detail), "device-diagnostics") {
+                    device.crash?.let { crash ->
+                        DeviceSwitch(stringResource(Res.string.device_crash_send), crash.enabled, "device-crash", detail = crash.payloadPreview()?.let { stringResource(Res.string.device_crash_waiting, it) } ?: stringResource(Res.string.device_crash_detail), onChange = crash.onEnabledChange)
+                    }
+                    device.localCrashLog?.let { LocalCrashLogRows(it) }
+                    device.share?.let { ShareRows(it) }
+                },
+            ),
+        )
+    }
+}
+
+/** Text size, motion, and turning heavy options down by what the device needs. */
+@Composable
+private fun AppearanceRows(device: DeviceActions) {
+    if (device.textSize) TextSizeRow()
+    if (device.motion) {
+        // The app's own range can only turn motion down: the platform's request for none still counts when this is all the way up.
+        SectionItem {
+            val percent = (AzphaltMotion.keeperMotion * 100).toInt()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.device_motion_label), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
+                Text(stringResource(Res.string.device_motion_percent, percent), style = deviceDim)
+            }
+            HudSlider(
+                AzphaltMotion.keeperMotion, AzphaltMotion::updateKeeperMotion,
+                stringResource(Res.string.device_motion_label), stringResource(Res.string.device_motion_percent, percent),
+                Modifier.fillMaxWidth().testTag("device-motion"),
+            )
+            Text(
+                stringResource(if (AzphaltMotion.platformReduceMotion) Res.string.device_motion_platform else Res.string.device_motion_detail),
+                style = deviceDim,
             )
         }
-        device.agentServer?.let { AgentServerRows(it) }
-        device.controlApi?.let { ControlApiRows(it) }
-        device.remote?.let { RemoteRows(it) }
-        device.limits.remote?.let { Text(platformLimitText(it, remote = true), style = deviceDim) }
-        device.limits.localAgents?.let { Text(platformLimitLocalAgentsText(it), style = deviceDim) }
-        if (device.motion) {
-            // The app's own range can only turn motion down: the platform's request for none still counts when this is all the way up.
-            SectionItem {
-                val percent = (AzphaltMotion.keeperMotion * 100).toInt()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(Res.string.device_motion_label), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
-                    Text(stringResource(Res.string.device_motion_percent, percent), style = deviceDim)
-                }
-                HudSlider(
-                    AzphaltMotion.keeperMotion, AzphaltMotion::updateKeeperMotion,
-                    stringResource(Res.string.device_motion_label), stringResource(Res.string.device_motion_percent, percent),
-                    Modifier.fillMaxWidth().testTag("device-motion"),
-                )
-                Text(
-                    stringResource(if (AzphaltMotion.platformReduceMotion) Res.string.device_motion_platform else Res.string.device_motion_detail),
-                    style = deviceDim,
-                )
-            }
-        }
-        // The app turns its heavy options down and up by what the device needs; the keeper's own settings are the most it ever uses.
-        DeviceSwitch(
-            stringResource(Res.string.device_auto_label), DeviceResources.auto, "device-auto-resources",
-            detail = DeviceResources.levers.why?.takeIf { DeviceResources.auto }
-                ?.let { stringResource(Res.string.device_auto_now, it) } ?: stringResource(Res.string.device_auto_detail),
-            onChange = DeviceResources::updateAuto,
-        )
-        device.crash?.let { crash ->
-            DeviceSwitch(stringResource(Res.string.device_crash_send), crash.enabled, "device-crash", detail = crash.payloadPreview()?.let { stringResource(Res.string.device_crash_waiting, it) } ?: stringResource(Res.string.device_crash_detail), onChange = crash.onEnabledChange)
-        }
-        device.localCrashLog?.let { LocalCrashLogRows(it) }
-        device.share?.let { ShareRows(it) }
     }
+    // The app turns its heavy options down and up by what the device needs; your own settings are the most it ever uses.
+    DeviceSwitch(
+        stringResource(Res.string.device_auto_label), DeviceResources.auto, "device-auto-resources",
+        detail = DeviceResources.levers.why?.takeIf { DeviceResources.auto }
+            ?.let { stringResource(Res.string.device_auto_now, it) } ?: stringResource(Res.string.device_auto_detail),
+        onChange = DeviceResources::updateAuto,
+    )
 }
 
 /** Settings > This device > Text size: one choice for every word in the app, with a line showing the size as it will read. */

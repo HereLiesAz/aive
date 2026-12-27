@@ -12,18 +12,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.configurableStages
 import com.hereliesaz.geministrator.memory.memoryModelRows
+import com.hereliesaz.geministrator.memory.MemoryAttentionChoice
 import com.hereliesaz.geministrator.resources.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Memory is a short index of pages (SettingsSection.Memory*, drawn by SectionMenu), each page holding only its own controls. This file maps a
- * page to the panels that were once stacked in one long list, and words the index's one-line status. Presentation only: no state moved.
+ * Memory is a short index of pages (SettingsSection.Memory*, drawn by SectionMenu). A page with more than one thing on it is itself only rows,
+ * each a screen of its own (SubScreens). This file maps a page to them and words the index's one-line status. Presentation only.
  */
 
-/** One memory page's own screen: only the controls of that page. */
+/** One memory page's own screen: its controls, or the rows leading to them. */
 @Composable
 internal fun MemoryPage(section: SettingsSection, memory: MemoryActions) {
     val now by memory.settings.collectAsState()
@@ -32,52 +34,128 @@ internal fun MemoryPage(section: SettingsSection, memory: MemoryActions) {
         when (section) {
             SettingsSection.MemoryModels -> keeper?.let { MemoryModelsList(it.controller) }
             SettingsSection.MemoryEngines -> keeper?.let { MemoryEnginesList(it.controller, now) }
-            SettingsSection.MemoryPolicy -> {
-                // Which writing roles are asked to name a bisociation pair (docs/Bisociation.md); the gate's logic is not here, only the list.
-                val asked by com.hereliesaz.geministrator.orchestration.BisociationRoles.enabled.collectAsState()
-                SectionHeader(stringResource(Res.string.bisoc_roles_label))
-                Text(stringResource(Res.string.bisoc_roles_detail), style = deviceDim)
-                com.hereliesaz.geministrator.orchestration.BisociationRoles.DEFAULT.sorted().forEach { roleId ->
-                    DeviceSwitch(
-                        com.hereliesaz.geministrator.orchestration.BisociationRoles.displayName(roleId), roleId in asked, "bisociation-role-$roleId",
-                    ) { on -> com.hereliesaz.geministrator.orchestration.BisociationRoles.set(roleId, on) }
-                }
-                // Idle creatures weigh memories by how relevant each finds them: off until switched on, because it spends tokens.
-                DeviceSwitch(
-                    stringResource(Res.string.memsort_label), now.creaturesSortMemory, "memory-creatures-sort",
-                    detail = stringResource(if (now.creaturesSortMemory) Res.string.memsort_detail_on else Res.string.memsort_detail_off),
-                ) { on -> memory.update { it.copy(creaturesSortMemory = on) } }
-                keeper?.let { MemoryPolicyControls(it.controller, now) }
-            }
-            SettingsSection.MemoryHabits -> {
-                keeper?.let { MemoryHabitsPanel(it) }
-                memory.habitOffers?.let { HabitOffersPanel(it) }
-            }
-            SettingsSection.MemoryWrite -> keeper?.let {
-                MemoryImportWriteControls(it)
-                MemoryImportPanel(it)
-                BisociatePanel(it)
-                MechanismProposalsPanel(it)
-            }
-            SettingsSection.MemoryBanks -> keeper?.let {
-                MemoryBankPanel(it)
-                MemoryInspectPanel(it)
-            }
+            SettingsSection.MemoryPolicy -> SubScreens(
+                listOfNotNull(
+                    MenuScreen(stringResource(Res.string.bisoc_roles_label), null, "memory-page-writers") { WriterRoles() },
+                    MenuScreen(
+                        stringResource(Res.string.memsort_label),
+                        stringResource(if (now.creaturesSortMemory) Res.string.affordance_on else Res.string.affordance_off),
+                        "memory-page-sorting",
+                    ) {
+                        // Idle creatures weigh memories by how relevant each finds them: off until switched on, because it spends tokens.
+                        DeviceSwitch(
+                            stringResource(Res.string.memsort_label), now.creaturesSortMemory, "memory-creatures-sort",
+                            detail = stringResource(if (now.creaturesSortMemory) Res.string.memsort_detail_on else Res.string.memsort_detail_off),
+                        ) { on -> memory.update { it.copy(creaturesSortMemory = on) } }
+                    },
+                    keeper?.let {
+                        MenuScreen(stringResource(Res.string.memmodel_policy_title), null, "memory-page-consolidation") {
+                            MemoryConsolidationControls(it.controller, now)
+                        }
+                    },
+                    keeper?.let {
+                        MenuScreen(
+                            stringResource(Res.string.memmodel_attention_title),
+                            attentionLabel(MemoryAttentionChoice.nearest(now.attentionLevel)), "memory-page-attention",
+                        ) { MemoryAttentionControls(it.controller, now) }
+                    },
+                ),
+            )
+            SettingsSection.MemoryHabits -> keeper?.let { MemoryHabitsPanel(it, memory.habitOffers) }
+            SettingsSection.MemoryWrite -> keeper?.let { MemoryWritePages(it) }
+            SettingsSection.MemoryBanks -> keeper?.let { MemoryBankPages(it) }
             SettingsSection.MemoryBackup -> keeper?.let { MemoryKeeperPanel(it) }
-            SettingsSection.MemoryQueue -> keeper?.let {
-                MemoryQueuePanel(it)
-                MemoryResponsibilitiesPanel(it)
-            }
-            SettingsSection.MemoryAgents -> {
-                memory.peers?.let { PeerThreadsPanel(it) }
-                memory.claims?.let { AgentClaimsPanel(it) }
-                memory.specialists?.let { SpecialistsPanel(it) }
-                memory.dissent?.let { DissentPanel(it) }
-                memory.peerRetention?.let { PeerRetentionPanel(it) }
-            }
+            SettingsSection.MemoryQueue -> keeper?.let { MemoryQueuePages(it) }
+            SettingsSection.MemoryAgents -> SubScreens(
+                listOfNotNull(
+                    memory.peers?.let { MenuScreen(stringResource(Res.string.peerthreads_title), null, "memory-page-threads") { PeerThreadsPanel(it) } },
+                    memory.claims?.let { MenuScreen(stringResource(Res.string.agentclaims_title), null, "memory-page-claims") { AgentClaimsPanel(it) } },
+                    memory.dissent?.let { MenuScreen(stringResource(Res.string.dissent_title), null, "memory-page-objections") { DissentPanel(it) } },
+                    memory.peerRetention?.let { MenuScreen(stringResource(Res.string.peerretention_title), null, "memory-page-retention") { PeerRetentionPanel(it) } },
+                ),
+            )
             else -> Unit
         }
     }
+}
+
+/** Which writing roles are asked to name a bisociation pair (docs/Bisociation.md); the gate's logic is not here, only the list. */
+@Composable
+private fun WriterRoles() {
+    val asked by com.hereliesaz.geministrator.orchestration.BisociationRoles.enabled.collectAsState()
+    Text(stringResource(Res.string.bisoc_roles_detail), style = deviceDim)
+    com.hereliesaz.geministrator.orchestration.BisociationRoles.DEFAULT.sorted().forEach { roleId ->
+        DeviceSwitch(
+            com.hereliesaz.geministrator.orchestration.BisociationRoles.displayName(roleId), roleId in asked, "bisociation-role-$roleId",
+        ) { on -> com.hereliesaz.geministrator.orchestration.BisociationRoles.set(roleId, on) }
+    }
+}
+
+/** Write and import: each way in, and the two things offered from what is written, a screen of its own. */
+@Composable
+private fun MemoryWritePages(keeper: MemoryKeeperActions) {
+    // Text sent to be bisociated (a goal row, an open memory) lands on that screen, not on the rows.
+    SubScreens(
+        listOfNotNull(
+            // A chat export is a file: with no file picker there is nothing to offer.
+            keeper.files?.let {
+                MenuScreen(stringResource(Res.string.memadd_import_title), null, "memory-page-chat") { ChatImportControls(keeper) }
+            },
+            MenuScreen(stringResource(Res.string.memadd_write_title), null, "memory-page-write") {
+                ShownSwarm(keeper.controller)
+                WriteMemoryControls(keeper)
+            },
+            MenuScreen(stringResource(Res.string.mempanel_import_title), null, "memory-page-swarm-import") { MemoryImportPanel(keeper) },
+            MenuScreen(stringResource(Res.string.bisociate_title), null, "memory-page-bisociate") { BisociatePanel(keeper) },
+            MenuScreen(stringResource(Res.string.mechprop_title), null, "memory-page-mechanisms") {
+                ShownSwarm(keeper.controller)
+                MechanismProposalsPanel(keeper)
+            },
+        ),
+        startOn = if (BisociateSeed.waiting) "memory-page-bisociate" else null,
+    )
+}
+
+/** Banks and history: which swarm is shown, widening a neighborhood, and looking at one memory. */
+@Composable
+private fun MemoryBankPages(keeper: MemoryKeeperActions) {
+    val bank = shownBank(keeper.controller)
+    val shown = bank?.let { stringResource(Res.string.memshown_swarm, it) } ?: stringResource(Res.string.mempanel_bank_none)
+    SubScreens(
+        listOf(
+            MenuScreen(stringResource(Res.string.mempanel_bank_title), shown, "memory-page-bank") { MemoryBankPanel(keeper) },
+            MenuScreen(stringResource(Res.string.mempanel_bank_expand_title), null, "memory-page-widen") { MemoryWidenPanel(keeper) },
+            MenuScreen(stringResource(Res.string.mempanel_inspect_title), shown, "memory-page-inspect") { MemoryInspectPanel(keeper) },
+        ),
+    )
+}
+
+/** Queue and work: what consolidation is doing, what memory does on its own, and what it has cost and delivered. */
+@Composable
+private fun MemoryQueuePages(keeper: MemoryKeeperActions) {
+    SubScreens(
+        listOfNotNull(
+            MenuScreen(stringResource(Res.string.mempanel_queue_title), null, "memory-page-queue") { MemoryQueuePanel(keeper) },
+            if (keeper.controller.responsibilities.isEmpty()) null
+            else MenuScreen(stringResource(Res.string.memresp_title), null, "memory-page-responsibilities") { MemoryResponsibilitiesPanel(keeper) },
+            MenuScreen(stringResource(Res.string.mempanel_cost_title), null, "memory-page-cost") { MemorySummaryCost(keeper) },
+            MenuScreen(stringResource(Res.string.memqueue_delivered_title), null, "memory-page-delivered") { DeliveredMemoryCounts(keeper) },
+        ),
+    )
+}
+
+/** The swarm whose memory the pages show: the one chosen, else the first there is; null while none has remembered anything. */
+@Composable
+internal fun shownBank(controller: MemoryLayerController): String? {
+    val known by controller.knownBanks.collectAsState()
+    val selected by controller.selectedBank.collectAsState()
+    return selected ?: known.firstOrNull()
+}
+
+/** Names that swarm, at the top of a screen that depends on it. */
+@Composable
+internal fun ShownSwarm(controller: MemoryLayerController) {
+    shownBank(controller)?.let { Text(stringResource(Res.string.memshown_swarm, it), style = deviceDim) }
 }
 
 /** The one line under a section's title in the index, or null for a section with no summary. */

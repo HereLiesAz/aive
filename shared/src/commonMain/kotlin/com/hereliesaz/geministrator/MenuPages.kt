@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,7 +26,7 @@ import androidx.compose.ui.unit.sp
  */
 
 /** A screen a menu lists: its row ([title], [summary], [tag]) and what it shows. */
-internal class MenuScreen(val title: String, val summary: String, val tag: String, val content: @Composable () -> Unit)
+internal class MenuScreen(val title: String, val summary: String?, val tag: String, val content: @Composable () -> Unit)
 
 /** One screen open inside a frame: what the frame's header says while it is, and where its back goes. */
 internal class PageEntry(title: String, val tag: String, val back: () -> Unit) {
@@ -61,15 +63,18 @@ internal fun PageHeader(title: String, tag: String = "settings-back", onBack: ()
     DisposableEffect(stack, entry) { stack.entries.add(entry); onDispose { stack.entries.remove(entry) } }
 }
 
-/** [screens] as rows, and the one opened in their place. The rows are all there is: what is not for every screen goes in one of them. */
+/**
+ * [screens] as rows, and the one opened in their place. The rows are all there is: what is not for every screen goes in one of them.
+ * [startOn] is the tag of a screen open from the start. [openTag] is the screen on show; a menu that has to shut one itself, or must keep
+ * it while something else stands in its place, holds it.
+ */
 @Composable
-internal fun SubScreens(screens: List<MenuScreen>) {
-    var openTag by remember { mutableStateOf<String?>(null) }
-    val open = screens.firstOrNull { it.tag == openTag }
+internal fun SubScreens(screens: List<MenuScreen>, startOn: String? = null, openTag: MutableState<String?> = remember { mutableStateOf(startOn) }) {
+    val open = screens.firstOrNull { it.tag == openTag.value }
     if (open == null) {
-        screens.forEach { screen -> NavRow(screen.title, screen.summary, { openTag = screen.tag }, tag = screen.tag) }
+        screens.forEach { screen -> NavRow(screen.title, screen.summary, { openTag.value = screen.tag }, tag = screen.tag) }
     } else {
-        PageHeader(open.title) { openTag = null }
-        open.content()
+        PageHeader(open.title) { openTag.value = null }
+        key(open.tag) { open.content() }
     }
 }

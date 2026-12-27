@@ -45,7 +45,7 @@ internal fun webAccountFor(sourceId: String): String? = when (sourceId) {
 /**
  * The command-line agents that sign in to the same vendor's subscription as a Source (docs/Local-CLI-Agents.md): Claude Code is Anthropic's,
  * Codex is OpenAI's, and so on. A Source with none has no such route; agents with no Source of their own (Cursor, Aider, Goose...) are only
- * under Settings › Local agents.
+ * under Evolve › Local agents.
  */
 internal fun cliAgentsFor(sourceId: String): List<String> = when (sourceId) {
     ProviderCatalog.ANTHROPIC_ID -> listOf("cli-claude")

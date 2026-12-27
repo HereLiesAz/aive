@@ -89,8 +89,6 @@ internal fun MemoryKeeperPanel(keeper: MemoryKeeperActions) {
             )
         }
 
-        SectionItem { DeliveredMemoryCounts(keeper) }
-
         // The one question that waits for a yes: restoring (which only adds).
         when (val ask = pending) {
             null -> Unit
@@ -194,7 +192,7 @@ private suspend fun exportFolder(keeper: MemoryKeeperActions): ArtifactFolderRef
 
 /** How many memories recall has delivered, from inside and outside heredity, level by level. Counts only; nothing here steers recall. */
 @Composable
-private fun DeliveredMemoryCounts(keeper: MemoryKeeperActions) {
+internal fun DeliveredMemoryCounts(keeper: MemoryKeeperActions) {
     LaunchedEffect(keeper) { keeper.controller.loadDeliveryCounts() }
     val delivered by keeper.controller.deliveryCounts.collectAsState()
     Column(Modifier.fillMaxWidth()) {

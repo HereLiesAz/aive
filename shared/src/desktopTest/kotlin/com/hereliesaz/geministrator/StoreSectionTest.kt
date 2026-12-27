@@ -9,7 +9,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -19,6 +22,7 @@ import com.hereliesaz.geministrator.azphalt.AzphaltPackageVerifier
 import com.hereliesaz.geministrator.azphalt.AzphaltRepositoryClient
 import com.hereliesaz.geministrator.azphalt.AzphaltStoreService
 import com.hereliesaz.geministrator.azphalt.AzphaltWorkflowPackageInstaller
+import com.hereliesaz.geministrator.azphalt.InstalledAzphaltWorkflowPackage
 import com.hereliesaz.geministrator.azphalt.SettingsAzphaltInstallStore
 import com.hereliesaz.geministrator.azphalt.SettingsAzphaltPublisherPinStore
 import com.hereliesaz.geministrator.persistence.InMemoryWorkflowPersistence
@@ -27,6 +31,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test
@@ -35,9 +40,8 @@ import kotlin.test.assertTrue
 
 /** The store is a section of Settings, offered only where the app has a store service. */
 class StoreSectionTest {
-    private fun service(): AzphaltStoreService {
+    private fun service(store: SettingsAzphaltInstallStore = SettingsAzphaltInstallStore(MapSettings())): AzphaltStoreService {
         val pins = SettingsAzphaltPublisherPinStore(MapSettings())
-        val store = SettingsAzphaltInstallStore(MapSettings())
         return AzphaltStoreService(
             repository = AzphaltRepositoryClient(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) })),
             verifier = AzphaltPackageVerifier(
@@ -80,8 +84,40 @@ class StoreSectionTest {
     @Test
     fun theStoreSectionHoldsItsSearchField() = androidx.compose.ui.test.runComposeUiTest {
         val settings = SettingsActions(store = StoreActions(service()))
-        setContent { LoadAzphaltFonts(); SectionScreen(SettingsSection.Store, settings) }
+        setContent { LoadAzphaltFonts(); androidx.compose.foundation.layout.Column { SectionScreen(SettingsSection.Store, settings) } }
+        onNodeWithTag("store-open-installed").assertExists()
+        onNodeWithContentDescription("Search the store").assertDoesNotExist()
+        onNodeWithTag("store-open-search").performClick()
         onNodeWithContentDescription("Search the store").assertExists()
+        onNodeWithTag("settings-back").performClick()
+        onNodeWithTag("store-open-search").assertExists()
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun removingAnInstalledPackageAsksOnceOnItsOwnView() {
+        val store = SettingsAzphaltInstallStore(MapSettings())
+        runBlocking { store.put(InstalledAzphaltWorkflowPackage(packageId = "wf.test", version = "1.0.0", repositoryUrl = "https://repo.test", installedAtEpochMillis = 1)) }
+        val settings = SettingsActions(store = StoreActions(service(store)))
+        androidx.compose.ui.test.runComposeUiTest {
+            setContent { LoadAzphaltFonts(); androidx.compose.foundation.layout.Column { SectionScreen(SettingsSection.Store, settings) } }
+            onNodeWithTag("store-open-installed").performClick()
+            waitUntil { onAllNodesWithTag("store-remove-package-wf.test").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("store-remove-package-wf.test").performClick()
+            onNodeWithTag("store-remove-keep").performClick()
+            onNodeWithTag("store-remove-package-wf.test").performClick()
+            assertEquals(1, runBlocking { store.all().size })
+            onNodeWithTag("store-remove-confirm").performClick()
+            waitUntil { runBlocking { store.all().isEmpty() } }
+        }
+    }
+
+    @Test
+    fun eachListingIsRemovedByItsOwnInstaller() {
+        assertEquals(StoreRemovalKind.Llm, storeRemovalKind("llm", textAsset = false))
+        assertEquals(StoreRemovalKind.Text, storeRemovalKind("asset", textAsset = true))
+        assertEquals(StoreRemovalKind.Model, storeRemovalKind("asset", textAsset = false))
+        assertEquals(StoreRemovalKind.Workflow, storeRemovalKind("role", textAsset = false))
     }
 
     /** Regression: with the list uncapped inside a scrolling sheet, "Working…" and a failure sat under every listing, out of sight. */

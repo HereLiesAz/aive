@@ -106,7 +106,11 @@ import com.hereliesaz.geministrator.resources.habits_sequence_propose
 import com.hereliesaz.geministrator.resources.habits_sequences_title
 import com.hereliesaz.geministrator.resources.habits_stands
 import com.hereliesaz.geministrator.resources.habits_stats
-import com.hereliesaz.geministrator.resources.habits_title
+import com.hereliesaz.geministrator.resources.mempanel_bank_none
+import com.hereliesaz.geministrator.resources.memhabits_formation_row
+import com.hereliesaz.geministrator.resources.memhabits_formed_row
+import com.hereliesaz.geministrator.resources.memhabits_offers_row
+import com.hereliesaz.geministrator.resources.memhabits_replay_none
 import com.hereliesaz.geministrator.resources.habits_words_open
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -116,9 +120,10 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 /*
- * Settings > Memory > Habits (docs/architecture/HABITS_AS_MEMORY.md, docs/architecture/PROCEDURAL_MEMORY.md): the habits and sequences the swarms
- * have formed, each with Approve and Revoke for replay and your own words on it; and the procedure library, a list of patterns found in what the
- * swarms did that you can turn into a candidate, with an export and an import of procedures. All of it is information or a proposal: nothing here
+ * Settings > Memory > Habits (docs/architecture/HABITS_AS_MEMORY.md, docs/architecture/PROCEDURAL_MEMORY.md), a row to each screen: the habits
+ * offered as steps; the habits and sequences the swarms have formed, with your own words on them; Approve and Revoke for replay; the formation
+ * numbers; and the procedure library, a list of patterns found in what the swarms did that you can turn into a candidate, with an export and an
+ * import of procedures. All of it is information or a proposal: nothing here
  * hides, blocks or carries out a habit. Habit learning is always on.
  */
 
@@ -127,23 +132,53 @@ private val habitsTitle: TextStyle
 
 private enum class HabitWords { Flag, Stands, Replace, Override }
 
+/** The Habits page: rows, each a screen. With no swarm yet, the rows that need one say so and so do their screens. */
+@Composable
+internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions, offers: HabitOfferActions? = null) {
+    val controller = keeper.controller
+    val bank = shownBank(controller)
+    val snapshot by controller.snapshot.collectAsState()
+    val noSwarm = stringResource(Res.string.mempanel_bank_none)
+    val needsSwarm = noSwarm.takeIf { bank == null }
+
+    /** A screen about the shown swarm: it names it, and says so when there is none. */
+    @Composable
+    fun ofSwarm(content: @Composable (String) -> Unit) {
+        if (bank == null) {
+            Text(noSwarm, style = deviceDim)
+        } else {
+            ShownSwarm(controller)
+            content(bank)
+        }
+    }
+
+    SubScreens(
+        listOfNotNull(
+            offers?.let {
+                MenuScreen(stringResource(Res.string.memhabits_offers_row), null, "memory-page-offers") { HabitOffersPanel(it) }
+            },
+            MenuScreen(stringResource(Res.string.memhabits_formed_row), needsSwarm, "memory-page-habits") {
+                ofSwarm { FormedHabits(controller, it, snapshot) }
+            },
+            MenuScreen(stringResource(Res.string.habits_replay_title), needsSwarm, "memory-page-replay") {
+                ofSwarm { ReplayScreen(controller, it, snapshot) }
+            },
+            // The formation numbers are yours whatever has formed so far, so they need no swarm.
+            MenuScreen(stringResource(Res.string.memhabits_formation_row), null, "memory-page-formation") { FormationSettingsRows() },
+            MenuScreen(stringResource(Res.string.habits_library_title), needsSwarm, "memory-page-library") {
+                ofSwarm { ProcedureLibrary(keeper, controller, it, snapshot) }
+            },
+        ),
+    )
+}
+
+/** The habits and sequences the shown swarm formed, and the steps proposed from them, ready to add to a hive. */
 @OptIn(ExperimentalTime::class)
 @Composable
-internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions) {
-    val controller = keeper.controller
+private fun FormedHabits(controller: MemoryLayerController, bank: String, snapshot: Any) {
     val scope = rememberLoggedScope()
-    val knownBanks by controller.knownBanks.collectAsState()
-    val selectedBank by controller.selectedBank.collectAsState()
-    val snapshot by controller.snapshot.collectAsState()
-    val bank = selectedBank ?: knownBanks.firstOrNull()
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.habits_title), style = habitsTitle)
-        // The formation numbers are the keeper's whatever has formed so far, so they are offered with no swarm and no candidate too.
-        if (bank == null) {
-            FormationSettingsRows()
-            return@Column
-        }
         Text(stringResource(Res.string.habits_lead), style = deviceDim)
 
         var refresh by remember { mutableIntStateOf(0) }
@@ -259,9 +294,6 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions) {
             }
         }
 
-        ReplayApprovals(habits)
-        FormationSettingsRows()
-
         message?.let { Text(it, style = deviceDim) }
         val tasks = proposal
         if (tasks != null && host != null) {
@@ -284,8 +316,6 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions) {
                 }
             }
         }
-
-        ProcedureLibrary(keeper, controller, bank, snapshot)
     }
 }
 
@@ -310,6 +340,14 @@ private fun HabitWordsEditor(
     HudAction(stringResource(Res.string.habits_close), onClose, tag = "habit-close")
 }
 
+@OptIn(ExperimentalTime::class)
+@Composable
+private fun ReplayScreen(controller: MemoryLayerController, bank: String, snapshot: Any) {
+    var habits by remember(bank) { mutableStateOf<List<FormedHabit>>(emptyList()) }
+    LaunchedEffect(bank, snapshot) { habits = runCatching { controller.formedHabits(bank) }.getOrDefault(emptyList()) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) { ReplayApprovals(habits) }
+}
+
 /**
  * Approve and Revoke for replay: text habits the swarm generalised, and executor habits whose proposed steps may be replayed. Approval is for
  * that version only. It approves the habit, never a step's outside effects: each step it proposes still waits behind its own approval task.
@@ -320,9 +358,11 @@ private fun ReplayApprovals(habits: List<FormedHabit>) {
     val ledger = HabitReplayHost.ledger
     val state by ledger.state.collectAsState()
     val candidates = MemoryHabitsPanelLogic.replayCandidates(habits)
-    if (state.habits.isEmpty() && candidates.isEmpty()) return
+    if (state.habits.isEmpty() && candidates.isEmpty()) {
+        Text(stringResource(Res.string.memhabits_replay_none), style = deviceDim)
+        return
+    }
     val misses = state.habits.sumOf { it.matcherMisses } + state.operationMatcherMisses
-    Text(stringResource(Res.string.habits_replay_title), style = habitsTitle)
     Text(stringResource(Res.string.habits_replay_lead), style = deviceDim)
     Text(
         stringResource(
@@ -410,7 +450,6 @@ private fun ProcedureLibrary(
         }
     }
 
-    Text(stringResource(Res.string.habits_library_title), style = habitsTitle)
     Text(stringResource(Res.string.habits_library_lead), style = deviceDim)
     HudAction(stringResource(Res.string.habits_discover), {
         work {

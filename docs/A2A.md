@@ -2,7 +2,7 @@
 
 The Aive speaks Google's [Agent2Agent protocol](https://a2a-protocol.org) over its JSON-RPC binding, in both directions:
 
-- **Client:** a role can delegate its task to a remote A2A agent. Settings › **Remote agents** lets one in: give its address (and a token if it asks for one); the Agent Card is read first, and only a card that can be spoken to is kept (see below).
+- **Client:** a role can delegate its task to a remote A2A agent. Evolve › **Remote agents** › **Add an agent** lets one in: give its address (and a token if it asks for one); the Agent Card is read first, and only a card that can be spoken to is kept (see below).
 - **Server (desktop only, off until the keeper turns it on, this computer only):** other agents on the same computer that hold its token can start runs in The Aive. **Open to this network** (off by default) lets allowed computers on the local network do the same. The switches are in **Settings** (the last item of the rail) under **This device**, as **Agent server**.
 
 The Aive writes the current specification (1.0): `SendMessage`/`GetTask`/`CancelTask`, ProtoJSON enums such as `TASK_STATE_COMPLETED`, and parts without `kind`. It reads both 1.0 and the widely deployed 0.3 (`message/send`, `tasks/get`, `tasks/cancel`, lowercase states, `kind` members). The codec is `shared/.../a2a/A2aProtocol.kt`.
@@ -11,7 +11,7 @@ The existing duplex MCP channel ([DUPLEX_MCP](architecture/DUPLEX_MCP.md)) is se
 
 ## Client: remote agents as sources
 
-**Status: connect from Settings › Remote agents.** Give the agent's address (a bare address reads `/.well-known/agent-card.json`) and, if it asks for one, a token. The card is read first, with no token and no redirects (`A2aDrifters.read`); a card that cannot be spoken to is refused in words (no card, not reachable, not a card, no JSON-RPC) and nothing is kept. A good one is stored (`A2aAgentConnections.add`), linked as a Source (with the token, or with none) and appears under **Works with** on the role card's **Role** tab; **Remove** forgets it and its token. The public directory search, the suggested agents and the rows with their own rename and ANS claim went with the old screens (0.91) and are not back.
+**Status: connect from Evolve › Remote agents › Add an agent.** Give the agent's address (a bare address reads `/.well-known/agent-card.json`) and, if it asks for one, a token. The card is read first, with no token and no redirects (`A2aDrifters.read`); a card that cannot be spoken to is refused in words (no card, not reachable, not a card, no JSON-RPC) and nothing is kept. A good one is stored (`A2aAgentConnections.add`), linked as a Source (with the token, or with none) and appears under **Works with** on the role card's **Role** tab; **Remove** forgets it and its token. The public directory search, the suggested agents and the rows with their own rename and ANS claim went with the old screens (0.91) and are not back.
 
 **What the code does when a connection is made** (`A2aAgentConnections`, `A2aDrifters`):
 
@@ -63,7 +63,7 @@ If the agent answers `SendMessage` with a message instead of a task, that messag
 
 ## Server: The Aive as an A2A agent (desktop)
 
-The keeper turns it on in **Settings › This device › Agent server**. That row shows the address it listens on, and has **Copy token** and **New token**.
+The keeper turns it on in **Settings › This device › Connections › Agent server**. That row shows the address it listens on, and has **Copy token** and **New token**.
 
 - **Off by default, and the choice is kept.** The switch is stored only when the keeper presses it (Java preferences node `com/hereliesaz/aive/a2a-server`, key `enabled`). A device that never pressed it gets the server off, because it opens a port (decisions page, N8); this includes a device that ran it on while the default was on. A keeper who turned it on keeps it on. The default lives in `a2aServerEnabled` (`A2aServerSetting.kt`).
 - **Address.** It listens on loopback only, `http://127.0.0.1:41241`. Set `AIVE_A2A_PORT` to use a different port (1024 to 65535).
@@ -109,7 +109,7 @@ Under the Agent server row, **Open to this network** is off by default, separate
 
 ### Describing sources
 
-The card can also say which sources the swarm can use, so another agent can see what a multi-source swarm is made of. **Settings › This device › Agent server › Describe my providers in the card** controls it (desktop only; Android has no server). The switch is drawn while the server is on.
+The card can also say which sources the swarm can use, so another agent can see what a multi-source swarm is made of. **Settings › This device › Connections › Agent server › Describe my providers in the card** controls it (desktop only; Android has no server). The switch is drawn while the server is on.
 
 - **What is added.** One skill `provider:<id>` per provider that is linked here (the live provider registry holds only those), up to 24, sorted by id. Each has the name the app shows, the description "Linked provider. Reports: plan generation, research." built from its capability names, and tags `provider` plus the capability names. Each `role:<id>` skill gains the tag `provider:<id>` of its preferred provider (while that provider is linked) or `provider:auto`, and a clause "Provider: ..." in its description. A remote A2A agent shows as `provider:a2a-<hash>` named "Remote A2A agent", never by host.
 - **What is never added.** Keys, tokens, base URLs, account names or emails, model names, balances, anything from the secret stores. Only id, shown name and capabilities are read.

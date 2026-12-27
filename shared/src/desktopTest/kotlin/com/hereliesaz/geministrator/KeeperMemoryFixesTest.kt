@@ -76,6 +76,7 @@ class KeeperMemoryFixesTest {
     @Test
     fun habitFormationIsSetBeforeAnySwarmHasRemembered() = runComposeUiTest {
         setContent { LoadAzphaltFonts(); MemoryHabitsPanel(MemoryKeeperActions(controller(), null, null)) }
+        onNodeWithTag("memory-page-formation").performClick()
         onNodeWithTag("habit-formation-runs-more").assertExists()
     }
 

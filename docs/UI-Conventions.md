@@ -4,7 +4,7 @@ Status: current. Code: `TextScale.kt`, `SectionKit.kt`, `WorldControls.kt`.
 
 ## Text size
 
-One keeper setting, Settings > This device > Text size: 85, 100 (default), 115, 130, 150 percent, defined once in `TextScaleSteps`, kept on this device (`TextScale`, key `aive.appearance.textScalePercent.v1`). `GeministratorTheme` (App.kt) provides a `Density` whose `fontScale` is the platform's times the keeper's, so every `sp` follows it and `dp` layout does not move. The row shows the five steps and a preview line.
+One keeper setting, Settings > This device > Appearance > Text size: 85, 100 (default), 115, 130, 150 percent, defined once in `TextScaleSteps`, kept on this device (`TextScale`, key `aive.appearance.textScalePercent.v1`). `GeministratorTheme` (App.kt) provides a `Density` whose `fontScale` is the platform's times the keeper's, so every `sp` follows it and `dp` layout does not move. The row shows the five steps and a preview line.
 
 ## Separation
 
@@ -41,7 +41,7 @@ Inventory of everything that acts on or for the Queen, and where each now lives 
 | Go ahead / No thanks on a suggestion | the suggestion's card in the chat | **removed:** the duplicate "Go ahead" link under the same message in the log |
 | Let it take over / No | the takeover card | unchanged, only here |
 | Fix the Sources | the button above the chat while a Source has failed | **removed:** the duplicate "Open the Sources" link on the notice's log line (the spend-stop line keeps its link: no button covers it) |
-| How much she says (Quiet, Helpful) | Queen card > More > a section page | **moved:** was two choices open on the card; rare, so now one row of a "More" list that opens a section page, with the card's back chevron returning to the list |
+| How much she says (Quiet, Helpful) | Queen card > How much she says | **moved:** was two choices open on the card; now one of the card's two rows (About, How much she says), its screen titled, with the frame's back chevron returning to the rows |
 | An update's way in (open the release or the store) | its log line | unchanged; no card carries it |
 
 Nothing was removed without another home. The mailbox's list of what waits on you is an index to the cards, not a second set of controls.

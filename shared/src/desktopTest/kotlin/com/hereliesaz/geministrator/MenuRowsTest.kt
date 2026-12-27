@@ -1,0 +1,117 @@
+package com.hereliesaz.geministrator
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.runComposeUiTest
+import com.hereliesaz.geministrator.domain.BuiltInRoles
+import com.hereliesaz.geministrator.domain.Project
+import com.hereliesaz.geministrator.domain.ProjectId
+import com.hereliesaz.geministrator.domain.TaskDefinition
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.TaskExecutor
+import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.domain.WorkflowRun
+import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.queen.QueenLevel
+import com.hereliesaz.geministrator.workflow.schedule.InMemoryWorkflowScheduleStore
+import kotlin.test.Test
+
+/** Each menu's first screen is rows, and what they lead to is on a screen of its own. */
+@OptIn(ExperimentalTestApi::class)
+class MenuRowsTest {
+    private val role = BuiltInRoles.ImplementationEngineer
+    private val definition = WorkflowDefinition(
+        id = WorkflowDefinitionId("menu"), name = "Menu",
+        tasks = listOf(TaskDefinition(TaskDefinitionId("build"), "build", "Build it", role.id, executor = TaskExecutor.RoleAgent(role.id))),
+    )
+    private val schedules = SchedulesActions(InMemoryWorkflowScheduleStore(), hives = { emptyList() }, vet = { null })
+
+    private fun pastRun(id: String) = Project(ProjectId(id), "Hive $id", createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L) to listOf(
+        WorkflowRun(
+            id = WorkflowRunId(id), projectId = ProjectId(id), workflowDefinitionId = definition.id, objective = "o",
+            status = WorkflowRunStatus.Completed, definitionSnapshot = definition, roleSnapshot = listOf(role), taskRuns = emptyMap(),
+            createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+        ),
+    )
+
+    @Test
+    fun theSwarmMenuIsRowsAndEachOpensItsOwnScreen() = runComposeUiTest {
+        val actions = WorldPlaceActions(
+            runs = { listOf(pastRun("a"), pastRun("b")) }, openRun = {}, train = { _, _ -> false }, replan = { null },
+        )
+        setContent {
+            LoadAzphaltFonts()
+            WorldPlacePanel(HudPlace.Swarm, actions, SettingsActions(schedules = schedules), WorkflowRunId("a"), null, onClose = {})
+        }
+        waitForIdle()
+        val rows = listOf("work-orchestrate", "work-merge", "work-past", "work-missing", "settings-open-schedules")
+        rows.forEach { onNodeWithTag(it).assertExists() }
+        onNodeWithTag("work-run-a").assertDoesNotExist()
+        onNodeWithTag("replan").assertDoesNotExist()
+        onNodeWithTag("work-past").performClick()
+        onNodeWithTag("work-run-a").assertExists()
+        onNodeWithTag("work-missing").assertDoesNotExist()
+        onNodeWithTag("settings-back").performClick()
+        onNodeWithTag("work-missing").performClick()
+        onNodeWithTag("replan").assertExists()
+        onNodeWithTag("work-past").assertDoesNotExist()
+    }
+
+    @Test
+    fun aNewScheduleHasAScreenOfItsOwn() = runComposeUiTest {
+        setContent { LoadAzphaltFonts(); DialogFrame("Schedules") { SchedulesSection(schedules) } }
+        onNodeWithTag("schedule-make").assertDoesNotExist()
+        onNodeWithTag("schedule-new").performClick()
+        onNodeWithTag("schedule-make").assertExists()
+        onNodeWithTag("schedule-new").assertDoesNotExist()
+        onNodeWithTag("schedule-back").performClick()
+        onNodeWithTag("schedule-new").assertExists()
+    }
+
+    @Test
+    fun theHiveEditorOpensOnRowsAndStepsBackOneLevelAtATime() = runComposeUiTest {
+        setContent {
+            LoadAzphaltFonts()
+            HiveDependencyEditor(HiveEditorSeed(definition, listOf(role)), HiveEditorActions({ null }, { _, _ -> }), onCancel = {}, onSaved = {})
+        }
+        listOf("hive-edit-steps", "hive-edit-add-step", "hive-edit-keep").forEach { onNodeWithTag(it).assertExists() }
+        onNodeWithTag("hive-edit-save").assertDoesNotExist()
+        onNodeWithTag("hive-edit-keep").performClick()
+        onNodeWithTag("hive-edit-save").assertExists()
+        onNodeWithTag("hive-edit-back").performClick()
+        onNodeWithTag("hive-edit-steps").performClick()
+        onNodeWithTag("hive-edit-pick-build").performClick()
+        onNodeWithTag("hive-edit-rename").assertExists()
+        onNodeWithTag("hive-edit-back").performClick()
+        onNodeWithTag("hive-edit-selected").assertExists()
+    }
+
+    @Test
+    fun runningAgainStandsOnOverviewAlone() = runComposeUiTest {
+        val facts = CreatureCardFacts(stepLines = listOf(CardFact(com.hereliesaz.geministrator.resources.Res.string.card_fact_attempt, "2")))
+        val card = HudCard(
+            id = "build", facts = facts, title = "Analyst", subtitle = "", description = "", state = "Done", stateColor = Color.Gray, focus = "",
+            linked = 0, actions = emptyList(), canRerun = true,
+        )
+        setContent { LoadAzphaltFonts(); Column { CreatureCardBody(card, HudCommands({}, {}, {}, {}, {}, {}, {}, rerun = {})) } }
+        onNodeWithTag("card-rerun").assertExists()
+        onNodeWithText("STEPS").performClick()
+        onNodeWithTag("card-rerun").assertDoesNotExist()
+    }
+
+    @Test
+    fun theQueenCardIsRows() = runComposeUiTest {
+        setContent { LoadAzphaltFonts(); QueenCard(QueenActions({ QueenLevel.Helpful }, {}), onClose = {}) }
+        onNodeWithTag("queen-page-about").assertExists()
+        onNodeWithTag("queen-page-how-much").performClick()
+        onNodeWithTag("queen-page-about").assertDoesNotExist()
+        onNodeWithTag("settings-back").performClick()
+        onNodeWithTag("queen-page-about").assertExists()
+    }
+}

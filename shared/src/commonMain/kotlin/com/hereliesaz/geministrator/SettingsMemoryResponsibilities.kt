@@ -13,7 +13,6 @@ import com.hereliesaz.geministrator.memory.MemoryResponsibility
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.memresp_never
 import com.hereliesaz.geministrator.resources.memresp_row
-import com.hereliesaz.geministrator.resources.memresp_title
 import com.hereliesaz.geministrator.resources.memresp_lead
 import org.jetbrains.compose.resources.stringResource
 
@@ -38,7 +37,6 @@ internal fun MemoryResponsibilitiesPanel(keeper: MemoryKeeperActions) {
     val rows = responsibilityRows(keeper.controller.responsibilities, keeper.now())
     if (rows.isEmpty()) return
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        HudCaption(stringResource(Res.string.memresp_title))
         Text(stringResource(Res.string.memresp_lead, sleep.name), style = deviceDim)
         rows.forEach { row ->
             val last = row.lastRanMinutesAgo?.let { "$it min ago" } ?: stringResource(Res.string.memresp_never)

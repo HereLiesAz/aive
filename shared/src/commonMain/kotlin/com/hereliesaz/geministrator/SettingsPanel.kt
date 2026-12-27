@@ -93,6 +93,7 @@ internal class SettingsActions(
             SettingsSection.Compute.takeIf { compute != null },
             SettingsSection.Schedules.takeIf { schedules != null },
             SettingsSection.Agents.takeIf { agents != null },
+            SettingsSection.Specialists.takeIf { memory?.specialists != null },
             SettingsSection.Chat.takeIf { chat },
             SettingsSection.MemoryModels.takeIf { memory?.keeper != null },
             SettingsSection.MemoryEngines.takeIf { memory?.keeper != null },
@@ -118,9 +119,9 @@ internal enum class SettingsGroup { Swarm, Memory, Evolve, Settings }
 /** The sections. */
 /** [lead] is the one line the index shows under the title; a section with none shows only its title. */
 internal enum class SettingsSection(val title: StringResource, val group: SettingsGroup, val lead: StringResource? = null) {
-    Repositories(Res.string.settings_section_repositories, SettingsGroup.Swarm),
-    Schedules(Res.string.settings_section_schedules, SettingsGroup.Swarm),
-    Artifacts(Res.string.settings_section_artifacts, SettingsGroup.Swarm),
+    Repositories(Res.string.settings_section_repositories, SettingsGroup.Swarm, Res.string.places_repositories_lead),
+    Schedules(Res.string.settings_section_schedules, SettingsGroup.Swarm, Res.string.places_schedules_lead),
+    Artifacts(Res.string.settings_section_artifacts, SettingsGroup.Swarm, Res.string.places_artifacts_lead),
     MemoryModels(Res.string.memmodel_models_title, SettingsGroup.Memory),
     MemoryEngines(Res.string.memmodel_engines_title, SettingsGroup.Memory),
     MemoryPolicy(Res.string.memsec_policy, SettingsGroup.Memory, Res.string.memsec_policy_lead),
@@ -134,6 +135,7 @@ internal enum class SettingsSection(val title: StringResource, val group: Settin
     LocalAgents(Res.string.settings_section_local_agents, SettingsGroup.Evolve),
     Tools(Res.string.settings_section_tools, SettingsGroup.Evolve),
     Agents(Res.string.settings_section_remote_agents, SettingsGroup.Evolve),
+    Specialists(Res.string.specialists_title, SettingsGroup.Evolve),
     Store(Res.string.settings_section_store, SettingsGroup.Evolve),
     Device(Res.string.settings_section_device, SettingsGroup.Settings),
     Compute(Res.string.settings_section_other_devices, SettingsGroup.Settings),
@@ -214,7 +216,7 @@ internal fun SectionMenu(
 @Composable
 internal fun SectionScreen(section: SettingsSection, settings: SettingsActions) {
     when (section) {
-        SettingsSection.Sources -> settings.sources?.let { SourcesList(it) }
+        SettingsSection.Sources -> settings.sources?.let { SourcesMenu(it) }
         SettingsSection.Tools -> settings.tools?.let { ToolsSection(it) }
         SettingsSection.Repositories -> settings.repositories?.let { RepositoriesSection(it) }
         SettingsSection.Device -> settings.device?.let { DeviceSection(it) }
@@ -222,6 +224,7 @@ internal fun SectionScreen(section: SettingsSection, settings: SettingsActions) 
         SettingsSection.Compute -> settings.compute?.let { ComputeSection(it) }
         SettingsSection.Schedules -> settings.schedules?.let { SchedulesSection(it) }
         SettingsSection.Agents -> settings.agents?.let { AgentsSection(it) }
+        SettingsSection.Specialists -> settings.memory?.specialists?.let { SpecialistsPanel(it) }
         SettingsSection.Chat -> ChatBotsSection()
         SettingsSection.Artifacts -> settings.artifacts?.let { ArtifactsSection(it) }
         SettingsSection.MemoryModels, SettingsSection.MemoryEngines, SettingsSection.MemoryPolicy, SettingsSection.MemoryHabits,

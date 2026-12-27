@@ -2,7 +2,7 @@ package com.hereliesaz.geministrator.providers.cli
 
 import androidx.compose.runtime.compositionLocalOf
 
-/** One role in Settings › Local agents › Role kits: [installed] is whether a global install of its kit is in place (off until the keeper turns it on). */
+/** One role in Evolve › Local agents › Role kits: [installed] is whether a global install of its kit is in place (off until the keeper turns it on). */
 data class RoleKitGlobalRole(val roleId: String, val name: String, val installed: Boolean)
 
 /**

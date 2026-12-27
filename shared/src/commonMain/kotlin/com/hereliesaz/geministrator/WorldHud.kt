@@ -91,7 +91,6 @@ import com.hereliesaz.geministrator.resources.hud_hint_pan
 import com.hereliesaz.geministrator.resources.hud_hint_zoom
 import com.hereliesaz.geministrator.resources.hud_memory_label
 import com.hereliesaz.geministrator.resources.hud_memory_notes
-import com.hereliesaz.geministrator.resources.hud_menu_memory
 import com.hereliesaz.geministrator.resources.hud_needs_you
 import com.hereliesaz.geministrator.resources.hud_place_swarm
 import com.hereliesaz.geministrator.resources.hud_place_evolve
@@ -516,10 +515,6 @@ private fun Immersive(model: HudModel, c: HudCommands, wide: Boolean) {
                 CardTitleRow(c) { Text(card.title, style = TextStyle(fontFamily = serif(FontWeight.Medium), fontSize = 26.sp, color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Text(card.subtitle.uppercase(), style = capsStyle(9), modifier = Modifier.padding(bottom = 6.dp))
                 CreatureCardBody(card, c)
-                val memoryLabel = stringResource(Res.string.hud_menu_memory)
-                Row(Modifier.fillMaxWidth().tappable({ c.place(HudPlace.Memory) }, label = memoryLabel).padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glyph(HudGlyph.Layers, 16.dp); Spacer(Modifier.width(14.dp)); Text(memoryLabel, style = TextStyle(fontFamily = serif(), fontSize = 17.sp, color = Ink), modifier = Modifier.weight(1f)); Chevron()
-                }
             }
             if (wide) Column(
                 Modifier.align(Alignment.TopEnd).padding(top = hudBandBottom(true) + 12.dp, end = 24.dp, bottom = 96.dp).width(DialogWidths.SideCard)

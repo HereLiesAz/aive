@@ -46,7 +46,6 @@ internal fun PeerRetentionPanel(retention: PeerRetentionActions) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { chosen = runCatchingCancellable { retention.current() }.getOrNull() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(Res.string.peerretention_title), style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk))
         Text(stringResource(Res.string.peerretention_lead), style = deviceDim)
         chosen?.let { Text(stringResource(Res.string.peerretention_current, stringResource(retentionLabel(it))), style = deviceDim) }
         PeerRetentionChoice.entries.forEach { choice ->
