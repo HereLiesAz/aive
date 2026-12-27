@@ -103,6 +103,11 @@ class TimelineModelTest {
         assertNull(s.tick)
     }
 
+    @Test fun lanesStartAtTheLeftEdgeAndNestToTheRight() {
+        assertEquals(14f, timelineLaneX(0, inset = 14f, step = 8f))
+        assertEquals(30f, timelineLaneX(2, inset = 14f, step = 8f))
+    }
+
     @Test fun onADesktopTheRailRunsTheFullEdgeWhateverTheChatIs() {
         val window = 900.dp
         val tall = timelineBounds(TimelineLayout.Desktop, railShown = true, promptsInset = 520.dp)

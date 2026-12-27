@@ -510,14 +510,14 @@ internal fun SpatialWorld(
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
                 // The saved hives are being opened, or could not be: said in the glass, with a way on.
                 StartupNoticeCard(runtimeState, onRetryStore, onStartFresh, Modifier.align(Alignment.Center))
-                // The run's timeline: a rail down the right edge, under the breadcrumbs. On a phone or tablet it stops at the top of the chat and fades behind it
+                // The run's timeline: a rail down the left edge, under the breadcrumbs. On a phone or tablet it stops at the top of the chat and fades behind it
                 // (promptsTop is where the prompts end, from the screen's bottom); on a desktop window the chat is a column of its own, so it runs the full edge.
                 if (liveWorkflow != null) BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only((if (isDesktopApp()) WindowInsetsSides.Horizontal + WindowInsetsSides.Top + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal + WindowInsetsSides.Top)))) {
                     val layout = if (isDesktopApp()) TimelineLayout.Desktop else TimelineLayout.Immersive
                     val bounds = timelineBounds(layout, railShown, promptsTop, chatHidden = mailbox.hidden)
                     if (bounds.shown(maxHeight)) RunTimeline(
                         liveWorkflow, runEvents, bounds, scrub,
-                        Modifier.align(Alignment.TopEnd).padding(top = bounds.top).height(bounds.height(maxHeight)),
+                        Modifier.align(Alignment.TopStart).padding(top = bounds.top).height(bounds.height(maxHeight)),
                     )
                 }
                 // Forking from the tick being looked at: the form for what changes.

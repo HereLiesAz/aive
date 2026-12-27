@@ -36,6 +36,7 @@ has not been compiled or tested on the machine that wrote it; CI is the check.
   `tokenizers` is back on 0.23.2: the DJL port does not compile against 1.0.0, which stopped the Android release.
 - **Old memory banks.** A bank left in the retired Kotlin layout made every read fail ("holds an unreadable record"). It is now
   kept beside the new one as `<name>.schema1` and an empty bank is started; the error names Rust's reason.
+- **Timeline.** The rail stands on the left edge and branches to the right; it was on the right edge, running into it.
 - **Breadcrumbs.** The linked parts no longer sit higher than the chevrons and the current part.
 
 ## 0.91 to 0.105 — from 2026-11-19
