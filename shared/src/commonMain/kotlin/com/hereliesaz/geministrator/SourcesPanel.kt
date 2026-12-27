@@ -1,6 +1,17 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.resources.confirm_remove_source
+import com.hereliesaz.geministrator.resources.option_connect
+import com.hereliesaz.geministrator.resources.option_connected
+import com.hereliesaz.geministrator.resources.option_connected_off
+import com.hereliesaz.geministrator.resources.option_key_rejected
+import com.hereliesaz.geministrator.resources.option_key_saved
+import com.hereliesaz.geministrator.resources.option_no_key
+import com.hereliesaz.geministrator.resources.option_session_expired
+import com.hereliesaz.geministrator.resources.option_sign_in
+import com.hereliesaz.geministrator.resources.option_signed_in
+import com.hereliesaz.geministrator.resources.option_signed_in_off
+import com.hereliesaz.geministrator.resources.option_signing_in
 import com.hereliesaz.geministrator.resources.confirm_sign_out_source
 import com.hereliesaz.geministrator.resources.sources_tab_available
 import com.hereliesaz.geministrator.resources.more_sources_allow_per_call
@@ -38,12 +49,10 @@ import com.hereliesaz.geministrator.resources.hud_cd_source_up
 import com.hereliesaz.geministrator.resources.mcp_elicit_on
 import com.hereliesaz.geministrator.resources.settings_sources
 import com.hereliesaz.geministrator.resources.settings_sources_add_credit
-import com.hereliesaz.geministrator.resources.settings_sources_add_key
 import com.hereliesaz.geministrator.resources.settings_sources_cap_per_hour
 import com.hereliesaz.geministrator.resources.settings_sources_cap_per_hour_cd
 import com.hereliesaz.geministrator.resources.settings_sources_cap_per_swarm
 import com.hereliesaz.geministrator.resources.settings_sources_cap_per_swarm_cd
-import com.hereliesaz.geministrator.resources.settings_sources_connect
 import com.hereliesaz.geministrator.resources.settings_sources_empty_available
 import com.hereliesaz.geministrator.resources.settings_sources_empty_enabled
 import com.hereliesaz.geministrator.resources.settings_sources_empty_saved
@@ -60,15 +69,12 @@ import com.hereliesaz.geministrator.resources.settings_sources_nothing_reaches
 import com.hereliesaz.geministrator.resources.settings_sources_open_named
 import com.hereliesaz.geministrator.resources.settings_sources_order_hint
 import com.hereliesaz.geministrator.resources.settings_sources_remove_this
-import com.hereliesaz.geministrator.resources.settings_sources_replace_key
 import com.hereliesaz.geministrator.resources.settings_sources_save_key
 import com.hereliesaz.geministrator.resources.settings_sources_sign_in_again
-import com.hereliesaz.geministrator.resources.settings_sources_sign_in_to
 import com.hereliesaz.geministrator.resources.settings_sources_sign_out
 import com.hereliesaz.geministrator.resources.settings_sources_signin_window_failed
 import com.hereliesaz.geministrator.resources.settings_sources_spend_caps
 import com.hereliesaz.geministrator.resources.settings_sources_spend_caps_note
-import com.hereliesaz.geministrator.resources.settings_sources_waiting_signin
 import com.hereliesaz.geministrator.resources.settings_sources_ways_to_connect
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.StringResource
@@ -508,39 +514,52 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
         HudCaption(stringResource(Res.string.settings_sources_ways_to_connect))
         if (routes.isEmpty()) Text(stringResource(Res.string.settings_sources_nothing_reaches), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
         routes.forEach { route ->
+            // Each way in is one row that is its own button and says where it stands (OptionRow).
             SectionItem {
-                Text(route.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk))
-                Text(route.say, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
                 when (route.kind) {
-                    SourceRouteKind.Keyless -> if (!linked) HudAction(stringResource(Res.string.settings_sources_connect), { actions.connectFree?.invoke(entry.id) }, glyph = HudGlyph.Link, tag = "source-connect-${entry.id}")
+                    SourceRouteKind.Keyless -> OptionRow(
+                        route.title, stringResource(if (linked) Res.string.option_connected else Res.string.option_connect),
+                        if (linked) OptionState.On else OptionState.Off, "source-connect-${entry.id}",
+                        if (linked) null else { { actions.connectFree?.invoke(entry.id) } }, route.say,
+                    )
                     SourceRouteKind.ApiKey -> {
                         val step = sourceSteps(entry, linked, failure, actions.saveKey != null, actions.connectFree != null)
-                        HudAction(stringResource(if (linked && takesKey(entry)) Res.string.settings_sources_replace_key else Res.string.settings_sources_add_key), { editing = !editing }, glyph = HudGlyph.Link, tag = "source-key-${entry.id}")
+                        val saved = linked && takesKey(entry)
+                        val rejected = saved && failure == ErrorKind.KeyRejected
+                        OptionRow(
+                            route.title,
+                            stringResource(if (rejected) Res.string.option_key_rejected else if (saved) Res.string.option_key_saved else Res.string.option_no_key),
+                            if (rejected) OptionState.Failed else if (saved) OptionState.On else OptionState.Off,
+                            "source-key-${entry.id}", { editing = !editing }, route.say,
+                        )
                         if (SourceStep.AddCredit in step) HudAction(stringResource(Res.string.settings_sources_add_credit), { runCatching { uri.openUri(entry.apiKeyUrl) } }, glyph = HudGlyph.Arrow, tag = "source-credit-${entry.id}")
                         if (editing && actions.saveKey != null) KeyField(entry, actions.saveKey) { editing = false }
                     }
                     SourceRouteKind.LocalAgent -> statuses.firstOrNull { it.spec.id == route.agentId }?.let { status ->
-                        if (host != null) CliAgentEntry(status, host) { reloadNow() }
+                        if (host != null) CliAgentEntry(status, host, route.title, route.say) { reloadNow() }
                     }
-                    SourceRouteKind.WebSession -> if (webPlatform != null) WebSignInControls(entry, linked, webPlatform, actions)
+                    SourceRouteKind.WebSession -> if (webPlatform != null) WebAccountRow(entry, route, webPlatform, actions, switch = false)
                     // The vendor's signed-in account is a way in on this page: its sign-in, its switch and its failure are here, not on a page of its own.
                     SourceRouteKind.WebAccountLink -> route.targetId?.let { target ->
-                        ProviderCatalog.entry(target)?.let { member ->
-                            val memberLinked = target in actions.linked
-                            if (memberLinked) MemberSwitch(member)
-                            actions.failed[target]?.let { Text(stringResource(failureLabelFor(member, it)), style = hudCaps(10)) }
-                            if (webPlatform != null) WebSignInControls(member, memberLinked, webPlatform, actions)
-                        }
+                        ProviderCatalog.entry(target)?.let { member -> if (webPlatform != null) WebAccountRow(member, route, webPlatform, actions, switch = true) }
                     }
                     SourceRouteKind.KeylessMember -> route.targetId?.let { target ->
                         ProviderCatalog.entry(target)?.let { member ->
-                            if (target !in actions.linked) {
-                                HudAction(stringResource(Res.string.settings_sources_connect), { actions.connectFree?.invoke(target) }, glyph = HudGlyph.Link, tag = "source-connect-$target")
-                            } else {
+                            val on = target in actions.linked
+                            var open by remember(target) { mutableStateOf(false) }
+                            val failed = actions.failed[target]
+                            OptionRow(
+                                route.title,
+                                failed?.let { stringResource(failureLabelFor(member, it)) }
+                                    ?: stringResource(if (!on) Res.string.option_connect else if (ProviderEnablement.isEnabled(target)) Res.string.option_connected else Res.string.option_connected_off),
+                                if (failed != null) OptionState.Failed else if (!on) OptionState.Off else if (ProviderEnablement.isEnabled(target)) OptionState.On else OptionState.Paused,
+                                "source-connect-$target",
+                                { if (on) open = !open else actions.connectFree?.invoke(target) }, route.say,
+                            )
+                            if (on && open) {
                                 MemberSwitch(member)
                                 ConfirmAction(stringResource(Res.string.settings_sources_remove_this), stringResource(Res.string.confirm_remove_source, member.displayName), "source-disconnect-$target", glyph = HudGlyph.Close) { ProviderEnablement.set(target, true); actions.disconnect(target) }
                             }
-                            actions.failed[target]?.let { Text(stringResource(failureLabelFor(member, it)), style = hudCaps(10)) }
                         }
                     }
                 }
@@ -560,19 +579,22 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
 }
 
 /**
- * The sign-in controls of a web account: a window on the site's own sign-in page (Aive never sees the password), then the Source is connected.
- * A signed-in account can sign in again (a session that expired) or sign out (forgets the kept session). What went wrong is said in words.
+ * A web account as one row that is its own button: tapped when signed out (or expired) it opens the site's own sign-in page (Aive never sees the
+ * password) and connects the Source; tapped when signed in it opens its switch, sign in again and sign out. What went wrong is said in words.
  */
 @Composable
-private fun WebSignInControls(
+private fun WebAccountRow(
     entry: ProviderCatalogEntry,
-    linked: Boolean,
+    route: SourceRoute,
     platform: WebSessionAccounts,
     actions: SourcesActions,
+    switch: Boolean,
 ) {
     val vendor = WebVendor.byProviderId(entry.id) ?: return
+    val linked = entry.id in actions.linked
     val scope = rememberLoggedScope()
     var working by remember(entry.id) { mutableStateOf(false) }
+    var open by remember(entry.id) { mutableStateOf(false) }
     var said by remember(entry.id) { mutableStateOf<String?>(null) }
     val signIn = {
         if (!working) {
@@ -590,15 +612,30 @@ private fun WebSignInControls(
             }
         }
     }
+    val failure = actions.failed[entry.id]
+    val expired = linked && failure == ErrorKind.KeyRejected
+    val enabled = ProviderEnablement.isEnabled(entry.id)
+    val words = when {
+        working -> stringResource(Res.string.option_signing_in)
+        expired -> stringResource(Res.string.option_session_expired)
+        failure != null -> stringResource(failureLabelFor(entry, failure))
+        !linked -> stringResource(Res.string.option_sign_in)
+        else -> stringResource(if (enabled) Res.string.option_signed_in else Res.string.option_signed_in_off)
+    }
+    val mark = when {
+        working -> OptionState.Working
+        failure != null || said != null -> OptionState.Failed
+        !linked -> OptionState.Off
+        else -> if (enabled) OptionState.On else OptionState.Paused
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        HudAction(
-            if (working) stringResource(Res.string.settings_sources_waiting_signin)
-            else if (linked) stringResource(Res.string.settings_sources_sign_in_again)
-            else stringResource(Res.string.settings_sources_sign_in_to, vendor.displayName),
-            signIn, glyph = HudGlyph.Link, tag = "source-signin-${entry.id}",
-        )
-        if (linked) ConfirmAction(stringResource(Res.string.settings_sources_sign_out), stringResource(Res.string.confirm_sign_out_source, vendor.displayName), "source-signout-${entry.id}", glyph = HudGlyph.Close) { platform.signOut(vendor); actions.disconnect(entry.id) }
+        OptionRow(route.title, words, mark, "source-signin-${entry.id}", { if (linked && !expired) open = !open else signIn() }, route.say)
         said?.let { Text(it, style = hudCaps(10)) }
+        if (linked && open) {
+            if (switch) MemberSwitch(entry)
+            HudAction(stringResource(Res.string.settings_sources_sign_in_again), signIn, glyph = HudGlyph.Link, tag = "source-resignin-${entry.id}")
+            ConfirmAction(stringResource(Res.string.settings_sources_sign_out), stringResource(Res.string.confirm_sign_out_source, vendor.displayName), "source-signout-${entry.id}", glyph = HudGlyph.Close) { platform.signOut(vendor); actions.disconnect(entry.id) }
+        }
     }
 }
 

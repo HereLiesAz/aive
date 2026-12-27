@@ -27,6 +27,7 @@ class DesktopCliAgents(
 ) : CliAgentHost {
     private val versions = mutableMapOf<String, String?>()
     private val tests = mutableMapOf<String, CliTestResult>()
+    private val installing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /**
      * Where each CLI is, without running it. A program's `--version` is asked only for a CLI the keeper turned on or tested:
@@ -45,6 +46,7 @@ class DesktopCliAgents(
             lastTest = tests[spec.id],
             allowProjectConfig = settings.allowProjectConfig(spec.id),
             canInstall = installCommand(spec) != null,
+            busy = spec.id in installing,
         )
     }
 
@@ -75,6 +77,7 @@ class DesktopCliAgents(
         val command = installCommand(spec)
             ?: return CliTestResult(false, "${spec.displayName} is installed from its vendor's own instructions, not from here.", now(), 0)
         val tool = command.first().removeSuffix(".cmd")
+        if (!installing.add(id)) return CliTestResult(false, "${spec.displayName} is already installing.", now(), 0)
         val folder = Files.createTempDirectory("aive-cli-install-").toFile()
         val started = now()
         return try {
@@ -92,6 +95,7 @@ class DesktopCliAgents(
         } catch (failure: Exception) {
             CliTestResult(false, failure.message ?: "The install failed.", now(), now() - started)
         } finally {
+            installing.remove(id)
             folder.deleteRecursively()
         }.also { tests[id] = it }
     }

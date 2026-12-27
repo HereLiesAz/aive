@@ -89,7 +89,7 @@ internal class AndroidCliAgents(
                 state is CliRuntimeState.Working -> state.stage + (state.percent?.let { " ($it%)" } ?: "") + "..."
                 state is CliRuntimeState.Failed -> state.reason
                 path == null && state == CliRuntimeState.NotPrepared ->
-                    "Press Install. The first time, it downloads a private Linux runtime for this app (about 30 MB, then packages: several hundred MB in all). " + recipe.note
+                    "The first time, it downloads a private Linux runtime for this app (about 30 MB, then packages: several hundred MB in all). " + recipe.note
                 path == null -> (installFailures[spec.id]?.let { "The last install failed: $it " }.orEmpty()) + "Not installed yet. " + recipe.note
                 else -> recipe.note
             }.trim().ifBlank { null }

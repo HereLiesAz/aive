@@ -1218,4 +1218,23 @@
     <string name="rowlead_claims">What agents told one another as fact</string>
     <string name="rowlead_objections">Disputes still open</string>
     <string name="rowlead_retention">How long notes between agents are kept</string>
+    <string name="option_not_installed">Not installed · tap to install</string>
+    <string name="option_no_install">Not installed</string>
+    <string name="option_installing">Installing…</string>
+    <string name="option_install_failed">Install failed · tap to try again</string>
+    <string name="option_installed_on">Installed · on</string>
+    <string name="option_installed_off">Installed · off · tap to turn on</string>
+    <string name="option_test_failed">Installed · last test failed</string>
+    <string name="option_not_signed_in">Installed · not signed in</string>
+    <string name="option_connect">Not connected · tap to connect</string>
+    <string name="option_connected">Connected</string>
+    <string name="option_connected_off">Connected · off</string>
+    <string name="option_no_key">No key · tap to add one</string>
+    <string name="option_key_saved">Key saved · tap to replace</string>
+    <string name="option_key_rejected">Key rejected · tap to replace</string>
+    <string name="option_sign_in">Not signed in · tap to sign in</string>
+    <string name="option_signed_in">Signed in</string>
+    <string name="option_signed_in_off">Signed in · off</string>
+    <string name="option_session_expired">Session expired · tap to sign in</string>
+    <string name="option_signing_in">Waiting for you to sign in…</string>
 </resources>
