@@ -7,6 +7,11 @@ All notable changes to **The Aive** are documented here from the current product
 A read-only audit of `main` at `1250d14`, and the fixes for it on this branch. **Gradle was not run locally**: the Kotlin here
 has not been compiled or tested on the machine that wrote it; CI is the check.
 
+- **Menus.** A package file opens the Store and its review stays; Back and Escape step out of a page before closing its
+  window (the hive editor too); desktop ask cards and the fork form scroll; the memory attention level is kept; Bisociate
+  on a memory goes to Bisociate; a swarm import names its target; habit formation is always reachable; Past hives searches
+  every run; choosing an artifact folder turns saving on; "Training has begun" is announced; Evolve is badged with what
+  waits.
 - **Android build.** Termux replaced `proot_5.1.107.105`; the pin is now `5.1.107.106` (hash, layout and the `libtalloc.so.2`
   patch point checked against the downloaded package; not run on a phone).
 - **Run control.** A vetoed release no longer loops, a refused start no longer starves the tasks behind it, and a rewind can

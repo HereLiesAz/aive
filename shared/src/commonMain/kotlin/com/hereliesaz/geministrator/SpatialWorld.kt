@@ -304,37 +304,38 @@ internal fun SpatialWorld(
     val backdrop = remember { WorldBackdrop() }
     var selectedTaskId by remember(liveWorkflow?.run?.id) { mutableStateOf<String?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
-    // A package file handed to the app opens Settings on the Store, where it is read and the keeper decides.
-    LaunchedEffect(settings?.store?.pendingImport?.requestId) { if (settings?.store?.pendingImport != null) settingsOpen = true }
     val releaseCreature: (String) -> Unit = { id -> selectedTaskId = if (selectedTaskId == id) null else id }
     // The places beyond the swarm: which have something to do now, and the panel of the one that is open.
     val placeState = remember { WorldPlaceState() }
+    // A package file handed to the app opens Evolve on the Store, where it is read and the keeper decides.
+    LaunchedEffect(settings?.store?.pendingImport?.requestId) { if (settings?.store?.pendingImport != null) placeState.openEvolve(SettingsSection.Store) }
     var editorSeed by remember(places?.editor) { mutableStateOf<HiveEditorSeed?>(null) }
     var returnToOrchestrate by remember { mutableStateOf(false) }
     LaunchedEffect(placeState.open) { if (placeState.open != HudPlace.Swarm) returnToOrchestrate = false }
     // One dialog at a time: a place's opens over Settings' and shuts it.
     LaunchedEffect(placeState.open) { if (placeState.open != null) settingsOpen = false }
-    // Children hatched and not yet adopted: what Evolve offers.
-    val unadopted by produceState(0, places, liveWorkflow?.run?.id, liveWorkflow?.run?.status, placeState.revision) {
+    // Children hatched and proposals made: with the stable's own, what waits in Evolve's Decisions (the rail badges it).
+    val offered by produceState(0 to emptyList<ProposalRow>(), places, liveWorkflow?.run?.id, liveWorkflow?.run?.status, placeState.revision, placeState.open) {
         value = try {
-            places?.children?.invoke().orEmpty().size + places?.proposals?.invoke().orEmpty().size
+            places?.children?.invoke().orEmpty().size to places?.proposals?.invoke().orEmpty()
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            0
+            0 to emptyList()
         }
     }
     val trainTarget = remember(liveWorkflow, selectedTaskId) { liveWorkflow?.let { trainTargetOf(it, selectedTaskId) } }
     // What the stable hatched and the keeper has not seen (read here so the rail follows the stable, which is state).
     val hatchingNow = places?.hatching?.invoke()
     val stableNow = LocalStable.current
+    val decisionsNow = if (places == null) 0 else decisionsWaiting(offered.first, offered.second, stableNow?.let { needsStarter(it.stable(), it.catalog()) } == true, hatchingNow != null)
     val availablePlaces = buildSet {
         // The swarm's dialog always has something to do: the hives that come with the app can be started by name, and what was run can be opened.
         add(HudPlace.Swarm)
         // Memory: the view of the memory network with a live hive, and its settings whenever there are any.
         if (liveWorkflow != null || settings?.memory != null) add(HudPlace.Memory)
         if (places != null && trainTarget != null) add(HudPlace.Train)
-        // Evolve holds every way into a model (the Sources), so it is always there; what hatched and what is proposed is at the top of it.
+        // Evolve holds every way into a model (the Sources), so it is always there; what hatched and what is proposed is on its Decisions screen.
         if (places != null || settings != null) add(HudPlace.Evolve)
     }
     SideEffect {
@@ -451,9 +452,10 @@ internal fun SpatialWorld(
         LocalCumulativeEcho provides cumulativeEcho,
         LocalCumulativeTrophic provides cumulativeTrophic,
         LocalOperationalTraits provides traitsByRole,
-        // The HUD's gear opens the Sources, where the platform gives a way to keep them.
+        // The HUD's gear opens Settings, where the platform gives anything to set.
         LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = !settingsOpen; if (settingsOpen) placeState.open = null }) else null),
         LocalSettingsOpen provides settingsOpen,
+        LocalDecisionsWaiting provides decisionsNow,
     ) {
         val prompts: @Composable (Modifier, Dp) -> Unit = { placed, chatWidth ->
             WorldPrompts(
@@ -466,7 +468,7 @@ internal fun SpatialWorld(
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 verdict = verdict,
                 onPauseRun = onPauseRun, onStopRun = onStopRun,
-                settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, onFixSources = { placeState.open = HudPlace.Evolve }, asks = asks, repositories = repositories,
+                settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it }, onFixSources = { placeState.openEvolve(SettingsSection.Sources) }, asks = asks, repositories = repositories,
                 launchStatus = launchStatus,
                 dialogsApart = isDesktopApp(), chatMaxWidth = chatWidth,
                 // What the keeper is asked keeps clear of the system bars, the camera cutout and the keyboard, whether or not they are showing.
@@ -479,6 +481,7 @@ internal fun SpatialWorld(
         CompositionLocalProvider(LocalWorldBackdrop provides backdrop, LocalHudBottomInset provides promptsTop, LocalDialogs provides dialogs, LocalWorldMailbox provides mailbox, LocalRefNavigator provides refs, LocalQueenSelection provides queenSelection, LocalWorldLog provides log,
             LocalChatTreeState provides chatTreeState, LocalTimelineScrub provides scrub, LocalTimelineLast provides com.hereliesaz.geministrator.workflow.lastTick(runEvents)) {
             // Back (Android) and Escape (desktop, web) close the topmost surface over the world, one at a time; with none open they are left alone.
+            // A surface showing a page of its own steps back out of it first.
             val placeShown = placeState.open != null && (places != null || settings != null)
             val backSurface = surfaceToClose(
                 dockedDialog = dialogs.open.any { it != DialogId.Search }, place = placeShown, settings = settingsOpen && settings != null,
@@ -489,10 +492,10 @@ internal fun SpatialWorld(
             val closeTopmost: () -> Unit = {
                 when (backSurface) {
                     // The memory search is a window in the left column that is not shut; it stays while the Memory place is on.
-                    BackSurface.DockedDialog -> dialogs.open.lastOrNull { it != DialogId.Search }?.let { dialogs.close(it) }
-                    BackSurface.Place -> placeState.open = null
-                    BackSurface.Settings -> settingsOpen = false
-                    BackSurface.Queen -> queenSelection.open = false
+                    BackSurface.DockedDialog -> dialogs.open.lastOrNull { it != DialogId.Search }?.let { if (!dialogs.back(it)) dialogs.close(it) }
+                    BackSurface.Place -> if (!dialogs.back(BackSurface.Place)) placeState.open = null
+                    BackSurface.Settings -> if (!dialogs.back(BackSurface.Settings)) settingsOpen = false
+                    BackSurface.Queen -> if (!dialogs.back(BackSurface.Queen)) queenSelection.open = false
                     BackSurface.Creature -> selectedTaskId = null
                     null -> Unit
                 }
@@ -556,12 +559,16 @@ internal fun SpatialWorld(
                     // then the newest moves over, and back when there is room again (placeDesktopItems). Each is drawn once, so it keeps its state when it moves.
                     val queenOptions = settings?.queen
                     val slots = buildList {
+                        // What waits on the keeper and Settings are two windows, so each has its own share of the column and its own scroll.
                         add(DesktopSlot("prompts", ColumnSide.Right) {
                             WorldPromptDialogs(
-                                liveWorkflow = liveWorkflow, plan = plan, settings = settings, settingsOpen = settingsOpen, onSettingsOpen = { settingsOpen = it },
+                                liveWorkflow = liveWorkflow, plan = plan,
                                 asks = asks, onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover,
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                        })
+                        if (settings != null && settingsOpen) add(DesktopSlot("settings", ColumnSide.Right) {
+                            SettingsPanel(settings, onClose = { settingsOpen = false }, modifier = Modifier.fillMaxWidth())
                         })
                         if (placeShown) add(DesktopSlot("place", ColumnSide.Left) {
                             WorldPlacePanel(

@@ -19,7 +19,7 @@ internal enum class BackSurface {
 
 /**
  * Which surface Back closes, from what is open now: a dialog in the dock, a place's panel, Settings, the queen's card, then
- * the selected creature's card. Null when none is open, so the platform is left to handle Back itself (on Android, leave the app).
+ * the selected creature's card. A surface showing a page of its own steps back out of it before it closes ([BackFromHere]). Null when none is open, so the platform is left to handle Back itself (on Android, leave the app).
  */
 internal fun surfaceToClose(
     dockedDialog: Boolean,

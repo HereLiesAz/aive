@@ -474,24 +474,24 @@ private fun PromptAskCards(
 }
 
 /**
- * The dialogs of the prompts, for a desktop window: Settings and what waits on the keeper, in a column of their own beside the world, so
- * the chat holds only what was said and the feed. A phone has one column and keeps them in the chat ([WorldPrompts] with `dialogsApart` false).
+ * What waits on the keeper, for a desktop window: in a column of its own beside the world (Settings stands there too, as a window of its
+ * own), so the chat holds only what was said and the feed. A phone has one column and keeps them in the chat ([WorldPrompts] with
+ * `dialogsApart` false). The cards scroll as one in the height the column gives them, so no answer is ever cut off.
  */
 @Composable
 internal fun WorldPromptDialogs(
     liveWorkflow: LiveWorkflowPresentation?,
     plan: WorldPlanPrompt?,
-    settings: SettingsActions?,
-    settingsOpen: Boolean,
-    onSettingsOpen: (Boolean) -> Unit,
     asks: WorldAsks?,
     onQueenSuggestion: (String, Boolean) -> Unit,
     onQueenTakeover: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(ChatMargins.PANEL_GAP)) {
-        if (settings != null && settingsOpen) SettingsPanel(settings, onClose = { onSettingsOpen(false) })
-        PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover)
+    // The wheel is kept from the world outside the scroll, not by each card: a card inside would take it before the column could scroll.
+    Column(modifier.keepWheelFromWorld().scrollWithArrows(), verticalArrangement = Arrangement.spacedBy(ChatMargins.PANEL_GAP)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalWheelKept provides true) {
+            PromptAskCards(liveWorkflow, plan, asks, onQueenSuggestion, onQueenTakeover)
+        }
     }
 }
 

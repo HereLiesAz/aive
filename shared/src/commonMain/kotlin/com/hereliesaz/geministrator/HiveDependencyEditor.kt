@@ -186,6 +186,15 @@ internal fun HiveDependencyEditor(
     val strands = remember(preview, visible) { draftStrands(preview, visible) }
     val tissue = remember { TissueScene(emptyList(), emptyMap(), null) }
 
+    // System Back steps out one level: of picking a prerequisite first, then of the editor. It never leaves the app from here.
+    PlatformBackHandler(enabled = true) {
+        when (hiveEditorBack(picking, saving)) {
+            HiveEditorBack.Stay -> Unit
+            HiveEditorBack.LeavePicking -> { picking = false; pending = null; listOpen = false; feedback = null }
+            HiveEditorBack.Cancel -> onCancel()
+        }
+    }
+
     BoxWithConstraints(modifier.fillMaxSize()) {
         if (spatialHiveSupported && !renderFailed) {
             SpatialHiveField(
@@ -314,6 +323,16 @@ internal fun HiveDependencyEditor(
             }
         }
     }
+}
+
+/** What system Back does in the editor. */
+internal enum class HiveEditorBack { Stay, LeavePicking, Cancel }
+
+/** Back waits while the copy is being saved; otherwise it leaves picking a prerequisite, and only then the editor. */
+internal fun hiveEditorBack(picking: Boolean, saving: Boolean): HiveEditorBack = when {
+    saving -> HiveEditorBack.Stay
+    picking -> HiveEditorBack.LeavePicking
+    else -> HiveEditorBack.Cancel
 }
 
 /** What the editor says under its controls: a string resource with its arguments, or words that arrive already made (an error from the graph check). */

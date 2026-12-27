@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -62,7 +63,8 @@ class StoreSectionTest {
             LoadAzphaltFonts()
             Box(Modifier.fillMaxSize().background(Color(0xFF103B45)).padding(24.dp), contentAlignment = Alignment.TopCenter) {
                 androidx.compose.foundation.layout.Column(Modifier.width(360.dp).background(Color(0xD9061A1C)).padding(16.dp)) {
-                    SettingsPanel(settings, onClose = {}, startOn = SettingsSection.Store)
+                    // The Store's own screen: Settings' menu does not list it, so asking that menu to start on it draws an empty list.
+                    SectionScreen(SettingsSection.Store, settings)
                 }
             }
         }.use { scene ->
@@ -72,6 +74,14 @@ class StoreSectionTest {
         ScreenshotChecks.check("settings store", bytes, 440, 300)
         assertTrue(bytes.isNotEmpty())
         System.getenv("AIVE_SHOTS")?.let { File(it, "settings-store.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun theStoreSectionHoldsItsSearchField() = androidx.compose.ui.test.runComposeUiTest {
+        val settings = SettingsActions(store = StoreActions(service()))
+        setContent { LoadAzphaltFonts(); SectionScreen(SettingsSection.Store, settings) }
+        onNodeWithContentDescription("Search the store").assertExists()
     }
 
     /** Regression: with the list uncapped inside a scrolling sheet, "Working…" and a failure sat under every listing, out of sight. */

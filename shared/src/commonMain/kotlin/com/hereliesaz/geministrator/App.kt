@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.resources.app_creature_no_words
+import com.hereliesaz.geministrator.resources.world_train_started
 import com.hereliesaz.geministrator.resources.app_not_ready
 import com.hereliesaz.geministrator.resources.app_reading_objective
 import com.hereliesaz.geministrator.resources.app_run_not_rerun
@@ -1247,7 +1248,9 @@ fun App(
                                 runs = { active.loadRunHistory() },
                                 queenScoreSummary = { queenScoreStore.overallBreakdown().takeIf { it.entries.isNotEmpty() }?.formatSummary() },
                                 openRun = { id -> scope.launch { active.switchToRun(id) } },
-                                train = { roleId, domain -> active.startTrainingFromActive(roleId, domain) },
+                                train = { roleId, domain ->
+                                    trainAnnounced(scope, { active.startTrainingFromActive(roleId, domain) }) { actionDone = getString(Res.string.world_train_started) }
+                                },
                                 hives = { startableHives(active).map { HiveChoice(it.id.value, it.name, it.description.orEmpty()) } },
                                 editor = HiveEditorActions(
                                     load = { id ->

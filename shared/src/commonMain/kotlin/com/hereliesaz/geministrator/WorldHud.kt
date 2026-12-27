@@ -99,6 +99,7 @@ import com.hereliesaz.geministrator.resources.hud_place_memory
 import com.hereliesaz.geministrator.resources.hud_place_train
 import com.hereliesaz.geministrator.resources.hud_place_work
 import com.hereliesaz.geministrator.resources.hud_settings
+import com.hereliesaz.geministrator.resources.places_waiting
 import com.hereliesaz.geministrator.resources.hud_wordmark
 import com.hereliesaz.geministrator.resources.aive_mark
 import org.jetbrains.compose.resources.painterResource
@@ -558,6 +559,9 @@ internal fun HudRail(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
     }
 }
 
+/** How many things wait in Evolve's Decisions: the rail badges Evolve with it, so it is seen from anywhere. */
+internal val LocalDecisionsWaiting = androidx.compose.runtime.compositionLocalOf { 0 }
+
 /** Whether Settings is open, so the rail can show its item as the one the keeper is in. */
 internal val LocalSettingsOpen = androidx.compose.runtime.compositionLocalOf { false }
 
@@ -568,11 +572,22 @@ internal fun railItemActive(active: HudPlace, place: HudPlace, settingsShown: Bo
 private fun PlaceBar(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlace) -> Unit, modifier: Modifier = Modifier) {
     val openSettings = LocalSourcesOpener.current
     val settingsShown = LocalSettingsOpen.current
+    val waiting = LocalDecisionsWaiting.current
     // Every item takes an equal share of the width, so six of them (five places and Settings) still fit a phone; the labels shrink a notch to match.
     val labelSize = if (places.size + (if (openSettings != null) 1 else 0) > 5) 10 else 11
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         for (place in places) Column(Modifier.weight(1f).heightIn(min = 48.dp).selectable(selected = railItemActive(active, place, settingsShown), role = Role.Tab) { onPlace(place) }.padding(horizontal = 2.dp).then(placeTour(place)), horizontalAlignment = Alignment.CenterHorizontally) {
-            Glyph(place.glyph(), 22.dp, if (railItemActive(active, place, settingsShown)) Ink else Dim); Spacer(Modifier.height(6.dp))
+            Box {
+                Glyph(place.glyph(), 22.dp, if (railItemActive(active, place, settingsShown)) Ink else Dim)
+                if (place == HudPlace.Evolve && waiting > 0) {
+                    val said = stringResource(Res.string.places_waiting, waiting)
+                    Text(
+                        waiting.toString(), style = capsStyle(10, Ember), maxLines = 1, softWrap = false,
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-6).dp).testTag("rail-evolve-waiting").semantics { contentDescription = said },
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             Text(place.label().uppercase(), style = capsStyle(labelSize, if (railItemActive(active, place, settingsShown)) Ink else Dim), maxLines = 1, softWrap = false)
             Box(Modifier.padding(top = 5.dp).width(36.dp).height(1.dp).background(if (railItemActive(active, place, settingsShown)) Ink else Color.Transparent))
         }

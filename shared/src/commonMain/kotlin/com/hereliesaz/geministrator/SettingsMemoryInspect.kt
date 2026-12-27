@@ -64,6 +64,7 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
     var looking by remember { mutableStateOf<MemoryInspected?>(null) }
     var failed by remember { mutableStateOf(false) }
     val memories = inspectableMemories(snapshot)
+    val place = LocalWorldPlace.current
 
     fun look(node: MemoryNode) {
         val bank = selected ?: known.firstOrNull() ?: return
@@ -95,7 +96,7 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
             }
         } else {
             Text(memoryTitle(open.node, max = 200), style = deviceDim)
-            HudAction(stringResource(Res.string.bisociate_from_here), { BisociateSeed.offer(open.node.text) }, tag = "memory-inspect-bisociate")
+            HudAction(stringResource(Res.string.bisociate_from_here), { BisociateSeed.offer(open.node.text); place?.openMemory(SettingsSection.MemoryWrite) }, tag = "memory-inspect-bisociate")
 
             Text(stringResource(Res.string.mempanel_inspect_history), style = inspectTitle)
             if (open.history.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_history_none), style = deviceDim)

@@ -18,6 +18,7 @@ import com.hereliesaz.geministrator.resources.adopt_stale
 import com.hereliesaz.geministrator.resources.places_nothing_waiting
 import com.hereliesaz.geministrator.resources.places_waiting
 import com.hereliesaz.geministrator.resources.places_decisions
+import com.hereliesaz.geministrator.resources.places_decisions_empty
 import com.hereliesaz.geministrator.resources.places_adopted_mark
 import com.hereliesaz.geministrator.resources.places_blocker_field
 import com.hereliesaz.geministrator.resources.places_blocker_hint
@@ -105,8 +106,9 @@ import com.hereliesaz.geministrator.resources.world_train_caption
 import com.hereliesaz.geministrator.resources.world_train_failed
 import com.hereliesaz.geministrator.resources.world_train_placeholder
 import com.hereliesaz.geministrator.resources.world_train_send
-import com.hereliesaz.geministrator.resources.world_train_started
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -238,10 +240,20 @@ internal class WorldPlaceState {
     /** The Memory page to open on when the Memory place opens (a link from elsewhere names it); cleared when the place shuts. */
     var memorySection by mutableStateOf<SettingsSection?>(null)
 
+    /** The Evolve page a link from elsewhere named (the Sources, the Store); cleared when the place shuts. */
+    var evolveSection by mutableStateOf<SettingsSection?>(null)
+
+    /** Counts the links followed, so a second one to the page already named opens it again. */
+    var jumps by mutableIntStateOf(0)
+        private set
+
     fun toggle(place: HudPlace) { open = if (open == place) null else place }
 
     /** Opens the Memory place on [section]: the one way into a memory control from anywhere else in the app. */
-    fun openMemory(section: SettingsSection) { memorySection = section; open = HudPlace.Memory }
+    fun openMemory(section: SettingsSection) { memorySection = section; jumps++; open = HudPlace.Memory }
+
+    /** Opens the Evolve place on [section]. */
+    fun openEvolve(section: SettingsSection) { evolveSection = section; jumps++; open = HudPlace.Evolve }
 }
 
 internal val LocalWorldPlace = staticCompositionLocalOf<WorldPlaceState?> { null }
@@ -256,6 +268,8 @@ internal fun WorldPlacePanel(
     place: HudPlace, actions: WorldPlaceActions?, settings: SettingsActions?, liveRunId: WorkflowRunId?, trainTarget: TrainTarget?,
     onClose: () -> Unit, modifier: Modifier = Modifier, onEditHive: (HiveEditorSeed) -> Unit = {}, startInOrchestrate: Boolean = false,
 ) {
+    // On a desktop window the place stands in no dock: its pages register their way back under this.
+    CompositionLocalProvider(LocalBackSurface provides BackSurface.Place) {
     when (place) {
         HudPlace.Swarm -> {
             val more: @Composable () -> Unit = { settings?.let { SectionMenu(stringResource(Res.string.places_more_swarm), it, SettingsGroup.Swarm, null) } }
@@ -268,17 +282,21 @@ internal fun WorldPlacePanel(
             // A link that named a page opens on it; the name is spent once the place shuts, so the rail's own Memory opens on the index.
             DisposableEffect(state) { onDispose { state?.memorySection = null } }
             // The Memory menu is a framed dialog itself (SectionMenu): its header stays put while a page scrolls under it.
-            SectionMenu(stringResource(Res.string.places_more_memory), settings, SettingsGroup.Memory, onClose, modifier, startOn = state?.memorySection)
+            SectionMenu(stringResource(Res.string.places_more_memory), settings, SettingsGroup.Memory, onClose, modifier, startOn = state?.memorySection, jump = state?.jumps ?: 0)
         }
         HudPlace.Evolve -> {
-            // Opens on what needs attention: a package file waiting (the Store), or the Sources when they failed.
-            val start = if (settings?.store?.pendingImport != null) SettingsSection.Store else if (settings?.problem == true) SettingsSection.Sources else null
+            // Opens on what a link named, else on what needs attention: a package file waiting (the Store), or the Sources when they failed.
+            val state = LocalWorldPlace.current
+            DisposableEffect(state) { onDispose { state?.evolveSection = null } }
+            val start = state?.evolveSection
+                ?: if (settings?.store?.pendingImport != null) SettingsSection.Store else if (settings?.problem == true) SettingsSection.Sources else null
             val ways: @Composable (MenuScreen?) -> Unit = { extra ->
-                SectionMenu(stringResource(Res.string.places_ways_in), settings ?: SettingsActions(), SettingsGroup.Evolve, null, startOn = start, extra = extra)
+                SectionMenu(stringResource(Res.string.places_ways_in), settings ?: SettingsActions(), SettingsGroup.Evolve, null, startOn = start, extra = extra, jump = state?.jumps ?: 0)
             }
             if (actions != null) EvolvePanel(actions, onClose, modifier, ways)
             else if (settings != null) PlaceCard(modifier, stringResource(Res.string.hud_place_evolve), onClose) { ways(null) }
         }
+    }
     }
 }
 
@@ -310,7 +328,7 @@ private fun WorkPanel(
 ) {
     val kept by produceState<List<Pair<Project, WorkflowRun>>>(emptyList(), liveRunId) {
         value = try {
-            actions.runs().flatMap { (project, runs) -> runs.map { project to it } }.sortedByDescending { it.second.updatedAtEpochMillis }.take(MAX_RUNS_SHOWN)
+            actions.runs().flatMap { (project, runs) -> runs.map { project to it } }.sortedByDescending { it.second.updatedAtEpochMillis }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -339,7 +357,7 @@ private fun WorkPanel(
     var merging by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<List<WorkflowRunId>>(emptyList()) }
     var objective by remember { mutableStateOf("") }
-    val shown = filterRuns(kept, query)
+    val shown = shownRuns(kept, query)
     PlaceCard(modifier, stringResource(Res.string.hud_place_swarm), onClose, actions = {
         if (hives.isNotEmpty()) HudAction(if (orchestrating) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_orchestrate), { orchestrating = !orchestrating; chosen = null; hiveObjective = "" }, tag = "work-orchestrate")
         if (kept.size >= 2) HudAction(if (merging) stringResource(Res.string.world_work_done) else stringResource(Res.string.world_work_merge), { merging = !merging; picked = emptyList(); objective = "" }, tag = "work-merge")
@@ -513,6 +531,17 @@ private const val SEARCH_FROM = 4
 
 private const val MAX_RUNS_SHOWN = 12
 
+/** The rows the hive list draws from [runs] (newest first): every run is searched, and the newest that match are shown. */
+internal fun shownRuns(runs: List<Pair<Project, WorkflowRun>>, query: String): List<Pair<Project, WorkflowRun>> =
+    filterRuns(runs, query).take(MAX_RUNS_SHOWN)
+
+/**
+ * Starts a training swarm on [scope] rather than the caller's own, and runs [announce] when it began: the Train dialog shuts itself once
+ * the new run is on show, which would cancel a start and a message of its own.
+ */
+internal suspend fun trainAnnounced(scope: CoroutineScope, start: suspend () -> Boolean, announce: suspend () -> Unit): Boolean =
+    scope.async { start().also { began -> if (began) announce() } }.await()
+
 /** Train the selected creature's role: one line for what it should get good at, sent with the send glyph. */
 @Composable
 private fun TrainPanel(actions: WorldPlaceActions, target: TrainTarget, onClose: () -> Unit, modifier: Modifier) {
@@ -530,6 +559,7 @@ private fun TrainPanel(actions: WorldPlaceActions, target: TrainTarget, onClose:
             } catch (_: Exception) {
                 false
             }
+            // That it began is said in the world's notice: this dialog shuts as soon as the training run is on show.
             if (outcome == true) domain = ""
         }
     }
@@ -539,9 +569,8 @@ private fun TrainPanel(actions: WorldPlaceActions, target: TrainTarget, onClose:
             trailing = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { if (domain.isNotBlank()) HudIconButton(HudGlyph.Send, send, submit, tag = "world-train-send") } },
         )
         when (outcome) {
-            true -> Text(stringResource(Res.string.world_train_started), style = hudCaps(9))
             false -> Text(stringResource(Res.string.world_train_failed), style = hudCaps(9))
-            null -> Unit
+            true, null -> Unit
         }
     }
 }
@@ -562,6 +591,13 @@ internal fun evolveChildrenOf(roles: List<RoleDefinition>): List<EvolveChild> {
         )
     }
 }
+
+/**
+ * How many things wait on the keeper in Decisions: children to adopt, proposals to decide or put in use, a first creature to choose and a
+ * hatching not yet seen. The rail badges Evolve with it.
+ */
+internal fun decisionsWaiting(children: Int, proposals: List<ProposalRow>, choosingStarter: Boolean, hatched: Boolean): Int =
+    children + proposals.count { !it.adopted || it.candidate } + (if (choosingStarter) 1 else 0) + (if (hatched) 1 else 0)
 
 /**
  * Evolve: the children the swarms hatched, waiting to be adopted. A child is born of one or two roles when a run clears, and is disabled
@@ -608,9 +644,10 @@ private fun EvolvePanel(
     val choosingStarter = stableActions?.let { needsStarter(it.stable(), it.catalog()) } == true
     PlaceCard(modifier, stringResource(Res.string.hud_place_evolve), onClose) {
         // Nothing but the list stands on Evolve's first screen: what waits on the keeper has a screen of its own.
-        val waiting = children.size + proposals.count { !it.adopted || it.candidate } + (if (choosingStarter) 1 else 0) + (if (hatched != null) 1 else 0)
+        val waiting = decisionsWaiting(children.size, proposals, choosingStarter, hatched != null)
         val summary = if (waiting > 0) stringResource(Res.string.places_waiting, waiting) else stringResource(Res.string.places_nothing_waiting)
         ways(MenuScreen(stringResource(Res.string.places_decisions), summary, "evolve-open-decisions") {
+            if (waiting == 0) Text(stringResource(Res.string.places_decisions_empty), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
             scoreSummary?.let { summary ->
                 Text(summary, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 13.sp, lineHeight = 18.sp, color = HudDim), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
             }

@@ -139,7 +139,11 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions) {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.habits_title), style = habitsTitle)
-        if (bank == null) return@Column
+        // The formation numbers are the keeper's whatever has formed so far, so they are offered with no swarm and no candidate too.
+        if (bank == null) {
+            FormationSettingsRows()
+            return@Column
+        }
         Text(stringResource(Res.string.habits_lead), style = deviceDim)
 
         var refresh by remember { mutableIntStateOf(0) }
@@ -256,6 +260,7 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions) {
         }
 
         ReplayApprovals(habits)
+        FormationSettingsRows()
 
         message?.let { Text(it, style = deviceDim) }
         val tasks = proposal
@@ -326,7 +331,6 @@ private fun ReplayApprovals(habits: List<FormedHabit>) {
         ),
         style = deviceDim,
     )
-    FormationSettingsRows()
     state.habits.forEach { habit ->
         SectionItem {
         val on = habit.status == ReplayStatus.Active

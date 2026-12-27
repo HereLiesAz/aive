@@ -41,6 +41,8 @@ data class MemoryLayerSettings(
     val habitFormation: com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings = com.hereliesaz.geministrator.memory.procedural.HabitFormationSettings(),
     val engines: Map<MemoryMicroAgentRole, MemoryStageEngine> = emptyMap(),
     val policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
+    /** How readily memory comes to mind: the starting attention level (0..1) of a session that has none of its own. */
+    val attentionLevel: Float = MemoryAttentionState().baselineLevel,
 ) {
     fun engineFor(role: MemoryMicroAgentRole): MemoryStageEngine = engines[role] ?: MemoryStageEngine()
 

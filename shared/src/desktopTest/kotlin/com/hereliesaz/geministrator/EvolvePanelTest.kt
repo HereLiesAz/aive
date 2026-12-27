@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -57,6 +58,18 @@ class EvolvePanelTest {
         ScreenshotChecks.check("evolve panel", bytes, 460, 360)
         assertTrue(bytes.isNotEmpty())
         System.getenv("AIVE_SHOTS")?.let { File(it, "evolve-panel.png").apply { parentFile.mkdirs() }.writeBytes(bytes) }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun theHatchedChildrenAreDrawnOnTheDecisionsScreen() = androidx.compose.ui.test.runComposeUiTest {
+        val actions = WorldPlaceActions(runs = { emptyList() }, openRun = {}, train = { _, _ -> false }, children = { evolveChildrenOf(listOf(parentA, parentB, child)) })
+        setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, onClose = {}) }
+        onNodeWithText("Analyst child").assertDoesNotExist()
+        onNodeWithTag("evolve-open-decisions").performClick()
+        onNodeWithText("Analyst child").assertIsDisplayed()
+        onNodeWithText("Patterns across your work.").assertIsDisplayed()
+        onNodeWithTag("evolve-adopt-hatch-run-7").assertIsDisplayed()
     }
 
     @Test

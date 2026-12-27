@@ -47,6 +47,9 @@ internal val DialogOutline = HudLine
 /** True inside a surface that already has the outline (a dialog's body, the chat panel): a card there is parted by a line, not edged again. */
 internal val LocalInsideSurface = compositionLocalOf { false }
 
+/** True inside a scroll that itself keeps the wheel from the world: a surface in it leaves the wheel to that scroll. */
+internal val LocalWheelKept = compositionLocalOf { false }
+
 /**
  * The dialog's surface: glass, the one outline, square. Everything that is a dialog or a card over the world wears this and no other
  * background or edge. Inside another surface ([LocalInsideSurface]) it keeps neither glass nor edge, only a separation line along its top.
@@ -55,7 +58,7 @@ internal val LocalInsideSurface = compositionLocalOf { false }
 internal fun Modifier.dialogSurface(): Modifier =
     if (LocalInsideSurface.current) this.drawBehind {
         drawLine(DialogOutline, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = DialogOutlineWidth.toPx())
-    } else this.keepWheelFromWorld().frosted(RectangleShape).border(DialogOutlineWidth, DialogOutline, RectangleShape)
+    } else (if (LocalWheelKept.current) this else this.keepWheelFromWorld()).frosted(RectangleShape).border(DialogOutlineWidth, DialogOutline, RectangleShape)
 
 /**
  * A dialog: the surface, a fixed header ([onBack] when a parent page stands behind this one, [title], [actions], then [onClose]) and a body that scrolls as one

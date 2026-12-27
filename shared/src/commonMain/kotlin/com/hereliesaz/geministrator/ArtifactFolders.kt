@@ -13,8 +13,8 @@ import kotlinx.coroutines.sync.withLock
 /*
  * A project's artifacts, saved to a folder the keeper picks (docs/Artifact-Folders.md).
  *
- * Off until the keeper chooses a folder for a project. Then each artifact can be saved by hand (Save, or Save all on a run), and the
- * keeper can switch on saving as they are made. The folder is per project and per device (a path or a document-tree address means
+ * Off until the keeper chooses a folder for a project. Choosing one turns on saving artifacts as they are made; the keeper can switch
+ * that off again, or stop saving there altogether. The folder is per project and per device (a path or a document-tree address means
  * nothing on another device), so it lives in this device's settings and never in the project, its exports or a .ive bundle. A
  * repository is not needed. Files go in one subfolder per run, named by creature; nothing is ever overwritten.
  */
@@ -62,6 +62,8 @@ object ArtifactFolderSettings {
         } else {
             settings?.putString(key(projectId, "ref"), folder.ref)
             settings?.putString(key(projectId, "name"), folder.displayName)
+            // There is no other way to save, so choosing a folder turns saving on.
+            settings?.putBoolean(key(projectId, "auto"), true)
         }
         changes += 1
     }
@@ -167,7 +169,7 @@ internal object ArtifactSaver {
 
     /**
      * Writes [entries] of [run] into [projectId]'s folder. [onlyUnsaved] skips what was already written (saving as they are made);
-     * a keeper's own Save writes again, into a numbered file, rather than quietly doing nothing.
+     * without it everything is written again, into numbered files.
      */
     suspend fun save(
         projectId: String,

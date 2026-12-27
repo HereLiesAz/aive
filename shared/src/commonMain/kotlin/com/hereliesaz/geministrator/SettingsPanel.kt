@@ -35,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -146,25 +147,29 @@ internal enum class SettingsSection(val title: StringResource, val group: Settin
 /** Settings itself: the few things that are about this device and the app, each its own screen. */
 @Composable
 internal fun SettingsPanel(settings: SettingsActions, onClose: () -> Unit, modifier: Modifier = Modifier, startOn: SettingsSection? = null) {
-    SectionMenu(stringResource(Res.string.settings_menu_title), settings, SettingsGroup.Settings, onClose, modifier, startOn)
+    CompositionLocalProvider(LocalBackSurface provides BackSurface.Settings) {
+        SectionMenu(stringResource(Res.string.settings_menu_title), settings, SettingsGroup.Settings, onClose, modifier, startOn)
+    }
 }
 
 /**
  * A dialog's list of sections, each a row that opens its own screen in place of the list (with a way back), never an accordion that unfolds
- * a long list under a row. [startOn] opens a screen at once (the Sources when they failed, the Store when a package file waits). [extra] is a screen
- * of the surrounding dialog's own, listed first (inline menus only).
+ * a long list under a row. [startOn] opens a screen at once (the Sources when they failed, the Store when a package file waits), and again
+ * each time it or [jump] changes; when it goes back to null the screen on show stays. [extra] is a screen of the surrounding dialog's own,
+ * listed first (inline menus only).
  */
 @Composable
 internal fun SectionMenu(
     title: String, settings: SettingsActions, group: SettingsGroup, onClose: (() -> Unit)?, modifier: Modifier = Modifier,
-    startOn: SettingsSection? = null, header: @Composable () -> Unit = {}, extra: MenuScreen? = null,
+    startOn: SettingsSection? = null, header: @Composable () -> Unit = {}, extra: MenuScreen? = null, jump: Int = 0,
 ) {
     val sections = settings.sectionsIn(group)
-    var open by remember(sections, startOn) { mutableStateOf(startOn?.takeIf { it in sections }) }
+    val target = startOn?.takeIf { it in sections }
+    var open by remember { mutableStateOf(target) }
     var extraOpen by remember { mutableStateOf(false) }
     // A jump to a section (the Sources when they failed, a package for the Store) leaves the dialog's own screen.
-    LaunchedEffect(startOn) { if (startOn != null) extraOpen = false }
-    val shown = open
+    LaunchedEffect(target, jump) { if (target != null) { open = target; extraOpen = false } }
+    val shown = open?.takeIf { it in sections }
     // A menu with a way to close is a dialog of its own: the one frame, its header (back, the page's name, close) fixed above the scrolling page.
     if (onClose != null) {
         if (shown != null) BackFromHere { open = null }
