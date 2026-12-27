@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -105,6 +107,12 @@ import com.hereliesaz.geministrator.resources.store_menu_nothing_installed
 import com.hereliesaz.geministrator.resources.store_menu_search
 import com.hereliesaz.geministrator.resources.store_menu_search_summary
 import com.hereliesaz.geministrator.resources.store_nothing_installed
+import com.hereliesaz.geministrator.resources.store_group_hives
+import com.hereliesaz.geministrator.resources.store_group_roles
+import com.hereliesaz.geministrator.resources.store_group_models
+import com.hereliesaz.geministrator.resources.store_group_llms
+import com.hereliesaz.geministrator.resources.store_group_data
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
@@ -142,6 +150,10 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
     val scope = rememberLoggedScope()
     val installed by produceState<List<Pair<String, String>>>(emptyList(), reload) {
         value = runCatching { store.service.installed().map { it.packageId to it.version } }.getOrDefault(emptyList())
+    }
+    // Which of those are roles: the two share an installer, and each has its own tab.
+    val installedKinds by produceState<Map<String, String>>(emptyMap(), reload) {
+        value = runCatching { store.service.installed().associate { it.packageId to it.kind } }.getOrDefault(emptyMap())
     }
     // What is to be removed, from a listing or from Installed: asked about once, on one view, before anything goes.
     var asked by remember { mutableStateOf<StoreRemoval?>(null) }
@@ -227,10 +239,16 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
             busy = false
         }
     }
+    // Each screen remembers its own side.
+    var searchGroup by remember { mutableStateOf<StoreGroup?>(null) }
+    var installedGroup by remember { mutableStateOf<StoreGroup?>(null) }
     val StoreSearch: @Composable () -> Unit = {
         HudField(query, { query = it }, stringResource(Res.string.settings_store_search), stringResource(Res.string.settings_store_search))
+        val grouped = results.orEmpty().groupBy { storeGroupOf(it.kind, it.isTextAssetPackage()) }
+        StoreTabs(searchGroup, grouped.mapValues { it.value.size }, "store-search-tab", { searchGroup = it }) { group ->
         Column(Modifier.listScroll(260.dp)) {
-            for (pkg in results.orEmpty()) {
+            val rows = grouped[group].orEmpty()
+            for (pkg in rows) {
                 val isInstalled = if (pkg.isTextAssetPackage()) pkg.id in installedTexts else storeListingInstalled(pkg.kind, pkg.id, installed.map { it.first }.toSet(), installedModels.map { it.first }.toSet(), installedLlms.map { it.packageId }.toSet())
                 val installedLabel = stringResource(Res.string.settings_store_installed)
                 TapItem(
@@ -271,15 +289,23 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                     pkg.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = storeDim, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
             }
-            if (results != null && results.orEmpty().isEmpty()) {
+            if (results != null && rows.isEmpty()) {
                 val why = searchFailure
                 Text(if (why == null) stringResource(Res.string.settings_store_nothing_found) else stringResource(Res.string.settings_store_search_failed, why), style = storeDim)
             }
         }
+        }
     }
-    val StoreInstalled: @Composable (Int) -> Unit = { total ->
-        if (total == 0) Text(stringResource(Res.string.store_nothing_installed), style = storeDim)
-        installed.forEach { (id, version) ->
+    val StoreInstalled: @Composable (Int) -> Unit = installedList@{ total ->
+        if (total == 0) {
+            Text(stringResource(Res.string.store_nothing_installed), style = storeDim)
+            return@installedList
+        }
+        val counts = installed.groupingBy { storeGroupOf(installedKinds[it.first] ?: "workflow", false) }.eachCount() +
+            mapOf(StoreGroup.Llms to installedLlms.size, StoreGroup.Data to textAssets.size, StoreGroup.Models to installedModels.size)
+        StoreTabs(installedGroup, counts, "store-installed-tab", { installedGroup = it }) { group ->
+        if ((counts[group] ?: 0) == 0) Text(stringResource(Res.string.store_nothing_installed), style = storeDim)
+        installed.filter { storeGroupOf(installedKinds[it.first] ?: "workflow", false) == group }.forEach { (id, version) ->
             SectionItem {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
@@ -287,7 +313,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 }
             }
         }
-        installedLlms.forEach { llm ->
+        installedLlms.takeIf { group == StoreGroup.Llms }.orEmpty().forEach { llm ->
             SectionItem {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${llm.name} ${llm.version}", style = storeDim, modifier = Modifier.weight(1f))
@@ -295,7 +321,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 }
             }
         }
-        textAssets.forEach { (id, version) ->
+        textAssets.takeIf { group == StoreGroup.Data }.orEmpty().forEach { (id, version) ->
             SectionItem {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
@@ -303,7 +329,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 }
             }
         }
-        installedModels.forEach { (id, version) ->
+        installedModels.takeIf { group == StoreGroup.Models }.orEmpty().forEach { (id, version) ->
             SectionItem {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
@@ -344,6 +370,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 }
             }
             }
+        }
         }
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -444,6 +471,34 @@ internal fun storeListingInstalled(kind: String, id: String, workflows: Set<Stri
     "llm" -> id in llms
     "asset" -> id in models
     else -> id in workflows
+}
+
+/** The sides of the Store's lists: what a package adds. */
+internal enum class StoreGroup(val title: StringResource) {
+    Hives(Res.string.store_group_hives),
+    Roles(Res.string.store_group_roles),
+    Models(Res.string.store_group_models),
+    Llms(Res.string.store_group_llms),
+    Data(Res.string.store_group_data),
+}
+
+internal fun storeGroupOf(kind: String, textAsset: Boolean): StoreGroup = when {
+    kind == "llm" -> StoreGroup.Llms
+    textAsset -> StoreGroup.Data
+    kind == "asset" -> StoreGroup.Models
+    kind == "role" -> StoreGroup.Roles
+    else -> StoreGroup.Hives
+}
+
+/** The side tabs and, beside them, the list of the group shown. Until one is picked it opens on the first that holds anything. */
+@Composable
+private fun StoreTabs(picked: StoreGroup?, counts: Map<StoreGroup, Int>, tag: String, onPick: (StoreGroup) -> Unit, list: @Composable (StoreGroup) -> Unit) {
+    val shown = picked ?: StoreGroup.entries.firstOrNull { (counts[it] ?: 0) > 0 } ?: StoreGroup.Hives
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        SideTabRail(StoreGroup.entries, shown, { stringResource(it.title) + " " + (counts[it] ?: 0) }, tag = { "$tag-${it.name.lowercase()}" }, onPick = onPick)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) { list(shown) }
+    }
 }
 
 /** What a tap on a listing leads to: an installed one is asked about first, an uninstalled one is prepared for review. */

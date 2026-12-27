@@ -120,6 +120,15 @@ class StoreSectionTest {
         assertEquals(StoreRemovalKind.Workflow, storeRemovalKind("role", textAsset = false))
     }
 
+    @Test
+    fun packagesAreGroupedByWhatTheyAdd() {
+        assertEquals(StoreGroup.Hives, storeGroupOf("workflow", textAsset = false))
+        assertEquals(StoreGroup.Roles, storeGroupOf("role", textAsset = false))
+        assertEquals(StoreGroup.Models, storeGroupOf("asset", textAsset = false))
+        assertEquals(StoreGroup.Data, storeGroupOf("asset", textAsset = true))
+        assertEquals(StoreGroup.Llms, storeGroupOf("llm", textAsset = false))
+    }
+
     /** Regression: with the list uncapped inside a scrolling sheet, "Working…" and a failure sat under every listing, out of sight. */
     @Test
     fun whatATapCameToIsSaidAboveTheListNotBelowIt() {
