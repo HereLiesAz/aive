@@ -108,6 +108,11 @@ class TimelineModelTest {
         assertEquals(30f, timelineLaneX(2, inset = 14f, step = 8f))
     }
 
+    @Test fun activityBarsBranchRightFromTheQueensLane() {
+        assertEquals(14f to 12f, timelineBar(value = 3L, top = 3L, inset = 14f, full = 12f))
+        assertEquals(14f to 4f, timelineBar(value = 1L, top = 3L, inset = 14f, full = 12f))
+    }
+
     @Test fun onADesktopTheRailRunsTheFullEdgeWhateverTheChatIs() {
         val window = 900.dp
         val tall = timelineBounds(TimelineLayout.Desktop, railShown = true, promptsInset = 520.dp)

@@ -127,12 +127,13 @@ internal fun RunTimeline(
             val inset = TIMELINE_ROOT_INSET.toPx()
             val step = TIMELINE_LANE_STEP.toPx()
             val hairline = 1.dp.toPx()
-            // The activity of the journal, faint, from the left edge in.
+            // The activity of the journal, faint, out to the right of the queen's lane.
             val buckets = (h / 6.dp.toPx()).toInt().coerceAtLeast(1)
             val bars = barsOf(buckets)
             val top = bars.maxOrNull()?.takeIf { it > 0 }
             if (top != null) bars.forEachIndexed { i, v ->
-                drawRect(ink.copy(alpha = 0.12f), Offset(0f, i * h / buckets), Size(12.dp.toPx() * v / top, (h / buckets - 1.dp.toPx()).coerceAtLeast(1f)))
+                val (left, length) = timelineBar(v, top, inset, 12.dp.toPx())
+                drawRect(ink.copy(alpha = 0.12f), Offset(left, i * h / buckets), Size(length, (h / buckets - 1.dp.toPx()).coerceAtLeast(1f)))
             }
             for (lane in lanes) {
                 val x = timelineLaneX(lane.depth, inset, step)
