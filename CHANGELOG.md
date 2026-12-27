@@ -7,6 +7,8 @@ All notable changes to **The Aive** are documented here from the current product
 A read-only audit of `main` at `1250d14`, and the fixes for it on this branch. **Gradle was not run locally**: the Kotlin here
 has not been compiled or tested on the machine that wrote it; CI is the check.
 
+- **Android build.** Termux replaced `proot_5.1.107.105`; the pin is now `5.1.107.106` (hash, layout and the `libtalloc.so.2`
+  patch point checked against the downloaded package; not run on a phone).
 - **Run control.** A vetoed release no longer loops, a refused start no longer starves the tasks behind it, and a rewind can
   clear a clock (native ABI 59). A ruled Nanny report does not freeze the run again, and a practice run keeps the frozen one.
   A failed provider call on a plan decision is retried as decided. Pause, spend stop, failure and provenance follow into
