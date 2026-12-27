@@ -76,7 +76,8 @@ class RemoteJoinServer(
         val s = server ?: return
         server = null
         runCatching { s.close() }
-        live.toList().forEach { runCatching { it.close() } }
+        // Iterated in place: copying a set that connections are leaving can throw NoSuchElementException.
+        live.forEach { runCatching { it.close() } }
         pool?.shutdownNow()
         pool = null
         watchdog?.shutdownNow()
