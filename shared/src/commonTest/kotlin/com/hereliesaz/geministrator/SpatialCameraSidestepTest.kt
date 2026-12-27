@@ -42,9 +42,19 @@ class SpatialCameraSidestepTest {
         assertEquals(start, run(start, SpatialSidestep(), things, 5f))
     }
 
-    @Test fun theKeepersHandIsLeftAloneForAWhile() {
+    @Test fun itDoesNotWaitAndGoesTheKeepersWay() {
         val sidestep = SpatialSidestep()
-        sidestep.touched()
-        assertEquals(start, run(start, sidestep, inTheWay, SIDESTEP_IDLE_SECONDS - .5f))
+        sidestep.turnedByHand(-4f)
+        val after = run(start, sidestep, inTheWay, .5f)
+        assertTrue(after.pose.azimuth < 0f)
+    }
+
+    @Test fun aDragUnderWayKeepsTheTurnTheCameraMadeByItself() {
+        val tanHalf = SPATIAL_FOCAL_SCALE
+        val held = spatialGrabAt(start.pose, tanHalf, .1f, .1f)!!
+        val turned = start.pose.copy(azimuth = 10f)
+        val turn = spatialGrabTurn(turned, tanHalf, spatialGrabCarried(held, 10f), .1f, .1f)!!
+        assertEquals(0f, turn.azimuth, .01f)
+        assertEquals(0f, turn.elevation, .01f)
     }
 }

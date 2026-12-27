@@ -303,13 +303,18 @@ internal fun SpatialHiveField(
                 withFrameNanos { now ->
                     val elapsed = if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceIn(0f, .1f)
                     previous = now
-                    // A pose other than the one this loop left is the keeper's hand (or a command) on the camera.
-                    if (left != null && camera.pose != left) sidestep.touched()
+                    // A turn since this loop's last pose is the keeper's hand (or a command) on the camera.
+                    left?.let { sidestep.turnedByHand(((camera.pose.azimuth - it.azimuth) % 360f + 540f) % 360f - 180f) }
                     var next = camera.withFit(currentFit).avoiding(obstacles).advance(elapsed, AzphaltMotion.motionScale)
-                    if (!reduced && surfaceNow.height > 0) next = sidestep.step(
-                        next, occluders, elapsed, surfaceNow.width.toFloat() / surfaceNow.height, surfaceNow.height / density,
-                        lensNow.first, lensNow.second,
-                    )
+                    if (!reduced && surfaceNow.height > 0) {
+                        val before = next.pose.azimuth
+                        next = sidestep.step(
+                            next, occluders, elapsed, surfaceNow.width.toFloat() / surfaceNow.height, surfaceNow.height / density,
+                            lensNow.first, lensNow.second,
+                        )
+                        val turned = next.pose.azimuth - before
+                        if (turned != 0f) grabbed = grabbed?.let { spatialGrabCarried(it, turned) }
+                    }
                     if (next != camera) camera = next
                     left = camera.pose
                     clock = currentEpochMillis()

@@ -97,3 +97,9 @@ internal fun spatialGrabTurn(pose: SpatialCameraPose, tanHalf: Float, held: Spat
     val dEl = elevation / DEG - pose.elevation
     return if (dAz.isFinite() && dEl.isFinite()) SpatialGrabTurn(dAz, dEl) else null
 }
+
+/** [held] carried [azimuth] degrees round the vertical, so a camera turning by itself mid-drag is not turned back by the finger's next move. */
+internal fun spatialGrabCarried(held: SpatialPoint, azimuth: Float): SpatialPoint {
+    val a = azimuth * DEG
+    return SpatialPoint(held.x * cos(a) + held.z * sin(a), held.y, -held.x * sin(a) + held.z * cos(a))
+}

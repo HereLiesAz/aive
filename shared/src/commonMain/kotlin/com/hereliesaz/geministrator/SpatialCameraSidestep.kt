@@ -6,7 +6,8 @@ import kotlin.math.min
 
 /*
  * Stepping around what is in the way: when one thing in front of what the camera looks at covers more than a quarter of the screen, the
- * camera orbits, slowly, until it no longer does. [SpatialCameraState.avoiding] keeps the eye out of things; this keeps them out of the view.
+ * camera orbits, slowly, until it no longer does. It does not wait for the keeper to let go: under their hand it is part of their own orbit,
+ * going the way they are turning. [SpatialCameraState.avoiding] keeps the eye out of things; this keeps them out of the view.
  */
 
 internal const val SIDESTEP_SHARE = .25f
@@ -14,8 +15,8 @@ internal const val SIDESTEP_SHARE = .25f
 private const val SIDESTEP_CLEAR = .2f
 private const val SIDESTEP_DEGREES_PER_SECOND = 7f
 private const val SIDESTEP_EASE = 1.5f
-/** How long after the keeper's own hand on the camera before it moves by itself again. */
-internal const val SIDESTEP_IDLE_SECONDS = 2.5f
+/** How long the way the keeper last turned still says which way to go round. */
+private const val SIDESTEP_LEAN_SECONDS = 1f
 private const val SIDESTEP_LOOK_DEGREES = 15f
 private const val SHARE_SAMPLES = 16
 
@@ -58,23 +59,34 @@ internal fun SpatialRenderCamera.blockedShare(things: List<SpatialObstacle>, asp
 internal class SpatialSidestep {
     private var speed = 0f
     private var direction = 0f
-    private var idle = SIDESTEP_IDLE_SECONDS
+    private var lean = 0f
+    private var sinceHand = 0f
 
-    /** The keeper moved the camera: leave it to them for a while. */
-    fun touched() { speed = 0f; direction = 0f; idle = 0f }
+    /** The keeper turned the camera by [azimuth] degrees: go round their way, not against them. */
+    fun turnedByHand(azimuth: Float) {
+        if (abs(azimuth) < .01f) return
+        lean = if (azimuth < 0f) -1f else 1f
+        sinceHand = 0f
+        if (direction != 0f && direction != lean) { direction = lean; speed = 0f }
+    }
 
     fun step(
         camera: SpatialCameraState, things: List<SpatialObstacle>, seconds: Float,
         aspect: Float, heightDp: Float, focalMm: Float, tanHalf: Float,
     ): SpatialCameraState {
         if (seconds <= 0f || !seconds.isFinite()) return camera
-        idle += seconds
-        if (idle < SIDESTEP_IDLE_SECONDS || camera.mode != SpatialCameraMode.Swarm) return camera
+        sinceHand += seconds
+        if (sinceHand > SIDESTEP_LEAN_SECONDS) lean = 0f
+        if (camera.mode != SpatialCameraMode.Swarm) return camera
         fun share(turn: Float) = camera.copy(pose = camera.pose.copy(azimuth = camera.pose.azimuth + turn))
             .renderCamera().copy(focalMm = focalMm, tanHalf = tanHalf).blockedShare(things, aspect, heightDp)
         val blocked = share(0f) > if (direction == 0f) SIDESTEP_SHARE else SIDESTEP_CLEAR
-        // The way that opens the view sooner.
-        if (blocked && direction == 0f) direction = if (share(-SIDESTEP_LOOK_DEGREES) < share(SIDESTEP_LOOK_DEGREES)) -1f else 1f
+        // The keeper's way if they are turning, else the way that opens the view sooner.
+        if (blocked && direction == 0f) direction = when {
+            lean != 0f -> lean
+            share(-SIDESTEP_LOOK_DEGREES) < share(SIDESTEP_LOOK_DEGREES) -> -1f
+            else -> 1f
+        }
         if (direction == 0f) return camera
         val goal = if (blocked) SIDESTEP_DEGREES_PER_SECOND else 0f
         speed += (goal - speed) * (1f - exp(-seconds * SIDESTEP_EASE))

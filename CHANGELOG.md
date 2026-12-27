@@ -6,7 +6,7 @@ All notable changes to **The Aive** are documented here from the current product
 
 - The whole timeline fits between the breadcrumbs and whatever is below it, both ends drawn.
 - No "Fork here" button: tapping the selected event again opens what is known about it, with forking there.
-- When something covers more than a quarter of the screen in front of the swarm, the camera orbits slowly past it.
+- When something covers more than a quarter of the screen in front of the swarm, the camera orbits slowly past it, as part of your own orbit if you are turning.
 
 ## Side tabs for every destination (2026-12-27)
 
