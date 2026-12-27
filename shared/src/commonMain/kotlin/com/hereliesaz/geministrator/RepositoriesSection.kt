@@ -8,6 +8,14 @@ import com.hereliesaz.geministrator.resources.repo_make_token
 import com.hereliesaz.geministrator.resources.repo_disconnect
 import com.hereliesaz.geministrator.resources.repo_connected
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.repo_github_failed
+import com.hereliesaz.geministrator.resources.repo_github_open
+import com.hereliesaz.geministrator.resources.repo_github_sign_in
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.hereliesaz.geministrator.domain.RepositorySource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,7 +32,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hereliesaz.geministrator.domain.RepositorySource
 
 /**
  * The services that act on a repository for the swarm (branches, merge requests, Actions): a token the keeper makes with the service and
@@ -35,6 +42,8 @@ internal class RepositoryActions(
     val connected: Set<String>,
     val save: (String, String) -> Unit,
     val disconnect: (String) -> Unit,
+    /** Signing in to GitHub instead of pasting a token; null or unconfigured offers only the token. */
+    val githubLogin: GitHubDeviceLogin? = null,
 ) {
     val services: List<RepositoryServiceCatalogEntry> = RepositoryServiceCatalog.entries.filter { entry ->
         when (entry.id) {
@@ -68,6 +77,9 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
         if (connected) {
             ConfirmAction(stringResource(Res.string.repo_disconnect), stringResource(Res.string.confirm_disconnect_repo, service.displayName), "repo-disconnect-${service.id}") { repositories.disconnect(service.id) }
         } else {
+            repositories.githubLogin?.takeIf { service.id == RepositoryServiceCatalog.GITHUB_ID && it.configured }?.let { login ->
+                GitHubSignIn(login) { repositories.save(service.id, it) }
+            }
             HudField(token, { token = it; problem = null }, service.credentialLabelText(), service.credentialLabelText(), hidden = true)
             problem?.let { Text(it, style = dim) }
             Row {
@@ -83,4 +95,43 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
             }
         }
     }
+}
+
+/** The sign-in: a button, then the code to enter at GitHub while the app waits for GitHub's answer. Leaving the screen stops the wait. */
+@Composable
+private fun GitHubSignIn(login: GitHubDeviceLogin, save: (String) -> Unit) {
+    val links = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberLoggedScope()
+    var waiting by remember { mutableStateOf(false) }
+    var challenge by remember { mutableStateOf<GitHubDeviceLogin.Challenge?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val code = challenge
+    if (code != null) {
+        Text(code.userCode, style = TextStyle(fontFamily = hudSerif(), fontSize = 28.sp, color = HudInk))
+        HudAction(stringResource(Res.string.repo_github_open), {
+            clipboard.setText(AnnotatedString(code.userCode))
+            runCatching { links.openUri(code.verificationUrl) }
+        }, glyph = HudGlyph.Link, tag = "repo-github-open")
+    } else if (!waiting) {
+        HudAction(stringResource(Res.string.repo_github_sign_in), {
+            waiting = true
+            problem = null
+            scope.launch {
+                try {
+                    val started = login.begin()
+                    challenge = started
+                    save(login.await(started))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failed: Exception) {
+                    problem = failed.message.orEmpty()
+                } finally {
+                    challenge = null
+                    waiting = false
+                }
+            }
+        }, glyph = HudGlyph.Check, tag = "repo-github-sign-in")
+    }
+    problem?.let { Text(stringResource(Res.string.repo_github_failed, it), style = hudCaps(9)) }
 }

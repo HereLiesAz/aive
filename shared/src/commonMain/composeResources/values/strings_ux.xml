@@ -79,6 +79,9 @@
     <string name="settings_back">Back</string>
     <string name="repo_connected">CONNECTED</string>
     <string name="repo_disconnect">Disconnect</string>
+    <string name="repo_github_sign_in">Sign in with GitHub</string>
+    <string name="repo_github_open">Copy code and open GitHub</string>
+    <string name="repo_github_failed">GitHub did not sign you in: %1$s</string>
     <string name="repo_make_token">Make a token</string>
     <string name="repo_connect">Connect</string>
     <!-- The queen's card (QueenCard.kt). -->

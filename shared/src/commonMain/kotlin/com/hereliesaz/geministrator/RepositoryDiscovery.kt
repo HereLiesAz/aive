@@ -36,6 +36,10 @@ class RemoteRepositoryDiscoveryClient(
 ) {
     private var cachedGithubLogin: String? = null
 
+    private companion object {
+        const val BROWSE_LIMIT = 50
+    }
+
     suspend fun search(
         source: RepositorySource,
         query: String,
@@ -60,7 +64,7 @@ class RemoteRepositoryDiscoveryClient(
         val ownedResponse = httpClient.get("$githubBaseUrl/user/repos") {
             githubHeaders(token)
             url {
-                parameters.append("affiliation", "owner")
+                parameters.append("affiliation", "owner,collaborator,organization_member")
                 parameters.append("visibility", "all")
                 parameters.append("sort", "updated")
                 parameters.append("direction", "desc")
@@ -87,7 +91,6 @@ class RemoteRepositoryDiscoveryClient(
             json.decodeFromString<GitHubRepositorySearchResponse>(response.boundedBodyText()).items
         }
 
-        val ownIds = owned.mapTo(mutableSetOf()) { it.id }
         val normalizedQuery = trimmed.lowercase()
         return (searched + owned)
             .distinctBy(GitHubRepository::id)
@@ -98,7 +101,7 @@ class RemoteRepositoryDiscoveryClient(
                     name = repository.name,
                     defaultBranch = repository.defaultBranch,
                     webUrl = repository.htmlUrl,
-                    ownedByCurrentUser = repository.id in ownIds || repository.owner.login.equals(login, ignoreCase = true),
+                    ownedByCurrentUser = repository.owner.login.equals(login, ignoreCase = true),
                     description = repository.description,
                 )
             }
@@ -107,8 +110,8 @@ class RemoteRepositoryDiscoveryClient(
                     suggestion.fullName.lowercase().contains(normalizedQuery) ||
                     suggestion.description.orEmpty().lowercase().contains(normalizedQuery)
             }
-            .sortedForQuery(normalizedQuery)
-            .take(limit)
+            // With nothing typed this is the list to pick from: as GitHub sent it, most recently updated first.
+            .let { if (normalizedQuery.isEmpty()) it.take(maxOf(limit, BROWSE_LIMIT)) else it.sortedForQuery(normalizedQuery).take(limit) }
     }
 
     private suspend fun searchGitLab(query: String, limit: Int): List<RepositorySuggestion> {

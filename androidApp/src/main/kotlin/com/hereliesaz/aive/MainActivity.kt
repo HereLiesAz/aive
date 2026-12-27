@@ -681,6 +681,7 @@ class MainActivity : ComponentActivity() {
                         availableRepositorySources = com.hereliesaz.geministrator.domain.RepositorySource.entries.toSet(),
                         onPickLocalRepository = { localRepositoryPicker.pick() },
                         onSearchRepositories = repositoryDiscovery::search,
+                        githubLogin = com.hereliesaz.geministrator.GitHubDeviceLogin(repositoryHttpClient),
                         onSaveRepositoryCredential = { serviceId, credential ->
                             repositoryCredentialStore.write(serviceId, credential)
                             repositoryCredentials = repositoryCredentialStore.readAll()
