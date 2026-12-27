@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -626,7 +627,8 @@ private fun EvolvePanel(
             emptyList()
         }
     }
-    val proposals by produceState<List<ProposalRow>>(emptyList(), reload) {
+    val proposalChanges by actions.proposalChanges.collectAsState()
+    val proposals by produceState<List<ProposalRow>>(emptyList(), reload, proposalChanges) {
         value = try {
             actions.proposals()
         } catch (cancelled: CancellationException) {

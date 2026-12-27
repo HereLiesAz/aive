@@ -15,6 +15,8 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextInput
 import kotlinx.coroutines.CompletableDeferred
+import androidx.compose.ui.test.onAllNodesWithText
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.russhwolf.settings.MapSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -145,5 +147,18 @@ class NavigationFixesTest {
         onNodeWithTag("world-train-send").performClick()
         runOnIdle { assertEquals(1, starts) }
         pending.complete(true)
+    }
+
+    @Test
+    fun aProposalMadeWhileEvolveIsOpenShowsOnIt() = runComposeUiTest {
+        var rows = emptyList<ProposalRow>()
+        val changes = MutableStateFlow(0)
+        val actions = WorldPlaceActions(runs = { emptyList() }, openRun = {}, train = { _, _ -> false }, proposals = { rows }, proposalChanges = changes)
+        setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Evolve, actions, null, null, null, {}) }
+        onNodeWithTag("evolve-open-decisions").performClick()
+        onNodeWithText("Quote the failure").assertDoesNotExist()
+        rows = listOf(ProposalRow("p", "Role", "Quote the failure", "Fewer retries"))
+        changes.value++
+        waitUntil { onAllNodesWithText("Quote the failure", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 }
