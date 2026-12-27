@@ -25,7 +25,8 @@ object PromptAttachments {
         if (PromptImages.isPicture(bytes)) {
             return PromptAttachment(name, PromptImages.sendable(bytes)?.let(PromptImages::keep), image = true)
         }
-        val text = bytes.decodeToString()
+        // Only what could ever be sent is decoded and held (a character is at most 4 bytes), one past the limit so the cut is said.
+        val text = bytes.decodeToString(0, minOf(bytes.size, (MAX_FILE_CHARS + 1) * 4)).take(MAX_FILE_CHARS + 1)
         val binary = '\u0000' in text || text.count { it == '\uFFFD' } > 3
         return PromptAttachment(name, if (binary) null else text)
     }

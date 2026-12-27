@@ -38,6 +38,12 @@ class PromptAttachmentsTest {
     }
 
     @Test
+    fun aHugeFileIsNotHeldWhole() {
+        val read = PromptAttachments.read("big.log", ByteArray(2_000_000) { 'x'.code.toByte() })
+        assertEquals(PromptAttachments.MAX_FILE_CHARS + 1, read.text?.length)
+    }
+
+    @Test
     fun whatDoesNotFitIsSaid() {
         val goal = PromptAttachments.compose("go", listOf(PromptAttachment("big", "x".repeat(PromptAttachments.MAX_FILE_CHARS + 1))))
         assertTrue(goal.endsWith("(cut: the rest did not fit)"))
