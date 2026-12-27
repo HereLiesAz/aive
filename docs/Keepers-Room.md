@@ -148,7 +148,7 @@ In the Memory place, the gaps between dense clusters of the memory web and the h
 
 ## Stepping around what is in the way
 
-When one thing in front of what the camera looks at (a creature, a note, a decorative cell or light) covers more than a quarter of the screen, the camera orbits slowly until it does not (`SpatialCameraSidestep.kt`). It does not wait for the keeper to let go: during their orbit it joins in, going the way they turn. It stays still under reduced motion.
+When one thing in front of what the camera looks at (a creature, a note, a decorative cell, light or suspended mote) covers more than a quarter of the screen, the camera orbits slowly until it does not (`SpatialCameraSidestep.kt`). It does not wait for the keeper to let go: during their orbit it joins in, going the way they turn. It stays still under reduced motion.
 
 ## The timeline
 

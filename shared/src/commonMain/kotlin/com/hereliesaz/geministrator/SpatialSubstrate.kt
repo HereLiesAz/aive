@@ -152,6 +152,9 @@ internal fun catmullRom(points: List<SpatialPoint>, perSegment: Int = 5): List<S
 /** A speck of suspended debris: where it hangs and whether it glows ember or aqua. */
 internal data class SubstrateMote(val position: SpatialPoint, val ember: Boolean)
 
+/** How big a mote of each band is. */
+internal val SUBSTRATE_MOTE_RADII = floatArrayOf(.03f, .07f, .14f)
+
 /** Three size bands of suspended motes (prototype `substrateMotes`): many small, few large; the world's own sway drifts them. */
 internal fun substrateMotes(band: Int, quality: SpatialQuality = SpatialQuality.Balanced): List<SubstrateMote> {
     val count = (when (quality) { SpatialQuality.Cinematic -> intArrayOf(430, 110, 40); SpatialQuality.Lean -> intArrayOf(64, 18, 8); else -> intArrayOf(190, 50, 18) })[band]

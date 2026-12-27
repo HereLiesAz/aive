@@ -27,6 +27,16 @@ class SpatialCameraSidestepTest {
         assertEquals(start.pose.distance, after.pose.distance, "an orbit, not a dolly")
     }
 
+    @Test fun aMoteAgainstTheLensIsInTheWay() {
+        val frame = SpatialRenderFrame(emptyList(), emptyList(), emptyList(), substrateSeed = 1)
+        val mote = substrateMotes(2, frame.quality).first()
+        assertTrue(SpatialObstacle(mote.position, SUBSTRATE_MOTE_RADII[2]) in frame.occluders())
+        val eye = start.pose.eye()
+        val close = SpatialObstacle(eye * .93f, SUBSTRATE_MOTE_RADII[2])
+        assertTrue(share(start, listOf(close)) > SIDESTEP_SHARE)
+        assertTrue(share(run(start, SpatialSidestep(), listOf(close), 30f), listOf(close)) <= SIDESTEP_SHARE)
+    }
+
     @Test fun theOrbitIsEasyGoing() {
         val after = run(start, SpatialSidestep(), inTheWay, .5f)
         assertTrue(kotlin.math.abs(after.pose.azimuth) < 3f)

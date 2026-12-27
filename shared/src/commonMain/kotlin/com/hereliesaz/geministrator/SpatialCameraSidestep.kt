@@ -97,11 +97,15 @@ internal class SpatialSidestep {
     }
 }
 
-/** What can stand in the way of the view: every creature and note, and the decorative cells and lights the world is built with. */
+/**
+ * What can stand in the way of the view: every creature and note, and the decorative cells, lights and suspended motes the world is built
+ * with. A mote is tiny, but one against the lens fills the screen.
+ */
 internal fun SpatialRenderFrame.occluders(): List<SpatialObstacle> {
     val seed = substrateSeed ?: return obstacles()
     val at = (bodies + spores).map { it.position }
     return obstacles() +
         (nearCells(at, seed, quality) + substrateDeepLayout(at, seed, quality)).map { SpatialObstacle(it.position, it.size) } +
-        substrateBokeh(quality, seed).map { SpatialObstacle(it.position, it.radius) }
+        substrateBokeh(quality, seed).map { SpatialObstacle(it.position, it.radius) } +
+        (0..2).flatMap { band -> substrateMotes(band, quality).map { SpatialObstacle(it.position, SUBSTRATE_MOTE_RADII[band]) } }
 }
