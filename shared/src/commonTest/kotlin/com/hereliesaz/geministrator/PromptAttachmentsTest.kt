@@ -16,6 +16,14 @@ class PromptAttachmentsTest {
     }
 
     @Test
+    fun aPictureTravelsAsAMarkerThatFindsItAgain() {
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2)
+        val goal = PromptAttachments.compose("go", listOf(PromptAttachments.read("a.png", png)))
+        assertEquals("image/png", PromptImages.inPrompt(goal).single().mediaType)
+        assertTrue(PromptImages.inPrompt("go [aive-image:0-1]").isEmpty())
+    }
+
+    @Test
     fun whatDoesNotFitIsSaid() {
         val goal = PromptAttachments.compose("go", listOf(PromptAttachment("big", "x".repeat(PromptAttachments.MAX_FILE_CHARS + 1))))
         assertTrue(goal.endsWith("(cut: the rest did not fit)"))

@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.providers.llm
 
+import com.hereliesaz.geministrator.PromptImages
+import com.hereliesaz.geministrator.PromptImage
 import com.hereliesaz.geministrator.net.boundedBodyText
 import com.hereliesaz.geministrator.net.HttpStatusFailure
 import com.hereliesaz.geministrator.net.parseRetryAfterMillis
@@ -85,6 +87,7 @@ class OpenAiCompatibleChatApi(
     ): ToolTurn {
         val apiKey = sendableApiKey()
         val body = CompatibleToolWire.request(model, prompt, tools, rounds, allowTools)
+            .withImages(ImageWire.Chat, PromptImages.inPrompt(prompt))
         return CompatibleToolWire.turn(
             client.postJson("$baseUrl/chat/completions", body, "generate compatible chat response") {
                 if (apiKey.isNotEmpty()) header(HttpHeaders.Authorization, "Bearer $apiKey")
@@ -93,22 +96,26 @@ class OpenAiCompatibleChatApi(
         )
     }
 
-    private suspend fun postChat(apiKey: String, prompt: String, maxOutputTokens: Int?) = client.post("$baseUrl/chat/completions") {
+    private suspend fun postChat(apiKey: String, prompt: String, maxOutputTokens: Int?, images: List<PromptImage>) = client.post("$baseUrl/chat/completions") {
         if (apiKey.isNotEmpty()) header(HttpHeaders.Authorization, "Bearer $apiKey")
         extraHeaders.forEach { (name, value) -> header(name, value) }
         contentType(ContentType.Application.Json)
-        setBody(
+        setPromptBody(
+            ImageWire.Chat, prompt,
             CompatibleChatRequest(
                 model = model,
                 messages = listOf(CompatibleChatMessage(role = "user", content = prompt)),
                 maxTokens = maxOutputTokens,
             ),
+            images,
         )
     }
 
     private companion object {
         const val GATEWAY_RETRIES = 2
         const val GATEWAY_HICCUP = "Provider returned error"
+        /** How these services turn back a picture sent to a model that reads only words; asked again without it. */
+        val PICTURE_REFUSALS = setOf(400, 404, 415, 422)
     }
 
     override suspend fun generate(prompt: String): TextGenerationResult = generate(prompt, maxOutputTokens = null)
@@ -124,13 +131,18 @@ class OpenAiCompatibleChatApi(
         // later on another one. Asking again is the answer, twice at most; any other failure is final at once.
         var attempt = 0
         var failedBody = ""
-        var response = postChat(apiKey, prompt, maxOutputTokens)
+        var images = PromptImages.inPrompt(prompt)
+        var response = postChat(apiKey, prompt, maxOutputTokens, images)
+        if (images.isNotEmpty() && response.status.value in PICTURE_REFUSALS) {
+            images = emptyList()
+            response = postChat(apiKey, prompt, maxOutputTokens, images)
+        }
         while (response.status.value !in 200..299) {
             failedBody = response.boundedBodyText().redactSecrets().take(800)
             if (attempt >= GATEWAY_RETRIES || !failedBody.contains(GATEWAY_HICCUP)) break
             attempt++
             kotlinx.coroutines.delay(800L * attempt)
-            response = postChat(apiKey, prompt, maxOutputTokens)
+            response = postChat(apiKey, prompt, maxOutputTokens, images)
         }
 
         if (response.status.value !in 200..299) {
@@ -192,20 +204,23 @@ class OpenAiCompatibleChatApi(
                 }
                 onChunk(chunk)
             }
-            client.postServerSentEvents(
+            var images = PromptImages.inPrompt(prompt)
+            suspend fun send() = client.postServerSentEvents(
                 url = "$baseUrl/chat/completions",
                 operation = "stream compatible chat response",
                 configure = {
                     if (apiKey.isNotEmpty()) header(HttpHeaders.Authorization, "Bearer $apiKey")
                     extraHeaders.forEach { (name, value) -> header(name, value) }
                     contentType(ContentType.Application.Json)
-                    setBody(
+                    setPromptBody(
+                        ImageWire.Chat, prompt,
                         CompatibleChatRequest(
                             model = model,
                             messages = listOf(CompatibleChatMessage(role = "user", content = prompt)),
                             stream = true,
                             streamOptions = if (usageOption) CompatibleStreamOptions(includeUsage = true) else null,
                         ),
+                        images,
                     )
                 },
             ) { _, data ->
@@ -223,6 +238,13 @@ class OpenAiCompatibleChatApi(
                     thought?.takeIf(String::isNotEmpty)?.let { deliver(listOf(TextGenerationChunk.Thinking(it))) }
                     delta.content?.takeIf(String::isNotEmpty)?.let { deliver(splitter.accept(it)) }
                 }
+            }
+            try {
+                send()
+            } catch (refused: HttpStatusFailure) {
+                if (images.isEmpty() || refused.status !in PICTURE_REFUSALS) throw refused
+                images = emptyList()
+                send()
             }
             deliver(splitter.finish())
             requireStreamTerminated(done || finishReason != null, "Compatible chat")

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.resources.hive_attach_photos
 import androidx.compose.ui.text.style.TextOverflow
 import com.hereliesaz.geministrator.resources.hive_attach_clear
 import com.hereliesaz.geministrator.resources.hive_attach_folder
@@ -127,8 +128,8 @@ internal fun WorldPrompts(
     asks: WorldAsks? = null,
     /** Choosing a repository for a goal; null where there is no source to choose from. */
     repositories: RepositoryPicker? = null,
-    /** Picking files or a folder to put on a goal; null where the platform has no picker. */
-    attach: (suspend (folder: Boolean) -> List<PromptAttachment>)? = null,
+    /** Picking files, photos or a folder to put on a goal; null where the platform has no picker. */
+    attach: (suspend (AttachmentKind) -> List<PromptAttachment>)? = null,
     /** What the queen is doing while the hive is set up; the feed gives way to it, so a goal sent is never met with silence. */
     launchStatus: String? = null,
     /** A desktop window has room: the dialogs (Settings, asks, the plan, the queen's cards) are drawn by [WorldPromptDialogs] in a dock of their own, not in this column. */
@@ -422,7 +423,7 @@ internal class FeedDraft {
 @Composable
 private fun AttachBar(
     draft: FeedDraft,
-    attach: (suspend (folder: Boolean) -> List<PromptAttachment>)?,
+    attach: (suspend (AttachmentKind) -> List<PromptAttachment>)?,
     repositories: RepositoryPicker?,
     repository: com.hereliesaz.geministrator.domain.RepositoryRef?,
     onRepository: (com.hereliesaz.geministrator.domain.RepositoryRef?) -> Unit,
@@ -430,9 +431,9 @@ private fun AttachBar(
     if (attach == null && repositories == null) return
     var open by remember { mutableStateOf(false) }
     val scope = rememberLoggedScope()
-    val pick = { folder: Boolean ->
+    val pick = { kind: AttachmentKind ->
         scope.launch {
-            val picked = attach?.invoke(folder).orEmpty()
+            val picked = attach?.invoke(kind).orEmpty()
             draft.attachments = (draft.attachments + picked).distinctBy { it.name }.take(PromptAttachments.MAX_FILES)
             if (picked.isNotEmpty()) open = false
         }
@@ -441,8 +442,9 @@ private fun AttachBar(
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         HudAction(stringResource(Res.string.hive_attach), { open = !open }, tag = "world-attach")
         if (open && attach != null) {
-            HudAction(stringResource(Res.string.hive_attach_files), { pick(false) }, tag = "world-attach-files")
-            HudAction(stringResource(Res.string.hive_attach_folder), { pick(true) }, tag = "world-attach-folder")
+            HudAction(stringResource(Res.string.hive_attach_files), { pick(AttachmentKind.Files) }, tag = "world-attach-files")
+            HudAction(stringResource(Res.string.hive_attach_photos), { pick(AttachmentKind.Photos) }, tag = "world-attach-photos")
+            HudAction(stringResource(Res.string.hive_attach_folder), { pick(AttachmentKind.Folder) }, tag = "world-attach-folder")
         }
     }
     if (repositories != null && (open || repository != null)) RepositoryChooser(repositories, repository, onRepository)

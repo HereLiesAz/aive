@@ -1,5 +1,13 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.geministrator.PromptImageStore
+import java.io.File
+import java.io.ByteArrayOutputStream
+import java.awt.image.BufferedImage
+import java.awt.Image
+import javax.imageio.ImageIO
+import com.hereliesaz.geministrator.PromptImages
+import com.hereliesaz.geministrator.AttachmentKind
 import com.hereliesaz.geministrator.memory.ChatArchiveDocument
 import com.hereliesaz.geministrator.memory.MEMORY_BACKUP_EXTENSION
 import com.hereliesaz.geministrator.memory.asMemoryBackupFileName
@@ -17,6 +25,17 @@ internal class DesktopProjectFileService(
     private val preferences: Preferences = Preferences.userRoot().node(PREFERENCES_NODE),
     private val home: String = System.getProperty("user.home"),
 ) : ProjectFileService {
+    init {
+        val folder = File(home, ".aive/prompt-images")
+        PromptImages.store = object : PromptImageStore {
+            override fun save(id: String, bytes: ByteArray) {
+                folder.mkdirs()
+                File(folder, id).writeBytes(bytes)
+            }
+
+            override fun load(id: String): ByteArray? = File(folder, id).takeIf { it.isFile }?.readBytes()
+        }
+    }
 
     override suspend fun detected(): List<ProjectFileDescriptor> {
         val detected = linkedMapOf<String, ProjectFileDescriptor>()
@@ -97,10 +116,15 @@ internal class DesktopProjectFileService(
 
     override val canAttach: Boolean get() = true
 
-    override suspend fun chooseAttachments(folder: Boolean): List<PromptAttachment> {
+    override suspend fun chooseAttachments(kind: AttachmentKind): List<PromptAttachment> {
+        val folder = kind == AttachmentKind.Folder
         val chooser = JFileChooser().apply {
             fileSelectionMode = if (folder) JFileChooser.DIRECTORIES_ONLY else JFileChooser.FILES_ONLY
             isMultiSelectionEnabled = !folder
+            if (kind == AttachmentKind.Photos) {
+                fileFilter = FileNameExtensionFilter("Photos", "jpg", "jpeg", "png", "gif", "webp")
+                isAcceptAllFileFilterUsed = false
+            }
         }
         if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return emptyList()
         // Off the UI thread: a big folder or a slow mount must not freeze the window.
@@ -118,9 +142,23 @@ internal class DesktopProjectFileService(
         return files.take(PromptAttachments.MAX_FILES).mapNotNull { file ->
             runCatching {
                 val name = if (folder) file.relativeTo(chooser.selectedFile).invariantSeparatorsPath else file.name
-                PromptAttachments.read(name, file.inputStream().use { it.readNBytes(PromptAttachments.MAX_FILE_BYTES) })
+                val bytes = file.inputStream().use { it.readNBytes(PromptAttachments.MAX_FILE_BYTES) }
+                PromptAttachments.read(name, shrunk(file, bytes) ?: bytes)
             }.getOrNull()
         }.toList()
+    }
+
+    /** A picture too big to send, made into a smaller JPEG; null to leave [bytes] be. */
+    private fun shrunk(file: File, bytes: ByteArray): ByteArray? {
+        if (PromptImages.mediaType(bytes) == null || bytes.size <= PromptImages.MAX_IMAGE_BYTES) return null
+        val source = ImageIO.read(file) ?: return null
+        val scale = minOf(1.0, 1568.0 / maxOf(source.width, source.height))
+        val small = BufferedImage((source.width * scale).toInt(), (source.height * scale).toInt(), BufferedImage.TYPE_INT_RGB)
+        small.createGraphics().apply {
+            drawImage(source.getScaledInstance(small.width, small.height, Image.SCALE_SMOOTH), 0, 0, null)
+            dispose()
+        }
+        return ByteArrayOutputStream().also { ImageIO.write(small, "jpg", it) }.toByteArray()
     }
 
     override suspend fun saveSetupFileAs(fileName: String, content: String): ProjectFileDescriptor? {

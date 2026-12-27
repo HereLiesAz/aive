@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.providers.llm
 
+import com.hereliesaz.geministrator.PromptImages
 import com.hereliesaz.geministrator.net.boundedBodyText
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -199,6 +200,7 @@ class OpenAiResponsesApi(
     ): ToolTurn {
         val key = apiKeyProvider.requireKey("OpenAI")
         val body = ResponsesToolWire.request(model, prompt, tools, rounds, allowTools)
+            .withImages(ImageWire.Responses, PromptImages.inPrompt(prompt))
         return ResponsesToolWire.turn(
             client.postJson("$baseUrl/responses", body, "generate OpenAI response") {
                 header(HttpHeaders.Authorization, "Bearer $key")
@@ -220,7 +222,7 @@ class OpenAiResponsesApi(
         val response = client.post("$baseUrl/responses") {
             bearer(apiKeyProvider)
             contentType(ContentType.Application.Json)
-            setBody(OpenAiResponseRequest(model = model, input = prompt, maxOutputTokens = maxOutputTokens))
+            setPromptBody(ImageWire.Responses, prompt, OpenAiResponseRequest(model = model, input = prompt, maxOutputTokens = maxOutputTokens))
         }
         response.requireSuccess("generate OpenAI response")
         val payload = response.body<OpenAiResponse>()
@@ -275,7 +277,8 @@ class OpenAiResponsesApi(
                 configure = {
                     bearer(apiKeyProvider)
                     contentType(ContentType.Application.Json)
-                    setBody(
+                    setPromptBody(
+                        ImageWire.Responses, prompt,
                         OpenAiResponseRequest(
                             model = model,
                             input = prompt,
@@ -392,6 +395,7 @@ class AnthropicMessagesApi(
     ): ToolTurn {
         val key = apiKeyProvider.requireKey("Anthropic")
         val body = AnthropicToolWire.request(model, 16_000, prompt, tools, rounds, allowTools)
+            .withImages(ImageWire.Anthropic, PromptImages.inPrompt(prompt))
         return AnthropicToolWire.turn(
             client.postJson("$baseUrl/messages", body, "generate Claude response") {
                 header("x-api-key", key)
@@ -433,7 +437,7 @@ class AnthropicMessagesApi(
             header("x-api-key", key)
             header("anthropic-version", "2023-06-01")
             contentType(ContentType.Application.Json)
-            setBody(messageRequest(prompt, maxTokens = maxTokens))
+            setPromptBody(ImageWire.Anthropic, prompt.text, messageRequest(prompt, maxTokens = maxTokens))
         }
         response.requireSuccess("generate Claude response")
         val payload = response.body<AnthropicMessageResponse>()
@@ -547,7 +551,7 @@ class AnthropicMessagesApi(
                 header("x-api-key", apiKeyProvider.requireKey("Anthropic"))
                 header("anthropic-version", "2023-06-01")
                 contentType(ContentType.Application.Json)
-                setBody(messageRequest(prompt, maxTokens = STREAM_MAX_TOKENS, stream = true, thinking = thinking))
+                setPromptBody(ImageWire.Anthropic, prompt.text, messageRequest(prompt, maxTokens = STREAM_MAX_TOKENS, stream = true, thinking = thinking))
             },
         ) { _, data ->
             val event = streamJson.decodeFromString<AnthropicStreamEvent>(data)
@@ -632,6 +636,7 @@ class GeminiGenerateContentApi(
     ): ToolTurn {
         val key = apiKeyProvider.requireKey("Gemini")
         val body = GeminiToolWire.request(prompt, tools, rounds, allowTools)
+            .withImages(ImageWire.Gemini, PromptImages.inPrompt(prompt))
         return GeminiToolWire.turn(
             client.postJson("$baseUrl/models/$model:generateContent", body, "generate Gemini response") {
                 header("x-goog-api-key", key)
@@ -657,7 +662,8 @@ class GeminiGenerateContentApi(
         val response = client.post("$baseUrl/models/$model:generateContent") {
             header("x-goog-api-key", apiKeyProvider.requireKey("Gemini"))
             contentType(ContentType.Application.Json)
-            setBody(
+            setPromptBody(
+                ImageWire.Gemini, prompt,
                 GeminiGenerateContentRequest(
                     contents = listOf(
                         GeminiContent(parts = listOf(GeminiPart(text = prompt))),
@@ -699,7 +705,8 @@ class GeminiGenerateContentApi(
                 configure = {
                     header("x-goog-api-key", apiKeyProvider.requireKey("Gemini"))
                     contentType(ContentType.Application.Json)
-                    setBody(
+                    setPromptBody(
+                        ImageWire.Gemini, prompt,
                         GeminiGenerateContentRequest(
                             contents = listOf(GeminiContent(parts = listOf(GeminiPart(text = prompt)))),
                             generationConfig = if (thoughts) GeminiGenerationConfig(GeminiThinkingConfig(includeThoughts = true)) else null,

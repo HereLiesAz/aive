@@ -52,8 +52,8 @@ interface ProjectFileService {
     /** Whether [chooseAttachments] has a picker here. */
     val canAttach: Boolean get() = false
 
-    /** Files to put on a goal: several picked files, or everything under one picked folder. Empty on cancellation. */
-    suspend fun chooseAttachments(folder: Boolean): List<PromptAttachment> = emptyList()
+    /** What to put on a goal: picked files or photos, or everything under one picked folder. Empty on cancellation. */
+    suspend fun chooseAttachments(kind: AttachmentKind): List<PromptAttachment> = emptyList()
 
     /**
      * Save picker for a `.aivesetup` file ([SETUP_FILE_MIME_TYPE]). Null when the user cancelled or

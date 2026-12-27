@@ -126,7 +126,7 @@ internal fun SpatialWorld(
     /** Choosing a repository for a first goal; null where there is nothing to choose from. */
     repositories: RepositoryPicker? = null,
     /** Picking files or a folder to put on a goal; null where there is no picker. */
-    attach: (suspend (folder: Boolean) -> List<PromptAttachment>)? = null,
+    attach: (suspend (AttachmentKind) -> List<PromptAttachment>)? = null,
     onQueenSuggestion: (String, Boolean) -> Unit,
     onQueenTakeover: (String, Boolean) -> Unit,
     /** The keeper's verdict on a finished run; null where none is kept. */
