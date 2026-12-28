@@ -1024,7 +1024,11 @@ class MemoryLayerController(
             drainMutex.withLock {
                 val next = withContext(Dispatchers.Default) { settings.value.assembleAgents(engineProvider, nowEpochMillis) }
                 // Still refused: rebuild nothing. A rebuild drops pending recalls and what was being attended to.
-                if (next.fallbacks.keys == engines.value.fallbacks.keys) return@withLock
+                // Only the reasons are news (how much memory is free now, say).
+                if (next.fallbacks.keys == engines.value.fallbacks.keys) {
+                    mutableEngines.value = engines.value.copy(fallbacks = next.fallbacks)
+                    return@withLock
+                }
                 mutableEngines.value = next
                 resetLayers()
             }
