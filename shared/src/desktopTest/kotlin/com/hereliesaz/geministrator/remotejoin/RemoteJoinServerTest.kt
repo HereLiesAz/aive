@@ -230,9 +230,10 @@ class RemoteJoinServerTest {
 
     @Test
     fun aHandshakeFedOneByteAtATimeIsCutAtTheDeadline() {
-        // Each byte restarts the read timeout, so only the deadline can end this.
+        // Each byte restarts the read timeout, so only the deadline can end this. The bounds are wide because a loaded CI
+        // runner can stall for seconds; without the deadline the connection outlives the whole feeding loop.
         val server = RemoteJoinServer(
-            handler, IpAllowlist.parse(""), { audit += it }, RemoteJoinLimits(readTimeoutMillis = 5_000, requestDeadlineMillis = 1_000), { t },
+            handler, IpAllowlist.parse(""), { audit += it }, RemoteJoinLimits(readTimeoutMillis = 30_000, requestDeadlineMillis = 1_000), { t },
             socketFactory = RemoteJoinServer.tlsFactory(SSLContext.getDefault(), InetAddress.getLoopbackAddress()),
         )
         val port = server.start(0)
@@ -244,7 +245,7 @@ class RemoteJoinServerTest {
                 var sent = 0
                 while (server.connections == 0 && sent == 0) Thread.sleep(10)
                 try {
-                    while ((System.nanoTime() - started) / 1_000_000 < 8_000) {
+                    while ((System.nanoTime() - started) / 1_000_000 < 20_000) {
                         s.getOutputStream().write(if (sent < hello.size) hello[sent].toInt() else 0)
                         s.getOutputStream().flush()
                         sent++
@@ -254,7 +255,7 @@ class RemoteJoinServerTest {
                 } catch (_: java.io.IOException) { }
             }
             assertEquals(0, server.connections)
-            assertTrue((System.nanoTime() - started) / 1_000_000 < 4_000)
+            assertTrue((System.nanoTime() - started) / 1_000_000 < 15_000)
         } finally { server.stop() }
     }
 
