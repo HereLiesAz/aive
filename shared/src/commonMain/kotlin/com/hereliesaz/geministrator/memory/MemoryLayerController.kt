@@ -1017,6 +1017,12 @@ class MemoryLayerController(
         drainSoon()
     }
 
+    /** Asks again for an engine the platform refused (too little memory, say); the platform calls this when things may have changed. */
+    fun retryRefusedEngines() {
+        if (engines.value.fallbacks.keys.none { engineProvider.unavailableReason(it) != null }) return
+        scope.launch { updateSettings { it } }
+    }
+
     // ---- consolidation --------------------------------------------------------------------------
 
     /**

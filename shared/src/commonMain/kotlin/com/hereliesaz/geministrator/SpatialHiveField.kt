@@ -538,9 +538,8 @@ internal fun SpatialHiveField(
                 }
             }
             val searchYields = sheetYieldsToPlaceOrNote(isDesktopApp(), LocalWorldPlace.current?.open != null, memoryId != null)
-            val dismissedBridges = remember(run.id) { mutableStateOf(emptySet<String>()) }
             // Suggestion cards give way like the search line does: drawn under a phone's panel they showed through it.
-            if (camera.mode == SpatialCameraMode.Memory && !searchYields && controller != null && !editingCopy && memory?.bridges?.isNotEmpty() == true && surfaceSize.height > 0) {
+            if (camera.mode == SpatialCameraMode.Memory && controller != null && !editingCopy && memory != null && surfaceSize.height > 0) {
                 val aspect = surfaceSize.width.toFloat() / surfaceSize.height
                 val sporePositions = remember(memory) { memory?.geometry?.spores.orEmpty().associate { it.id to it.position } }
                 BridgeCardLayer(
@@ -551,7 +550,7 @@ internal fun SpatialHiveField(
                     specialists = scene.creatures.map { it.id to it.label },
                     titleOf = { id -> memory?.notes?.get(id)?.node?.title ?: id },
                     onHeld = { heldCards = it },
-                    dismissedState = dismissedBridges,
+                    hidden = searchYields,
                     synthesize = { gap, owner -> controller.synthesizeBridge(run.id.value, gap.a.hub, gap.b.hub, gap.linkWeight, owner) },
                     record = { kind, payload, x, y ->
                         if (uiRecorder != null) recordScope.launch {
