@@ -136,6 +136,10 @@ The collective-cognition lines, the Working list, the 1.0 readiness blockers and
 
 Open in some document or in the code, and missing above. Found by search and targeted reads; nothing was built or run. New controls need the keeper's OK.
 
+**Accounts (ruled 2026-12-27)**
+- [ ] Sync across devices, later: no server of ours. Everything is saved, encrypted on the device, to a private repository in the keeper's own GitHub (the `repo` scope already covers it). `MemoryBackupCrypto` and the `MemoryBackupDestination` interface are the start. To decide then: where the passphrase comes from (never the GitHub token, never the repository), what syncs (keys included or not), and how two devices' changes merge.
+- [ ] Google sign-in, after GitHub, on the owner's Google Cloud OAuth client (OWNER-ONLY).
+
 **World and UI**
 - [x] The coding suite can be added: Schedules (Swarm dialog) has **Add the coding suite's schedules**, which calls `installCodingSuite` (the hives saved as the keeper's own, the seven suggested schedules off), and Orchestrate and the ticker start the keeper's copy of a suite hive over the built-in one. Written, not yet compiled.
 - [ ] No control for: schedule offsets, changing what starts an existing schedule, a trigger's minimum gap and daily cap; the user's own output hold (`setTerrariumHold` has no caller, so nothing sets or releases `holdOutput`; septic quarantine by the engine, ruled on by the queen, is built: docs/Ecology-and-the-Swarm.md); Keeper Review and Detach/Hold output; the Hall Monitor pause (it opens by itself once a report passes the Antagonist's review, so `pauseForHallMonitorReview` has no control on purpose unless the keeper wants to force one); OpenRouter and device-code sign-in; workflow composition; `AddonScreen`; the Agent Directory. *(Trace-export settings UI is wired via `TelemetryActions`/`TelemetrySection`; Control API switch & token rotation are wired end-to-end via `DesktopControlApi` + `ControlApiSetting` + `Main.kt`.)*

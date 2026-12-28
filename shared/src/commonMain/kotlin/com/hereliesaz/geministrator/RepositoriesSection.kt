@@ -16,7 +16,20 @@ import androidx.compose.ui.text.AnnotatedString
 import com.hereliesaz.geministrator.domain.RepositorySource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import kotlin.io.encoding.Base64
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,6 +81,8 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
     var token by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     val tokenNotKept = stringResource(Res.string.repo_token_not_kept)
+    val scope = rememberLoggedScope()
+    val github = repositories.githubLogin?.takeIf { service.id == RepositoryServiceCatalog.GITHUB_ID }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row {
             Text(service.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
@@ -75,9 +90,13 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
         }
         Text(service.descriptionText(), style = dim)
         if (connected) {
-            ConfirmAction(stringResource(Res.string.repo_disconnect), stringResource(Res.string.confirm_disconnect_repo, service.displayName), "repo-disconnect-${service.id}") { repositories.disconnect(service.id) }
+            if (service.id == RepositoryServiceCatalog.GITHUB_ID) GitHubIdentity.account?.let { SignedInAs(it) }
+            ConfirmAction(stringResource(Res.string.repo_disconnect), stringResource(Res.string.confirm_disconnect_repo, service.displayName), "repo-disconnect-${service.id}") {
+                repositories.disconnect(service.id)
+                if (service.id == RepositoryServiceCatalog.GITHUB_ID) GitHubIdentity.account = null
+            }
         } else {
-            repositories.githubLogin?.takeIf { service.id == RepositoryServiceCatalog.GITHUB_ID && it.configured }?.let { login ->
+            github?.takeIf { it.configured }?.let { login ->
                 GitHubSignIn(login) { repositories.save(service.id, it) }
             }
             HudField(token, { token = it; problem = null }, service.credentialLabelText(), service.credentialLabelText(), hidden = true)
@@ -87,8 +106,12 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
                 // Offered once there is a token to keep; before that there is nothing for it to do.
                 if (token.isNotBlank()) {
                     HudAction(stringResource(Res.string.repo_connect), {
-                        runCatching { repositories.save(service.id, token.trim()) }
-                            .onSuccess { token = "" }
+                        val pasted = token.trim()
+                        runCatching { repositories.save(service.id, pasted) }
+                            .onSuccess {
+                                token = ""
+                                if (github != null) scope.launch { GitHubIdentity.account = accountOrNull(github, pasted) }
+                            }
                             .onFailure { problem = tokenNotKept }
                     }, glyph = HudGlyph.Check, tag = "repo-connect-${service.id}")
                 }
@@ -121,7 +144,11 @@ private fun GitHubSignIn(login: GitHubDeviceLogin, save: (String) -> Unit) {
                 try {
                     val started = login.begin()
                     challenge = started
-                    save(login.await(started))
+                    val token = login.await(started)
+                    // Asked before saving: once the token is kept this button leaves the screen, and its wait with it.
+                    val account = accountOrNull(login, token)
+                    save(token)
+                    GitHubIdentity.account = account
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failed: Exception) {
@@ -134,4 +161,30 @@ private fun GitHubSignIn(login: GitHubDeviceLogin, save: (String) -> Unit) {
         }, glyph = HudGlyph.Check, tag = "repo-github-sign-in")
     }
     problem?.let { Text(stringResource(Res.string.repo_github_failed, it), style = hudCaps(9)) }
+}
+
+/** Who [token] belongs to, or null when GitHub would not say: a token that works for repositories is kept either way. */
+private suspend fun accountOrNull(login: GitHubDeviceLogin, token: String): GitHubAccount? = try {
+    login.account(token)
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    null
+}
+
+/** The keeper's picture, drawn without colour, beside their name. */
+@Composable
+private fun SignedInAs(account: GitHubAccount) {
+    val picture = remember(account.avatar) { account.avatar?.let { runCatching { Base64.decode(it).decodeToImageBitmap() }.getOrNull() } }
+    val gray = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
+    Row(Modifier.padding(vertical = 4.dp).testTag("repo-github-account"), verticalAlignment = Alignment.CenterVertically) {
+        picture?.let {
+            Image(it, contentDescription = null, Modifier.size(40.dp).clip(CircleShape), contentScale = ContentScale.Crop, colorFilter = gray)
+            Spacer(Modifier.width(10.dp))
+        }
+        Column {
+            Text(account.name ?: account.login, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
+            Text("@" + account.login, style = hudCaps(9))
+        }
+    }
 }

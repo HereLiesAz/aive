@@ -40,4 +40,18 @@ class GitHubDeviceLoginTest {
     @Test fun aBuildWithNoAppOffersNoSignIn() {
         assertFalse(GitHubDeviceLogin(HttpClient(MockEngine { respond("") }), clientId = "").configured)
     }
+
+    @Test
+    fun theAccountIsNamedAndItsPictureKeptWithoutSendingItTheToken() = runTest {
+        val engine = MockEngine { request ->
+            if (request.url.host == "api.github.com") {
+                assertEquals("Bearer t", request.headers["Authorization"])
+                respond("""{"login":"az","name":"Az","avatar_url":"https://avatars.example/u/1"}""")
+            } else {
+                assertEquals(null, request.headers["Authorization"])
+                respond(byteArrayOf(1, 2, 3))
+            }
+        }
+        assertEquals(GitHubAccount("az", "Az", "AQID"), GitHubDeviceLogin(HttpClient(engine)).account("t"))
+    }
 }
