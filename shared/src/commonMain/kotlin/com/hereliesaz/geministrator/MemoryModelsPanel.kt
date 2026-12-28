@@ -82,6 +82,8 @@ import com.hereliesaz.geministrator.resources.memmodel_state_installed
 import com.hereliesaz.geministrator.resources.memmodel_state_installing
 import com.hereliesaz.geministrator.resources.memmodel_state_not_installed
 import com.hereliesaz.geministrator.resources.memmodel_specialists_none
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
@@ -224,21 +226,22 @@ internal fun MemoryAttentionControls(controller: MemoryLayerController, settings
 }
 
 /** Installs or removes [row]'s model, then makes the stage it serves follow, so the choice takes effect (the layer is rebuilt). */
-private suspend fun changeModel(controller: MemoryLayerController, row: MemoryModelRow, install: Boolean): Told? {
-    val manager = controller.localModels ?: return null
+private suspend fun changeModel(controller: MemoryLayerController, row: MemoryModelRow, install: Boolean): Told? = withContext(NonCancellable) {
+    // Not cancelled with the page: a model left half-way would be installed and unused, or removed and still chosen.
+    val manager = controller.localModels ?: return@withContext null
     try {
         if (install) manager.install(row.id) else manager.remove(row.id)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: Exception) {
-        return Told(Res.string.memmodel_failed, listOf(plainFailureLineOutsideComposition(failure.message)))
+        return@withContext Told(Res.string.memmodel_failed, listOf(plainFailureLineOutsideComposition(failure.message)))
     }
     val status = manager.models.value.firstOrNull { it.id == row.id }
     if (install && (status == null || !status.installed)) {
-        return status?.error?.let { Told(Res.string.memmodel_failed, listOf(plainFailureLineOutsideComposition(it))) }
+        return@withContext status?.error?.let { Told(Res.string.memmodel_failed, listOf(plainFailureLineOutsideComposition(it))) }
     }
     controller.updateSettings { it.afterModelChange(row.id, installed = install) }
-    return if (row.isEmbedder) Told(if (install) Res.string.memmodel_embedder_on else Res.string.memmodel_embedder_off) else null
+    if (row.isEmbedder) Told(if (install) Res.string.memmodel_embedder_on else Res.string.memmodel_embedder_off) else null
 }
 
 /** A memory stage in plain words. */

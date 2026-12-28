@@ -834,6 +834,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Memory may have been freed since a model was last refused for the want of it.
+        if (memoryRuntimeDelegate.isInitialized()) memoryRuntime.controller.retryRefusedEngines()
         AiveRemoteBridge.pruneExpired()
         refreshReducedMotion()
         installedGeminiReady = InstalledGeminiPreference.isEnabled(this) &&

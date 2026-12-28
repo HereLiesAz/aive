@@ -68,4 +68,20 @@ class NativeSummaryEnginesTest {
         engines.release()
         assertTrue(engine.closed)
     }
+
+    @Test
+    fun aModelThatDoesNotFitIsNotLoadedAndSaysWhy() {
+        var free = false
+        var loads = 0
+        val engines = NativeSummaryEngines({ "/m" }, { "ort" }, refusal = { if (free) null else "too little memory" }) { directory, _ ->
+            loads++
+            Engine(directory)
+        }
+        assertNull(engines.engine())
+        assertEquals("too little memory", engines.refused)
+        assertEquals(0, loads)
+        free = true
+        assertTrue(engines.engine() != null)
+        assertNull(engines.refused)
+    }
 }

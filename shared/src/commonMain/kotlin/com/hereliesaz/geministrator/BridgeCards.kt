@@ -1,10 +1,13 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -67,26 +71,30 @@ internal fun BridgeCardLayer(
     record: (kind: String, payloadJson: String, x: Double, y: Double) -> Unit,
     onHeld: (Set<String>) -> Unit = {},
     modifier: Modifier = Modifier,
+    /** The cards give way (a phone's panel is open): nothing is drawn or touched, and what was dismissed or is being synthesized carries on. */
+    hidden: Boolean = false,
 ) {
     var dismissed by remember { mutableStateOf(emptySet<String>()) }
+    DisposableEffect(Unit) { onDispose { onHeld(emptySet()) } }
     LaunchedEffect(gaps) { dismissed = stillDismissed(dismissed, gaps) }
     val visible = visibleBridges(gaps, dismissed)
     var shown by remember { mutableStateOf(emptySet<String>()) }
     val lastAnchors = remember { HashMap<String, SpatialPoint>() }
     var touching by remember { mutableStateOf(emptySet<String>()) }
     var focused by remember { mutableStateOf(emptySet<String>()) }
-    val held = (touching + focused).filterTo(HashSet()) { id -> visible.any { it.id == id } }
+    val held = (touching + focused).filterTo(HashSet()) { id -> !hidden && visible.any { it.id == id } }
     LaunchedEffect(held) { onHeld(held) }
-    LaunchedEffect(visible.map { it.id }) {
+    LaunchedEffect(visible.map { it.id }, hidden) {
         val now = visible.mapTo(HashSet()) { it.id }
         // A card no longer shown because its gap closed (a dismissal was recorded as its own change) is recorded as gone, where it stood.
         (shown - now - dismissed).forEach { id -> lastAnchors[id]?.let { record(BridgeWidget.Dissolved.kind, bridgeWidgetPayload(id, "gone"), it.x.toDouble(), it.y.toDouble()) } }
-        visible.filter { it.id !in shown }.forEach { gap ->
+        visible.filter { !hidden && it.id !in shown }.forEach { gap ->
             val anchor = bridgeAnchor(gap, positions) ?: return@forEach
             lastAnchors[gap.id] = anchor
             record(BRIDGE_CARD_SHOWN, bridgeCardPayload(gap, anchor, bridgeOwnerChoices(gap, specialists)), anchor.x.toDouble(), anchor.y.toDouble())
         }
-        shown = now
+        // A card that could not be seen has not been shown.
+        shown = if (hidden) shown.intersect(now) else now
     }
     if (surface.width <= 0 || surface.height <= 0) return
     visible.forEach { gap ->
@@ -95,6 +103,11 @@ internal fun BridgeCardLayer(
         if (fx !in 0f..1f || fy !in 0f..1f) return@forEach
         Box(
             modifier
+                // Left unplaced while hidden, not removed: a synthesis in flight belongs to the card.
+                .layout { measurable, constraints ->
+                    val card = measurable.measure(constraints)
+                    layout(card.width, card.height) { if (!hidden) card.place(0, 0) }
+                }
                 .offset {
                     val cardWidth = BRIDGE_CARD_WIDTH.roundToPx()
                     IntOffset(
@@ -125,6 +138,7 @@ internal fun BridgeCardLayer(
 }
 
 /** One gap's card: the differing terms of its two sides, who owns the handoff, and the two things to do: synthesize the bridge, or dismiss the card. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BridgeCard(
     gap: BridgeGap,
@@ -167,7 +181,8 @@ internal fun BridgeCard(
             }
         }
         if (failed) Text(stringResource(Res.string.bridge_failed), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, color = HudInk))
-        Row {
+        // Wraps as whole buttons: squeezed side by side, "Dismiss" came out one letter to a line.
+        FlowRow {
             HudAction(
                 stringResource(if (working) Res.string.bridge_working else Res.string.bridge_synthesize),
                 onClick = {
