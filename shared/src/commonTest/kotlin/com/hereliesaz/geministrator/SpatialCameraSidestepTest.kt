@@ -62,7 +62,9 @@ class SpatialCameraSidestepTest {
             SpatialObstacle(start.pose.eye() * -.6f, 1f),
             SpatialObstacle(start.pose.eye() * .6f, .05f),
         )
-        assertEquals(0f, share(start, things))
+        // What is looked at and what is behind it cover nothing; the small thing covers its own little, which is not enough to move for.
+        assertEquals(0f, share(start, things.take(2)))
+        assertTrue(share(start, things) < SIDESTEP_SHARE)
         assertEquals(start, run(start, SpatialSidestep(), things, 5f))
     }
 

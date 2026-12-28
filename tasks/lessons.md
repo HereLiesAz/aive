@@ -424,3 +424,4 @@ Every push cancels the running CI. Stacked pushes hid a broken Android file for 
 
 - A scripted replace that expects N matches must fail on any other count, and a filter the screen depends on gets a test of its own: two look-alike filters in `App.kt` were once edited the wrong way round, and every test passed rows in ready-made.
 - Creatures and notes are the swarm, never an obstruction of it: the camera's sidestep is for background scenery only.
+- Before merging a PR, `unit-tests` and `build` on its head must show success; a finished check suite or a green bot gate is not that. hereliesaz/aive#2010 merged without it and left main red on a stale assertion.
