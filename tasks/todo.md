@@ -151,4 +151,4 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 ## GitHub sign-in (2026-12-27)
 - [x] Device-flow sign-in in Repositories, both platforms
 - [x] Chooser lists repositories on opening, organisation ones included
-- [ ] Az: register the OAuth app (device flow on); set `GitHubDeviceLogin.CLIENT_ID`
+- [x] Az: register the OAuth app (device flow on); set `GitHubDeviceLogin.CLIENT_ID`

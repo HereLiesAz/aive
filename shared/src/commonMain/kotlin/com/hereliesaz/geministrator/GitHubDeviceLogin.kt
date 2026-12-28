@@ -79,7 +79,7 @@ class GitHubDeviceLogin(
 
     companion object {
         /** The app's own public OAuth app identifier (not a secret), from github.com/settings/developers with device flow enabled. */
-        const val CLIENT_ID = ""
+        const val CLIENT_ID = "Ov23lietZqJaF2PJwFgQ"
 
         /** `repo` for reading, branching and merging requests; `workflow` to install and run the coding agent's Actions workflow. */
         const val SCOPES = "repo workflow"
