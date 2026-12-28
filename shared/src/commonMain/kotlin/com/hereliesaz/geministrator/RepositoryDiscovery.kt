@@ -22,7 +22,6 @@ data class RepositorySuggestion(
     val name: String,
     val defaultBranch: String? = null,
     val webUrl: String,
-    val ownedByCurrentUser: Boolean,
     val description: String? = null,
 ) {
     val fullName: String get() = "$owner/$name"
@@ -37,8 +36,6 @@ class RemoteRepositoryDiscoveryClient(
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) {
     // Each kept with the token it was read with, so another account never sees the last one's.
-    private var cachedGithubLogin: Pair<String, String>? = null
-    private var cachedGitlabLogin: Pair<String, String>? = null
     private var cachedGithubList: Kept<GitHubRepository>? = null
     private var cachedGitlabList: Kept<GitLabProject>? = null
 
@@ -85,11 +82,6 @@ class RemoteRepositoryDiscoveryClient(
     private suspend fun searchGitHub(query: String, limit: Int): List<RepositorySuggestion> {
         val tokenProvider = githubTokenProvider ?: return emptyList()
         val token = tokenProvider.getToken().trim().takeIf(String::isNotEmpty) ?: return emptyList()
-        val login = cachedGithubLogin?.takeIf { it.first == token }?.second ?: run {
-            val response = httpClient.get("$githubBaseUrl/user") { githubHeaders(token) }
-            response.requireSuccess("read GitHub account")
-            json.decodeFromString<GitHubUser>(response.boundedBodyText()).login.also { cachedGithubLogin = token to it }
-        }
         val browsing = query.isBlank()
         // Browsing is the chooser opening: what was kept from last time is dropped there.
         if (browsing) cachedGithubList = null
@@ -99,7 +91,7 @@ class RemoteRepositoryDiscoveryClient(
                 url {
                     parameters.append("affiliation", "owner,collaborator,organization_member")
                     parameters.append("visibility", "all")
-                    parameters.append("sort", "updated")
+                    parameters.append("sort", "pushed")
                     parameters.append("direction", "desc")
                     parameters.append("per_page", "$PAGE_SIZE")
                     parameters.append("page", "$page")
@@ -110,7 +102,7 @@ class RemoteRepositoryDiscoveryClient(
         }.also { if (!browsing && cachedGithubList?.forToken(token) == null) cachedGithubList = Kept(token, it) }
 
         val trimmed = query.trim()
-        val searched = if (trimmed.isEmpty()) {
+        val searched = if (trimmed.length < 2) {
             emptyList()
         } else {
             val response = httpClient.get("$githubBaseUrl/search/repositories") {
@@ -126,38 +118,14 @@ class RemoteRepositoryDiscoveryClient(
             json.decodeFromString<GitHubRepositorySearchResponse>(response.boundedBodyText()).items
         }
 
-        val normalizedQuery = trimmed.lowercase()
-        val accessibleUrls = accessible.mapTo(mutableSetOf()) { it.htmlUrl }
-        return (searched + accessible)
-            .distinctBy(GitHubRepository::id)
-            .map { repository ->
-                RepositorySuggestion(
-                    source = RepositorySource.GitHub,
-                    owner = repository.owner.login,
-                    name = repository.name,
-                    defaultBranch = repository.defaultBranch,
-                    webUrl = repository.htmlUrl,
-                    ownedByCurrentUser = repository.owner.login.equals(login, ignoreCase = true),
-                    description = repository.description,
-                )
-            }
-            .filter { suggestion ->
-                normalizedQuery.isEmpty() ||
-                    suggestion.fullName.lowercase().contains(normalizedQuery) ||
-                    suggestion.description.orEmpty().lowercase().contains(normalizedQuery)
-            }
-            // With nothing typed this is the list to pick from: as GitHub sent it, most recently updated first.
-            .let { if (normalizedQuery.isEmpty()) it.take(maxOf(limit, BROWSE_LIMIT)) else it.sortedForQuery(normalizedQuery, accessibleUrls).take(limit) }
+        return ordered(
+            accessible.map(GitHubRepository::asSuggestion), searched.map(GitHubRepository::asSuggestion), trimmed, limit,
+        )
     }
 
     private suspend fun searchGitLab(query: String, limit: Int): List<RepositorySuggestion> {
         val tokenProvider = gitlabTokenProvider ?: return emptyList()
         val token = tokenProvider.getToken().trim().takeIf(String::isNotEmpty) ?: return emptyList()
-        val login = cachedGitlabLogin?.takeIf { it.first == token }?.second ?: run {
-            val response = httpClient.get("$gitlabBaseUrl/user") { gitLabHeaders(token) }
-            response.requireSuccess("read GitLab account")
-            json.decodeFromString<GitLabUser>(response.boundedBodyText()).username.also { cachedGitlabLogin = token to it }
-        }
         val browsing = query.isBlank()
         if (browsing) cachedGitlabList = null
         // Membership, not ownership: a project that belongs to a group is still one to pick.
@@ -178,7 +146,7 @@ class RemoteRepositoryDiscoveryClient(
         }.also { if (!browsing && cachedGitlabList?.forToken(token) == null) cachedGitlabList = Kept(token, it) }
 
         val trimmed = query.trim()
-        val searched = if (trimmed.isEmpty()) {
+        val searched = if (trimmed.length < 2) {
             emptyList()
         } else {
             val response = httpClient.get("$gitlabBaseUrl/projects") {
@@ -195,29 +163,24 @@ class RemoteRepositoryDiscoveryClient(
             json.decodeFromString<List<GitLabProject>>(response.boundedBodyText())
         }
 
-        val memberUrls = accessible.mapTo(mutableSetOf()) { it.webUrl }
-        val normalizedQuery = trimmed.lowercase()
-        return (searched + accessible)
-            .distinctBy(GitLabProject::id)
-            .map { project ->
-                val path = project.pathWithNamespace.trim('/').split('/').filter(String::isNotBlank)
-                RepositorySuggestion(
-                    source = RepositorySource.GitLab,
-                    owner = path.dropLast(1).joinToString("/"),
-                    name = path.lastOrNull() ?: project.name,
-                    defaultBranch = project.defaultBranch,
-                    webUrl = project.webUrl,
-                    ownedByCurrentUser = path.dropLast(1).joinToString("/").equals(login, ignoreCase = true),
-                    description = project.description,
-                )
-            }
-            .filter { suggestion ->
-                normalizedQuery.isEmpty() ||
-                    suggestion.fullName.lowercase().contains(normalizedQuery) ||
-                    suggestion.description.orEmpty().lowercase().contains(normalizedQuery)
-            }
-            .sortedForQuery(normalizedQuery, memberUrls)
-            .take(limit)
+        return ordered(accessible.map(GitLabProject::asSuggestion), searched.map(GitLabProject::asSuggestion), trimmed, limit)
+    }
+
+    /**
+     * The repositories the keeper can reach that match [query], most recently changed first (the order the service sent), and after them
+     * whatever else a public search turned up. With nothing typed it is the list to pick from.
+     */
+    private fun ordered(
+        reachable: List<RepositorySuggestion>,
+        others: List<RepositorySuggestion>,
+        query: String,
+        limit: Int,
+    ): List<RepositorySuggestion> {
+        val wanted = query.lowercase()
+        return (reachable + others)
+            .distinctBy(RepositorySuggestion::webUrl)
+            .filter { wanted.isEmpty() || it.fullName.lowercase().contains(wanted) || it.description.orEmpty().lowercase().contains(wanted) }
+            .take(maxOf(limit, BROWSE_LIMIT))
     }
 
     private fun io.ktor.client.request.HttpRequestBuilder.githubHeaders(token: String) {
@@ -237,21 +200,26 @@ class RemoteRepositoryDiscoveryClient(
     }
 }
 
-/** The user's own first, then the rest they can reach ([accessibleUrls]), and only then what a public search turned up. */
-private fun List<RepositorySuggestion>.sortedForQuery(query: String, accessibleUrls: Set<String>): List<RepositorySuggestion> =
-    sortedWith(
-        compareByDescending<RepositorySuggestion> { it.ownedByCurrentUser }
-            .thenByDescending { it.webUrl in accessibleUrls }
-            .thenByDescending { query.isNotEmpty() && it.fullName.lowercase().startsWith(query) }
-            .thenByDescending { query.isNotEmpty() && it.name.lowercase().startsWith(query) }
-            .thenBy { it.fullName.lowercase() },
+private fun GitHubRepository.asSuggestion() = RepositorySuggestion(
+    source = RepositorySource.GitHub,
+    owner = owner.login,
+    name = name,
+    defaultBranch = defaultBranch,
+    webUrl = htmlUrl,
+    description = description,
+)
+
+private fun GitLabProject.asSuggestion(): RepositorySuggestion {
+    val path = pathWithNamespace.trim('/').split('/').filter(String::isNotBlank)
+    return RepositorySuggestion(
+        source = RepositorySource.GitLab,
+        owner = path.dropLast(1).joinToString("/"),
+        name = path.lastOrNull() ?: name,
+        defaultBranch = defaultBranch,
+        webUrl = webUrl,
+        description = description,
     )
-
-@Serializable
-private data class GitHubUser(val login: String)
-
-@Serializable
-private data class GitLabUser(val username: String)
+}
 
 @Serializable
 private data class GitHubOwner(val login: String)

@@ -8,6 +8,7 @@ All notable changes to **The Aive** are documented here from the current product
 - Self-improvement suggestions are split into **New**, **Available** (dismissed or reverted, still adoptable) and **Adopted**.
 - The Store's search results and Installed list have side tabs: Hives, Roles, Models, LLMs, Data.
 - Signing in to GitHub shows your name and picture under Repositories. Optional; nothing is locked behind it.
+- The repository chooser filters from the first letter and lists the most recently changed first.
 - **Sign in with GitHub** in Repositories (device code). The repository chooser lists your repositories, organisation ones included, as soon as it opens.
 - The camera now steps around by how much of the screen is covered: many small pieces of scenery count together, motes included. Creatures and notes no longer set it off.
 - A tool-permission card's buttons read **Deny**, **Approve** and **Always**.

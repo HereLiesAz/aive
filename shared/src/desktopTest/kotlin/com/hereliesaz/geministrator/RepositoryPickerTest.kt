@@ -37,7 +37,7 @@ class RepositoryPickerTest {
 
     @Test
     fun aSearchResultBecomesTheRepositoryTheGoalCarries() {
-        val ref = RepositorySuggestion(RepositorySource.GitHub, " HereLiesAz ", "aive.git", "main", "https://github.com/HereLiesAz/aive", ownedByCurrentUser = true).asRepositoryRef()
+        val ref = RepositorySuggestion(RepositorySource.GitHub, " HereLiesAz ", "aive.git", "main", "https://github.com/HereLiesAz/aive").asRepositoryRef()
         assertEquals("HereLiesAz/aive", ref.label())
         assertEquals("main", ref.defaultBranch)
     }

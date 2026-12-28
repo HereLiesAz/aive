@@ -11,11 +11,10 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class RepositoryDiscoveryTest {
     @Test
-    fun githubSearchRanksOwnedRepositoriesBeforeExternalSuggestions() = runBlocking {
+    fun githubSearchPutsReachableRepositoriesBeforeExternalSuggestions() = runBlocking {
         val engine = MockEngine { request ->
             val body = when (request.url.encodedPath) {
                 "/user" -> """{"login":"az"}"""
@@ -44,8 +43,6 @@ class RepositoryDiscoveryTest {
         val results = discovery.search(RepositorySource.GitHub, "aive")
 
         assertEquals(listOf("az/aive", "someone-else/aive-tools"), results.map { it.fullName })
-        assertTrue(results.first().ownedByCurrentUser)
-        assertFalse(results.last().ownedByCurrentUser)
         assertEquals("trunk", results.last().defaultBranch)
         client.close()
     }
@@ -101,7 +98,29 @@ class RepositoryDiscoveryTest {
 
         val results = discovery.search(RepositorySource.GitHub, "aive", limit = 1)
 
-        assertEquals(listOf("zoo-org/aive"), results.map { it.fullName })
+        assertEquals(listOf("zoo-org/aive", "aaa/aive"), results.map { it.fullName })
+        client.close()
+    }
+
+    @Test
+    fun aSearchKeepsTheLatestChangedFirstEvenByOneLetter() = runBlocking {
+        fun repo(id: Int, owner: String, name: String) =
+            """{"id":$id,"name":"$name","owner":{"login":"$owner"},"html_url":"https://github.com/$owner/$name"}"""
+        val engine = MockEngine { request ->
+            val body = when (request.url.encodedPath) {
+                "/user/repos" -> {
+                    assertEquals("pushed", request.url.parameters["sort"])
+                    "[${repo(1, "zed-org", "zebra")},${repo(2, "az", "apple")},${repo(3, "az", "nothing")}]"
+                }
+                else -> error("Unexpected request ${request.url}")
+            }
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val client = HttpClient(engine)
+        val discovery = RemoteRepositoryDiscoveryClient(client, githubTokenProvider = RepositoryServiceTokenProvider { "token" })
+
+        // One letter filters what is reachable and asks no public search.
+        assertEquals(listOf("zed-org/zebra", "az/apple"), discovery.search(RepositorySource.GitHub, "e").map { it.fullName })
         client.close()
     }
 
@@ -136,12 +155,10 @@ class RepositoryDiscoveryTest {
     }
 
     @Test
-    fun gitlabSearchRanksOwnedProjectsBeforeOtherVisibleProjects() = runBlocking {
+    fun gitlabSearchPutsMemberProjectsBeforeOtherVisibleProjects() = runBlocking {
         val engine = MockEngine { request ->
             val mine = request.url.parameters["membership"] == "true"
-            val body = if (request.url.encodedPath.endsWith("/user")) {
-                """{"username":"az"}"""
-            } else if (mine) {
+            val body = if (mine) {
                 """[{"id":4,"name":"Aive","path_with_namespace":"az/aive","default_branch":"main","web_url":"https://gitlab.com/az/aive","description":"Mine"}]"""
             } else {
                 """[
@@ -160,8 +177,6 @@ class RepositoryDiscoveryTest {
         val results = discovery.search(RepositorySource.GitLab, "aive")
 
         assertEquals(listOf("az/aive", "community/aive-examples"), results.map { it.fullName })
-        assertTrue(results.first().ownedByCurrentUser)
-        assertFalse(results.last().ownedByCurrentUser)
         client.close()
     }
 }
