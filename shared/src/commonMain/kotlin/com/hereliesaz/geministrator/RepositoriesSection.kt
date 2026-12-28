@@ -21,9 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
@@ -182,7 +180,7 @@ private fun SignedInAs(account: GitHubAccount) {
     val gray = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
     Row(Modifier.padding(vertical = 4.dp).testTag("repo-github-account"), verticalAlignment = Alignment.CenterVertically) {
         picture?.let {
-            Image(it, contentDescription = null, Modifier.size(40.dp).clip(CircleShape), contentScale = ContentScale.Crop, colorFilter = gray)
+            Image(it, contentDescription = null, Modifier.size(40.dp), contentScale = ContentScale.Crop, colorFilter = gray)
             Spacer(Modifier.width(10.dp))
         }
         Column {
