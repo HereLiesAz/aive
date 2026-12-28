@@ -11,11 +11,10 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class RepositoryDiscoveryTest {
     @Test
-    fun githubSearchRanksOwnedRepositoriesBeforeExternalSuggestions() = runBlocking {
+    fun githubSearchPutsReachableRepositoriesBeforeExternalSuggestions() = runBlocking {
         val engine = MockEngine { request ->
             val body = when (request.url.encodedPath) {
                 "/user" -> """{"login":"az"}"""
@@ -44,8 +43,6 @@ class RepositoryDiscoveryTest {
         val results = discovery.search(RepositorySource.GitHub, "aive")
 
         assertEquals(listOf("az/aive", "someone-else/aive-tools"), results.map { it.fullName })
-        assertTrue(results.first().ownedByCurrentUser)
-        assertFalse(results.last().ownedByCurrentUser)
         assertEquals("trunk", results.last().defaultBranch)
         client.close()
     }
@@ -78,11 +75,90 @@ class RepositoryDiscoveryTest {
         client.close()
     }
 
+    /** Regression: an organisation repository listed on opening was cut off once its name was typed, behind public namesakes. */
     @Test
-    fun gitlabSearchRanksOwnedProjectsBeforeOtherVisibleProjects() = runBlocking {
+    fun githubSearchKeepsReachableRepositoriesFromAnyPageAheadOfPublicOnes() = runBlocking {
+        fun repo(id: Int, owner: String, name: String) =
+            """{"id":$id,"name":"$name","owner":{"login":"$owner"},"html_url":"https://github.com/$owner/$name"}"""
         val engine = MockEngine { request ->
-            val owned = request.url.parameters["owned"] == "true"
-            val body = if (owned) {
+            val body = when (request.url.encodedPath) {
+                "/user" -> """{"login":"az"}"""
+                "/user/repos" -> if (request.url.parameters["page"] == "1") {
+                    (1..100).joinToString(",", "[", "]") { repo(it, "az", "other$it") }
+                } else {
+                    "[${repo(200, "zoo-org", "aive")}]"
+                }
+                "/search/repositories" -> """{"items":[${repo(300, "aaa", "aive")}]}"""
+                else -> error("Unexpected request ${request.url}")
+            }
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val client = HttpClient(engine)
+        val discovery = RemoteRepositoryDiscoveryClient(client, githubTokenProvider = RepositoryServiceTokenProvider { "token" })
+
+        val results = discovery.search(RepositorySource.GitHub, "aive", limit = 1)
+
+        assertEquals(listOf("zoo-org/aive", "aaa/aive"), results.map { it.fullName })
+        client.close()
+    }
+
+    @Test
+    fun aSearchKeepsTheLatestChangedFirstEvenByOneLetter() = runBlocking {
+        fun repo(id: Int, owner: String, name: String) =
+            """{"id":$id,"name":"$name","owner":{"login":"$owner"},"html_url":"https://github.com/$owner/$name"}"""
+        val engine = MockEngine { request ->
+            val body = when (request.url.encodedPath) {
+                "/user/repos" -> {
+                    assertEquals("pushed", request.url.parameters["sort"])
+                    "[${repo(1, "zed-org", "zebra")},${repo(2, "az", "apple")},${repo(3, "az", "nothing")}]"
+                }
+                else -> error("Unexpected request ${request.url}")
+            }
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val client = HttpClient(engine)
+        val discovery = RemoteRepositoryDiscoveryClient(client, githubTokenProvider = RepositoryServiceTokenProvider { "token" })
+
+        // One letter filters what is reachable and asks no public search.
+        assertEquals(listOf("zed-org/zebra", "az/apple"), discovery.search(RepositorySource.GitHub, "e").map { it.fullName })
+        client.close()
+    }
+
+    @Test
+    fun browsingReadsOnePageAndTypingReusesTheWholeList() = runBlocking {
+        val pages = mutableListOf<String?>()
+        val engine = MockEngine { request ->
+            val body = when (request.url.encodedPath) {
+                "/user" -> """{"login":"az"}"""
+                "/user/repos" -> {
+                    pages += request.url.parameters["page"]
+                    if (request.url.parameters["page"] == "1") {
+                        (1..100).joinToString(",", "[", "]") { """{"id":$it,"name":"r$it","owner":{"login":"az"},"html_url":"https://github.com/az/r$it"}""" }
+                    } else {
+                        "[]"
+                    }
+                }
+                "/search/repositories" -> """{"items":[]}"""
+                else -> error("Unexpected request ${request.url}")
+            }
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val client = HttpClient(engine)
+        val discovery = RemoteRepositoryDiscoveryClient(client, githubTokenProvider = RepositoryServiceTokenProvider { "token" })
+
+        discovery.search(RepositorySource.GitHub, "")
+        assertEquals(listOf<String?>("1"), pages)
+        discovery.search(RepositorySource.GitHub, "r1")
+        discovery.search(RepositorySource.GitHub, "r10")
+        assertEquals(listOf<String?>("1", "1", "2"), pages)
+        client.close()
+    }
+
+    @Test
+    fun gitlabSearchPutsMemberProjectsBeforeOtherVisibleProjects() = runBlocking {
+        val engine = MockEngine { request ->
+            val mine = request.url.parameters["membership"] == "true"
+            val body = if (mine) {
                 """[{"id":4,"name":"Aive","path_with_namespace":"az/aive","default_branch":"main","web_url":"https://gitlab.com/az/aive","description":"Mine"}]"""
             } else {
                 """[
@@ -101,8 +177,6 @@ class RepositoryDiscoveryTest {
         val results = discovery.search(RepositorySource.GitLab, "aive")
 
         assertEquals(listOf("az/aive", "community/aive-examples"), results.map { it.fullName })
-        assertTrue(results.first().ownedByCurrentUser)
-        assertFalse(results.last().ownedByCurrentUser)
         client.close()
     }
 }

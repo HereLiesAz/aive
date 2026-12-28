@@ -8,13 +8,35 @@ import com.hereliesaz.geministrator.resources.repo_make_token
 import com.hereliesaz.geministrator.resources.repo_disconnect
 import com.hereliesaz.geministrator.resources.repo_connected
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.repo_github_failed
+import com.hereliesaz.geministrator.resources.repo_github_open
+import com.hereliesaz.geministrator.resources.repo_github_sign_in
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.hereliesaz.geministrator.domain.RepositorySource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import kotlin.io.encoding.Base64
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,7 +46,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hereliesaz.geministrator.domain.RepositorySource
 
 /**
  * The services that act on a repository for the swarm (branches, merge requests, Actions): a token the keeper makes with the service and
@@ -35,6 +56,10 @@ internal class RepositoryActions(
     val connected: Set<String>,
     val save: (String, String) -> Unit,
     val disconnect: (String) -> Unit,
+    /** Signing in to GitHub instead of pasting a token; null or unconfigured offers only the token. */
+    val githubLogin: GitHubDeviceLogin? = null,
+    /** The kept GitHub token, to ask whose it is; null when none is kept. */
+    val githubToken: String? = null,
 ) {
     val services: List<RepositoryServiceCatalogEntry> = RepositoryServiceCatalog.entries.filter { entry ->
         when (entry.id) {
@@ -59,6 +84,16 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
     var token by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     val tokenNotKept = stringResource(Res.string.repo_token_not_kept)
+    val github = repositories.githubLogin?.takeIf { service.id == RepositoryServiceCatalog.GITHUB_ID }
+    val kept = repositories.githubToken?.takeIf { service.id == RepositoryServiceCatalog.GITHUB_ID && connected && it.isNotBlank() }
+    // Asked about the token that is kept, however it got there (signed in, pasted, imported, or kept before names were shown), and
+    // asked again next time if GitHub did not answer. A new token cancels the question about the old one.
+    // Keyed by the token alone: the platform builds a new [GitHubDeviceLogin] whenever it recomposes.
+    LaunchedEffect(kept) {
+        if (github != null && kept != null && GitHubIdentity.account?.credential != kept.hashCode()) {
+            accountOrNull(github, kept)?.let { GitHubIdentity.account = it }
+        }
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row {
             Text(service.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
@@ -66,8 +101,15 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
         }
         Text(service.descriptionText(), style = dim)
         if (connected) {
-            ConfirmAction(stringResource(Res.string.repo_disconnect), stringResource(Res.string.confirm_disconnect_repo, service.displayName), "repo-disconnect-${service.id}") { repositories.disconnect(service.id) }
+            GitHubIdentity.account?.takeIf { kept != null && it.credential == kept.hashCode() }?.let { SignedInAs(it) }
+            ConfirmAction(stringResource(Res.string.repo_disconnect), stringResource(Res.string.confirm_disconnect_repo, service.displayName), "repo-disconnect-${service.id}") {
+                repositories.disconnect(service.id)
+                if (service.id == RepositoryServiceCatalog.GITHUB_ID) GitHubIdentity.account = null
+            }
         } else {
+            github?.takeIf { it.configured }?.let { login ->
+                GitHubSignIn(login) { repositories.save(service.id, it) }
+            }
             HudField(token, { token = it; problem = null }, service.credentialLabelText(), service.credentialLabelText(), hidden = true)
             problem?.let { Text(it, style = dim) }
             Row {
@@ -81,6 +123,71 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
                     }, glyph = HudGlyph.Check, tag = "repo-connect-${service.id}")
                 }
             }
+        }
+    }
+}
+
+/** The sign-in: a button, then the code to enter at GitHub while the app waits for GitHub's answer. Leaving the screen stops the wait. */
+@Composable
+private fun GitHubSignIn(login: GitHubDeviceLogin, save: (String) -> Unit) {
+    val links = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberLoggedScope()
+    var waiting by remember { mutableStateOf(false) }
+    var challenge by remember { mutableStateOf<GitHubDeviceLogin.Challenge?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val code = challenge
+    if (code != null) {
+        Text(code.userCode, style = TextStyle(fontFamily = hudSerif(), fontSize = 28.sp, color = HudInk))
+        HudAction(stringResource(Res.string.repo_github_open), {
+            clipboard.setText(AnnotatedString(code.userCode))
+            runCatching { links.openUri(code.verificationUrl) }
+        }, glyph = HudGlyph.Link, tag = "repo-github-open")
+    } else if (!waiting) {
+        HudAction(stringResource(Res.string.repo_github_sign_in), {
+            waiting = true
+            problem = null
+            scope.launch {
+                try {
+                    val started = login.begin()
+                    challenge = started
+                    save(login.await(started))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failed: Exception) {
+                    problem = failed.message.orEmpty()
+                } finally {
+                    challenge = null
+                    waiting = false
+                }
+            }
+        }, glyph = HudGlyph.Check, tag = "repo-github-sign-in")
+    }
+    problem?.let { Text(stringResource(Res.string.repo_github_failed, it), style = hudCaps(9)) }
+}
+
+/** Who [token] belongs to, or null when GitHub would not say: a token that works for repositories is kept either way. */
+private suspend fun accountOrNull(login: GitHubDeviceLogin, token: String): GitHubAccount? = try {
+    login.account(token)
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    null
+}
+
+/** The keeper's picture, drawn without colour, beside their name. */
+@Composable
+private fun SignedInAs(account: GitHubAccount) {
+    val picture = remember(account.avatar) { account.avatar?.let { runCatching { Base64.decode(it).decodeToImageBitmap() }.getOrNull() } }
+    val gray = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
+    Row(Modifier.padding(vertical = 4.dp).testTag("repo-github-account"), verticalAlignment = Alignment.CenterVertically) {
+        picture?.let {
+            Image(it, contentDescription = null, Modifier.size(40.dp).clip(CircleShape), contentScale = ContentScale.Crop, colorFilter = gray)
+            Spacer(Modifier.width(10.dp))
+        }
+        Column {
+            Text(account.name ?: account.login, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
+            Text("@" + account.login, style = hudCaps(9))
         }
     }
 }

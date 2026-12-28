@@ -30,7 +30,7 @@ class SpatialCameraSidestepTest {
     @Test fun aMoteAgainstTheLensIsInTheWay() {
         val frame = SpatialRenderFrame(emptyList(), emptyList(), emptyList(), substrateSeed = 1)
         val mote = substrateMotes(2, frame.quality).first()
-        assertTrue(SpatialObstacle(mote.position, SUBSTRATE_MOTE_RADII[2], scenery = true) in frame.occluders())
+        assertTrue(SpatialObstacle(mote.position, SUBSTRATE_MOTE_RADII[2]) in frame.occluders())
         val eye = start.pose.eye()
         val close = SpatialObstacle(eye * .93f, SUBSTRATE_MOTE_RADII[2])
         assertTrue(share(start, listOf(close)) > SIDESTEP_SHARE)
@@ -41,11 +41,14 @@ class SpatialCameraSidestepTest {
         val eye = start.pose.eye()
         val right = start.renderCamera().basis().right
         val up = start.renderCamera().basis().up
-        fun crowd(scenery: Boolean) = (-2..2).flatMap { i -> (-3..3).map { j -> SpatialObstacle(eye * .6f + right * (i * .3f) + up * (j * .42f), .15f, scenery) } }
-        val together = crowd(scenery = true)
+        val together = (-2..2).flatMap { i -> (-3..3).map { j -> SpatialObstacle(eye * .6f + right * (i * .3f) + up * (j * .42f), .15f) } }
         assertTrue(together.all { share(start, listOf(it)) < SIDESTEP_SHARE })
         assertTrue(share(start, together) > SIDESTEP_SHARE)
-        assertTrue(share(start, crowd(scenery = false)) < SIDESTEP_SHARE, "creatures are the swarm, and are not added up")
+    }
+
+    @Test fun creaturesAreTheSwarmAndNeverInItsWay() {
+        val body = SpatialRenderBody("b", start.pose.eye() * .6f, 1, "Form", "Label", 0f, 1f)
+        assertTrue(SpatialRenderFrame(listOf(body), emptyList(), emptyList()).occluders().isEmpty())
     }
 
     @Test fun theOrbitIsEasyGoing() {
@@ -59,7 +62,9 @@ class SpatialCameraSidestepTest {
             SpatialObstacle(start.pose.eye() * -.6f, 1f),
             SpatialObstacle(start.pose.eye() * .6f, .05f),
         )
-        assertEquals(0f, share(start, things))
+        // What is looked at and what is behind it cover nothing; the small thing covers its own little, which is not enough to move for.
+        assertEquals(0f, share(start, things.take(2)))
+        assertTrue(share(start, things) < SIDESTEP_SHARE)
         assertEquals(start, run(start, SpatialSidestep(), things, 5f))
     }
 

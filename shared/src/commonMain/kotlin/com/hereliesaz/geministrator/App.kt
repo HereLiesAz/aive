@@ -152,6 +152,10 @@ fun App(
     /** Keeps the token the keeper typed for a repository service (github, gitlab); null where the platform cannot keep one. */
     onSaveRepositoryCredential: ((String, String) -> Unit)? = null,
     onDisconnectRepositoryService: (String) -> Unit = {},
+    /** Signing in to GitHub from Repositories; null where the platform offers none. */
+    githubLogin: GitHubDeviceLogin? = null,
+    /** The kept GitHub token, so Repositories can show whose it is. */
+    githubToken: String? = null,
     onReconfigureProvider: (String) -> Unit = {},
     /** Links a keyless provider at once, with no key (the feed screen's one-tap free start). */
     onConnectFreeProvider: ((String) -> Unit)? = null,
@@ -1602,7 +1606,7 @@ fun App(
                             controlApi = controlApiSetting,
                         ),
                         repositories = onSaveRepositoryCredential?.let {
-                            RepositoryActions(availableRepositorySources, connectedRepositoryServiceIds, it, onDisconnectRepositoryService)
+                            RepositoryActions(availableRepositorySources, connectedRepositoryServiceIds, it, onDisconnectRepositoryService, githubLogin, githubToken)
                         }?.takeIf { it.services.isNotEmpty() },
                         // A build that cannot have a pool still says why, in a line; one that has no word on it offers nothing.
                         compute = ComputeActions(

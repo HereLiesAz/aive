@@ -276,7 +276,7 @@ internal fun SpatialHiveField(
         val obstacles by rememberUpdatedState(remember(frame) { frame.obstacles() })
         val widest by rememberUpdatedState(onWidest)
         // And what would only be in the way of the view is stepped around (SpatialCameraSidestep.kt).
-        val occluders by rememberUpdatedState(remember(frame) { runCatching { frame.occluders() }.getOrElse { frame.obstacles() } })
+        val occluders by rememberUpdatedState(remember(frame) { runCatching { frame.occluders() }.getOrElse { emptyList() } })
         val surfaceNow by rememberUpdatedState(surfaceSize)
         val lensNow by rememberUpdatedState(lensFrame)
         val sidestep = remember { SpatialSidestep() }

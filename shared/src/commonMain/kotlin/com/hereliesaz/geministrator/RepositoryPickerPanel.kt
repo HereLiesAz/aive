@@ -73,7 +73,7 @@ internal fun RepositoryChooser(picker: RepositoryPicker, chosen: RepositoryRef?,
     val scope = rememberLoggedScope()
     LaunchedEffect(open, source, query) {
         val s = source
-        if (!open || s == null || s == RepositorySource.Local || query.length < 2) { results = emptyList(); return@LaunchedEffect }
+        if (!open || s == null || s == RepositorySource.Local ) { results = emptyList(); return@LaunchedEffect }
         delay(300)
         failed = false
         results = try {

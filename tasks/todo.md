@@ -147,3 +147,10 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [ ] T-4: Android service classes still untested (needs Robolectric or a device).
 - [ ] T unverified: Rust parity fixtures are transcribed in Java, not generated from the Kotlin.
 - [ ] DOC-6: response digests are recorded and never checked (stated in the docs).
+
+## GitHub sign-in (2026-12-27)
+- [x] Device-flow sign-in in Repositories, both platforms
+- [x] Chooser lists repositories on opening, organisation ones included
+- [x] Az: register the OAuth app (device flow on); set `GitHubDeviceLogin.CLIENT_ID`
+- [x] Signed-in name and picture under Repositories (optional identity)
+- [ ] Later: Google sign-in; encrypted sync to a private repository (docs/roadmap.md)
