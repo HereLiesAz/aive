@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,8 +71,11 @@ internal fun BridgeCardLayer(
     record: (kind: String, payloadJson: String, x: Double, y: Double) -> Unit,
     onHeld: (Set<String>) -> Unit = {},
     modifier: Modifier = Modifier,
+    dismissedState: MutableState<Set<String>> = remember { mutableStateOf(emptySet()) },
 ) {
-    var dismissed by remember { mutableStateOf(emptySet<String>()) }
+    // Held by a caller that takes the cards away for a while (a phone's panel is open), so a dismissal outlasts that.
+    var dismissed by dismissedState
+    DisposableEffect(Unit) { onDispose { onHeld(emptySet()) } }
     LaunchedEffect(gaps) { dismissed = stillDismissed(dismissed, gaps) }
     val visible = visibleBridges(gaps, dismissed)
     var shown by remember { mutableStateOf(emptySet<String>()) }

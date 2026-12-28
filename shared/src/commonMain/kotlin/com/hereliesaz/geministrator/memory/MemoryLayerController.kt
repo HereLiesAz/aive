@@ -27,6 +27,7 @@ import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.PromptContextBlock
 import com.hereliesaz.geministrator.workflow.ManagedSessionHandle
 import com.hereliesaz.geministrator.workflow.ManagedSessionStatus
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -1003,11 +1004,15 @@ class MemoryLayerController(
     suspend fun updateSettings(transform: (MemoryLayerSettings) -> MemoryLayerSettings) {
         drainMutex.withLock {
             val next = collectiveCaptureMutex.withLock { settingsStore.update(transform) }
-            // Changing settings never touches the replay ledger: approvals, counters and templates persist.
-            // Assembling can load a model: never on the caller's thread, which is the UI's.
-            mutableEngines.value = withContext(Dispatchers.Default) { next.assembleAgents(engineProvider, nowEpochMillis) }
-            attention.defaultLevel = next.attentionLevel.coerceIn(0f, 1f)
-            resetLayers()
+            // What is saved is applied, even if the page that asked for it is left while the rebuild runs.
+            withContext(NonCancellable) {
+                // Changing settings never touches the replay ledger: approvals, counters and templates persist.
+                // Assembling can load a model: never on the caller's thread, which is the UI's.
+                mutableEngines.value = withContext(Dispatchers.Default) { next.assembleAgents(engineProvider, nowEpochMillis) }
+                // The dial may have been turned during the rebuild: the saved level now, not the one this change started from.
+                attention.defaultLevel = settings.value.attentionLevel.coerceIn(0f, 1f)
+                resetLayers()
+            }
         }
         drainSoon()
     }
