@@ -78,10 +78,37 @@ class RepositoryDiscoveryTest {
         client.close()
     }
 
+    /** Regression: an organisation repository listed on opening was cut off once its name was typed, behind public namesakes. */
+    @Test
+    fun githubSearchKeepsReachableRepositoriesFromAnyPageAheadOfPublicOnes() = runBlocking {
+        fun repo(id: Int, owner: String, name: String) =
+            """{"id":$id,"name":"$name","owner":{"login":"$owner"},"html_url":"https://github.com/$owner/$name"}"""
+        val engine = MockEngine { request ->
+            val body = when (request.url.encodedPath) {
+                "/user" -> """{"login":"az"}"""
+                "/user/repos" -> if (request.url.parameters["page"] == "1") {
+                    (1..100).joinToString(",", "[", "]") { repo(it, "az", "other$it") }
+                } else {
+                    "[${repo(200, "zoo-org", "aive")}]"
+                }
+                "/search/repositories" -> """{"items":[${repo(300, "aaa", "aive")}]}"""
+                else -> error("Unexpected request ${request.url}")
+            }
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val client = HttpClient(engine)
+        val discovery = RemoteRepositoryDiscoveryClient(client, githubTokenProvider = RepositoryServiceTokenProvider { "token" })
+
+        val results = discovery.search(RepositorySource.GitHub, "aive", limit = 1)
+
+        assertEquals(listOf("zoo-org/aive"), results.map { it.fullName })
+        client.close()
+    }
+
     @Test
     fun gitlabSearchRanksOwnedProjectsBeforeOtherVisibleProjects() = runBlocking {
         val engine = MockEngine { request ->
-            val owned = request.url.parameters["owned"] == "true"
+            val owned = request.url.parameters["membership"] == "true"
             val body = if (owned) {
                 """[{"id":4,"name":"Aive","path_with_namespace":"az/aive","default_branch":"main","web_url":"https://gitlab.com/az/aive","description":"Mine"}]"""
             } else {

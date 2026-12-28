@@ -38,6 +38,19 @@ class RemoteRepositoryDiscoveryClient(
 
     private companion object {
         const val BROWSE_LIMIT = 50
+        const val PAGE_SIZE = 100
+        const val MAX_PAGES = 10
+    }
+
+    /** Every page of a listing, up to [MAX_PAGES]: a repository past the first page can still be picked. */
+    private suspend fun <T> allPages(page: suspend (Int) -> List<T>): List<T> {
+        val all = mutableListOf<T>()
+        for (number in 1..MAX_PAGES) {
+            val items = page(number)
+            all += items
+            if (items.size < PAGE_SIZE) break
+        }
+        return all
     }
 
     suspend fun search(
@@ -61,18 +74,21 @@ class RemoteRepositoryDiscoveryClient(
             response.requireSuccess("read GitHub account")
             json.decodeFromString<GitHubUser>(response.boundedBodyText()).login.also { cachedGithubLogin = it }
         }
-        val ownedResponse = httpClient.get("$githubBaseUrl/user/repos") {
-            githubHeaders(token)
-            url {
-                parameters.append("affiliation", "owner,collaborator,organization_member")
-                parameters.append("visibility", "all")
-                parameters.append("sort", "updated")
-                parameters.append("direction", "desc")
-                parameters.append("per_page", "50")
+        val accessible = allPages { page ->
+            val response = httpClient.get("$githubBaseUrl/user/repos") {
+                githubHeaders(token)
+                url {
+                    parameters.append("affiliation", "owner,collaborator,organization_member")
+                    parameters.append("visibility", "all")
+                    parameters.append("sort", "updated")
+                    parameters.append("direction", "desc")
+                    parameters.append("per_page", "$PAGE_SIZE")
+                    parameters.append("page", "$page")
+                }
             }
+            response.requireSuccess("list GitHub repositories")
+            json.decodeFromString<List<GitHubRepository>>(response.boundedBodyText())
         }
-        ownedResponse.requireSuccess("list GitHub repositories")
-        val owned = json.decodeFromString<List<GitHubRepository>>(ownedResponse.boundedBodyText())
 
         val trimmed = query.trim()
         val searched = if (trimmed.isEmpty()) {
@@ -92,7 +108,8 @@ class RemoteRepositoryDiscoveryClient(
         }
 
         val normalizedQuery = trimmed.lowercase()
-        return (searched + owned)
+        val accessibleUrls = accessible.mapTo(mutableSetOf()) { it.htmlUrl }
+        return (searched + accessible)
             .distinctBy(GitHubRepository::id)
             .map { repository ->
                 RepositorySuggestion(
@@ -111,24 +128,28 @@ class RemoteRepositoryDiscoveryClient(
                     suggestion.description.orEmpty().lowercase().contains(normalizedQuery)
             }
             // With nothing typed this is the list to pick from: as GitHub sent it, most recently updated first.
-            .let { if (normalizedQuery.isEmpty()) it.take(maxOf(limit, BROWSE_LIMIT)) else it.sortedForQuery(normalizedQuery).take(limit) }
+            .let { if (normalizedQuery.isEmpty()) it.take(maxOf(limit, BROWSE_LIMIT)) else it.sortedForQuery(normalizedQuery, accessibleUrls).take(limit) }
     }
 
     private suspend fun searchGitLab(query: String, limit: Int): List<RepositorySuggestion> {
         val tokenProvider = gitlabTokenProvider ?: return emptyList()
         val token = tokenProvider.getToken().trim().takeIf(String::isNotEmpty) ?: return emptyList()
-        val ownedResponse = httpClient.get("$gitlabBaseUrl/projects") {
-            gitLabHeaders(token)
-            url {
-                parameters.append("owned", "true")
-                parameters.append("simple", "true")
-                parameters.append("order_by", "last_activity_at")
-                parameters.append("sort", "desc")
-                parameters.append("per_page", "50")
+        // Membership, not ownership: a project that belongs to a group is still one to pick.
+        val accessible = allPages { page ->
+            val response = httpClient.get("$gitlabBaseUrl/projects") {
+                gitLabHeaders(token)
+                url {
+                    parameters.append("membership", "true")
+                    parameters.append("simple", "true")
+                    parameters.append("order_by", "last_activity_at")
+                    parameters.append("sort", "desc")
+                    parameters.append("per_page", "$PAGE_SIZE")
+                    parameters.append("page", "$page")
+                }
             }
+            response.requireSuccess("list GitLab repositories")
+            json.decodeFromString<List<GitLabProject>>(response.boundedBodyText())
         }
-        ownedResponse.requireSuccess("list GitLab repositories")
-        val owned = json.decodeFromString<List<GitLabProject>>(ownedResponse.boundedBodyText())
 
         val trimmed = query.trim()
         val searched = if (trimmed.isEmpty()) {
@@ -148,9 +169,10 @@ class RemoteRepositoryDiscoveryClient(
             json.decodeFromString<List<GitLabProject>>(response.boundedBodyText())
         }
 
-        val ownIds = owned.mapTo(mutableSetOf()) { it.id }
+        val memberIds = accessible.mapTo(mutableSetOf()) { it.id }
+        val memberUrls = accessible.mapTo(mutableSetOf()) { it.webUrl }
         val normalizedQuery = trimmed.lowercase()
-        return (searched + owned)
+        return (searched + accessible)
             .distinctBy(GitLabProject::id)
             .map { project ->
                 val path = project.pathWithNamespace.trim('/').split('/').filter(String::isNotBlank)
@@ -160,7 +182,7 @@ class RemoteRepositoryDiscoveryClient(
                     name = path.lastOrNull() ?: project.name,
                     defaultBranch = project.defaultBranch,
                     webUrl = project.webUrl,
-                    ownedByCurrentUser = project.id in ownIds,
+                    ownedByCurrentUser = project.id in memberIds,
                     description = project.description,
                 )
             }
@@ -169,7 +191,7 @@ class RemoteRepositoryDiscoveryClient(
                     suggestion.fullName.lowercase().contains(normalizedQuery) ||
                     suggestion.description.orEmpty().lowercase().contains(normalizedQuery)
             }
-            .sortedForQuery(normalizedQuery)
+            .sortedForQuery(normalizedQuery, memberUrls)
             .take(limit)
     }
 
@@ -190,9 +212,11 @@ class RemoteRepositoryDiscoveryClient(
     }
 }
 
-private fun List<RepositorySuggestion>.sortedForQuery(query: String): List<RepositorySuggestion> =
+/** The user's own first, then the rest they can reach ([accessibleUrls]), and only then what a public search turned up. */
+private fun List<RepositorySuggestion>.sortedForQuery(query: String, accessibleUrls: Set<String>): List<RepositorySuggestion> =
     sortedWith(
         compareByDescending<RepositorySuggestion> { it.ownedByCurrentUser }
+            .thenByDescending { it.webUrl in accessibleUrls }
             .thenByDescending { query.isNotEmpty() && it.fullName.lowercase().startsWith(query) }
             .thenByDescending { query.isNotEmpty() && it.name.lowercase().startsWith(query) }
             .thenBy { it.fullName.lowercase() },
