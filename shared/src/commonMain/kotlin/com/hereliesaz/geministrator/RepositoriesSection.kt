@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,8 @@ internal class RepositoryActions(
     val disconnect: (String) -> Unit,
     /** Signing in to GitHub instead of pasting a token; null or unconfigured offers only the token. */
     val githubLogin: GitHubDeviceLogin? = null,
+    /** The kept GitHub token, to ask whose it is; null when none is kept. */
+    val githubToken: String? = null,
 ) {
     val services: List<RepositoryServiceCatalogEntry> = RepositoryServiceCatalog.entries.filter { entry ->
         when (entry.id) {
@@ -81,8 +84,15 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
     var token by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     val tokenNotKept = stringResource(Res.string.repo_token_not_kept)
-    val scope = rememberLoggedScope()
     val github = repositories.githubLogin?.takeIf { service.id == RepositoryServiceCatalog.GITHUB_ID }
+    val kept = repositories.githubToken?.takeIf { connected && it.isNotBlank() }
+    // Asked about the token that is kept, however it got there (signed in, pasted, imported, or kept before names were shown), and
+    // asked again next time if GitHub did not answer. A new token cancels the question about the old one.
+    LaunchedEffect(github, kept) {
+        if (github != null && kept != null && GitHubIdentity.account?.credential != kept.hashCode()) {
+            accountOrNull(github, kept)?.let { GitHubIdentity.account = it }
+        }
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row {
             Text(service.displayName, style = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk), modifier = Modifier.weight(1f))
@@ -90,7 +100,7 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
         }
         Text(service.descriptionText(), style = dim)
         if (connected) {
-            if (service.id == RepositoryServiceCatalog.GITHUB_ID) GitHubIdentity.account?.let { SignedInAs(it) }
+            GitHubIdentity.account?.takeIf { kept != null && it.credential == kept.hashCode() }?.let { SignedInAs(it) }
             ConfirmAction(stringResource(Res.string.repo_disconnect), stringResource(Res.string.confirm_disconnect_repo, service.displayName), "repo-disconnect-${service.id}") {
                 repositories.disconnect(service.id)
                 if (service.id == RepositoryServiceCatalog.GITHUB_ID) GitHubIdentity.account = null
@@ -106,12 +116,8 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
                 // Offered once there is a token to keep; before that there is nothing for it to do.
                 if (token.isNotBlank()) {
                     HudAction(stringResource(Res.string.repo_connect), {
-                        val pasted = token.trim()
-                        runCatching { repositories.save(service.id, pasted) }
-                            .onSuccess {
-                                token = ""
-                                if (github != null) scope.launch { GitHubIdentity.account = accountOrNull(github, pasted) }
-                            }
+                        runCatching { repositories.save(service.id, token.trim()) }
+                            .onSuccess { token = "" }
                             .onFailure { problem = tokenNotKept }
                     }, glyph = HudGlyph.Check, tag = "repo-connect-${service.id}")
                 }
@@ -144,11 +150,7 @@ private fun GitHubSignIn(login: GitHubDeviceLogin, save: (String) -> Unit) {
                 try {
                     val started = login.begin()
                     challenge = started
-                    val token = login.await(started)
-                    // Asked before saving: once the token is kept this button leaves the screen, and its wait with it.
-                    val account = accountOrNull(login, token)
-                    save(token)
-                    GitHubIdentity.account = account
+                    save(login.await(started))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failed: Exception) {

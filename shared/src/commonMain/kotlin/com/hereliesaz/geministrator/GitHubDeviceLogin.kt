@@ -60,6 +60,7 @@ class GitHubDeviceLogin(
             login = user.text("login"),
             name = user["name"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank),
             avatar = picture?.let { url -> avatar(url) },
+            credential = token.hashCode(),
         )
     }
 

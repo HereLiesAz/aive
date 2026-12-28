@@ -730,6 +730,7 @@ fun main() {
                         contextChunkSources = contextChunkSources,
                         onSearchRepositories = repositoryDiscovery::search,
                         githubLogin = com.hereliesaz.geministrator.GitHubDeviceLogin(httpClient),
+                        githubToken = repositoryCredentials[RepositoryServiceCatalog.GITHUB_ID],
                         onSaveRepositoryCredential = { serviceId, credential ->
                             repositoryCredentialStore.write(serviceId, credential)
                             suppressedEnvironmentRepositoryServiceIds -= serviceId

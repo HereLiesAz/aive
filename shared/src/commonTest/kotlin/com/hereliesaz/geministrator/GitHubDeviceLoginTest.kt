@@ -52,6 +52,6 @@ class GitHubDeviceLoginTest {
                 respond(byteArrayOf(1, 2, 3))
             }
         }
-        assertEquals(GitHubAccount("az", "Az", "AQID"), GitHubDeviceLogin(HttpClient(engine)).account("t"))
+        assertEquals(GitHubAccount("az", "Az", "AQID", "t".hashCode()), GitHubDeviceLogin(HttpClient(engine)).account("t"))
     }
 }

@@ -6,9 +6,15 @@ import androidx.compose.runtime.setValue
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Who is signed in to GitHub: [avatar] is the picture's bytes in Base64, so it shows with no network. */
+/** Who is signed in to GitHub: [avatar] is the picture's bytes in Base64, so it shows with no network once read. */
 @Serializable
-data class GitHubAccount(val login: String, val name: String? = null, val avatar: String? = null)
+data class GitHubAccount(
+    val login: String,
+    val name: String? = null,
+    val avatar: String? = null,
+    /** A hash of the token this was read with, never the token: a name is shown only beside the token it belongs to. */
+    val credential: Int = 0,
+)
 
 /**
  * The keeper's identity in the app, taken from their GitHub sign-in. It is optional and only ever shown: nothing is locked behind it,

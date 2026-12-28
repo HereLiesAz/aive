@@ -9,6 +9,8 @@ import io.ktor.client.request.header
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -37,13 +39,20 @@ class RemoteRepositoryDiscoveryClient(
     // Each kept with the token it was read with, so another account never sees the last one's.
     private var cachedGithubLogin: Pair<String, String>? = null
     private var cachedGitlabLogin: Pair<String, String>? = null
-    private var cachedGithubList: Pair<String, List<GitHubRepository>>? = null
-    private var cachedGitlabList: Pair<String, List<GitLabProject>>? = null
+    private var cachedGithubList: Kept<GitHubRepository>? = null
+    private var cachedGitlabList: Kept<GitLabProject>? = null
+
+    /** A whole list kept while the keeper types, and no longer: repositories come and go, and the chooser remembers its query. */
+    private class Kept<T>(private val token: String, private val list: List<T>) {
+        private val read = TimeSource.Monotonic.markNow()
+        fun forToken(asked: String): List<T>? = list.takeIf { asked == token && read.elapsedNow() < KEPT_FOR }
+    }
 
     private companion object {
         const val BROWSE_LIMIT = 50
         const val PAGE_SIZE = 100
         const val MAX_PAGES = 10
+        val KEPT_FOR = 60.seconds
     }
 
     /**
@@ -84,7 +93,7 @@ class RemoteRepositoryDiscoveryClient(
         val browsing = query.isBlank()
         // Browsing is the chooser opening: what was kept from last time is dropped there.
         if (browsing) cachedGithubList = null
-        val accessible = cachedGithubList?.takeIf { it.first == token }?.second ?: readPages(if (browsing) 1 else MAX_PAGES) { page ->
+        val accessible = cachedGithubList?.forToken(token) ?: readPages(if (browsing) 1 else MAX_PAGES) { page ->
             val response = httpClient.get("$githubBaseUrl/user/repos") {
                 githubHeaders(token)
                 url {
@@ -98,7 +107,7 @@ class RemoteRepositoryDiscoveryClient(
             }
             response.requireSuccess("list GitHub repositories")
             json.decodeFromString<List<GitHubRepository>>(response.boundedBodyText())
-        }.also { if (!browsing) cachedGithubList = token to it }
+        }.also { if (!browsing && cachedGithubList?.forToken(token) == null) cachedGithubList = Kept(token, it) }
 
         val trimmed = query.trim()
         val searched = if (trimmed.isEmpty()) {
@@ -152,7 +161,7 @@ class RemoteRepositoryDiscoveryClient(
         val browsing = query.isBlank()
         if (browsing) cachedGitlabList = null
         // Membership, not ownership: a project that belongs to a group is still one to pick.
-        val accessible = cachedGitlabList?.takeIf { it.first == token }?.second ?: readPages(if (browsing) 1 else MAX_PAGES) { page ->
+        val accessible = cachedGitlabList?.forToken(token) ?: readPages(if (browsing) 1 else MAX_PAGES) { page ->
             val response = httpClient.get("$gitlabBaseUrl/projects") {
                 gitLabHeaders(token)
                 url {
@@ -166,7 +175,7 @@ class RemoteRepositoryDiscoveryClient(
             }
             response.requireSuccess("list GitLab repositories")
             json.decodeFromString<List<GitLabProject>>(response.boundedBodyText())
-        }.also { if (!browsing) cachedGitlabList = token to it }
+        }.also { if (!browsing && cachedGitlabList?.forToken(token) == null) cachedGitlabList = Kept(token, it) }
 
         val trimmed = query.trim()
         val searched = if (trimmed.isEmpty()) {
