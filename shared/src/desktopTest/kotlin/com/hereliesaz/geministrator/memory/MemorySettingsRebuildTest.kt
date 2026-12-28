@@ -50,10 +50,15 @@ class MemorySettingsRebuildTest {
         val controller = MemoryLayerController(
             banks = rustMemoryBanks(), settingsStore = MemoryLayerSettingsStore(MapSettings()),
             engineProvider = object : MemoryEngineProvider {
-                override fun localAgent(role: MemoryMicroAgentRole): MemoryMicroAgent? =
-                    if (free) ProgrammaticMemoryClerks.forRole(role) else null
+                // Why it last said no, as the contract has it: freeing memory changes nothing until it is asked again.
+                private var refused: String? = null
 
-                override fun unavailableReason(role: MemoryMicroAgentRole) = "too little memory".takeUnless { free }
+                override fun localAgent(role: MemoryMicroAgentRole): MemoryMicroAgent? {
+                    refused = "too little memory".takeUnless { free }
+                    return if (free) ProgrammaticMemoryClerks.forRole(role) else null
+                }
+
+                override fun unavailableReason(role: MemoryMicroAgentRole) = refused
             },
             scope = CoroutineScope(Dispatchers.Unconfined), nowEpochMillis = { 1000L },
         )
