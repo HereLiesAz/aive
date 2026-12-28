@@ -9,6 +9,8 @@ private const val CLEAR_MARGIN = .7f
 private const val CLEAR_MIN = 2.6f
 private const val CLEAR_MAX = 40f
 private const val CLEAR_STEP = .4f
+/** How much closer than the framing distance the eye may come to get scenery behind it. */
+private const val SCENERY_STEP_IN = 2f
 
 /** Whether the eye at [eye] is outside every obstacle (plus margin) and its line to [gaze] passes through none but what the gaze is on. */
 internal fun clearView(eye: SpatialPoint, gaze: SpatialPoint, obstacles: List<SpatialObstacle>): Boolean {
@@ -48,9 +50,28 @@ internal fun clearDistance(pose: SpatialCameraPose, home: Float, obstacles: List
     return home
 }
 
+/**
+ * [from], or if the eye there would be inside [scenery], the nearest distance closer in, by no more than [SCENERY_STEP_IN], that is outside it
+ * and still sees past [obstacles]. Never farther out: that would put the same scenery between the camera and the swarm. Never much closer: the
+ * distance was chosen to frame the swarm. Only an eye actually inside moves; everything near the lens or on the line of sight is the sidestep's,
+ * whose orbit keeps the distance. [from] if nothing closer in will do.
+ */
+internal fun outOfScenery(pose: SpatialCameraPose, from: Float, obstacles: List<SpatialObstacle>, scenery: List<SpatialObstacle>): Float {
+    if (!from.isFinite()) return from
+    fun buried(eye: SpatialPoint) = scenery.any { (eye - it.center).length() < it.radius }
+    if (!buried(pose.copy(distance = from).eye())) return from
+    var d = from - CLEAR_STEP
+    while (d >= maxOf(from - SCENERY_STEP_IN, CLEAR_MIN)) {
+        val eye = pose.copy(distance = d).eye()
+        if (!buried(eye) && clearView(eye, pose.gaze, obstacles)) return d
+        d -= CLEAR_STEP
+    }
+    return from
+}
+
 /** The camera with its target distance moved off [SpatialCameraState.reach] just far enough to keep a clear view; the pose eases there. */
-internal fun SpatialCameraState.avoiding(obstacles: List<SpatialObstacle>): SpatialCameraState {
-    val d = clearDistance(pose, reach, obstacles)
+internal fun SpatialCameraState.avoiding(obstacles: List<SpatialObstacle>, scenery: List<SpatialObstacle> = emptyList()): SpatialCameraState {
+    val d = outOfScenery(pose, clearDistance(pose, reach, obstacles), obstacles, scenery)
     return if (d == target.distance) this else copy(target = target.copy(distance = d))
 }
 

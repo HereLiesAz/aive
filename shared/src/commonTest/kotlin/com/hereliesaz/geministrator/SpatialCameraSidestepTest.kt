@@ -83,4 +83,23 @@ class SpatialCameraSidestepTest {
         assertEquals(0f, turn.azimuth, .01f)
         assertEquals(0f, turn.elevation, .01f)
     }
+
+    @Test
+    fun theEyeIsNotLeftInsideScenery() {
+        val pose = SpatialCameraPose(0f, 0f, 8f, SpatialPoint.Origin, SpatialPoint.Origin)
+        val around = SpatialObstacle(pose.eye(), .5f)
+        val distance = outOfScenery(pose, 8f, emptyList(), listOf(around))
+        // Closer in, until it is behind the eye: farther out would leave it in front of the swarm.
+        assertTrue(distance < 8f && distance >= 6f)
+        assertTrue((pose.copy(distance = distance).eye() - around.center).length() >= around.radius)
+        // Scenery already behind the eye hides nothing.
+        val behind = SpatialObstacle(pose.copy(distance = 8.4f).eye(), .3f)
+        assertEquals(8f, outOfScenery(pose, 8f, emptyList(), listOf(behind)))
+        // Beside the lens but not around it: the framing distance is kept.
+        val beside = SpatialObstacle(pose.eye() + SpatialPoint(0f, .65f, 0f), .5f)
+        assertEquals(8f, outOfScenery(pose, 8f, emptyList(), listOf(beside)))
+        // Scenery part of the way to the gaze does not move the eye: stepping round it is the sidestep's work.
+        val between = SpatialObstacle(pose.copy(distance = 4f).eye(), .5f)
+        assertEquals(8f, outOfScenery(pose, 8f, emptyList(), listOf(between)))
+    }
 }

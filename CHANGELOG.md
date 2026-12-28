@@ -5,6 +5,7 @@ All notable changes to **The Aive** are documented here from the current product
 ## No on-device model, no on-device task (2026-12-27)
 
 - **Fixed the freezes and memory kills around on-device models** (Android): installing one now runs off the UI thread, and the summary model is loaded only when there is memory for it; the stage says why when it is not.
+- **Fixed** the camera coming to rest inside or against background scenery, which hid the whole swarm.
 - **Fixed** suggestion cards showing through the Memory panel, and their Dismiss button stacking one letter to a line.
 - A task is sent to the device only when the model can run now: too little free memory to load it, or a hot device, routes the task elsewhere instead of failing and retrying.
 - Self-improvement suggestions are split into **New**, **Available** (dismissed or reverted, still adoptable) and **Adopted**.
