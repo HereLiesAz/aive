@@ -148,6 +148,9 @@ interface MemoryEngineProvider {
     fun defaultEngine(role: MemoryMicroAgentRole): MemoryEngineKind? = null
 
     fun hostedAgent(role: MemoryMicroAgentRole, engine: MemoryStageEngine): MemoryMicroAgent? = null
+
+    /** Why [localAgent] returned null, when the platform knows better than "there is none". */
+    fun unavailableReason(role: MemoryMicroAgentRole): String? = null
 }
 
 /** The agents built from settings, and what each stage actually runs (after any fallback). */
@@ -170,7 +173,7 @@ fun MemoryLayerSettings.assembleAgents(
         val chosen = when (engine.kind) {
             MemoryEngineKind.Programmatic -> null
             MemoryEngineKind.LocalModel -> provider.localAgent(role)
-                ?: null.also { fallbacks[role] = "No local model available for $role on this platform" }
+                ?: null.also { fallbacks[role] = provider.unavailableReason(role) ?: "No local model available for $role on this platform" }
             MemoryEngineKind.HostedModel -> if (role == MemoryMicroAgentRole.AssociationLinker) {
                 null.also { fallbacks[role] = "Hosted models cannot run $role" }
             } else {

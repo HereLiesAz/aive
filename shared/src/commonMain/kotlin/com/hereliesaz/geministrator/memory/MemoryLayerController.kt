@@ -27,6 +27,7 @@ import com.hereliesaz.geministrator.providers.AgentTaskRequest
 import com.hereliesaz.geministrator.providers.PromptContextBlock
 import com.hereliesaz.geministrator.workflow.ManagedSessionHandle
 import com.hereliesaz.geministrator.workflow.ManagedSessionStatus
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1003,7 +1004,8 @@ class MemoryLayerController(
         drainMutex.withLock {
             val next = collectiveCaptureMutex.withLock { settingsStore.update(transform) }
             // Changing settings never touches the replay ledger: approvals, counters and templates persist.
-            mutableEngines.value = next.assembleAgents(engineProvider, nowEpochMillis)
+            // Assembling can load a model: never on the caller's thread, which is the UI's.
+            mutableEngines.value = withContext(Dispatchers.Default) { next.assembleAgents(engineProvider, nowEpochMillis) }
             attention.defaultLevel = next.attentionLevel.coerceIn(0f, 1f)
             resetLayers()
         }

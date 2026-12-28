@@ -426,3 +426,4 @@ Every push cancels the running CI. Stacked pushes hid a broken Android file for 
 - Creatures and notes are the swarm, never an obstruction of it: the camera's sidestep is for background scenery only.
 - Before merging a PR, `unit-tests` and `build` on its head must show success; a finished check suite or a green bot gate is not that. hereliesaz/aive#2010 merged without it and left main red on a stale assertion.
 - Square corners only: no `CircleShape` or any rounded shape in shared UI, pictures of people included (`AffordanceLintTest`).
+- A `suspend` function called from the UI runs on the UI thread until something moves it: installs, unpacking and model loads say `withContext` themselves. Every model load asks whether the memory is there first.

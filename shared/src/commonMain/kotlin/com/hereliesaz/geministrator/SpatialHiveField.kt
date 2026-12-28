@@ -537,7 +537,9 @@ internal fun SpatialHiveField(
                     }
                 }
             }
-            if (camera.mode == SpatialCameraMode.Memory && controller != null && !editingCopy && memory?.bridges?.isNotEmpty() == true && surfaceSize.height > 0) {
+            val searchYields = sheetYieldsToPlaceOrNote(isDesktopApp(), LocalWorldPlace.current?.open != null, memoryId != null)
+            // Suggestion cards give way like the search line does: drawn under a phone's panel they showed through it.
+            if (camera.mode == SpatialCameraMode.Memory && !searchYields && controller != null && !editingCopy && memory?.bridges?.isNotEmpty() == true && surfaceSize.height > 0) {
                 val aspect = surfaceSize.width.toFloat() / surfaceSize.height
                 val sporePositions = remember(memory) { memory?.geometry?.spores.orEmpty().associate { it.id to it.position } }
                 BridgeCardLayer(
@@ -566,7 +568,6 @@ internal fun SpatialHiveField(
             // so the world keeps its whole window and what the hive says below is never drawn through it.
             // In the Memory place a line finds notes by their words; what it finds opens like a tapped one.
             // On a phone the line gives way to an open place's panel and to a note being read (they stand where it would).
-            val searchYields = sheetYieldsToPlaceOrNote(isDesktopApp(), LocalWorldPlace.current?.open != null, memoryId != null)
             if (camera.mode == SpatialCameraMode.Memory && memory?.notes?.isNotEmpty() == true && !searchYields) {
                 val pickNote: (String) -> Unit = { id ->
                     memoryId = id

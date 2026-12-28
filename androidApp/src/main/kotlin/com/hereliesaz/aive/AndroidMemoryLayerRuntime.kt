@@ -7,6 +7,7 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
 import android.content.Context
+import com.hereliesaz.geministrator.providers.OnDeviceResourceGate
 import com.hereliesaz.geministrator.loggingExceptionHandler
 import com.hereliesaz.geministrator.memory.HostedMemoryGenerativeRuntime
 import com.hereliesaz.geministrator.memory.MemoryLayerController
@@ -54,6 +55,7 @@ import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.nio.ShortBuffer
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -587,7 +589,8 @@ private class AndroidMemoryLocalModels(
         scope.launch { refresh() }
     }
 
-    override suspend fun install(id: String) {
+    // Downloading, unpacking and loading take minutes: on the UI thread they freeze the app until Android kills it.
+    override suspend fun install(id: String): Unit = withContext(Dispatchers.IO) {
         mark(id) { it.copy(installing = true, error = null) }
         val failure = runCatching {
             if (adapterInstaller != null && id == adapterInstaller.artifact.id) {
@@ -608,7 +611,7 @@ private class AndroidMemoryLocalModels(
         failure?.let { error -> mark(id) { it.copy(error = error.message ?: error::class.simpleName) } }
     }
 
-    override suspend fun remove(id: String) {
+    override suspend fun remove(id: String): Unit = withContext(Dispatchers.IO) {
         if (adapterInstaller != null && id == adapterInstaller.artifact.id) {
             onLiteRtLmChanged()
             adapterInstaller.remove()
@@ -686,6 +689,12 @@ internal class AndroidMemoryLayerRuntime(
     private val summaryEngines = NativeSummaryEngines(
         installedDirectory = { installer.installedRoot(MemoryMicroAgentRole.SummarySynthesizer)?.absolutePath },
         ortLibrary = { "libonnxruntime.so" },
+        refusal = { directory ->
+            OnDeviceResourceGate.memoryRefusal(
+                AndroidOnDeviceResourceProbe(context).snapshot(),
+                OnDeviceResourceGate.requiredBytesFor(File(directory).walkTopDown().filter(File::isFile).sumOf(File::length)),
+            )
+        },
     )
 
     /** Small text tasks on the memory clerks' installed instruct model (see AndroidOnDeviceTextGenerator). */
@@ -759,6 +768,9 @@ internal class AndroidMemoryLayerRuntime(
                 else -> StructuredMemoryMicroAgent(role, model, generativeRuntime)
             }
         }
+
+        override fun unavailableReason(role: MemoryMicroAgentRole): String? =
+            summaryEngines.refused.takeIf { role == MemoryMicroAgentRole.SummarySynthesizer }
 
         override fun hostedAgent(role: MemoryMicroAgentRole, engine: MemoryStageEngine): MemoryMicroAgent =
             HostedMemoryGenerativeRuntime.agent(role, engine, MemoryMicroAgentPlatform.Android) { prompt ->

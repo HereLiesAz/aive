@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
@@ -125,6 +127,7 @@ internal fun BridgeCardLayer(
 }
 
 /** One gap's card: the differing terms of its two sides, who owns the handoff, and the two things to do: synthesize the bridge, or dismiss the card. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BridgeCard(
     gap: BridgeGap,
@@ -167,7 +170,8 @@ internal fun BridgeCard(
             }
         }
         if (failed) Text(stringResource(Res.string.bridge_failed), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, color = HudInk))
-        Row {
+        // Wraps as whole buttons: squeezed side by side, "Dismiss" came out one letter to a line.
+        FlowRow {
             HudAction(
                 stringResource(if (working) Res.string.bridge_working else Res.string.bridge_synthesize),
                 onClick = {

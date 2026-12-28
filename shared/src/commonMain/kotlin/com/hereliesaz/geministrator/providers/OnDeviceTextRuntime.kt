@@ -110,6 +110,9 @@ object OnDeviceResourceGate {
 
     private const val MEBIBYTE = 1024L * 1024L
 
+    /** Free memory to ask for before loading a model of [fileBytes] on the CPU: its weights can double in the loading (fp16 runs as fp32). */
+    fun requiredBytesFor(fileBytes: Long): Long = fileBytes * 2
+
     /** Why a new local generation should not start (the device is hot), or null when it may. */
     fun thermalHold(snapshot: OnDeviceResourceSnapshot): String? =
         if (snapshot.thermalHot) {
