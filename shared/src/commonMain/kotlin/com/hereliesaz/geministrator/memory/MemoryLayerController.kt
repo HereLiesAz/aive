@@ -1020,7 +1020,16 @@ class MemoryLayerController(
     /** Asks again for an engine the platform refused (too little memory, say); the platform calls this when things may have changed. */
     fun retryRefusedEngines() {
         if (engines.value.fallbacks.keys.none { engineProvider.unavailableReason(it) != null }) return
-        scope.launch { updateSettings { it } }
+        scope.launch {
+            drainMutex.withLock {
+                val next = withContext(Dispatchers.Default) { settings.value.assembleAgents(engineProvider, nowEpochMillis) }
+                // Still refused: rebuild nothing. A rebuild drops pending recalls and what was being attended to.
+                if (next.fallbacks.keys == engines.value.fallbacks.keys) return@withLock
+                mutableEngines.value = next
+                resetLayers()
+            }
+            drainSoon()
+        }
     }
 
     // ---- consolidation --------------------------------------------------------------------------

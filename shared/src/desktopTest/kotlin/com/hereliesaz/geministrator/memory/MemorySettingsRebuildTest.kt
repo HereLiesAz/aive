@@ -5,6 +5,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -58,6 +59,9 @@ class MemorySettingsRebuildTest {
         )
         controller.updateSettings { it.copy(engines = mapOf(role to MemoryStageEngine(kind = MemoryEngineKind.LocalModel))) }
         assertEquals("too little memory", controller.engines.value.fallbacks[role])
+        val refused = controller.engines.value
+        controller.retryRefusedEngines()
+        assertSame(refused, controller.engines.value)
         free = true
         controller.retryRefusedEngines()
         withTimeout(10_000) { controller.engines.first { role !in it.fallbacks } }
