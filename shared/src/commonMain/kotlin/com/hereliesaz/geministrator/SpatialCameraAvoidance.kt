@@ -11,6 +11,8 @@ private const val CLEAR_MAX = 40f
 private const val CLEAR_STEP = .4f
 /** Scenery only has to be kept off the lens: there is far more of it, and what it hides from further off is stepped around. */
 private const val SCENERY_MARGIN = .3f
+/** How much closer than the framing distance the eye may come to get scenery behind it. */
+private const val SCENERY_STEP_IN = 2f
 
 /** Whether the eye at [eye] is outside every obstacle (plus margin) and its line to [gaze] passes through none but what the gaze is on. */
 internal fun clearView(eye: SpatialPoint, gaze: SpatialPoint, obstacles: List<SpatialObstacle>): Boolean {
@@ -51,17 +53,28 @@ internal fun clearDistance(pose: SpatialCameraPose, home: Float, obstacles: List
 }
 
 /**
- * [from], or if the eye there would be inside or against [scenery], the nearest distance farther out that is clear of it and still sees past
- * [obstacles]. Only outward: nearer would crop the swarm the distance was chosen to frame. [from] if nowhere out there will do.
- * Scenery on the line of sight is left to the sidestep.
+ * [from], or if the eye there would be inside or against [scenery], the nearest distance closer in, by no more than [SCENERY_STEP_IN], that
+ * leaves it behind the camera and still sees past [obstacles]. Never farther out: that would put the same scenery between the camera and the
+ * swarm. Never much closer: the distance was chosen to frame the swarm. [from] if neither will do, and the sidestep's orbit takes it from
+ * there. Scenery on the line of sight, and scenery wholly behind the eye, move nothing.
  */
 internal fun outOfScenery(pose: SpatialCameraPose, from: Float, obstacles: List<SpatialObstacle>, scenery: List<SpatialObstacle>): Float {
-    fun buried(eye: SpatialPoint) = scenery.any { (eye - it.center).length() < it.radius + SCENERY_MARGIN }
-    var d = from
-    while (d.isFinite() && d <= CLEAR_MAX) {
+    if (!from.isFinite()) return from
+    fun buried(eye: SpatialPoint): Boolean {
+        val ray = pose.gaze - eye
+        val span = ray.length()
+        return span > .0001f && scenery.any {
+            val to = it.center - eye
+            // Some of it is in front of the eye, and near enough to fill the view.
+            to.length() < it.radius + SCENERY_MARGIN && (to.x * ray.x + to.y * ray.y + to.z * ray.z) / span + it.radius > 0f
+        }
+    }
+    if (!buried(pose.copy(distance = from).eye())) return from
+    var d = from - CLEAR_STEP
+    while (d >= maxOf(from - SCENERY_STEP_IN, CLEAR_MIN)) {
         val eye = pose.copy(distance = d).eye()
-        if (!buried(eye) && (d == from || clearView(eye, pose.gaze, obstacles))) return d
-        d += CLEAR_STEP
+        if (!buried(eye) && clearView(eye, pose.gaze, obstacles)) return d
+        d -= CLEAR_STEP
     }
     return from
 }
