@@ -34,7 +34,11 @@ class RemoteRepositoryDiscoveryClient(
     private val gitlabBaseUrl: String = "https://gitlab.com/api/v4",
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) {
-    private var cachedGithubLogin: String? = null
+    // Each kept with the token it was read with, so another account never sees the last one's.
+    private var cachedGithubLogin: Pair<String, String>? = null
+    private var cachedGitlabLogin: Pair<String, String>? = null
+    private var cachedGithubList: Pair<String, List<GitHubRepository>>? = null
+    private var cachedGitlabList: Pair<String, List<GitLabProject>>? = null
 
     private companion object {
         const val BROWSE_LIMIT = 50
@@ -42,10 +46,13 @@ class RemoteRepositoryDiscoveryClient(
         const val MAX_PAGES = 10
     }
 
-    /** Every page of a listing, up to [MAX_PAGES]: a repository past the first page can still be picked. */
-    private suspend fun <T> allPages(page: suspend (Int) -> List<T>): List<T> {
+    /**
+     * A listing's pages, up to [pages]. Browsing takes the first only, so the list shows at once; searching takes them all, so a
+     * repository past the first page can still be picked, and keeps them while the keeper types.
+     */
+    private suspend fun <T> readPages(pages: Int, page: suspend (Int) -> List<T>): List<T> {
         val all = mutableListOf<T>()
-        for (number in 1..MAX_PAGES) {
+        for (number in 1..pages) {
             val items = page(number)
             all += items
             if (items.size < PAGE_SIZE) break
@@ -69,12 +76,15 @@ class RemoteRepositoryDiscoveryClient(
     private suspend fun searchGitHub(query: String, limit: Int): List<RepositorySuggestion> {
         val tokenProvider = githubTokenProvider ?: return emptyList()
         val token = tokenProvider.getToken().trim().takeIf(String::isNotEmpty) ?: return emptyList()
-        val login = cachedGithubLogin ?: run {
+        val login = cachedGithubLogin?.takeIf { it.first == token }?.second ?: run {
             val response = httpClient.get("$githubBaseUrl/user") { githubHeaders(token) }
             response.requireSuccess("read GitHub account")
-            json.decodeFromString<GitHubUser>(response.boundedBodyText()).login.also { cachedGithubLogin = it }
+            json.decodeFromString<GitHubUser>(response.boundedBodyText()).login.also { cachedGithubLogin = token to it }
         }
-        val accessible = allPages { page ->
+        val browsing = query.isBlank()
+        // Browsing is the chooser opening: what was kept from last time is dropped there.
+        if (browsing) cachedGithubList = null
+        val accessible = cachedGithubList?.takeIf { it.first == token }?.second ?: readPages(if (browsing) 1 else MAX_PAGES) { page ->
             val response = httpClient.get("$githubBaseUrl/user/repos") {
                 githubHeaders(token)
                 url {
@@ -88,7 +98,7 @@ class RemoteRepositoryDiscoveryClient(
             }
             response.requireSuccess("list GitHub repositories")
             json.decodeFromString<List<GitHubRepository>>(response.boundedBodyText())
-        }
+        }.also { if (!browsing) cachedGithubList = token to it }
 
         val trimmed = query.trim()
         val searched = if (trimmed.isEmpty()) {
@@ -134,8 +144,15 @@ class RemoteRepositoryDiscoveryClient(
     private suspend fun searchGitLab(query: String, limit: Int): List<RepositorySuggestion> {
         val tokenProvider = gitlabTokenProvider ?: return emptyList()
         val token = tokenProvider.getToken().trim().takeIf(String::isNotEmpty) ?: return emptyList()
+        val login = cachedGitlabLogin?.takeIf { it.first == token }?.second ?: run {
+            val response = httpClient.get("$gitlabBaseUrl/user") { gitLabHeaders(token) }
+            response.requireSuccess("read GitLab account")
+            json.decodeFromString<GitLabUser>(response.boundedBodyText()).username.also { cachedGitlabLogin = token to it }
+        }
+        val browsing = query.isBlank()
+        if (browsing) cachedGitlabList = null
         // Membership, not ownership: a project that belongs to a group is still one to pick.
-        val accessible = allPages { page ->
+        val accessible = cachedGitlabList?.takeIf { it.first == token }?.second ?: readPages(if (browsing) 1 else MAX_PAGES) { page ->
             val response = httpClient.get("$gitlabBaseUrl/projects") {
                 gitLabHeaders(token)
                 url {
@@ -149,7 +166,7 @@ class RemoteRepositoryDiscoveryClient(
             }
             response.requireSuccess("list GitLab repositories")
             json.decodeFromString<List<GitLabProject>>(response.boundedBodyText())
-        }
+        }.also { if (!browsing) cachedGitlabList = token to it }
 
         val trimmed = query.trim()
         val searched = if (trimmed.isEmpty()) {
@@ -169,7 +186,6 @@ class RemoteRepositoryDiscoveryClient(
             json.decodeFromString<List<GitLabProject>>(response.boundedBodyText())
         }
 
-        val memberIds = accessible.mapTo(mutableSetOf()) { it.id }
         val memberUrls = accessible.mapTo(mutableSetOf()) { it.webUrl }
         val normalizedQuery = trimmed.lowercase()
         return (searched + accessible)
@@ -182,7 +198,7 @@ class RemoteRepositoryDiscoveryClient(
                     name = path.lastOrNull() ?: project.name,
                     defaultBranch = project.defaultBranch,
                     webUrl = project.webUrl,
-                    ownedByCurrentUser = project.id in memberIds,
+                    ownedByCurrentUser = path.dropLast(1).joinToString("/").equals(login, ignoreCase = true),
                     description = project.description,
                 )
             }
@@ -224,6 +240,9 @@ private fun List<RepositorySuggestion>.sortedForQuery(query: String, accessibleU
 
 @Serializable
 private data class GitHubUser(val login: String)
+
+@Serializable
+private data class GitLabUser(val username: String)
 
 @Serializable
 private data class GitHubOwner(val login: String)

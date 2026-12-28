@@ -106,10 +106,42 @@ class RepositoryDiscoveryTest {
     }
 
     @Test
+    fun browsingReadsOnePageAndTypingReusesTheWholeList() = runBlocking {
+        val pages = mutableListOf<String?>()
+        val engine = MockEngine { request ->
+            val body = when (request.url.encodedPath) {
+                "/user" -> """{"login":"az"}"""
+                "/user/repos" -> {
+                    pages += request.url.parameters["page"]
+                    if (request.url.parameters["page"] == "1") {
+                        (1..100).joinToString(",", "[", "]") { """{"id":$it,"name":"r$it","owner":{"login":"az"},"html_url":"https://github.com/az/r$it"}""" }
+                    } else {
+                        "[]"
+                    }
+                }
+                "/search/repositories" -> """{"items":[]}"""
+                else -> error("Unexpected request ${request.url}")
+            }
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val client = HttpClient(engine)
+        val discovery = RemoteRepositoryDiscoveryClient(client, githubTokenProvider = RepositoryServiceTokenProvider { "token" })
+
+        discovery.search(RepositorySource.GitHub, "")
+        assertEquals(listOf<String?>("1"), pages)
+        discovery.search(RepositorySource.GitHub, "r1")
+        discovery.search(RepositorySource.GitHub, "r10")
+        assertEquals(listOf<String?>("1", "1", "2"), pages)
+        client.close()
+    }
+
+    @Test
     fun gitlabSearchRanksOwnedProjectsBeforeOtherVisibleProjects() = runBlocking {
         val engine = MockEngine { request ->
-            val owned = request.url.parameters["membership"] == "true"
-            val body = if (owned) {
+            val mine = request.url.parameters["membership"] == "true"
+            val body = if (request.url.encodedPath.endsWith("/user")) {
+                """{"username":"az"}"""
+            } else if (mine) {
                 """[{"id":4,"name":"Aive","path_with_namespace":"az/aive","default_branch":"main","web_url":"https://gitlab.com/az/aive","description":"Mine"}]"""
             } else {
                 """[
