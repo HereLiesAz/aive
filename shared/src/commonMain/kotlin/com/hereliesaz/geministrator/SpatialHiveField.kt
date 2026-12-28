@@ -305,7 +305,7 @@ internal fun SpatialHiveField(
                     previous = now
                     // A turn since this loop's last pose is the keeper's hand (or a command) on the camera.
                     left?.let { sidestep.turnedByHand(((camera.pose.azimuth - it.azimuth) % 360f + 540f) % 360f - 180f) }
-                    var next = camera.withFit(currentFit).avoiding(obstacles).advance(elapsed, AzphaltMotion.motionScale)
+                    var next = camera.withFit(currentFit).avoiding(obstacles, occluders).advance(elapsed, AzphaltMotion.motionScale)
                     if (!reduced && surfaceNow.height > 0) {
                         val before = next.pose.azimuth
                         next = sidestep.step(
