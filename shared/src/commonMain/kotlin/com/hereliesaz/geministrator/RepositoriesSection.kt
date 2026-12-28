@@ -85,10 +85,11 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
     var problem by remember { mutableStateOf<String?>(null) }
     val tokenNotKept = stringResource(Res.string.repo_token_not_kept)
     val github = repositories.githubLogin?.takeIf { service.id == RepositoryServiceCatalog.GITHUB_ID }
-    val kept = repositories.githubToken?.takeIf { connected && it.isNotBlank() }
+    val kept = repositories.githubToken?.takeIf { service.id == RepositoryServiceCatalog.GITHUB_ID && connected && it.isNotBlank() }
     // Asked about the token that is kept, however it got there (signed in, pasted, imported, or kept before names were shown), and
     // asked again next time if GitHub did not answer. A new token cancels the question about the old one.
-    LaunchedEffect(github, kept) {
+    // Keyed by the token alone: the platform builds a new [GitHubDeviceLogin] whenever it recomposes.
+    LaunchedEffect(kept) {
         if (github != null && kept != null && GitHubIdentity.account?.credential != kept.hashCode()) {
             accountOrNull(github, kept)?.let { GitHubIdentity.account = it }
         }

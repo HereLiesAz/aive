@@ -24,10 +24,12 @@ class GitHubAccountRowTest {
         GitHubIdentity.useStore(DurableUiStateStore(MapSettings()))
         GitHubIdentity.account = GitHubAccount("old", credential = "old-token".hashCode())
         val login = GitHubDeviceLogin(HttpClient(MockEngine { respond("""{"login":"new"}""") }))
-        val actions = RepositoryActions(setOf(RepositorySource.GitHub), setOf(RepositoryServiceCatalog.GITHUB_ID), { _, _ -> }, {}, login, "new-token")
+        val actions = RepositoryActions(setOf(RepositorySource.GitHub, RepositorySource.GitLab), setOf(RepositoryServiceCatalog.GITHUB_ID, RepositoryServiceCatalog.GITLAB_ID), { _, _ -> }, {}, login, "new-token")
         runComposeUiTest {
             setContent { LoadAzphaltFonts(); Column { RepositoriesSection(actions) } }
             waitUntil { onAllNodesWithTag("repo-github-account").fetchSemanticsNodes().isNotEmpty() }
+            // Under GitHub only: a GitLab connection is someone else.
+            assertEquals(1, onAllNodesWithTag("repo-github-account").fetchSemanticsNodes().size)
         }
         assertEquals("new", GitHubIdentity.account?.login)
     }
