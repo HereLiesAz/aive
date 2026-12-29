@@ -1,23 +1,23 @@
 //! Consolidation: similar memories become one text made from all of them.
 //!
 //! Memories are grouped by the graph and the vectors alone: a `SimilarTo` link at the policy's weight joins two memories of one kind, and
-//! a connected group larger than the kind's limit is consolidated. Every member's text goes into the new memory ([`super::blend`]), which
-//! is no longer than its longest member. Nothing is chosen between, marked or removed: the members stay as they are, linked from the new
-//! memory (`ConsolidatedFrom`), and the new memory takes over their links to the rest of the bank, so it can be consolidated again later.
+//! a connected group larger than the kind's limit is consolidated. The new memory says what every member says in a little less than
+//! they take together ([`text_of`]): two sentences become one text with the words of both, a little shorter than the two. Nothing is chosen
+//! between, marked or removed: the members stay as they are, linked from the new memory (`ConsolidatedFrom`), and the new memory takes
+//! over their links to the rest of the bank, so it can be consolidated again later.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use super::blend::{blend, shorten_text, MIN_SHARE};
 use super::kt::{cmp_f32, cmp_utf16, len16, stable_hash};
 use super::model::{Bank, Batch, Edge, Node, Policy, Relation};
-use super::rewrite::{normalize, weigher};
+use super::rewrite::normalize;
 use super::sentences::memory_sentences;
 use super::time::{occurrences, time_range_metadata, version_valid_from, MEMORY_OCCURRENCES};
 
 /// Between the texts of two members.
 const SEPARATOR: &str = "\n";
 
-/// The groups of similar memories to consolidate, each small enough that every member gets room in the new text. Memories already
+/// The groups of similar memories to consolidate. Memories already
 /// consolidated, of an episode in `protected_episode_ids` (still being worked on) or of another project are not grouped.
 pub fn groups<'a>(
     bank: &'a Bank,
@@ -74,7 +74,6 @@ pub fn groups<'a>(
         if !visited.insert(&start.id) {
             continue;
         }
-        // Nearest first from each memory reached, so neighbours stand together when a large group is cut.
         let mut members: Vec<&Node> = vec![start];
         let mut at = 0;
         while at < members.len() {
@@ -86,7 +85,7 @@ pub fn groups<'a>(
             at += 1;
         }
         if members.len() > policy.threshold(start.kind) {
-            out.extend(with_room(members));
+            out.push(members);
         }
     }
     out
@@ -98,62 +97,196 @@ fn arrival(a: &Node, b: &Node) -> std::cmp::Ordering {
         .then(cmp_utf16(&a.id, &b.id))
 }
 
-/// `members` cut into runs in which every member has room for a few words in a text as long as the longest. A member left alone is not
-/// a group: it waits for the next consolidation.
-fn with_room(members: Vec<&Node>) -> Vec<Vec<&Node>> {
-    let mut out: Vec<Vec<&Node>> = Vec::new();
-    let mut run: Vec<&Node> = Vec::new();
-    let (mut longest, mut needed) = (0usize, 0usize);
-    for node in members {
-        let length = len16(&node.text);
-        let own = length.min(MIN_SHARE) + len16(SEPARATOR);
-        if run.len() > 1 && needed + own > longest.max(length) + len16(SEPARATOR) {
-            out.push(std::mem::take(&mut run));
-            (longest, needed) = (0, 0);
-        }
-        longest = longest.max(length);
-        needed += own;
-        run.push(node);
-    }
-    if run.len() > 1 {
-        out.push(run);
-    }
-    out
+/// A sentence of the new text.
+struct Said {
+    /// Its words, before others were set beside it.
+    words: Vec<String>,
+    text: String,
 }
 
-/// One text from all of `members`, no longer than the longest of them. A sentence several members say is said once.
-pub fn text_of(members: &[&Node], weight: &dyn Fn(&str) -> f64) -> String {
-    let mut said: HashSet<String> = HashSet::new();
-    let mut parts: Vec<String> = Vec::new();
-    let mut weights: Vec<f64> = Vec::new();
+/// The words two sentences share before they are taken to say something of the same thing.
+const SHARED_OPENING: usize = 2;
+/// Words that carry nothing of their own: the first to go.
+const SMALL_WORDS: &[&str] = &[
+    "the", "a", "an", "of", "that", "which", "very", "just", "really",
+];
+/// Words that turn a sentence round: none is ever left out.
+const TURNING_WORDS: &[&str] = &[
+    "not", "no", "never", "none", "without", "cannot", "nor", "only", "except", "unless", "but",
+];
+
+fn key(word: &str) -> String {
+    word.trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase()
+}
+
+/// One text that says what all of `members` say, a little shorter (a tenth) than they are together. What several say is said once, and a
+/// sentence that opens as an earlier one does is joined to it: "The port is 8080 on staging." and "The port is 9090 on staging." are "The
+/// port is 8080 on staging; 9090.". If that is still too long, words go one at a time from wherever they carry least ([`tighten`]).
+pub fn text_of(members: &[&Node]) -> String {
+    let mut heard: HashSet<String> = HashSet::new();
+    let mut parts: Vec<Vec<Said>> = Vec::new();
     for node in members {
-        if said.contains(&normalize(&node.text)) {
+        if !heard.insert(normalize(&node.text)) {
             continue;
         }
         let sentences = memory_sentences(&node.text);
-        let new: Vec<&str> = sentences
+        let new: Vec<&String> = sentences
             .iter()
-            .map(|s| s.as_str())
-            .filter(|s| !said.contains(&normalize(s)))
+            .filter(|s| heard.insert(normalize(s)) || sentences.len() == 1)
             .collect();
-        // A text none of whose sentences was said yet goes in as written, line breaks and all.
-        let part = if new.len() == sentences.len() {
-            node.text.clone()
+        let mut part: Vec<Said> = Vec::new();
+        if new.len() == sentences.len() && node.text.trim().contains('\n') {
+            // Lines are kept as written: a list, or code.
+            part.push(Said {
+                words: Vec::new(),
+                text: node.text.trim().to_string(),
+            });
         } else {
-            new.join(" ")
-        };
-        said.extend(sentences.iter().map(|s| normalize(s)));
-        said.insert(normalize(&node.text));
-        if !part.trim().is_empty() {
+            for sentence in new {
+                let text = sentence.trim().to_string();
+                let words: Vec<String> = text.split_whitespace().map(key).collect();
+                if !parts
+                    .iter_mut()
+                    .flatten()
+                    .any(|said| join(said, &words, &text))
+                {
+                    part.push(Said { words, text });
+                }
+            }
+        }
+        if !part.is_empty() {
             parts.push(part);
-            weights.push(node.salience as f64);
         }
     }
-    let limit = members.iter().map(|n| len16(&n.text)).max().unwrap_or(0);
-    blend(&parts, &weights, limit, SEPARATOR, &|part, room| {
-        shorten_text(part, room, weight).0
-    })
-    .0
+    let together: usize = members.iter().map(|n| len16(&n.text)).sum();
+    let parts: Vec<String> = parts
+        .iter()
+        .map(|part| {
+            let texts: Vec<&str> = part.iter().map(|s| s.text.as_str()).collect();
+            texts.join(" ")
+        })
+        .collect();
+    tighten(&parts, together - together.div_ceil(10))
+}
+
+/// Joins a sentence to `said` when both open the same way: what only the new one says is added, what both say stays said once.
+fn join(said: &mut Said, words: &[String], text: &str) -> bool {
+    let opening = said
+        .words
+        .iter()
+        .zip(words)
+        .take_while(|(a, b)| a == b)
+        .count();
+    if opening < SHARED_OPENING || said.words[..opening].iter().all(|w| w.chars().count() < 4) {
+        return false;
+    }
+    let ending = said.words[opening..]
+        .iter()
+        .rev()
+        .zip(words[opening..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let own: Vec<&str> = text.split_whitespace().collect();
+    let added = own[opening..own.len() - ending]
+        .join(" ")
+        .trim_end_matches(['.', '!', '?', ',', ';', ':'])
+        .to_string();
+    if added.is_empty() {
+        return true;
+    }
+    let end = said
+        .text
+        .chars()
+        .last()
+        .filter(|c| matches!(c, '.' | '!' | '?'));
+    let before = end.map_or(said.text.as_str(), |c| said.text.trim_end_matches(c));
+    // The new one goes on where the other stopped, or stands beside it.
+    let between = if opening == said.words.len() {
+        " "
+    } else {
+        "; "
+    };
+    said.text = format!(
+        "{before}{between}{added}{}",
+        end.map(String::from).unwrap_or_default()
+    );
+    if opening == said.words.len() {
+        said.words = words.to_vec();
+    }
+    true
+}
+
+/// `parts` in at most `limit` characters. Words are left out one at a time: small words, then words another part says too, then the
+/// shortest. A number, a word that turns the sentence round and one that ends a phrase stay, and so do the last two words of a part.
+fn tighten(parts: &[String], limit: usize) -> String {
+    struct Word<'a> {
+        part: usize,
+        /// The word with the space after it.
+        text: &'a str,
+        key: String,
+    }
+    let mut words: Vec<Word<'_>> = Vec::new();
+    for (part, text) in parts.iter().enumerate() {
+        for word in text.split_inclusive(char::is_whitespace) {
+            words.push(Word {
+                part,
+                text: word,
+                key: key(word),
+            });
+        }
+    }
+    let mut length: usize = parts.iter().map(|p| len16(p)).sum::<usize>()
+        + parts.len().saturating_sub(1) * len16(SEPARATOR);
+    let mut left: Vec<usize> = vec![0; parts.len()];
+    let mut said_by: HashMap<&str, HashSet<usize>> = HashMap::new();
+    for word in &words {
+        left[word.part] += 1;
+        said_by.entry(&word.key).or_default().insert(word.part);
+    }
+    let mut order: Vec<usize> = (0..words.len())
+        .filter(|i| {
+            let word = &words[*i];
+            let bare = word.text.trim_end();
+            !word.key.is_empty()
+                && bare.chars().all(char::is_alphabetic)
+                && !word.text.ends_with('\n')
+                && !TURNING_WORDS.contains(&word.key.as_str())
+        })
+        .collect();
+    order.sort_by_key(|i| {
+        let word = &words[*i];
+        let carries = if SMALL_WORDS.contains(&word.key.as_str()) {
+            0
+        } else if said_by[word.key.as_str()].len() > 1 {
+            1
+        } else {
+            2
+        };
+        (carries, word.key.chars().count(), *i)
+    });
+    let mut out: HashSet<usize> = HashSet::new();
+    for i in order {
+        if length <= limit {
+            break;
+        }
+        let part = words[i].part;
+        if left[part] > 2 {
+            left[part] -= 1;
+            length -= len16(words[i].text);
+            out.insert(i);
+        }
+    }
+    let mut said: Vec<String> = vec![String::new(); parts.len()];
+    for (i, word) in words.iter().enumerate() {
+        if !out.contains(&i) {
+            said[word.part].push_str(word.text);
+        }
+    }
+    said.iter()
+        .map(|s| s.trim())
+        .collect::<Vec<_>>()
+        .join(SEPARATOR)
 }
 
 /// Consolidates every group of the bank: a new memory for each, linked to its members and in their place in the graph.
@@ -208,11 +341,10 @@ fn memory_of(bank: &Bank, members: &[&Node], ids: &[String], now: i64) -> Node {
         MEMORY_OCCURRENCES.into(),
         occurrences(bank, ids).to_string(),
     );
-    let weight = weigher(bank, ids);
     Node {
         id: format!("consolidated:{}", stable_hash(&sorted.join("|"))),
         kind: members[0].kind,
-        text: text_of(members, &weight),
+        text: text_of(members),
         source_episode_ids: distinct(&|n| n.source_episode_ids.clone()),
         source_section_ids: distinct(&|n| n.source_section_ids.clone()),
         salience: members.iter().map(|n| n.salience).fold(0.0, f32::max),
@@ -311,19 +443,30 @@ mod tests {
         }
     }
 
+    fn text(texts: &[&str]) -> String {
+        let bank = bank(texts);
+        text_of(&bank.nodes.iter().collect::<Vec<_>>())
+    }
+
     #[test]
-    fn a_consolidated_memory_is_made_of_every_member_and_no_longer_than_the_longest() {
-        let bank = bank(&[
+    fn two_sentences_become_one_text_with_the_words_of_both_a_little_shorter_than_the_two() {
+        let texts = [
             "The server listens on port 8080 behind the proxy on the staging machine.",
             "The database moved to Postgres because MySQL kept locking the orders table.",
-        ]);
+        ];
+        let bank = bank(&texts);
         let batch = consolidate(&bank, &policy(), &HashSet::new(), None, 9);
         let [made] = batch.nodes.as_slice() else {
             panic!("{batch:?}")
         };
-        assert!(made.text.contains("server listens"), "{}", made.text);
-        assert!(made.text.contains("database moved"), "{}", made.text);
-        assert!(len16(&made.text) <= len16(&bank.nodes[1].text));
+        for word in [
+            "server", "8080", "proxy", "staging", "Postgres", "MySQL", "orders",
+        ] {
+            assert!(made.text.contains(word), "{word} not in {}", made.text);
+        }
+        let together = len16(texts[0]) + len16(texts[1]);
+        assert!(len16(&made.text) < together, "{}", made.text);
+        assert!(len16(&made.text) > together * 7 / 10, "{}", made.text);
         let members: Vec<&str> = batch
             .edges
             .iter()
@@ -377,25 +520,52 @@ mod tests {
     }
 
     #[test]
-    fn a_large_group_is_cut_so_that_every_member_has_room() {
+    fn sentences_that_open_alike_are_joined_and_say_the_shared_words_once() {
+        assert_eq!(
+            text(&[
+                "The port is 8080 on staging.",
+                "The port is 9090 on staging."
+            ]),
+            "The port is 8080 on staging; 9090."
+        );
+        assert_eq!(
+            text(&["The port is 8080.", "The port is not 9090."]),
+            "The port is 8080; not 9090."
+        );
+        assert_eq!(
+            text(&[
+                "The build fails.",
+                "The build fails on Android.",
+                "The build fails on Linux."
+            ]),
+            "The build fails on Android; Linux."
+        );
+    }
+
+    #[test]
+    fn what_is_left_out_is_never_a_number_or_a_word_that_turns_the_sentence_round() {
+        let made = text(&[
+            "We do not ship on the 14th of the month that comes after.",
+            "Nobody can really just open the vault without a code of 6 digits.",
+        ]);
+        for word in ["not", "14th", "without", "6"] {
+            assert!(
+                made.split_whitespace().any(|w| w == word),
+                "{word} not in {made}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_group_of_any_size_is_one_text_that_says_what_every_member_says() {
         let texts: Vec<String> = (0..40)
             .map(|i| format!("Worker number {i} finished its part of the nightly import run."))
             .collect();
         let bank = bank(&texts.iter().map(String::as_str).collect::<Vec<_>>());
         let batch = consolidate(&bank, &policy(), &HashSet::new(), None, 9);
-        assert!(batch.nodes.len() > 1);
-        for edge in batch
-            .edges
-            .iter()
-            .filter(|e| e.relation == Relation::ConsolidatedFrom)
-        {
-            let made = batch.nodes.iter().find(|n| n.id == edge.from).unwrap();
-            assert!(
-                made.text.contains(&edge.to.replace('n', "number ")),
-                "{} not in {}",
-                edge.to,
-                made.text
-            );
+        assert_eq!(batch.nodes.len(), 1);
+        for i in 1..40 {
+            assert!(batch.nodes[0].text.contains(&format!("; {i}")), "{i}");
         }
     }
 }

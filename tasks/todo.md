@@ -1,28 +1,25 @@
-# Memory layer: bounded size (2026-12-29, awaiting the owner's check; nothing built)
+# Memory layer: bounded size (2026-12-29, PR 2016; not tested)
 
 The owner's rules:
 - Size is RAM and storage. At most the longest (perhaps several longest) chats, plus the vector graph and weights.
 - Below a critical mass it need not pay; past it, it must.
 - Nothing is deleted, hidden or marked. No "superseded", and no label in its place. No relevance trimming.
-- Memories are grouped by the graph and vectors alone, and condensed by similarity.
-- Tags are literal keywords; gists and summaries are literal chat text; linking is by vector.
+- Memories are grouped by the graph and vectors alone, and similar ones are consolidated: one text with the words of all, a little shorter than they are together.
+- Tags are literal keywords; gists and summaries are made of the chat's text; linking is by vector.
 
 Today: a session's text is stored three times (episode, sections, context memories); a bank loads whole into RAM;
 `Supersedes` links are written, and recall and later passes skip their targets.
 
 ## Steps
-- [ ] Text once: sections, context, gists and summaries are ranges into the episode's text
-- [ ] Vectors saved int8 (`encode_vector_int8` exists; the store writes float32)
-- [ ] Remove `Supersedes`: writer, recall mask, BM25 masking, `validUntil`, pass exclusions
+- [x] Text once: every string is one row; a section, a memory or a prompt in the chat's own words is a stretch of it
+- [x] Vectors saved one byte a dimension
+- [x] Consolidation of sentences: both kept, a little shorter than the two
+- [x] Remove `Supersedes`: writer, recall mask, BM25 masking, `validUntil`, pass exclusions
 - [ ] RAM holds representatives and their vectors; members are read from disk when a representative matches
 - [ ] Keyword index on disk still reaches a member its representative does not resemble
 - [ ] Measure: stored bytes and resident bytes per 1,000 chat bytes, at 1, 10, 100 sessions
 - [ ] Tests: no record leaves the store; no memory is excluded from recall; the text is stored once
 - [ ] Docs: `Memory-layer.md`, `BOUNDED_MEMORY.md`, `MEMORY_GIT_BANKS.md`, `CHANGELOG.md`
-
-## For the owner
-- Condensation refuses a cluster whose members differ in a number, quote or negation
-  (`condensation_would_adjudicate`). That is a judgment beyond similarity. Remove it?
 
 # Menu audit (2026-12-26): three PRs, each merged when its checks pass
 

@@ -1,12 +1,9 @@
-//! A memory never grows, and it fades along an S-curve (`MemoryRewrite.kt`).
+//! How much room the summary of a growing thing is given (`MemoryRewrite.kt`): the parts of an outline, the two ends of a link. Consolidation
+//! is not this ([`super::consolidation`]).
 //!
-//! Each current version records its memory's original size and its life position (how many rewrites it has been through, fractional
-//! after a combination). The size budget at life position `n` is a logistic curve from the original size down to a floor; one memory
-//! rewritten continues down its own curve, memories combined re-base it with weights from existing measures only
-//! (`w = confidence × (1 − (1 − salience)(1 − strength))`). Fitting a rewrite into its limit keeps sentences by retention weight; the
-//! sentences that do not fit become a separate new memory linked to the version (`detail:<id>`), never growth.
-//!
-//! The retention weight of a sentence is the salience filter's score ([`weigher`]); `fit` and `compress` take it as a parameter.
+//! Each version records its original size and how many rewrites it has been through. The room at rewrite `n` is a logistic curve from the
+//! original size down to a floor. A rewrite says something of every sentence it is made from ([`super::blend`]); a sentence's weight
+//! ([`weigher`]) sets how much.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -251,8 +248,6 @@ pub fn normalize(text: &str) -> String {
         .trim_end_matches(['.', '!', '?'])
         .to_string()
 }
-
-/// Last resort: drop function words, then cut at a word boundary.
 
 /// `MemoryRewrite.compress`: `text` in `limit` characters with something of every sentence in it ([`super::blend`]), and the sentences there
 /// was no room for.

@@ -1575,7 +1575,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_associate_lexical() and 0xFFFF) != 18824) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_associate_programmatic() and 0xFFFF) != 25183) {
+    if ((lib.uniffi_aive_ffi_checksum_func_associate_programmatic() and 0xFFFF) != 54665) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_pin_hold() and 0xFFFF) != 36820) {
@@ -22441,7 +22441,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * The edges the programmatic associator would add to the bank at `path`, at most `limit` (`overlap_only` is the condensation-overlap rule
+         * The edges the programmatic associator would add to the bank at `path`, at most `limit` (`overlap_only` is the consolidation-overlap rule
          * alone, which the pass's own edges can feed), as `MemoryEdge` bodies in Kotlin's order. Nothing is written.
          */
     @Throws(FfiException::class) fun `associateProgrammatic`(`path`: kotlin.String, `now`: kotlin.Long, `limit`: kotlin.UInt, `overlapOnly`: kotlin.Boolean): List<kotlin.String> {

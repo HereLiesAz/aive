@@ -1,11 +1,11 @@
-//! Bank-format parity with Kotlin: the schema is the Rust-native layout (schema 2; was `Memory.sq`'s), and the JSON row bodies the Kotlin serializer wrote
+//! Bank-format parity with Kotlin: the schema is the Rust-native layout (was `Memory.sq`'s), and the JSON row bodies the Kotlin serializer wrote
 //! (tests/fixtures/kotlin-bank, written by the real Kotlin
 //! `SqlMemoryStore`; see tests/fixtures/README.md for its provenance and its one known difference).
 
 use aive_memory::bank::codec::*;
 use aive_memory::bank::index_file::*;
 use aive_memory::bank::lineage::*;
-use aive_memory::bank::store::{SqlMemoryStore, SCHEMA};
+use aive_memory::bank::store::{SqlMemoryStore, SCHEMA, SCHEMA_VERSION};
 use aive_memory::bank::*;
 use rusqlite::Connection;
 use std::collections::HashSet;
@@ -301,7 +301,11 @@ fn vector_blobs_are_the_bytes_kotlin_wrote() {
         .fetch_vectors("hash:test:4", &["ctx-1".into(), "missing".into()])
         .unwrap();
     assert_eq!(fetched.len(), 1);
-    assert_eq!(fetched["ctx-1"].vector, vec![1.0, 0.0, 0.5, -0.25]);
+    // One byte a dimension, of unit length: the direction is what recall compares.
+    let unit = normalized(&[1.0, 0.0, 0.5, -0.25]);
+    for (kept, given) in fetched["ctx-1"].vector.iter().zip(&unit) {
+        assert!((kept - given).abs() < 0.005, "{kept} is not {given}");
+    }
     let mut seen = Vec::new();
     store
         .load_vectors("hash:test:4", |id, hash, v| {
@@ -349,7 +353,7 @@ fn keyed_reads() {
         .candidates_by_terms(&["gradle".into(), "daemon".into(), "build".into()], 3)
         .unwrap();
     assert_eq!(top.len(), 3);
-    // ctx-1 holds all three words, so it is first; ties are by id.
+    // ctx-1 holds all three words, so it is first; ties are in the order they were written.
     assert_eq!(top[0].value, "ctx-1");
     let related = store
         .related_candidates(&["café".into()], &[MemoryNodeId::new("verb-build")])
@@ -550,10 +554,10 @@ fn a_bank_file_reopens_and_a_corrupt_row_is_reported() {
     assert_eq!(
         conn.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0))
             .unwrap(),
-        2 // de-Java'd: was 1 (Kotlin's schema version)
+        SCHEMA_VERSION
     );
     conn.execute(
-        "UPDATE memory_node SET body = x'ff' WHERE id = 'verb-build'", // de-Java'd: was the text '{not json'; a body is a binary blob now
+        "UPDATE memory_node SET body = x'ff' WHERE id = (SELECT n FROM memory_text WHERE text = 'verb-build')",
         [],
     )
     .unwrap();
@@ -707,7 +711,7 @@ fn the_recent_index_is_in_the_schema_and_the_page_query_walks_it() {
     let v: i64 = c
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 2);
+    assert_eq!(v, SCHEMA_VERSION);
     let plan: String = c
         .query_row(
             "EXPLAIN QUERY PLAN SELECT body FROM memory_node WHERE clerk = 1 ORDER BY created_at DESC, id LIMIT 2",
@@ -717,4 +721,110 @@ fn the_recent_index_is_in_the_schema_and_the_page_query_walks_it() {
         .unwrap();
     assert!(plan.contains("memory_node_recent"), "{plan}");
     assert!(!plan.contains("TEMP B-TREE"), "{plan}");
+}
+
+/// A chat is in the file once: its sections, the memories in its own words and its prompt are stretches of it.
+#[test]
+fn what_is_said_in_a_chat_is_stored_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.db");
+    // Words that do not repeat, so deflating them saves little.
+    let chat: String = (0..4_000u64)
+        .map(|i| format!("{:x} ", (i + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 24))
+        .collect();
+    let (first, second) = chat.split_at(chat.len() / 2);
+    let id = MemoryEpisodeId::new("episode-1");
+    let chunk = |n: i32, text: &str| MemorySourceChunk {
+        id: MemoryChunkId::new(format!("episode-1:chunk:0:{n}")),
+        episode_id: id.clone(),
+        ordinal: n,
+        kind: MemorySourceKind::UserPrompt,
+        label: "User prompt".into(),
+        text: text.into(),
+        recalled: vec![],
+    };
+    let episode = MemoryEpisode {
+        id: id.clone(),
+        source_session_id: "session".into(),
+        project_id: None,
+        workflow_run_id: None,
+        workflow_definition_id: None,
+        task_run_id: None,
+        task_definition_id: None,
+        role_id: None,
+        user_prompt: chat.clone(),
+        chunks: vec![chunk(0, first), chunk(1, second)],
+        created_at_epoch_millis: 1,
+        occurred_at_epoch_millis: None,
+    };
+    let mut all = MemoryStoreMutation {
+        episodes_to_add: vec![episode],
+        ..Default::default()
+    };
+    for (i, text) in first.as_bytes().chunks(2_000).enumerate() {
+        let text = std::str::from_utf8(text).unwrap();
+        let section = MemorySectionId::new(format!("episode-1:section:{i}"));
+        all.sections_to_add.push(MemorySection {
+            id: section.clone(),
+            episode_id: id.clone(),
+            source_chunk_ids: vec![MemoryChunkId::new("episode-1:chunk:0:0")],
+            ordinal: i as i32,
+            text: text.into(),
+            metadata: Default::default(),
+        });
+        let mut node = MemoryNode::new(
+            &format!("episode-1:node:{i}"),
+            MemoryNodeKind::Deliberation,
+            text,
+            1,
+        )
+        .unwrap();
+        node.source_section_ids = vec![section];
+        all.nodes_to_add.push(node);
+    }
+    let store = SqlMemoryStore::open(&path, false).unwrap();
+    assert!(store.commit(0, &all).unwrap());
+    let read = store.read().unwrap();
+    assert_eq!(*read.episodes[0], all.episodes_to_add[0]);
+    assert!(read.sections.iter().map(|s| &**s).eq(&all.sections_to_add));
+    assert!(read.nodes.iter().map(|n| &**n).eq(&all.nodes_to_add));
+    drop(store);
+    let size = std::fs::metadata(&path).unwrap().len() as usize;
+    assert!(
+        size < chat.len() * 3 / 2 + 80_000,
+        "{size} bytes for a chat of {}",
+        chat.len()
+    );
+}
+
+/// A link's id names both its ends; the ids that read alike share what is alike, and each comes back as it was.
+#[test]
+fn every_id_comes_back_as_it_was_written() {
+    let store = SqlMemoryStore::in_memory(true).unwrap();
+    let ends = [("a", "ab"), ("ab", "a"), ("n:1", "n:11"), ("x|y", "y")];
+    let mut edges = Vec::new();
+    for (from, to) in ends {
+        for id in [
+            format!("semantic:s:{from}|{to}"),
+            format!("semantic:s:{to}|{from}"),
+            format!("no ends {from}"),
+            format!("\u{1}{from}\u{2}{to}"),
+        ] {
+            let edge = MemoryEdge::new(&id, from, to, MemoryRelationKind::SimilarTo, 1).unwrap();
+            if !edges.iter().any(|e: &MemoryEdge| e.id == edge.id) {
+                edges.push(edge);
+            }
+        }
+    }
+    let written = MemoryStoreMutation {
+        edges_to_add: edges.clone(),
+        ..Default::default()
+    };
+    assert!(store.commit(0, &written).unwrap());
+    let read = store.read().unwrap();
+    assert!(read.edges.iter().map(|e| &**e).eq(&edges));
+    assert!(
+        store.commit(1, &written).is_err(),
+        "each is known by its id"
+    );
 }

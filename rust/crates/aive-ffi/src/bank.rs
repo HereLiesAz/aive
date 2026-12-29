@@ -906,7 +906,7 @@ mod tests {
         rusqlite::Connection::open(&file)
             .unwrap()
             .execute(
-                "INSERT INTO memory_vector(node_id, space, text_hash, bytes) VALUES ('n10x', 's@1/3', 1, x'0102')",
+                "INSERT INTO memory_vector(node_id, space, text_hash, bytes) SELECT -1, n, 1, x'0102' FROM memory_text WHERE text = 's@1/3'",
                 [],
             )
             .unwrap();
@@ -925,14 +925,27 @@ mod tests {
             }
         }
         assert_eq!(pages, 3);
-        assert_eq!(got, saved, "every vector of the space, in id order, none of another space, the unreadable one skipped");
+        // A vector is kept as one byte a dimension: what tells it apart is its memory and the hash of its text.
+        let of = |vectors: &[BankVector]| {
+            let mut out: Vec<(String, i32)> = vectors
+                .iter()
+                .map(|v| (v.node_id.clone(), v.text_hash))
+                .collect();
+            out.sort();
+            out
+        };
+        assert_eq!(
+            of(&got),
+            of(&saved),
+            "every vector of the space, none of another space, the unreadable one skipped"
+        );
         let fetched = bank
             .fetch_vectors(
                 "s@1/3".into(),
                 vec!["n03".into(), "n04".into(), "missing".into()],
             )
             .unwrap();
-        assert_eq!(fetched, vec![saved[3].clone(), saved[4].clone()]);
+        assert_eq!(of(&fetched), of(&saved[3..5]));
         assert!(bank.save_vectors("s@1/3".into(), vec![]).is_ok());
     }
 

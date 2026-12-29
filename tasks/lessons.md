@@ -448,3 +448,10 @@ Every push cancels the running CI. Stacked pushes hid a broken Android file for 
 "You shouldn't be running tests either, unless I explicitly tell you to." (2026-12-29)
 
 - Write and maintain regression tests; do not run any, and tell agents the same. Say "not run" plainly.
+
+## Consolidation is one text from all of them
+
+"If two sentences are being summarized, it should use text from both." "It would be no longer than a little less than the two of them." (2026-12-29)
+
+- Similar memories become one text with the words of all. Never pick one, and never cap it at the length of one: a cap at the longest drops half of what was said.
+- The word is consolidation, in code, docs and chat.
