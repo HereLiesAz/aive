@@ -125,6 +125,35 @@ data class ProcedureTraceSlot(
     }
 }
 
+/** The steps done one after another after a folded run, in the order they finished. */
+@Serializable
+data class ProcedureFoldSteps(
+    val operations: List<String>,
+    /** How many of them, from the first, went without one failing or being turned back: the most of any time they were done. */
+    val clean: Int,
+    /** When each last finished. */
+    val at: List<Long>,
+)
+
+/**
+ * The runs a receipt stands for, when it stands for more than itself: every one the same operation with the same values, ended the
+ * same way. The receipt itself is the newest run's; its verification is every run's. The native core folds runs as they are written
+ * (`aive_memory::habits::fold`; docs/architecture/HABITS_AS_MEMORY.md, section 10) and checks what is stored; Kotlin only carries it.
+ */
+@Serializable
+data class ProcedureTraceFold(
+    val uses: Int,
+    val firstAtEpochMillis: Long,
+    /** When the newest runs finished, newest first. */
+    val newestAtEpochMillis: List<Long>,
+    /** What followed these runs, the same operations in the same order once. */
+    val followedBy: List<ProcedureFoldSteps> = emptyList(),
+) {
+    init {
+        require(uses >= 1 && newestAtEpochMillis.isNotEmpty()) { "A folded receipt stands for runs" }
+    }
+}
+
 @Serializable
 data class ProcedureTrace(
     val workflowId: String,
@@ -156,6 +185,8 @@ data class ProcedureTrace(
      * decides on it.
      */
     val environment: String? = null,
+    /** Present exactly on a receipt that stands for folded runs. */
+    val folded: ProcedureTraceFold? = null,
 ) {
     init {
         require((phase == ProcedureTracePhase.Flag) == (flag != null)) {
@@ -184,6 +215,13 @@ data class ProcedureTrace(
                     ":${deliberation?.outcome?.name}:${operation.orEmpty()}:${deliberation?.text.hashCode().toUInt().toString(16)}"
                 else -> ""
             }
+
+    /** How many runs the receipt stands for. */
+    val uses: Int get() = folded?.uses ?: 1
+
+    /** The receipt as its own run wrote it, before that run was reviewed or others were folded into it: what its episode was made from. */
+    fun asWritten(): ProcedureTrace =
+        if (folded == null) this else copy(verification = ProcedureTraceVerification.Unknown, folded = null)
 
     /**
      * The text banked as the receipt's episode. Memory consolidates episodes whose frame matches and

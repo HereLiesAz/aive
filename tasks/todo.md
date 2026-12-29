@@ -21,7 +21,7 @@ Today: a session's text is stored three times (episode, sections, context memori
 - [x] Merging finds its pairs from saved vectors and stores none
 - [x] Stop making links between memories and summaries of links; delete what made them
 - [x] One record per tag, held in a list by each memory; words are looked up on disk, not in RAM
-- [ ] Fold habits: runs of one action become the habit, with its counts
+- [x] Fold habits: runs of one action become the habit, with its counts
 - [ ] Keep the graph of vectors between runs instead of making it on the first recall
 - [ ] The lower vector cutoff for linking memories (links need 0.75; the owner's example pair scores 0.43): the owner's to set
 - [x] Remove `Supersedes`: writer, recall mask, BM25 masking, `validUntil`, pass exclusions

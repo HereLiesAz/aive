@@ -71,6 +71,21 @@ class ProcedureCandidateExtractorTest {
     }
 
     @Test
+    fun foldedRunsAreCountedAndFoundByTheirNewestRunsEpisode() {
+        val folded = trace(at = 200L).copy(
+            operation = "github-action:ci.yml", verification = ProcedureTraceVerification.Verified,
+            folded = ProcedureTraceFold(uses = 4, firstAtEpochMillis = 50L, newestAtEpochMillis = listOf(200L)),
+        )
+        val episode = source().copy(
+            userPrompt = "Execution receipt wf:task-a:1:Reconcile:Completed: System executor TestRunner reconcile reported completed. " +
+                "Operation: github-action:ci.yml. Verification: unknown. Artifact count: 0; kinds: .",
+        )
+        val pattern = ProcedureCandidateExtractor.discover("wf", listOf(folded), listOf(episode)).single()
+        assertEquals(4, pattern.reportedCompletions)
+        assertEquals(setOf(MemoryEpisodeId("episode-a")), pattern.sourceEpisodeIds)
+    }
+
+    @Test
     fun failedAttemptCannotBeLaunderedByAnotherSuccessStatus() {
         val traces = listOf(trace(), trace(outcome = ProcedureTraceOutcome.Failed))
         val patterns = ProcedureCandidateExtractor.discover("wf", traces, listOf(source()))

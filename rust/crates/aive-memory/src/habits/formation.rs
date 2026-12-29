@@ -182,21 +182,23 @@ pub fn habit_order(a: &FormedHabit, b: &FormedHabit) -> std::cmp::Ordering {
         .then_with(|| cmp_utf16(&a.operation, &b.operation))
 }
 
+/// `count` finished executions that are alike in everything a habit counts by; one, unless they were folded.
 #[derive(Debug, Clone)]
-struct Use {
-    workflow_id: String,
-    operation: String,
-    executor_kind: String,
-    failed: bool,
-    verification: ProcedureTraceVerification,
-    slots: Vec<ProcedureTraceSlot>,
-    at: i64,
-    environment: Option<String>,
+pub(super) struct Use {
+    pub workflow_id: String,
+    pub operation: String,
+    pub executor_kind: String,
+    pub failed: bool,
+    pub verification: ProcedureTraceVerification,
+    pub slots: Vec<ProcedureTraceSlot>,
+    pub at: i64,
+    pub environment: Option<String>,
+    pub count: usize,
 }
 
 impl Use {
     /// Failed, or completed but turned back by a reviewer.
-    fn turned_back(&self) -> bool {
+    pub(super) fn turned_back(&self) -> bool {
         self.failed || self.verification == ProcedureTraceVerification::Rejected
     }
 
@@ -231,7 +233,8 @@ fn distinct_by_key<'a>(
     traces.filter(|t| seen.insert(t.receipt_key())).collect()
 }
 
-fn use_of(receipts: &[&ProcedureTrace]) -> Option<Use> {
+/// The use a task run attempt's receipts add up to, or none when it has not finished.
+pub(super) fn use_of(receipts: &[&ProcedureTrace]) -> Option<Use> {
     let execution: Vec<&&ProcedureTrace> = receipts
         .iter()
         .filter(|t| t.phase != ProcedureTracePhase::Verification)
@@ -275,19 +278,66 @@ fn use_of(receipts: &[&ProcedureTrace]) -> Option<Use> {
             .unwrap_or_default(),
         at: receipts.iter().map(|t| t.recorded_at_epoch_millis).max()?,
         environment: receipts.iter().find_map(|t| t.environment.clone()),
+        count: 1,
     })
 }
 
-fn uses_of(traces: &[ProcedureTrace]) -> Vec<Use> {
+/// The uses a folded receipt stands for: its newest at the times it kept, and the rest at the first, so a decline or a
+/// decision of another bank that falls between them never counts more uses after it than are known to be.
+fn uses_of_fold(t: &ProcedureTrace, fold: &ProcedureTraceFold) -> Vec<Use> {
+    let of = |at: i64, count: usize| Use {
+        workflow_id: t.workflow_id.clone(),
+        operation: t.operation.clone().expect("a named receipt"),
+        executor_kind: t.executor_kind.clone(),
+        failed: t.outcome == ProcedureTraceOutcome::Failed,
+        verification: t.verification,
+        slots: t.slots.clone(),
+        at,
+        environment: t.environment.clone(),
+        count,
+    };
+    let newest = &fold.newest_at_epoch_millis;
+    let rest = fold.uses as usize - newest.len();
+    newest
+        .iter()
+        .map(|at| of(*at, 1))
+        .chain((rest > 0).then(|| of(fold.first_at_epoch_millis, rest)))
+        .collect()
+}
+
+/// How many executions `uses` are.
+fn total<'a>(uses: impl IntoIterator<Item = &'a Use>) -> usize {
+    uses.into_iter().map(|u| u.count).sum()
+}
+
+/// The uses of the receipts that are whole.
+fn whole_uses_of(traces: &[ProcedureTrace]) -> Vec<Use> {
     let named = traces
         .iter()
-        .filter(|t| t.operation.is_some() && is_execution(t));
+        .filter(|t| t.operation.is_some() && t.folded.is_none() && is_execution(t));
     group_by(named, |t| {
         (t.workflow_id.clone(), t.task_run_id.clone(), t.attempt)
     })
     .into_iter()
     .filter_map(|(_, group)| use_of(&group))
     .collect()
+}
+
+/// The receipts that stand for folded runs, each once.
+fn folded_of(
+    traces: &[ProcedureTrace],
+) -> impl Iterator<Item = (&ProcedureTrace, &ProcedureTraceFold)> {
+    distinct_by_key(traces.iter().filter(|t| t.folded.is_some()))
+        .into_iter()
+        .filter_map(|t| t.folded.as_ref().map(|f| (t, f)))
+}
+
+fn uses_of(traces: &[ProcedureTrace]) -> Vec<Use> {
+    let mut uses: Vec<Use> = folded_of(traces)
+        .flat_map(|(t, f)| uses_of_fold(t, f))
+        .collect();
+    uses.extend(whole_uses_of(traces));
+    uses
 }
 
 /// The habits `traces` add up to. A use is one execution (a task run attempt) that finished, however many
@@ -342,25 +392,35 @@ pub fn form(traces: &[ProcedureTrace], settings: HabitSettings) -> Vec<FormedHab
     habits
 }
 
-/// One finished execution of a named operation, for readers that look across a run (sequences).
+/// One finished execution of a named operation, for readers that look across a run (sequences), or the folded ones that
+/// were one action.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Execution {
     pub workflow_id: String,
     pub operation: String,
     pub failed: bool,
     pub at_epoch_millis: i64,
+    /// What followed the folded ones; none when this is one execution, which the ones after it follow.
+    pub followed_by: Option<Vec<ProcedureFoldSteps>>,
 }
 
 pub fn executions(traces: &[ProcedureTrace]) -> Vec<Execution> {
-    uses_of(traces)
-        .into_iter()
-        .map(|u| Execution {
-            workflow_id: u.workflow_id.clone(),
-            operation: u.operation.clone(),
-            failed: u.turned_back(),
-            at_epoch_millis: u.at,
-        })
-        .collect()
+    let folded = folded_of(traces).map(|(t, f)| Execution {
+        workflow_id: t.workflow_id.clone(),
+        operation: t.operation.clone().expect("a named receipt"),
+        failed: t.outcome == ProcedureTraceOutcome::Failed
+            || t.verification == ProcedureTraceVerification::Rejected,
+        at_epoch_millis: t.recorded_at_epoch_millis,
+        followed_by: Some(f.followed_by.clone()),
+    });
+    let whole = whole_uses_of(traces).into_iter().map(|u| Execution {
+        workflow_id: u.workflow_id.clone(),
+        operation: u.operation.clone(),
+        failed: u.turned_back(),
+        at_epoch_millis: u.at,
+        followed_by: None,
+    });
+    folded.chain(whole).collect()
 }
 
 fn flags_of(receipts: &[ProcedureTrace]) -> HabitFlags {
@@ -428,11 +488,13 @@ fn habit_of(
         .iter()
         .filter(|u| u.verification == ProcedureTraceVerification::Verified)
         .collect();
-    let verified_since = verified.iter().filter(|u| after_decline(u.at)).count();
+    let verified_since = total(verified.iter().copied().filter(|u| after_decline(u.at)));
 
-    let failed_uses = uses.iter().filter(|u| u.failed).count();
+    let all = total(uses);
+    let failed_uses = total(uses.iter().filter(|u| u.failed));
     let mut recent: Vec<&Use> = uses.iter().collect();
     recent.sort_by_key(|u| std::cmp::Reverse(u.at));
+    // A folded receipt keeps the times of its newest `RECENT`, so none of these stands for more than one.
     recent.truncate(RECENT);
 
     let open: Vec<&Use> = uses.iter().filter(|u| after_decline(u.at)).collect();
@@ -442,13 +504,15 @@ fn habit_of(
         .collect();
 
     let mut environments: Vec<HabitEnvironment> =
-        group_by(uses.iter().filter_map(|u| u.environment.clone()), |e| {
-            e.clone()
+        group_by(uses.iter().filter(|u| u.environment.is_some()), |u| {
+            u.environment.clone()
         })
         .into_iter()
-        .map(|(name, g)| HabitEnvironment {
-            name,
-            uses: g.len(),
+        .filter_map(|(name, g)| {
+            Some(HabitEnvironment {
+                name: name?,
+                uses: total(g),
+            })
         })
         .collect();
     environments.sort_by(|a, b| {
@@ -460,18 +524,18 @@ fn habit_of(
     FormedHabit {
         executor_kind: executor_kind.to_string(),
         operation: operation.to_string(),
-        uses: uses.len(),
-        completed_uses: uses.len() - failed_uses,
+        uses: all,
+        completed_uses: all - failed_uses,
         failed_uses,
         verified_uses: verified_since,
-        rejected_uses: uses
-            .iter()
-            .filter(|u| u.verification == ProcedureTraceVerification::Rejected)
-            .count(),
+        rejected_uses: total(
+            uses.iter()
+                .filter(|u| u.verification == ProcedureTraceVerification::Rejected),
+        ),
         slots: slots_of(uses),
         first_used_at_epoch_millis: uses.iter().map(|u| u.at).min().expect("a habit has a use"),
         last_used_at_epoch_millis: uses.iter().map(|u| u.at).max().expect("a habit has a use"),
-        strength: if uses.len() >= settings.offer_at_uses {
+        strength: if all >= settings.offer_at_uses {
             HabitStrength::Low
         } else {
             HabitStrength::Forming
@@ -479,16 +543,13 @@ fn habit_of(
         recent_uses: recent.len(),
         recent_failed_uses: recent.iter().filter(|u| u.failed).count(),
         flags,
-        verified_uses_before_decline: verified.len() - verified_since,
+        verified_uses_before_decline: total(verified) - verified_since,
         last_decline_at_epoch_millis: last_decline,
         keeper_declines: declines
             .iter()
             .filter(|t| t.executor_kind == KEEPER_DECLINE_KIND)
             .count(),
-        uses_since_decline: uses
-            .iter()
-            .filter(|u| !u.failed && after_decline(u.at))
-            .count(),
+        uses_since_decline: total(uses.iter().filter(|u| !u.failed && after_decline(u.at))),
         open_contrasts: contrasts_of(&open, last_stands),
         contrasts_before_decline: if last_decline.is_none() {
             Vec::new()
@@ -530,9 +591,9 @@ fn override_of(
             .expect("an override has an alternative"),
         alternative_operation: decision.alternative_operation.clone(),
         at_epoch_millis: at,
-        uses_since: habit_uses.iter().filter(|u| u.at > at).count(),
-        alternative_uses: since.as_ref().map(Vec::len),
-        alternative_completed_uses: since.map(|v| v.iter().filter(|u| !u.failed).count()),
+        uses_since: total(habit_uses.iter().filter(|u| u.at > at)),
+        alternative_uses: since.as_ref().map(|v| total(v.iter().copied())),
+        alternative_completed_uses: since.map(|v| total(v.into_iter().filter(|u| !u.failed))),
     })
 }
 
@@ -542,13 +603,12 @@ fn contrasts_of(uses: &[&Use], last_stands: Option<i64>) -> Vec<HabitContrast> {
     let mut out: Vec<HabitContrast> = group_by(uses.iter().copied(), |u| u.signature())
         .into_iter()
         .filter_map(|(signature, group)| {
-            let good = group.iter().filter(|u| !u.turned_back()).count();
-            let bad = group.iter().filter(|u| u.turned_back()).count();
+            let good = total(group.iter().copied().filter(|u| !u.turned_back()));
+            let bad = total(group.iter().copied().filter(|u| u.turned_back()));
             let new_bad = group
                 .iter()
-                .filter(|u| u.turned_back() && last_stands.is_none_or(|s| u.at > s))
-                .count();
-            (good > 0 && new_bad > 0).then_some(HabitContrast {
+                .any(|u| u.turned_back() && last_stands.is_none_or(|s| u.at > s));
+            (good > 0 && new_bad).then_some(HabitContrast {
                 signature,
                 completed: good,
                 turned_back: bad,
@@ -566,7 +626,7 @@ fn contrasts_of(uses: &[&Use], last_stands: Option<i64>) -> Vec<HabitContrast> {
 fn slots_of(uses: &[Use]) -> Vec<HabitSlot> {
     let seen = uses
         .iter()
-        .flat_map(|u| u.slots.iter().map(move |s| (s, u.at)));
+        .flat_map(|u| u.slots.iter().map(move |s| (s, u)));
     let mut slots: Vec<HabitSlot> = group_by(seen, |(s, _)| (s.name.clone(), s.kind))
         .into_iter()
         .map(|((name, kind), seen)| {
@@ -574,9 +634,9 @@ fn slots_of(uses: &[Use]) -> Vec<HabitSlot> {
                 .into_iter()
                 .map(|(value, hits)| HabitSlotValue {
                     value,
-                    count: hits.len(),
-                    first_seen_at_epoch_millis: hits.iter().map(|h| h.1).min().expect("a hit"),
-                    last_seen_at_epoch_millis: hits.iter().map(|h| h.1).max().expect("a hit"),
+                    count: total(hits.iter().map(|h| h.1)),
+                    first_seen_at_epoch_millis: hits.iter().map(|h| h.1.at).min().expect("a hit"),
+                    last_seen_at_epoch_millis: hits.iter().map(|h| h.1.at).max().expect("a hit"),
                 })
                 .collect();
             values.sort_by(|a, b| {

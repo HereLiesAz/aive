@@ -116,6 +116,6 @@ class ProcedureCandidateProposalService(
                 episode.taskRunId == trace.taskRunId &&
                 episode.taskDefinitionId == trace.taskDefinitionId &&
                 episode.sourceSessionId == "executor:${trace.taskRunId}:${trace.attempt}" &&
-                episode.userPrompt == "Execution receipt ${trace.receiptKey}: ${trace.contextualSummary()}"
+                episode.userPrompt == "Execution receipt ${trace.receiptKey}: ${trace.asWritten().contextualSummary()}"
         }
 }

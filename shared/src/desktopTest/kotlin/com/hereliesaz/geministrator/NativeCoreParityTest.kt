@@ -1305,6 +1305,21 @@ class NativeCoreParityTest {
         createdAtEpochMillis = 42,
     )
 
+    /** Folded by the native store, a habit is what every receipt makes it, and Kotlin reads the folded receipt back whole. */
+    @Test
+    fun aFoldedBankFormsTheHabitEveryReceiptForms() = runBlocking {
+        NativeCore.require()
+        val file = java.io.File.createTempFile("aive-native-folds", ".db").apply { delete(); deleteOnExit() }
+        val native = assertNotNull(openNativeProcedureStore("root", file.absolutePath))
+        val receipts = (1..40).map { procedureReceipt("root", "$it", it * 10L) }
+        receipts.forEach { assertTrue(native.addMissing(ProcedureMutation(tracesToAdd = listOf(it)))) }
+        val held = native.tracesFor("github-action:ci.yml")
+        assertTrue(held.size < receipts.size)
+        assertEquals(receipts.size, held.sumOf { it.uses })
+        assertEquals(formHabitsNatively(receipts), formHabitsNatively(held))
+        receipts.forEach { assertFalse(native.addMissing(ProcedureMutation(tracesToAdd = listOf(it))), "a folded run was counted again") }
+    }
+
     /**
      * The Rust-owned procedure bank in a file of its own, against [InMemoryProcedureStore] (the oracle: the SQL store runs the same
      * invariants): the same commits give the same snapshots, the same refusals are refused, and a revision conflict is `false`.

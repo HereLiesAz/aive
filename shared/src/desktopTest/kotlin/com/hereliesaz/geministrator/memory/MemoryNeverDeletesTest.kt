@@ -24,7 +24,7 @@ class MemoryNeverDeletesTest {
     @Test
     fun theStoreInterfacesOfferOnlyReadsAndAppendingCommits() {
         assertEquals(emptyList(), names(MemoryStore::class.java).filter { forbidden.containsMatchIn(it) })
-        // The procedural catalog is add-only as well, and keeps every receipt.
+        // The procedural catalog is add-only as well; folding a habit's runs is the bank's own work, not something a caller asks for.
         assertEquals(emptyList(), names(ProcedureStore::class.java).filter { forbidden.containsMatchIn(it) })
         assertEquals(emptyList(), names(MemoryLineage::class.java).filter { forbidden.containsMatchIn(it) })
     }

@@ -366,8 +366,11 @@ history is held (`rawUsage`: characters and episodes), nothing more.
   same procedures file imported twice is held twice. The one exception is a source (`ProcedureArtifact`), which is addressed by the
   SHA-256 of its own bytes: identical bytes are one source, not stored again. `ChatArchiveParser` likewise keeps every message of an
   archive in order, repeats included (the same file chosen twice gets distinct message ids).
-- **Execution receipts are kept forever.** The procedural store caps no bank's receipts and deletes none. Habits are formed one
-  operation's receipts at a time through an indexed column (`traceOperations`, `tracesFor`), so every receipt counts.
+- **Runs fold into their habit.** The runs of one action (the same operation with the same values, in the same place, ended the same
+  way) become one record as they are written, with how often it ran and what followed it; the newest six runs of a workflow stay whole.
+  Runs are the same action only when they match exactly, never by likeness of meaning. Every run counts, folded or whole, and habits are formed
+  one operation at a time through an indexed column (`traceOperations`, `tracesFor`). What was said about a habit (flags, decisions, declined
+  approvals) stays whole. See [HABITS_AS_MEMORY.md](architecture/HABITS_AS_MEMORY.md#runs-fold-into-the-habit-rust-habitsfold).
 - **Banked text is banked as supplied; recalled text is supplied without a note.** The memory layer makes no judgment about what goes in: session envelopes, direct replies and collective deposits are not scrubbed or cut (`ControlRedaction` still scrubs the failure
   reasons and keeper messages that role-instruction proposals quote, and procedure traces). Recall blocks ("Relevant memory",
   "Memory timeline", "Recalled on request") and the memory protocol carry no note on how to treat the text, not even a uniform one:

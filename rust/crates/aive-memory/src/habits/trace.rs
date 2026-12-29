@@ -1,5 +1,6 @@
 //! Execution receipts (`ProcedureTrace.kt`): what a habit is computed from. A receipt is never rewritten;
-//! a verification, a flag and a deliberation are new receipts beside the original.
+//! a verification, a flag and a deliberation are new receipts beside the original. The runs of one action fold into one
+//! record of them ([`ProcedureTraceFold`]).
 
 use super::hit;
 use super::kotlin::hash_hex;
@@ -281,6 +282,55 @@ pub fn is_environment(text: &str) -> bool {
     )
 }
 
+/// The steps done one after another after a folded run, in the order they finished.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProcedureFoldSteps {
+    pub operations: Vec<String>,
+    /// How many of them, from the first, went without one failing or being turned back: the most of any time they were done.
+    pub clean: u32,
+    /// When each last finished.
+    pub at: Vec<i64>,
+}
+
+/// The runs a receipt stands for, when it stands for more than itself: every one the same operation with the same values,
+/// ended the same way ([`super::fold`]). The receipt itself is the newest run's; its verification is every run's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProcedureTraceFold {
+    pub uses: u32,
+    pub first_at_epoch_millis: i64,
+    /// When the newest runs finished, newest first: as many as a habit's recent outcomes read.
+    pub newest_at_epoch_millis: Vec<i64>,
+    /// What followed these runs, the same operations in the same order once.
+    #[serde(default)]
+    pub followed_by: Vec<ProcedureFoldSteps>,
+}
+
+impl ProcedureTraceFold {
+    fn validate(&self, last: i64) -> Result<(), String> {
+        let newest = &self.newest_at_epoch_millis;
+        if newest.is_empty()
+            || newest.len() > super::formation::RECENT.min(self.uses as usize)
+            || newest[0] != last
+            || newest.windows(2).any(|w| w[0] < w[1])
+            || self.first_at_epoch_millis > newest[newest.len() - 1]
+        {
+            return Err("A folded receipt's counts and times disagree".into());
+        }
+        if self.followed_by.iter().any(|steps| {
+            steps.operations.is_empty()
+                || steps.operations.len() > super::fold::FOLLOWING
+                || steps.at.len() != steps.operations.len()
+                || steps.clean as usize > steps.operations.len()
+                || !steps.operations.iter().all(|o| is_operation(o))
+        }) {
+            return Err("Invalid steps after a folded receipt".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProcedureTrace {
@@ -310,6 +360,9 @@ pub struct ProcedureTrace {
     pub deliberation: Option<ProcedureTraceDeliberation>,
     #[serde(default)]
     pub environment: Option<String>,
+    /// Present exactly on a receipt that stands for folded runs.
+    #[serde(default)]
+    pub folded: Option<ProcedureTraceFold>,
 }
 
 impl ProcedureTrace {
@@ -343,6 +396,7 @@ impl ProcedureTrace {
             flag: None,
             deliberation: None,
             environment: None,
+            folded: None,
         }
     }
 
@@ -352,6 +406,20 @@ impl ProcedureTrace {
         }
         if (self.phase == ProcedureTracePhase::Deliberation) != self.deliberation.is_some() {
             return Err("A deliberation is carried by, and only by, a Deliberation receipt".into());
+        }
+        if let Some(folded) = &self.folded {
+            if !matches!(
+                self.phase,
+                ProcedureTracePhase::Dispatch | ProcedureTracePhase::Reconcile
+            ) || self.operation.is_none()
+                || !matches!(
+                    self.outcome,
+                    ProcedureTraceOutcome::Completed | ProcedureTraceOutcome::Failed
+                )
+            {
+                return Err("Only finished runs of a named operation are folded".into());
+            }
+            folded.validate(self.recorded_at_epoch_millis)?;
         }
         if self.workflow_id.kblank() || self.project_id.kblank() {
             return Err("A receipt names its workflow and project".into());

@@ -1960,7 +1960,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_method_nativeprocedurestore_trace_operations() and 0xFFFF) != 56092) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_method_nativeprocedurestore_traces_for() and 0xFFFF) != 22730) {
+    if ((lib.uniffi_aive_ffi_checksum_method_nativeprocedurestore_traces_for() and 0xFFFF) != 51124) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_nativereplayledger_apply() and 0xFFFF) != 3278) {
@@ -5040,7 +5040,7 @@ public interface NativeProcedureStoreInterface {
     fun `traceOperations`(): List<OperationCount>
     
     /**
-     * Every receipt stored for `operation`, oldest first; nothing is capped.
+     * What is stored for `operation`: its folded runs, then the whole receipts, oldest first; nothing is capped.
      */
     fun `tracesFor`(`operation`: kotlin.String): List<kotlin.String>
     
@@ -5248,7 +5248,7 @@ open class NativeProcedureStore: Disposable, AutoCloseable, NativeProcedureStore
 
     
     /**
-     * Every receipt stored for `operation`, oldest first; nothing is capped.
+     * What is stored for `operation`: its folded runs, then the whole receipts, oldest first; nothing is capped.
      */
     @Throws(FfiException::class)override fun `tracesFor`(`operation`: kotlin.String): List<kotlin.String> {
             return FfiConverterSequenceString.lift(

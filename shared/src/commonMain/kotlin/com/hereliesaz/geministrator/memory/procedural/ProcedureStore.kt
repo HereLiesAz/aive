@@ -33,10 +33,10 @@ data class ProcedureMutation(
 interface ProcedureStore {
     suspend fun read(): ProcedureSnapshot
 
-    /** Every named operation the bank holds receipts for, with how many receipts are stored for it. */
+    /** Every named operation the bank holds receipts for, with how many records are stored for it (runs folded into one are one). */
     suspend fun traceOperations(): Map<String, Int>
 
-    /** Every receipt stored for [operation], oldest first. Nothing is capped. */
+    /** What is stored for [operation]: its folded runs ([ProcedureTrace.folded]), then the whole receipts, oldest first. Nothing is capped. */
     suspend fun tracesFor(operation: String): List<ProcedureTrace>
 
     /** The source stored under [digest], or null. */
@@ -54,7 +54,7 @@ interface ProcedureStore {
 
 /**
  * Per-workflow test/preview implementation, using exactly the same invariants as the
- * Rust-owned procedure store ([openNativeProcedureStore]). No persistence is claimed.
+ * Rust-owned procedure store ([openNativeProcedureStore]). No persistence is claimed, and receipts stay whole: nothing is folded.
  */
 class InMemoryProcedureStore(
     val workflowId: String,
@@ -208,11 +208,11 @@ class ProcedureBankCatalog(
     }
 
     /**
-     * Every named operation [workflowId]'s habits can form from, with the number of receipts stored for it
+     * Every named operation [workflowId]'s habits can form from, with the number of records stored for it
      * across the banks in reach: its own, its ancestors', and, read-only, those of the other workflows of its
      * project and of its repository ([MemoryLineage.readOnlyNeighboursOf]). A bank that cannot be read is an error: its receipts
-     * are never taken for none. Receipts are kept forever
-     * and every one counts; the count is read from the bank's index, not by loading its receipts.
+     * are never taken for none. Every run counts,
+     * folded or whole; the number is read from the bank's index, not by loading its receipts.
      */
     suspend fun habitOperations(workflowId: String): Map<String, Int> {
         val counts = mutableMapOf<String, Int>()
@@ -224,17 +224,17 @@ class ProcedureBankCatalog(
         return counts.toList().sortedBy { it.first }.toMap()
     }
 
-    /** Every receipt for [operation] in reach of [workflowId] (see [habitOperations]), none dropped. */
+    /** Every record for [operation] in reach of [workflowId] (see [habitOperations]), none dropped. */
     suspend fun habitTracesFor(workflowId: String, operation: String): List<ProcedureTrace> =
         habitBanks(workflowId).flatMap { bank -> own(bank).tracesFor(operation) }
 
-    /** Every receipt in reach of [workflowId]'s habits, none dropped: what the native sequence, offer and eligibility calls read. */
+    /** Every record in reach of [workflowId]'s habits, none dropped: what the native sequence, offer and eligibility calls read. */
     internal suspend fun habitTraces(workflowId: String): List<ProcedureTrace> =
         habitOperations(workflowId).keys.flatMap { habitTracesFor(workflowId, it) }
 
     /**
      * The habits [workflowId] has formed, one operation's receipts in memory at a time (plus those of the
-     * alternative an override names), formed by the native core ([formHabitsNatively]). Equal to forming from all receipts at once.
+     * alternative an override names), formed by the native core ([formHabitsNatively]). Equal to forming from every receipt at once.
      */
     suspend fun formedHabits(workflowId: String, settings: HabitSettings = HabitSettings()): List<FormedHabit> {
         val formedHabits = mutableListOf<FormedHabit>()

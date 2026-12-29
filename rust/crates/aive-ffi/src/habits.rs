@@ -167,7 +167,7 @@ impl NativeProcedureStore {
             .collect())
     }
 
-    /// Every receipt stored for `operation`, oldest first; nothing is capped.
+    /// What is stored for `operation`: its folded runs, then the whole receipts, oldest first; nothing is capped.
     pub fn traces_for(&self, operation: String) -> Result<Vec<String>, FfiError> {
         Ok(self
             .store

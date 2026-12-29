@@ -18,14 +18,20 @@ data class HabitLogEntry(
     enum class Kind { Started, Finished, Reviewed, Flag, Decision }
 
     /** One line for a screen or a copied log. */
-    @OptIn(ExperimentalTime::class)
     fun line(): String =
-        Instant.fromEpochMilliseconds(atEpochMillis).toString().take(16).replace('T', ' ') +
+        minute(atEpochMillis) +
             " UTC  " + kind.name.lowercase().padEnd(8) + " " + operation + "  " + text
+
+    companion object {
+        /** The UTC minute of [atEpochMillis], as the log prints it. */
+        @OptIn(ExperimentalTime::class)
+        internal fun minute(atEpochMillis: Long): String =
+            Instant.fromEpochMilliseconds(atEpochMillis).toString().take(16).replace('T', ' ')
+    }
 }
 
 object HabitLog {
-    /** Lines on one page of the log. A larger limit reads further back: every receipt is kept. */
+    /** Lines on one page of the log. A larger limit reads further back: nothing is dropped, and runs folded into the habit are one line. */
     const val DEFAULT_LIMIT = 100
 
     /** Newest first; equal instants by text. */
@@ -63,6 +69,13 @@ object HabitLog {
                 "\"${quoted(trace.deliberation.text)}\"" +
                 (trace.deliberation.alternative?.let { " Instead: \"${quoted(it)}\"" }.orEmpty()) +
                 (trace.deliberation.alternativeOperation?.let { " ($it)" }.orEmpty())
+            trace.folded != null -> HabitLogEntry.Kind.Finished to
+                "${trace.outcome.name.lowercase()} ${if (trace.uses == 1) "once" else "${trace.uses} times"}$where$values" +
+                when (trace.verification) {
+                    ProcedureTraceVerification.Unknown -> ""
+                    ProcedureTraceVerification.Verified -> ", approved by a reviewer"
+                    ProcedureTraceVerification.Rejected -> ", turned back by a reviewer"
+                } + ", first at ${HabitLogEntry.minute(trace.folded.firstAtEpochMillis)} UTC, run ${trace.workflowId}"
             trace.phase == ProcedureTracePhase.Verification -> HabitLogEntry.Kind.Reviewed to
                 when {
                     trace.executorKind == HabitFormation.KEEPER_DECLINE_KIND -> "you declined its approval task$where"

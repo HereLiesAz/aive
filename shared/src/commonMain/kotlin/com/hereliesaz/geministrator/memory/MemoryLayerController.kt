@@ -2003,7 +2003,7 @@ class MemoryLayerController(
     }
 
     /**
-     * Every receipt behind the habits of [workflowId], none dropped, or none while memory or procedural capture is off.
+     * Every record behind the habits of [workflowId], folded or whole, none dropped, or none while memory or procedural capture is off.
      * The native core forms the sequences, the offer and the eligibility from these.
      */
     suspend fun habitTraces(workflowId: String): List<com.hereliesaz.geministrator.memory.procedural.ProcedureTrace> {

@@ -17,6 +17,7 @@ All notable changes to **The Aive** are documented here from the current product
 - **A chat is stored once.** Its sections, the memories in its own words and its prompt point into it, ids are not repeated, long text is compressed, and a vector takes a quarter of the room. Existing banks are rewritten this way when opened.
 - **Memory takes far less room.** Recall reads the bank from disk for each question and keeps no copy of it. One real 172 KB chat took about 187 MB of RAM and 26 MB on disk before; between questions it takes 0.3 MB and 2.7 MB now, and more questions about it are answered (92%, from 84%), in about 43 ms each.
 - **The vector model is in RAM only while something is being embedded.** Loading it adds about 0.16 s to a question on a desktop processor. (Kotlin not compiled, tests not run.)
+- **Repeated runs fold into their habit.** The runs of one action are one record with its counts instead of a record each: 5,000 runs take 0.6 to 2.0 MB instead of 6.4 MB, and the habits and sequences formed from them are the same. Only identical actions are folded; what was said about a habit stays whole. (Kotlin not compiled, tests not run.)
 - Bisociation reads the few memories around its seed instead of the whole bank.
 - A weak match comes last instead of being left out, and every recalled memory gets a share of the prompt.
 - An on-device task whose adapter cannot run is refused with the reason, instead of being answered by an untrained base model.

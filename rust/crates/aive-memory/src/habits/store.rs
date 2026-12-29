@@ -4,22 +4,28 @@
 //! transaction; the revision is read from SQLite on every operation, never cached; a stored row that is
 //! invalid, foreign or dangling makes the bank unreadable instead of being silently filtered.
 //!
-//! Receipts are kept forever and every one counts. Reads are keyed: [`SqlProcedureStore::trace_operations`]
-//! counts receipts per operation from the index and [`SqlProcedureStore::traces_for`] reads one operation's
-//! receipts, so habits form one operation at a time ([`formed_habits`]) and equal forming from all receipts.
+//! Every run counts, and the runs of one action fold into one record with their counts ([`super::fold`]) as receipts are
+//! written: a bank holds its newest runs whole and the rest folded. Reads are keyed: [`SqlProcedureStore::trace_operations`]
+//! counts records per operation from the index and [`SqlProcedureStore::traces_for`] reads one operation's
+//! records, so habits form one operation at a time ([`HabitReach::formed_habits`]) and equal forming from every receipt.
 
 use super::action::{fingerprint, MAX_SOURCE_BYTES};
+use super::fold;
 use super::formation::{self, FormedHabit, HabitSettings};
 use super::hit;
 use super::kotlin::KotlinStr;
 use super::log::{self, HabitLogEntry};
+use super::replay::sha256_hex;
 use super::sequences;
-use super::trace::ProcedureTrace;
+use super::trace::{
+    ProcedureTrace, ProcedureTraceOutcome, ProcedureTracePhase, ProcedureTraceVerification,
+};
 use rusqlite::{params, Connection, OptionalExtension, ToSql, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
-/// The schema of `Procedure.sq`.
+/// The schema. `procedure_fold` holds the folded runs, and `procedure_folded` the marks (64 bits of a key's digest) of the
+/// receipts folded into them that could be reported again.
 pub const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS procedure_meta (
   key TEXT NOT NULL PRIMARY KEY,
@@ -42,6 +48,13 @@ CREATE TABLE IF NOT EXISTS procedure_trace (
   operation TEXT
 );
 CREATE INDEX IF NOT EXISTS procedure_trace_operation ON procedure_trace(operation);
+CREATE TABLE IF NOT EXISTS procedure_fold (
+  receipt_key TEXT NOT NULL PRIMARY KEY,
+  body TEXT NOT NULL,
+  operation TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS procedure_fold_operation ON procedure_fold(operation);
+CREATE TABLE IF NOT EXISTS procedure_folded (receipt INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS procedure_artifact (
   digest TEXT NOT NULL PRIMARY KEY,
   body TEXT NOT NULL
@@ -336,7 +349,8 @@ pub struct ProcedureSnapshot {
     pub definitions: Vec<ProcedureDefinition>,
     #[serde(default)]
     pub evidence: Vec<ProcedureEvidence>,
-    /// Every execution receipt, source-redacted, independent of summarized contextual memory.
+    /// The execution receipts, source-redacted, independent of summarized contextual memory; the runs of one action folded
+    /// into one ([`super::fold`]) when they come from a [`SqlProcedureStore`].
     #[serde(default)]
     pub traces: Vec<ProcedureTrace>,
     #[serde(default)]
@@ -476,7 +490,7 @@ fn bank_key(workflow_id: &str) -> Result<(), String> {
 }
 
 /// Per-workflow test/preview store, with exactly the same invariants as [`SqlProcedureStore`]. No
-/// persistence is claimed.
+/// persistence is claimed, and receipts stay whole: nothing is folded.
 #[derive(Debug)]
 pub struct InMemoryProcedureStore {
     pub workflow_id: String,
@@ -559,12 +573,49 @@ impl From<StoreCorruption> for StoreError {
 }
 
 const HAS_TRACE: &str = "SELECT 1 FROM procedure_trace WHERE receipt_key = ?";
+const HAS_FOLD: &str = "SELECT 1 FROM procedure_fold WHERE receipt_key = ?";
 const HAS_ARTIFACT: &str = "SELECT 1 FROM procedure_artifact WHERE digest = ?";
 
 fn exists(conn: &Connection, sql: &str, key: &[&dyn ToSql]) -> Result<bool, StoreCorruption> {
     conn.prepare_cached(sql)
         .and_then(|mut s| s.exists(key))
         .map_err(corrupt)
+}
+
+/// What folding a bank writes: the new records of each operation that changes, and the runs that are in them.
+struct Folding {
+    records: BTreeMap<String, Vec<ProcedureTrace>>,
+    folded: Vec<fold::Run>,
+    /// When the newest folded run finished.
+    until: Option<i64>,
+}
+
+/// The mark a folded receipt leaves: 64 bits of its key's digest.
+fn mark_of(key: &str) -> i64 {
+    let digest = sha256_hex(key.as_bytes());
+    u64::from_str_radix(&digest[..16], 16).expect("a digest is hexadecimal") as i64
+}
+
+fn is_marked(conn: &Connection, key: &str) -> Result<bool, StoreCorruption> {
+    exists(
+        conn,
+        "SELECT 1 FROM procedure_folded WHERE receipt = ?",
+        &[&mark_of(key)],
+    )
+}
+
+fn mark(conn: &Connection, key: &str) -> Result<(), StoreCorruption> {
+    conn.prepare_cached("INSERT OR IGNORE INTO procedure_folded (receipt) VALUES (?)")
+        .and_then(|mut s| s.execute([mark_of(key)]))
+        .map(|_| ())
+        .map_err(corrupt)
+}
+
+/// Whether the bank holds the receipt under `key`, whole or folded.
+fn holds_receipt(conn: &Connection, key: &str) -> Result<bool, StoreCorruption> {
+    Ok(exists(conn, HAS_TRACE, &[&key])?
+        || exists(conn, HAS_FOLD, &[&key])?
+        || is_marked(conn, key)?)
 }
 
 /// Durable, workflow-owned procedural catalogue in SQLite.
@@ -623,8 +674,11 @@ impl SqlProcedureStore {
         workflow_id: &str,
         conn: &Connection,
     ) -> Result<ProcedureSnapshot, StoreCorruption> {
-        let traces: Vec<ProcedureTrace> =
-            Self::bodies(conn, "SELECT body FROM procedure_trace ORDER BY rowid")?;
+        let traces: Vec<ProcedureTrace> = [
+            Self::bodies(conn, "SELECT body FROM procedure_fold ORDER BY rowid")?,
+            Self::bodies(conn, "SELECT body FROM procedure_trace ORDER BY rowid")?,
+        ]
+        .concat();
         let snapshot = ProcedureSnapshot {
             revision: Self::revision(conn)?,
             definitions: Self::bodies(
@@ -673,8 +727,8 @@ impl SqlProcedureStore {
             .map_err(|e| StoreError::Corrupt(corrupt(e)))?;
         let mut fresh = mutation.clone();
         let (mut known, mut failed) = (HashSet::new(), None);
-        let mut new_row = |sql: &str, key: String| {
-            let held = exists(&tx, sql, &[&key]).unwrap_or_else(|e| {
+        let mut new_row = |held: Result<bool, StoreCorruption>, key: String| {
+            let held = held.unwrap_or_else(|e| {
                 failed = Some(e);
                 true
             });
@@ -682,10 +736,10 @@ impl SqlProcedureStore {
         };
         fresh
             .traces_to_add
-            .retain(|t| new_row(HAS_TRACE, t.receipt_key()));
+            .retain(|t| new_row(holds_receipt(&tx, &t.receipt_key()), t.receipt_key()));
         fresh
             .artifacts_to_add
-            .retain(|a| new_row(HAS_ARTIFACT, a.digest.clone()));
+            .retain(|a| new_row(exists(&tx, HAS_ARTIFACT, &[&a.digest]), a.digest.clone()));
         if let Some(e) = failed {
             return Err(e.into());
         }
@@ -758,7 +812,7 @@ impl SqlProcedureStore {
         }
         for t in &records.traces {
             refuse(
-                exists(&tx, HAS_TRACE, &[&t.receipt_key()])?,
+                holds_receipt(&tx, &t.receipt_key())?,
                 "An execution receipt can be stored only once per workflow and attempt",
             )?;
         }
@@ -789,12 +843,23 @@ impl SqlProcedureStore {
             )
             .map_err(db)?;
         }
+        let mut folded: Vec<ProcedureTrace> = Vec::new();
         for t in &mutation.traces_to_add {
+            if t.folded.is_some() {
+                folded.push(t.clone());
+                continue;
+            }
+            if Self::review_folded(workflow_id, &tx, t)? {
+                continue;
+            }
             tx.execute(
                 "INSERT INTO procedure_trace (receipt_key, body, operation) VALUES (?, ?, ?)",
                 params![t.receipt_key(), t.to_json(), t.operation],
             )
             .map_err(db)?;
+        }
+        if mutation.traces_to_add.iter().any(|t| t.operation.is_some()) {
+            Self::fold_runs(workflow_id, &tx, folded)?;
         }
         for a in &mutation.artifacts_to_add {
             let body = json(&|| serde_json::to_string(a))?;
@@ -812,12 +877,187 @@ impl SqlProcedureStore {
         tx.commit().map_err(db)
     }
 
-    /// Every named operation the bank holds receipts for, with how many receipts are stored for it. Read
-    /// from the index, not by loading the receipts.
+    /// The folded runs of `operation`.
+    fn records(
+        workflow_id: &str,
+        conn: &Connection,
+        operation: &str,
+    ) -> Result<Vec<ProcedureTrace>, StoreCorruption> {
+        Self::receipts_of(
+            workflow_id,
+            conn,
+            "SELECT body FROM procedure_fold WHERE operation = ? ORDER BY rowid",
+            operation,
+        )
+    }
+
+    fn write_record(conn: &Connection, t: &ProcedureTrace) -> Result<(), StoreCorruption> {
+        conn.prepare_cached(
+            "INSERT INTO procedure_fold (receipt_key, body, operation) VALUES (?, ?, ?)",
+        )
+        .and_then(|mut s| s.execute(params![t.receipt_key(), t.to_json(), t.operation]))
+        .map(|_| ())
+        .map_err(corrupt)
+    }
+
+    /// Writes `records` in place of the folded runs held for `operation`.
+    fn write_records(
+        conn: &Connection,
+        operation: &str,
+        records: &[ProcedureTrace],
+    ) -> Result<(), StoreCorruption> {
+        conn.execute(
+            "DELETE FROM procedure_fold WHERE operation = ?",
+            [operation],
+        )
+        .map_err(corrupt)?;
+        records.iter().try_for_each(|t| Self::write_record(conn, t))
+    }
+
+    /// Counts `t` in the folded runs when it is a review of one of them. False when it is anything else, to be stored.
+    fn review_folded(
+        workflow_id: &str,
+        conn: &Connection,
+        t: &ProcedureTrace,
+    ) -> Result<bool, StoreCorruption> {
+        let Some(operation) = t.operation.as_deref() else {
+            return Ok(false);
+        };
+        if t.phase != ProcedureTracePhase::Verification {
+            return Ok(false);
+        }
+        let marked = |phase, verification| {
+            let mut other = t.clone();
+            other.phase = phase;
+            other.outcome = ProcedureTraceOutcome::Completed;
+            other.verification = verification;
+            is_marked(conn, &other.receipt_key())
+        };
+        use ProcedureTraceVerification::{Rejected, Unknown, Verified};
+        if !marked(ProcedureTracePhase::Reconcile, Unknown)?
+            && !marked(ProcedureTracePhase::Dispatch, Unknown)?
+        {
+            return Ok(false);
+        }
+        // One rejection outweighs any approval, whichever came first.
+        let counted = if marked(ProcedureTracePhase::Verification, Rejected)? {
+            true
+        } else {
+            let was = if marked(ProcedureTracePhase::Verification, Verified)? {
+                Verified
+            } else {
+                Unknown
+            };
+            // Runs that cannot be read are not changed; the review is kept whole.
+            let Ok(mut records) = Self::records(workflow_id, conn, operation) else {
+                return Ok(false);
+            };
+            let found = fold::review(&mut records, t, was);
+            if found {
+                Self::write_records(conn, operation, &records)?;
+            }
+            found
+        };
+        if counted {
+            mark(conn, &t.receipt_key())?;
+        }
+        Ok(counted)
+    }
+
+    /// Folds every finished run but the bank's newest [`fold::WHOLE`], and `incoming`, runs another bank or an archive had
+    /// folded. What is read is what the folded bank holds: the whole receipts, and the records of the operations that change.
+    /// A bank whose rows cannot be read still records: nothing is folded in it, and reading it is the error it was.
+    fn fold_runs(
+        workflow_id: &str,
+        conn: &Connection,
+        incoming: Vec<ProcedureTrace>,
+    ) -> Result<(), StoreCorruption> {
+        let Ok(plan) = Self::folding(workflow_id, conn, &incoming) else {
+            for t in &incoming {
+                Self::write_record(conn, t)?;
+            }
+            return Ok(());
+        };
+        for (operation, records) in &plan.records {
+            Self::write_records(conn, operation, records)?;
+        }
+        for run in &plan.folded {
+            for t in &run.receipts {
+                let key = t.receipt_key();
+                conn.prepare_cached("DELETE FROM procedure_trace WHERE receipt_key = ?")
+                    .and_then(|mut s| s.execute([&key]))
+                    .map_err(corrupt)?;
+                // A workflow's own tasks are reported again when it is picked up after a restart; an agent's call is not.
+                if !run.is_agent_call() {
+                    mark(conn, &key)?;
+                }
+            }
+        }
+        if let Some(until) = plan.until {
+            conn.execute(
+                "INSERT OR REPLACE INTO procedure_meta (key, value) VALUES ('folded_until', ?)",
+                [until.to_string()],
+            )
+            .map_err(corrupt)?;
+        }
+        Ok(())
+    }
+
+    /// What [`Self::fold_runs`] is to write. Changes nothing.
+    fn folding(
+        workflow_id: &str,
+        conn: &Connection,
+        incoming: &[ProcedureTrace],
+    ) -> Result<Folding, StoreCorruption> {
+        let said: Vec<ProcedureTrace> = Self::bodies(
+            conn,
+            "SELECT body FROM procedure_trace WHERE operation IS NOT NULL ORDER BY rowid",
+        )?;
+        let mut runs = fold::finished(&said);
+        let old = runs.len().saturating_sub(fold::WHOLE);
+        let until: Option<String> = conn
+            .query_row(
+                "SELECT value FROM procedure_meta WHERE key = 'folded_until'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(corrupt)?;
+        let until: Option<i64> = until.map(|t| t.parse()).transpose().map_err(corrupt)?;
+        let mut fresh: BTreeMap<String, Vec<ProcedureTrace>> = BTreeMap::new();
+        for t in incoming {
+            let operation = t.operation.clone().unwrap_or_default();
+            fresh.entry(operation).or_default().push(t.clone());
+        }
+        for (i, run) in runs.iter().enumerate().take(old) {
+            // A run older than one already folded has lost sight of what came right after it.
+            let followed = until.is_none_or(|u| run.used.at >= u);
+            fresh
+                .entry(run.used.operation.clone())
+                .or_default()
+                .push(fold::record_of(&runs, i, followed));
+        }
+        let mut records = BTreeMap::new();
+        for (operation, new) in fresh {
+            let mut all = Self::records(workflow_id, conn, &operation)?;
+            all.extend(new);
+            let boundaries = fold::boundaries(&operation, &said, &all);
+            records.insert(operation, fold::merge(all, &boundaries));
+        }
+        runs.truncate(old);
+        Ok(Folding {
+            until: runs.last().map(|r| r.used.at).max(until),
+            folded: runs,
+            records,
+        })
+    }
+
+    /// Every named operation the bank holds receipts for, with how many records are stored for it (the runs folded into one
+    /// are one). Read from the index, not by loading the receipts.
     pub fn trace_operations(&self) -> Result<BTreeMap<String, usize>, StoreCorruption> {
         let mut stmt = self
             .conn
-            .prepare("SELECT operation, COUNT(*) AS total FROM procedure_trace WHERE operation IS NOT NULL GROUP BY operation ORDER BY operation")
+            .prepare("SELECT operation, COUNT(*) FROM (SELECT operation FROM procedure_trace WHERE operation IS NOT NULL UNION ALL SELECT operation FROM procedure_fold) GROUP BY operation")
             .map_err(corrupt)?;
         let rows = stmt
             .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
@@ -830,20 +1070,33 @@ impl SqlProcedureStore {
         Ok(out)
     }
 
-    /// Every receipt stored for `operation`, oldest first. Nothing is capped. A receipt of another workflow,
-    /// or one filed under an operation it does not name, makes the bank unreadable.
+    /// Every receipt stored for `operation`: its folded runs, then the whole ones, oldest first. Nothing is capped. A receipt
+    /// of another workflow, or one filed under an operation it does not name, makes the bank unreadable.
     pub fn traces_for(&self, operation: &str) -> Result<Vec<ProcedureTrace>, StoreCorruption> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT body FROM procedure_trace WHERE operation = ? ORDER BY rowid")
-            .map_err(corrupt)?;
+        let mut out = Self::records(&self.workflow_id, &self.conn, operation)?;
+        out.extend(Self::receipts_of(
+            &self.workflow_id,
+            &self.conn,
+            "SELECT body FROM procedure_trace WHERE operation = ? ORDER BY rowid",
+            operation,
+        )?);
+        Ok(out)
+    }
+
+    fn receipts_of(
+        workflow_id: &str,
+        conn: &Connection,
+        sql: &str,
+        operation: &str,
+    ) -> Result<Vec<ProcedureTrace>, StoreCorruption> {
+        let mut stmt = conn.prepare_cached(sql).map_err(corrupt)?;
         let rows = stmt
             .query_map([operation], |r| r.get::<_, String>(0))
             .map_err(corrupt)?;
         let mut out = Vec::new();
         for body in rows {
             let t = ProcedureTrace::from_json(&body.map_err(corrupt)?).map_err(corrupt)?;
-            if t.workflow_id != self.workflow_id || t.operation.as_deref() != Some(operation) {
+            if t.workflow_id != workflow_id || t.operation.as_deref() != Some(operation) {
                 return Err(corrupt(
                     "A stored receipt does not belong to this bank and operation",
                 ));
@@ -874,14 +1127,15 @@ impl SqlProcedureStore {
 
 /// The banks a workflow's habits can form from: its own, its ancestors', and, read-only, those of the other
 /// workflows of its project (the reach of memory recall), as the caller's lineage decides. A bank that
-/// cannot be read is an error, so its habits are never taken for none. Receipts are kept forever and every one counts.
+/// cannot be read is an error, so its habits are never taken for none. Every run counts, folded or whole. Runs fold inside their own bank
+/// only: a workflow never writes another's.
 #[derive(Debug)]
 pub struct HabitReach<'a> {
     pub banks: Vec<&'a SqlProcedureStore>,
 }
 
 impl HabitReach<'_> {
-    /// Every named operation in reach, with the number of receipts stored for it across the banks.
+    /// Every named operation in reach, with the number of records stored for it across the banks.
     pub fn operations(&self) -> Result<BTreeMap<String, usize>, StoreCorruption> {
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
         for bank in &self.banks {
@@ -892,7 +1146,7 @@ impl HabitReach<'_> {
         Ok(counts)
     }
 
-    /// Every receipt for `operation` in reach, none dropped.
+    /// Every record for `operation` in reach, none dropped.
     pub fn traces_for(&self, operation: &str) -> Result<Vec<ProcedureTrace>, StoreCorruption> {
         let mut out = Vec::new();
         for bank in &self.banks {
@@ -912,7 +1166,7 @@ impl HabitReach<'_> {
     }
 
     /// The habits formed, one operation's receipts in memory at a time (plus those of the alternative an
-    /// override names). Equal to forming from all receipts at once.
+    /// override names). Equal to forming from every receipt at once.
     pub fn formed_habits(
         &self,
         settings: HabitSettings,

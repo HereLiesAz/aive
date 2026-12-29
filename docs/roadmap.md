@@ -74,7 +74,7 @@ Rulings that bound all of it: nothing is deleted or deduplicated, the whole chat
 **Responsibilities and sleep** ([`SLEEP.md`](architecture/SLEEP.md)). DONE: the scheduler, `habit-review`, `memory-recollection-link`, `memory-sort`, `procedure-review`, `semantic-associator` (#1703), the drain's gates, Deep REM on Android (`DeepRemWorker`) and the desktop tray.
 - [~] Long-term passes in Deep REM: `SleepState.allowsLongTerm` is now gated in `MemoryLayerController.runLongTermWhileDeepRem` (uncompiled until CI; runs upkeep once per non-empty bank per drain); consolidation across old and new remains OPEN.
 - OPEN, device: run the idle responsibilities on a phone with the second embedder installed; no device run of Deep REM or the mycelial layout is recorded.
-- OPEN: `Receipts kept forever` dedup-like rules the owner has not ruled on: `receiptKey` dedup in `procedureTraceSink`, one flag per run, one decision per run, episode-id idempotence for crash recovery (group 8).
+- OPEN: dedup-like rules on receipts the owner has not ruled on: `receiptKey` dedup in `procedureTraceSink`, one flag per run, one decision per run, episode-id idempotence for crash recovery (group 8).
 - BLOCKED on the owner: [`MEMORY_GIT_BANKS.md`](architecture/MEMORY_GIT_BANKS.md) (the LLM plugin's banks as encrypted commits): where the key lives, scrub or not, forget and retention, the commit cursor, workflow registration. Nothing built; the plugin's own work is on branch `claude/aive-memory-plugin`.
 
 ### 5. Store and Play
