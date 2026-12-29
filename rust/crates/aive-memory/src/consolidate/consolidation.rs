@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use super::contrast::{FUNCTION_WORDS, NEGATIONS};
+use super::contrast::{turns, FUNCTION_WORDS};
 use super::kt::{cmp_f32, cmp_utf16, len16, stable_hash};
 use super::model::{Bank, Batch, Edge, Node, Policy, Relation};
 use super::sentences::memory_sentences;
@@ -108,10 +108,6 @@ fn key(word: &str) -> String {
     word.trim_matches(|c: char| ".,;:!?\"'()“”‘’".contains(c))
         .to_lowercase()
         .replace('’', "'")
-}
-
-fn turns(key: &str) -> bool {
-    NEGATIONS.contains(&key) || key.ends_with("n't")
 }
 
 /// Whether two sentences that share this word overlap in what they say, and not only in how sentences are built.

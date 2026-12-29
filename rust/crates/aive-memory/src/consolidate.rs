@@ -37,3 +37,4 @@ pub mod text_clerks;
 pub mod time;
 pub mod variant;
 pub mod wordnet;
+pub mod writer;

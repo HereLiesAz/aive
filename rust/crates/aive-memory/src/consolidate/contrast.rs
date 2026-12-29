@@ -60,10 +60,15 @@ type SlotPair<'a> = (&'a [Token], &'a [Token]);
 const MAX_ALIGNED_TOKENS: usize = 512;
 const SLOT_SEPARATOR: &str = " | ";
 
-pub(super) const NEGATIONS: &[&str] = &[
+const NEGATIONS: &[&str] = &[
     "not", "never", "no", "none", "cannot", "can't", "don't", "doesn't", "isn't", "won't",
     "without", "nor",
 ];
+
+/// Whether a word, in lower case, turns round what is said.
+pub(super) fn turns(key: &str) -> bool {
+    NEGATIONS.contains(&key) || key.ends_with("n't")
+}
 
 /// Words that carry structure, not content: they can be shared but never make a slot a contrast.
 pub(super) const FUNCTION_WORDS: &[&str] = &[
