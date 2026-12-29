@@ -30,10 +30,21 @@ class MechanismProposalStoreTest {
         assertTrue(store.list().isEmpty())
     }
 
-    @Test fun theListIsBounded() = runBlocking {
+    @Test fun everyProposalStaysOpenWithItsWholeNote() = runBlocking {
         val store = MechanismProposalStore(MapSettings())
         val suggester = MechanismSuggester(mapOf("m" to listOf("alpha", "beta")))
-        repeat(MechanismProposalStore.MAX_OPEN + 5) { n -> store.add("alpha beta note $n", suggester.suggest("alpha beta"), n.toLong()) }
-        assertEquals(MechanismProposalStore.MAX_OPEN, store.list().size)
+        val long = "alpha beta " + "and what came of it ".repeat(40)
+        repeat(60) { n -> store.add("$long$n", suggester.suggest("alpha beta"), n.toLong()) }
+        assertEquals(60, store.list().size)
+        assertEquals(long + "0", store.list().first().note)
+    }
+
+    @Test fun aListThatCannotBeReadIsNeverWrittenOver() = runBlocking {
+        val settings = MapSettings()
+        settings.putString(MechanismProposalStore.KEY, "{not a list")
+        val store = MechanismProposalStore(settings)
+        assertEquals(0, store.add("alpha beta", MechanismSuggester(mapOf("m" to listOf("alpha", "beta"))).suggest("alpha beta"), 1L))
+        store.remove("1:m")
+        assertEquals("{not a list", settings.getStringOrNull(MechanismProposalStore.KEY))
     }
 }

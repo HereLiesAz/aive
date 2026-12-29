@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime
 import com.hereliesaz.geministrator.orchestration.OrchestrationPacket
 import com.hereliesaz.geministrator.orchestration.OrchestrationPlan
 import com.hereliesaz.geministrator.orchestration.reportLaunchProgress
+import com.hereliesaz.geministrator.orchestration.reportModelReply
 import com.hereliesaz.geministrator.orchestration.validateAgainst
 import com.hereliesaz.geministrator.workflow.MayChangeLines
 import kotlinx.serialization.json.Json
@@ -31,6 +32,7 @@ class TextGenerationOrchestrationAgentRuntime(
     private suspend fun invoke(instruction: String, packet: OrchestrationPacket): OrchestrationPlan {
         reportLaunchProgress("Waiting for the linked LLM…")
         val response = generatePlanText(buildPrompt(instruction, packet))
+        reportModelReply(response)
         reportLaunchProgress("Reading the plan…")
         val plan = json.decodeFromString(OrchestrationPlan.serializer(), response.extractJsonObject("Planner"))
         return plan.validateAgainst(packet)

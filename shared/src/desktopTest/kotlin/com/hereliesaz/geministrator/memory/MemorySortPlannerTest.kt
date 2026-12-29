@@ -55,18 +55,27 @@ class MemorySortPlannerTest {
     }
 
     @Test
-    fun weightsPersistPerRoleReplaceAndAreBoundedAndErasable() = runBlocking {
+    fun everyWeightGivenIsKeptAndTheLastIsTheRolesView() = runBlocking {
         val settings = InMemorySettings()
         val store = RoleRelevanceStore(settings)
         store.record(RoleRelevance("architect", "m1", 0.2f, 1L))
         store.record(RoleRelevance("architect", "m1", 0.9f, 2L))
         store.record(RoleRelevance("reviewer", "m1", 0.1f, 3L))
-        assertEquals(listOf(0.9f), RoleRelevanceStore(settings).forRole("architect").map { it.weight })
-        assertEquals(2, RoleRelevanceStore(settings).all().size)
+        val reopened = RoleRelevanceStore(settings)
+        assertEquals(listOf(0.2f, 0.9f), reopened.forRole("architect").map { it.weight })
+        assertEquals(3, reopened.all().size)
         repeat(2100) { store.record(RoleRelevance("r", "n$it", 0.5f, it.toLong())) }
-        assertEquals(2048, store.all().size)
-        store.clear()
+        assertEquals(2103, store.all().size)
+    }
+
+    @Test
+    fun weightsThatCannotBeReadAreNeverWrittenOver() = runBlocking {
+        val settings = InMemorySettings()
+        settings.putString("aive.memory.role-relevance.v1", "[broken")
+        val store = RoleRelevanceStore(settings)
+        store.record(RoleRelevance("architect", "m1", 0.2f, 1L))
         assertTrue(store.all().isEmpty())
+        assertEquals("[broken", settings.getStringOrNull("aive.memory.role-relevance.v1"))
     }
 
     private fun hit(id: String, score: Float) =

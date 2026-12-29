@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime
 import com.hereliesaz.geministrator.orchestration.OrchestrationPacket
 import com.hereliesaz.geministrator.orchestration.OrchestrationPlan
 import com.hereliesaz.geministrator.orchestration.currentLaunchProgressSink
+import com.hereliesaz.geministrator.orchestration.reportModelReply
 import com.hereliesaz.geministrator.orchestration.validateAgainst
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -52,6 +53,7 @@ internal class DesktopOrchestrationAgentRuntime(
                     writingLabel = "Writing plan",
                 )
             }
+            reportModelReply(generated)
             progress("Decoding plan…")
             prepared.captureExecutionProfile()
             decodePlan(generated).validateAgainst(packet)

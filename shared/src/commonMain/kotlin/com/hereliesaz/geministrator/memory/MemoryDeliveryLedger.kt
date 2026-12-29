@@ -199,11 +199,17 @@ class MemoryDeliveryLedger(settings: Settings, private val segmentSize: Int = 20
     suspend fun all(): List<MemoryDelivery> = mutex.withLock { (0 until segments()).flatMap { segment(it).orEmpty() } }
 
     /** Aggregate counts of the deliveries made after [sinceExclusive], up to [untilInclusive]; the rows a shared report carries. */
-    suspend fun recallCounts(sinceExclusive: Long, untilInclusive: Long): List<RecallCount> = all()
-        .filter { it.atEpochMillis > sinceExclusive && it.atEpochMillis <= untilInclusive }
-        .groupingBy { RecallCount(it.origin.name.lowercase(), it.level.name.lowercase(), it.uptake.name.lowercase(), it.outcome.name.lowercase(), 0) }
-        .eachCount()
-        .map { (row, n) -> row.copy(count = n.toLong()) }
+    suspend fun recallCounts(sinceExclusive: Long, untilInclusive: Long): List<RecallCount> = mutex.withLock {
+        val counts = LinkedHashMap<RecallCount, Long>()
+        // One segment at a time: the ledger only grows, so it is never all in memory to be counted.
+        repeat(segments()) { index ->
+            segment(index).orEmpty().filter { it.atEpochMillis > sinceExclusive && it.atEpochMillis <= untilInclusive }.forEach {
+                val row = RecallCount(it.origin.name.lowercase(), it.level.name.lowercase(), it.uptake.name.lowercase(), it.outcome.name.lowercase(), 0)
+                counts[row] = (counts[row] ?: 0L) + 1L
+            }
+        }
+        counts.map { (row, n) -> row.copy(count = n) }
+    }
 
     private companion object {
         const val KEY = "aive.memory.deliveries.v1"

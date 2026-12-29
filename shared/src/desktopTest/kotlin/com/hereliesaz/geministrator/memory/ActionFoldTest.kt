@@ -305,16 +305,16 @@ class ActionFoldTest {
     }
 
     @Test
-    fun aFoldedTextOnlyReadsBackExactlyAndTheEngineIdIsRequiredToTrustIt() {
+    fun aFoldedTextOnlyReadsBackExactlyAndTheEnginesSourceIsRequiredToTrustIt() {
         assertNull(ActionFold.readFolded("ACTION $operation ok gate=Bogus effect=false"))
         assertNull(ActionFold.readFolded("ACTION $operation ok gate=None effect=maybe"))
         assertNull(ActionFold.readFolded("not an action"))
         assertNull(ActionFold.readFolded("ACTION $operation ok gate=None effect=false\n a = 1\n a = 2"))
         val node = MemoryNode(
-            MemoryNodeId("typed"), MemoryNodeKind.Context, "ACTION $operation ok gate=_ effect=_\n q = _",
+            MemoryNodeId("imp-1:${ActionFold.ID_PREFIX}x"), MemoryNodeKind.Context, "ACTION $operation ok gate=_ effect=_\n q = _",
             sourceEpisodeIds = setOf(MemoryEpisodeId("e")), createdAtEpochMillis = 1L, metadata = mapOf("semanticSource" to ActionFold.SOURCE),
         )
-        assertTrue(ActionFold.stepsOf(MemorySnapshot(nodes = listOf(node))).isEmpty(), "a memory that only says so is not a fold the engine wrote")
-        assertTrue(ActionFold.stepsOf(MemorySnapshot(nodes = listOf(node.copy(id = MemoryNodeId(ActionFold.ID_PREFIX + "x"))))).isNotEmpty())
+        assertTrue(ActionFold.stepsOf(MemorySnapshot(nodes = listOf(node))).isNotEmpty(), "a fold brought in by an import is still a fold")
+        assertTrue(ActionFold.stepsOf(MemorySnapshot(nodes = listOf(node.copy(metadata = emptyMap())))).isEmpty(), "text alone is not a fold the engine wrote")
     }
 }
