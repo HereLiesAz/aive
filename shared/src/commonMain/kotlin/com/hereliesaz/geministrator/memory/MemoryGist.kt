@@ -53,6 +53,13 @@ internal const val MEMORY_PROTOCOL_PROMPT_LABEL: String = "Memory protocol"
 /** Characters of recalled text in one prompt block. */
 internal const val MAX_RECALL_CHARS = 6_000
 
+/** More memories than [MAX_RECALL_CHARS] can hold however short they are, so asking a bank for this many leaves nothing out of a prompt that could have been in it. */
+internal val MOST_RECALL_LINES: Int =
+    MAX_RECALL_CHARS / (MemoryNodeKind.entries.minOf { it.name.length } + ": ".length + 1 + RECALL_SEPARATOR.length)
+
+/** Between two recalled memories of one block. */
+internal const val RECALL_SEPARATOR = "\n\n"
+
 /**
  * A hint, not a requirement: recall runs on what an agent thinks and writes anyway (cue
  * clouds, echoes, doubled words). This only tells it what the marked lines are, once.
@@ -63,6 +70,19 @@ internal val MEMORY_PROTOCOL = "Lines starting $MEMORY_MESSAGE_MARKER are your m
 
 /** One recall hit as a line of the `Relevant memory` and `Memory timeline` blocks (source, kind, gist, notes). */
 internal fun MemoryRecallHit.recallLine(): String = "${sourceLabel()}${node.kind.name}: ${gistOf(node.text)}${gistNotes()}"
+
+/**
+ * The hits a prompt has room for, in the order given: each whole, until the next would pass [MAX_RECALL_CHARS]. There is no count.
+ * The first is always kept; alone and longer than the room, it is cut by [relevantMemoryText].
+ */
+internal fun List<MemoryRecallHit>.fittingRecallRoom(): List<MemoryRecallHit> {
+    var used = 0
+    val kept = indexOfFirst { hit ->
+        used += hit.recallLine().length + RECALL_SEPARATOR.length
+        used - RECALL_SEPARATOR.length > MAX_RECALL_CHARS
+    }
+    return if (kept < 0) this else take(maxOf(1, kept))
+}
 
 /** The `Relevant memory` block text for [hits] in the order given: something of every one of them. */
 internal fun relevantMemoryText(hits: List<MemoryRecallHit>): String =

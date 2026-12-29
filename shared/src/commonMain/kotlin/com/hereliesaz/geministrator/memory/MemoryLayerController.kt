@@ -2336,7 +2336,7 @@ class MemoryLayerController(
                             tag.length in 2..81 && tag.drop(1).all { it.isLetterOrDigit() || it in "-_." }
                         }
                         .groupBy { it.node.id }.values.mapNotNull { group -> group.maxByOrNull { it.score } }
-                        .sortedByDescending { it.score }.take(MAX_RECALL_RESULTS)
+                        .sortedByDescending { it.score }.take(attentionPolicy.maximumCueTags)
                     val selected = gate.selectAlongside(hits).take(MemoryAttentionGate(attentionPolicy).cuePolicy(gate.currentState()).maxTags)
                     val delivered = selected.distinctBy { MemoryCueWatcher.hashtag(it.node.text) }
                     recordDeliveries(attentionScope, null, null, delivered.map {
@@ -2603,7 +2603,11 @@ class MemoryLayerController(
         }
     }
 
-    /** One grip per planned query; each hit keeps its best score and whether a chronological query found it. */
+    /**
+     * One grip per planned query over the run's own banks and the rest of its heredity. Every hit is returned, however many there are, each with its best
+     * score, ordered by the best place a bank gave it (which weighs relevance, weight and age together) and then by score; and the ids a
+     * chronological query found. What a prompt shows of them is what it has room for ([fittingRecallRoom]).
+     */
     private suspend fun gripPlan(
         request: AgentTaskRequest,
         queryPlan: com.hereliesaz.geministrator.orchestration.MemoryQueryPlan,
@@ -2612,6 +2616,10 @@ class MemoryLayerController(
         val layer = layerFor(workflow)
         val hitsById = linkedMapOf<String, MemoryRecallHit>()
         val chronological = HashSet<String>()
+        val places = HashMap<String, Int>()
+        fun placed(hits: List<MemoryRecallHit>) = hits.forEachIndexed { place, hit ->
+            places[hit.node.id.value] = minOf(place, places[hit.node.id.value] ?: place)
+        }
         queryPlan.queries.forEach { querySpec ->
             val resolution = querySpec.resolution.toMemoryResolution()
             // Rank by association, not the producing workflow or task.
@@ -2619,10 +2627,11 @@ class MemoryLayerController(
                 MemoryQuery(
                     text = querySpec.text,
                     resolution = resolution,
-                    maxResults = MAX_RECALL_RESULTS,
+                    maxResults = MOST_RECALL_LINES,
                     expansionTerms = querySpec.expansionTerms,
                 ),
             )
+            placed(recall.hits)
             recall.hits.forEach { hit ->
                 val current = hitsById[hit.node.id.value]
                 if (current == null || hit.score > current.score) hitsById[hit.node.id.value] = hit
@@ -2631,32 +2640,34 @@ class MemoryLayerController(
         }
         val own = withProvenance(
             workflow,
-            hitsById.values
-                .sortedWith(compareByDescending<MemoryRecallHit> { it.score }.thenBy { it.node.id.value })
-                .take(MAX_RECALL_RESULTS),
+            hitsById.values.toList(),
         )
         // The rest of the heredity participates under the same relevance ranking.
         val readOnly = readOnlyHits(workflow) { tool ->
             queryPlan.queries.flatMap { querySpec ->
-                val hits = tool.grip(MemoryQuery(querySpec.text, querySpec.resolution.toMemoryResolution(), MAX_RECALL_RESULTS, expansionTerms = querySpec.expansionTerms)).hits
+                val hits = tool.grip(MemoryQuery(querySpec.text, querySpec.resolution.toMemoryResolution(), MOST_RECALL_LINES, expansionTerms = querySpec.expansionTerms)).hits
+                placed(hits)
                 if (querySpec.chronological) hits.forEach { chronological += it.node.id.value }
                 hits
             }
         }
         return (own + readOnly).groupBy { it.node.id }.values.map { group -> group.maxBy { it.score } }
-            .sortedByDescending { it.score } to chronological
+            .sortedWith(
+                compareBy<MemoryRecallHit> { places[it.node.id.value] ?: Int.MAX_VALUE }
+                    .thenByDescending { it.score }.thenBy { it.node.id.value },
+            ) to chronological
     }
 
     /**
      * An explicit search of every retained bank, asked for by a person or a provider host ([recallForHost]); it is not the recall
      * that runs before a prompt, which stops at heredity ([sharedRecallBanks]). [workflowId] identifies the reader for provenance.
-     * Other physical sources are read-only.
+     * Other physical sources are read-only. [maxResults] is per bank; without one, everything found comes back (up to 10,000 a bank).
      */
     suspend fun recallFor(
         workflowId: String,
         text: String,
         resolution: MemoryResolution = MemoryResolution.Context,
-        maxResults: Int = MAX_RECALL_RESULTS,
+        maxResults: Int = Int.MAX_VALUE,
     ): List<MemoryRecallHit> {
         val query = MemoryQuery(text, resolution, maxResults)
         return withProvenance(workflowId, layerFor(workflowId).tool.grip(query).hits) + readOnlyHits(workflowId, everyBank = true) { it.grip(query).hits }
@@ -2691,7 +2702,6 @@ class MemoryLayerController(
             search(readOnlyTool(other, withEmbedder = true))
                 .groupBy { it.node.id }.values.map { group -> group.maxBy(MemoryRecallHit::score) }
                 .sortedWith(compareByDescending<MemoryRecallHit> { it.score }.thenBy { it.node.id.value })
-                .take(MAX_RECALL_RESULTS)
                 .map { hit ->
                     hit.copy(
                         provenance = MemoryHitProvenance(
@@ -2742,7 +2752,7 @@ class MemoryLayerController(
         val (ranked, _) = gripPlan(request, queryPlan)
         if (ranked.isEmpty()) return emptyMap()
         val asked = queryPlan.queries.flatMap { com.hereliesaz.geministrator.orchestration.queryWords(it.text) }.toSet()
-        val terms = ranked.take(FEEDBACK_RESULTS).flatMap { MemorySalienceFeatures.terms(it.node.text) }
+        val terms = ranked.sortedByDescending { it.score }.take(FEEDBACK_RESULTS).flatMap { MemorySalienceFeatures.terms(it.node.text) }
             .filterNot { it in asked }.toSet()
         return heredityFrequencies(memoryWorkflowOf(request), terms).filterValues { frequency ->
             frequency.memories > 0 && frequency.memories <= maxOf(
@@ -2831,7 +2841,7 @@ class MemoryLayerController(
         // Attention selects from the collective ranking; provenance is descriptive only.
         // A role's own weights may reorder only the hits that tie on score, after attention has chosen them: the set is never changed.
         val hits = MemorySortPlanner.tieBreakByRelevance(
-            agentAttention.select(ranked),
+            agentAttention.select(ranked, room = { it.fittingRecallRoom() }).sortedByDescending { it.score },
             request.orchestrationContext.roleId?.value?.let { role -> settingsStore.roleRelevance.forRole(role).associate { it.memoryId to it.weight } }.orEmpty(),
         )
         // Recalls the agent asked for that its provider could not take mid-session arrive now.
@@ -2910,7 +2920,7 @@ class MemoryLayerController(
             blocks = blocks,
             blockAddresses = blockAddresses,
             memoryAddresses = hits.mapTo(linkedSetOf()) { "memory-node:${it.node.id.value}" },
-            maxContextTokens = if (hits.isEmpty() && pending.isEmpty()) null else MAX_RECALL_CHARS / APPROXIMATE_CHARS_PER_TOKEN,
+            // No total: each block is bounded where it is made, and a total the size of one full block would push another out.
         )
     }
 
@@ -3022,7 +3032,7 @@ class MemoryLayerController(
             tagCandidates(bank, text, agentId, physicalOnly = true).onEach { if (it.node.id !in bankOfNode) bankOfNode[it.node.id] = bank }
         })
             .groupBy { it.node.id }.values.map { group -> group.maxBy { it.score } }
-            .sortedByDescending { it.score }.take(MAX_RECALL_RESULTS)
+            .sortedByDescending { it.score }.take(attentionPolicy.maximumCueTags)
         val cues = (if (alongside) gate.selectAlongside(hits) else gate.select(hits)).take(MemoryAttentionGate(attentionPolicy).cuePolicy(gate.currentState()).maxTags)
         if (cues.isEmpty()) return null
         cueMutex.withLock {
@@ -3073,13 +3083,13 @@ class MemoryLayerController(
                 MemoryQuery(
                     text = word,
                     resolution = MemoryResolution.Tag,
-                    maxResults = MAX_RECALL_RESULTS,
+                    maxResults = attentionPolicy.maximumCueTags,
                 ),
             ).hits.filter { it.node.kind in AttentionGatedRecall.CUE_KINDS }.forEach { hit ->
                 if ((best[hit.node.id]?.score ?: -1f) < hit.score) best[hit.node.id] = hit
             }
         }
-        return best.values.sortedByDescending { it.score }.take(MAX_RECALL_RESULTS)
+        return best.values.sortedByDescending { it.score }.take(attentionPolicy.maximumCueTags)
     }
 
     /**
@@ -3359,7 +3369,6 @@ class MemoryLayerController(
             "were", "been", "being", "does", "done", "each", "your", "let's", "it's", "i'll", "going",
         )
 
-        const val MAX_RECALL_RESULTS = 6
         const val MAX_HINTS = 4
         const val FEEDBACK_RESULTS = 3
         const val FEEDBACK_TERMS = 5
