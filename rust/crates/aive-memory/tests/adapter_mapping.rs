@@ -203,6 +203,8 @@ fn what_the_clerks_write_commits_to_a_real_store_and_reads_back_as_written() {
         &Default::default(),
         None,
         11,
+        None,
+        &Default::default(),
     );
     assert_eq!(made.nodes.len(), 1);
     assert!(store

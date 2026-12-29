@@ -1,15 +1,13 @@
 //! The sentences that could say what two sentences say, built from the words of both.
 //!
-//! Each sentence is read as who or what it is about, what that does, and the rest of it phrase by phrase ([`Parts`]). The ways of putting
-//! those of both together are written out ([`candidates`]); the vectors then choose ([`super::consolidation`]): the one that is closest in
-//! meaning to both. Nothing here decides which is right, and no word is added.
+//! Each sentence is read as who or what it is about, what that does, and the rest of it ([`Parts`]). The graphs tell whether the two are
+//! about one thing and whether they say one act ([`super::names`]); what is one is said once, and everything else of both stands. The
+//! vectors then choose between the ways that leaves ([`super::consolidation`]). No word is added.
 
 use super::contrast::turns;
 use super::kt::len16;
 use super::language::PosTagger;
-
-/// Phrases of one sentence that are tried with and without: every one more doubles the sentences written out.
-const MOST_PHRASES: usize = 3;
+use super::names::Names;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Word {
@@ -90,14 +88,6 @@ fn parts(sentence: &str, tagger: &dyn PosTagger) -> Option<Parts> {
             phrase.push(word.clone());
         }
     }
-    // The first phrases are the ones tried apart; whatever follows stays with the last of them.
-    while phrases.len() > MOST_PHRASES {
-        if let Some(last) = phrases.pop() {
-            if let Some(before) = phrases.last_mut() {
-                before.extend(last);
-            }
-        }
-    }
     phrases.append(&mut lead);
     Some(Parts {
         subject: words,
@@ -118,99 +108,132 @@ fn lower_first(words: &mut [Word]) {
     }
 }
 
-/// `a` and `b` as one thing: "the server" and "our backend" are "the backend server". None for a pronoun, or for more than a name.
-fn one_thing(a: &[Word], b: &[Word]) -> Option<Vec<Word>> {
-    let opens = |w: &Word| matches!(w.tag.as_str(), "DT" | "PRP$" | "CD");
-    let names = |w: &Word| w.tag.starts_with("NN") || w.tag.starts_with("JJ");
-    let split = |of: &[Word]| {
-        let at = of.iter().position(|w| !opens(w)).unwrap_or(of.len());
-        let (open, name) = of.split_at(at);
-        (!name.is_empty() && name.iter().all(names)).then(|| (open.to_vec(), name.to_vec()))
-    };
+fn opens(word: &Word) -> bool {
+    matches!(word.tag.as_str(), "DT" | "PRP$")
+}
+
+/// The name a subject is, in lower case, or none when it is more than a name ("the change to the build").
+fn name_of(subject: &[Word]) -> Option<String> {
+    let name: Vec<&Word> = subject.iter().skip_while(|w| opens(w)).collect();
+    let named = name
+        .iter()
+        .all(|w| w.tag.starts_with("NN") || w.tag.starts_with("JJ") || w.tag == "CD");
+    (named && !name.is_empty()).then(|| {
+        let words: Vec<String> = name.iter().map(|w| bare(&w.text).to_lowercase()).collect();
+        words.join(" ")
+    })
+}
+
+/// What an act is, in lower case: its last verb, with the particle after it. "keeps going down" is "going down".
+fn act_of(verb: &[Word]) -> Option<String> {
+    let at = verb.iter().rposition(|w| w.tag.starts_with("VB"))?;
+    let words: Vec<String> = verb[at..]
+        .iter()
+        .filter(|w| w.tag.starts_with("VB") || w.tag == "RP")
+        .map(|w| bare(&w.text).to_lowercase())
+        .collect();
+    Some(words.join(" "))
+}
+
+/// The subject of both sentences when they are about one thing, with what each calls it: "the server" and "our backend" are "the
+/// backend server".
+fn one_thing(a: &[Word], b: &[Word], names: &Names<'_>) -> Option<Vec<Word>> {
+    let (name_a, name_b) = (name_of(a)?, name_of(b)?);
+    if !names.same_thing(&name_a, &name_b) {
+        return None;
+    }
     let (mut a, mut b) = (a.to_vec(), b.to_vec());
     lower_first(&mut a);
     lower_first(&mut b);
-    let ((mut open, name), (of_b, mut own)) = (split(&a)?, split(&b)?);
-    own.retain(|w| !name.iter().any(|n| n.text.eq_ignore_ascii_case(&w.text)));
-    if own.is_empty() {
-        return None;
-    }
-    if open.is_empty() {
-        open = of_b;
-    }
-    open.extend(own);
-    open.extend(name);
-    Some(open)
+    let at = a.iter().take_while(|w| opens(w)).count();
+    let own = b.into_iter().skip_while(opens).filter(|w| {
+        !a.iter()
+            .any(|n| bare(&n.text).eq_ignore_ascii_case(bare(&w.text)))
+    });
+    let own: Vec<Word> = own.collect();
+    a.splice(at..at, own);
+    Some(a)
 }
 
-/// What no sentence may leave out: a number, a name written in code, a word that turns the sentence round.
-fn must_stand(word: &str) -> bool {
-    word.contains(|c: char| c.is_ascii_digit() || c == '_' || c == '/')
-        || turns(&word.to_lowercase())
+/// Whether a sentence of `a` and a sentence of `b` say one act of one thing.
+pub fn say_the_same(a: &[String], b: &[String], tagger: &dyn PosTagger, names: &Names<'_>) -> bool {
+    let read =
+        |of: &[String]| -> Vec<Parts> { of.iter().filter_map(|s| parts(s, tagger)).collect() };
+    let (a, b) = (read(a), read(b));
+    a.iter().any(|x| {
+        b.iter()
+            .any(|y| one_act(x, y, names) && one_thing(&x.subject, &y.subject, names).is_some())
+    })
 }
 
-/// Every way of saying `a` and `b` in one sentence out of their parts, shorter than the two, each once. Empty when either cannot be read.
-pub fn candidates(a: &str, b: &str, tagger: &dyn PosTagger) -> Vec<String> {
+/// Whether both say one act in one way, so that either's verb says it for both: "might crash", "rarely crashes", "crashed" and "does not
+/// crash" each say something that "crashes" does not.
+fn one_act(a: &Parts, b: &Parts, names: &Names<'_>) -> bool {
+    let way = |p: &Parts| -> Vec<String> {
+        let mut words: Vec<String> = p
+            .verb
+            .iter()
+            .filter(|w| matches!(w.tag.as_str(), "MD" | "TO" | "RB" | "VBD"))
+            .map(|w| match w.tag.as_str() {
+                "VBD" => "VBD".to_string(),
+                _ => bare(&w.text).to_lowercase(),
+            })
+            .collect();
+        words.sort();
+        words
+    };
+    match (act_of(&a.verb), act_of(&b.verb)) {
+        (Some(x), Some(y)) => way(a) == way(b) && names.same_act(&x, &y),
+        _ => false,
+    }
+}
+
+/// The ways of saying `a` and `b` in one sentence, each shorter than the two. Empty when either cannot be read, or when they are neither
+/// about one thing nor of one act.
+pub fn candidates(a: &str, b: &str, tagger: &dyn PosTagger, names: &Names<'_>) -> Vec<String> {
     let (Some(first), Some(second)) = (parts(a, tagger), parts(b, tagger)) else {
         return Vec::new();
     };
-    let kept: Vec<&str> = a
-        .split_whitespace()
-        .chain(b.split_whitespace())
-        .map(bare)
-        .filter(|w| must_stand(w))
-        .collect();
+    let one_act = one_act(&first, &second, names);
     let mut out: Vec<String> = Vec::new();
     for (x, y) in [(&first, &second), (&second, &first)] {
-        let mut subjects = vec![x.subject.clone()];
-        subjects.extend(one_thing(&x.subject, &y.subject));
-        for subject in &subjects {
-            for left_out in 0..1usize << y.rest.len() {
-                let more: Vec<&Vec<Word>> = y
-                    .rest
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| left_out & (1 << i) == 0)
-                    .map(|(_, p)| p)
-                    .collect();
-                // The same act said once, or both acts, one after the other. A verb keeps the words it was said with.
-                for verbs in [vec![&x.verb], vec![&x.verb, &y.verb]] {
-                    let mut said: Vec<Word> = subject.clone();
-                    said.extend(verbs[0].iter().cloned());
-                    said.extend(x.rest.iter().flatten().cloned());
-                    let second_act: Vec<Word> = verbs
-                        .get(1)
-                        .into_iter()
-                        .flat_map(|v| v.iter())
-                        .chain(more.iter().flat_map(|p| p.iter()))
-                        .cloned()
-                        .collect();
-                    if let (Some(last), false) = (said.last_mut(), second_act.is_empty()) {
-                        if !last.text.ends_with([',', ';', ':']) {
-                            last.text.push(',');
-                        }
-                    }
-                    said.extend(second_act);
-                    lower_first(&mut said);
-                    let text: Vec<&str> = said.iter().map(|w| w.text.as_str()).collect();
-                    let text = text.join(" ");
-                    let mut letters = text.trim_end_matches([',', ';', ':']).chars();
-                    let Some(initial) = letters.next() else {
-                        continue;
-                    };
-                    let one = if a.starts_with(char::is_uppercase) {
-                        format!("{}{}.", initial.to_uppercase(), letters.as_str())
-                    } else {
-                        format!("{initial}{}", letters.as_str())
-                    };
-                    let whole = kept
-                        .iter()
-                        .all(|k| one.split_whitespace().any(|w| bare(w) == *k));
-                    if whole && len16(&one) < len16(a) + len16(b) && !out.contains(&one) {
-                        out.push(one);
-                    }
-                }
+        let thing = one_thing(&x.subject, &y.subject, names);
+        let mut other = y.subject.clone();
+        lower_first(&mut other);
+        let rest = |p: &Parts| p.rest.iter().flatten().cloned().collect::<Vec<Word>>();
+        let after = match (&thing, one_act) {
+            (Some(_), true) => rest(y),
+            (Some(_), false) => [y.verb.clone(), rest(y)].concat(),
+            // Another thing of which the same is said: "the phone app crashes on launch, the server every night".
+            (None, true) if !y.rest.is_empty() => [other, rest(y)].concat(),
+            (None, _) => continue,
+        };
+        let mut said = [
+            thing.unwrap_or_else(|| x.subject.clone()),
+            x.verb.clone(),
+            rest(x),
+        ]
+        .concat();
+        if let (Some(last), false) = (said.last_mut(), after.is_empty()) {
+            if !last.text.ends_with([',', ';', ':']) {
+                last.text.push(',');
             }
+        }
+        said.extend(after);
+        lower_first(&mut said);
+        let text: Vec<&str> = said.iter().map(|w| w.text.as_str()).collect();
+        let text = text.join(" ");
+        let mut letters = text.trim_end_matches([',', ';', ':']).chars();
+        let Some(initial) = letters.next() else {
+            continue;
+        };
+        let one = if a.starts_with(char::is_uppercase) {
+            format!("{}{}.", initial.to_uppercase(), letters.as_str())
+        } else {
+            format!("{initial}{}", letters.as_str())
+        };
+        if len16(&one) < len16(a) + len16(b) && !out.contains(&one) {
+            out.push(one);
         }
     }
     out
@@ -218,6 +241,7 @@ pub fn candidates(a: &str, b: &str, tagger: &dyn PosTagger) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::names::tests as names;
     use super::*;
 
     struct Tags;
@@ -235,7 +259,8 @@ mod tests {
                         "was" => "VBD",
                         "moved" => "VBN",
                         "down" => "RP",
-                        "not" => "RB",
+                        "not" | "rarely" => "RB",
+                        "might" => "MD",
                         "around" | "once" | "on" => "IN",
                         "to" => "TO",
                         "new" | "late" => "JJ",
@@ -251,44 +276,71 @@ mod tests {
     const CRASHES: &str = "The server crashes every night around midnight.";
     const GOES_DOWN: &str = "Our backend keeps going down once the late backup job starts.";
 
-    #[test]
-    fn sentences_that_share_no_word_can_be_said_in_one() {
-        let made = candidates(CRASHES, GOES_DOWN, &Tags);
-        for one in [
-            "The backend server crashes every night around midnight, once the late backup job starts.",
-            "The backend server crashes every night around midnight, keeps going down once the late backup job starts.",
-        ] {
-            assert!(made.iter().any(|m| m == one), "{one} not in {made:#?}");
-        }
+    fn said(a: &str, b: &str, graph: &[&[&str]]) -> Vec<String> {
+        let bank = names::graph(graph);
+        candidates(a, b, &Tags, &Names::of(&bank, &names::Dictionary))
     }
 
     #[test]
-    fn every_word_is_theirs_and_every_sentence_is_shorter_than_the_two() {
-        let words = |t: &str| -> Vec<String> {
-            t.split_whitespace()
-                .map(|w| bare(w).to_lowercase())
-                .collect()
+    fn one_act_of_one_thing_is_said_once_with_all_else_both_say() {
+        assert_eq!(
+            said(CRASHES, GOES_DOWN, names::SERVER_IS_BACKEND),
+            [
+                "The backend server crashes every night around midnight, once the late backup job starts.",
+                "Our server backend keeps going down once the late backup job starts, every night around midnight.",
+            ]
+        );
+    }
+
+    #[test]
+    fn things_the_graph_does_not_connect_are_never_made_one() {
+        assert_eq!(
+            said(CRASHES, GOES_DOWN, &[])[0],
+            "The server crashes every night around midnight, our backend once the late backup job starts."
+        );
+    }
+
+    #[test]
+    fn two_memories_say_the_same_when_a_sentence_of_each_does() {
+        let same = |graph: &[&[&str]]| {
+            let bank = names::graph(graph);
+            let a = ["The rack was moved.".to_string(), CRASHES.to_string()];
+            say_the_same(
+                &a,
+                &[GOES_DOWN.to_string()],
+                &Tags,
+                &Names::of(&bank, &names::Dictionary),
+            )
         };
-        let theirs = [words(CRASHES), words(GOES_DOWN)].concat();
-        for one in candidates(CRASHES, GOES_DOWN, &Tags) {
-            assert!(words(&one).iter().all(|w| theirs.contains(w)), "{one}");
-            assert!(len16(&one) < len16(CRASHES) + len16(GOES_DOWN), "{one}");
-        }
+        assert!(same(names::SERVER_IS_BACKEND));
+        assert!(!same(&[]));
     }
 
     #[test]
-    fn a_number_or_a_not_is_never_left_out() {
-        let made = candidates("The port is 8080.", "The port is not 9090.", &Tags);
-        assert!(!made.is_empty());
-        for one in made {
-            for word in ["8080", "not", "9090"] {
-                assert!(one.contains(word), "{one}");
+    fn a_verb_that_says_more_is_never_dropped() {
+        for more in ["might", "rarely"] {
+            let b = format!("Our backend {more} crashes on launch.");
+            for one in said(CRASHES, &b, names::SERVER_IS_BACKEND) {
+                assert!(one.contains(more), "{one}");
             }
         }
     }
 
     #[test]
-    fn what_does_not_say_that_something_does_something_is_not_written() {
-        assert!(candidates("Port 8080", GOES_DOWN, &Tags).is_empty());
+    fn two_acts_of_one_thing_both_stand() {
+        assert_eq!(
+            said(
+                "The server crashes every night.",
+                "The server was moved to a new rack.",
+                &[]
+            )[0],
+            "The server crashes every night, was moved to a new rack."
+        );
+    }
+
+    #[test]
+    fn what_is_neither_one_thing_nor_one_act_is_not_written() {
+        assert!(said(CRASHES, "The rack was moved to a new room.", &[]).is_empty());
+        assert!(said("Port 8080", GOES_DOWN, &[]).is_empty());
     }
 }

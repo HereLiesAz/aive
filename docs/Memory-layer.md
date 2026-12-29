@@ -76,17 +76,16 @@ The engine enforces the boundary; it does not trust a clerk to keep it. Whatever
   memory, and link every source through `CondensedFrom`. A clerk that also emits `Supersedes` (or any
   relation other than `CondensedFrom`/`AssociatedWith`) is rejected, and the cluster is declined once
   it keeps failing.
-- **Consolidation rewrites the current memory; storage stays add-only.** After accepting a
-  condensation, the engine adds `Supersedes` from the generalized memory to every source: the members
-  are the same memory (similar, never contrasting), so the generalized memory is the new current
-  version and the sources become history. History is never deleted: it stays in the store with its
-  provenance, reachable through `CondensedFrom` and `MemorySnapshot.historyOf`, and fades from default
-  recall. A memory already folded into a condensation is not offered for condensation again. Every
-  rewrite is fitted to its size budget (below).
+- **Consolidation makes one memory of two that overlap; storage stays add-only.** Two sentences become one that says what both
+  said, in their words only, and is shorter than the two. The graphs and the vectors say which memories belong together. The graphs
+  say what is one thing: two names that keep the same company in the memory graph (each the other's nearest, with more than half of
+  it shared), or two words that share a meaning in WordNet; names held as alternatives never are. From the ways that leaves of saying
+  both, the vectors choose the closest to both. The new memory is linked to its members (`ConsolidatedFrom`); they are not hidden,
+  marked or removed. Code: `aive_memory::consolidate::{consolidation, names, writer}`.
 - There is no forgetting. No episode, memory, link or register entry is ever removed; what changes is how
   memories are weighted and blended with new context, never whether they exist.
 
-Condensation exists to fold repeated and similar memories, as people do. The defect it must avoid is
+Consolidation folds repeated and similar memories, as people do. The defect it must avoid is
 treating a **frame** match as similarity. Every statement has a frame (what it is about: its subject
 and the question or predicate it answers) and a filler (what it says in that slot). "I chose Postgres
 for the database" and "I chose MySQL for the database" share a frame and differ in filler: they are

@@ -36,10 +36,13 @@ internal expect fun consolidatePairSummariesNatively(
 /** The paragraphs the centroid engine would embed for the oldest [limit] links that lack a summary, each once, in the order it asks. */
 internal expect fun pairSummaryTextsNatively(bankPath: String, nowEpochMillis: Long, limit: Int): List<String>?
 
+/** What a consolidation pass made, and the texts it lacks the vectors of: while there are any, [batch] is not final. */
+internal class SimilarConsolidated(val batch: MemoryMutationBatch, val wanted: List<String>)
+
 /**
- * Consolidation (`consolidate_similar`): each group of similar memories, joined by the graph and their vectors alone, becomes one text made
- * from all its members and linked to them. A memory of an episode in [protectedEpisodeIds] is left for later. [policy] says how similar and how
- * many. Every member stays as it is.
+ * Consolidation (`consolidate_similar`): memories the graphs and the vectors put together become one that says what they said, linked to
+ * them. A memory of an episode in [protectedEpisodeIds] is left for later. [vectors] are the ones made so far, by text; null when there is
+ * no embedder. Every member stays as it is.
  */
 internal expect fun consolidateSimilarNatively(
     bankPath: String,
@@ -47,4 +50,5 @@ internal expect fun consolidateSimilarNatively(
     projectId: String?,
     policy: MemoryConsolidationPolicy,
     nowEpochMillis: Long,
-): MemoryMutationBatch?
+    vectors: Map<String, FloatArray>?,
+): SimilarConsolidated?

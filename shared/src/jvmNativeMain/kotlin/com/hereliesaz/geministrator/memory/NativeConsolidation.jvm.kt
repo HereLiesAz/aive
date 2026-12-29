@@ -93,9 +93,21 @@ internal actual fun consolidateSimilarNatively(
     projectId: String?,
     policy: MemoryConsolidationPolicy,
     nowEpochMillis: Long,
-): MemoryMutationBatch? = refusing {
+    vectors: Map<String, FloatArray>?,
+): SimilarConsolidated? = refusing {
     val native = ConsolidationPolicy(
         policy.minimumSimilarityWeight,
     )
-    consolidateSimilar(bankPath, protectedEpisodeIds.map { it.value }, projectId, native, nowEpochMillis).toKotlin()
+    val known = vectors.orEmpty().entries.toList()
+    val made = consolidateSimilar(
+        bankPath,
+        protectedEpisodeIds.map { it.value },
+        projectId,
+        native,
+        nowEpochMillis,
+        vectors != null,
+        known.map { it.key },
+        known.map { it.value.asList() },
+    )
+    SimilarConsolidated(made.batch.toKotlin(), made.wanted)
 }

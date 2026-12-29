@@ -421,15 +421,34 @@ class MemoryConsolidator(
     }
 
     /**
-     * One text for each group of similar memories, made from all its members and linked to them (`consolidate_similar`). A memory of an
-     * episode whose own stages are unfinished waits until they are, so nothing is made from part of a session.
+     * One memory for those that can be said as one, linked to them (`consolidate_similar`). A memory of an episode whose own stages are
+     * unfinished waits until they are, so nothing is made from part of a session. The vectors choose the sentence, so the core is asked
+     * again with the ones it lacks until it lacks none; if they cannot be made it chooses without them.
      */
     private suspend fun consolidateSimilar(snapshot: MemorySnapshot, entry: MemoryQueueEntry, nowEpochMillis: Long): MemoryMutationBatch {
         val unfinished = snapshot.queue
             .filter { it.status != MemoryQueueStatus.Complete && it.id != entry.id }
             .mapTo(linkedSetOf()) { it.episodeId }
         val projectId = snapshot.episodes.firstOrNull { it.id == entry.episodeId }?.projectId
-        return checkNotNull(consolidateSimilarNatively(nativePath(), unfinished, projectId, policy, nowEpochMillis)) { "The native core consolidates" }
+        // Without the dictionary and the tagger only sentences that share words are made one.
+        runCatchingCancellable { MemoryLanguage.load() }
+        val path = nativePath()
+        fun pass(vectors: Map<String, FloatArray>?): SimilarConsolidated =
+            checkNotNull(consolidateSimilarNatively(path, unfinished, projectId, policy, nowEpochMillis, vectors)) { "The native core consolidates" }
+
+        val embedder = embedder ?: return pass(null).batch
+        val vectors = hashMapOf<String, FloatArray>()
+        var space: String? = null
+        while (true) {
+            val made = pass(vectors)
+            if (made.wanted.isEmpty()) return made.batch
+            val fresh = runCatchingCancellable { embedder.embed(made.wanted) }.getOrNull()
+            if (fresh == null || fresh.size != made.wanted.size) return pass(null).batch
+            // Vectors of two spaces never meet: when a model falls back, those it made are asked for again.
+            if (space != null && space != embedder.space) vectors.clear()
+            space = embedder.space
+            made.wanted.zip(fresh).toMap(vectors)
+        }
     }
 
     private fun MemoryQueueEntry.isParked(): Boolean =

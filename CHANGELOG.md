@@ -8,6 +8,7 @@ All notable changes to **The Aive** are documented here from the current product
 - **Fixed** opening memory starting a model download: the vector model is only fetched when you install it.
 - The vector model is used as soon as it is installed.
 - **Overlapping memories are merged into one**: two sentences become one sentence that says what both said, using only their words. No memory is picked over another, hidden or marked, and two are enough: the old group-size limits are gone. Memories the vector model links by meaning are grouped too, not only those that share words.
+- **Two memories that share no words can be merged too.** The graphs decide what is the same thing ("server" and "backend" when they keep the same company, "crash" and "go down" by the dictionary), and never join names they hold as alternatives. The vectors pick, from the ways of saying both in one sentence, the one closest to both. (Kotlin not compiled, tests not run.)
 - **A chat is stored once.** Its sections, the memories in its own words and its prompt point into it, ids are not repeated, long text is compressed, and a vector takes a quarter of the room. Existing banks are rewritten this way when opened.
 - What recall keeps in memory is bounded by its size, not by a count of memories, and runs that share a bank share one index of it.
 - A weak match comes last instead of being left out, and every recalled memory gets a share of the prompt.

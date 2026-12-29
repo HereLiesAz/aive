@@ -19,6 +19,7 @@ pub mod lexical;
 pub mod lexical_assoc;
 pub mod minhash;
 pub mod model;
+pub mod names;
 pub mod pair_summary;
 pub mod pos_tagger;
 pub mod programmatic_assoc;

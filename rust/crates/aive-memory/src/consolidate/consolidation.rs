@@ -1,25 +1,115 @@
 //! Consolidation: overlapping memories become one.
 //!
-//! Memories are grouped by the graph and the vectors alone: a `SimilarTo` link at the policy's weight, or a link the vector
-//! model made (it links two memories whose vectors are close), joins two memories of one kind. Where the texts of a group overlap, they are merged: two sentences become one sentence that says what both said, in their own words and no
-//! others ([`join`]). Nothing is chosen between, marked or removed: the members stay as they are, linked from the new memory
-//! (`ConsolidatedFrom`), and the new memory takes over their links to the rest of the bank, so it can be merged again later.
+//! Three judge, each of one thing. The graphs and the vectors say which memories belong together: a `SimilarTo` link at the policy's
+//! weight, a link the vector model made, or an association between two memories that say one act of one thing ([`super::names`]). The
+//! graphs say what is the same thing. The vectors choose the sentence: of the ways to say both in one ([`join`], [`super::writer`]), the
+//! one closest in meaning to both. The new memory says what its members said, in their own words and no others. Nothing is chosen
+//! between, marked or removed: the members stay as they are, linked from the new memory (`ConsolidatedFrom`), and the new memory takes
+//! over their links to the rest of the bank, so it can be merged again later.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::contrast::{turns, FUNCTION_WORDS};
 use super::kt::{cmp_f32, cmp_utf16, len16, stable_hash};
 use super::model::{Bank, Batch, Edge, Node, Policy, Relation};
+use super::names::{Names, Reading};
+use super::semantic::normalized;
 use super::sentences::memory_sentences;
 use super::time::{occurrences, time_range_metadata, version_valid_from, MEMORY_OCCURRENCES};
+use super::writer;
+
+/// The vectors a pass chooses sentences by. It cannot make one itself: it asks for those it lacks ([`Vectors::wanted`]), and is run again
+/// with them until it lacks none.
+#[derive(Debug, Default)]
+pub struct Vectors {
+    /// None when there is no vector model.
+    known: Option<HashMap<String, Vec<f32>>>,
+    wanted: RefCell<Vec<String>>,
+}
+
+impl Vectors {
+    pub fn new(known: HashMap<String, Vec<f32>>) -> Self {
+        let known = known.into_iter().map(|(t, v)| (t, normalized(&v)));
+        Self {
+            known: Some(known.collect()),
+            wanted: RefCell::default(),
+        }
+    }
+
+    /// The texts the pass has no vector for. While there are any, what it made is not final.
+    pub fn wanted(&self) -> Vec<String> {
+        self.wanted.borrow().clone()
+    }
+
+    /// The one of `ways` whose vector is closest to both `a` and `b`; the first when there is no telling.
+    fn closest(&self, mut ways: Vec<String>, a: &str, b: &str) -> Option<String> {
+        let Some(known) = self.known.as_ref().filter(|_| ways.len() > 1) else {
+            return (!ways.is_empty()).then(|| ways.swap_remove(0));
+        };
+        let mut wanted = self.wanted.borrow_mut();
+        let before = wanted.len();
+        for text in ways.iter().map(String::as_str).chain([a, b]) {
+            if !known.contains_key(text) && !wanted.iter().any(|w| w == text) {
+                wanted.push(text.to_string());
+            }
+        }
+        if wanted.len() > before || ways.iter().any(|w| !known.contains_key(w)) {
+            return Some(ways.swap_remove(0));
+        }
+        let near = |x: &str, y: &str| -> f32 {
+            let (Some(x), Some(y)) = (known.get(x), known.get(y)) else {
+                return 0.0;
+            };
+            x.iter().zip(y).map(|(p, q)| p * q).sum()
+        };
+        let mut best = (0, f32::MIN);
+        for (at, way) in ways.iter().enumerate() {
+            let score = near(way, a).min(near(way, b));
+            if score > best.1 {
+                best = (at, score);
+            }
+        }
+        Some(ways.swap_remove(best.0))
+    }
+}
+
+/// What a pass tells things apart and together by.
+struct Judges<'a> {
+    reading: Option<(Reading<'a>, Names<'a>)>,
+    vectors: &'a Vectors,
+}
+
+impl Judges<'_> {
+    /// `a` and `b` as one sentence, or none.
+    fn one_sentence(&self, a: &str, b: &str) -> Option<String> {
+        let mut ways: Vec<String> = join(a, b).into_iter().collect();
+        if let Some((reading, names)) = &self.reading {
+            if !a.ends_with('?') && !b.ends_with('?') {
+                ways.extend(writer::candidates(a, b, reading.tagger, names));
+            }
+        }
+        self.vectors.closest(ways, a, b)
+    }
+
+    fn say_the_same(&self, a: &Node, b: &Node) -> bool {
+        self.reading.as_ref().is_some_and(|(reading, names)| {
+            let of = |node: &Node| -> Vec<String> {
+                sentences(&node.text).into_iter().map(|(_, s)| s).collect()
+            };
+            writer::say_the_same(&of(a), &of(b), reading.tagger, names)
+        })
+    }
+}
 
 /// The groups of similar memories. Memories already
 /// consolidated, of an episode in `protected_episode_ids` (still being worked on) or of another project are not grouped.
-pub fn groups<'a>(
+fn groups<'a>(
     bank: &'a Bank,
     policy: &Policy,
     protected_episode_ids: &HashSet<String>,
     project_id: Option<&str>,
+    judges: &Judges<'_>,
 ) -> Vec<Vec<&'a Node>> {
     let consolidated: HashSet<&str> = bank
         .edges
@@ -49,14 +139,19 @@ pub fn groups<'a>(
 
     let mut similar: HashMap<&str, Vec<(&str, f32)>> = HashMap::new();
     for edge in &bank.edges {
-        let alike = edge.relation == Relation::SimilarTo
-            && edge.weight >= policy.minimum_similarity_weight
-            || by_vectors(edge);
-        if !alike {
+        let (from, to) = (edge.from.as_str(), edge.to.as_str());
+        let (Some(a), Some(b)) = (open.get(from), open.get(to)) else {
+            continue;
+        };
+        if a.kind != b.kind {
             continue;
         }
-        let (from, to) = (edge.from.as_str(), edge.to.as_str());
-        if matches!((open.get(from), open.get(to)), (Some(a), Some(b)) if a.kind == b.kind) {
+        let alike = match edge.relation {
+            Relation::SimilarTo => edge.weight >= policy.minimum_similarity_weight,
+            Relation::AssociatedWith => by_vectors(edge) || judges.say_the_same(a, b),
+            _ => false,
+        };
+        if alike {
             similar.entry(from).or_default().push((to, edge.weight));
             similar.entry(to).or_default().push((from, edge.weight));
         }
@@ -236,7 +331,7 @@ fn just_text(text: &str) -> bool {
 
 /// `a` and `b` as one text, or none when they do not overlap: each sentence of `b` is merged into the one of `a` that makes the shortest
 /// sentence with it, and one that overlaps none stands as it is.
-fn merge(a: &str, b: &str) -> Option<String> {
+fn merge(a: &str, b: &str, judges: &Judges<'_>) -> Option<String> {
     if !just_text(a) || !just_text(b) {
         return None;
     }
@@ -252,7 +347,11 @@ fn merge(a: &str, b: &str) -> Option<String> {
         let best = said[..of_a]
             .iter()
             .enumerate()
-            .filter_map(|(at, (_, own))| join(own, &sentence).map(|one| (at, len16(own), one)))
+            .filter_map(|(at, (_, own))| {
+                judges
+                    .one_sentence(own, &sentence)
+                    .map(|one| (at, len16(own), one))
+            })
             .max_by_key(|(at, own, one)| {
                 // The most said once; the earliest of equals.
                 (own + len16(&sentence) - len16(one), usize::MAX - at)
@@ -273,7 +372,7 @@ fn merge(a: &str, b: &str) -> Option<String> {
 }
 
 /// The members of a group whose texts overlap, with the text each lot makes. A memory that overlaps none of the others is in no lot.
-fn merged<'a>(members: &[&'a Node]) -> Vec<(Vec<&'a Node>, String)> {
+fn merged<'a>(members: &[&'a Node], judges: &Judges<'_>) -> Vec<(Vec<&'a Node>, String)> {
     let mut left = members.to_vec();
     let mut out = Vec::new();
     while !left.is_empty() {
@@ -282,7 +381,7 @@ fn merged<'a>(members: &[&'a Node]) -> Vec<(Vec<&'a Node>, String)> {
         // What a memory adds may be what another overlaps.
         loop {
             let before = lot.len();
-            left.retain(|node| match merge(&text, node.text.trim()) {
+            left.retain(|node| match merge(&text, node.text.trim(), judges) {
                 Some(one) => {
                     text = one;
                     lot.push(*node);
@@ -301,20 +400,26 @@ fn merged<'a>(members: &[&'a Node]) -> Vec<(Vec<&'a Node>, String)> {
     out
 }
 
-/// Merges the overlapping memories of every group: a new memory for each lot, linked to its members and in their place in the graph.
+/// Merges the memories of every group that can be said as one, read with `reading` and chosen by `vectors`: a new memory for each lot, linked to its members and in their place in the graph.
 pub fn consolidate(
     bank: &Bank,
     policy: &Policy,
     protected_episode_ids: &HashSet<String>,
     project_id: Option<&str>,
     now: i64,
+    reading: Option<Reading<'_>>,
+    vectors: &Vectors,
 ) -> Batch {
-    let groups = groups(bank, policy, protected_episode_ids, project_id);
+    let judges = Judges {
+        reading: reading.map(|r| (r, Names::of(bank, r.word_net))),
+        vectors,
+    };
+    let groups = groups(bank, policy, protected_episode_ids, project_id, &judges);
     let mut batch = Batch::default();
     let mut into: HashMap<&str, String> = HashMap::new();
     for mut members in groups {
         members.sort_by(|a, b| arrival(a, b));
-        for (lot, text) in merged(&members) {
+        for (lot, text) in merged(&members, &judges) {
             let ids: Vec<String> = lot.iter().map(|n| n.id.clone()).collect();
             let node = memory_of(bank, &lot, text, &ids, now);
             for member in &lot {
@@ -451,11 +556,46 @@ mod tests {
     }
 
     fn run(texts: &[&str]) -> Batch {
-        consolidate(&bank(texts), &Policy::default(), &HashSet::new(), None, 9)
+        consolidate(
+            &bank(texts),
+            &Policy::default(),
+            &HashSet::new(),
+            None,
+            9,
+            None,
+            &Vectors::default(),
+        )
+    }
+
+    fn no_judges(vectors: &Vectors) -> Judges<'_> {
+        Judges {
+            reading: None,
+            vectors,
+        }
+    }
+
+    #[test]
+    fn the_vectors_choose_the_way_closest_to_both_and_ask_for_what_they_lack() {
+        let ways = || vec!["first".to_string(), "second".to_string()];
+        let none = Vectors::default();
+        assert_eq!(none.closest(ways(), "a", "b").as_deref(), Some("first"));
+        assert!(none.wanted().is_empty());
+        let lacking = Vectors::new(HashMap::new());
+        lacking.closest(ways(), "a", "b");
+        assert_eq!(lacking.wanted(), ["first", "second", "a", "b"]);
+        let known = [
+            ("a", vec![1.0, 0.0]),
+            ("b", vec![0.0, 1.0]),
+            ("first", vec![1.0, 0.0]),
+            ("second", vec![1.0, 1.0]),
+        ];
+        let all = Vectors::new(known.map(|(t, v)| (t.to_string(), v)).into());
+        assert_eq!(all.closest(ways(), "a", "b").as_deref(), Some("second"));
+        assert!(all.wanted().is_empty());
     }
 
     fn one(a: &str, b: &str) -> String {
-        merge(a, b).unwrap_or_else(|| panic!("{a} / {b}"))
+        merge(a, b, &no_judges(&Vectors::default())).unwrap_or_else(|| panic!("{a} / {b}"))
     }
 
     #[test]
@@ -518,8 +658,22 @@ mod tests {
             ]),
             Batch::default()
         );
-        assert_eq!(merge("let port = 8080;", "let port = 9090;"), None);
-        assert_eq!(merge("Is the server up?", "The server is up."), None);
+        assert_eq!(
+            merge(
+                "let port = 8080;",
+                "let port = 9090;",
+                &no_judges(&Vectors::default())
+            ),
+            None
+        );
+        assert_eq!(
+            merge(
+                "Is the server up?",
+                "The server is up.",
+                &no_judges(&Vectors::default())
+            ),
+            None
+        );
     }
 
     #[test]
@@ -552,9 +706,17 @@ mod tests {
         bank.edges
             .push(Edge::new("d", "n0", "n1", Relation::Diverges, 1.0, 0));
         assert_eq!(
-            consolidate(&bank, &Policy::default(), &HashSet::new(), None, 9)
-                .nodes
-                .len(),
+            consolidate(
+                &bank,
+                &Policy::default(),
+                &HashSet::new(),
+                None,
+                9,
+                None,
+                &Vectors::default()
+            )
+            .nodes
+            .len(),
             1
         );
     }
@@ -562,7 +724,15 @@ mod tests {
     #[test]
     fn a_sentence_said_by_several_members_is_said_once() {
         let bank = bank(&["Tests pass on main.", "Tests pass on main."]);
-        let batch = consolidate(&bank, &Policy::default(), &HashSet::new(), None, 9);
+        let batch = consolidate(
+            &bank,
+            &Policy::default(),
+            &HashSet::new(),
+            None,
+            9,
+            None,
+            &Vectors::default(),
+        );
         assert_eq!(batch.nodes[0].text, "Tests pass on main.");
     }
 
@@ -574,7 +744,15 @@ mod tests {
         bank.nodes.push(other);
         bank.edges
             .push(Edge::new("a", "z", "n1", Relation::AssociatedWith, 0.6, 0));
-        let batch = consolidate(&bank, &Policy::default(), &HashSet::new(), None, 9);
+        let batch = consolidate(
+            &bank,
+            &Policy::default(),
+            &HashSet::new(),
+            None,
+            9,
+            None,
+            &Vectors::default(),
+        );
         assert!(batch
             .edges
             .iter()
@@ -584,7 +762,15 @@ mod tests {
         bank.nodes.extend(batch.nodes);
         bank.edges.extend(batch.edges);
         assert_eq!(
-            consolidate(&bank, &Policy::default(), &HashSet::new(), None, 10),
+            consolidate(
+                &bank,
+                &Policy::default(),
+                &HashSet::new(),
+                None,
+                10,
+                None,
+                &Vectors::default()
+            ),
             Batch::default()
         );
     }
@@ -595,9 +781,17 @@ mod tests {
         bank.edges[0].relation = Relation::AssociatedWith;
         bank.edges[0].weight = 0.76;
         let made = |bank: &Bank| {
-            consolidate(bank, &Policy::default(), &HashSet::new(), None, 9)
-                .nodes
-                .len()
+            consolidate(
+                bank,
+                &Policy::default(),
+                &HashSet::new(),
+                None,
+                9,
+                None,
+                &Vectors::default(),
+            )
+            .nodes
+            .len()
         };
         assert_eq!(made(&bank), 0);
         bank.edges[0]

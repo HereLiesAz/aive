@@ -14,6 +14,8 @@ Today: a session's text is stored three times (episode, sections, context memori
 - [x] Text once: every string is one row; a section, a memory or a prompt in the chat's own words is a stretch of it
 - [x] Vectors saved one byte a dimension
 - [x] Consolidation of sentences: two overlapping sentences become one, in their words only
+- [x] Sentences that share no words: the graphs say what is one thing and one act, the vectors choose the sentence
+- [ ] The lower vector cutoff for linking memories (links need 0.75; the owner's example pair scores 0.43): the owner's to set
 - [x] Remove `Supersedes`: writer, recall mask, BM25 masking, `validUntil`, pass exclusions
 - [ ] RAM holds representatives and their vectors; members are read from disk when a representative matches
 - [ ] Keyword index on disk still reaches a member its representative does not resemble

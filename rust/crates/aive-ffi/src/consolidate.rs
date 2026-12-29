@@ -20,9 +20,10 @@ use aive_memory::consolidate::clerks::{
     classify_packet, link_packet, summarize_packet, ClerkError, MutationBatch, Role, Stage,
     WorkItem, WorkPacket,
 };
-use aive_memory::consolidate::consolidation;
+use aive_memory::consolidate::consolidation::{self, Vectors};
 use aive_memory::consolidate::contrast::ContrastLexicon;
 use aive_memory::consolidate::model::{Bank, Batch, Policy};
+use aive_memory::consolidate::names::Reading;
 use aive_memory::consolidate::pair_summary;
 use aive_memory::consolidate::summary_chain::SummarizerChain;
 use aive_memory::consolidate::text_clerks::{
@@ -412,20 +413,47 @@ pub struct ConsolidationPolicy {
     pub minimum_similarity_weight: f32,
 }
 
-/// **Consolidation**: similar memories whose texts overlap become one that says what they all said, in their place in the graph; the members
-/// stay as they are, linked from it ([`consolidation`]). `protected_episode_ids` are the other unfinished entries' episodes (their
-/// memories are left alone); `project_id` scopes the pass.
+/// What [`consolidate_similar`] made, and the texts it has no vector for.
+#[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
+pub struct SimilarConsolidated {
+    pub batch: ConsolidationBatch,
+    /// Embed these and call again with them as well: until none is wanted, `batch` is not final.
+    pub wanted: Vec<String>,
+}
+
+/// **Consolidation**: memories the graphs and the vectors put together become one that says what they said, in their place in the graph; the
+/// members stay as they are, linked from it ([`consolidation`]). `protected_episode_ids` are the other unfinished entries' episodes (their
+/// memories are left alone); `project_id` scopes the pass. `vectors` are those of `texts`, in the vector model's space; without a model
+/// (`by_vectors` false) the first way of saying two in one is taken. Before [`crate::memory::load_word_net`] and
+/// [`crate::memory::load_pos_tagger`] only sentences that share words are made one.
 #[uniffi::export]
+#[allow(clippy::too_many_arguments)]
 pub fn consolidate_similar(
     path: String,
     protected_episode_ids: Vec<String>,
     project_id: Option<String>,
     policy: ConsolidationPolicy,
     now: i64,
-) -> Result<ConsolidationBatch, FfiError> {
+    by_vectors: bool,
+    texts: Vec<String>,
+    vectors: Vec<Vec<f32>>,
+) -> Result<SimilarConsolidated, FfiError> {
+    if texts.len() != vectors.len() {
+        return Err(refused(format!(
+            "{} texts but {} vectors",
+            texts.len(),
+            vectors.len()
+        )));
+    }
     let snapshot = snapshot_of(&path)?;
     let protected: HashSet<String> = protected_episode_ids.into_iter().collect();
-    batch_of_fold(&consolidation::consolidate(
+    let vectors = if by_vectors {
+        Vectors::new(texts.into_iter().zip(vectors).collect())
+    } else {
+        Vectors::default()
+    };
+    let language = language().ok();
+    let batch = consolidation::consolidate(
         &bank_of(&snapshot),
         &Policy {
             minimum_similarity_weight: policy.minimum_similarity_weight,
@@ -433,7 +461,16 @@ pub fn consolidate_similar(
         &protected,
         project_id.as_deref(),
         now,
-    ))
+        language.as_ref().map(|(word_net, tagger)| Reading {
+            tagger: tagger.as_ref(),
+            word_net: word_net.as_ref(),
+        }),
+        &vectors,
+    );
+    Ok(SimilarConsolidated {
+        batch: batch_of_fold(&batch)?,
+        wanted: vectors.wanted(),
+    })
 }
 
 #[cfg(test)]
@@ -800,7 +837,18 @@ mod tests {
         let path = bank(&dir);
         let before = std::fs::read(&path).unwrap();
         let of = |protected: Vec<String>, project: Option<String>| {
-            consolidate_similar(path.clone(), protected, project, default_policy(), 700).unwrap()
+            consolidate_similar(
+                path.clone(),
+                protected,
+                project,
+                default_policy(),
+                700,
+                false,
+                vec![],
+                vec![],
+            )
+            .unwrap()
+            .batch
         };
         let got = of(vec![], Some("p".into()));
         assert_eq!(std::fs::read(&path).unwrap(), before, "nothing is written");

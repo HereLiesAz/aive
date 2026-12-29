@@ -1275,7 +1275,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_pair_summaries(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,`texts`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_consolidate_similar(`path`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`policy`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_consolidate_similar(`path`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`policy`: RustBuffer.ByValue,`now`: Long,`byVectors`: Byte,`texts`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_pair_summary_texts(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1617,7 +1617,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_pair_summaries() and 0xFFFF) != 1188) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_similar() and 0xFFFF) != 29962) {
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_similar() and 0xFFFF) != 37409) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_pair_summary_texts() and 0xFFFF) != 42862) {
@@ -13932,6 +13932,50 @@ public object FfiConverterTypeSecondQueryVector: FfiConverterRustBuffer<SecondQu
 
 
 /**
+ * What [`consolidate_similar`] made, and the texts it has no vector for.
+ */
+data class SimilarConsolidated (
+    var `batch`: ConsolidationBatch
+    , 
+    /**
+     * Embed these and call again with them as well: until none is wanted, `batch` is not final.
+     */
+    var `wanted`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSimilarConsolidated: FfiConverterRustBuffer<SimilarConsolidated> {
+    override fun read(buf: ByteBuffer): SimilarConsolidated {
+        return SimilarConsolidated(
+            FfiConverterTypeConsolidationBatch.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SimilarConsolidated) = (
+            FfiConverterTypeConsolidationBatch.allocationSize(value.`batch`) +
+            FfiConverterSequenceString.allocationSize(value.`wanted`)
+    )
+
+    override fun write(value: SimilarConsolidated, buf: ByteBuffer) {
+            FfiConverterTypeConsolidationBatch.write(value.`batch`, buf)
+            FfiConverterSequenceString.write(value.`wanted`, buf)
+    }
+}
+
+
+
+/**
  * A multi-step macro whose steps are frames, not exact calls: the same frames in the same order in several runs, whatever the arguments
  * were, at least one step taking more than one exact call (`aive_memory::habits::sequences::SlottedSequence`). A chain of exactly repeated
  * calls is a [`FormedSequenceRecord`]. The observed order only; nothing says one step caused the next.
@@ -22650,12 +22694,14 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * **Consolidation**: similar memories whose texts overlap become one that says what they all said, in their place in the graph; the members
-         * stay as they are, linked from it ([`consolidation`]). `protected_episode_ids` are the other unfinished entries' episodes (their
-         * memories are left alone); `project_id` scopes the pass.
+         * **Consolidation**: memories the graphs and the vectors put together become one that says what they said, in their place in the graph; the
+         * members stay as they are, linked from it ([`consolidation`]). `protected_episode_ids` are the other unfinished entries' episodes (their
+         * memories are left alone); `project_id` scopes the pass. `vectors` are those of `texts`, in the vector model's space; without a model
+         * (`by_vectors` false) the first way of saying two in one is taken. Before [`crate::memory::load_word_net`] and
+         * [`crate::memory::load_pos_tagger`] only sentences that share words are made one.
          */
-    @Throws(FfiException::class) fun `consolidateSimilar`(`path`: kotlin.String, `protectedEpisodeIds`: List<kotlin.String>, `projectId`: kotlin.String?, `policy`: ConsolidationPolicy, `now`: kotlin.Long): ConsolidationBatch {
-            return FfiConverterTypeConsolidationBatch.lift(
+    @Throws(FfiException::class) fun `consolidateSimilar`(`path`: kotlin.String, `protectedEpisodeIds`: List<kotlin.String>, `projectId`: kotlin.String?, `policy`: ConsolidationPolicy, `now`: kotlin.Long, `byVectors`: kotlin.Boolean, `texts`: List<kotlin.String>, `vectors`: List<List<kotlin.Float>>): SimilarConsolidated {
+            return FfiConverterTypeSimilarConsolidated.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_consolidate_similar(
     
@@ -22664,7 +22710,10 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterSequenceString.lower(`protectedEpisodeIds`),
         FfiConverterOptionalString.lower(`projectId`),
         FfiConverterTypeConsolidationPolicy.lower(`policy`),
-        FfiConverterLong.lower(`now`),_status)
+        FfiConverterLong.lower(`now`),
+        FfiConverterBoolean.lower(`byVectors`),
+        FfiConverterSequenceString.lower(`texts`),
+        FfiConverterSequenceSequenceFloat.lower(`vectors`),_status)
 }
     )
     }
