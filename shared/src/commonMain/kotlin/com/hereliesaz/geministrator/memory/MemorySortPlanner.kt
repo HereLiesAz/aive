@@ -123,8 +123,6 @@ class RoleRelevanceStore(settings: Settings) {
 
     suspend fun forRole(roleId: String): List<RoleRelevance> = all().filter { it.roleId == roleId }
 
-    suspend fun clear() = mutex.withLock { store.remove(KEY) }
-
     private companion object {
         const val KEY = "aive.memory.role-relevance.v1"
     }

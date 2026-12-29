@@ -779,7 +779,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_web_layout(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_web_note(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_web_note_files(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_web_search(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_web_titles(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_bank_read(
     ): Int
@@ -1265,11 +1271,17 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_web_graph(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_web_hive(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_web_hive(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`limit`: Int,`taskRuns`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_web_layout(`nodes`: RustBuffer.ByValue,`edges`: RustBuffer.ByValue,`iterations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_web_note(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_web_note_files(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_web_search(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_web_titles(`paths`: RustBuffer.ByValue,`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,`procedures`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_bank_read(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1588,13 +1600,22 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_web_graph() and 0xFFFF) != 2501) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_web_hive() and 0xFFFF) != 7590) {
+    if ((lib.uniffi_aive_ffi_checksum_func_web_hive() and 0xFFFF) != 38997) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_web_layout() and 0xFFFF) != 5850) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_web_note() and 0xFFFF) != 63938) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_web_note_files() and 0xFFFF) != 25096) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_web_search() and 0xFFFF) != 13552) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_web_titles() and 0xFFFF) != 9572) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_bank_read() and 0xFFFF) != 39687) {
@@ -1606,7 +1627,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_clerk() and 0xFFFF) != 18917) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_contrast() and 0xFFFF) != 42698) {
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_contrast() and 0xFFFF) != 5649) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_merge_contrast() and 0xFFFF) != 60262) {
@@ -9743,6 +9764,52 @@ public object FfiConverterTypeHandoffSignalRecord: FfiConverterRustBuffer<Handof
 
 
 /**
+ * An episode a task run made, and whether it is still queued to be parsed.
+ */
+data class HiveEpisodeRecord (
+    var `id`: kotlin.String
+    , 
+    var `taskRunId`: kotlin.String
+    , 
+    var `queued`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHiveEpisodeRecord: FfiConverterRustBuffer<HiveEpisodeRecord> {
+    override fun read(buf: ByteBuffer): HiveEpisodeRecord {
+        return HiveEpisodeRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HiveEpisodeRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`taskRunId`) +
+            FfiConverterBoolean.allocationSize(value.`queued`)
+    )
+
+    override fun write(value: HiveEpisodeRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`taskRunId`, buf)
+            FfiConverterBoolean.write(value.`queued`, buf)
+    }
+}
+
+
+
+/**
  * The result of one scan.
  */
 data class InjectionScan (
@@ -14614,9 +14681,6 @@ public object FfiConverterTypeTaskStatusFact: FfiConverterRustBuffer<TaskStatusF
 
 
 /**
- * **Contrast and variants**: the divergence markers and the variant register for the memories of the finished episode
- * `episode_id`. Writing it twice is a no-op, since every id derives from content, so
- * a lost race costs nothing.
  * One paragraph-level block of a text, as the text writes it.
  */
 data class TextBlock (
@@ -15028,14 +15092,67 @@ public object FfiConverterTypeWebHabitRecord: FfiConverterRustBuffer<WebHabitRec
 
 
 /**
- * What the hive reads of the Memory Web.
+ * A note without its text and links.
+ */
+data class WebHeadRecord (
+    var `id`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `createdAt`: kotlin.Long
+    , 
+    var `sources`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebHeadRecord: FfiConverterRustBuffer<WebHeadRecord> {
+    override fun read(buf: ByteBuffer): WebHeadRecord {
+        return WebHeadRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebHeadRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterLong.allocationSize(value.`createdAt`) +
+            FfiConverterSequenceString.allocationSize(value.`sources`)
+    )
+
+    override fun write(value: WebHeadRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterLong.write(value.`createdAt`, buf)
+            FfiConverterSequenceString.write(value.`sources`, buf)
+    }
+}
+
+
+
+/**
+ * What the hive reads of the Memory Web: `size` counts every note, `made` is the notes made from `episodes`.
  */
 data class WebHiveRecord (
-    var `graph`: WebGraphRecord
-    , 
     var `spatial`: WebGraphRecord
     , 
-    var `notes`: List<WebNoteRecord>
+    var `size`: kotlin.UInt
+    , 
+    var `episodes`: List<HiveEpisodeRecord>
+    , 
+    var `made`: List<WebHeadRecord>
     
 ){
     
@@ -15053,21 +15170,24 @@ public object FfiConverterTypeWebHiveRecord: FfiConverterRustBuffer<WebHiveRecor
     override fun read(buf: ByteBuffer): WebHiveRecord {
         return WebHiveRecord(
             FfiConverterTypeWebGraphRecord.read(buf),
-            FfiConverterTypeWebGraphRecord.read(buf),
-            FfiConverterSequenceTypeWebNoteRecord.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceTypeHiveEpisodeRecord.read(buf),
+            FfiConverterSequenceTypeWebHeadRecord.read(buf),
         )
     }
 
     override fun allocationSize(value: WebHiveRecord) = (
-            FfiConverterTypeWebGraphRecord.allocationSize(value.`graph`) +
             FfiConverterTypeWebGraphRecord.allocationSize(value.`spatial`) +
-            FfiConverterSequenceTypeWebNoteRecord.allocationSize(value.`notes`)
+            FfiConverterUInt.allocationSize(value.`size`) +
+            FfiConverterSequenceTypeHiveEpisodeRecord.allocationSize(value.`episodes`) +
+            FfiConverterSequenceTypeWebHeadRecord.allocationSize(value.`made`)
     )
 
     override fun write(value: WebHiveRecord, buf: ByteBuffer) {
-            FfiConverterTypeWebGraphRecord.write(value.`graph`, buf)
             FfiConverterTypeWebGraphRecord.write(value.`spatial`, buf)
-            FfiConverterSequenceTypeWebNoteRecord.write(value.`notes`, buf)
+            FfiConverterUInt.write(value.`size`, buf)
+            FfiConverterSequenceTypeHiveEpisodeRecord.write(value.`episodes`, buf)
+            FfiConverterSequenceTypeWebHeadRecord.write(value.`made`, buf)
     }
 }
 
@@ -15288,9 +15408,11 @@ public object FfiConverterTypeWebNoteFileRecord: FfiConverterRustBuffer<WebNoteF
 
 
 /**
- * A node's links and backlinks, strongest first (`WebNote` without its node).
+ * A node with its links and backlinks, strongest first (`WebNote`).
  */
 data class WebNoteRecord (
+    var `node`: WebNodeRecord
+    , 
     var `outgoing`: List<WebLinkRecord>
     , 
     var `backlinks`: List<WebLinkRecord>
@@ -15310,17 +15432,20 @@ data class WebNoteRecord (
 public object FfiConverterTypeWebNoteRecord: FfiConverterRustBuffer<WebNoteRecord> {
     override fun read(buf: ByteBuffer): WebNoteRecord {
         return WebNoteRecord(
+            FfiConverterTypeWebNodeRecord.read(buf),
             FfiConverterSequenceTypeWebLinkRecord.read(buf),
             FfiConverterSequenceTypeWebLinkRecord.read(buf),
         )
     }
 
     override fun allocationSize(value: WebNoteRecord) = (
+            FfiConverterTypeWebNodeRecord.allocationSize(value.`node`) +
             FfiConverterSequenceTypeWebLinkRecord.allocationSize(value.`outgoing`) +
             FfiConverterSequenceTypeWebLinkRecord.allocationSize(value.`backlinks`)
     )
 
     override fun write(value: WebNoteRecord, buf: ByteBuffer) {
+            FfiConverterTypeWebNodeRecord.write(value.`node`, buf)
             FfiConverterSequenceTypeWebLinkRecord.write(value.`outgoing`, buf)
             FfiConverterSequenceTypeWebLinkRecord.write(value.`backlinks`, buf)
     }
@@ -15481,6 +15606,47 @@ public object FfiConverterTypeWebSequenceRecord: FfiConverterRustBuffer<WebSeque
             FfiConverterInt.write(value.`runs`, buf)
             FfiConverterInt.write(value.`cleanRuns`, buf)
             FfiConverterLong.write(value.`lastSeenAt`, buf)
+    }
+}
+
+
+
+/**
+ * A note's name.
+ */
+data class WebTitleRecord (
+    var `id`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWebTitleRecord: FfiConverterRustBuffer<WebTitleRecord> {
+    override fun read(buf: ByteBuffer): WebTitleRecord {
+        return WebTitleRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WebTitleRecord) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`)
+    )
+
+    override fun write(value: WebTitleRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
     }
 }
 
@@ -19715,6 +19881,38 @@ public object FfiConverterOptionalTypeTransitionRefusal: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeWebNoteRecord: FfiConverterRustBuffer<WebNoteRecord?> {
+    override fun read(buf: ByteBuffer): WebNoteRecord? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeWebNoteRecord.read(buf)
+    }
+
+    override fun allocationSize(value: WebNoteRecord?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeWebNoteRecord.allocationSize(value)
+        }
+    }
+
+    override fun write(value: WebNoteRecord?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeWebNoteRecord.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeFrameLinkKind: FfiConverterRustBuffer<FrameLinkKind?> {
     override fun read(buf: ByteBuffer): FrameLinkKind? {
         if (buf.get().toInt() == 0) {
@@ -20793,6 +20991,34 @@ public object FfiConverterSequenceTypeHandoffSignalRecord: FfiConverterRustBuffe
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeHandoffSignalRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHiveEpisodeRecord: FfiConverterRustBuffer<List<HiveEpisodeRecord>> {
+    override fun read(buf: ByteBuffer): List<HiveEpisodeRecord> {
+        val len = buf.getInt()
+        return List<HiveEpisodeRecord>(len) {
+            FfiConverterTypeHiveEpisodeRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HiveEpisodeRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHiveEpisodeRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HiveEpisodeRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHiveEpisodeRecord.write(it, buf)
         }
     }
 }
@@ -21951,6 +22177,34 @@ public object FfiConverterSequenceTypeWebHabitRecord: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeWebHeadRecord: FfiConverterRustBuffer<List<WebHeadRecord>> {
+    override fun read(buf: ByteBuffer): List<WebHeadRecord> {
+        val len = buf.getInt()
+        return List<WebHeadRecord>(len) {
+            FfiConverterTypeWebHeadRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebHeadRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebHeadRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebHeadRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebHeadRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeWebLinkRecord: FfiConverterRustBuffer<List<WebLinkRecord>> {
     override fun read(buf: ByteBuffer): List<WebLinkRecord> {
         val len = buf.getInt()
@@ -22035,34 +22289,6 @@ public object FfiConverterSequenceTypeWebNoteFileRecord: FfiConverterRustBuffer<
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeWebNoteRecord: FfiConverterRustBuffer<List<WebNoteRecord>> {
-    override fun read(buf: ByteBuffer): List<WebNoteRecord> {
-        val len = buf.getInt()
-        return List<WebNoteRecord>(len) {
-            FfiConverterTypeWebNoteRecord.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<WebNoteRecord>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeWebNoteRecord.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<WebNoteRecord>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeWebNoteRecord.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeWebPointRecord: FfiConverterRustBuffer<List<WebPointRecord>> {
     override fun read(buf: ByteBuffer): List<WebPointRecord> {
         val len = buf.getInt()
@@ -22137,6 +22363,34 @@ public object FfiConverterSequenceTypeWebSequenceRecord: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeWebSequenceRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWebTitleRecord: FfiConverterRustBuffer<List<WebTitleRecord>> {
+    override fun read(buf: ByteBuffer): List<WebTitleRecord> {
+        val len = buf.getInt()
+        return List<WebTitleRecord>(len) {
+            FfiConverterTypeWebTitleRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WebTitleRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWebTitleRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WebTitleRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWebTitleRecord.write(it, buf)
         }
     }
 }
@@ -22511,11 +22765,11 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * What the hive reads of the Memory Web, made in one call: the whole graph (every node, for its notes and the bursts), the graph the world
-         * draws (`spatialMemoryGraph`: the `limit` largest nodes and the edges among them) and the notes (`MemoryWeb.notes`), one per node of `graph`,
-         * in its order.
+         * What the hive reads of the Memory Web, made in one call: the graph the world draws (`spatialMemoryGraph`: the `limit` largest nodes and the
+         * edges among them), and what `task_runs` made of the rest. No other note crosses: one that is opened, looked for or named is read then
+         * ([`web_note`], [`web_search`], [`web_titles`]).
          */
-    @Throws(FfiException::class) fun `webHive`(`paths`: List<kotlin.String>, `habits`: List<WebHabitRecord>, `sequences`: List<WebSequenceRecord>, `procedures`: List<WebProcedureRecord>, `limit`: kotlin.UInt): WebHiveRecord {
+    @Throws(FfiException::class) fun `webHive`(`paths`: List<kotlin.String>, `habits`: List<WebHabitRecord>, `sequences`: List<WebSequenceRecord>, `procedures`: List<WebProcedureRecord>, `limit`: kotlin.UInt, `taskRuns`: List<kotlin.String>): WebHiveRecord {
             return FfiConverterTypeWebHiveRecord.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_web_hive(
@@ -22525,7 +22779,8 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterSequenceTypeWebHabitRecord.lower(`habits`),
         FfiConverterSequenceTypeWebSequenceRecord.lower(`sequences`),
         FfiConverterSequenceTypeWebProcedureRecord.lower(`procedures`),
-        FfiConverterUInt.lower(`limit`),_status)
+        FfiConverterUInt.lower(`limit`),
+        FfiConverterSequenceString.lower(`taskRuns`),_status)
 }
     )
     }
@@ -22548,6 +22803,25 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
+         * One note of the Memory Web, read when it is opened; `None` when the web has none of this id.
+         */
+    @Throws(FfiException::class) fun `webNote`(`paths`: List<kotlin.String>, `habits`: List<WebHabitRecord>, `sequences`: List<WebSequenceRecord>, `procedures`: List<WebProcedureRecord>, `id`: kotlin.String): WebNoteRecord? {
+            return FfiConverterOptionalTypeWebNoteRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_web_note(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterSequenceTypeWebHabitRecord.lower(`habits`),
+        FfiConverterSequenceTypeWebSequenceRecord.lower(`sequences`),
+        FfiConverterSequenceTypeWebProcedureRecord.lower(`procedures`),
+        FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Every note of the Memory Web as the markdown file Obsidian opens (`MemoryWeb.markdown`), in the graph's order, with its title (the file's name).
          */
     @Throws(FfiException::class) fun `webNoteFiles`(`paths`: List<kotlin.String>, `habits`: List<WebHabitRecord>, `sequences`: List<WebSequenceRecord>, `procedures`: List<WebProcedureRecord>): List<WebNoteFileRecord> {
@@ -22560,6 +22834,44 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterSequenceTypeWebHabitRecord.lower(`habits`),
         FfiConverterSequenceTypeWebSequenceRecord.lower(`sequences`),
         FfiConverterSequenceTypeWebProcedureRecord.lower(`procedures`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The notes that hold `query`, in their title first and then in their text, the largest first; none for a blank query.
+         */
+    @Throws(FfiException::class) fun `webSearch`(`paths`: List<kotlin.String>, `habits`: List<WebHabitRecord>, `sequences`: List<WebSequenceRecord>, `procedures`: List<WebProcedureRecord>, `query`: kotlin.String): List<WebTitleRecord> {
+            return FfiConverterSequenceTypeWebTitleRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_web_search(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterSequenceTypeWebHabitRecord.lower(`habits`),
+        FfiConverterSequenceTypeWebSequenceRecord.lower(`sequences`),
+        FfiConverterSequenceTypeWebProcedureRecord.lower(`procedures`),
+        FfiConverterString.lower(`query`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The titles of those of `ids` that are notes of the web, in the web's order.
+         */
+    @Throws(FfiException::class) fun `webTitles`(`paths`: List<kotlin.String>, `habits`: List<WebHabitRecord>, `sequences`: List<WebSequenceRecord>, `procedures`: List<WebProcedureRecord>, `ids`: List<kotlin.String>): List<WebTitleRecord> {
+            return FfiConverterSequenceTypeWebTitleRecord.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_web_titles(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterSequenceTypeWebHabitRecord.lower(`habits`),
+        FfiConverterSequenceTypeWebSequenceRecord.lower(`sequences`),
+        FfiConverterSequenceTypeWebProcedureRecord.lower(`procedures`),
+        FfiConverterSequenceString.lower(`ids`),_status)
 }
     )
     }
@@ -22616,6 +22928,11 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     }
     
 
+        /**
+         * **Contrast and variants**: the divergence markers and the variant register for the memories of the finished episode
+         * `episode_id`. Writing it twice is a no-op, since every id derives from content, so
+         * a lost race costs nothing.
+         */
     @Throws(FfiException::class) fun `consolidateContrast`(`path`: kotlin.String, `episodeId`: kotlin.String, `now`: kotlin.Long): ConsolidationBatch {
             return FfiConverterTypeConsolidationBatch.lift(
     uniffiRustCallWithError(FfiException) { _status ->

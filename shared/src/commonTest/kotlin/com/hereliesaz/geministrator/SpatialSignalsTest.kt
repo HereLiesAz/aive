@@ -20,10 +20,8 @@ import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.events.TaskCompleted
-import com.hereliesaz.geministrator.memory.MemoryEpisode
-import com.hereliesaz.geministrator.memory.MemoryEpisodeId
-import com.hereliesaz.geministrator.memory.WebGroup
-import com.hereliesaz.geministrator.memory.WebNode
+import com.hereliesaz.geministrator.memory.HiveEpisode
+import com.hereliesaz.geministrator.memory.WebHead
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -78,10 +76,9 @@ class SpatialSignalsTest {
 
     @Test
     fun aFinishBurstsAndReleasesOnlyTheSporesMadeFromItsOwnWork() {
-        val episode = MemoryEpisode(MemoryEpisodeId("ep-1"), sourceSessionId = "sess", taskRunId = "tr-build",
-            userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1L)
-        val other = episode.copy(id = MemoryEpisodeId("ep-2"), taskRunId = "tr-check")
-        fun node(id: String, vararg sources: String) = WebNode(id, WebGroup.Tag, "NounTag", id, "t", .5f, 1L, sources.toList())
+        val episode = HiveEpisode("ep-1", taskRunId = "tr-build", queued = false)
+        val other = HiveEpisode("ep-2", taskRunId = "tr-check", queued = false)
+        fun node(id: String, vararg sources: String) = WebHead(id, id, 1L, sources.toList())
         val nodes = listOf(node("episode:ep-1"), node("node:own", "ep-1 (sess)"), node("node:bare", "ep-1"),
             node("node:theirs", "ep-2 (sess)"), node("node:stray"))
         val done = completionBursts(run, listOf(TaskCompleted(run.id, build, 9_000)), listOf(episode, other), nodes)
@@ -95,25 +92,25 @@ class SpatialSignalsTest {
 
     @Test
     fun aFinishedCreatureKeepsPulsingUntilAllItsContextIsParsedAndThenBurstsWithEveryOneOfItsSpores() {
-        val episode = MemoryEpisode(MemoryEpisodeId("ep-1"), sourceSessionId = "sess", taskRunId = "tr-build",
-            userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1L)
+        val episode = HiveEpisode("ep-1", taskRunId = "tr-build", queued = false)
         val done = taskRun(build)
-        fun node(id: String, at: Long, vararg sources: String) = WebNode(id, WebGroup.Tag, "NounTag", id, "t", .5f, at, sources.toList())
+        fun node(id: String, at: Long, vararg sources: String) = WebHead(id, id, at, sources.toList())
         val nodes = listOf(node("episode:ep-1", 1), node("node:a", 20_000, "ep-1"), node("node:b", 25_000, "ep-1"))
         val finish = listOf(TaskCompleted(run.id, build, 9_000))
 
+        val waiting = episode.copy(queued = true)
         // Its episode is still queued: the context is not all parsed, so it does not burst yet (it keeps beating: `aive_core::live::pulse_rate_hz`).
-        assertEquals(ContextParse.Parsing, contextParse(done, listOf(episode), setOf("ep-1")))
-        assertEquals(emptyList(), completionBursts(run, finish, listOf(episode), nodes, queuedEpisodes = setOf("ep-1")))
+        assertEquals(ContextParse.Parsing, contextParse(done, listOf(waiting)))
+        assertEquals(emptyList(), completionBursts(run, finish, listOf(waiting), nodes))
 
         // Parsed: it bursts with all its spores, no earlier than the last of them was recorded.
-        assertEquals(ContextParse.Parsed, contextParse(done, listOf(episode), emptySet()))
+        assertEquals(ContextParse.Parsed, contextParse(done, listOf(episode)))
         val burst = completionBursts(run, finish, listOf(episode), nodes).single()
         assertEquals(setOf("episode:ep-1", "node:a", "node:b"), burst.spores)
         assertEquals(25_000L, burst.atEpochMillis)
 
         // Nothing banked: it does not wait, and bursts at its finish with no spores.
-        assertEquals(ContextParse.Unbanked, contextParse(done, emptyList(), emptySet()))
+        assertEquals(ContextParse.Unbanked, contextParse(done, emptyList()))
         assertEquals(CompletionBurst(build, 9_000, emptySet()), completionBursts(run, finish, emptyList(), nodes).single())
     }
 

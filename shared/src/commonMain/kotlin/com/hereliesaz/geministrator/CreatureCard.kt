@@ -167,14 +167,15 @@ internal data class MemoryNoteRef(val id: String, val title: String, val wrote: 
  */
 internal fun memoryNoteRefs(
     run: WorkflowRun, taskId: String, reports: List<ProviderUsageRecorded>,
-    episodes: List<com.hereliesaz.geministrator.memory.MemoryEpisode>, nodes: List<com.hereliesaz.geministrator.memory.WebNode>,
-    notes: Map<String, com.hereliesaz.geministrator.memory.WebNote>,
+    episodes: List<com.hereliesaz.geministrator.memory.HiveEpisode>, made: List<com.hereliesaz.geministrator.memory.WebHead>,
+    givenTitles: Map<String, String>,
 ): List<MemoryNoteRef> {
     val id = TaskDefinitionId(taskId)
-    val wrote = run.taskRuns[id]?.let { releasedSpores(it, episodes, nodes) }.orEmpty()
+    val titles = made.associate { it.id to it.title }
+    val wrote = run.taskRuns[id]?.let { releasedSpores(it, episodes, made) }.orEmpty()
     val read = reportedMemoryReads(run, reports)[id].orEmpty().mapNotNull(::sporeIdOfAddress).filter { it !in wrote }
     return (wrote.sorted().map { it to true } + read.sorted().map { it to false })
-        .mapNotNull { (note, written) -> notes[note]?.let { MemoryNoteRef(note, it.node.title, written) } }
+        .mapNotNull { (note, written) -> (titles[note] ?: givenTitles[note])?.let { MemoryNoteRef(note, it, written) } }
         .distinctBy { it.id }
 }
 

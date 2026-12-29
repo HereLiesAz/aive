@@ -4,8 +4,8 @@
 //! The Memory Web is [`web_graph`] (the lineage's banks merged as Kotlin's `LineageMemoryStore.read` merges them, the habits, sequences
 //! and procedures Kotlin hands over, and an optional top-K that builds only the largest nodes and the edges among them) and
 //! [`web_layout`] (the force layout over a graph's ids, sizes and links). A limited web's titles are unique among the kept nodes only.
-//! The hive reads the whole graph, the graph the world draws and the notes in one call ([`web_hive`]), and the Obsidian export every note's
-//! markdown in one ([`web_note_files`]): one crossing per rebuild, not one per node.
+//! The hive reads the graph the world draws and what a run's tasks made in one call ([`web_hive`]), a note when it is opened
+//! ([`web_note`]), and the Obsidian export every note's markdown in one call ([`web_note_files`]).
 //!
 //! Oracle: the Java golden `jvm_web_parity.rs` (`MemoryWeb.graph`, `.notes`,
 //! `.markdown`, `spatialMemoryGraph`, `MemoryWebLayout.layout`: the Kotlin is removed, the goldens are frozen).
@@ -17,6 +17,7 @@ use aive_memory::bridge;
 use aive_memory::pin;
 use aive_memory::web::{self, WebHabit, WebProcedure, WebSequence, WebSource};
 use aive_memory::web_layout;
+use std::collections::HashSet;
 use std::path::Path;
 
 fn refused(e: impl std::fmt::Display) -> FfiError {
@@ -221,9 +222,9 @@ pub fn web_graph(
     )))
 }
 
-/// What the hive reads of the Memory Web, made in one call: the whole graph (every node, for its notes and the bursts), the graph the world
-/// draws (`spatialMemoryGraph`: the `limit` largest nodes and the edges among them) and the notes (`MemoryWeb.notes`), one per node of `graph`,
-/// in its order.
+/// What the hive reads of the Memory Web, made in one call: the graph the world draws (`spatialMemoryGraph`: the `limit` largest nodes and the
+/// edges among them), and what `task_runs` made of the rest. No other note crosses: one that is opened, looked for or named is read then
+/// ([`web_note`], [`web_search`], [`web_titles`]).
 #[uniffi::export]
 pub fn web_hive(
     paths: Vec<String>,
@@ -231,22 +232,111 @@ pub fn web_hive(
     sequences: Vec<WebSequenceRecord>,
     procedures: Vec<WebProcedureRecord>,
     limit: u32,
+    task_runs: Vec<String>,
 ) -> Result<WebHiveRecord, FfiError> {
     let inputs = WebInputs::read(&paths, habits, sequences, procedures)?;
     let graph = web::graph(&inputs.source(), None);
-    let spatial = web::spatial(&graph, limit as usize);
-    let notes = web::notes(&graph)
+    let runs: HashSet<&str> = task_runs.iter().map(String::as_str).collect();
+    let queue = inputs.snapshot.queue.iter();
+    let queued: HashSet<&str> = queue.map(|q| q.episode_id.value.as_str()).collect();
+    let episodes: Vec<HiveEpisodeRecord> = inputs
+        .snapshot
+        .episodes
+        .iter()
+        .filter_map(|e| {
+            let task_run_id = e
+                .task_run_id
+                .clone()
+                .filter(|r| runs.contains(r.as_str()))?;
+            Some(HiveEpisodeRecord {
+                id: e.id.value.clone(),
+                task_run_id,
+                queued: queued.contains(e.id.value.as_str()),
+            })
+        })
+        .collect();
+    let own: HashSet<&str> = episodes.iter().map(|e| e.id.as_str()).collect();
+    let made = web::made_from(&graph, &own)
         .into_iter()
-        .map(|n| WebNoteRecord {
-            outgoing: link_records(n.outgoing),
-            backlinks: link_records(n.backlinks),
+        .map(|n| WebHeadRecord {
+            id: n.id.clone(),
+            title: n.title.clone(),
+            created_at: n.created_at,
+            sources: n.sources.clone(),
         })
         .collect();
     Ok(WebHiveRecord {
-        graph: graph_record(graph),
-        spatial: graph_record(spatial),
-        notes,
+        spatial: graph_record(web::spatial(&graph, limit as usize)),
+        size: graph.nodes.len() as u32,
+        episodes,
+        made,
     })
+}
+
+/// One note of the Memory Web, read when it is opened; `None` when the web has none of this id.
+#[uniffi::export]
+pub fn web_note(
+    paths: Vec<String>,
+    habits: Vec<WebHabitRecord>,
+    sequences: Vec<WebSequenceRecord>,
+    procedures: Vec<WebProcedureRecord>,
+    id: String,
+) -> Result<Option<WebNoteRecord>, FfiError> {
+    let inputs = WebInputs::read(&paths, habits, sequences, procedures)?;
+    let graph = web::graph(&inputs.source(), None);
+    let Some(at) = graph.nodes.iter().rposition(|n| n.id == id) else {
+        return Ok(None);
+    };
+    let note = web::notes(&graph).swap_remove(at);
+    let alone = web::WebGraph {
+        nodes: vec![graph.nodes[at].clone()],
+        edges: Vec::new(),
+    };
+    Ok(Some(WebNoteRecord {
+        node: graph_record(alone).nodes.remove(0),
+        outgoing: link_records(note.outgoing),
+        backlinks: link_records(note.backlinks),
+    }))
+}
+
+/// The notes that hold `query`, in their title first and then in their text, the largest first; none for a blank query.
+#[uniffi::export]
+pub fn web_search(
+    paths: Vec<String>,
+    habits: Vec<WebHabitRecord>,
+    sequences: Vec<WebSequenceRecord>,
+    procedures: Vec<WebProcedureRecord>,
+    query: String,
+) -> Result<Vec<WebTitleRecord>, FfiError> {
+    let inputs = WebInputs::read(&paths, habits, sequences, procedures)?;
+    let graph = web::graph(&inputs.source(), None);
+    Ok(web::matches(&graph, &query)
+        .into_iter()
+        .map(title_record)
+        .collect())
+}
+
+/// The titles of those of `ids` that are notes of the web, in the web's order.
+#[uniffi::export]
+pub fn web_titles(
+    paths: Vec<String>,
+    habits: Vec<WebHabitRecord>,
+    sequences: Vec<WebSequenceRecord>,
+    procedures: Vec<WebProcedureRecord>,
+    ids: Vec<String>,
+) -> Result<Vec<WebTitleRecord>, FfiError> {
+    let inputs = WebInputs::read(&paths, habits, sequences, procedures)?;
+    let graph = web::graph(&inputs.source(), None);
+    let ids: HashSet<&str> = ids.iter().map(String::as_str).collect();
+    let named = graph.nodes.iter().filter(|n| ids.contains(n.id.as_str()));
+    Ok(named.map(title_record).collect())
+}
+
+fn title_record(node: &web::WebNode) -> WebTitleRecord {
+    WebTitleRecord {
+        id: node.id.clone(),
+        title: node.title.clone(),
+    }
 }
 
 /// One side of a bridge gap.
@@ -387,19 +477,45 @@ pub struct WebLinkRecord {
     pub summary: Option<String>,
 }
 
-/// A node's links and backlinks, strongest first (`WebNote` without its node).
+/// A node with its links and backlinks, strongest first (`WebNote`).
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct WebNoteRecord {
+    pub node: WebNodeRecord,
     pub outgoing: Vec<WebLinkRecord>,
     pub backlinks: Vec<WebLinkRecord>,
 }
 
-/// What the hive reads of the Memory Web.
+/// A note's name.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct WebTitleRecord {
+    pub id: String,
+    pub title: String,
+}
+
+/// A note without its text and links.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct WebHeadRecord {
+    pub id: String,
+    pub title: String,
+    pub created_at: i64,
+    pub sources: Vec<String>,
+}
+
+/// An episode a task run made, and whether it is still queued to be parsed.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct HiveEpisodeRecord {
+    pub id: String,
+    pub task_run_id: String,
+    pub queued: bool,
+}
+
+/// What the hive reads of the Memory Web: `size` counts every note, `made` is the notes made from `episodes`.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct WebHiveRecord {
-    pub graph: WebGraphRecord,
     pub spatial: WebGraphRecord,
-    pub notes: Vec<WebNoteRecord>,
+    pub size: u32,
+    pub episodes: Vec<HiveEpisodeRecord>,
+    pub made: Vec<WebHeadRecord>,
 }
 
 /// A note as the file Obsidian opens.
@@ -570,7 +686,6 @@ mod tests {
     use aive_memory::bank::model::{
         MemoryEpisode, MemoryEpisodeId, MemoryNode, MemoryNodeKind, MemoryStoreMutation,
     };
-    use std::collections::HashSet;
 
     #[test]
     fn layout_places_every_node_and_is_deterministic() {
@@ -616,11 +731,28 @@ mod tests {
             Err(FfiError::Memory { .. })
         ));
         assert!(matches!(
-            web_hive(vec!["/no/such/bank.db".into()], vec![], vec![], vec![], 5),
+            web_hive(
+                vec!["/no/such/bank.db".into()],
+                vec![],
+                vec![],
+                vec![],
+                5,
+                vec![]
+            ),
             Err(FfiError::Memory { .. })
         ));
         assert!(matches!(
             web_note_files(vec!["/no/such/bank.db".into()], vec![], vec![], vec![]),
+            Err(FfiError::Memory { .. })
+        ));
+        assert!(matches!(
+            web_note(
+                vec!["/no/such/bank.db".into()],
+                vec![],
+                vec![],
+                vec![],
+                "node:x".into()
+            ),
             Err(FfiError::Memory { .. })
         ));
     }
@@ -723,6 +855,7 @@ mod tests {
             episode("e2", 1_000 + 20 * 60_000),
             episode("e3", 90_000_000),
         ];
+        episodes[0].task_run_id = Some("tr-1".into());
         episodes[2].project_id = Some("q".into());
         episodes[2].source_session_id = "session-b".into();
         let nodes = vec![
@@ -773,10 +906,14 @@ mod tests {
         let top = web_graph(vec![p.clone()], vec![], vec![], vec![], Some(2)).unwrap();
         assert_eq!(top.nodes.len(), 2);
 
-        // The hive's one call: the whole graph, the graph the world draws and one note per node, in the graph's order.
-        let hive = web_hive(vec![p.clone()], vec![], vec![], vec![], 4).unwrap();
-        assert_eq!(hive.graph, web);
-        assert_eq!(hive.notes.len(), hive.graph.nodes.len());
+        let position = |id: &str| web.nodes.iter().position(|n| n.id == id).unwrap();
+        // The hive's one call: the graph the world draws, how many notes there are, and what the run's tasks made of them.
+        let hive_of = |limit: u32, runs: &[&str]| {
+            let runs = runs.iter().map(|r| r.to_string()).collect();
+            web_hive(vec![p.clone()], vec![], vec![], vec![], limit, runs).unwrap()
+        };
+        let hive = hive_of(4, &["tr-1", "tr-unknown"]);
+        assert_eq!(hive.size as usize, web.nodes.len());
         assert_eq!(hive.spatial.nodes.len(), 4);
         let kept: HashSet<&str> = hive.spatial.nodes.iter().map(|n| n.id.as_str()).collect();
         assert!(hive
@@ -784,25 +921,67 @@ mod tests {
             .edges
             .iter()
             .all(|e| kept.contains(e.from.as_str()) && kept.contains(e.to.as_str())));
-        let at = |id: &str| hive.graph.nodes.iter().position(|n| n.id == id).unwrap();
-        let episode = &hive.notes[at("episode:e1")];
+        let e1 = HiveEpisodeRecord {
+            id: "e1".into(),
+            task_run_id: "tr-1".into(),
+            queued: false,
+        };
+        assert_eq!(hive.episodes, vec![e1]);
+        let mut made: Vec<&str> = hive.made.iter().map(|n| n.id.as_str()).collect();
+        made.sort_unstable();
+        assert_eq!(made, ["episode:e1", "node:c1", "node:c4"]);
+        assert!(hive_of(4, &[]).made.is_empty());
+        assert_eq!(
+            hive_of(1_000, &[]).spatial.nodes.len(),
+            web.nodes.len(),
+            "a limit it does not reach cuts nothing"
+        );
+
+        // A note is read when it is opened, with its links and what links to it.
+        let note_of =
+            |id: &str| web_note(vec![p.clone()], vec![], vec![], vec![], id.to_string()).unwrap();
+        let episode = note_of("episode:e1").unwrap();
+        assert_eq!(episode.node, web.nodes[position("episode:e1")]);
         assert!(episode
             .outgoing
             .iter()
             .any(|l| l.target == "node:c1" && l.relation == "SourceOf"));
-        assert!(hive.notes[at("node:c1")].backlinks.iter().any(
-            |l| l.target == "episode:e1" && l.title == hive.graph.nodes[at("episode:e1")].title
-        ));
-        let unlimited = web_hive(vec![p.clone()], vec![], vec![], vec![], 1_000).unwrap();
-        assert_eq!(unlimited.spatial.nodes.len(), web.nodes.len());
+        assert!(note_of("node:c1")
+            .unwrap()
+            .backlinks
+            .iter()
+            .any(|l| l.target == "episode:e1" && l.title == episode.node.title));
+        assert!(note_of("node:none").is_none());
+
+        // A search and a list of names give titles alone.
+        let found = |query: &str| {
+            let found = web_search(vec![p.clone()], vec![], vec![], vec![], query.to_string());
+            let mut ids: Vec<String> = found.unwrap().into_iter().map(|f| f.id).collect();
+            ids.sort_unstable();
+            ids
+        };
+        assert_eq!(found("STAGING"), ["node:c4", "node:c5"]);
+        assert!(found("  ").is_empty() && found("zebra").is_empty());
+        let ids = vec!["node:c1".to_string(), "node:none".to_string()];
+        let titles = web_titles(vec![p.clone()], vec![], vec![], vec![], ids).unwrap();
+        let c1 = WebTitleRecord {
+            id: "node:c1".into(),
+            title: web.nodes[position("node:c1")].title.clone(),
+        };
+        assert_eq!(titles, vec![c1]);
 
         // The export's one call: a file per note, named by its title.
         let files = web_note_files(vec![p], vec![], vec![], vec![]).unwrap();
         assert_eq!(files.len(), web.nodes.len());
-        assert_eq!(files[at("node:c1")].title, web.nodes[at("node:c1")].title);
-        assert!(files[at("node:c1")]
+        assert_eq!(
+            files[position("node:c1")].title,
+            web.nodes[position("node:c1")].title
+        );
+        assert!(files[position("node:c1")]
             .markdown
             .starts_with("---\nid: node:c1\n"));
-        assert!(files[at("node:c1")].markdown.contains("## Backlinks\n- [["));
+        assert!(files[position("node:c1")]
+            .markdown
+            .contains("## Backlinks\n- [["));
     }
 }

@@ -24,15 +24,27 @@ class TextGenerationMemoryManagerAgentTest {
                     {
                       "nodes": [
                         {
-                          "key": "deployment",
+                          "key": "workflow",
                           "kind": "NounTag",
-                          "text": "deployment",
+                          "text": "production workflow",
                           "sourceIds": ["context-node"],
                           "salience": 0.8,
                           "confidence": 0.9
+                        },
+                        {
+                          "key": "deployment",
+                          "kind": "NounTag",
+                          "text": "deployment",
+                          "sourceIds": ["context-node"]
                         }
                       ],
                       "links": [
+                        {
+                          "from": "workflow",
+                          "to": "context-node",
+                          "relation": "Indexes",
+                          "weight": 1.0
+                        },
                         {
                           "from": "deployment",
                           "to": "context-node",
@@ -66,7 +78,8 @@ class TextGenerationMemoryManagerAgentTest {
 
         val mutation = agent.process(packet)
 
-        assertEquals(1, mutation.nodesToAdd.size)
+        // "deployment" is not a word of the chat, so it is no tag of it and neither is its link.
+        assertEquals(listOf("production workflow"), mutation.nodesToAdd.map { it.text })
         val node = mutation.nodesToAdd.single()
         assertEquals(MemoryNodeKind.NounTag, node.kind)
         assertTrue(node.id.value.contains("tags-48"))

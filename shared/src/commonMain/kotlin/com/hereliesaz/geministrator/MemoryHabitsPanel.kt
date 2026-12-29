@@ -217,11 +217,16 @@ private fun FormedHabits(controller: MemoryLayerController, bank: String, snapsh
         var proposal by remember { mutableStateOf<List<TaskDefinition>?>(null) }
         val host = LocalWorkflowLibraryHost.current
         var authored by remember { mutableStateOf<List<WorkflowLibraryEntry>>(emptyList()) }
+        var unlisted by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(proposal, host) {
+            unlisted = null
             authored = if (proposal == null || host == null) {
                 emptyList()
             } else {
-                runCatching { host.entries() }.getOrDefault(emptyList()).filter { it.origin == WorkflowLibraryOrigin.Authored }
+                var read = emptyList<WorkflowLibraryEntry>()
+                // A library that cannot be read is not one with no swarm in it: say why.
+                unlisted = unreadLine { read = host.entries() }
+                read.filter { it.origin == WorkflowLibraryOrigin.Authored }
             }
         }
 
@@ -319,7 +324,8 @@ private fun FormedHabits(controller: MemoryLayerController, bank: String, snapsh
         message?.let { Text(it, style = deviceDim) }
         val tasks = proposal
         if (tasks != null && host != null) {
-            if (authored.isEmpty()) Text(stringResource(Res.string.habits_no_authored), style = deviceDim)
+            unlisted?.let { Text(it, style = deviceDim) }
+            if (authored.isEmpty() && unlisted == null) Text(stringResource(Res.string.habits_no_authored), style = deviceDim)
             authored.forEach { entry ->
                 SectionItem {
                 HudAction(stringResource(Res.string.habits_add_to, entry.definition.name), {

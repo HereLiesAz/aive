@@ -27,6 +27,7 @@ Lemmas are lowercase with spaces for WordNet's underscores. Re-run after changin
 from __future__ import annotations
 
 import gzip
+import hashlib
 import io
 import os
 import sys
@@ -35,6 +36,8 @@ import zipfile
 from pathlib import Path
 
 SOURCE_URL = "https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet31.zip"
+# What the shipped file was made from. The address has no version of its own, so the content is pinned.
+SOURCE_SHA256 = "2a9e7da7d0c17ad875e4171a4d28ae17ab6969c7d67f1cf0f59d65c66d0fdd37"
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "shared/src/commonMain/composeResources/files/aive-wordnet-v1.txt.gz"
 CACHE = ROOT / "build/wordnet/wordnet31.zip"
@@ -45,6 +48,9 @@ def fetch() -> zipfile.ZipFile:
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         with urllib.request.urlopen(SOURCE_URL) as response:
             CACHE.write_bytes(response.read())
+    found = hashlib.sha256(CACHE.read_bytes()).hexdigest()
+    if found != SOURCE_SHA256:
+        raise SystemExit(f"{CACHE}: SHA-256 {found}, expected {SOURCE_SHA256}")
     return zipfile.ZipFile(CACHE)
 
 

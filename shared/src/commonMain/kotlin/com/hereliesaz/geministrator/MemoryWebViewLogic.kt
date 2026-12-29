@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,7 +56,6 @@ import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.WebGraph
 import com.hereliesaz.geministrator.memory.WebGroup
 import com.hereliesaz.geministrator.memory.WebLayout
-import com.hereliesaz.geministrator.memory.WebNode
 import com.hereliesaz.geministrator.memory.WebNote
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.memory_web_backlinks
@@ -148,33 +148,29 @@ private fun LinkSection(title: String, links: List<com.hereliesaz.geministrator.
     }
 }
 
-/** Every note that holds [query] (title first, then text); none for a blank query. */
-internal fun memoryMatches(notes: Collection<WebNote>, query: String): List<WebNote> {
-    val q = query.trim()
-    if (q.isEmpty()) return emptyList()
-    val (inTitle, inText) = notes.filter { it.node.title.contains(q, ignoreCase = true) || it.node.text.contains(q, ignoreCase = true) }
-        .partition { it.node.title.contains(q, ignoreCase = true) }
-    return inTitle.sortedByDescending { it.node.size } + inText.sortedByDescending { it.node.size }
-}
-
-/** A line to search the memory network by, in the HUD's glass: what it finds opens as a note. */
+/** A line to search the memory network's [size] notes by, in the HUD's glass: [search] reads them from the bank, and what it finds opens as a note. */
 @Composable
-internal fun MemorySearchCard(notes: Collection<WebNote>, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun MemorySearchCard(size: Int, search: suspend (String) -> List<com.hereliesaz.geministrator.memory.WebTitle>, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
-    val found = remember(notes, query) { memoryMatches(notes, query) }
+    val look by rememberUpdatedState(search)
+    // Null while it is looking. Size is a key so that a bank that has grown is looked through again.
+    val found by produceState<List<com.hereliesaz.geministrator.memory.WebTitle>?>(emptyList(), query, size) {
+        value = null
+        value = look(query)
+    }
     HudCard(modifier) {
-        HudCaption(stringResource(Res.string.memory_web_caption, notes.size))
+        HudCaption(stringResource(Res.string.memory_web_caption, size))
         HudField(query, { query = it }, stringResource(Res.string.memory_web_search_hint), stringResource(Res.string.memory_web_search_field))
         // Bounded in height: the card stands over the world and does not scroll itself.
         Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
             androidx.compose.runtime.key(query) {
-                StepThrough(found, step = 8, tag = "memory-match-more") { match ->
-                    TapItem({ onPick(match.node.id) }, match.node.title, tag = "memory-match-${match.node.id}") {
-                        Text(match.node.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                StepThrough(found.orEmpty(), step = 8, tag = "memory-match-more") { match ->
+                    TapItem({ onPick(match.id) }, match.title, tag = "memory-match-${match.id}") {
+                        Text(match.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
-        if (query.isNotBlank() && found.isEmpty()) Text(stringResource(Res.string.memory_web_nothing_found), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, color = HudDim))
+        if (query.isNotBlank() && found?.isEmpty() == true) Text(stringResource(Res.string.memory_web_nothing_found), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, color = HudDim))
     }
 }

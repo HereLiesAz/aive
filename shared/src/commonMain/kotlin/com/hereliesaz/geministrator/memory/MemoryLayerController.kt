@@ -579,15 +579,6 @@ class MemoryLayerController(
     private suspend fun requireSelectedOwnStore(): MemoryStore =
         selectedOwnStore() ?: throw IllegalStateException("No workflow's memory bank is selected")
 
-    /**
-     * Everything the selected swarm's memory layer holds, for the Memory Web (docs/Memory-Web.md): its bank (own and inherited), the
-     * habits and sequences its runs formed, and its procedures. Empty when no swarm's bank is selected.
-     */
-    suspend fun webSource(): MemoryWebSource {
-        val workflow = selectedWorkflow() ?: return MemoryWebSource(MemorySnapshot())
-        return webSourceForRun(workflow)
-    }
-
     /** The other episodes of [workflow]'s bank that happened around the same time as [episodeId] (its finest time bucket); empty when none or unknown. */
     suspend fun episodesAround(workflow: String, episodeId: MemoryEpisodeId, axis: MemoryTimeAxis = MemoryTimeAxis.Ingest): Set<MemoryEpisodeId> {
         if (workflow !in banks.known()) return emptySet()
@@ -622,13 +613,6 @@ class MemoryLayerController(
             return true
         }
         return false
-    }
-
-    /** Read the named run's own and inherited bank without changing the Keeper's selected bank. */
-    suspend fun webSourceForRun(workflow: String): MemoryWebSource {
-        if (workflow !in banks.known()) return MemoryWebSource(MemorySnapshot())
-        val (habits, sequences, procedures) = webParts(workflow)
-        return MemoryWebSource(lineageSnapshot(workflow), habits, sequences, procedures)
     }
 
     /** What [read] answers, or null when it failed, which the log then says: a bank that cannot be read is not one that holds nothing. */
@@ -666,14 +650,41 @@ class MemoryLayerController(
         return webGraphNatively(lineageBankPaths(workflow), habits, sequences, procedures, SPATIAL_MEMORY_NODE_LIMIT)
     }
 
-    /**
-     * What the hive reads of [workflow]'s Memory Web, made in one crossing per rebuild (`web_hive`, not one per node): the whole graph, the graph the
-     * world draws and every note, with the [source] the bank's episodes and queue are read from. Empty when the workflow has no bank.
-     */
-    internal suspend fun hiveWebForRun(workflow: String): HiveWebRead {
-        val source = webSourceForRun(workflow)
-        if (workflow !in banks.known()) return HiveWebRead(source, WebHive(WebGraph(emptyList(), emptyList()), WebGraph(emptyList(), emptyList()), emptyMap()))
-        return HiveWebRead(source, webHiveNatively(lineageBankPaths(workflow), source.habits, source.sequences, source.procedures, SPATIAL_MEMORY_NODE_LIMIT))
+    /** What the hive holds of [workflow]'s Memory Web ([WebHive]), made in one crossing per rebuild. Empty when the workflow has no bank. */
+    internal suspend fun hiveWebForRun(workflow: String, taskRuns: Collection<String>): WebHive =
+        ofWeb(workflow, WebHive.Empty) { paths, habits, sequences, procedures ->
+            webHiveNatively(paths, habits, sequences, procedures, SPATIAL_MEMORY_NODE_LIMIT, taskRuns)
+        }
+
+    /** The note [id] of [workflow]'s Memory Web, read from the banks now; null when there is none. */
+    internal suspend fun webNoteForRun(workflow: String, id: String): WebNote? =
+        ofWeb(workflow, null) { paths, habits, sequences, procedures -> webNoteNatively(paths, habits, sequences, procedures, id) }
+
+    /** The notes of [workflow]'s Memory Web that hold [query]: a title before a body, the largest first; none for a blank query. */
+    internal suspend fun webSearchForRun(workflow: String, query: String): List<WebTitle> =
+        if (query.isBlank()) emptyList()
+        else ofWeb(workflow, emptyList()) { paths, habits, sequences, procedures -> webSearchNatively(paths, habits, sequences, procedures, query) }
+
+    /** The titles, by id, of those of [ids] that are notes of [workflow]'s Memory Web. */
+    internal suspend fun webTitlesForRun(workflow: String, ids: Collection<String>): Map<String, String> =
+        if (ids.isEmpty()) emptyMap()
+        else ofWeb(workflow, emptyList()) { paths, habits, sequences, procedures -> webTitlesNatively(paths, habits, sequences, procedures, ids) }
+            .associate { it.id to it.title }
+
+    /** [read] over [workflow]'s banks' files and its habits, sequences and procedures; [none] when it has no bank. */
+    private suspend fun <T> ofWeb(
+        workflow: String,
+        none: T,
+        read: (
+            List<String>,
+            List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>,
+            List<com.hereliesaz.geministrator.memory.procedural.FormedSequence>,
+            List<com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition>,
+        ) -> T,
+    ): T {
+        if (workflow !in banks.known()) return none
+        val (habits, sequences, procedures) = webParts(workflow)
+        return read(lineageBankPaths(workflow), habits, sequences, procedures)
     }
 
     /** Every note of [workflow]'s Memory Web as the markdown file Obsidian opens (the export), made in one crossing. Empty when the workflow has no bank. */

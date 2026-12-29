@@ -1,9 +1,5 @@
 package com.hereliesaz.geministrator.memory
 
-import com.hereliesaz.geministrator.memory.procedural.FormedHabit
-import com.hereliesaz.geministrator.memory.procedural.FormedSequence
-import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
-
 /*
  * The whole memory layer as one web of linked notes, the way Obsidian reads a folder of markdown (docs/Memory-Web.md).
  *
@@ -83,10 +79,3 @@ data class WebLink(val target: String, val title: String, val relation: String, 
 /** A node as a note: its words, and what it links to and what links to it. */
 data class WebNote(val node: WebNode, val outgoing: List<WebLink>, val backlinks: List<WebLink>)
 
-/** Everything the hive reads of the web's source: the lineage's merged [snapshot] (its episodes and queue) and the layer's other parts, where a bank has them. */
-data class MemoryWebSource(
-    val snapshot: MemorySnapshot,
-    val habits: List<FormedHabit> = emptyList(),
-    val sequences: List<FormedSequence> = emptyList(),
-    val procedures: List<ProcedureDefinition> = emptyList(),
-)

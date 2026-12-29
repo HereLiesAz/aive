@@ -618,6 +618,42 @@ pub fn graph(source: &WebSource<'_>, limit: Option<usize>) -> WebGraph {
     WebGraph { nodes, edges }
 }
 
+/// The nodes that hold `query`, in their title first and then in their text, the largest first; none for a blank query.
+pub fn matches<'a>(graph: &'a WebGraph, query: &str) -> Vec<&'a WebNode> {
+    let query = lowercase(query.trim());
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let (mut titled, others): (Vec<&WebNode>, Vec<&WebNode>) = graph
+        .nodes
+        .iter()
+        .partition(|n| lowercase(&n.title).contains(&query));
+    let mut told: Vec<&WebNode> = others
+        .into_iter()
+        .filter(|n| lowercase(&n.text).contains(&query))
+        .collect();
+    titled.sort_by(|a, b| b.size.total_cmp(&a.size));
+    told.sort_by(|a, b| b.size.total_cmp(&a.size));
+    titled.extend(told);
+    titled
+}
+
+/// The nodes made from one of `episodes`: the episode's own, and those that name it as a source.
+pub fn made_from<'a>(graph: &'a WebGraph, episodes: &HashSet<&str>) -> Vec<&'a WebNode> {
+    let of = |n: &WebNode| {
+        n.id.strip_prefix("episode:")
+            .is_some_and(|id| episodes.contains(id))
+            || n.sources.iter().any(|source| {
+                // A source is "<episode id> (<session id>)" when the episode is known, else the bare id.
+                episodes.contains(source.as_str())
+                    || source
+                        .match_indices(" (")
+                        .any(|(at, _)| episodes.contains(&source[..at]))
+            })
+    };
+    graph.nodes.iter().filter(|n| of(n)).collect()
+}
+
 /// A unique, file-safe title per node (in the order given): its first line, then its kind, then its id when two would be the same.
 fn titles_for(nodes: &[Raw]) -> Vec<String> {
     let mut taken: HashSet<String> = HashSet::new();
@@ -965,6 +1001,72 @@ mod tests {
             created_at: 0,
             sources: Vec::new(),
         }
+    }
+
+    fn node(id: &str, title: &str, text: &str, size: f32, sources: &[&str]) -> WebNode {
+        WebNode {
+            id: id.into(),
+            group: WebGroup::Summary,
+            kind: "Summary".into(),
+            title: title.into(),
+            text: text.into(),
+            size,
+            created_at: 1,
+            sources: sources.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    fn ids(nodes: Vec<&WebNode>) -> Vec<&str> {
+        nodes.into_iter().map(|n| n.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_title_that_holds_the_word_comes_before_a_body_that_does() {
+        let field = "The field at the bottom.";
+        let mut nodes = vec![
+            node("a", "Where the goal is entered", field, 1.0, &[]),
+            node(
+                "b",
+                "Retries",
+                "A goal that fails is retried twice.",
+                3.0,
+                &[],
+            ),
+            node("c", "Goal wording", "Say what, not how.", 2.0, &[]),
+            node("d", "Colour", "Teal.", 1.0, &[]),
+        ];
+        let web = |nodes: &[WebNode]| WebGraph {
+            nodes: nodes.to_vec(),
+            edges: vec![],
+        };
+        assert_eq!(ids(matches(&web(&nodes), "goal")), ["c", "a", "b"]);
+        assert!(matches(&web(&nodes), "  ").is_empty());
+        assert!(matches(&web(&nodes), "zebra").is_empty());
+        nodes.extend((0..50).map(|i| node(&format!("n{i}"), &format!("Goal {i}"), "", 1.0, &[])));
+        assert_eq!(
+            matches(&web(&nodes), "goal").len(),
+            53,
+            "every match is found"
+        );
+    }
+
+    #[test]
+    fn what_an_episode_made_is_its_own_node_and_those_that_name_it() {
+        let nodes = [
+            ("episode:ep-1", &[][..]),
+            ("node:own", &["ep-1 (sess)"][..]),
+            ("node:bare", &["ep-1"][..]),
+            ("node:theirs", &["ep-10 (sess)"][..]),
+            ("node:stray", &[][..]),
+        ];
+        let web = WebGraph {
+            nodes: nodes
+                .map(|(id, from)| node(id, id, "t", 0.5, from))
+                .to_vec(),
+            edges: vec![],
+        };
+        let made = made_from(&web, &HashSet::from(["ep-1"]));
+        assert_eq!(ids(made), ["episode:ep-1", "node:own", "node:bare"]);
     }
 
     const RULES: &str = "- Do not treat the Antagonist's findings as automatically right: Glee once fabricated a finding, so verify before acting. The Antagonist must run cold. - Always check whether a CI failure was Kotlin or NDK.";

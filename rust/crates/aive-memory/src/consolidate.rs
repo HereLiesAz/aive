@@ -24,6 +24,7 @@ pub mod pos_tagger;
 pub mod salience;
 pub mod section;
 pub mod sentences;
+pub mod slice;
 pub mod synthesis;
 pub mod temporal;
 pub mod text_clerks;

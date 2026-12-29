@@ -12,6 +12,7 @@ import uniffi.aive_ffi.WebPointRecord
 import uniffi.aive_ffi.WebGraphRecord
 import uniffi.aive_ffi.WebHabitRecord
 import uniffi.aive_ffi.WebLinkRecord
+import uniffi.aive_ffi.WebNodeRecord
 import uniffi.aive_ffi.WebProcedureRecord
 import uniffi.aive_ffi.WebSequenceRecord
 import uniffi.aive_ffi.webGraph
@@ -19,7 +20,10 @@ import uniffi.aive_ffi.pinHold
 import uniffi.aive_ffi.pinResolve
 import uniffi.aive_ffi.webBridges
 import uniffi.aive_ffi.webHive
+import uniffi.aive_ffi.webNote
 import uniffi.aive_ffi.webNoteFiles
+import uniffi.aive_ffi.webSearch
+import uniffi.aive_ffi.webTitles
 import uniffi.aive_ffi.webLayout
 
 private fun Int.limit(): UInt = coerceAtLeast(0).toUInt()
@@ -52,8 +56,10 @@ private fun procedureRecords(procedures: List<ProcedureDefinition>) = procedures
     )
 }
 
+private fun WebNodeRecord.node() = WebNode(id, WebGroup.valueOf(group), kind, title, text, size, createdAt, sources)
+
 private fun WebGraphRecord.graph() = WebGraph(
-    nodes = nodes.map { WebNode(it.id, WebGroup.valueOf(it.group), it.kind, it.title, it.text, it.size, it.createdAt, it.sources) },
+    nodes = nodes.map { it.node() },
     edges = edges.map { WebEdge(it.from, it.to, it.relation, it.weight, it.summary) },
 )
 
@@ -75,13 +81,46 @@ internal actual fun webHiveNatively(
     sequences: List<FormedSequence>,
     procedures: List<ProcedureDefinition>,
     limit: Int,
+    taskRuns: Collection<String>,
 ): WebHive = refusing {
-    val hive = webHive(bankPaths, habitRecords(habits), sequenceRecords(sequences), procedureRecords(procedures), limit.limit())
-    val graph = hive.graph.graph()
-    // One note per node of the graph, in its order; of two nodes with one id the later is the one read, as it was.
-    val notes = HashMap<String, WebNote>(graph.nodes.size * 2)
-    graph.nodes.forEachIndexed { index, node -> notes[node.id] = hive.notes[index].let { WebNote(node, it.outgoing.links(), it.backlinks.links()) } }
-    WebHive(graph, hive.spatial.graph(), notes)
+    val hive = webHive(bankPaths, habitRecords(habits), sequenceRecords(sequences), procedureRecords(procedures), limit.limit(), taskRuns.toList())
+    WebHive(
+        spatial = hive.spatial.graph(),
+        size = hive.size.toInt(),
+        episodes = hive.episodes.map { HiveEpisode(it.id, it.taskRunId, it.queued) },
+        made = hive.made.map { WebHead(it.id, it.title, it.createdAt, it.sources) },
+    )
+}
+
+internal actual fun webNoteNatively(
+    bankPaths: List<String>,
+    habits: List<FormedHabit>,
+    sequences: List<FormedSequence>,
+    procedures: List<ProcedureDefinition>,
+    id: String,
+): WebNote? = refusing {
+    webNote(bankPaths, habitRecords(habits), sequenceRecords(sequences), procedureRecords(procedures), id)
+        ?.let { WebNote(it.node.node(), it.outgoing.links(), it.backlinks.links()) }
+}
+
+internal actual fun webSearchNatively(
+    bankPaths: List<String>,
+    habits: List<FormedHabit>,
+    sequences: List<FormedSequence>,
+    procedures: List<ProcedureDefinition>,
+    query: String,
+): List<WebTitle> = refusing {
+    webSearch(bankPaths, habitRecords(habits), sequenceRecords(sequences), procedureRecords(procedures), query).map { WebTitle(it.id, it.title) }
+}
+
+internal actual fun webTitlesNatively(
+    bankPaths: List<String>,
+    habits: List<FormedHabit>,
+    sequences: List<FormedSequence>,
+    procedures: List<ProcedureDefinition>,
+    ids: Collection<String>,
+): List<WebTitle> = refusing {
+    webTitles(bankPaths, habitRecords(habits), sequenceRecords(sequences), procedureRecords(procedures), ids.toList()).map { WebTitle(it.id, it.title) }
 }
 
 internal actual fun webNoteFilesNatively(

@@ -47,6 +47,10 @@ import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
 import com.hereliesaz.geministrator.memory.webGraphNatively
 import com.hereliesaz.geministrator.memory.webHiveNatively
 import com.hereliesaz.geministrator.memory.webNoteFilesNatively
+import com.hereliesaz.geministrator.memory.webNoteNatively
+import com.hereliesaz.geministrator.memory.webSearchNatively
+import com.hereliesaz.geministrator.memory.webTitlesNatively
+import com.hereliesaz.geministrator.memory.WebTitle
 import com.hereliesaz.geministrator.memory.webLayoutNatively
 import com.hereliesaz.geministrator.memory.procedural.formSlottedSequencesNatively
 import com.hereliesaz.geministrator.memory.LineageMemoryStore
@@ -1884,16 +1888,17 @@ class NativeCoreParityTest {
 
         val whole = webGraphNatively(listOf(path), none, emptyList(), emptyList(), null)
         assertTrue(whole.nodes.size > 10, "the bank should make a web of its own")
-        // Under the limit nothing is cut: the hive's three reads are the one graph.
-        val hive = webHiveNatively(listOf(path), none, emptyList(), emptyList(), SPATIAL_MEMORY_NODE_LIMIT)
-        assertEquals(whole, hive.graph)
+        // Under the limit nothing is cut: what the world draws is the whole graph.
+        val hive = webHiveNatively(listOf(path), none, emptyList(), emptyList(), SPATIAL_MEMORY_NODE_LIMIT, emptyList())
         assertEquals(whole, hive.spatial)
+        assertEquals(whole.nodes.size, hive.size)
+        assertTrue(hive.episodes.isEmpty() && hive.made.isEmpty(), "no task was named")
         assertEquals(whole, webGraphNatively(listOf(path), none, emptyList(), emptyList(), SPATIAL_MEMORY_NODE_LIMIT))
 
-        // Top-K: the largest K nodes and the edges among them; the whole graph and its notes are not cut. A limited web's titles are unique among its own nodes only, so ids and links are compared.
+        // Top-K: the largest K nodes and the edges among them. A limited web's titles are unique among its own nodes only, so ids and links are compared.
         val k = 6
-        val small = webHiveNatively(listOf(path), none, emptyList(), emptyList(), k)
-        assertEquals(whole, small.graph)
+        val small = webHiveNatively(listOf(path), none, emptyList(), emptyList(), k, emptyList())
+        assertEquals(whole.nodes.size, small.size)
         assertEquals(k, small.spatial.nodes.size)
         val keptIds = small.spatial.nodes.map { it.id }.toSet()
         val smallest = small.spatial.nodes.minOf { it.size }
@@ -1903,13 +1908,18 @@ class NativeCoreParityTest {
         assertEquals(small.spatial.nodes.map { it.id to it.size }, limited.nodes.map { it.id to it.size })
         assertEquals(small.spatial.edges, limited.edges)
 
-        // Notes: one per node of the whole graph, links strongest first, every link mirrored by a backlink on the other note.
-        assertEquals(whole.nodes.map { it.id }.toSet(), small.notes.keys)
-        small.notes.values.forEach { note ->
+        // Notes: one for every node of the whole graph, links strongest first, every link mirrored by a backlink on the other note.
+        val notes = whole.nodes.associate { it.id to assertNotNull(webNoteNatively(listOf(path), none, emptyList(), emptyList(), it.id)) }
+        assertEquals(whole.nodes, whole.nodes.map { notes.getValue(it.id).node })
+        assertEquals(null, webNoteNatively(listOf(path), none, emptyList(), emptyList(), "node:none"))
+        notes.values.forEach { note ->
             assertEquals(note.outgoing.sortedByDescending { it.weight }.map { it.target }, note.outgoing.map { it.target })
-            note.outgoing.forEach { link -> assertTrue(small.notes.getValue(link.target).backlinks.any { it.target == note.node.id }, "${note.node.id} -> ${link.target}") }
+            note.outgoing.forEach { link -> assertTrue(notes.getValue(link.target).backlinks.any { it.target == note.node.id }, "${note.node.id} -> ${link.target}") }
         }
-        assertTrue(small.notes.values.any { it.outgoing.isNotEmpty() }, "the bank's links should reach the notes")
+        assertTrue(notes.values.any { it.outgoing.isNotEmpty() }, "the bank's links should reach the notes")
+        val first = whole.nodes.first()
+        assertEquals(listOf(WebTitle(first.id, first.title)), webTitlesNatively(listOf(path), none, emptyList(), emptyList(), listOf(first.id, "node:none")))
+        assertTrue(webSearchNatively(listOf(path), none, emptyList(), emptyList(), first.title.uppercase()).any { it.id == first.id })
 
         // The export's files: one per node, named by its title, each the markdown of that note.
         val files = webNoteFilesNatively(listOf(path), none, emptyList(), emptyList())
@@ -1930,7 +1940,7 @@ class NativeCoreParityTest {
         assertEquals(emptyMap(), webLayoutNatively(com.hereliesaz.geministrator.memory.WebGraph(emptyList(), emptyList()), 10).positions)
         val missing = java.io.File(file.parentFile, "no-such-bank.db").absolutePath
         assertFailsWith<NativeCoreUnavailable> { webGraphNatively(listOf(missing), none, emptyList(), emptyList(), null) }
-        assertFailsWith<NativeCoreUnavailable> { webHiveNatively(listOf(missing), none, emptyList(), emptyList(), k) }
+        assertFailsWith<NativeCoreUnavailable> { webHiveNatively(listOf(missing), none, emptyList(), emptyList(), k, emptyList()) }
         assertFailsWith<NativeCoreUnavailable> { webNoteFilesNatively(listOf(missing), none, emptyList(), emptyList()) }
         store.close()
     }

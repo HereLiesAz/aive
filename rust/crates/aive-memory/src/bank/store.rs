@@ -29,6 +29,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+/// How many rows are read at once by a read of a whole table.
+const ROW_PAGE: usize = 256;
+
 /// SQLite caps the variables of one statement: ask in chunks of this many ids.
 const ID_CHUNK: usize = 500;
 /// Vectors read back at a time.
@@ -782,6 +785,79 @@ impl SqlMemoryStore {
             Some(name) => Self::bodies(&texts, &sql, &[&name]),
             None => Ok(Vec::new()),
         }
+    }
+
+    /// Reads the rows of `table` that `wanted` (SQL) keeps, in the order they were written. A page is read at a time and forgotten.
+    fn each<T: Row>(&self, table: &str, wanted: &str, mut visit: impl FnMut(T)) -> Result<()> {
+        let sql = format!(
+            "SELECT rowid, body FROM {table} WHERE rowid > ?1 AND {wanted} ORDER BY rowid LIMIT {ROW_PAGE}"
+        );
+        let mut after = 0i64;
+        loop {
+            let conn = self.lock();
+            let texts = Texts::new(&conn);
+            let mut stmt = conn.prepare_cached(&sql)?;
+            let mut rows = stmt.query([after])?;
+            let mut read = 0;
+            while let Some(row) = rows.next()? {
+                after = row.get(0)?;
+                read += 1;
+                visit(T::unpack(row.get_ref(1)?.as_blob()?, &texts)?);
+            }
+            if read < ROW_PAGE {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Every record of `kinds`, in the order they were written.
+    pub fn each_node(&self, kinds: &[MemoryNodeKind], visit: impl FnMut(MemoryNode)) -> Result<()> {
+        // `+` keeps the planner on the rows' own order.
+        let kinds: Vec<String> = kinds.iter().map(|k| k.code().to_string()).collect();
+        let wanted = format!("+kind IN ({})", kinds.join(","));
+        self.each("memory_node", &wanted, visit)
+    }
+
+    /// Every link of `relations`, in the order they were written.
+    pub fn each_edge(
+        &self,
+        relations: &[MemoryRelationKind],
+        visit: impl FnMut(MemoryEdge),
+    ) -> Result<()> {
+        let relations: Vec<String> = relations.iter().map(|r| r.code().to_string()).collect();
+        let wanted = format!("+relation IN ({})", relations.join(","));
+        self.each("memory_edge", &wanted, visit)
+    }
+
+    /// Every episode, in the order they were written.
+    pub fn each_episode(&self, visit: impl FnMut(MemoryEpisode)) -> Result<()> {
+        self.each("memory_episode", "1", visit)
+    }
+
+    /// The records a link of this relation goes to.
+    pub fn ends_of_relation(&self, relation: MemoryRelationKind) -> Result<HashSet<String>> {
+        let ends = Self::strings(
+            &Texts::new(&self.lock()),
+            "SELECT DISTINCT to_id FROM memory_edge WHERE relation = ?",
+            &[&relation.code()],
+        )?;
+        Ok(ends.into_iter().collect())
+    }
+
+    /// Those of `ids` that are links the bank holds.
+    pub fn held_edges(&self, ids: &[String]) -> Result<HashSet<String>> {
+        let conn = self.lock();
+        let keys: Vec<i64> = ids.iter().map(|id| text_key(id)).collect();
+        let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
+        Ok(Self::bodies_in::<MemoryEdge, _>(
+            &Texts::new(&conn),
+            "SELECT body FROM memory_edge WHERE key IN",
+            &keys,
+        )?
+        .into_iter()
+        .map(|e| e.id.value)
+        .filter(|id| wanted.contains(id.as_str()))
+        .collect())
     }
 
     /// Every link of this relation with a weight of at least `min_weight`, oldest first.

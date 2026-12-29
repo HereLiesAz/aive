@@ -69,13 +69,16 @@ import org.jetbrains.compose.resources.stringResource
 internal val LocalSpatialHiveMemory = staticCompositionLocalOf<MemoryLayerController?> { null }
 
 private data class SpatialMemoryRead(
-    val geometry: SpatialMemoryProjection, val notes: Map<String, WebNote>,
-    /** What the burst of a finished task is made from: the bank's episodes and nodes, and the episodes still queued to be parsed. */
-    val episodes: List<com.hereliesaz.geministrator.memory.MemoryEpisode> = emptyList(),
-    val nodes: List<com.hereliesaz.geministrator.memory.WebNode> = emptyList(),
-    val queued: Set<String> = emptySet(),
+    val geometry: SpatialMemoryProjection,
+    /** How many notes the web has. Their text stays on disk until one is opened. */
+    val size: Int,
+    /** What the burst of a finished task is made from: the episodes the run's tasks made, and the notes made from those. */
+    val episodes: List<com.hereliesaz.geministrator.memory.HiveEpisode> = emptyList(),
+    val made: List<com.hereliesaz.geministrator.memory.WebHead> = emptyList(),
     /** The gaps between dense clusters of the web the world draws, from the same crossing's graph (`BridgeCards.kt`). */
     val bridges: List<BridgeGap> = emptyList(),
+    /** The titles of the notes the bridges stand between, by id. */
+    val bridgeTitles: Map<String, String> = emptyMap(),
 )
 
 /** The run's own journal (the task completions and usage it recorded), for the light of a finished task. Empty until it loads. */
@@ -110,15 +113,15 @@ internal fun SpatialHiveField(
         // Pin on touch (docs/Memory-Web.md): the hold on the notes around a touched note or bridge card, and the one extra layout owed after it.
         val layoutPin = remember { LayoutPin() }
         var settleBump by remember { mutableStateOf(0) }
-        val memory by produceState<SpatialMemoryRead?>(null, controller, revision, settleBump) {
+        // The run's tasks as the bank names them: their episodes and notes are what a finished task releases.
+        val taskRunIds = remember(run) { run.taskRuns.values.map { it.id.value }.sorted() }
+        val memory by produceState<SpatialMemoryRead?>(null, controller, revision, settleBump, taskRunIds) {
             val source = controller ?: return@produceState
             try {
                 // Opening the bank reads the store (SQLite), and this runs at every change of the web's revision: off the main thread, with the rest.
                 value = withContext(Dispatchers.Default) {
-                    // One crossing: the whole graph, the graph the world draws and every note (the notes need the whole graph, the world the bounded one).
-                    val read = source.hiveWebForRun(run.id.value)
-                    val bank = read.source
-                    val web = read.web
+                    // One crossing: the graph the world draws and what this run's tasks made. A note's text is read when it is opened.
+                    val web = source.hiveWebForRun(run.id.value, taskRunIds)
                     val prepared = web.spatial
                     // An approximate layout from the one sleep made, if there is one close enough to this web (docs/architecture/SLEEP.md); else it is computed here.
                     val finished = source.cachedMycelialLayout(run.id.value, prepared)
@@ -127,10 +130,12 @@ internal fun SpatialHiveField(
                             webLayoutNatively(memoryWeb, iterations = spatialLayoutIterations(memoryWeb.nodes.size))
                                 .also { source.saveMycelialLayout(run.id.value, it) }
                         }
+                    val bridges = webBridgesNatively(prepared, emptyList())
+                    val between = bridges.flatMapTo(hashSetOf()) { it.a.nodeIds + it.a.hub + it.b.nodeIds + it.b.hub }
                     SpatialMemoryRead(
-                        projectSpatialMemory(prepared, finished?.let { layoutPin.apply(it, currentEpochMillis()) }), web.notes,
-                        bank.snapshot.episodes, web.graph.nodes, bank.snapshot.queue.mapTo(mutableSetOf()) { it.episodeId.value },
-                        webBridgesNatively(prepared, emptyList()),
+                        projectSpatialMemory(prepared, finished?.let { layoutPin.apply(it, currentEpochMillis()) }), web.size,
+                        web.episodes, web.made, bridges,
+                        prepared.nodes.filter { it.id in between }.associate { it.id to it.title },
                     )
                 }
             } catch (cancelled: CancellationException) {
@@ -171,7 +176,7 @@ internal fun SpatialHiveField(
         // A finished task bursts once all its context has been parsed into memory, and keeps pulsing until then.
         val runEvents = LocalSpatialRunEvents.current
         val bursts = remember(run, runEvents, memory) {
-            memory?.let { completionBursts(run, runEvents, it.episodes, it.nodes, it.queued) }.orEmpty()
+            memory?.let { completionBursts(run, runEvents, it.episodes, it.made) }.orEmpty()
         }
         val motionScale = AzphaltMotion.motionScale
         var clock by remember { mutableStateOf(currentEpochMillis()) }
@@ -193,6 +198,17 @@ internal fun SpatialHiveField(
         var grabbed by remember { mutableStateOf<SpatialPoint?>(null) }
         var grabbedFrom by remember { mutableStateOf(0f to 0f) }
         var memoryId by remember { mutableStateOf<String?>(null) }
+        // The open note, read from the bank when it is opened and again when the bank has changed.
+        val openNote by produceState<WebNote?>(null, controller, memoryId, memory) {
+            val id = memoryId
+            val source = controller
+            value = if (id == null || source == null) null else noteRead { source.webNoteForRun(run.id.value, id) }
+        }
+        // The titles of the notes the run's models were given.
+        val givenIds = remember(run, reports) { reportedMemoryReads(run, reports).values.flatten().mapNotNull(::sporeIdOfAddress).distinct().sorted() }
+        val givenTitles by produceState(emptyMap<String, String>(), controller, memory, givenIds) {
+            controller?.let { source -> value = noteRead { source.webTitlesForRun(run.id.value, givenIds) }.orEmpty() }
+        }
         // A selected note, not a creature, is what is marked while one is open.
         val marked = if (memoryId != null) null else (listOf(scene.nucleus) + scene.creatures).firstOrNull { it.id == swarmFocusId }
         val marker = marked?.let { SelectionMarker("marker:" + it.id, spatialSeed("marker"), it.position, 1.35f * when (it.form) {
@@ -231,7 +247,7 @@ internal fun SpatialHiveField(
         }
         val moverOffsets = movers.map { it.positionAt(clock) } + rideOffsets(drawn, scene.riders, rides)
         val parsing = remember(run, memory) {
-            memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes, read.queued) } }.orEmpty()
+            memory?.let { read -> run.taskRuns.mapValues { (_, task) -> contextParse(task, read.episodes) } }.orEmpty()
         }
         val pulses = remember(run, reports) { transferPulses(run, reports) }
         val tasks = remember(run, parsing) {
@@ -437,7 +453,7 @@ internal fun SpatialHiveField(
                         description = facts.about, state = stateWord,
                         stateColor = hudStateColor(facts.status?.name ?: cr.state.name), focus = if (facts.status == TaskRunStatus.Failed && facts.focus.isNotEmpty()) plainFailureLine(facts.focus) else facts.focus,
                         linked = scene.connections.count { it.from == cr.id || it.to == cr.id }, actions = waitingNow,
-                        notes = memory?.let { memoryNoteRefs(run, cr.id, reports, it.episodes, it.nodes, it.notes) }.orEmpty(),
+                        notes = memory?.let { memoryNoteRefs(run, cr.id, reports, it.episodes, it.made, givenTitles) }.orEmpty(),
                         canMessage = canMessageTask(run.taskRuns[TaskDefinitionId(cr.id)], run.status.isFinished()),
                         canRerun = run.status.isFinished() && run.taskRuns[TaskDefinitionId(cr.id)]?.status.let { it == TaskRunStatus.Completed || it == TaskRunStatus.Failed },
                     )
@@ -475,10 +491,8 @@ internal fun SpatialHiveField(
                         pick = ::selectAgent,
                         closeCard = { memoryId = null; swarmFocusId = null; queenSelection?.open = false; camera = camera.clearFocus(); onEmpty() },
                         openNote = { id ->
-                            if (memory?.notes?.containsKey(id) == true) {
-                                memoryId = id
-                                frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
-                            }
+                            memoryId = id
+                            frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
                         },
                         quality = { quality = if (quality == SpatialQuality.Cinematic) normalQuality else SpatialQuality.Cinematic },
                         act = { action ->
@@ -548,7 +562,7 @@ internal fun SpatialHiveField(
                     surface = surfaceSize,
                     screenOf = { point -> renderCamera.screenOf(point, aspect) },
                     specialists = scene.creatures.map { it.id to it.label },
-                    titleOf = { id -> memory?.notes?.get(id)?.node?.title ?: id },
+                    titleOf = { id -> memory?.bridgeTitles?.get(id) ?: id },
                     onHeld = { heldCards = it },
                     hidden = searchYields,
                     synthesize = { gap, owner -> controller.synthesizeBridge(run.id.value, gap.a.hub, gap.b.hub, gap.linkWeight, owner) },
@@ -569,30 +583,43 @@ internal fun SpatialHiveField(
             // so the world keeps its whole window and what the hive says below is never drawn through it.
             // In the Memory place a line finds notes by their words; what it finds opens like a tapped one.
             // On a phone the line gives way to an open place's panel and to a note being read (they stand where it would).
-            if (camera.mode == SpatialCameraMode.Memory && memory?.notes?.isNotEmpty() == true && !searchYields) {
+            if (camera.mode == SpatialCameraMode.Memory && controller != null && (memory?.size ?: 0) > 0 && !searchYields) {
                 val pickNote: (String) -> Unit = { id ->
                     memoryId = id
                     frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
                 }
                 // On a desktop window it is one of the popup windows in the left column (with the note, the places and the card); the phone's stands over its header.
+                val size = memory?.size ?: 0
+                val search: suspend (String) -> List<com.hereliesaz.geministrator.memory.WebTitle> = { query ->
+                    noteRead { controller.webSearchForRun(run.id.value, query) }.orEmpty()
+                }
                 if (isDesktopApp()) {
-                    val allNotes = memory?.notes?.values.orEmpty()
-                    PresentDialog(DialogId.Search, { }) { MemorySearchCard(allNotes, onPick = pickNote, modifier = Modifier.fillMaxWidth()) }
+                    PresentDialog(DialogId.Search, { }) { MemorySearchCard(size, search, onPick = pickNote, modifier = Modifier.fillMaxWidth()) }
                 } else MemorySearchCard(
-                    memory?.notes?.values.orEmpty(),
+                    size, search,
                     onPick = pickNote,
                     // Below the whole header (the title and the trail), not over it.
                     modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).belowHudBand().padding(start = 12.dp, end = 12.dp),
                 )
             }
-            memoryId?.let { id -> memory?.notes?.get(id) }?.let { note ->
-                val onSelect = { id: String -> if (memory?.notes?.containsKey(id) == true) memoryId = id }
+            openNote?.takeIf { it.node.id == memoryId }?.let { note ->
+                val onSelect = { id: String -> memoryId = id }
                 // On a desktop window the dock is the left column (DesktopWindowStack): the note stands there with the other popup windows.
                 PresentDialog(DialogId.Note, { memoryId = null }) { NotePanel(note, onSelect = onSelect, onClose = { memoryId = null }) }
             }
             }
         }
     }
+}
+
+/** What [read] answers of the Memory Web's notes, off the main thread; null when the bank could not be read, which the log then says. */
+private suspend fun <T> noteRead(read: suspend () -> T): T? = try {
+    withContext(Dispatchers.Default) { read() }
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Exception) {
+    appLog("Memory web", "A note could not be read: ${failure::class.simpleName}: ${failure.message}".take(300))
+    null
 }
 
 /**

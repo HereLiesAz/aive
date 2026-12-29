@@ -1,7 +1,7 @@
 //! The consolidation passes across the boundary, slice 5 of `docs/archive/RUST-MEMORY-SWITCHOVER.md`: one entry point per pass family.
 //!
 //! Each is a pure function. The bank is read through a **read-only connection opened for the call** (the same rule slice 1's
-//! recall follows until slice 4 gives Rust the connection), the pass runs over that snapshot, and the add-only result comes
+//! recall follows until slice 4 gives Rust the connection), the pass runs over what it needs of the bank ([`slice`]), and the add-only result comes
 //! back as the bank's own JSON record bodies (`ConsolidationBatch`), which Kotlin decodes with the store's codec and commits
 //! through the store it still holds, under its own revision check. **Rust writes nothing here**: a commit that raced another
 //! writer is Kotlin's to retry, exactly as it is today.
@@ -11,10 +11,10 @@
 
 use crate::memory::{language, loaded_word_net};
 use crate::FfiError;
-use aive_memory::bank::model::{MemoryError, MemorySnapshot};
+use aive_memory::bank::model::MemoryError;
 use aive_memory::bank::store::SqlMemoryStore;
-use aive_memory::consolidate::action::{action_sections, ActionIndex, Section as ActionSection};
-use aive_memory::consolidate::adapter::{bank_edge, bank_node, bank_of, mutation_of};
+use aive_memory::consolidate::action::ActionIndex;
+use aive_memory::consolidate::adapter::{bank_edge, bank_node, mutation_of};
 use aive_memory::consolidate::alike::alike;
 use aive_memory::consolidate::analyzer::Analyzer;
 use aive_memory::consolidate::clerks::{
@@ -24,6 +24,7 @@ use aive_memory::consolidate::consolidation::{self, Vectors};
 use aive_memory::consolidate::contrast::ContrastLexicon;
 use aive_memory::consolidate::model::{Bank, Batch, Policy};
 use aive_memory::consolidate::names::Reading;
+use aive_memory::consolidate::slice::{self, Claims};
 use aive_memory::consolidate::text_clerks::{
     salience_filter, sectioner, synthesize_phrases, tag_packet,
 };
@@ -174,26 +175,8 @@ fn batch_of_fold(batch: &Batch) -> Result<ConsolidationBatch, FfiError> {
     })
 }
 
-fn snapshot_of(path: &str) -> Result<MemorySnapshot, FfiError> {
-    SqlMemoryStore::open_read_only(Path::new(path), true)
-        .and_then(|store| store.read())
-        .map_err(refused)
-}
-
-fn action_section_ids(snapshot: &MemorySnapshot) -> HashSet<String> {
-    let sections: Vec<ActionSection> = snapshot
-        .sections
-        .iter()
-        .map(|s| ActionSection {
-            id: s.id.value.clone(),
-            metadata: s
-                .metadata
-                .iter()
-                .map(|(k, v)| (k.clone(), v.clone()))
-                .collect(),
-        })
-        .collect();
-    action_sections(&sections)
+fn opened(path: &str) -> Result<SqlMemoryStore, FfiError> {
+    SqlMemoryStore::open_read_only(Path::new(path), true).map_err(refused)
 }
 
 /// **Clerks** (the sectioning, salience, tag, phrase, summary and category stages): the built-in clerk
@@ -226,9 +209,6 @@ pub fn consolidate_clerk(
     batch_of_mutation(&batch)
 }
 
-/// **Contrast and variants**: the divergence markers and the variant register for the memories of the finished episode
-/// `episode_id`. Writing it twice is a no-op, since every id derives from content, so
-/// a lost race costs nothing.
 /// One paragraph-level block of a text, as the text writes it.
 #[derive(uniffi::Record, Debug, Clone, PartialEq)]
 pub struct TextBlock {
@@ -250,24 +230,28 @@ pub fn text_blocks(text: String) -> Vec<TextBlock> {
         .collect()
 }
 
+/// **Contrast and variants**: the divergence markers and the variant register for the memories of the finished episode
+/// `episode_id`. Writing it twice is a no-op, since every id derives from content, so
+/// a lost race costs nothing.
 #[uniffi::export]
 pub fn consolidate_contrast(
     path: String,
     episode_id: String,
     now: i64,
 ) -> Result<ConsolidationBatch, FfiError> {
-    let snapshot = snapshot_of(&path)?;
-    let bank = bank_of(&snapshot);
-    let actions = ActionIndex::of(&bank, action_section_ids(&snapshot));
+    let store = opened(&path)?;
+    let Claims { bank, actions } = slice::around(&store, &episode_id).map_err(refused)?;
+    let actions = ActionIndex::of(&bank, actions);
     let word_net = loaded_word_net();
     let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
-    batch_of_fold(&variant::mutation_for(
+    let batch = variant::mutation_for(
         &bank,
         &episode_id,
         now,
         &actions,
         lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
-    ))
+    );
+    batch_of_fold(&slice::only_new(batch, &[&store]).map_err(refused)?)
 }
 
 /// **Contrast across a merge**: the divergence markers and the variant register between the lineages a workflow was made from. `paths` are the
@@ -281,26 +265,22 @@ pub fn consolidate_merge_contrast(
 ) -> Result<ConsolidationBatch, FfiError> {
     let mut merged = Bank::default();
     let mut actions = HashSet::new();
-    let (mut nodes, mut edges, mut episodes) = (HashSet::new(), HashSet::new(), HashSet::new());
-    for path in &paths {
-        let snapshot = snapshot_of(path)?;
-        actions.extend(action_section_ids(&snapshot));
-        let bank = bank_of(&snapshot);
-        merged.nodes.extend(
-            bank.nodes
-                .into_iter()
-                .filter(|n| nodes.insert(n.id.clone())),
-        );
-        merged.edges.extend(
-            bank.edges
-                .into_iter()
-                .filter(|e| edges.insert(e.id.clone())),
-        );
-        merged.episodes.extend(
-            bank.episodes
-                .into_iter()
-                .filter(|e| episodes.insert(e.id.clone())),
-        );
+    let (mut nodes, mut episodes) = (HashSet::new(), HashSet::new());
+    let stores = paths
+        .iter()
+        .map(|p| opened(p))
+        .collect::<Result<Vec<_>, _>>()?;
+    for store in &stores {
+        let claims = slice::all_claims(store).map_err(refused)?;
+        actions.extend(claims.actions);
+        let told = claims.bank.nodes.into_iter();
+        merged
+            .nodes
+            .extend(told.filter(|n| nodes.insert(n.id.clone())));
+        let told = claims.bank.episodes.into_iter();
+        merged
+            .episodes
+            .extend(told.filter(|e| episodes.insert(e.id.clone())));
     }
     let members: Vec<HashSet<String>> = sides
         .iter()
@@ -320,13 +300,15 @@ pub fn consolidate_merge_contrast(
     let index = ActionIndex::of(&merged, actions);
     let word_net = loaded_word_net();
     let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
-    batch_of_fold(&variant::merge_mutation_for(
+    let batch = variant::merge_mutation_for(
         &merged,
         &members,
         now,
         &index,
         lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
-    ))
+    );
+    let stores: Vec<&SqlMemoryStore> = stores.iter().collect();
+    batch_of_fold(&slice::only_new(batch, &stores).map_err(refused)?)
 }
 
 /// The fields of `MemoryConsolidationPolicy` consolidation reads, as the app holds them.
@@ -368,8 +350,8 @@ pub fn consolidate_similar(
             vectors.len()
         )));
     }
-    let store = SqlMemoryStore::open_read_only(Path::new(&path), true).map_err(refused)?;
-    let mut bank = bank_of(&store.read().map_err(refused)?);
+    let store = opened(&path)?;
+    let mut bank = slice::open(&store).map_err(refused)?;
     let found = alike(&store, &bank).map_err(refused)?;
     bank.edges.extend(found);
     let protected: HashSet<String> = protected_episode_ids.into_iter().collect();
@@ -406,6 +388,7 @@ mod tests {
         MemoryEdge, MemoryEpisode, MemoryEpisodeId, MemoryNode, MemoryNodeKind, MemoryRelationKind,
         MemoryStoreMutation,
     };
+    use aive_memory::consolidate::adapter::bank_of;
 
     fn episode(id: &str, at: i64) -> MemoryEpisode {
         MemoryEpisode {
@@ -616,8 +599,7 @@ mod tests {
         assert!(relations.contains(&MemoryRelationKind::Diverges));
         assert!(relations.contains(&MemoryRelationKind::Attests));
         // The same batch the pass gives over the same snapshot.
-        let snapshot = snapshot_of(&path).unwrap();
-        let bank = bank_of(&snapshot);
+        let bank = bank_of(&opened(&path).unwrap().read().unwrap());
         let want = variant::mutation_for(&bank, "e2", 500, &ActionIndex::none(), None);
         assert_eq!(got, batch_of_fold(&want).unwrap());
     }
