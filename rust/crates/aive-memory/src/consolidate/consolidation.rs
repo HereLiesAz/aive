@@ -10,11 +10,11 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use super::alike::normalized;
 use super::contrast::{turns, FUNCTION_WORDS};
 use super::kt::{cmp_f32, cmp_utf16, len16, stable_hash};
 use super::model::{Bank, Batch, Edge, Node, Policy, Relation};
 use super::names::{Names, Reading};
-use super::semantic::normalized;
 use super::sentences::memory_sentences;
 use super::time::{occurrences, time_range_metadata, version_valid_from, MEMORY_OCCURRENCES};
 use super::writer;

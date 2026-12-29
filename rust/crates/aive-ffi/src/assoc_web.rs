@@ -1,10 +1,5 @@
-//! The bounded associators and the Memory Web across the boundary (`docs/RUST-MEMORY-SWITCHOVER.md`, slice 5 and the web).
-//!
-//! The two associators are pure: the bank is read through a **read-only connection opened for the call**, the rule runs over that
-//! snapshot, and the new edges come back as the bank's own JSON bodies for Kotlin to commit under its own revision check (Rust writes
-//! nothing). A commit that raced another writer is Kotlin's to retry, as it is today. The lexical associator is the rule-based
-//! lexicon's (Kotlin passes the native call only when it holds that lexicon); the programmatic one reads the episode table, which holds
-//! ids, scopes and times and no memory.
+//! The Memory Web across the boundary (`docs/RUST-MEMORY-SWITCHOVER.md`, the web). Each bank is read through a **read-only connection opened for
+//! the call**.
 //!
 //! The Memory Web is [`web_graph`] (the lineage's banks merged as Kotlin's `LineageMemoryStore.read` merges them, the habits, sequences
 //! and procedures Kotlin hands over, and an optional top-K that builds only the largest nodes and the edges among them) and
@@ -12,19 +7,13 @@
 //! The hive reads the whole graph, the graph the world draws and the notes in one call ([`web_hive`]), and the Obsidian export every note's
 //! markdown in one ([`web_note_files`]): one crossing per rebuild, not one per node.
 //!
-//! Oracles: `MemoryLexicalAssociator` (Kotlin, kept); the Java goldens `jvm_programmatic_parity.rs` and `jvm_web_parity.rs` (`MemoryWeb.graph`, `.notes`,
+//! Oracle: the Java golden `jvm_web_parity.rs` (`MemoryWeb.graph`, `.notes`,
 //! `.markdown`, `spatialMemoryGraph`, `MemoryWebLayout.layout`: the Kotlin is removed, the goldens are frozen).
 
 use crate::FfiError;
-use aive_memory::bank::model::{MemoryEdge, MemoryEpisode, MemorySnapshot};
+use aive_memory::bank::model::MemorySnapshot;
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bridge;
-use aive_memory::consolidate::adapter::{bank_edge, edge_of, node_of};
-use aive_memory::consolidate::lexical_assoc::lexical_association_candidates;
-use aive_memory::consolidate::model::Edge;
-use aive_memory::consolidate::programmatic_assoc::{
-    programmatic_association_candidates, EpisodeScope,
-};
 use aive_memory::pin;
 use aive_memory::web::{self, WebHabit, WebProcedure, WebSequence, WebSource};
 use aive_memory::web_layout;
@@ -41,70 +30,6 @@ fn snapshot_of(path: &str) -> Result<MemorySnapshot, FfiError> {
     SqlMemoryStore::open_read_only(Path::new(path), true)
         .and_then(|store| store.read())
         .map_err(refused)
-}
-
-fn bodies(edges: &[Edge]) -> Result<Vec<String>, FfiError> {
-    edges
-        .iter()
-        .map(|e| {
-            bank_edge(e)
-                .map_err(refused)
-                .and_then(|e: MemoryEdge| serde_json::to_string(&e).map_err(refused))
-        })
-        .collect()
-}
-
-/// The edges the lexical associator would add to the bank at `path`, at most `limit` (`MemoryLexicalAssociator`'s candidates under the
-/// rule-based lexicon), as `MemoryEdge` bodies in Kotlin's order. Nothing is written.
-#[uniffi::export]
-pub fn associate_lexical(path: String, now: i64, limit: u32) -> Result<Vec<String>, FfiError> {
-    let snapshot = snapshot_of(&path)?;
-    let nodes: Vec<_> = snapshot.nodes.iter().map(|n| node_of(n)).collect();
-    let edges: Vec<_> = snapshot.edges.iter().map(|e| edge_of(e)).collect();
-    bodies(&lexical_association_candidates(
-        &nodes,
-        &edges,
-        now,
-        limit as usize,
-    ))
-}
-
-fn scope_of(episode: &MemoryEpisode) -> EpisodeScope {
-    EpisodeScope {
-        id: episode.id.value.clone(),
-        source_session_id: episode.source_session_id.clone(),
-        project_id: episode.project_id.clone(),
-        workflow_run_id: episode.workflow_run_id.clone(),
-        workflow_definition_id: episode.workflow_definition_id.clone(),
-        task_run_id: episode.task_run_id.clone(),
-        task_definition_id: episode.task_definition_id.clone(),
-        role_id: episode.role_id.clone(),
-        created_at: episode.created_at_epoch_millis,
-        occurred_at: episode.occurred_at_epoch_millis,
-    }
-}
-
-/// The edges the programmatic associator would add to the bank at `path`, at most `limit` (`overlap_only` is the consolidation-overlap rule
-/// alone, which the pass's own edges can feed), as `MemoryEdge` bodies in Kotlin's order. Nothing is written.
-#[uniffi::export]
-pub fn associate_programmatic(
-    path: String,
-    now: i64,
-    limit: u32,
-    overlap_only: bool,
-) -> Result<Vec<String>, FfiError> {
-    let snapshot = snapshot_of(&path)?;
-    let nodes: Vec<_> = snapshot.nodes.iter().map(|n| node_of(n)).collect();
-    let edges: Vec<_> = snapshot.edges.iter().map(|e| edge_of(e)).collect();
-    let episodes: Vec<_> = snapshot.episodes.iter().map(|e| scope_of(e)).collect();
-    bodies(&programmatic_association_candidates(
-        &nodes,
-        &episodes,
-        &edges,
-        now,
-        limit as usize,
-        overlap_only,
-    ))
 }
 
 /// One node of the Memory Web (Kotlin `WebNode`); `group` is `WebGroup.name`.
@@ -676,7 +601,7 @@ pub fn pin_resolve(pin: PinRecord, incoming: Vec<WebPointRecord>, now_ms: i64) -
 mod tests {
     use super::*;
     use aive_memory::bank::model::{
-        MemoryEpisodeId, MemoryNode, MemoryNodeKind, MemoryStoreMutation,
+        MemoryEpisode, MemoryEpisodeId, MemoryNode, MemoryNodeKind, MemoryStoreMutation,
     };
 
     #[test]
@@ -703,7 +628,13 @@ mod tests {
     #[test]
     fn a_missing_bank_is_refused_not_empty() {
         assert!(matches!(
-            associate_lexical("/no/such/bank.db".into(), 0, 10),
+            web_graph(
+                vec!["/no/such/bank.db".into()],
+                vec![],
+                vec![],
+                vec![],
+                None
+            ),
             Err(FfiError::Memory { .. })
         ));
         assert!(matches!(
@@ -749,8 +680,6 @@ mod tests {
         n
     }
 
-    /// The bank `NativeCoreParityTest.associationBank` writes: three episodes (two projects), memories sharing code identifiers, categories and
-    /// actions. Both associators find edges in it, so the parity test compares something; the web holds it all and is cut to the largest.
     #[test]
     fn bridges_cross_as_records_and_an_empty_web_has_none() {
         assert!(web_bridges(
@@ -817,7 +746,7 @@ mod tests {
     }
 
     #[test]
-    fn the_associators_and_the_web_read_a_bank_file() {
+    fn the_web_reads_a_bank_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("bank.db");
         let store = SqlMemoryStore::open(&path, false).unwrap();
@@ -871,22 +800,6 @@ mod tests {
             )
             .unwrap());
         let p = path.to_string_lossy().into_owned();
-        let lexical = associate_lexical(p.clone(), 5_000, u32::MAX).unwrap();
-        let programmatic = associate_programmatic(p.clone(), 5_000, u32::MAX, false).unwrap();
-        assert!(
-            !lexical.is_empty(),
-            "the shared MemoryWeb.kt is a lexical feature"
-        );
-        assert!(!programmatic.is_empty(), "the shared episodes associate");
-        for body in lexical.iter().chain(&programmatic) {
-            let edge: MemoryEdge = serde_json::from_str(body).unwrap();
-            assert_ne!(edge.from, edge.to);
-        }
-        assert_eq!(
-            associate_lexical(p.clone(), 5_000, 1).unwrap(),
-            lexical[..1]
-        );
-        assert!(associate_lexical(p.clone(), 1, 0).unwrap().is_empty());
         let web = web_graph(vec![p.clone()], vec![], vec![], vec![], None).unwrap();
         assert!(web.nodes.iter().any(|n| n.id == "node:c1"));
         let top = web_graph(vec![p.clone()], vec![], vec![], vec![], Some(2)).unwrap();

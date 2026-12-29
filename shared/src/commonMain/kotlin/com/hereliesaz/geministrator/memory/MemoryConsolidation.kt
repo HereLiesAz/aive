@@ -2,10 +2,7 @@ package com.hereliesaz.geministrator.memory
 
 import com.hereliesaz.geministrator.net.retryAfterHintMillis
 import com.hereliesaz.geministrator.runCatchingCancellable
-import com.hereliesaz.geministrator.vector.FlatVectorIndex
-import com.hereliesaz.geministrator.vector.HnswVectorIndex
 import com.hereliesaz.geministrator.vector.TextEmbedder
-import com.hereliesaz.geministrator.vector.VectorIndex
 import com.hereliesaz.geministrator.vector.space
 import kotlinx.coroutines.CancellationException
 
@@ -205,9 +202,6 @@ sealed interface MemoryConsolidationResult {
         /** How long the provider asked to be left alone (its `Retry-After`), when it said. */
         val retryAfterMillis: Long? = null,
     ) : MemoryConsolidationResult
-
-    /** No queue work was due, but [count] pending pair summaries were written ([MemoryPairSummaries]). */
-    data class PairSummaries(val count: Int) : MemoryConsolidationResult
 }
 
 class MemoryConsolidator(
@@ -216,24 +210,9 @@ class MemoryConsolidator(
     private val policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
     /** The on-device summarizer chain for the episode summary tree ([MemorySummaryTree]). */
     private val summarizer: MemorySummarizerChain = MemorySummarizerChain(),
-    /**
-     * With an embedder, association neighbourhoods also draw on memories anywhere in the bank that
-     * mean the same thing without sharing a word, not only lexical neighbours.
-     */
+    /** Finds which memories may be merged, by the vectors it makes, and chooses the sentence that says both. */
     private val embedder: TextEmbedder? = null,
 ) {
-    /** Node text is immutable, so each node is tokenized once for neighborhood search. */
-    private val neighborhoodTerms = hashMapOf<MemoryNodeId, Set<String>>()
-
-    /**
-     * Whole-bank similarity index over memory text; node text is immutable, so each is embedded once. The index is held here;
-     * a model's vectors under it are saved in the bank ([neighborhoodVectors]), so a restart rebuilds it without embedding again.
-     */
-    private var neighborhoodIndex: VectorIndex? = null
-
-    /** The embedding space [neighborhoodIndex] holds. */
-    private var neighborhoodSpace: String? = null
-
     /** Episodes whose contrast step has been committed by this instance (the step is idempotent anyway). */
     private val registeredEpisodes = hashSetOf<MemoryEpisodeId>()
 
@@ -259,7 +238,7 @@ class MemoryConsolidator(
                 .firstOrNull()
                 ?: return MemoryConsolidationResult.Idle
 
-            // Deterministic contrast step, once the episode's memories are associated and before similar memories are
+            // Deterministic contrast step, once the episode's memories are written and before similar memories are
             // consolidated: divergence markers and the variant register, written by code for every engine.
             if (entry.stage == MemoryConsolidationStage.Consolidation && entry.episodeId !in registeredEpisodes) {
                 val register = contrastStep(entry.episodeId, nowEpochMillis)
@@ -437,6 +416,14 @@ class MemoryConsolidator(
             checkNotNull(consolidateSimilarNatively(path, unfinished, projectId, policy, nowEpochMillis, vectors)) { "The native core consolidates" }
 
         val embedder = embedder ?: return pass(null).batch
+        // The core pairs memories by their saved vectors, so those this session made get theirs first.
+        val saved = store.vectors
+        if (saved != null) {
+            runCatchingCancellable {
+                MemoryReembedder(embedder, saved, { space, limit -> store.clerkNodesWithoutVectors(space, limit) }).memories()
+            }
+            if (store.physicalBanks().singleOrNull()?.store?.bankFilePath == null) mirror?.syncVectors(embedder.space)
+        }
         val vectors = hashMapOf<String, FloatArray>()
         var space: String? = null
         while (true) {
@@ -493,10 +480,6 @@ class MemoryConsolidator(
                 .map(MemoryNode::asWorkItem)
             MemoryConsolidationStage.Categories -> store.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Summary))
                 .map(MemoryNode::asWorkItem)
-            MemoryConsolidationStage.Associations -> store.episodeNodes(
-                entry.episodeId,
-                MemoryNodeKind.CLERK_MEMORY_KINDS,
-            ).map(MemoryNode::asWorkItem)
             MemoryConsolidationStage.Consolidation,
             MemoryConsolidationStage.Complete,
             -> emptyList()
@@ -526,26 +509,6 @@ class MemoryConsolidator(
             packetKey += "-part${entry.part}"
         }
         val lastPart = entry.part >= partCount - 1
-        val remainingChars = (policy.maxPacketChars - selected.sumOf { it.text.length }).coerceAtLeast(0)
-        val remainingItems = (policy.maxPacketItems - selected.size).coerceAtLeast(0)
-        val neighborhood = if (
-            entry.stage == MemoryConsolidationStage.Associations &&
-            remainingChars > 0 &&
-            remainingItems > 0
-        ) {
-            if (neighborhoodTerms.size > MAX_CACHED_TERMS) neighborhoodTerms.clear()
-            store.relatedNeighborhoodKeyed(
-                episodeId = entry.episodeId,
-                needles = selected,
-                maxItems = remainingItems,
-                maxChars = remainingChars,
-                termsOf = { node -> neighborhoodTerms.getOrPut(node.id) { node.text.memoryTerms().toSet() } },
-                similarity = semanticNeighbours(snapshot, selected, remainingItems),
-            )
-        } else {
-            emptyList()
-        }
-
         return PacketPlan(
             packet = MemoryWorkPacket(
                 queueId = entry.id,
@@ -553,98 +516,12 @@ class MemoryConsolidator(
                 stage = entry.stage,
                 packetKey = packetKey,
                 items = selected,
-                neighborhood = neighborhood,
                 instruction = instructionFor(entry.stage),
             ),
             consumed = if (partCount > 1) (if (lastPart) 1 else 0) else selected.size,
             hasMore = !lastPart || entry.cursor + selected.size < allItems.size,
             nextPart = if (lastPart) 0 else entry.part + 1,
         )
-    }
-
-    /**
-     * The memories across the whole bank nearest the packet's items, by similarity; none is left out for being less alike. New memories are embedded into the persistent index as they appear;
-     * past [HNSW_THRESHOLD] the index is rebuilt as HNSW.
-     */
-    private suspend fun semanticNeighbours(
-        snapshot: MemorySnapshot,
-        needles: List<MemoryWorkItem>,
-        maxItems: Int,
-    ): Map<MemoryNodeId, Float> {
-        val embedder = embedder ?: return emptyMap()
-        val text = needles.joinToString("\n") { it.text }
-        if (text.isBlank()) return emptyMap()
-        val memories = snapshot.nodes.filter { it.kind.isClerkMemory }
-        val index = updatedNeighborhoodIndex(embedder, memories) ?: return emptyMap()
-        val query = embedder.embed(listOf(text)).single()
-        if (query.size != index.dimension || neighborhoodSpace != embedder.space) {
-            neighborhoodIndex = null
-            return emptyMap()
-        }
-        // Over-fetch: the neighbourhood filters out the packet's own episode.
-        return index.search(query, maxItems * 4 + needles.size)
-            .filter { it.score > 0f }
-            .associate { MemoryNodeId(it.id) to it.score }
-    }
-
-    /**
-     * [neighborhoodIndex] brought up to date with [memories]: new memories embedded into it, or a
-     * rebuild when the embedder's space changed (first use, or a model falling back mid-call) or the
-     * bank outgrew exact search.
-     */
-    private suspend fun updatedNeighborhoodIndex(embedder: TextEmbedder, memories: List<MemoryNode>): VectorIndex? {
-        if (memories.isEmpty()) return neighborhoodIndex.takeIf { neighborhoodSpace == embedder.space }
-        val current = neighborhoodIndex.takeIf { neighborhoodSpace == embedder.space }
-        val fresh = if (current == null) memories else memories.filter { it.id.value !in current }
-        if (fresh.isEmpty()) return current
-        val spaceBefore = embedder.space
-        val vectors = neighborhoodVectors(embedder, fresh)
-        val index = if (current != null && embedder.space == spaceBefore &&
-            !(current is FlatVectorIndex && current.size + fresh.size > HNSW_THRESHOLD)
-        ) {
-            current.also { vectors.forEachIndexed { i, v -> it.upsert(fresh[i].id.value, v) } }
-        } else {
-            val all = if (current == null && embedder.space == spaceBefore) vectors else neighborhoodVectors(embedder, memories)
-            val rebuilt: VectorIndex = if (memories.size > HNSW_THRESHOLD) HnswVectorIndex(embedder.dimension) else FlatVectorIndex(embedder.dimension)
-            all.forEachIndexed { i, v -> rebuilt.upsert(memories[i].id.value, v) }
-            rebuilt
-        }
-        neighborhoodIndex = index
-        neighborhoodSpace = embedder.space
-        return index
-    }
-
-    /**
-     * The vectors of [memories] in [embedder]'s space, in order. A model's vector is read from the bank where one was saved
-     * for the same text, and is made and saved where none was; the table is the one recall fills, so each uses the other's.
-     * The built-in hashing embedder is cheap and is never saved. If the space changes part way (a model falling back),
-     * everything is embedded again and nothing further is saved: the caller compares the space before and after.
-     */
-    private suspend fun neighborhoodVectors(embedder: TextEmbedder, memories: List<MemoryNode>): List<FloatArray> {
-        val cache = store.vectors
-        if (cache == null || embedder.id.startsWith(NativeBackedMemoryTool.HASHING_ID)) return embedder.embed(memories.map { it.text })
-        val space = embedder.space
-        val result = ArrayList<FloatArray>(memories.size)
-        for (chunk in memories.chunked(SAVED_VECTOR_CHUNK)) {
-            val saved = runCatchingCancellable { cache.fetchHashed(space, chunk.map { it.id.value }) }.getOrDefault(emptyMap())
-            val usable = HashMap<MemoryNodeId, FloatArray>()
-            chunk.forEach { node ->
-                val stored = saved[node.id.value] ?: return@forEach
-                if (stored.textHash == node.text.hashCode() && stored.vector.size == embedder.dimension) usable[node.id] = stored.vector
-            }
-            val missing = chunk.filter { it.id !in usable }
-            if (missing.isNotEmpty()) {
-                val made = embedder.embed(missing.map { it.text })
-                if (embedder.space != space) return embedder.embed(memories.map { it.text })
-                missing.forEachIndexed { i, node -> usable[node.id] = made[i] }
-                // A cache of work: a bank that cannot take it (a shared, read-only one) only costs the next start.
-                runCatchingCancellable {
-                    cache.save(space, missing.mapIndexed { i, node -> StoredVector(node.id.value, node.text.hashCode(), made[i]) })
-                }.onSuccess { NativeVectorsEpoch.saved() }
-            }
-            chunk.forEach { result += usable.getValue(it.id) }
-        }
-        return result
     }
 
     private fun validateBatch(
@@ -712,13 +589,6 @@ class MemoryConsolidator(
                 setOf(MemoryNodeKind.Category),
                 setOf(MemoryRelationKind.Categorizes),
             )
-            MemoryConsolidationStage.Associations -> {
-                require(batch.sectionsToAdd.isEmpty() && batch.nodesToAdd.isEmpty())
-                require(batch.edgesToAdd.all {
-                    it.relation == MemoryRelationKind.SimilarTo ||
-                        it.relation == MemoryRelationKind.AssociatedWith
-                }) { "Association clerks may create only neutral similarity/association edges" }
-            }
             MemoryConsolidationStage.Consolidation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")
         }
     }
@@ -857,8 +727,7 @@ private fun MemoryConsolidationStage.next(): MemoryConsolidationStage = when (th
     MemoryConsolidationStage.Tags -> MemoryConsolidationStage.Phrases
     MemoryConsolidationStage.Phrases -> MemoryConsolidationStage.Summaries
     MemoryConsolidationStage.Summaries -> MemoryConsolidationStage.Categories
-    MemoryConsolidationStage.Categories -> MemoryConsolidationStage.Associations
-    MemoryConsolidationStage.Associations -> MemoryConsolidationStage.Consolidation
+    MemoryConsolidationStage.Categories -> MemoryConsolidationStage.Consolidation
     MemoryConsolidationStage.Consolidation -> MemoryConsolidationStage.Complete
     MemoryConsolidationStage.Complete -> MemoryConsolidationStage.Complete
 }
@@ -1052,64 +921,6 @@ internal suspend fun MemoryStore.episodeNodes(episodeId: MemoryEpisodeId, kinds:
 private fun List<MemoryNode>.inStageOrder(): List<MemoryNode> =
     sortedWith(compareBy<MemoryNode> { it.kind.ordinal }.thenBy { it.createdAtEpochMillis }.thenBy { it.id.value })
 
-private const val MAX_CACHED_TERMS = 200_000
-
-/** Memories whose saved vectors are read, made and saved together. */
-private const val SAVED_VECTOR_CHUNK = 1_000
-
-private class Neighbour(val node: MemoryNode, val sameKind: Boolean, val overlap: Int, val similarity: Float)
-
-/**
- * The neighbourhood of a packet, read by key: the candidates are the clerk-made memories that hold one of the packet's words in the word index
- * (`memory_term`, a superset of a memory's text words) or are in [similarity], in bank order, and they are ranked here. A memory outside that list shares no text word with the packet and has no similarity, so it never ranks.
- */
-internal suspend fun MemoryStore.relatedNeighborhoodKeyed(
-    episodeId: MemoryEpisodeId,
-    needles: List<MemoryWorkItem>,
-    maxItems: Int,
-    maxChars: Int,
-    termsOf: (MemoryNode) -> Set<String> = { it.text.memoryTerms().toSet() },
-    similarity: Map<MemoryNodeId, Float> = emptyMap(),
-): List<MemoryWorkItem> {
-    val terms = needles.flatMap { it.text.memoryTerms() }.toSet()
-    if ((terms.isEmpty() && similarity.isEmpty()) || maxItems <= 0 || maxChars <= 0) return emptyList()
-    val found = relatedCandidates(terms, similarity.keys)
-    // Same-kind memories come first: the programmatic linker links only those, and only they can
-    // later be consolidated together. Other kinds fill the remaining slots for linkers that relate
-    // across kinds (embeddings).
-    val kinds = needles.mapTo(hashSetOf()) { it.kind }
-    var chars = 0
-    val candidates = found
-        .asSequence()
-        .filter { episodeId !in it.sourceEpisodeIds }
-        .map { node ->
-            val candidateTerms = termsOf(node)
-            Neighbour(node, "node:${node.kind.name}" in kinds, terms.count { it in candidateTerms }, similarity[node.id] ?: 0f)
-        }
-        .filter { it.overlap > 0 || it.similarity > 0f }
-        .toList()
-    // Within each kind group, shared words and similarity are fused by reciprocal rank, so a
-    // meaning-only neighbour can rank beside a lexical one without either scale dominating.
-    val overlapRank = candidates.sortedByDescending { it.overlap }.withIndex().associate { (i, n) -> n.node.id to i }
-    val similarityRank = candidates.sortedByDescending { it.similarity }.withIndex().associate { (i, n) -> n.node.id to i }
-    fun fused(n: Neighbour): Double =
-        (if (n.overlap > 0) 1.0 / (10 + overlapRank.getValue(n.node.id)) else 0.0) +
-            (if (n.similarity > 0f) 1.0 / (10 + similarityRank.getValue(n.node.id)) else 0.0)
-    val ordered = candidates
-        .sortedWith(compareByDescending<Neighbour> { it.sameKind }.thenByDescending(::fused).thenBy { it.node.id.value })
-        .map { it.node.asWorkItem() }
-
-    return buildList {
-        for (item in ordered) {
-            if (size >= maxItems) break
-            if (isNotEmpty() && chars + item.text.length > maxChars) break
-            val bounded = if (isEmpty() && item.text.length > maxChars) item.copy(text = item.text.take(maxChars)) else item
-            add(bounded)
-            chars += bounded.text.length
-        }
-    }
-}
-
 private fun instructionFor(stage: MemoryConsolidationStage): String = when (stage) {
     MemoryConsolidationStage.Sectioning ->
         "Cut these source chunks into sections. A section is a piece of one chunk, copied exactly; in order, a chunk's sections are the whole chunk."
@@ -1123,22 +934,5 @@ private fun instructionFor(stage: MemoryConsolidationStage): String = when (stag
         "Make summaries out of the text of these memories: each uses text from every memory it summarizes, and every memory is summarized. The words are theirs; they may be trimmed, reworded and put in another order. Add nothing of your own."
     MemoryConsolidationStage.Categories ->
         "Group these summaries by the words they share. A category's text is such a word."
-    MemoryConsolidationStage.Associations ->
-        "Link memories that are alike. Do not infer contradiction, truth, falsity or preference."
     MemoryConsolidationStage.Consolidation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")
-}
-
-private fun String.memoryTerms(): List<String> {
-    val result = mutableListOf<String>()
-    val token = StringBuilder()
-    lowercase().forEach { char ->
-        if (char.isLetterOrDigit() || char == '_' || char == '-') {
-            token.append(char)
-        } else if (token.isNotEmpty()) {
-            if (token.length > 1) result += token.toString()
-            token.clear()
-        }
-    }
-    if (token.length > 1) result += token.toString()
-    return result.distinct()
 }

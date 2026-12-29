@@ -19,7 +19,7 @@ Today: a session's text is stored three times (episode, sections, context memori
 - [x] Recall adds what it finds; ties kept by words and meaning
 - [x] Graph of tags in the bank, its links decided by the graph, and recall through it (beside the context step: on the real chat 92% with context alone, 92-93% with both, 85% with neither)
 - [x] Merging finds its pairs from saved vectors and stores none
-- [ ] Stop making links between memories and summaries of links; delete what made them
+- [x] Stop making links between memories and summaries of links; delete what made them
 - [ ] Take tag nodes and their `Indexes` links out; words are looked up on disk, not in RAM
 - [ ] Fold habits: runs of one action become the habit, with its counts
 - [ ] Keep the graph of vectors between runs instead of making it on the first recall

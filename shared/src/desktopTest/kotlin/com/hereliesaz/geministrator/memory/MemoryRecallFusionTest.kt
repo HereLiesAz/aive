@@ -64,28 +64,6 @@ class MemoryRecallFusionTest {
     }
 
     @Test
-    fun sequenceLinksFadeWithTheGapAndLongGapsStartANewEvent() {
-        val hour = 60L * 60 * 1000
-        val snapshot = MemorySnapshot(
-            episodes = listOf(episode("e1", 0), episode("e2", 10 * 60 * 1000L), episode("e3", 13 * hour)),
-            nodes = listOf(
-                node("n1", "first", createdAt = 0, episode = "e1"),
-                node("n2", "second", createdAt = 10 * 60 * 1000L, episode = "e2"),
-                node("n3", "third", createdAt = 13 * hour, episode = "e3"),
-            ),
-        )
-        val edges = snapshot.programmaticAssociationCandidates(nowEpochMillis = 14 * hour, limit = 500)
-        fun sequence(a: String, b: String) = edges.single {
-            it.metadata["basis"] == "sequence:adjacent-store" && setOf(it.from.value, it.to.value) == setOf(a, b)
-        }.weight
-        assertTrue(sequence("n1", "n2") > 0.66f, "ten minutes apart: nearly the full 0.68")
-        assertTrue(sequence("n2", "n3") < 0.3f, "thirteen hours apart: faded toward the floor")
-        val events = edges.filter { it.metadata["basis"] == "temporal:Event" }
-        assertEquals(1, events.size, "e1 and e2 are one event; e3 starts another (alone)")
-        assertEquals(setOf("n1", "n2"), setOf(events.single().from.value, events.single().to.value))
-    }
-
-    @Test
     fun aStandoutHitOpensTheGateWhereManyEqualOnesDoNot() = runBlocking {
         fun hits(vararg scores: Float) = scores.mapIndexed { i, s -> MemoryRecallHit(node("h$i-$s", "x"), s) }
         // Default dial 0.5: threshold 0.685.
@@ -112,25 +90,4 @@ class MemoryRecallFusionTest {
         assertTrue(recall.select(hit("four")).isNotEmpty(), "one interval of tokens refills one cue")
     }
 
-    @Test
-    fun memoriesRecalledTogetherAgainAndAgainGetLinkedAndNothingElseChanges() = runBlocking {
-        val nodes = listOf(node("a", "alpha"), node("b", "beta"), node("c", "gamma"))
-        val store = rustMemoryStore(MemorySnapshot(nodes = nodes))
-        val coRecall = MemoryCoRecall({ 5L })
-        val ab = listOf(MemoryNodeId("a"), MemoryNodeId("b"))
-
-        repeat(2) { assertTrue(coRecall.recalledTogether(store, ab).isEmpty()) }
-        val first = coRecall.recalledTogether(store, ab)
-        assertEquals(1, first.size, "the third time together links them")
-        assertEquals("co-recall", first.single().metadata["basis"])
-        repeat(30) { coRecall.recalledTogether(store, ab) }
-        val snapshot = store.read()
-        assertEquals(MemoryCoRecall.MAX_LINKS, snapshot.edges.size, "links stop at the cap")
-        assertEquals(nodes, snapshot.nodes, "nodes are untouched")
-        val strength = accumulateAssociationEvidence(snapshot.edges)
-        assertTrue(strength > 0.7f && strength < 0.8f, "independent links accumulate: $strength")
-
-        repeat(3) { coRecall.recalledTogether(store, listOf(MemoryNodeId("a"), MemoryNodeId("gone"))) }
-        assertEquals(MemoryCoRecall.MAX_LINKS, store.read().edges.size, "no link to a memory that is not stored")
-    }
 }

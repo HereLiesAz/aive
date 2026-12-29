@@ -11,9 +11,7 @@ import uniffi.aive_ffi.FfiException
 import uniffi.aive_ffi.consolidateClerk
 import uniffi.aive_ffi.consolidateContrast
 import uniffi.aive_ffi.consolidateMergeContrast
-import uniffi.aive_ffi.consolidatePairSummaries
 import uniffi.aive_ffi.consolidateSimilar
-import uniffi.aive_ffi.pairSummaryTexts
 
 /** The bank's own JSON codec: the one the SQLite rows are written in, which Rust's record bodies are proved equal to (`bank_parity.rs`). */
 private val bodies get() = MemoryPersistence.defaultJson
@@ -45,7 +43,7 @@ internal actual fun consolidateClerkNatively(role: MemoryMicroAgentRole, packet:
             MemoryMicroAgentRole.PhraseSynthesizer -> ClerkRole.PHRASE_SYNTHESIZER
             MemoryMicroAgentRole.SummarySynthesizer -> ClerkRole.SUMMARY_SYNTHESIZER
             MemoryMicroAgentRole.CategoryClassifier -> ClerkRole.CATEGORY_CLASSIFIER
-            MemoryMicroAgentRole.AssociationLinker -> ClerkRole.ASSOCIATION_LINKER
+            MemoryMicroAgentRole.AssociationLinker -> error("The embedder has no packets")
         },
         ClerkPacket(
             queueId = packet.queueId.value,
@@ -66,26 +64,6 @@ internal actual fun consolidateContrastNatively(bankPath: String, episodeId: Mem
 
 internal actual fun consolidateMergeContrastNatively(bankPaths: List<String>, sides: List<List<String>>, nowEpochMillis: Long): MemoryMutationBatch? =
     refusing { consolidateMergeContrast(bankPaths, sides, nowEpochMillis).toKotlin() }
-
-internal actual fun consolidatePairSummariesNatively(
-    bankPath: String,
-    nowEpochMillis: Long,
-    limit: Int,
-    texts: List<String>,
-    vectors: List<List<Float>>,
-): MemoryMutationBatch? = refusing {
-    consolidatePairSummaries(
-        bankPath,
-        nowEpochMillis,
-        limit.coerceAtLeast(0).toUInt(),
-        texts,
-        vectors,
-    ).toKotlin()
-}
-
-internal actual fun pairSummaryTextsNatively(bankPath: String, nowEpochMillis: Long, limit: Int): List<String>? = refusing {
-    pairSummaryTexts(bankPath, nowEpochMillis, limit.coerceAtLeast(0).toUInt())
-}
 
 internal actual fun consolidateSimilarNatively(
     bankPath: String,

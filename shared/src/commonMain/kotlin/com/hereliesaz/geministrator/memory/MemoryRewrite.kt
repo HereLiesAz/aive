@@ -5,7 +5,7 @@ import kotlin.math.exp
 import kotlin.math.floor
 
 /**
- * How long a summary may be: the outline tree's summaries ([MemorySummaryTree]) and pair summaries ([MemoryPairSummaries]).
+ * How long a summary may be: the outline tree's summaries ([MemorySummaryTree]).
  * What consolidation writes is no longer than its longest member; that is the native core's.
  *
  * A text records its original size and its life position n, how many summaries deep it is. Its room is a logistic curve from the original
@@ -24,8 +24,7 @@ import kotlin.math.floor
  *     n'        = (w_a × n_a + w_b × n_b) / (w_a + w_b)
  *     limit     = max(floor', min(budget'(n' + 1), size_largest − 1))
  *
- * A text's weight is `w = confidence × (1 − (1 − salience) × (1 − strength))`, `strength` being its associative strength
- * (accumulateAssociationEvidence over its SimilarTo and AssociatedWith edges). It sets how large a text's share is, never whether it has one.
+ * A text's weight sets how large its share is, never whether it has one.
  */
 const val MEMORY_LIFESPAN_PASSES: Int = 10
 
@@ -91,13 +90,6 @@ fun memoryRewriteLimit(contributors: List<MemorySizeState>): Int {
 /** Keeps a contributor with zero salience, strength or confidence from vanishing from the average. */
 private const val MIN_CONTRIBUTOR_WEIGHT = 1e-3
 
-internal fun MemoryNode.sizeState(weight: Double = 1.0): MemorySizeState = MemorySizeState(
-    text.length,
-    metadata[MEMORY_ORIGINAL_SIZE]?.toIntOrNull() ?: text.length,
-    metadata[MEMORY_REWRITE_PASS]?.toDoubleOrNull() ?: 0.0,
-    weight,
-)
-
 /**
  * Existing measures joined by the complementary rule: salience with associative strength, scaled by
  * confidence (see [MEMORY_LIFESPAN_PASSES]). Floored so no contributor vanishes from an average.
@@ -107,41 +99,6 @@ internal fun memoryContributorWeight(salience: Double, confidence: Double, stren
 
 /** The complementary rule used to join two 0..1 measures: 1 − (1 − a)(1 − b). */
 internal fun memoryJoin(a: Double, b: Double): Double = 1 - (1 - a.coerceIn(0.0, 1.0)) * (1 - b.coerceIn(0.0, 1.0))
-
-/**
- * The associative-evidence edges touching each memory, in edge order. Worked out once for a snapshot, it replaces a scan of every edge per
- * memory: a pass that writes many pair summaries did that scan twice per summary over a bank of hundreds of thousands of edges.
- */
-internal fun MemorySnapshot.evidenceByNode(): Map<MemoryNodeId, List<MemoryEdge>> {
-    val byNode = HashMap<MemoryNodeId, MutableList<MemoryEdge>>()
-    for (edge in edges) {
-        if (!edge.relation.isAssociativeEvidence()) continue
-        byNode.getOrPut(edge.from) { ArrayList(2) }.add(edge)
-        if (edge.to != edge.from) byNode.getOrPut(edge.to) { ArrayList(2) }.add(edge)
-    }
-    return byNode
-}
-
-/** The contributors' curve states in order of arrival, each with its memory-level weight. */
-internal fun MemorySnapshot.contributorStates(
-    ids: Collection<MemoryNodeId>,
-    nodesById: Map<MemoryNodeId, MemoryNode> = nodes.associateBy(MemoryNode::id),
-    /** From [evidenceByNode], when many calls share one snapshot; null scans the edges for just these memories. */
-    evidenceByNode: Map<MemoryNodeId, List<MemoryEdge>>? = null,
-): List<MemorySizeState> {
-    val contributors = ids.distinct().mapNotNull(nodesById::get).sortedWith(compareBy<MemoryNode> { it.createdAtEpochMillis }.thenBy { it.id.value })
-    if (contributors.isEmpty()) return emptyList()
-    val evidence = if (evidenceByNode == null) edges.filter { it.relation.isAssociativeEvidence() } else emptyList()
-    return contributors.map { node ->
-        // Existing measures only: associative strength (accumulateAssociationEvidence, which
-        // includes Hebbian co-recall links), combined with the stored salience by the same
-        // complementary rule, scaled by confidence (derivation fidelity).
-        val strength = accumulateAssociationEvidence(
-            if (evidenceByNode != null) evidenceByNode[node.id].orEmpty() else evidence.filter { it.from == node.id || it.to == node.id },
-        ).toDouble()
-        node.sizeState(memoryContributorWeight(node.salience.toDouble(), node.confidence.toDouble(), strength))
-    }
-}
 
 /** A rewrite fitted to its limit: what was kept and the sentences dropped (in original order). */
 data class MemoryCompression(val text: String, val dropped: List<String>)

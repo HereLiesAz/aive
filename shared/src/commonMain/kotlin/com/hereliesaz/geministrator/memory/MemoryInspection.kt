@@ -3,8 +3,8 @@ package com.hereliesaz.geministrator.memory
 /** One level of an episode's summary tree as the Memory screen lists it (depth-first, root first). */
 data class MemoryOutlineRow(val node: MemoryNode, val level: Int, val leaf: Boolean)
 
-/** A link of a memory and the pair summary written for it (null until consolidation writes one). */
-data class MemoryPairRow(val edge: MemoryEdge, val partner: MemoryNode?, val summary: MemoryNode?)
+/** A link of a memory and what it goes to. */
+data class MemoryLinkRow(val edge: MemoryEdge, val partner: MemoryNode)
 
 /** A copy of [MemorySummaryMetrics] taken when the Memory screen was last published. */
 data class MemorySummaryMetricsView(
@@ -12,8 +12,6 @@ data class MemorySummaryMetricsView(
     val embeddingFailures: Int = 0,
     val summaries: Int = 0,
     val millis: Long = 0,
-    val pairSummaries: Int = 0,
-    val pairSummaryViolations: Int = 0,
     val treeNodes: Int = 0,
     val byEngine: Map<String, Int> = emptyMap(),
 ) {
@@ -23,8 +21,6 @@ data class MemorySummaryMetricsView(
             embeddingFailures = metrics.embeddingFailures,
             summaries = metrics.summaries,
             millis = metrics.millis,
-            pairSummaries = metrics.pairSummaries,
-            pairSummaryViolations = metrics.pairSummaryViolations,
             treeNodes = metrics.treeNodes,
             byEngine = metrics.byEngine,
         )
@@ -56,26 +52,21 @@ object MemoryInspection {
     /** The summary-tree levels above [node] (root first), as recall shows them under a hit. */
     fun outlineAbove(snapshot: MemorySnapshot, node: MemoryNode): List<MemoryNode> = snapshot.outlineAbove(node)
 
-    /** Every link touching [nodeId] with its pair summary. */
-    fun pairs(snapshot: MemorySnapshot, nodeId: MemoryNodeId): List<MemoryPairRow> {
+    /** What [nodeId] was merged from or into, and what it diverges from. */
+    fun links(snapshot: MemorySnapshot, nodeId: MemoryNodeId): List<MemoryLinkRow> {
         val nodesById = snapshot.nodes.associateBy(MemoryNode::id)
-        val summaries = snapshot.nodes.filter { it.kind == MemoryNodeKind.PairSummary }
-            .associateBy { it.metadata[PAIR_OF] }
         return snapshot.edges
-            .filter { (it.from == nodeId || it.to == nodeId) && it.relation != MemoryRelationKind.Outlines }
-            .filter { it.id.value in summaries || MemoryPairSummaries.covers(it, nodesById) }
-            .map { edge ->
-                val partner = nodesById[if (edge.from == nodeId) edge.to else edge.from]
-                MemoryPairRow(edge, partner, summaries[edge.id.value])
-            }
+            .filter { (it.from == nodeId || it.to == nodeId) && it.relation in SHOWN_LINKS }
+            .mapNotNull { edge -> nodesById[if (edge.from == nodeId) edge.to else edge.from]?.let { MemoryLinkRow(edge, it) } }
     }
 
-    /** Every memory a person can inspect, newest first: not tree levels, pair summaries or register entries. */
+    /** Every memory a person can inspect, newest first: not tree levels or register entries. */
     fun inspectable(snapshot: MemorySnapshot): List<MemoryNode> = snapshot.nodes
         .filter { it.kind !in NOT_INSPECTABLE }
         .sortedByDescending { it.createdAtEpochMillis }
 
     private fun String.pathKey(): String = split('.').joinToString(".") { it.padStart(6, '0') }
 
+    private val SHOWN_LINKS = setOf(MemoryRelationKind.ConsolidatedFrom, MemoryRelationKind.Diverges, MemoryRelationKind.AssociatedWith)
     private val NOT_INSPECTABLE = setOf(MemoryNodeKind.Outline, MemoryNodeKind.PairSummary, MemoryNodeKind.Frame, MemoryNodeKind.Variant)
 }

@@ -183,7 +183,7 @@ class MemoryLayerController(
     )
 
     /**
-     * Whether [bank] has nothing for idle upkeep (a mycelial layout, recollection links) to work on: it holds no memories and has no ancestors to
+     * Whether [bank] has nothing for idle upkeep (vectors, a mycelial layout) to work on: it holds no memories and has no ancestors to
      * read through. Answered from the cached summary, so an idle empty bank is not reopened for it (a bank that cannot be read is not called empty).
      */
     private suspend fun isEmptyBank(bank: String): Boolean =
@@ -348,7 +348,6 @@ class MemoryLayerController(
         layersMutex.withLock {
             layers.clear()
             lineageViews.clear()
-            recollectionLinkers.clear()
             keywordTriggers.clear()
             published = null
         }
@@ -1235,9 +1234,6 @@ class MemoryLayerController(
     private val responsibilityLedger = settingsStore.responsibilities.also { MemoryResponsibilityDefaults.ensure(it) }
     private var lastHabitReviewNote: String? = null
     private val lastProcedureReviewNotes = HashMap<String, String>()
-    private val semanticOffsets = HashMap<String, Int>()
-    private var lastSemanticSkip: String? = null
-    private val recollectionLinkers = RecentlyUsedMap<String, MemoryRecollectionLinker>(MAX_CACHED_WORKFLOWS)
 
     /**
      * Set by the app: runs one idle pass of creatures weighting memories ([MemorySortPlanner]) with the queen's model, given the paged
@@ -1289,52 +1285,10 @@ class MemoryLayerController(
                     }
                     budget - remaining
                 },
-                MemoryResponsibilityDefaults.SEMANTIC_ASSOCIATOR to { budget: Int ->
-                    // Add-only AssociatedWith edges; with no embedder installed the pass is skipped, and the journal says so once.
-                    val embedder = secondEmbedder() ?: installedSecondEmbedder()
-                    var remaining = budget
-                    for (workflow in banks.known()) {
-                        if (remaining <= 0 || nextPacket(skip = emptySet()) != null) break
-                        if (embedder != null && isEmptyBank(workflow)) continue
-                        runCatchingCancellable {
-                            when (val outcome = MemorySemanticSweep.run(layerFor(workflow).store, embedder, semanticOffsets[workflow] ?: 0, remaining, nowEpochMillis())) {
-                                is SemanticSweepOutcome.Skipped -> {
-                                    val note = "Skipped: ${outcome.reason}."
-                                    if (embedder == null) {
-                                        if (lastSemanticSkip != note) journal.record("responsibility:${MemoryResponsibilityDefaults.SEMANTIC_ASSOCIATOR}", note)
-                                        lastSemanticSkip = note
-                                    }
-                                }
-                                is SemanticSweepOutcome.Swept -> {
-                                    lastSemanticSkip = null
-                                    semanticOffsets[workflow] = outcome.nextOffset
-                                    remaining -= outcome.examined
-                                }
-                            }
-                        }.onFailure { f -> journal.record("responsibility:${MemoryResponsibilityDefaults.SEMANTIC_ASSOCIATOR}", "Linking $workflow stopped: ${f.message ?: f::class.simpleName}".take(500)) }
-                        if (embedder == null) break
-                    }
-                    budget - remaining
-                },
                 MemoryResponsibilityDefaults.MEMORY_SORT to { _: Int ->
                     // Only when the keeper switched it on and the app wired a pass; the scheduler already waits out a working swarm (Awake).
                     val sort = creatureSort
                     if (!settings.value.creaturesSortMemory || sort == null) 0 else sort(settingsStore.roleRelevance, ::sortCandidates)
-                },
-                MemoryResponsibilityDefaults.RECOLLECTION_LINK to { budget: Int ->
-                    // Only adds Recalled/AssociatedWith edges; nothing is merged, discarded or resolved.
-                    var remaining = budget
-                    for (workflow in banks.known()) {
-                        // A waiting packet goes first: stop between banks, and carry on next pass.
-                        if (remaining <= 0 || nextPacket(skip = emptySet()) != null) break
-                        if (isEmptyBank(workflow)) continue
-                        // One bank failing is reported and the rest carry on; the linker is kept so its cursor is incremental.
-                        runCatchingCancellable {
-                            val linker = recollectionLinkers.getOrPut(workflow) { MemoryRecollectionLinker(layerFor(workflow).store) }
-                            remaining -= linker.refresh(nowEpochMillis(), remaining)
-                        }.onFailure { f -> journal.record("responsibility:${MemoryResponsibilityDefaults.RECOLLECTION_LINK}", "Linking $workflow stopped: ${f.message ?: f::class.simpleName}".take(500)) }
-                    }
-                    budget - remaining
                 },
             ),
             nowEpochMillis,
@@ -1356,9 +1310,7 @@ class MemoryLayerController(
             val done = runCatchingCancellable {
                 MemoryReembedder(
                     embedder, vectors, { space, limit -> store.clerkNodesWithoutVectors(space, limit) },
-                    onBatch = { nodes -> MemorySemanticAssociator(store, vectors, embedder.space).link(nodes.map { it.id.value }, nowEpochMillis()) },
-                )
-                    .run(shouldYield = { nextPacket(skip = emptySet()) != null }, maxBatches = 1)
+                ).run(shouldYield = { nextPacket(skip = emptySet()) != null }, maxBatches = 1)
             }.getOrDefault(0)
             if (done > 0) return true
         }
@@ -1399,7 +1351,7 @@ class MemoryLayerController(
         val layer = layerFor(workflow)
         mutableActivity.value = mutableActivity.value.copy(working = entry.stage, workingQueueId = entry.id)
         val startedAt = nowEpochMillis()
-        val result = layer.consolidatePacket(startedAt)
+        val result = layer.consolidateOne(startedAt)
         costs.record("packet", nowEpochMillis() - startedAt)
         mutableActivity.value = mutableActivity.value.copy(
             working = null,
@@ -1425,16 +1377,12 @@ class MemoryLayerController(
     private suspend fun upkeepOf(workflow: String): Boolean {
         val layer = layerFor(workflow)
         val startedAt = nowEpochMillis()
-        val result = layer.maintain(startedAt) { packetHint }
+        layer.maintain { packetHint }
         // Only a pass that ran to its end says how long a whole one takes.
         if (!packetHint) costs.record("upkeep:$workflow", nowEpochMillis() - startedAt)
-        result.logText()?.let { journal.record(workflow, it) }
-        if (result.consolidatedSomething) {
-            mutableActivity.value = mutableActivity.value.copy(last = result, lastAtEpochMillis = nowEpochMillis(), lastConsolidatedAtEpochMillis = nowEpochMillis())
-        }
         publish()
-        // A pair-summary pass is bounded and more may be pending, and a pass that stopped for a packet is not at its end.
-        return !packetHint && result == MemoryConsolidationResult.Idle
+        // A pass that stopped for a packet is not at its end.
+        return !packetHint
     }
 
     /**

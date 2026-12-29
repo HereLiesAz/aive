@@ -1,16 +1,12 @@
 package com.hereliesaz.geministrator.memory
 
 import uniffi.aive_ffi.embedBuiltIn
-import uniffi.aive_ffi.lexicalPairEvidence
 import uniffi.aive_ffi.lexicalTermsOf
 import uniffi.aive_ffi.loadPosTagger
 import uniffi.aive_ffi.textNames
 import uniffi.aive_ffi.verbSynonyms
 
 internal actual fun lexicalTermsNatively(text: String): List<String> = refusing { lexicalTermsOf(text) }
-
-internal actual fun lexicalPairEvidenceNatively(left: String, right: String): MemoryLexicalPairEvidence? =
-    refusing { lexicalPairEvidence(left, right) }?.let { MemoryLexicalPairEvidence(it.kind, it.value, it.weight) }
 
 internal actual fun textNamesNatively(text: String): MemoryTextNames =
     refusing { textNames(text) }.let { MemoryTextNames(it.entities, it.actions, it.codeSymbols, it.codeActions) }

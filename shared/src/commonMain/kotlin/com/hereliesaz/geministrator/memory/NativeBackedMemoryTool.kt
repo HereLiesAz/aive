@@ -6,13 +6,11 @@ import com.hereliesaz.geministrator.ResourcePolicy
 import com.hereliesaz.geministrator.runCatchingCancellable
 import com.hereliesaz.geministrator.vector.TextEmbedder
 import com.hereliesaz.geministrator.vector.space
-import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 /**
  * The [MemoryTool] the app's memory layer is handed on Android and the desktop, and the only one (docs/RUST-MEMORY-SWITCHOVER.md, slice 7). Recall
  * (free text, tags, expand, term frequency) is Rust's, read-only over the banks' SQLite files in one crossing; Kotlin still writes the banks, banks
- * deposits through [queue] and writes a missing pair summary.
+ * deposits through [queue].
  *
  * A bank with no file of its own (an in-memory store, a store in settings) is recalled through a Rust-owned temporary mirror of it
  * ([NativeBankMirror]), brought up to date before each call. A library that is missing or from another API version throws
@@ -21,15 +19,12 @@ import kotlin.time.ExperimentalTime
  * Defaults (overrulable, docs/RUST-MEMORY-SWITCHOVER.md): the hashing embedder is Rust's; a model's vector for the query is made here, and the
  * memories' vectors are made and saved here; the recall budget is Rust's own, process-wide.
  */
-@OptIn(ExperimentalTime::class)
 internal class NativeBackedMemoryTool(
     /** The store recalled over: its [MemoryStore.physicalBanks] are the banks Rust reads. */
     private val store: MemoryStore,
     private val queue: MemoryConsolidationQueue = MemoryConsolidationQueue(store),
-    private val summarizer: MemorySummarizerChain = MemorySummarizerChain(),
     private val embedder: TextEmbedder? = null,
     private val secondEmbedder: suspend () -> TextEmbedder? = { null },
-    private val nowEpochMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     /** What the device can bear now; read at each recall for the embedding batch (docs/architecture/ADAPTIVE_RESOURCES.md). */
     private val levers: () -> ResourceLevers = { DeviceResources.levers },
 ) : MemoryTool {
@@ -108,7 +103,7 @@ internal class NativeBackedMemoryTool(
     }
 
     /**
-     * The vector of every memory, and of every tag, without one in the embedder's space is made and saved here before the recall, in the memory's own bank (a bank
+     * The vector of every memory without one in the embedder's space is made and saved here before the recall, in the memory's own bank (a bank
      * with nowhere to save them, a shared bank, is left as it is: by a model it recalls by words). Stops when the model fails over to another space.
      * On a strained device ([ResourceLevers.embedBatch] below full) one recall embeds no more than that many, over all the banks; the rest
      * recall by words until a later recall reaches them.
@@ -132,15 +127,6 @@ internal class NativeBackedMemoryTool(
                 NativeVectorsEpoch.saved()
                 if (budget != Int.MAX_VALUE) budget -= fresh.size
             }
-            // Words the built-in embedder has never met are near nothing, so only a model's vectors link tags.
-            while (budget > 0 && !embedder.id.startsWith(HASHING_ID)) {
-                val tags = runCatchingCancellable { saved.tagsWithoutVectors(space, minOf(batch, budget)) }.getOrDefault(emptyList())
-                if (tags.isEmpty()) break
-                val embedded = embedder.embed(tags)
-                if (embedder.space != space || embedded.size != tags.size) return
-                if (runCatchingCancellable { saved.linkTags(space, tags, embedded) }.isFailure) break
-                if (budget != Int.MAX_VALUE) budget -= tags.size
-            }
             if (bank.store.bankFilePath == null && mirrorOf(bank).syncVectors(space)) NativeVectorsEpoch.saved()
         }
     }
@@ -148,8 +134,7 @@ internal class NativeBackedMemoryTool(
     // ---- what comes back --------------------------------------------------------------------------------------
 
     /**
-     * Rust returned ids; the nodes are read from the store by key, once for the whole answer. A link whose pair summary the bank lacks gets one written
-     * now (a counted violation) or, where the bank cannot take it, computed for this recall: the safety net recall has always had.
+     * Rust returned ids; the nodes are read from the store by key, once for the whole answer.
      */
     private suspend fun deliver(hits: List<NativeRecallHit>): List<MemoryRecallHit> {
         if (hits.isEmpty()) return emptyList()
@@ -159,10 +144,8 @@ internal class NativeBackedMemoryTool(
             hit.conflictIds.mapTo(wanted, ::MemoryNodeId)
             hit.deliberationIds.mapTo(wanted, ::MemoryNodeId)
             hit.outlineIds.mapTo(wanted, ::MemoryNodeId)
-            hit.pairs.forEach { pair -> pair.summaryId?.let { wanted += MemoryNodeId(it) } }
         }
         val nodes = store.nodesByIds(wanted).associateBy { it.id }
-        val generated = missingPairSummaries(hits)
         return hits.mapNotNull { hit ->
             val node = nodes[MemoryNodeId(hit.nodeId)] ?: return@mapNotNull null
             MemoryRecallHit(
@@ -170,33 +153,9 @@ internal class NativeBackedMemoryTool(
                 score = hit.score,
                 conflicts = hit.conflictIds.mapNotNull { nodes[MemoryNodeId(it)] },
                 deliberations = hit.deliberationIds.mapNotNull { nodes[MemoryNodeId(it)] },
-                pairSummaries = hit.pairs.mapNotNull { pair ->
-                    val summary = pair.summaryId?.let { nodes[MemoryNodeId(it)] } ?: generated[MemoryEdgeId(pair.edgeId)]
-                    summary?.let { MemoryPairSummary(MemoryEdgeId(pair.edgeId), MemoryRelationKind.valueOf(pair.relation), MemoryNodeId(pair.partnerId), it) }
-                },
                 outline = hit.outlineIds.mapNotNull { nodes[MemoryNodeId(it)] },
             )
         }
-    }
-
-    private suspend fun missingPairSummaries(hits: List<NativeRecallHit>): Map<MemoryEdgeId, MemoryNode> {
-        val lacking = hits.flatMap { hit -> hit.pairs.filter { it.summaryId == null }.map { hit.nodeId to it } }
-        if (lacking.isEmpty()) return emptyMap()
-        val wantedIds = lacking.mapTo(HashSet()) { MemoryEdgeId(it.second.edgeId) }
-        val edges = LinkedHashMap<MemoryEdgeId, MemoryEdge>()
-        for ((relation, ends) in lacking.groupBy({ MemoryRelationKind.valueOf(it.second.relation) }, { listOf(MemoryNodeId(it.first), MemoryNodeId(it.second.partnerId)) })) {
-            store.edgesOfRelationTouching(relation, ends.flatten().distinct()).filter { it.id in wantedIds }.forEach { edges.putIfAbsent(it.id, it) }
-        }
-        if (edges.isEmpty()) return emptyMap()
-        summarizer.metrics.pairSummaryViolations += edges.size
-        val now = nowEpochMillis()
-        val generated = HashMap<MemoryEdgeId, MemoryNode>()
-        runCatchingCancellable { generated += MemoryPairSummaries.ensure(store, edges.values, now, summarizer) }
-        edges.values.filter { it.id !in generated }.forEach { edge ->
-            // Not writable here (e.g. a read-only bank): still shown, computed for this recall.
-            runCatchingCancellable { generated[edge.id] = MemoryPairSummaries.summaryFor(store.read(), edge, now, summarizer) }
-        }
-        return generated
     }
 
     internal companion object {

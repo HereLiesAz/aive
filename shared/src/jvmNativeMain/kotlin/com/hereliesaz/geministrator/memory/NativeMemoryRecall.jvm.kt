@@ -62,7 +62,6 @@ private fun RecallHit.toKotlin(): NativeRecallHit = NativeRecallHit(
     conflictIds = conflictIds,
     deliberationIds = deliberationIds,
     outlineIds = outlineIds,
-    pairs = pairs.map { NativeRecallPair(it.edgeId, it.relation, it.partnerId, it.summaryId) },
 )
 
 internal actual fun recallLineageNatively(bankPaths: List<String>, query: MemoryQuery, options: NativeRecallOptions): List<NativeRecallHit>? =

@@ -182,13 +182,13 @@ class MemoryContrastRegisterTest {
         val packet = MemoryWorkPacket(
             queueId = MemoryQueueId("q"),
             episodeId = MemoryEpisodeId("e"),
-            stage = MemoryConsolidationStage.Associations,
-            packetKey = "a0",
+            stage = MemoryConsolidationStage.Summaries,
+            packetKey = "s0",
             items = listOf(
                 MemoryWorkItem("n1", "node:Context", "one"),
                 MemoryWorkItem("n2", "node:Context", "two"),
             ),
-            instruction = "associate",
+            instruction = "summarize",
         )
         listOf("Supersedes", "Diverges").forEach { relation ->
             val agent = StructuredMemoryMicroAgent(

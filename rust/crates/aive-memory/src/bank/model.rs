@@ -501,6 +501,7 @@ pub enum MemoryConsolidationStage {
     Phrases,
     Summaries,
     Categories,
+    /// No stage any more: it holds its place in the codes, and an entry left at it is read as one waiting for consolidation.
     Associations,
     Consolidation,
     Complete,

@@ -1,13 +1,5 @@
 package com.hereliesaz.geministrator.memory
 
-/** A link delivered with a hit (rust/crates/aive-ffi `RecallPair`): [summaryId] is the pair summary node when the bank holds one. */
-internal data class NativeRecallPair(
-    val edgeId: String,
-    val relation: String,
-    val partnerId: String,
-    val summaryId: String?,
-)
-
 /**
  * One memory the Rust recall returned (rust/crates/aive-ffi `RecallHit`): the fields a caller reads, by id. The rest of the node is read
  * from the store by id while Kotlin still has one (docs/RUST-MEMORY-SWITCHOVER.md, "Data ownership").
@@ -20,10 +12,7 @@ internal data class NativeRecallHit(
     val conflictIds: List<String>,
     val deliberationIds: List<String>,
     val outlineIds: List<String>,
-    val pairs: List<NativeRecallPair>,
-) {
-    val pairEdgeIds: List<String> get() = pairs.map { it.edgeId }
-}
+)
 
 /** The embedder a native recall uses (rust/crates/aive-ffi `RecallEmbedder`). */
 internal sealed interface NativeRecallEmbedder {

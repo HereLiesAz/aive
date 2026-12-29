@@ -37,12 +37,6 @@ class MemorySummaryMetrics {
         internal set
     var millis: Long = 0
         internal set
-    /** Pair summaries written. */
-    var pairSummaries: Int = 0
-        internal set
-    /** Links recalled before their pair summary existed (generated synchronously at recall). */
-    var pairSummaryViolations: Int = 0
-        internal set
     /** Summary-tree nodes written. */
     var treeNodes: Int = 0
         internal set

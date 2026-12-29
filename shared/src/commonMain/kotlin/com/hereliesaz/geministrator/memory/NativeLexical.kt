@@ -8,9 +8,6 @@ package com.hereliesaz.geministrator.memory
 /** The lemmas, code entities and code actions of [text], each once, in feature order. */
 internal expect fun lexicalTermsNatively(text: String): List<String>
 
-/** The strongest decisive lexical feature [left] and [right] share, or null. */
-internal expect fun lexicalPairEvidenceNatively(left: String, right: String): MemoryLexicalPairEvidence?
-
 /** What a text names, in its own words. [entities] and [actions] are empty until [MemoryLanguage] is loaded. */
 internal data class MemoryTextNames(
     val entities: List<String> = emptyList(),

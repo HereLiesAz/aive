@@ -438,14 +438,6 @@ fn a_divergent_pair_comes_back_as_one_unit_and_ties_are_deterministic() {
             .collect::<Vec<_>>(),
         vec!["b"]
     );
-    assert_eq!(hit.pair_summaries.len(), 1, "the divergent partner is delivered with it, so their link is listed (no summary written yet)");
-    assert_eq!(
-        (
-            hit.pair_summaries[0].partner.value.as_str(),
-            hit.pair_summaries[0].summary.is_none()
-        ),
-        ("b", true)
-    );
     // Equal scores, equal everything: the final order is the id's.
     let mut t = MemoryQuery::new("identical tie text").unwrap();
     t.resolution = MemoryResolution::Context;

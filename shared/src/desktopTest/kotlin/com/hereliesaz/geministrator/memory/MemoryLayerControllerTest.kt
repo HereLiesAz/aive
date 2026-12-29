@@ -48,9 +48,7 @@ class MemoryLayerControllerTest {
         assertTrue(controller.snapshot.value.queue.all { it.status == MemoryQueueStatus.Complete })
         assertTrue(controller.snapshot.value.nodes.isNotEmpty())
         assertEquals(null, controller.activity.value.working)
-        // With no queue work left the idle step may write pair summaries (it reports them as the last result); either way nothing failed.
-        val last = controller.activity.value.last
-        assertTrue(last == MemoryConsolidationResult.Idle || last is MemoryConsolidationResult.PairSummaries, "the drain ended cleanly: $last")
+        assertEquals<MemoryConsolidationResult?>(MemoryConsolidationResult.Idle, controller.activity.value.last, "the drain ended cleanly")
     }
 
     @Test

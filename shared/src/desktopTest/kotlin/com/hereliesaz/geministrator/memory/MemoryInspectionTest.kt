@@ -6,10 +6,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** What the Memory screen reads: summary trees, pair summaries, summarizer metrics, project controls. */
+/** What the Memory screen reads: summary trees, links, summarizer metrics, project controls. */
 class MemoryInspectionTest {
     private val episode = MemoryEpisodeId("e1")
 
@@ -42,22 +41,19 @@ class MemoryInspectionTest {
     }
 
     @Test
-    fun pairsShowEachLinkWithItsSummaryOrItsAbsence() {
+    fun linksShowWhatAMemoryWasMergedFromAndDivergesFrom() {
         val snapshot = MemorySnapshot(
-            nodes = listOf(
-                node("a", "Gradle cache moved."), node("b", "CI restores the cache."), node("c", "Release signing."),
-                node("pair:ab", "cache moved\nCI restores it", MemoryNodeKind.PairSummary, mapOf(PAIR_OF to "ab")),
-            ),
+            nodes = listOf(node("a", "Gradle cache moved."), node("b", "CI restores the cache."), node("c", "Release signing."), node("t", "cache", MemoryNodeKind.NounTag)),
             edges = listOf(
-                edge("ab", "a", "b", MemoryRelationKind.AssociatedWith),
-                edge("ac", "a", "c", MemoryRelationKind.SimilarTo),
+                edge("ab", "a", "b", MemoryRelationKind.ConsolidatedFrom),
+                edge("ca", "c", "a", MemoryRelationKind.Diverges),
+                edge("ta", "t", "a", MemoryRelationKind.Indexes),
             ),
         )
-        val pairs = MemoryInspection.pairs(snapshot, MemoryNodeId("a")).associateBy { it.edge.id.value }
-        assertEquals("CI restores the cache.", pairs.getValue("ab").partner?.text)
-        assertEquals("cache moved\nCI restores it", pairs.getValue("ab").summary?.text)
-        assertNull(pairs.getValue("ac").summary, "a covered link without a summary yet is listed as pending")
-        assertEquals(listOf("a", "b", "c"), MemoryInspection.inspectable(snapshot).map { it.id.value }.sorted(), "pair summaries are not listed as memories")
+        assertEquals(
+            listOf("ab" to "b", "ca" to "c"),
+            MemoryInspection.links(snapshot, MemoryNodeId("a")).map { it.edge.id.value to it.partner.id.value },
+        )
     }
 
     @Test
@@ -83,7 +79,7 @@ class MemoryInspectionTest {
         memory.registerWorkflow("wf-a", "P")
         memory.registerWorkflow("wf-b", "Q")
         memory.selectBank("wf-a")
-        assertEquals(0, memory.summaryMetrics.value.pairSummaryViolations)
+        assertEquals(0, memory.summaryMetrics.value.summaries)
         assertEquals(setOf("P", "Q"), memory.lineageLog.value.workflows.mapNotNull { it.projectId }.toSet())
 
         memory.expandProject("P", "Q", by = "user", reason = "shared release tooling")

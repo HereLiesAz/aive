@@ -20,22 +20,6 @@ internal expect fun consolidateContrastNatively(bankPath: String, episodeId: Mem
  */
 internal expect fun consolidateMergeContrastNatively(bankPaths: List<String>, sides: List<List<String>>, nowEpochMillis: Long): MemoryMutationBatch?
 
-/**
- * The summaries of the oldest [limit] links that lack one (`MemoryPairSummaries.step`), not yet written. [texts] and [vectors] are the
- * embeddings of the paragraphs the chain's centroid engine ranks ([pairSummaryTextsNatively] names them), index for index; both empty for a
- * chain with no embedder, which then answers with LexRank and Luhn.
- */
-internal expect fun consolidatePairSummariesNatively(
-    bankPath: String,
-    nowEpochMillis: Long,
-    limit: Int,
-    texts: List<String>,
-    vectors: List<List<Float>>,
-): MemoryMutationBatch?
-
-/** The paragraphs the centroid engine would embed for the oldest [limit] links that lack a summary, each once, in the order it asks. */
-internal expect fun pairSummaryTextsNatively(bankPath: String, nowEpochMillis: Long, limit: Int): List<String>?
-
 /** What a consolidation pass made, and the texts it lacks the vectors of: while there are any, [batch] is not final. */
 internal class SimilarConsolidated(val batch: MemoryMutationBatch, val wanted: List<String>)
 

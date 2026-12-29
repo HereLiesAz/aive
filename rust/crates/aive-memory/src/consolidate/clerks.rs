@@ -1,18 +1,17 @@
-//! The work packet the clerks read, the batch they write, and the clerks that read memories rather than text: summaries, categories and
-//! links. Each only adds. A summary is made of the text it summarizes, a category is a word the summaries share, and a link says how alike
-//! two memories are; nothing is ranked out, replaced or judged.
+//! The work packet the clerks read, the batch they write, and the clerks that read memories rather than text: summaries and
+//! categories. Each only adds. A summary is made of the text it summarizes and a category is a word the summaries share; nothing is ranked
+//! out, replaced or judged.
 //!
 //! The clerk clock is a parameter. A node or edge that breaks the bank's own checks is a [`ClerkError`].
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 use super::analyzer::{Analyzer, ConceptKind};
 use super::blend::MIN_SHARE;
-use super::kt::{self, is_blank, len16, trim};
+use super::kt::{is_blank, len16, trim};
 use super::model::{Edge, Node, NodeKind, Relation};
 use super::sentences::memory_sentences;
-use super::synthesis::{content_words, summarize, text_similarity, SUMMARY_MAX_CHARS};
-use super::{minhash, salience, similarity};
+use super::synthesis::{content_words, summarize, SUMMARY_MAX_CHARS};
 
 /// `ProgrammaticMemoryClerks.MODEL_PREFIX`.
 pub const MODEL_PREFIX: &str = "programmatic/";
@@ -27,7 +26,6 @@ pub enum Role {
     PhraseSynthesizer,
     SummarySynthesizer,
     CategoryClassifier,
-    AssociationLinker,
 }
 
 impl Role {
@@ -41,7 +39,6 @@ impl Role {
             Role::PhraseSynthesizer => "PhraseSynthesizer",
             Role::SummarySynthesizer => "SummarySynthesizer",
             Role::CategoryClassifier => "CategoryClassifier",
-            Role::AssociationLinker => "AssociationLinker",
         }
     }
 
@@ -60,7 +57,6 @@ pub enum Stage {
     Phrases,
     Summaries,
     Categories,
-    Associations,
     Consolidation,
     Complete,
 }
@@ -75,7 +71,6 @@ impl Stage {
             Stage::Phrases => "Phrases",
             Stage::Summaries => "Summaries",
             Stage::Categories => "Categories",
-            Stage::Associations => "Associations",
             Stage::Consolidation => "Consolidation",
             Stage::Complete => "Complete",
         }
@@ -503,104 +498,11 @@ pub fn classify_packet(
 // Links.
 // ---------------------------------------------------------------------------------------------
 
-/// The kinds a tag clerk writes, compared by their words or spelling.
-const TAG_KINDS: [&str; 2] = ["node:NounTag", "node:VerbTag"];
-const TAG_THRESHOLD: f32 = 0.75;
-const TAG_LINKS: usize = 4;
-const TEXT_THRESHOLD: f32 = 0.8;
-const TEXT_LINKS: usize = 6;
-
-/// `SimilarTo` links between members of one kind, each memory to the ones most like it. Tags link when their words are the same or differ
-/// only in spelling ([`similarity::tags`]); longer text by tf-idf and character trigrams ([`text_similarity`]), with MinHash choosing the pairs of
-/// a large neighbourhood. Each pair is written once, from the smaller id to the larger.
-pub fn link_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, ClerkError> {
-    let role = Role::AssociationLinker;
-    let mut visible: Vec<&WorkItem> = Vec::new();
-    for item in packet.items.iter().chain(&packet.neighborhood) {
-        if !visible.iter().any(|v| v.id == item.id) {
-            visible.push(item);
-        }
-    }
-    if visible.len() < 2 {
-        return Ok(MutationBatch::default());
-    }
-    let idf = salience::idf(&visible.iter().map(|v| v.text.clone()).collect::<Vec<_>>());
-    let is_tag = |item: &WorkItem| TAG_KINDS.contains(&item.kind.as_str());
-    let text_items: Vec<(String, String)> = visible
-        .iter()
-        .filter(|v| !is_tag(v))
-        .map(|v| (v.id.clone(), v.text.clone()))
-        .collect();
-    let text_candidates =
-        (text_items.len() > minhash::ALL_PAIRS_UP_TO).then(|| minhash::candidates(&text_items));
-    let mut emitted: HashSet<(String, String)> = HashSet::new();
-    let mut edges: Vec<Edge> = Vec::new();
-    for source in &packet.items {
-        let tag = is_tag(source);
-        let (threshold, limit) = if tag {
-            (TAG_THRESHOLD, TAG_LINKS)
-        } else {
-            (TEXT_THRESHOLD, TEXT_LINKS)
-        };
-        let mut scored: Vec<(&WorkItem, f32)> = visible
-            .iter()
-            .filter(|t| t.id != source.id && t.kind == source.kind)
-            .filter(|t| {
-                tag || text_candidates
-                    .as_ref()
-                    .is_none_or(|c| c.get(&source.id).is_some_and(|s| s.contains(&t.id)))
-            })
-            .map(|t| {
-                let similarity = if tag {
-                    similarity::tags(source, t)
-                } else {
-                    text_similarity(&source.text, &t.text, &idf)
-                };
-                (*t, similarity)
-            })
-            .filter(|(_, similarity)| *similarity >= threshold)
-            .collect();
-        scored.sort_by(|a, b| kt::cmp_f32(b.1, a.1));
-        for (target, similarity) in scored.into_iter().take(limit) {
-            let (from, to) = if kt::cmp_utf16(&source.id, &target.id).is_le() {
-                (source.id.as_str(), target.id.as_str())
-            } else {
-                (target.id.as_str(), source.id.as_str())
-            };
-            if !emitted.insert((from.to_string(), to.to_string())) {
-                continue;
-            }
-            edges.push(edge(
-                format!(
-                    "{}:{}:association:programmatic:{from}|{to}",
-                    packet.queue_id, packet.packet_key
-                ),
-                from,
-                to,
-                Relation::SimilarTo,
-                similarity,
-                now,
-                metadata(
-                    role,
-                    &[(
-                        "similarity",
-                        if tag { "tag-spelling" } else { "tfidf-trigram" }.to_string(),
-                    )],
-                ),
-            )?);
-        }
-    }
-    Ok(MutationBatch {
-        sections_to_add: Vec::new(),
-        nodes_to_add: Vec::new(),
-        edges_to_add: edges,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::analyzer::tests::analyzer;
     use super::*;
+    use std::collections::HashSet;
 
     fn packet(stage: Stage, kind: &str, texts: &[&str]) -> WorkPacket {
         WorkPacket {
@@ -666,20 +568,6 @@ mod tests {
         assert_eq!(batch.nodes_to_add.len(), 1, "{:?}", batch.nodes_to_add);
         assert_eq!(batch.nodes_to_add[0].text, "mural");
         assert_eq!(batch.edges_to_add.len(), 3);
-    }
-
-    #[test]
-    fn names_that_differ_in_a_number_are_not_one_name() {
-        let texts = ["release-v1", "release-v2", "Release-v1"];
-        let batch = link_packet(&packet(Stage::Associations, "node:NounTag", &texts), 1).unwrap();
-        assert_eq!(batch.edges_to_add.len(), 1);
-        assert_eq!(
-            (
-                batch.edges_to_add[0].from.as_str(),
-                batch.edges_to_add[0].to.as_str()
-            ),
-            ("m0", "m2")
-        );
     }
 
     #[test]

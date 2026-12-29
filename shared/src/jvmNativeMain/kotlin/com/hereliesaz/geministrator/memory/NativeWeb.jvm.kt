@@ -14,8 +14,6 @@ import uniffi.aive_ffi.WebHabitRecord
 import uniffi.aive_ffi.WebLinkRecord
 import uniffi.aive_ffi.WebProcedureRecord
 import uniffi.aive_ffi.WebSequenceRecord
-import uniffi.aive_ffi.associateLexical
-import uniffi.aive_ffi.associateProgrammatic
 import uniffi.aive_ffi.webGraph
 import uniffi.aive_ffi.pinHold
 import uniffi.aive_ffi.pinResolve
@@ -24,18 +22,7 @@ import uniffi.aive_ffi.webHive
 import uniffi.aive_ffi.webNoteFiles
 import uniffi.aive_ffi.webLayout
 
-/** The bank's own JSON codec: the one the SQLite rows are written in, which Rust's record bodies are proved equal to (`bank_parity.rs`). */
-private val bodies get() = MemoryPersistence.defaultJson
-
-private fun List<String>.edges(): List<MemoryEdge> = map { bodies.decodeFromString(MemoryEdge.serializer(), it) }
-
 private fun Int.limit(): UInt = coerceAtLeast(0).toUInt()
-
-internal actual fun associateLexicallyNatively(bankPath: String, nowEpochMillis: Long, limit: Int): List<MemoryEdge> =
-    refusing { associateLexical(bankPath, nowEpochMillis, limit.limit()).edges() }
-
-internal actual fun associateProgrammaticallyNatively(bankPath: String, nowEpochMillis: Long, limit: Int, overlapOnly: Boolean): List<MemoryEdge> =
-    refusing { associateProgrammatic(bankPath, nowEpochMillis, limit.limit(), overlapOnly).edges() }
 
 private fun habitRecords(habits: List<FormedHabit>) = habits.map {
     WebHabitRecord(

@@ -125,8 +125,7 @@ enum class MemoryNodeKind {
     Outline,
 
     /**
-     * The summary of two linked memories together, attached to the link (`pairOf` = the edge id).
-     * Engine-owned, written when the link is consolidated; recall shows it with the link.
+     * Read from older banks; nothing makes one. It was the summary of two linked memories.
      */
     PairSummary,
     ;
@@ -178,7 +177,10 @@ enum class MemoryRelationKind {
     /** Category/subject tag -> summaries. */
     Categorizes,
 
+    /** Read from older banks; nothing makes one. */
     SimilarTo,
+
+    /** Two memories the keeper joined by a bridge card. What a memory is about is in its tags, and only tags are linked to each other. */
     AssociatedWith,
 
     /** A memory consolidation made -> each memory whose text it was made from. They stay as they are. */
@@ -201,8 +203,7 @@ enum class MemoryRelationKind {
     Deliberates,
 
     /**
-     * Access event, add-only: a recall delivered this (resolved) memory once. Resolving deliberation ->
-     * memory, written to the reading workflow's bank; counting them gives the memory's access count.
+     * Read from older banks; nothing makes one. A recollection (`MemorySourceChunk.recalled`) says what was recalled.
      */
     Recalled,
 
@@ -216,8 +217,6 @@ val MODEL_WRITABLE_RELATIONS: Set<MemoryRelationKind> = setOf(
     MemoryRelationKind.Composes,
     MemoryRelationKind.Summarizes,
     MemoryRelationKind.Categorizes,
-    MemoryRelationKind.SimilarTo,
-    MemoryRelationKind.AssociatedWith,
 )
 
 @Serializable
@@ -244,7 +243,6 @@ enum class MemoryConsolidationStage {
     Phrases,
     Summaries,
     Categories,
-    Associations,
     Consolidation,
     Complete,
 }
@@ -475,24 +473,10 @@ data class MemoryRecallHit(
     /** Where the memory came from and how it reaches the reading workflow. Set by workflow-bank recall. */
     val provenance: MemoryHitProvenance? = null,
     /**
-     * The summary of each link between this hit and a memory delivered with it (another hit or a
-     * divergent partner), written when the link was consolidated ([MemoryPairSummaries]).
-     */
-    val pairSummaries: List<MemoryPairSummary> = emptyList(),
-    /**
      * The hit's place in its episode's summary tree, root first, down to the deepest summary above
      * the paragraph it came from ([MemorySummaryTree]); empty when its episode has no tree.
      */
     val outline: List<MemoryNode> = emptyList(),
-)
-
-/** A link delivered with a recall hit and the summary of its two memories together. */
-@Serializable
-data class MemoryPairSummary(
-    val edgeId: MemoryEdgeId,
-    val relation: MemoryRelationKind,
-    val partner: MemoryNodeId,
-    val summary: MemoryNode,
 )
 
 /**

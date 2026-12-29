@@ -1,10 +1,10 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.memory.MemoryInspection
+import com.hereliesaz.geministrator.memory.MemoryLinkRow
 import com.hereliesaz.geministrator.memory.MemoryNode
 import com.hereliesaz.geministrator.memory.MemoryNodeId
 import com.hereliesaz.geministrator.memory.MemoryOutlineRow
-import com.hereliesaz.geministrator.memory.MemoryPairRow
 import com.hereliesaz.geministrator.memory.MemorySnapshot
 import com.hereliesaz.geministrator.memory.MemorySummaryMetricsView
 
@@ -18,7 +18,7 @@ internal data class MemoryInspected(
     val node: MemoryNode,
     /** Earlier wordings, oldest first, as the controller reads them from the lineage. */
     val history: List<MemoryNode>,
-    val links: List<MemoryPairRow>,
+    val links: List<MemoryLinkRow>,
     /** The summary-tree levels above the memory, root first. */
     val levels: List<MemoryNode>,
     /** The whole summary tree of the memory's first session, depth-first; empty when it has none. */
@@ -34,7 +34,7 @@ internal fun inspect(snapshot: MemorySnapshot, node: MemoryNode, history: List<M
     return MemoryInspected(
         node = node,
         history = history.filter { it.id != node.id },
-        links = MemoryInspection.pairs(snapshot, node.id),
+        links = MemoryInspection.links(snapshot, node.id),
         levels = MemoryInspection.outlineAbove(snapshot, node),
         outline = if (episode == null) emptyList() else MemoryInspection.outline(snapshot, episode),
     )
@@ -51,7 +51,7 @@ internal fun memoryTitle(node: MemoryNode, max: Int = 80): String {
 
 /** Whether the summarizer has done anything yet worth showing. */
 internal fun hasSummaryCost(metrics: MemorySummaryMetricsView): Boolean =
-    metrics.embeddingCalls > 0 || metrics.summaries > 0 || metrics.pairSummaries > 0 || metrics.treeNodes > 0
+    metrics.embeddingCalls > 0 || metrics.summaries > 0 || metrics.treeNodes > 0
 
 /** Whole seconds of summarizing time, rounded down. */
 internal fun summarySeconds(metrics: MemorySummaryMetricsView): Long = (metrics.millis / 1000L).coerceAtLeast(0L)

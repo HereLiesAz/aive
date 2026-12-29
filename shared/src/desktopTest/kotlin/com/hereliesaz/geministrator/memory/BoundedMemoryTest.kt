@@ -8,9 +8,9 @@ import kotlin.test.assertTrue
 
 /**
  * Memory use must not grow with the size of a bank: a phone's heap is capped at 512 MB and a long-lived bank
- * filled it (see the CHANGELOG entries on recall indexes and pair summaries).
+ * filled it (see the CHANGELOG entries on recall indexes).
  *
- * This runs recall and a pair-summary pass over a synthetic bank, in a fresh store opened from its file (as the
+ * This runs recall over a synthetic bank, in a fresh store opened from its file (as the
  * app does at start), in a JVM whose heap is held small by the `desktopBoundedMemoryTest` Gradle task. An
  * out-of-memory error fails it (the JVM exits, see the Gradle task); so does heap still held after the work and a
  * collection above [RETAINED_SHARE] of the limit. Peak used heap is only printed: with a small fixed heap it
@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
  */
 class BoundedMemoryTest {
     @Test
-    fun recallAndPairSummariesStayWithinTheHeapOnAFreshlyOpenedBank() = runBlocking {
+    fun recallStaysWithinTheHeapOnAFreshlyOpenedBank() = runBlocking {
         val nodes = System.getenv("AIVE_BOUNDED_NODES")?.toIntOrNull() ?: DEFAULT_NODES
         val linksPerNode = System.getenv("AIVE_BOUNDED_LINKS_PER_NODE")?.toIntOrNull() ?: 4
         val file = File.createTempFile("aive-bounded-memory", ".db").apply { delete(); deleteOnExit() }
@@ -35,8 +35,6 @@ class BoundedMemoryTest {
             val snapshot = store.read()
             val tool = NativeBackedMemoryTool(store, MemoryConsolidationQueue(store))
             val hits = tool.grip(MemoryQuery(text = "alpha delta", maxResults = 12)).hits
-            val pending = MemoryPairSummaries.pending(snapshot).size
-            val written = MemoryPairSummaries.step(store, NOW, MemorySummarizerChain(), limit = 8)
             val peak = sampler.stop()
             val max = Runtime.getRuntime().maxMemory()
             // What the work leaves held: the snapshot and the tool are still referenced here, so a design that keeps the bank
@@ -46,7 +44,7 @@ class BoundedMemoryTest {
             println(
                 "AiveBoundedMemory: $nodes nodes, ${nodes * linksPerNode} links, heap limit ${max shr 20} MB, peak used ${peak shr 20} MB, " +
                     "held after collection ${retained shr 20} MB, " +
-                    "${hits.size} hits, $pending pairs pending, $written written",
+                    "${hits.size} hits",
             )
             assertTrue(
                 retained <= (max * RETAINED_SHARE).toLong(),
@@ -118,7 +116,6 @@ class BoundedMemoryTest {
     private companion object {
         const val DEFAULT_NODES = 4_000
         const val BATCH = 500
-        const val NOW = 1_000_000L
         /** Of the heap limit, held after the work and a collection. Generous to start; tighten it from the printed numbers. */
         const val RETAINED_SHARE = .6
         val WORDS = listOf("alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima")

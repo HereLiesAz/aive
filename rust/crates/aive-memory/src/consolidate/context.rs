@@ -13,8 +13,8 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet};
 
+use super::alike::normalized;
 use super::model::NodeKind;
-use super::semantic::normalized;
 
 /// Reads every saved vector of one space, as (memory id, vector), one at a time.
 pub type Load<'a> = dyn FnMut(&mut dyn FnMut(&str, &[f32])) + 'a;

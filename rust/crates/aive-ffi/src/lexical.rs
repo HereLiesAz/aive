@@ -5,7 +5,7 @@ use crate::memory::{language, loaded_word_net};
 use aive_memory::consolidate::analyzer::{Analyzer, ConceptKind};
 use aive_memory::consolidate::code_semantics::extract_code_semantic_hints;
 use aive_memory::consolidate::language::{Pos, WordNetLexicon};
-use aive_memory::consolidate::lexical::{lexical_terms, strongest_pair_evidence, RuleBased};
+use aive_memory::consolidate::lexical::lexical_terms;
 
 /// What a text names, in its own words.
 #[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
@@ -63,29 +63,10 @@ pub fn verb_synonyms(verb: String) -> Vec<String> {
     lemmas
 }
 
-/// The strongest decisive feature two texts share.
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct LexicalPairEvidence {
-    /// `MemoryLexicalFeatureKind`'s name.
-    pub kind: String,
-    pub value: String,
-    pub weight: f32,
-}
-
 /// `memoryLexicalTerms`: the lemmas, code entities and code actions of `text`, each once, in feature order.
 #[uniffi::export]
 pub fn lexical_terms_of(text: String) -> Vec<String> {
     lexical_terms(&text)
-}
-
-/// `strongestMemoryLexicalPairEvidence(left, right)` under the rule-based lexicon.
-#[uniffi::export]
-pub fn lexical_pair_evidence(left: String, right: String) -> Option<LexicalPairEvidence> {
-    strongest_pair_evidence(&left, &right, &RuleBased).map(|e| LexicalPairEvidence {
-        kind: format!("{:?}", e.kind),
-        value: e.value,
-        weight: e.weight,
-    })
 }
 
 #[cfg(test)]
@@ -95,13 +76,6 @@ mod tests {
     #[test]
     fn the_helpers_answer() {
         assert!(lexical_terms_of("service writes cache".into()).contains(&"write".to_string()));
-        let e = lexical_pair_evidence(
-            "the parser deploys the report".into(),
-            "a parser deploys the report".into(),
-        )
-        .unwrap();
-        assert_eq!(e.kind, "SubjectVerbObject");
-        assert!(lexical_pair_evidence("the parser deploys".into(), "".into()).is_none());
         assert!(text_names("open src/main.rs".into())
             .code_symbols
             .contains(&"src/main.rs".to_string()));

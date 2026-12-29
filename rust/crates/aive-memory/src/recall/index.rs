@@ -329,42 +329,6 @@ impl RecallIndex {
             .collect()
     }
 
-    /// Whether a link is one that carries a pair summary (`MemoryPairSummaries.covers`).
-    fn covers(&self, edge: &MemoryEdge) -> bool {
-        use MemoryRelationKind::*;
-        if !matches!(
-            edge.relation,
-            SimilarTo | AssociatedWith | Diverges | ConsolidatedFrom
-        ) {
-            return false;
-        }
-        let (Some(from), Some(to)) = (self.node(&edge.from), self.node(&edge.to)) else {
-            return false;
-        };
-        let view =
-            |k: MemoryNodeKind| matches!(k, MemoryNodeKind::Outline | MemoryNodeKind::PairSummary);
-        !view(from.kind) && !view(to.kind)
-    }
-
-    /// Links between two memories that carry a pair summary, by endpoint.
-    pub fn links_of(&self, id: &MemoryNodeId) -> Vec<Arc<MemoryEdge>> {
-        self.edges_at(id)
-            .into_iter()
-            .filter(|e| self.covers(e))
-            .collect()
-    }
-
-    pub fn pair_summary_of(&self, edge_id: &MemoryEdgeId) -> Option<Arc<MemoryNode>> {
-        for j in (0..self.parts.len()).rev() {
-            if let Some(n) = self.parts[j].pair_summary(edge_id) {
-                if !self.shadowed_nodes[j].contains(&n.id) {
-                    return Some(n.clone());
-                }
-            }
-        }
-        None
-    }
-
     fn outline_parent_of(&self, id: &MemoryNodeId) -> Option<MemoryNodeId> {
         self.edges_at(id)
             .iter()

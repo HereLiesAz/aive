@@ -44,10 +44,6 @@ import com.hereliesaz.geministrator.workflow.retryBackoffMillisInKotlin
 import com.hereliesaz.geministrator.workflow.nativeStatus
 import com.hereliesaz.geministrator.workflow.settleDependencies
 import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
-import com.hereliesaz.geministrator.memory.MemoryLexicalAssociator
-import com.hereliesaz.geministrator.memory.MemoryProgrammaticAssociator
-import com.hereliesaz.geministrator.memory.associateLexicallyNatively
-import com.hereliesaz.geministrator.memory.associateProgrammaticallyNatively
 import com.hereliesaz.geministrator.memory.webGraphNatively
 import com.hereliesaz.geministrator.memory.webHiveNatively
 import com.hereliesaz.geministrator.memory.webNoteFilesNatively
@@ -77,7 +73,6 @@ import com.hereliesaz.geministrator.memory.MemoryRelationKind
 import com.hereliesaz.geministrator.memory.MemoryResolution
 import com.hereliesaz.geministrator.memory.MemorySnapshot
 import com.hereliesaz.geministrator.memory.MemoryStoreMutation
-import com.hereliesaz.geministrator.memory.MemoryTextEmbedder
 import com.hereliesaz.geministrator.memory.desktopMemoryBank
 import com.hereliesaz.geministrator.memory.StoredVector
 import com.hereliesaz.geministrator.memory.MemoryVectorStore
@@ -156,23 +151,12 @@ import com.hereliesaz.geministrator.workflow.ProviderFailover
 import com.hereliesaz.geministrator.memory.MemoryConsolidationStage
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
 import com.hereliesaz.geministrator.memory.MemoryMutationBatch
-import com.hereliesaz.geministrator.memory.MemoryPairSummaries
-import com.hereliesaz.geministrator.memory.MEMORY_ORIGINAL_SIZE
-import com.hereliesaz.geministrator.memory.MemorySummarizerChain
 import com.hereliesaz.geministrator.memory.MemoryWorkItem
 import com.hereliesaz.geministrator.memory.MemoryWorkPacket
-import com.hereliesaz.geministrator.memory.NativeFoldKind
 import com.hereliesaz.geministrator.memory.ProgrammaticMemoryClerks
-import com.hereliesaz.geministrator.memory.SUMMARY_MILLIS
 import com.hereliesaz.geministrator.memory.consolidateClerkNatively
-import com.hereliesaz.geministrator.memory.MemoryConsolidationPolicy
-import com.hereliesaz.geministrator.memory.consolidateCondensationClustersNatively
-import com.hereliesaz.geministrator.memory.consolidateCondensationPlansNatively
 import com.hereliesaz.geministrator.memory.consolidateContrastNatively
-import com.hereliesaz.geministrator.memory.consolidateFitCondensationNatively
-import com.hereliesaz.geministrator.memory.consolidatePairSummariesNatively
 import com.hereliesaz.geministrator.memory.WebGroup
-import com.hereliesaz.geministrator.memory.pairSummaryTextsNatively
 import com.hereliesaz.geministrator.memory.recallBankNatively
 import kotlinx.coroutines.runBlocking
 import kotlin.random.Random
@@ -1435,17 +1419,6 @@ class NativeCoreParityTest {
                 MemoryConsolidationStage.Categories,
                 texts.mapIndexed { i, t -> workItem("sum-$i", "node:Summary", t) },
             ),
-            MemoryMicroAgentRole.AssociationLinker to workPacket(
-                MemoryConsolidationStage.Associations,
-                texts.mapIndexed { i, t -> workItem("ctx-$i", "node:Context", t) },
-            ),
-            MemoryMicroAgentRole.CondensationRewriter to workPacket(
-                MemoryConsolidationStage.Consolidation,
-                listOf(
-                    workItem("ctx-a", "node:Context", "The build failed after the latest commit on the CI runner."),
-                    workItem("ctx-b", "node:Context", "The build failed after the latest commit on the CI runner."),
-                ),
-            ),
         )
         var written = 0
         for ((role, packet) in cases) {
@@ -1455,55 +1428,6 @@ class NativeCoreParityTest {
             written += kotlin.size
         }
         assertTrue(written >= 6, "the clerks wrote only $written records between them")
-    }
-
-    /**
-     * The chain's centroid engine: Kotlin embeds the paragraphs Rust names (a fixed stand-in embedder here, so both sides see the same floats) and
-     * Rust ranks them as `MemorySummarizerChain` does with an embedder. The pair summary and the engine that wrote it are the Kotlin pass's.
-     */
-    @Test
-    fun theNativePairSummariesRankWithTheVectorsKotlinEmbeds() = runBlocking {
-        NativeCore.require()
-        val file = java.io.File.createTempFile("aive-native-pairs", ".db").apply { delete(); deleteOnExit() }
-        val store = desktopMemoryBank(file)
-        fun body(topic: String) = (0 until 6).joinToString("\n\n") { i ->
-            "The $topic stage $i reported that the runner finished step number $i after ${10 + i * 7} seconds and nothing else changed."
-        }
-        fun context(id: String, text: String, at: Long, salience: Float) = MemoryNode(
-            id = MemoryNodeId(id), kind = MemoryNodeKind.Context, text = text, sourceEpisodeIds = setOf(MemoryEpisodeId("e1")),
-            salience = salience, createdAtEpochMillis = at,
-        )
-        val episode = MemoryEpisode(MemoryEpisodeId("e1"), "s", projectId = "p", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1)
-        val link = MemoryEdge(MemoryEdgeId("l"), MemoryNodeId("a"), MemoryNodeId("b"), MemoryRelationKind.SimilarTo, 0.9f, 20)
-        assertTrue(
-            store.commit(
-                0,
-                MemoryStoreMutation(
-                    episodesToAdd = listOf(episode),
-                    nodesToAdd = listOf(context("a", body("build"), 10, 0.8f), context("b", body("deploy"), 11, 0.5f)),
-                    edgesToAdd = listOf(link),
-                ),
-            ),
-        )
-        val embed = MemoryTextEmbedder { texts -> texts.map { t -> List(4) { d -> (t.sumOf { it.code * (d + 3) } % 2001) / 1000f - 1f } } }
-        val path = file.absolutePath
-        val snapshot = store.read()
-        val chain = MemorySummarizerChain(embedder = embed)
-        val kotlin = MemoryPairSummaries.summaryFor(snapshot, MemoryPairSummaries.pending(snapshot).first(), 600, chain)
-        val texts = assertNotNull(pairSummaryTextsNatively(path, 600, 8))
-        assertTrue(texts.isNotEmpty(), "two long memories need an engine")
-        assertEquals(texts.distinct(), texts, "each paragraph once")
-        val rust = assertNotNull(consolidatePairSummariesNatively(path, 600, 8, texts, embed.embed(texts)))
-        assertTrue("centroid" in chain.metrics.byEngine, "the Kotlin pass used the centroid engine: ${chain.metrics.byEngine}")
-        fun MemoryNode.untimed() = copy(metadata = metadata - SUMMARY_MILLIS)
-        assertBatchesAgree(
-            "pair summary with the centroid engine",
-            MemoryMutationBatch(nodesToAdd = listOf(kotlin.untimed())),
-            MemoryMutationBatch(nodesToAdd = rust.nodesToAdd.map { it.untimed() }),
-        )
-        // Written through the layer's own entry point, the pass commits what Rust returned.
-        assertEquals(1, MemoryPairSummaries.stepOnBank(store, 600, MemorySummarizerChain(embedder = embed)))
-        assertEquals(0, MemoryPairSummaries.stepOnBank(store, 700, MemorySummarizerChain(embedder = embed)), "nothing is pending now")
     }
 
     private fun contrastBank(file: java.io.File) = runBlocking {
@@ -1528,52 +1452,17 @@ class NativeCoreParityTest {
         store
     }
 
-    /** The contrast step, pair summaries and condensation clusters over a bank file Kotlin wrote, against their Kotlin oracles. */
+    /** The contrast step over a bank file Kotlin wrote (the Java golden `jvm_contrast_parity.rs` froze the Kotlin step it replaced). */
     @Test
-    fun theNativeContrastPairSummaryAndCondensationPassesAgreeWithTheKotlinOnes() = runBlocking {
+    fun theNativeContrastPassReadsABankKotlinWrote() = runBlocking {
         NativeCore.require()
         val file = java.io.File.createTempFile("aive-native-consolidate", ".db").apply { delete(); deleteOnExit() }
         val store = contrastBank(file)
-        val snapshot = store.read()
         val path = file.absolutePath
 
         // Contrast and variants: Rust's alone (the Java golden `jvm_variant_parity.rs` froze the Kotlin step it replaced).
         val rustContrast = assertNotNull(consolidateContrastNatively(path, MemoryEpisodeId("e2"), 500))
         assertTrue(rustContrast.nodesToAdd.isNotEmpty(), "the two ports should contrast")
-
-        // Pair summaries: the oldest two links. Only the time the summarizer took is left out; it is a stopwatch.
-        val chain = MemorySummarizerChain()
-        val kotlinPairs = MemoryPairSummaries.pending(snapshot).take(2).map { MemoryPairSummaries.summaryFor(snapshot, it, 600, chain) }
-        val rustPairs = assertNotNull(consolidatePairSummariesNatively(path, 600, 2, emptyList(), emptyList()))
-        assertEquals(2, kotlinPairs.size)
-        fun MemoryNode.untimed() = copy(metadata = metadata - SUMMARY_MILLIS)
-        assertBatchesAgree(
-            "pair summaries",
-            MemoryMutationBatch(nodesToAdd = kotlinPairs.map { it.untimed() }),
-            MemoryMutationBatch(nodesToAdd = rustPairs.nodesToAdd.map { it.untimed() }),
-        )
-
-        // Condensation: the cluster search is Rust's (the Java golden `jvm_condense_parity.rs` froze the Kotlin search it replaced).
-        val plans = assertNotNull(consolidateCondensationPlansNatively(path, MemoryEpisodeId("e1"), emptySet(), "p", 700))
-        val rustClusters = plans.filter { it.kind == NativeFoldKind.Cluster }.map { it.memberIds }
-        assertTrue(rustClusters.isNotEmpty(), "nine similar memories should offer a cluster")
-        assertEquals(rustClusters, assertNotNull(consolidateCondensationClustersNatively(path, emptySet(), "p", false, MemoryConsolidationPolicy())))
-
-        // The size-budget fold: a version too long for its sources is fitted by the same rule.
-        val sources = rustClusters.first()
-        val long = "Nightly builds run on the shared runner after midnight. ".repeat(12).trim()
-        val version = MemoryNode(
-            id = MemoryNodeId("v"), kind = MemoryNodeKind.Context, text = long, sourceEpisodeIds = setOf(MemoryEpisodeId("e1")), createdAtEpochMillis = 700,
-        )
-        val rust = assertNotNull(consolidateFitCondensationNatively(path, sources, MemoryMutationBatch(nodesToAdd = listOf(version))))
-        val fittedNode = rust.nodesToAdd.first { it.id == version.id }
-        assertTrue(fittedNode.text.length < long.length, "the version did not shrink")
-        assertNotNull(fittedNode.metadata[MEMORY_ORIGINAL_SIZE], "the version carries its curve state")
-        assertEquals(MemoryNodeId("detail:v"), rust.nodesToAdd.firstOrNull { it.id != version.id }?.id, "the dropped detail is its own memory")
-        assertEquals(
-            sources.map { MemoryEdgeId("v:supersedes:${it.value}") }.toSet(),
-            rust.edgesToAdd.filter { it.relation == MemoryRelationKind.Supersedes }.map { it.id }.toSet(),
-        )
         assertFailsWith<NativeCoreUnavailable> { consolidateContrastNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, MemoryEpisodeId("e1"), 1) }
         store.close()
     }
@@ -1939,7 +1828,7 @@ class NativeCoreParityTest {
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------
-    // The bounded associators, the Memory Web and its layout, Codex calls and slotted sequences (assoc_web.rs, habits_macros.rs, habits_formation.rs).
+    // The Memory Web and its layout, Codex calls and slotted sequences (assoc_web.rs, habits_macros.rs, habits_formation.rs).
     // ---------------------------------------------------------------------------------------------------------------------------------
 
     /** A bank file of three episodes (two projects) whose memories share code identifiers, categories, actions and a source episode. */
@@ -1970,45 +1859,6 @@ class NativeCoreParityTest {
         )
         assertTrue(store.commit(0, MemoryStoreMutation(episodesToAdd = episodes, nodesToAdd = nodes, edgesToAdd = edges)))
         store
-    }
-
-    /** What an edge says, with its id: the comparison of one candidate list against another (order matters). */
-    private fun MemoryEdge.said() = listOf(id.value, from.value, to.value, relation.name, weight.toString(), createdAtEpochMillis.toString(), metadata.toSortedMap().toString())
-
-    /** The lexical associator over a bank file and the programmatic one are Rust's alone (the Kotlin rules are gone; frozen Java goldens `jvm_lexical_parity.rs`, `jvm_programmatic_parity.rs`); the wired associators commit them. */
-    @Test
-    fun theNativeAssociatorsMakeTheEdges() = runBlocking {
-        NativeCore.require()
-        val file = java.io.File.createTempFile("aive-native-assoc", ".db").apply { delete(); deleteOnExit() }
-        val store = associationBank(file)
-        val snapshot = store.read()
-        val path = file.absolutePath
-        val now = 5_000L
-
-        val lexical = associateLexicallyNatively(path, now, Int.MAX_VALUE)
-        assertTrue(lexical.isNotEmpty(), "the shared MemoryWeb.kt should be a lexical feature")
-        assertEquals(lexical.take(1).map { it.said() }, associateLexicallyNatively(path, now, 1).map { it.said() }, "the limit")
-
-        for (overlapOnly in listOf(false, true)) {
-            val programmatic = associateProgrammaticallyNatively(path, now, Int.MAX_VALUE, overlapOnly)
-            if (!overlapOnly) assertTrue(programmatic.isNotEmpty(), "the shared episodes and categories should associate")
-        }
-        assertEquals(2, associateProgrammaticallyNatively(path, now, 2, false).size, "the limit")
-
-        // The wired associators (a bank with a file runs the native rule) commit what the native passes find: the same edge ids.
-        val wantLexical = lexical.map { it.id }.toSet()
-        assertEquals(wantLexical.size, MemoryLexicalAssociator(store).refresh(now))
-        val wantProgrammatic = associateProgrammaticallyNatively(path, now, Int.MAX_VALUE, false).map { it.id }.toSet()
-        MemoryProgrammaticAssociator(store).refresh(now)
-        val committed = store.read().edges.map { it.id }.toSet() - snapshot.edges.map { it.id }.toSet()
-        assertTrue(committed.containsAll(wantLexical), "the lexical edges were not committed")
-        assertTrue(committed.containsAll(wantProgrammatic), "the programmatic edges were not committed")
-
-        // The comparison can fail: a different clock is a different edge time.
-        assertTrue(lexical.map { it.said() } != associateLexicallyNatively(path, now + 1, Int.MAX_VALUE).map { it.said() })
-        assertFailsWith<NativeCoreUnavailable> { associateLexicallyNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, 1, 1) }
-        assertFailsWith<NativeCoreUnavailable> { associateProgrammaticallyNatively(java.io.File(file.parentFile, "no-such-bank.db").absolutePath, 1, 1, false) }
-        store.close()
     }
 
     /** The Memory Web Rust builds over the bank's file: whole, bounded (what the world draws) and noted (the hive's one crossing, the export's files), each consistent with the others; its layout is placed by Rust. Equality with Kotlin's web (removed) is the frozen Java golden `jvm_web_parity.rs`. */

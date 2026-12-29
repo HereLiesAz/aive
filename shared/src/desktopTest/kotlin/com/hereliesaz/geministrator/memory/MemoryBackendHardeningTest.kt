@@ -151,7 +151,7 @@ class MemoryBackendHardeningTest {
             id = MemoryQueueId("queue-paused"),
             sequence = 1L,
             episodeId = pausedEpisode.id,
-            stage = MemoryConsolidationStage.Associations,
+            stage = MemoryConsolidationStage.Consolidation,
             cursor = 1,
             status = MemoryQueueStatus.Pending,
             priority = MemoryQueuePriority.Normal,
@@ -220,62 +220,6 @@ class MemoryBackendHardeningTest {
             .mapTo(hashSetOf()) { it.to }
         assertTrue(priorityNodes.any { it.id in condensed })
         assertFalse(pausedNodes.any { it.id in condensed })
-    }
-
-    @Test
-    fun associationStageRejectsEpistemicConflictEdges() = runBlocking {
-        val source = episode(id = "association", projectId = "project")
-        val nodes = listOf(
-            MemoryNode(
-                id = MemoryNodeId("association-one"),
-                kind = MemoryNodeKind.Context,
-                text = "same topic one",
-                sourceEpisodeIds = setOf(source.id),
-                createdAtEpochMillis = 1L,
-            ),
-            MemoryNode(
-                id = MemoryNodeId("association-two"),
-                kind = MemoryNodeKind.Context,
-                text = "same topic two",
-                sourceEpisodeIds = setOf(source.id),
-                createdAtEpochMillis = 2L,
-            ),
-        )
-        val entry = MemoryQueueEntry(
-            id = MemoryQueueId("queue-association"),
-            sequence = 1L,
-            episodeId = source.id,
-            stage = MemoryConsolidationStage.Associations,
-            createdAtEpochMillis = 2L,
-        )
-        val store = rustMemoryStore()
-        assertTrue(
-            store.commit(
-                0,
-                MemoryStoreMutation(
-                    episodesToAdd = listOf(source),
-                    nodesToAdd = nodes,
-                    queueUpserts = listOf(entry),
-                ),
-            ),
-        )
-        val manager = object : MemoryManagerAgent {
-            override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch = MemoryMutationBatch(
-                edgesToAdd = listOf(
-                    MemoryEdge(
-                        id = MemoryEdgeId("forbidden-conflict"),
-                        from = nodes[0].id,
-                        to = nodes[1].id,
-                        relation = MemoryRelationKind.Diverges,
-                        createdAtEpochMillis = 3L,
-                    ),
-                ),
-            )
-        }
-
-        val result = MemoryConsolidator(store, manager).processNext(4L)
-        assertIs<MemoryConsolidationResult.Failed>(result)
-        Unit
     }
 
     private fun episode(

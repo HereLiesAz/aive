@@ -767,10 +767,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
-    external fun uniffi_aive_ffi_checksum_func_associate_lexical(
-    ): Int
-    external fun uniffi_aive_ffi_checksum_func_associate_programmatic(
-    ): Int
     external fun uniffi_aive_ffi_checksum_func_pin_hold(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_pin_resolve(
@@ -795,11 +791,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_merge_contrast(
     ): Int
-    external fun uniffi_aive_ffi_checksum_func_consolidate_pair_summaries(
-    ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_similar(
-    ): Int
-    external fun uniffi_aive_ffi_checksum_func_pair_summary_texts(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_agent_mesh(
     ): Int
@@ -882,8 +874,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aive_ffi_checksum_func_habit_values_stats(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_scan_for_injection(
-    ): Int
-    external fun uniffi_aive_ffi_checksum_func_lexical_pair_evidence(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_lexical_terms_of(
     ): Int
@@ -1253,10 +1243,6 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_associate_lexical(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_associate_programmatic(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,`overlapOnly`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_pin_hold(`centerX`: Float,`centerY`: Float,`radius`: Float,`settleMs`: Long,`current`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_pin_resolve(`pin`: RustBuffer.ByValue,`incoming`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
@@ -1281,11 +1267,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_merge_contrast(`paths`: RustBuffer.ByValue,`sides`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_consolidate_pair_summaries(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,`texts`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_similar(`path`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`policy`: RustBuffer.ByValue,`now`: Long,`byVectors`: Byte,`texts`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_pair_summary_texts(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_agent_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`hasGenome`: Byte,`bodySeed`: Int,`arborSeed`: Int,`tailSeed`: Int,`pigment`: Int,`accent`: Int,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1368,8 +1350,6 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_func_habit_values_stats(`habits`: RustBuffer.ByValue,`sequences`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_scan_for_injection(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_lexical_pair_evidence(`left`: RustBuffer.ByValue,`right`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_lexical_terms_of(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1580,12 +1560,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_associate_lexical() and 0xFFFF) != 18824) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_aive_ffi_checksum_func_associate_programmatic() and 0xFFFF) != 54665) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_aive_ffi_checksum_func_pin_hold() and 0xFFFF) != 36820) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1613,7 +1587,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_bank_read_since() and 0xFFFF) != 47357) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_clerk() and 0xFFFF) != 14131) {
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_clerk() and 0xFFFF) != 18917) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_contrast() and 0xFFFF) != 53997) {
@@ -1622,13 +1596,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_merge_contrast() and 0xFFFF) != 60262) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_pair_summaries() and 0xFFFF) != 1188) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_similar() and 0xFFFF) != 63774) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_aive_ffi_checksum_func_pair_summary_texts() and 0xFFFF) != 42862) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_agent_mesh() and 0xFFFF) != 47212) {
@@ -1752,9 +1720,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_scan_for_injection() and 0xFFFF) != 61534) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_aive_ffi_checksum_func_lexical_pair_evidence() and 0xFFFF) != 49948) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_lexical_terms_of() and 0xFFFF) != 46653) {
@@ -9914,55 +9879,6 @@ public object FfiConverterTypeLayoutNode: FfiConverterRustBuffer<LayoutNode> {
 
 
 /**
- * The strongest decisive feature two texts share.
- */
-data class LexicalPairEvidence (
-    /**
-     * `MemoryLexicalFeatureKind`'s name.
-     */
-    var `kind`: kotlin.String
-    , 
-    var `value`: kotlin.String
-    , 
-    var `weight`: kotlin.Float
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeLexicalPairEvidence: FfiConverterRustBuffer<LexicalPairEvidence> {
-    override fun read(buf: ByteBuffer): LexicalPairEvidence {
-        return LexicalPairEvidence(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterFloat.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: LexicalPairEvidence) = (
-            FfiConverterString.allocationSize(value.`kind`) +
-            FfiConverterString.allocationSize(value.`value`) +
-            FfiConverterFloat.allocationSize(value.`weight`)
-    )
-
-    override fun write(value: LexicalPairEvidence, buf: ByteBuffer) {
-            FfiConverterString.write(value.`kind`, buf)
-            FfiConverterString.write(value.`value`, buf)
-            FfiConverterFloat.write(value.`weight`, buf)
-    }
-}
-
-
-
-/**
  * One body of the frame (`SpatialRenderBody`). `queen` is `form == "Nucleus"`; `insane` and `surface` are the two marks that glow.
  */
 data class LightBodyRecord (
@@ -11707,11 +11623,6 @@ data class RecallHit (
      * The hit's place in its episode's summary tree, root first.
      */
     var `outlineIds`: List<kotlin.String>
-    , 
-    /**
-     * The links delivered with the hit, in order.
-     */
-    var `pairs`: List<RecallPair>
     
 ){
     
@@ -11735,7 +11646,6 @@ public object FfiConverterTypeRecallHit: FfiConverterRustBuffer<RecallHit> {
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
-            FfiConverterSequenceTypeRecallPair.read(buf),
         )
     }
 
@@ -11746,8 +11656,7 @@ public object FfiConverterTypeRecallHit: FfiConverterRustBuffer<RecallHit> {
             FfiConverterFloat.allocationSize(value.`score`) +
             FfiConverterSequenceString.allocationSize(value.`conflictIds`) +
             FfiConverterSequenceString.allocationSize(value.`deliberationIds`) +
-            FfiConverterSequenceString.allocationSize(value.`outlineIds`) +
-            FfiConverterSequenceTypeRecallPair.allocationSize(value.`pairs`)
+            FfiConverterSequenceString.allocationSize(value.`outlineIds`)
     )
 
     override fun write(value: RecallHit, buf: ByteBuffer) {
@@ -11758,7 +11667,6 @@ public object FfiConverterTypeRecallHit: FfiConverterRustBuffer<RecallHit> {
             FfiConverterSequenceString.write(value.`conflictIds`, buf)
             FfiConverterSequenceString.write(value.`deliberationIds`, buf)
             FfiConverterSequenceString.write(value.`outlineIds`, buf)
-            FfiConverterSequenceTypeRecallPair.write(value.`pairs`, buf)
     }
 }
 
@@ -11822,69 +11730,6 @@ public object FfiConverterTypeRecallOptions: FfiConverterRustBuffer<RecallOption
             FfiConverterOptionalTypeSecondQueryVector.write(value.`second`, buf)
             FfiConverterBoolean.write(value.`wordNet`, buf)
             FfiConverterULong.write(value.`vectorsEpoch`, buf)
-    }
-}
-
-
-
-/**
- * A link delivered with a hit.
- */
-data class RecallPair (
-    /**
-     * The link's id.
-     */
-    var `edgeId`: kotlin.String
-    , 
-    /**
-     * The link's relation (Kotlin `MemoryRelationKind`).
-     */
-    var `relation`: kotlin.String
-    , 
-    /**
-     * The memory at the link's other end.
-     */
-    var `partnerId`: kotlin.String
-    , 
-    /**
-     * The pair summary's node id, when the bank holds one; Kotlin writes a missing one, as it always has.
-     */
-    var `summaryId`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeRecallPair: FfiConverterRustBuffer<RecallPair> {
-    override fun read(buf: ByteBuffer): RecallPair {
-        return RecallPair(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: RecallPair) = (
-            FfiConverterString.allocationSize(value.`edgeId`) +
-            FfiConverterString.allocationSize(value.`relation`) +
-            FfiConverterString.allocationSize(value.`partnerId`) +
-            FfiConverterOptionalString.allocationSize(value.`summaryId`)
-    )
-
-    override fun write(value: RecallPair, buf: ByteBuffer) {
-            FfiConverterString.write(value.`edgeId`, buf)
-            FfiConverterString.write(value.`relation`, buf)
-            FfiConverterString.write(value.`partnerId`, buf)
-            FfiConverterOptionalString.write(value.`summaryId`, buf)
     }
 }
 
@@ -15580,11 +15425,7 @@ enum class ClerkRole {
     /**
      * Groups summaries by a word they share.
      */
-    CATEGORY_CLASSIFIER,
-    /**
-     * Links memories that are alike.
-     */
-    ASSOCIATION_LINKER;
+    CATEGORY_CLASSIFIER;
 
     
 
@@ -19437,38 +19278,6 @@ public object FfiConverterOptionalTypeHabitOverrideRecord: FfiConverterRustBuffe
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeLexicalPairEvidence: FfiConverterRustBuffer<LexicalPairEvidence?> {
-    override fun read(buf: ByteBuffer): LexicalPairEvidence? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeLexicalPairEvidence.read(buf)
-    }
-
-    override fun allocationSize(value: LexicalPairEvidence?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeLexicalPairEvidence.allocationSize(value)
-        }
-    }
-
-    override fun write(value: LexicalPairEvidence?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeLexicalPairEvidence.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeObservedExecutor: FfiConverterRustBuffer<ObservedExecutor?> {
     override fun read(buf: ByteBuffer): ObservedExecutor? {
         if (buf.get().toInt() == 0) {
@@ -21377,34 +21186,6 @@ public object FfiConverterSequenceTypeRecallHit: FfiConverterRustBuffer<List<Rec
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeRecallPair: FfiConverterRustBuffer<List<RecallPair>> {
-    override fun read(buf: ByteBuffer): List<RecallPair> {
-        val len = buf.getInt()
-        return List<RecallPair>(len) {
-            FfiConverterTypeRecallPair.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<RecallPair>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeRecallPair.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<RecallPair>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeRecallPair.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeReplayEventView: FfiConverterRustBuffer<List<ReplayEventView>> {
     override fun read(buf: ByteBuffer): List<ReplayEventView> {
         val len = buf.getInt()
@@ -22482,43 +22263,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * The edges the lexical associator would add to the bank at `path`, at most `limit` (`MemoryLexicalAssociator`'s candidates under the
-         * rule-based lexicon), as `MemoryEdge` bodies in Kotlin's order. Nothing is written.
-         */
-    @Throws(FfiException::class) fun `associateLexical`(`path`: kotlin.String, `now`: kotlin.Long, `limit`: kotlin.UInt): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_associate_lexical(
-    
-        
-        FfiConverterString.lower(`path`),
-        FfiConverterLong.lower(`now`),
-        FfiConverterUInt.lower(`limit`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The edges the programmatic associator would add to the bank at `path`, at most `limit` (`overlap_only` is the consolidation-overlap rule
-         * alone, which the pass's own edges can feed), as `MemoryEdge` bodies in Kotlin's order. Nothing is written.
-         */
-    @Throws(FfiException::class) fun `associateProgrammatic`(`path`: kotlin.String, `now`: kotlin.Long, `limit`: kotlin.UInt, `overlapOnly`: kotlin.Boolean): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_associate_programmatic(
-    
-        
-        FfiConverterString.lower(`path`),
-        FfiConverterLong.lower(`now`),
-        FfiConverterUInt.lower(`limit`),
-        FfiConverterBoolean.lower(`overlapOnly`),_status)
-}
-    )
-    }
-    
-
-        /**
          * Begins a hold: freezes the notes of `current` within `radius` of (`center_x`, `center_y`). Pure (`aive_memory::pin::hold`).
          */ fun `pinHold`(`centerX`: kotlin.Float, `centerY`: kotlin.Float, `radius`: kotlin.Float, `settleMs`: kotlin.Long, `current`: List<WebPointRecord>): PinRecord {
             return FfiConverterTypePinRecord.lift(
@@ -22677,7 +22421,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * **Clerks** (the sectioning, salience, tag, phrase, summary, category and association stages): the built-in clerk
+         * **Clerks** (the sectioning, salience, tag, phrase, summary and category stages): the built-in clerk
          * `role` over `packet`, at `now`. No bank is read. The taggers and the category clerk need [`crate::memory::load_word_net`] and
          * [`crate::memory::load_pos_tagger`]; without them they are an error. So is a node or edge the bank would refuse.
          */
@@ -22734,28 +22478,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * **Associations, pair summaries**: the summaries of the oldest `limit` links that lack one (`MemoryPairSummaries.step`),
-         * without writing them. A link whose summary cannot represent both sides is passed over; the others are still written. `texts` and `vectors` are
-         * the embeddings of the paragraphs the centroid engine ranks (what [`pair_summary_texts`] named, embedded by Kotlin's embedder); empty
-         * for a chain with no embedder.
-         */
-    @Throws(FfiException::class) fun `consolidatePairSummaries`(`path`: kotlin.String, `now`: kotlin.Long, `limit`: kotlin.UInt, `texts`: List<kotlin.String>, `vectors`: List<List<kotlin.Float>>): ConsolidationBatch {
-            return FfiConverterTypeConsolidationBatch.lift(
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_consolidate_pair_summaries(
-    
-        
-        FfiConverterString.lower(`path`),
-        FfiConverterLong.lower(`now`),
-        FfiConverterUInt.lower(`limit`),
-        FfiConverterSequenceString.lower(`texts`),
-        FfiConverterSequenceSequenceFloat.lower(`vectors`),_status)
-}
-    )
-    }
-    
-
-        /**
          * **Consolidation**: memories the bank's saved vectors and the graphs put together become one that says what they said, in their place in the graph; the
          * members stay as they are, linked from it ([`consolidation`]). `protected_episode_ids` are the other unfinished entries' episodes (their
          * memories are left alone); `project_id` scopes the pass. `vectors` are those of `texts`, in the vector model's space; without a model
@@ -22776,26 +22498,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterBoolean.lower(`byVectors`),
         FfiConverterSequenceString.lower(`texts`),
         FfiConverterSequenceSequenceFloat.lower(`vectors`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * **Associations, pair summaries, the paragraphs to embed**: every text the centroid engine would embed for the oldest `limit` links that
-         * lack a summary, in the order it asks for them, each once. Kotlin embeds these with the chain's embedder and passes the vectors to
-         * [`consolidate_pair_summaries`]. The pass is run over stand-in vectors to find them: which requests the chain makes depends on the
-         * bank and the size budget, never on what the engines answer.
-         */
-    @Throws(FfiException::class) fun `pairSummaryTexts`(`path`: kotlin.String, `now`: kotlin.Long, `limit`: kotlin.UInt): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_pair_summary_texts(
-    
-        
-        FfiConverterString.lower(`path`),
-        FfiConverterLong.lower(`now`),
-        FfiConverterUInt.lower(`limit`),_status)
 }
     )
     }
@@ -23527,21 +23229,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterString.lower(`text`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * `strongestMemoryLexicalPairEvidence(left, right)` under the rule-based lexicon.
-         */ fun `lexicalPairEvidence`(`left`: kotlin.String, `right`: kotlin.String): LexicalPairEvidence? {
-            return FfiConverterOptionalTypeLexicalPairEvidence.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_lexical_pair_evidence(
-    
-        
-        FfiConverterString.lower(`left`),
-        FfiConverterString.lower(`right`),_status)
 }
     )
     }

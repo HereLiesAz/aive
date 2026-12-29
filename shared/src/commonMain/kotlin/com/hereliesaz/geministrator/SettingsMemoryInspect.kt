@@ -24,7 +24,6 @@ import com.hereliesaz.geministrator.resources.mempanel_inspect_history_none
 import com.hereliesaz.geministrator.resources.mempanel_inspect_lead
 import com.hereliesaz.geministrator.resources.mempanel_inspect_levels
 import com.hereliesaz.geministrator.resources.mempanel_inspect_levels_none
-import com.hereliesaz.geministrator.resources.mempanel_inspect_link_pair
 import com.hereliesaz.geministrator.resources.mempanel_inspect_links
 import com.hereliesaz.geministrator.resources.mempanel_inspect_links_none
 import com.hereliesaz.geministrator.resources.mempanel_inspect_none
@@ -95,10 +94,7 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
             Text(stringResource(Res.string.mempanel_inspect_links), style = inspectTitle)
             if (open.links.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_links_none), style = deviceDim)
             StepThrough(open.links, step = 24, tag = "memory-inspect-links-more") { row ->
-                val partner = row.partner?.let { memoryTitle(it) }.orEmpty()
-                // Whole: one line of a pair summary is one side of the pair.
-                val summary = row.summary?.text
-                SectionItem { Text(if (summary == null) partner else stringResource(Res.string.mempanel_inspect_link_pair, partner, summary), style = deviceDim) }
+                SectionItem { Text(memoryTitle(row.partner), style = deviceDim) }
             }
 
             Text(stringResource(Res.string.mempanel_inspect_levels), style = inspectTitle)

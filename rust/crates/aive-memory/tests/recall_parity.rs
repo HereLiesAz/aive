@@ -192,15 +192,6 @@ fn check(case: &Value, hits: &[MemoryRecallHit], exact: &mut usize, total: &mut 
                 .collect::<Vec<_>>(),
             ids(&e["outline"])
         );
-        assert_eq!(
-            h.pair_summaries
-                .iter()
-                .map(|p| p.edge_id.value.clone())
-                .collect::<Vec<_>>(),
-            ids(&e["pairs"]),
-            "linked pairs of {} in {label}",
-            h.node.id.value
-        );
     }
 }
 

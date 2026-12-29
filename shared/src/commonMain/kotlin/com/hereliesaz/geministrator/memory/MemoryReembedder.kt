@@ -4,9 +4,11 @@ import com.hereliesaz.geministrator.vector.TextEmbedder
 import com.hereliesaz.geministrator.vector.space
 
 /**
- * The second embedding stage (docs/architecture/SLEEP.md): memories the cheap embedder already placed get a second vector from a better one
- * (MiniLM), saved in that embedder's own space so the two never mix; once every memory has one, so do their tags, which are linked by it. Work done a bounded batch at a time, so the drain can stop between
- * batches when something more urgent is waiting; a restart resumes, because what is left is whatever still lacks a vector in [embedder]'s space.
+ * Gives a bank's memories, and then its tags, the vectors they lack in [embedder]'s space. Tags are linked by theirs (`linkTags`); the
+ * built-in embedder knows words and not what they mean, so only a model's vectors link tags. Work is done a bounded batch at a time, so the
+ * drain can stop between batches when something more urgent is waiting, and what is left is whatever still lacks a vector, so a restart
+ * resumes. The second embedding stage (docs/architecture/SLEEP.md) is this with the better embedder, whose vectors are kept in a space of
+ * their own.
  */
 internal class MemoryReembedder(
     private val embedder: TextEmbedder,
@@ -14,30 +16,37 @@ internal class MemoryReembedder(
     /** Up to `limit` memories with no vector yet in the given space (`MemoryStore.clerkNodesWithoutVectors`). */
     private val missing: suspend (space: String, limit: Int) -> List<MemoryNode>,
     private val batchSize: Int = 32,
-    /** Told of each batch once its vectors are saved (the semantic associator links them). */
-    private val onBatch: suspend (List<MemoryNode>) -> Unit = {},
 ) {
-    /** Embeds batches until nothing is left, [shouldYield] says stop, or [maxBatches] is reached; returns how many memories and tags got a vector. */
-    suspend fun run(shouldYield: suspend () -> Boolean = { false }, maxBatches: Int = Int.MAX_VALUE): Int {
+    /**
+     * Embeds batches until nothing is left, [shouldYield] says stop, or [maxBatches] is reached; returns how many memories and tags got a
+     * vector. It also stops when the embedder fails over to another space, or when the bank keeps none of what it is given.
+     */
+    suspend fun run(shouldYield: suspend () -> Boolean = { false }, maxBatches: Int = Int.MAX_VALUE): Int = embed(shouldYield, maxBatches, tagsToo = true)
+
+    /** The memories alone. */
+    suspend fun memories(): Int = embed({ false }, Int.MAX_VALUE, tagsToo = false)
+
+    private suspend fun embed(shouldYield: suspend () -> Boolean, maxBatches: Int, tagsToo: Boolean): Int {
+        val space = embedder.space
         var done = 0
         var batches = 0
+        var last: Any? = null
         while (batches < maxBatches && !shouldYield()) {
-            val nodes = missing(embedder.space, batchSize)
+            val nodes = missing(space, batchSize)
+            val tags = if (tagsToo && nodes.isEmpty() && !embedder.id.startsWith(NativeBackedMemoryTool.HASHING_ID)) vectors.tagsWithoutVectors(space, batchSize) else emptyList()
+            val asked: Any = if (nodes.isEmpty()) tags else nodes.map { it.id }
+            val texts = if (nodes.isEmpty()) tags else nodes.map { it.text }
+            if (texts.isEmpty() || asked == last) break
+            last = asked
+            val embedded = embedder.embed(texts)
+            if (embedded.size != texts.size || embedder.space != space) break
             if (nodes.isEmpty()) {
-                val tags = vectors.tagsWithoutVectors(embedder.space, batchSize)
-                if (tags.isEmpty()) break
-                val embedded = embedder.embed(tags)
-                if (embedded.size != tags.size) break
-                vectors.linkTags(embedder.space, tags, embedded)
-                done += tags.size
-                batches++
-                continue
+                vectors.linkTags(space, tags, embedded)
+            } else {
+                vectors.save(space, nodes.mapIndexed { i, node -> StoredVector(node.id.value, node.text.hashCode(), embedded[i]) })
             }
-            val embedded = embedder.embed(nodes.map { it.text })
-            if (embedded.size != nodes.size) break
-            vectors.save(embedder.space, nodes.mapIndexed { i, node -> StoredVector(node.id.value, node.text.hashCode(), embedded[i]) })
-            onBatch(nodes)
-            done += nodes.size
+            NativeVectorsEpoch.saved()
+            done += texts.size
             batches++
         }
         return done

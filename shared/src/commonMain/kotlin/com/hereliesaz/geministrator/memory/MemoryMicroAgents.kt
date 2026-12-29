@@ -196,7 +196,6 @@ class MemoryMicroAgentRouter(
         MemoryConsolidationStage.Phrases -> listOf(MemoryMicroAgentRole.PhraseSynthesizer)
         MemoryConsolidationStage.Summaries -> listOf(MemoryMicroAgentRole.SummarySynthesizer)
         MemoryConsolidationStage.Categories -> listOf(MemoryMicroAgentRole.CategoryClassifier)
-        MemoryConsolidationStage.Associations -> listOf(MemoryMicroAgentRole.AssociationLinker)
         MemoryConsolidationStage.Consolidation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")
     }
 
@@ -283,13 +282,7 @@ class MemoryMicroAgentRouter(
                 setOf(MemoryRelationKind.Categorizes),
             )
 
-            MemoryMicroAgentRole.AssociationLinker -> {
-                require(batch.sectionsToAdd.isEmpty() && batch.nodesToAdd.isEmpty())
-                require(batch.edgesToAdd.all {
-                    it.relation == MemoryRelationKind.SimilarTo ||
-                        it.relation == MemoryRelationKind.AssociatedWith
-                }) { "Association micro-agents may only express similarity/relatedness" }
-            }
+            MemoryMicroAgentRole.AssociationLinker -> error("The embedder has no packets")
         }
     }
 
@@ -327,9 +320,6 @@ class MemoryMicroAgentRouter(
                 )
                 MemoryMicroAgentRole.CategoryClassifier -> appendLine(
                     "A category's text is one word that two or more of the summaries contain, exactly as they say it. Create one Category node for it, with every summary that contains it as a source and a Categorizes link to each. A summary that shares no word with another gets a category from a word of its own.",
-                )
-                MemoryMicroAgentRole.AssociationLinker -> appendLine(
-                    "Associate memories only by how alike they are. Do not infer contradiction, truth, falsity or preference.",
                 )
                 else -> Unit
             }

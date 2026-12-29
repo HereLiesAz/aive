@@ -10,15 +10,32 @@ use std::collections::{HashMap, HashSet};
 
 use super::kt::cmp_utf16;
 use super::model::{Bank, Edge, NodeKind, Relation};
-use super::semantic::{PER_MEMORY, THRESHOLD};
 use crate::bank::model::Result;
 use crate::bank::store::SqlMemoryStore;
 use crate::recall::vectors::{rescore_exact, BinaryIndex, VectorIndex, BINARY_RERANK_FACTOR};
+
+/// How near the vector model must find two memories for them to be alike by that alone.
+pub const THRESHOLD: f32 = 0.75;
+/// How many of its nearest each memory is paired with.
+pub const PER_MEMORY: usize = 3;
 
 /// How the name of a space begins when a vector model made its vectors.
 const BY_MODEL: &str = "model:";
 /// And when the built-in embedder did, which knows words and not what they mean.
 const BY_WORDS: &str = "builtin-hash";
+
+/// `normalized` (`vector/VectorIndex.kt`): a unit-length copy; a zero vector stays zero.
+pub fn normalized(vector: &[f32]) -> Vec<f32> {
+    let mut sum = 0.0f64;
+    for &value in vector {
+        sum += f64::from(value * value);
+    }
+    if sum == 0.0 {
+        return vector.to_vec();
+    }
+    let scale = (1.0 / sum.sqrt()) as f32;
+    vector.iter().map(|&v| v * scale).collect()
+}
 
 /// The pairs of `bank`'s memories, not merged yet, that `store`'s vectors put together.
 pub fn alike(store: &SqlMemoryStore, bank: &Bank) -> Result<Vec<Edge>> {

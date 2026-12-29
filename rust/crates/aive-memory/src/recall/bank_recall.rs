@@ -12,8 +12,6 @@ use std::sync::{Arc, Mutex, Weak};
 
 /// Edge metadata naming the shared feature whose members the edge links (read as a hub).
 pub const EDGE_GROUP: &str = "group";
-/// Pair-summary metadata: the link the summary is about.
-pub const PAIR_OF: &str = "pairOf";
 /// Outline metadata: this node is a leaf paragraph.
 pub const OUTLINE_LEAF: &str = "outlineLeaf";
 
@@ -32,7 +30,6 @@ pub struct BankRecall {
     /// Links that join their members through a hub, in link order.
     pub group_edges: Vec<usize>,
     pub group_edges_by_key: HashMap<String, Vec<usize>>,
-    pair_summaries: HashMap<String, usize>,
     outline_leaf_by_section: HashMap<MemorySectionId, usize>,
     tags_by_word: HashMap<String, Vec<MemoryNodeId>>,
     /// What each tag indexes (`Indexes` links, from the tag to the memory).
@@ -161,16 +158,10 @@ impl BankRecall {
                 .or_default()
                 .push(i);
         }
-        let mut pair_summaries = HashMap::new();
         let mut leaves: Vec<usize> = Vec::new();
         let mut tags_by_word: HashMap<String, Vec<MemoryNodeId>> = HashMap::new();
         for (i, n) in snapshot.nodes.iter().enumerate() {
             match n.kind {
-                MemoryNodeKind::PairSummary => {
-                    if let Some(of) = n.metadata.get(PAIR_OF) {
-                        pair_summaries.insert(of.clone(), i);
-                    }
-                }
                 MemoryNodeKind::Outline
                     if n.metadata.get(OUTLINE_LEAF).map(String::as_str) == Some("true") =>
                 {
@@ -203,7 +194,6 @@ impl BankRecall {
             edge_ids,
             group_edges,
             group_edges_by_key,
-            pair_summaries,
             outline_leaf_by_section,
             tags_by_word,
             indexed_by,
@@ -251,12 +241,6 @@ impl BankRecall {
             .into_iter()
             .flatten()
             .map(|i| &self.snapshot.edges[*i])
-    }
-
-    pub fn pair_summary(&self, edge_id: &MemoryEdgeId) -> Option<&Arc<MemoryNode>> {
-        self.pair_summaries
-            .get(&edge_id.value)
-            .map(|i| &self.snapshot.nodes[*i])
     }
 
     pub fn outline_leaf(&self, section: &MemorySectionId) -> Option<&Arc<MemoryNode>> {

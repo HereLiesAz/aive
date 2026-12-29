@@ -1,14 +1,10 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.memory.DesktopOrtMemorySessionManager
+import com.hereliesaz.geministrator.memory.EmbeddingAssociationLinkerMicroAgent
 import com.hereliesaz.geministrator.memory.HostedMemoryEngineProvider
-import com.hereliesaz.geministrator.memory.MemoryConsolidationStage
-import com.hereliesaz.geministrator.memory.MemoryEpisodeId
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentPlatform
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
-import com.hereliesaz.geministrator.memory.MemoryQueueId
-import com.hereliesaz.geministrator.memory.MemoryWorkItem
-import com.hereliesaz.geministrator.memory.MemoryWorkPacket
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.ProxyBuilder
 import io.ktor.client.engine.cio.CIO
@@ -16,6 +12,7 @@ import io.ktor.client.engine.http
 import io.ktor.http.Url
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -44,21 +41,12 @@ class DesktopMemoryLocalModelsLiveTest {
                     sessions,
                 )
                 assertNotNull(installer.install())
-                val links = assertNotNull(engines.localAgent(MemoryMicroAgentRole.AssociationLinker)).process(
-                    MemoryWorkPacket(
-                        queueId = MemoryQueueId("q"),
-                        episodeId = MemoryEpisodeId("e"),
-                        stage = MemoryConsolidationStage.Associations,
-                        packetKey = "a0",
-                        items = listOf(MemoryWorkItem("a", "node:Summary", "API timeout is configured for 30 seconds.")),
-                        neighborhood = listOf(
-                            MemoryWorkItem("b", "node:Summary", "API timeout is configured for 60 seconds."),
-                            MemoryWorkItem("c", "node:Summary", "The UI uses a dark theme."),
-                        ),
-                        instruction = "associate",
-                    ),
+                val model = assertIs<EmbeddingAssociationLinkerMicroAgent>(engines.localAgent(MemoryMicroAgentRole.AssociationLinker))
+                val (thirty, sixty, theme) = model.embedTexts(
+                    listOf("API timeout is configured for 30 seconds.", "API timeout is configured for 60 seconds.", "The UI uses a dark theme."),
                 )
-                assertTrue(links.edgesToAdd.isNotEmpty(), "the two timeout notes are linked")
+                fun alike(a: List<Float>, b: List<Float>) = a.zip(b).sumOf { (x, y) -> (x * y).toDouble() }
+                assertTrue(alike(thirty, sixty) > alike(thirty, theme), "the two timeout notes are nearer each other")
             }
         }
     }

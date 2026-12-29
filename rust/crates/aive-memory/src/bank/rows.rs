@@ -418,6 +418,12 @@ impl Row for MemoryQueueEntry {
     }
 
     fn unpack(body: &[u8], _: &Texts<'_>) -> Result<Self> {
-        decode(body)
+        let mut entry: Self = decode(body)?;
+        if entry.stage == MemoryConsolidationStage::Associations {
+            entry.stage = MemoryConsolidationStage::Consolidation;
+            entry.cursor = 0;
+            entry.part = 0;
+        }
+        Ok(entry)
     }
 }

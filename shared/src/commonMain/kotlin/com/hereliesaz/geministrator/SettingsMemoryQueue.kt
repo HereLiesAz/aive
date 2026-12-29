@@ -114,7 +114,7 @@ internal fun MemorySummaryCost(keeper: MemoryKeeperActions) {
         } else {
             Text(stringResource(Res.string.mempanel_cost_calls, metrics.embeddingCalls, metrics.embeddingFailures), style = deviceDim)
             Text(
-                stringResource(Res.string.mempanel_cost_made, metrics.summaries, metrics.pairSummaries, metrics.pairSummaryViolations, metrics.treeNodes, summarySeconds(metrics).toInt()),
+                stringResource(Res.string.mempanel_cost_made, metrics.summaries, metrics.treeNodes, summarySeconds(metrics).toInt()),
                 style = deviceDim,
             )
             metrics.byEngine.entries.sortedBy { it.key }.forEach { (engine, count) ->

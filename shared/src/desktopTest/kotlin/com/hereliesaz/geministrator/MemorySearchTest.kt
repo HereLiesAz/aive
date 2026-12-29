@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 /** The Memory place's search line finds notes by their words: a title before a body, the weightier first, nothing for a blank query. */
 class MemorySearchTest {
     private fun note(id: String, title: String, text: String, size: Float = 1f) =
-        WebNote(WebNode(id, WebGroup.Summary, "PairSummary", title, text, size, 1L, emptyList()), emptyList(), emptyList())
+        WebNote(WebNode(id, WebGroup.Summary, "Summary", title, text, size, 1L, emptyList()), emptyList(), emptyList())
 
     private val notes = listOf(
         note("a", "Where the goal is entered", "The field at the bottom."),

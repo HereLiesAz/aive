@@ -8,12 +8,10 @@ use aive_memory::bank::model::{
 };
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::consolidate::adapter::{
-    bank_edge, bank_node, bank_node_kind, bank_of, bank_relation, edge_of, mutation_of, node_kind,
-    node_of, relation,
+    bank_edge, bank_node, bank_node_kind, bank_of, bank_relation, edge_of, node_kind, node_of,
+    relation,
 };
-use aive_memory::consolidate::clerks::{
-    link_packet, summarize_packet, Stage, WorkItem, WorkPacket,
-};
+use aive_memory::consolidate::clerks::{summarize_packet, Stage, WorkItem, WorkPacket};
 use aive_memory::consolidate::consolidation::consolidate;
 use aive_memory::consolidate::model::{Edge, Node, NodeKind, Policy, Relation};
 
@@ -180,18 +178,16 @@ fn what_the_clerks_write_commits_to_a_real_store_and_reads_back_as_written() {
             }
         )
         .unwrap());
-    let items = vec![
-        WorkItem::new("a", "node:Context", text_a),
-        WorkItem::new("b", "node:Context", text_b),
-    ];
-
-    let linked = link_packet(&packet(Stage::Associations, items.clone()), 10).unwrap();
-    assert_eq!(
-        linked.edges_to_add.len(),
-        1,
-        "the two similar memories link"
-    );
-    let mutation = mutation_of(&linked).unwrap();
+    let mut linked =
+        MemoryEdge::new("l", "a", "b", MemoryRelationKind::AssociatedWith, 10).unwrap();
+    linked.weight = 0.9;
+    linked
+        .metadata
+        .insert("evidenceClass".into(), "semantic-model".into());
+    let mutation = MemoryStoreMutation {
+        edges_to_add: vec![linked.clone()],
+        ..Default::default()
+    };
     assert!(store.commit(1, &mutation).unwrap());
 
     let policy = Policy {
@@ -222,9 +218,9 @@ fn what_the_clerks_write_commits_to_a_real_store_and_reads_back_as_written() {
     let stored_edge = read
         .edges
         .iter()
-        .find(|e| e.relation == MemoryRelationKind::SimilarTo)
+        .find(|e| e.relation == MemoryRelationKind::AssociatedWith)
         .expect("the link was stored");
-    assert_eq!(edge_of(stored_edge), linked.edges_to_add[0]);
+    assert_eq!(edge_of(stored_edge), edge_of(&linked));
     let stored_node = read
         .nodes
         .iter()

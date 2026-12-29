@@ -140,19 +140,6 @@ pub struct RecallOptions {
     pub vectors_epoch: u64,
 }
 
-/// A link delivered with a hit.
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct RecallPair {
-    /// The link's id.
-    pub edge_id: String,
-    /// The link's relation (Kotlin `MemoryRelationKind`).
-    pub relation: String,
-    /// The memory at the link's other end.
-    pub partner_id: String,
-    /// The pair summary's node id, when the bank holds one; Kotlin writes a missing one, as it always has.
-    pub summary_id: Option<String>,
-}
-
 /// One recalled memory (the fields of Kotlin `MemoryRecallHit` a caller reads; the rest is looked up by id).
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct RecallHit {
@@ -170,8 +157,6 @@ pub struct RecallHit {
     pub deliberation_ids: Vec<String>,
     /// The hit's place in its episode's summary tree, root first.
     pub outline_ids: Vec<String>,
-    /// The links delivered with the hit, in order.
-    pub pairs: Vec<RecallPair>,
 }
 
 /// How many active memories contain a term, out of how many.
@@ -227,16 +212,6 @@ fn hit(h: &MemoryRecallHit) -> RecallHit {
         conflict_ids: ids(&h.conflicts),
         deliberation_ids: ids(&h.deliberations),
         outline_ids: ids(&h.outline),
-        pairs: h
-            .pair_summaries
-            .iter()
-            .map(|p| RecallPair {
-                edge_id: p.edge_id.value.clone(),
-                relation: format!("{:?}", p.relation),
-                partner_id: p.partner.value.clone(),
-                summary_id: p.summary.as_ref().map(|n| n.id.value.clone()),
-            })
-            .collect(),
     }
 }
 
@@ -768,13 +743,6 @@ mod tests {
             assert_eq!(h.conflict_ids, ids(&e["conflicts"]));
             assert_eq!(h.deliberation_ids, ids(&e["deliberations"]));
             assert_eq!(h.outline_ids, ids(&e["outline"]));
-            assert_eq!(
-                h.pairs
-                    .iter()
-                    .map(|p| p.edge_id.clone())
-                    .collect::<Vec<_>>(),
-                ids(&e["pairs"])
-            );
         }
     }
 

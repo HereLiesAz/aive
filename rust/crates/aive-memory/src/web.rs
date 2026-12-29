@@ -18,12 +18,19 @@ use regex::Regex;
 
 use crate::bank::model::{MemoryEpisode, MemoryNodeKind, MemoryRelationKind, MemorySnapshot};
 use crate::consolidate::kt::{cmp_f32, cmp_utf16, is_blank, lowercase, take, trim};
-use crate::consolidate::pair_summary::{sides, SIDE_SEPARATOR};
 use crate::consolidate::sentences::memory_sentences;
 
 const TITLE_MAX: usize = 60;
 const KEEPER_SESSION_PREFIX: &str = "keeper:";
 const PAIR_OF: &str = "pairOf";
+/// Between the two sides of a pair summary of an older bank.
+const SIDE_SEPARATOR: &str = "\n";
+
+/// The two sides of one, when it has two.
+fn sides(text: &str) -> Option<(&str, &str)> {
+    text.split_once(SIDE_SEPARATOR)
+        .filter(|(a, b)| !is_blank(a) && !is_blank(b))
+}
 
 /// `WebGroup`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -248,6 +255,7 @@ pub fn graph(source: &WebSource<'_>, limit: Option<usize>) -> WebGraph {
         .filter(|e| e.source_session_id.starts_with(KEEPER_SESSION_PREFIX))
         .map(|e| e.id.value.as_str())
         .collect();
+    // What a session recalled is in its recollections; an older bank also has an edge for each.
     let mut recalls: HashMap<&str, usize> = HashMap::new();
     for e in snap
         .edges
@@ -255,6 +263,14 @@ pub fn graph(source: &WebSource<'_>, limit: Option<usize>) -> WebGraph {
         .filter(|e| e.relation == MemoryRelationKind::Recalled)
     {
         *recalls.entry(e.to.value.as_str()).or_default() += 1;
+    }
+    for id in snap
+        .episodes
+        .iter()
+        .flat_map(|e| &e.chunks)
+        .flat_map(|c| &c.recalled)
+    {
+        *recalls.entry(id.as_str()).or_default() += 1;
     }
     // Which items to build: all, or the `limit` largest (ties by id).
     let keep: Option<HashSet<String>> = limit.and_then(|k| {

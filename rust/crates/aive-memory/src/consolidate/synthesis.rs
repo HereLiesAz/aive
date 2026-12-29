@@ -7,8 +7,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::blend::{blend, shorten};
-use super::kt::{lowercase, trim, units};
-use super::salience;
+use super::kt::{lowercase, trim};
 use super::sentences::AWB;
 
 /// `String.memorySemanticKey`: trimmed, lowercased, runs of whitespace as one space.
@@ -127,99 +126,4 @@ fn sentence_score(
         s *= 1.3;
     }
     s
-}
-
-// ---------------------------------------------------------------------------------------------
-// Similarity.
-// ---------------------------------------------------------------------------------------------
-
-/// `String.trigramVector`: counts of the three-unit windows of the lowercased, whitespace-collapsed text, padded with a space each
-/// side, keyed by `String.hashCode`.
-fn trigram_vector(text: &str) -> HashMap<i32, f32> {
-    let padded = units(&format!(" {} ", trim(&collapse_spaces(&lowercase(text)))));
-    let mut counts: HashMap<i32, f32> = HashMap::new();
-    if padded.len() >= 3 {
-        for w in padded.windows(3) {
-            let key = w
-                .iter()
-                .fold(0i32, |h, &u| h.wrapping_mul(31).wrapping_add(u as i32));
-            *counts.entry(key).or_insert(0.0) += 1.0;
-        }
-    }
-    counts
-}
-
-/// `cosine` over [`trigram_vector`]s. The counts are small whole numbers, so every sum is exact whatever its order.
-fn cosine(left: &HashMap<i32, f32>, right: &HashMap<i32, f32>) -> f32 {
-    if left.is_empty() || right.is_empty() {
-        return 0.0;
-    }
-    let (small, large) = if left.len() <= right.len() {
-        (left, right)
-    } else {
-        (right, left)
-    };
-    let mut dot = 0.0f64;
-    for (key, value) in small {
-        if let Some(other) = large.get(key) {
-            dot += f64::from(value * other);
-        }
-    }
-    let norm = |m: &HashMap<i32, f32>| m.values().map(|v| f64::from(v * v)).sum::<f64>().sqrt();
-    let norm = norm(left) * norm(right);
-    if norm == 0.0 {
-        0.0
-    } else {
-        ((dot / norm) as f32).clamp(0.0, 1.0)
-    }
-}
-
-fn tfidf_cosine(left: &[String], right: &[String], idf: &HashMap<String, f64>) -> f64 {
-    if left.is_empty() || right.is_empty() {
-        return 0.0;
-    }
-    // `groupingBy { it }.eachCount().mapValues { }`: a LinkedHashMap, so sums run in first-seen order.
-    let vector = |terms: &[String]| -> Vec<(String, f64)> {
-        let mut counts: Vec<(String, u32)> = Vec::new();
-        for t in terms {
-            match counts.iter_mut().find(|(k, _)| k == t) {
-                Some(entry) => entry.1 += 1,
-                None => counts.push((t.clone(), 1)),
-            }
-        }
-        counts
-            .into_iter()
-            .map(|(t, c)| {
-                let weight = (1.0 + f64::from(c).ln()) * idf.get(&t).copied().unwrap_or(1.0);
-                (t, weight)
-            })
-            .collect()
-    };
-    let a = vector(left);
-    let b = vector(right);
-    let mut dot = 0.0;
-    for (t, w) in &a {
-        dot += w * b.iter().find(|(k, _)| k == t).map_or(0.0, |(_, v)| *v);
-    }
-    let mut left_sq = 0.0;
-    for (_, w) in &a {
-        left_sq += w * w;
-    }
-    let mut right_sq = 0.0;
-    for (_, w) in &b {
-        right_sq += w * w;
-    }
-    let norm = left_sq.sqrt() * right_sq.sqrt();
-    if norm == 0.0 {
-        0.0
-    } else {
-        dot / norm
-    }
-}
-
-/// `MemorySimilarity.text`: 0.6 tf-idf cosine over content terms plus 0.4 character-trigram cosine.
-pub fn text_similarity(left: &str, right: &str, idf: &HashMap<String, f64>) -> f32 {
-    let lexical = tfidf_cosine(&salience::terms(left), &salience::terms(right), idf);
-    let characters = f64::from(cosine(&trigram_vector(left), &trigram_vector(right)));
-    ((0.6 * lexical + 0.4 * characters) as f32).clamp(0.0, 1.0)
 }
