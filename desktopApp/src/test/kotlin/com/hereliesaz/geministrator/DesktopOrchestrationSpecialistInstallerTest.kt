@@ -178,14 +178,14 @@ class DesktopOrchestrationSpecialistInstallerTest {
     }
 
     @Test
-    fun anAdapterTrainedForAnotherBaseRunsWithZerosAndSaysWhy() {
+    fun anAdapterTrainedForAnotherBaseIsNotUsedAndSaysWhy() {
         installAppIntegration(adapterBase = "orchestration:base:v3:int8")
         val selector = selector()
         try {
-            assertIs<AppIntegrationAdapterSelector.Selection.Plain>(selector.select())
+            assertIs<AppIntegrationAdapterSelector.Selection.Unavailable>(selector.select())
             assertEquals(
                 "The app-integration adapter was trained for orchestration:base:v3:int8, not orchestration:base:v4:int8, " +
-                    "so small tasks run on the plain model.",
+                    "so it is not used.",
                 selector.adapterNote(),
             )
         } finally {
@@ -196,7 +196,7 @@ class DesktopOrchestrationSpecialistInstallerTest {
     @Test
     fun withoutAnAdapterThereIsNothingToSay() {
         val selector = selector()
-        assertIs<AppIntegrationAdapterSelector.Selection.Plain>(selector.select())
+        assertIs<AppIntegrationAdapterSelector.Selection.Unavailable>(selector.select())
         assertNull(selector.adapterNote())
     }
 }

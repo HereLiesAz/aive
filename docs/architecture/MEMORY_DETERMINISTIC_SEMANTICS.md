@@ -6,7 +6,7 @@ The governing rule is:
 
 > Models for abstraction; algorithms for structure.
 
-This document defines how deterministic semantic processing coexists with the epoch-8 Memory Clerk models.
+This document defines the deterministic semantic processing, and where the vector model and a hosted model take part.
 
 ## Evidence layers
 
@@ -46,7 +46,7 @@ Until that richer lexical resource is shipped and benchmarked, The Aive must not
 
 ### 3. Embedding similarity
 
-Specialist 08 is the semantic fallback for relationships that cannot be explained confidently by bookkeeping or decisive lexical structure.
+The vector model (all-MiniLM-L6-v2) is the semantic fallback for relationships that cannot be explained confidently by bookkeeping or decisive lexical structure.
 
 `EmbeddingAssociationLinkerMicroAgent`:
 
@@ -56,18 +56,13 @@ Specialist 08 is the semantic fallback for relationships that cannot be explaine
 - does **not** suppress embeddings merely because two memories share a generic verb/action or short acronym
 - caches embeddings by model/artifact/text so repeated bounded neighborhoods do not re-run inference unnecessarily
 
-Only nodes participating in unexplained pairs are embedded. A packet whose candidate pairs are all decisively explained can bypass Specialist 08 completely.
+Only nodes participating in unexplained pairs are embedded. A packet whose candidate pairs are all decisively explained does not run the vector model.
 
 The skipped deterministic relationship is later materialized by `MemoryLexicalAssociator` as `AssociatedWith`; it is intentionally not converted into `SimilarTo`. This distinction prevents broad lexical association from accidentally becoming a condensation signal.
 
 ## Noun and verb tagging
 
-Epoch-8 specialists 03 and 04 remain the fallback models:
-
-- Specialist 03: Noun/Entity Indexer
-- Specialist 04: Verb/Action Indexer
-
-`ProgrammaticSemanticTaggerMicroAgent` wraps those specialists with a conservative fast path.
+The taggers are algorithms by default. When the keeper hands a tag stage to a hosted model, `ProgrammaticSemanticTaggerMicroAgent` wraps it with a conservative fast path.
 
 A model call is bypassed only when every item in the bounded Tags packet:
 
@@ -75,15 +70,15 @@ A model call is bypassed only when every item in the bounded Tags packet:
 2. is strongly technical/code-like, and
 3. has at least one deterministic candidate for the requested role.
 
-Natural-language prose, proper names, ambiguous morphology, and mixed/partial packets continue to the trained specialist.
+Natural-language prose, proper names, ambiguous morphology, and mixed/partial packets continue to the hosted model.
 
 Programmatic nodes record:
 
 - `semanticSource=programmatic-code`
 - `modelBypassed=true`
-- `fallbackModel=<epoch-8 model id>`
+- `fallbackModel=<hosted model id>`
 
-`AgentMemoryLayer.createWithMicroAgents(..., programmaticSemanticFastPaths = false)` disables the fast path for direct A/B comparison with the trained models.
+`AgentMemoryLayer.createWithMicroAgents(..., programmaticSemanticFastPaths = false)` disables the fast path for direct comparison with the hosted model.
 
 ## Programmatic sectioning and salience
 
@@ -177,44 +172,3 @@ A future WordNet/VerbNet-backed `MemoryLexicon` may provide stable synset/sense 
 Before free-text or tag-addressed GRIP, it adds normalized lexical cues using the same deterministic analyzer used by consolidation. For example, a query containing `writes` can additionally address a stored `write` action cue.
 
 The underlying graph traversal and ranking implementation remains unchanged. The public `MemoryRecallBundle` preserves the caller's original query rather than leaking the internal expansion.
-
-## Epoch-8 model release
-
-`MemoryEpoch8ModelCatalog` lists the memory models the runtime installs: the `memory-layer-epoch8` Association Linker (embeddings) and the generative clerks released in `MemoryClerkCatalog` (`tools/memory_training`). The epoch-8 generative INT8 archives are no longer offered: they do not load in ONNX Runtime and answer in their training schema, not the clerk contract.
-
-The catalog stores role, release tag, archive asset name, archive SHA-256, logical runtime artifact id, and quantization.
-
-The SHA-256 verifies the downloaded release archive. ONNX Runtime does **not** consume the archive directly. A platform installer must:
-
-1. download the selected release bundle,
-2. verify the archive SHA-256,
-3. extract the bundle,
-4. locate its ONNX payload,
-5. bind the catalog's logical `runtimeArtifactId` to that local file through the platform artifact resolver.
-
-This keeps release packaging separate from the local runtime/session layer.
-
-## Retirement criteria
-
-A trained specialist should be removed only after the deterministic path is measured against the epoch-8 baseline.
-
-For NounTagger and VerbTagger, collect at minimum:
-
-- deterministic coverage rate
-- precision/recall against epoch-8 evaluation data
-- false-positive tag rate
-- missed proper-name/entity rate
-- mixed prose/code performance
-- model bypass percentage
-- latency and energy reduction by target platform
-
-For AssociationLinker, collect:
-
-- percentage of useful links explained by bookkeeping evidence
-- percentage explained by lexical/structural evidence
-- percentage of candidate pairs removed before embedding
-- embedding cache hit rate
-- residual nodes/pairs requiring embedding inference
-- retrieval quality with and without each evidence family
-
-Only then should Specialist 03, 04, or 08 move from fallback/baseline to optional or retired status.

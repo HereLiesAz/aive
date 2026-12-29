@@ -100,7 +100,7 @@ class MemoryLexicalSemanticsTest {
     private class RecordingTagAgent(
         override val role: MemoryMicroAgentRole,
     ) : MemoryMicroAgent {
-        override val model = MemoryMicroAgentModelSpec(modelId = "epoch8-${role.name.lowercase()}")
+        override val model = MemoryMicroAgentModelSpec(modelId = "test-${role.name.lowercase()}")
         var calls: Int = 0
 
         override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch {

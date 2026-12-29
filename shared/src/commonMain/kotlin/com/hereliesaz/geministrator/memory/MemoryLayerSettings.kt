@@ -52,12 +52,12 @@ data class MemoryLayerSettings(
     }
 
     companion object {
-        /** Association is embedding similarity; there is no hosted text path for it. */
+        /** Association is embedding similarity: the vector model on the device, no hosted text path. Every other stage has no model on the device. */
         fun supportedEngines(role: MemoryMicroAgentRole): Set<MemoryEngineKind> =
             if (role == MemoryMicroAgentRole.AssociationLinker) {
                 setOf(MemoryEngineKind.Programmatic, MemoryEngineKind.LocalModel)
             } else {
-                MemoryEngineKind.entries.toSet()
+                setOf(MemoryEngineKind.Programmatic, MemoryEngineKind.HostedModel)
             }
     }
 }
@@ -139,8 +139,6 @@ interface MemoryEngineProvider {
     fun localAgent(role: MemoryMicroAgentRole): MemoryMicroAgent? = null
 
     /**
-     * The engine a clerk uses when the keeper has chosen none for it, if this platform offers one other than the programmatic clerk. No platform offers
-     * one now: the hashing embedder is the default, and MiniLM is a later stage (docs/architecture/SCHEDULING.md). Null keeps the programmatic clerk. Read when the clerks are assembled, so a model installed later is picked up at the next change of settings or start.
      * The engine a clerk uses when the keeper has chosen none for it, if this platform has something better than the programmatic one ready: the
      * semantic embedder (MiniLM) once its model is installed, so recall and association use meaning without the keeper switching it on. Null keeps the
      * programmatic clerk. Read when the clerks are assembled, so a model installed later is picked up at the next change of settings or start.
@@ -148,9 +146,6 @@ interface MemoryEngineProvider {
     fun defaultEngine(role: MemoryMicroAgentRole): MemoryEngineKind? = null
 
     fun hostedAgent(role: MemoryMicroAgentRole, engine: MemoryStageEngine): MemoryMicroAgent? = null
-
-    /** Why [localAgent] returned null, when the platform knows better than "there is none". */
-    fun unavailableReason(role: MemoryMicroAgentRole): String? = null
 }
 
 /** The agents built from settings, and what each stage actually runs (after any fallback). */
@@ -173,7 +168,7 @@ fun MemoryLayerSettings.assembleAgents(
         val chosen = when (engine.kind) {
             MemoryEngineKind.Programmatic -> null
             MemoryEngineKind.LocalModel -> provider.localAgent(role)
-                ?: null.also { fallbacks[role] = provider.unavailableReason(role) ?: "No local model available for $role on this platform" }
+                ?: null.also { fallbacks[role] = "No local model available for $role on this platform" }
             MemoryEngineKind.HostedModel -> if (role == MemoryMicroAgentRole.AssociationLinker) {
                 null.also { fallbacks[role] = "Hosted models cannot run $role" }
             } else {

@@ -1,10 +1,12 @@
 # On-device models for the memory layer: research and recommendation
 
+> Archived 2026-12-29. The trained memory clerks this studies, their corpus and their notebooks were deleted; the memory layer keeps one on-device model, its vector model.
+
 **Status: research and recommendation, written 2026-12-21. Nothing here changed code or switched a model.** Every external fact carries a source and the date it was read (all 2026-12-21). Where a number could not be confirmed, it says so. The defaults below are the author's and the owner can overrule any of them. The decision the owner already made stands: weights are chosen by the owner; this document only says what is worth testing and in what order.
 
 ## What the memory layer asks of its models today
 
-From [`Memory-layer.md`](Memory-layer.md), [`RUST-MEMORY-SWITCHOVER.md`](RUST-MEMORY-SWITCHOVER.md) ("Model engines in Rust"), [`architecture/VECTOR_STORES.md`](architecture/VECTOR_STORES.md), [`roadmap.md`](roadmap.md) and `tools/memory_training/README.md`:
+From [`Memory-layer.md`](../Memory-layer.md), [`RUST-MEMORY-SWITCHOVER.md`](../RUST-MEMORY-SWITCHOVER.md) ("Model engines in Rust"), [`architecture/VECTOR_STORES.md`](../architecture/VECTOR_STORES.md), [`roadmap.md`](../roadmap.md) and `tools/memory_training/README.md`:
 
 - Eight generative clerks (Sectioner, Salience Filter, Noun Tagger, Verb Tagger, Phrase Synthesizer, Summary Synthesizer, Category Classifier, Condensation Rewriter), one base (Qwen2.5-0.5B-Instruct, INT8 shared base `memory-base-v1`) plus one LoRA per clerk fed as 336 graph inputs, greedy decoding, answers one JSON object (`sections` / `nodes` / `links`), strictly decoded and then checked by the engine. Inputs are short (a bounded packet), outputs short.
 - One embedder, the Association Linker (MiniLM, int8 ONNX, 384 dimensions, mean-pooled, L2-normalised); association neighbourhood threshold cosine 0.45; the binary vector index (48 bytes per 384-dim vector) shortlists by Hamming distance and re-scores exactly.

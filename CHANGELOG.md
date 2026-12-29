@@ -2,6 +2,13 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## The memory layer, rebuilt to its design (2026-12-29)
+
+- **Removed both attempts at trained memory clerks**: the epoch-8 models and the per-clerk adapters after them, with their engines, corpus, notebooks and settings. The memory layer keeps one on-device model, its vector model; every summary is made of the chat's own words.
+- **Fixed** opening memory starting a model download: the vector model is only fetched when you install it.
+- The vector model is used as soon as it is installed.
+- An on-device task whose adapter cannot run is refused with the reason, instead of being answered by an untrained base model.
+
 ## No on-device model, no on-device task (2026-12-27)
 
 - **Fixed the freezes and memory kills around on-device models** (Android): installing one now runs off the UI thread, and the summary model is loaded only when there is memory for it; the stage says why when it is not.

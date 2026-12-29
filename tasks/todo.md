@@ -180,3 +180,15 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [x] Az: register the OAuth app (device flow on); set `GitHubDeviceLogin.CLIENT_ID`
 - [x] Signed-in name and picture under Repositories (optional identity)
 - [ ] Later: Google sign-in; encrypted sync to a private repository (docs/roadmap.md)
+
+## Memory layer to its design (2026-12-29, PR 2016; findings in tasks/memory-audit-2026-12-29.md)
+- [x] Delete both trained-clerk attempts (Rust, Kotlin, apps, tools, notebooks, docs)
+- [ ] Data loss and wrong results: the critical bugs
+- [ ] Nothing supersedes, hides, drops or judges
+- [ ] Tags, summaries and gists are literal chat text
+- [ ] Grouping by graph and vector alone
+- [ ] Text stored once; int8 vectors; representatives in RAM, members on disk; measured at 1, 10 and 100 sessions
+- [ ] Remaining bugs, dead code, untested guards
+- [ ] Tests that lock in the old rules replaced
+- [ ] Docs; UD English-EWT licence notice
+- [ ] Ask Az: delete the unused files of the `memory-layer-epoch8` release

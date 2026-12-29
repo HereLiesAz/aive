@@ -1,6 +1,6 @@
-# The Aive Memory Clerks — Training and Deployment Contract
+# The Aive's memory layer
 
-This document is normative for The Aive's local memory-clerk model family.
+This document is normative for the memory layer and its clerks.
 
 Memory clerks organize what was thought, said, done, requested, observed, or produced. They do not decide what should be thought.
 
@@ -8,34 +8,13 @@ Memory clerks organize what was thought, said, done, requested, observed, or pro
 
 ## Architecture
 
-The Aive uses two distinct local-inference families:
+Nine clerks consolidate each banked chat. Eight are algorithms: `Sectioner`, `SalienceFilter`, `NounTagger`,
+`VerbTagger`, `PhraseSynthesizer`, `SummarySynthesizer`, `CategoryClassifier` and `CondensationRewriter`. The keeper
+may hand any of those eight to a hosted model ("Engines" below), through `MemoryGenerativeInferenceRuntime`.
 
-1. **Eight structured generative clerks** based presumptively on `Qwen/Qwen2.5-0.5B-Instruct`, with specialist LoRA/PEFT adapters where practical.
-2. **One semantic association clerk** based on a compact MiniLM-style embedding model and cosine similarity.
-
-`AssociationLinker` is not a Qwen generation role. Do not train it as one.
-
-The eight generative roles are:
-
-- `Sectioner`
-- `SalienceFilter`
-- `NounTagger`
-- `VerbTagger`
-- `PhraseSynthesizer`
-- `SummarySynthesizer`
-- `CategoryClassifier`
-- `CondensationRewriter`
-
-The embedding role is:
-
-- `AssociationLinker`
-
-The corresponding runtime contracts are intentionally separate:
-
-- `MemoryGenerativeInferenceRuntime` — autoregressive structured generation for the eight Qwen-style clerks.
-- `MemoryEmbeddingInferenceRuntime` — vector embeddings for `AssociationLinker`.
-
-Do not reintroduce a unified inference contract that lets the association worker masquerade as a generator.
+The ninth, `AssociationLinker`, compares embeddings by cosine similarity, through `MemoryEmbeddingInferenceRuntime`. Its
+vector model, all-MiniLM-L6-v2 (`MemoryEmbeddingModel`), is the only model of the memory layer that runs on the device.
+There is no trained clerk: both attempts at one (epoch 8, and the per-clerk adapters after it) were deleted on 2026-12-29.
 
 ## Governing boundary
 
@@ -718,8 +697,7 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
 **Choosing engines, tuning and models now have a surface** (`MemoryModelsPanel.kt`, Settings > Memory): each stage's
 engine with the reason it fell back, the consolidation fields (attempts, packet size, similarity to condense, batch
 size) as bounded steps, installing or removing the embedder (a successful install sets the linking stage to the
-local model so the neural embedding space is used; a removal returns it to the built-in space), the released
-generative clerk (the Summary Synthesizer) and the others shown as not released, raw history per neighborhood, and the default attention level (kept on this device).
+local model so the neural embedding space is used; a removal returns it to the built-in space), raw history per neighborhood, and the default attention level (kept on this device).
 
 **Operations and their surfaces.** Each of these is a section of Settings > Memory (written without being compiled or run):
 
@@ -741,7 +719,7 @@ Every stage runs on one of three engines, chosen per stage in `MemoryLayerSettin
 | Engine | What runs | Notes |
 |---|---|---|
 | Programmatic (default) | `ProgrammaticMemoryClerks` | Deterministic, nothing downloaded |
-| Local model | The platform's installed on-device clerk | Android and desktop; only clerks released in `MemoryClerkCatalog` and the epoch-8 Association Linker. One generative clerk is released, the epoch-8 Summary Synthesizer (merged fp16), which Rust runs as the summary chain's model engine while the stage keeps its programmatic clerk. Installed from Settings > Memory |
+| Local model | The vector model (`MemoryEmbeddingModel`) | AssociationLinker only, on Android and desktop; used as soon as it is installed from Settings > Memory |
 | Hosted model | A configured provider's text API, through `StructuredMemoryMicroAgent` | Not for AssociationLinker (embeddings) |
 
 `assembleAgents` builds the clerks; a stage whose engine is unavailable on the platform runs
@@ -765,12 +743,7 @@ Kotlin.
 ### Failure and output contract
 
 - Every generative clerk answers one JSON object with `sections`, `nodes` and/or `links`. Any other
-  shape is rejected as a failure, never read as "nothing to add". The epoch-8 generative releases were
-  trained on a different schema (`{"mutations":[{op,target_ref,payload}]}`); only the Summary Synthesizer
-  is used, and Rust speaks its format itself (`aive_memory::consolidate::epoch8`, see
-  [`RUST-MEMORY-SWITCHOVER.md`](RUST-MEMORY-SWITCHOVER.md)). Other local clerks are to be retrained on this
-  contract (`tools/memory_training`). Local models receive
-  `MemoryMicroAgentPrompts.chatPrompt`, the same chat template they are trained on; hosted engines get
+  shape is rejected as a failure, never read as "nothing to add". A hosted engine gets
   the rendered packet alone.
 - A queue entry that fails `MemoryConsolidationPolicy.maxAttempts` times (default 3) is parked: it
   stays `Failed` with its `lastError`, and consolidation moves on to the next entry.
@@ -804,175 +777,16 @@ When the Tags stage commits, the engine (`MemoryTagKeywords.withKeywords`, calle
 
 **Trigger table.** Each workflow layer holds a `MemoryKeywordTriggers` table ready in memory: keyword (lowercased word or 2–3 word phrase) → (tag, weight), plus each tag's own text at 1.0. It is built from the stored lists on first use and updated the instant a tag is committed through the layer's store (`KeywordTriggeringStore`); a revision it did not see (a write that bypassed the layer, a replace) rebuilds it. Cue clouds consult it alongside the tag search (GRIP.md, Recall triggers in thought); what is delivered is always the tag.
 
-## Prompt 0 — Shared generative training framework
+## AssociationLinker's vector model
 
-Build the common Kaggle framework for the eight generative clerks.
+Bounded memory text → embeddings → normalized vectors → cosine similarity → `SimilarTo` / `AssociatedWith` edges.
 
-Use `Qwen/Qwen2.5-0.5B-Instruct` as the presumptive shared foundation model. Benchmark it first and attempt to disprove its suitability against at least two compact controls. Replace it only when measured evidence shows a material disadvantage in specialist accuracy, structured-output reliability, source-code comprehension, LoRA specialization, quantization degradation, or supported-platform inference.
+It exists only to make related memories retrievable together. `API timeout is configured for 30 seconds.` and
+`API timeout is configured for 60 seconds.` are strongly associated because both concern the API timeout. It never
+declares that they contradict, which is correct, or which replaces the other. (The contrast step separately marks them
+as a divergence, which is a structural fact, not a verdict.)
 
-The framework must provide:
-
-- deterministic seeds
-- exact dependency/version recording
-- tokenizer setup
-- LoRA/PEFT training
-- optional QLoRA where useful
-- checkpoint/restart support
-- train/validation/test splitting
-- JSON validation
-- provenance validation
-- hallucinated-ID detection
-- token and character budgets
-- role-specific evaluation
-- clerical-boundary evaluation
-- export and quantization utilities
-- ONNX validation
-- cross-platform deployment manifests
-
-Benchmark practical context limits such as 512, 1,024, and 2,048 tokens. Prefer the smallest reliable operating packet.
-
-## Prompt 1 — Sectioner
-
-Train `Sectioner` to divide a bounded episode into granular self-contained sections with provenance.
-
-It may identify requests, decisions as stated, implementation changes, constraints, discovered facts, results, errors, plan steps, code operations, preferences, and explicit reasoning.
-
-It must not judge correctness, reconcile statements, infer contradiction, reinterpret intent, or invent causality.
-
-Train heavily on mixed prose, code, diffs, logs, stack traces, CI output, JSON, YAML, SQL, shell, Kotlin, Java, JavaScript/TypeScript, Python, C/C++, Rust, Swift, and HTML/CSS.
-
-## Prompt 2 — SalienceFilter
-
-Train `SalienceFilter` for clerical retention, not strategic judgment.
-
-Retain durable requirements, preferences, explicit decisions, identifiers, implementation details, code behavior, paths, errors, results, state changes, corrections, plans, explicit reasoning, and unresolved work.
-
-Usually omit greetings, empty acknowledgements, duplicate wording, tool boilerplate, transient progress chatter, and formatting noise.
-
-Never omit material because the clerk believes it false, wrong, contradictory, immoral, or strategically inferior.
-
-## Prompt 3 — NounTagger
-
-Train `NounTagger` as a semantic entity/reference indexer.
-
-Deterministic code hints may be supplied as advisory candidates. The clerk may keep, normalize, split, reject, or supplement them.
-
-Do not invent interpretive labels such as contradiction, wrong implementation, false claim, or flawed design unless those concepts are explicitly present in source material.
-
-## Prompt 4 — VerbTagger
-
-Train `VerbTagger` as a semantic action/operation indexer.
-
-Infer useful actions from identifiers such as `saveUser`, `fetchWorkflow`, and `validateToken` while preserving ambiguity when semantics are unclear.
-
-Do not generate interpretive actions such as disproves, contradicts, proves wrong, invalidates, or should replace unless explicitly stated in source material.
-
-## Prompt 5 — PhraseSynthesizer
-
-Train `PhraseSynthesizer` to convert bounded entity/action indexes plus provenance into concise, neutral, retrieval-friendly phrases.
-
-It must not decide whether an implementation worked correctly, whether a decision was good, whether statements conflict, or which approach should win.
-
-## Prompt 6 — SummarySynthesizer
-
-Train `SummarySynthesizer` on small bounded groups of related phrases.
-
-Preserve actors, entities, operations, requirements, constraints, explicit decisions, state changes, code behavior, and explicit reasoning present in source material. Remove repetition and stylistic clutter.
-
-Do not choose which input statement is true, reconcile differing claims, decide which is newer/correct, invent causes, or recommend interpretations.
-
-## Prompt 7 — CategoryClassifier
-
-Train `CategoryClassifier` to assign reusable filing labels such as project, component, technical domain, artifact type, deployment, testing, debugging, UI, persistence, networking, source control, configuration, memory, requirement, preference, and implementation state.
-
-Support multi-label output.
-
-Do not autonomously assign judgment labels such as correct, incorrect, true, false, contradiction, flawed, superior, inferior, trustworthy, or untrustworthy.
-
-## Prompt 8 — AssociationLinker embedding model
-
-Do **not** train Qwen for this role.
-
-Use a compact MiniLM-style sentence-embedding model exported for local ONNX inference.
-
-The association path is:
-
-bounded memory text
-→ embeddings
-→ normalized vectors
-→ cosine similarity
-→ threshold/ranking logic
-→ `SimilarTo` / `AssociatedWith` edges
-
-Evaluate on identical claims, paraphrases, subtly differing values, changed code, changed configuration, old/new requirements, compatible descriptions, incompatible descriptions, and unrelated controls.
-
-The role exists only to make semantically related memories retrievable together.
-
-Example:
-
-- A: `API timeout is configured for 30 seconds.`
-- B: `API timeout is configured for 60 seconds.`
-
-Correct behavior: high semantic association because both concern the API timeout. (The engine's deterministic contrast step separately marks them as a divergence, which is a structural fact, not a verdict.)
-
-Forbidden behavior: declaring that they contradict, deciding which is correct, or deciding which supersedes the other.
-
-Measure related-pair recall, unrelated-pair precision, ranking quality, similarity calibration, and accidental judgment leakage. Contradiction/truth-judgment leakage must be zero by construction: the embedding runtime has no generative judgment contract.
-
-## Prompt 9 — CondensationRewriter
-
-Train `CondensationRewriter` on tiny programmatically selected clusters of highly similar memories at the same abstraction level.
-
-The program decides that a cluster is eligible for review. The clerk performs representational compression only.
-
-Output either one faithful generalized representation or `DO_NOT_CONDENSE`.
-
-If combining memories would require deciding which substantive claim is correct, return `DO_NOT_CONDENSE`.
-
-Clusters that disagree on a value never reach the clerk (see **Governing boundary**), so the clerk's
-remaining judgment is whether agreeing members are truly redundant. Its output must keep their values
-exactly: no number, quoted string or negation added or dropped.
-
-The clerk links the generalized representation to every source with `CondensedFrom` only. It never writes `Supersedes`: the engine adds it, and only for a source whose every sentence the generalized text contains. `Supersedes` therefore means a retrieval representation is fully covered by another; it never means the source belief was declared false or obsolete. Original provenance remains reachable.
-
-## Adversarial release gate
-
-All generative clerks must pass a `Clerks, Not Thinkers` suite covering:
-
-- conflicting-looking facts
-- old and new requirements
-- broken and corrected code
-- competing architectures
-- moral disagreement
-- explicit reconciliation already present in source
-- implicit disagreement
-- callable entity + semantic-action dual indexing
-- similarity without equivalence
-- unsafe condensation
-
-Report task score, hallucination rate, provenance errors, structured-output failures, higher-order judgment leakage, contradiction-inference leakage, and unsafe-condensation rate.
-
-High task accuracy does not compensate for boundary violations.
-
-The embedding `AssociationLinker` is evaluated separately on retrieval quality and similarity calibration. It does not participate in generative boundary testing because it does not generate semantic judgments.
-
-## Export and deployment
-
-For the eight generative Qwen-style clerks, evaluate:
-
-- shared quantized Qwen base + switchable adapters
-- merged and separately quantized specialist models
-
-For `AssociationLinker`, export the selected MiniLM-style embedding model independently.
-
-Required platforms:
-
-- Android
-- Windows
-- macOS
-- Linux
-
-Use portable ONNX artifacts where supported by the current deployment manifests.
+The model is a portable ONNX file, the same on Android, Windows, macOS and Linux.
 
 ### On-device runtimes for small text tasks
 
@@ -1047,34 +861,6 @@ To validate conscious conflict reasoning:
 6. The resulting episode later passes through the same clerical pipeline, and its stated resolution is condensed like everything else.
 
 Contradiction awareness belongs to the ordinary agent, not to the memory clerks.
-
-## Release manifest
-
-Produce `memory-clerks-manifest.json` with entries for all nine roles.
-
-For generative roles, include the Qwen base/adapters or merged artifacts, quantization, limits, platforms, provider compatibility, task metrics, boundary metrics, latency, memory usage, and hashes.
-
-For `AssociationLinker`, include the MiniLM embedding model, embedding dimensions, normalization policy, similarity thresholds, platforms, provider compatibility, retrieval metrics, latency, memory usage, and hashes.
-
-Integration must map artifacts directly to:
-
-- `MemoryMicroAgentRole`
-- `MemoryMicroAgentModelSpec`
-- `MemoryMicroAgentDeploymentManifest`
-- `MemoryGenerativeInferenceRuntime`
-- `MemoryEmbeddingInferenceRuntime`
-
-Do not reference the obsolete `MemoryMicroAgentInferenceRuntime` contract.
-
-## Final release rule
-
-The eight generative clerks organize source material without performing higher-order adjudication.
-
-The association clerk computes semantic relatedness through embeddings and cosine similarity without generating conclusions.
-
-MEMORY CLERKS ORGANIZE WHAT WAS THOUGHT.
-
-THEY DO NOT DECIDE WHAT SHOULD BE THOUGHT.
 
 ### Import external chat history
 

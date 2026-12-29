@@ -5,120 +5,27 @@
 //! clusters (the last engine: the chain always answers). Extractive output is a selection of whole paragraphs in their original
 //! order; only when not even one fits does the rewrite rule's last resort apply (`rewrite::compress`, then a cut at a word).
 //!
-//! The two engines Kotlin tries first when one is installed are here too, as traits the host supplies: [`AbstractiveSummarizer`] (the
-//! SummarySynthesizer clerk, abstractive: its text is kept only if [`SummarizerChain::validate`] passes it) and an embedder for the
-//! centroid engine ([`EmbedTexts`]: paragraphs ranked by cosine to the segment centroid, joined with salience). A chain built
-//! [`SummarizerChain::new`] has neither, and answers as Kotlin's `MemorySummarizerChain()` does. Text is read in UTF-16 units as Kotlin
-//! reads it; a cut through a surrogate pair cannot be written down in a Rust `String`.
+//! The host may supply an embedder for the centroid engine ([`EmbedTexts`]: paragraphs ranked by cosine to the segment centroid, joined
+//! with salience); a chain built [`SummarizerChain::new`] has none. Every engine selects literal text: none writes any. Text is read in
+//! UTF-16 units as Kotlin reads it; a cut through a surrogate pair cannot be written down in a Rust `String`.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 
 use indexmap::IndexMap;
 
-use super::claim::claim_signature;
 use super::kt::{cmp_f64, is_blank, is_not_blank, lowercase, memory_join, take, trim};
 use super::rewrite::compress;
 use super::salience;
 use super::sentences::memory_sentences;
 
 pub const ENGINE_VERBATIM: &str = "verbatim";
-pub const ENGINE_MODEL: &str = "model";
 pub const ENGINE_CENTROID: &str = "centroid";
 pub const ENGINE_LEXRANK: &str = "lexrank";
 pub const ENGINE_LUHN: &str = "luhn";
 pub const PARAGRAPH_SEPARATOR: &str = "\n\n";
 
-/// `DEFAULT_SUMMARY_INSTRUCTION`.
-pub const DEFAULT_SUMMARY_INSTRUCTION: &str = "Summarize these paragraphs as exactly one Summary node within the character limit. Keep the numbers, quoted values and negation of what you keep; add no facts; do not judge which paragraph is right.";
-/// `MemoryPairSummaries.PAIR_SIDE_INSTRUCTION`.
-pub const PAIR_SIDE_INSTRUCTION: &str =
-    "Summarize this memory, one side of a linked pair, within the character limit. Add no facts.";
-/// `MemoryPairSummaries.DIVERGENCE_INSTRUCTION`.
-pub const DIVERGENCE_INSTRUCTION: &str = "Summarize this side of a divergence within the character limit. State what it says; do not judge whether it is right.";
 const MAX_CACHED_EMBEDDINGS: usize = 4_096;
-
-/// `MemoryPairSummaries.JUDGING`: the words a divergence pair summary's model wording may not add (it describes, never judges):
-/// `\b(correct|incorrect|wrong|right|true|false|better|worse|outdated|obsolete|mistaken|wins?|chosen|prefer\w*|should)\b`, matched by
-/// hand with Java's ASCII `\b` and `\w`, as `claim` matches its regexes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Judging;
-
-impl Judging {
-    const WORDS: [&'static str; 13] = [
-        "correct",
-        "incorrect",
-        "wrong",
-        "right",
-        "true",
-        "false",
-        "better",
-        "worse",
-        "outdated",
-        "obsolete",
-        "mistaken",
-        "chosen",
-        "should",
-    ];
-
-    fn is_word(c: char) -> bool {
-        c.is_ascii_alphanumeric() || c == '_'
-    }
-
-    fn boundary(chars: &[char], at: usize) -> bool {
-        (at > 0 && Self::is_word(chars[at - 1])) != (at < chars.len() && Self::is_word(chars[at]))
-    }
-
-    fn literal(chars: &[char], at: usize, word: &str) -> Option<usize> {
-        let end = at + word.chars().count();
-        (end <= chars.len() && word.chars().zip(&chars[at..]).all(|(a, b)| a == *b)).then_some(end)
-    }
-
-    /// The end of the alternative that matches at `at`, in the pattern's order, with its trailing `\b`.
-    fn end_at(chars: &[char], at: usize) -> Option<usize> {
-        let tries = |ends: Vec<usize>| ends.into_iter().find(|&e| Self::boundary(chars, e));
-        // No alternative is a prefix of another that could also fit, so the pattern's order does not change which one matches.
-        for word in Self::WORDS {
-            if let Some(e) = Self::literal(chars, at, word).filter(|&e| Self::boundary(chars, e)) {
-                return Some(e);
-            }
-        }
-        if let Some(e) = Self::literal(chars, at, "win") {
-            // `wins?` is greedy: the `s` first.
-            let with_s = (e < chars.len() && chars[e] == 's').then_some(e + 1);
-            if let Some(end) = tries(with_s.into_iter().chain([e]).collect()) {
-                return Some(end);
-            }
-        }
-        if let Some(mut e) = Self::literal(chars, at, "prefer") {
-            while e < chars.len() && Self::is_word(chars[e]) {
-                e += 1;
-            }
-            return Some(e);
-        }
-        None
-    }
-
-    /// Every non-overlapping match in `text`, leftmost first.
-    pub fn find_all(text: &str) -> Vec<String> {
-        let chars: Vec<char> = text.chars().collect();
-        let mut found = Vec::new();
-        let mut i = 0;
-        while i < chars.len() {
-            match Self::boundary(&chars, i)
-                .then(|| Self::end_at(&chars, i))
-                .flatten()
-            {
-                Some(end) => {
-                    found.push(chars[i..end].iter().collect());
-                    i = end;
-                }
-                None => i += 1,
-            }
-        }
-        found
-    }
-}
 
 const LEXRANK_THRESHOLD: f64 = 0.1;
 const LEXRANK_DAMPING: f64 = 0.15;
@@ -139,10 +46,6 @@ pub struct SummaryRequest {
     /// Heading terms of the segment (Edmundson's title signal).
     pub title_terms: BTreeSet<String>,
     pub separator: String,
-    /// Words a model output may not add (a divergence pair summary never judges).
-    pub forbidden: Option<Judging>,
-    /// What the model clerk is asked.
-    pub instruction: String,
 }
 
 impl SummaryRequest {
@@ -157,31 +60,17 @@ impl SummaryRequest {
             salience,
             title_terms: BTreeSet::new(),
             separator: separator.to_string(),
-            forbidden: None,
-            instruction: DEFAULT_SUMMARY_INSTRUCTION.to_string(),
         }
-    }
-
-    /// The pair summary's request for one side: `divergence` forbids judging words and asks the divergence question.
-    pub fn for_pair_side(mut self, divergence: bool) -> Self {
-        if divergence {
-            self.forbidden = Some(Judging);
-            self.instruction = DIVERGENCE_INSTRUCTION.to_string();
-        } else {
-            self.instruction = PAIR_SIDE_INSTRUCTION.to_string();
-        }
-        self
     }
 }
 
-/// `MemorySummary`: a summary and how it was made; `selected` are the kept paragraph indices (extractive only).
+/// `MemorySummary`: a summary and how it was made; `selected` are the kept paragraph indices.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
     pub text: String,
     pub engine: String,
     pub selected: Vec<usize>,
     pub last_resort: bool,
-    pub model_calls: u64,
     pub embedding_calls: u64,
     pub millis: u64,
 }
@@ -189,8 +78,6 @@ pub struct Summary {
 /// `MemorySummaryMetrics`, the counts the port keeps.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SummaryMetrics {
-    pub model_calls: u64,
-    pub model_failures: u64,
     pub embedding_calls: u64,
     pub embedding_failures: u64,
     pub summaries: u64,
@@ -202,17 +89,6 @@ pub struct SummaryMetrics {
     pub by_engine: IndexMap<String, u64>,
 }
 
-/// `MemoryAbstractiveSummarizer`: an abstractive summary of `paragraphs` in at most `limit` characters (a model clerk). An `Err` is
-/// a failed call, which the chain counts and answers by trying the next engine.
-pub trait AbstractiveSummarizer: Send + Sync {
-    fn summarize(
-        &self,
-        paragraphs: &[String],
-        limit: usize,
-        instruction: &str,
-    ) -> Result<String, String>;
-}
-
 /// `MemoryTextEmbedder`: one vector per text, in order.
 pub type EmbedTexts = Box<dyn Fn(&[String]) -> Result<Vec<Vec<f32>>, String> + Send + Sync>;
 
@@ -222,11 +98,10 @@ struct EmbeddingState {
     down: bool,
 }
 
-/// `MemorySummarizerChain`: model clerk, embedding centroid, LexRank, Luhn; each of the first two only when the host supplied it.
+/// `MemorySummarizerChain`: embedding centroid (only when the host supplied an embedder), LexRank, Luhn.
 #[derive(Default)]
 pub struct SummarizerChain {
     metrics: Mutex<SummaryMetrics>,
-    model: Option<Box<dyn AbstractiveSummarizer>>,
     embedder: Option<EmbedTexts>,
     embeddings: Mutex<EmbeddingState>,
 }
@@ -234,22 +109,15 @@ pub struct SummarizerChain {
 impl std::fmt::Debug for SummarizerChain {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SummarizerChain")
-            .field("model", &self.model.is_some())
             .field("embedder", &self.embedder.is_some())
             .finish()
     }
 }
 
 impl SummarizerChain {
-    /// A chain with neither a model clerk nor an embedder (Kotlin's `MemorySummarizerChain()`).
+    /// A chain with no embedder (Kotlin's `MemorySummarizerChain()`).
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// The chain with a model clerk as its first engine.
-    pub fn with_model(mut self, model: Box<dyn AbstractiveSummarizer>) -> Self {
-        self.model = Some(model);
-        self
     }
 
     /// The chain with the centroid engine over `embedder`.
@@ -286,7 +154,7 @@ impl SummarizerChain {
         engine: &str,
         selected: Vec<usize>,
         last_resort: bool,
-        (model_calls, embedding_calls): (u64, u64),
+        embedding_calls: u64,
     ) -> Summary {
         let millis = mark.elapsed().as_millis() as u64;
         let mut m = self.metrics.lock().unwrap_or_else(|p| p.into_inner());
@@ -298,7 +166,6 @@ impl SummarizerChain {
             engine: engine.to_string(),
             selected,
             last_resort,
-            model_calls,
             embedding_calls,
             millis,
         }
@@ -345,51 +212,22 @@ impl SummarizerChain {
         texts.iter().map(|t| state.cache.get(t).cloned()).collect()
     }
 
-    /// The retention rule every output must pass: non-blank, within the limit, and keeping the anchor, the highest-salience paragraph
-    /// that fits on its own. An extractive output keeps the anchor whole; an abstractive one must restate the anchor's values (numbers,
-    /// quoted values) and its negation, must not state a value no paragraph states, and must not add a forbidden word.
-    pub fn validate(text: &str, request: &SummaryRequest, abstractive: bool) -> bool {
+    /// The retention rule every output must pass: non-blank, within the limit, and keeping whole the anchor, the highest-salience
+    /// paragraph that fits on its own.
+    pub fn validate(text: &str, request: &SummaryRequest) -> bool {
         if is_blank(text) || super::kt::len16(text) > request.limit {
             return false;
         }
         let anchors = anchor_candidates(request);
-        if anchors.is_empty() {
-            return true;
-        }
-        if !abstractive {
-            return anchors
+        anchors.is_empty()
+            || anchors
                 .iter()
-                .any(|&i| text.contains(request.paragraphs[i].as_str()));
-        }
-        let out = claim_signature(text);
-        let source_values: HashSet<String> = request
-            .paragraphs
-            .iter()
-            .flat_map(|p| claim_signature(p).values)
-            .collect();
-        let keeps_anchor = anchors.iter().any(|&anchor| {
-            let claims = claim_signature(&request.paragraphs[anchor]);
-            claims.values.is_subset(&out.values) && (!claims.negated || out.negated)
-        });
-        if !keeps_anchor || !out.values.iter().all(|v| source_values.contains(v)) {
-            return false;
-        }
-        if request.forbidden.is_some() {
-            let sources = lowercase(&request.paragraphs.join("\n"));
-            if Judging::find_all(&lowercase(text))
-                .iter()
-                .any(|word| !sources.contains(word.as_str()))
-            {
-                return false;
-            }
-        }
-        true
+                .any(|&i| text.contains(request.paragraphs[i].as_str()))
     }
 
     /// `MemorySummarizerChain.summarize`.
     pub fn summarize(&self, request: &SummaryRequest) -> Summary {
         let mark = std::time::Instant::now();
-        let mut model_calls = 0u64;
         let mut embedding_calls = 0u64;
         let whole = request.paragraphs.join(&request.separator);
         if super::kt::len16(&whole) <= request.limit {
@@ -399,34 +237,11 @@ impl SummarizerChain {
                 ENGINE_VERBATIM,
                 (0..request.paragraphs.len()).collect(),
                 false,
-                (0, 0),
+                0,
             );
         }
 
-        // a. Model clerk (abstractive).
-        if let Some(clerk) = &self.model {
-            model_calls += 1;
-            self.bump(|m| m.model_calls += 1);
-            let text = clerk
-                .summarize(&request.paragraphs, request.limit, &request.instruction)
-                .ok()
-                .map(|t| trim(&t));
-            if let Some(text) = text {
-                if Self::validate(&text, request, true) {
-                    return self.done(
-                        mark,
-                        text,
-                        ENGINE_MODEL,
-                        Vec::new(),
-                        false,
-                        (model_calls, 0),
-                    );
-                }
-            }
-            self.bump(|m| m.model_failures += 1);
-        }
-
-        // b. Embedding centroid.
+        // a. Embedding centroid.
         if self.embedder.is_some()
             && !self
                 .embeddings
@@ -444,19 +259,12 @@ impl SummarizerChain {
                     .map(|(i, w)| memory_join(*w, request.salience[i]))
                     .collect();
                 if let Some((text, selected, last)) = extract(request, &weights) {
-                    return self.done(
-                        mark,
-                        text,
-                        ENGINE_CENTROID,
-                        selected,
-                        last,
-                        (model_calls, embedding_calls),
-                    );
+                    return self.done(mark, text, ENGINE_CENTROID, selected, last, embedding_calls);
                 }
             }
         }
 
-        // c. LexRank with cue/position/heading signals, unless the segment is very short or noisy.
+        // b. LexRank with cue/position/heading signals, unless the segment is very short or noisy.
         if !short_or_noisy(&request.paragraphs) {
             let weights: Vec<f64> =
                 lex_rank_edmundson_weights(&request.paragraphs, &request.title_terms)
@@ -465,18 +273,11 @@ impl SummarizerChain {
                     .map(|(i, w)| memory_join(*w, request.salience[i]))
                     .collect();
             if let Some((text, selected, last)) = extract(request, &weights) {
-                return self.done(
-                    mark,
-                    text,
-                    ENGINE_LEXRANK,
-                    selected,
-                    last,
-                    (model_calls, embedding_calls),
-                );
+                return self.done(mark, text, ENGINE_LEXRANK, selected, last, embedding_calls);
             }
         }
 
-        // d. Luhn significant-word clusters.
+        // c. Luhn significant-word clusters.
         let weights: Vec<f64> = luhn_weights(&request.paragraphs)
             .iter()
             .enumerate()
@@ -484,14 +285,7 @@ impl SummarizerChain {
             .collect();
         let (text, selected, last) = extract(request, &weights)
             .unwrap_or_else(|| (cut_to_limit(&whole, request.limit), Vec::new(), true));
-        self.done(
-            mark,
-            text,
-            ENGINE_LUHN,
-            selected,
-            last,
-            (model_calls, embedding_calls),
-        )
+        self.done(mark, text, ENGINE_LUHN, selected, last, embedding_calls)
     }
 }
 
@@ -562,7 +356,7 @@ fn extract(request: &SummaryRequest, weights: &[f64]) -> Option<(String, Vec<usi
             .map(|&i| request.paragraphs[i].as_str())
             .collect::<Vec<_>>()
             .join(&request.separator);
-        return if SummarizerChain::validate(&text, request, false) {
+        return if SummarizerChain::validate(&text, request) {
             Some((text, selected, false))
         } else {
             None

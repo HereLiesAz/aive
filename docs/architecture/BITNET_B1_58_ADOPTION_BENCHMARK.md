@@ -1,5 +1,7 @@
 # BitNet b1.58 adoption benchmark
 
+> The Aive baseline compared here, the epoch-8 memory specialists, was removed from the app on 2026-12-29. The benchmark still runs against its published release files.
+
 Date: 2026-09-19
 
 Status: **GATE REVIEW DONE — NOT ADOPTED; SAME-MACHINE BENCHMARK NOT RUN**
@@ -16,7 +18,7 @@ This is the pre-adoption comparison for native BitNet b1.58 specialists. It is g
 - Runtime contract: Aive's local-memory model specifications require local deployment support across Android, Windows, macOS, and Linux.
 - Existing production selection: runtimes without safe adapter switching fall back to cryptographically identified merged INT8 specialists.
 
-The source of truth for the baseline is `MemoryEpoch8LocalModelLibrary` plus `LocalModelLibraryTest`.
+The baseline is the release `memory-layer-epoch8`; `tools/bitnet_benchmark` names the files it uses.
 
 ### BitNet candidate
 

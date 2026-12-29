@@ -51,7 +51,7 @@ internal fun memoryTitle(node: MemoryNode, max: Int = 80): String {
 
 /** Whether the summarizer has done anything yet worth showing. */
 internal fun hasSummaryCost(metrics: MemorySummaryMetricsView): Boolean =
-    metrics.modelCalls > 0 || metrics.embeddingCalls > 0 || metrics.summaries > 0 || metrics.pairSummaries > 0 || metrics.treeNodes > 0
+    metrics.embeddingCalls > 0 || metrics.summaries > 0 || metrics.pairSummaries > 0 || metrics.treeNodes > 0
 
 /** Whole seconds of summarizing time, rounded down. */
 internal fun summarySeconds(metrics: MemorySummaryMetricsView): Long = (metrics.millis / 1000L).coerceAtLeast(0L)

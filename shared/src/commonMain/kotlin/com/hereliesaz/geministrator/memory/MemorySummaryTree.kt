@@ -44,7 +44,6 @@ internal object MemorySummaryTree {
         val units = unitsOf(snapshot, episode)
         if (units.isEmpty()) return MemoryStoreMutation()
         val mark = TimeSource.Monotonic.markNow()
-        val modelBefore = chain.metrics.modelCalls
         val embedBefore = chain.metrics.embeddingCalls
 
         val texts = units.map(Para::text)
@@ -133,7 +132,6 @@ internal object MemorySummaryTree {
         chain.metrics.treeNodes += nodes.size
         val cost = mapOf(
             TREE_NODES to nodes.size.toString(),
-            TREE_MODEL_CALLS to (chain.metrics.modelCalls - modelBefore).toString(),
             TREE_EMBEDDING_CALLS to (chain.metrics.embeddingCalls - embedBefore).toString(),
             TREE_MILLIS to mark.elapsedNow().inWholeMilliseconds.toString(),
         )
@@ -304,8 +302,6 @@ internal object MemoryPairSummaries {
                 chain.summarize(
                     MemorySummaryRequest(
                         ps, side, ps.map { node.salience.toDouble() }, separator = " ",
-                        forbidden = if (divergence) JUDGING else null,
-                        instruction = if (divergence) DIVERGENCE_INSTRUCTION else PAIR_SIDE_INSTRUCTION,
                     ),
                 ).also { engines += it.engine; millis += it.millis }.text.replace('\n', ' ').trim()
             }
@@ -345,13 +341,12 @@ internal object MemoryPairSummaries {
      * [step] by the native core for a bank with a file (docs/RUST-MEMORY-SWITCHOVER.md, slice 7: `consolidate_pair_summaries`): Rust summarizes the
      * oldest [limit] links that lack a summary and Kotlin commits them under its own revision check, as [write] does. A chain with an embedder has
      * its paragraphs embedded here first (the vectors cross to Rust, which ranks them as the centroid engine), so the engines are the chain's own.
-     * A chain's [MemorySummarizerChain.nativeEngine] (the Summary Synthesizer, loaded by Rust) is handed to the pass as its first engine; the chain still judges its text and falls through to the
-     * centroid, LexRank and Luhn engines. A chain with a Kotlin model clerk or an observer (the corpus generator's), or a store with no file (tests), runs [step], the oracle. The native counts per engine and milliseconds are not recorded (the pair count is).
+     * A store with no file (tests) runs [step], the oracle. The native counts per engine and milliseconds are not recorded (the pair count is).
      * A missing or refusing native core throws [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback.
      */
     suspend fun stepOnBank(store: MemoryStore, nowEpochMillis: Long, chain: MemorySummarizerChain, limit: Int = PAIR_SUMMARIES_PER_PASS): Int {
         val path = store.physicalBanks().firstOrNull()?.store?.bankFilePath
-        if (path == null || chain.hasModel || chain.isObserved) return step(store, nowEpochMillis, chain, limit)
+        if (path == null) return step(store, nowEpochMillis, chain, limit)
         repeat(COMMIT_ATTEMPTS) {
             val snapshot = store.read()
             val texts = if (chain.hasEmbedder) {
@@ -368,7 +363,6 @@ internal object MemoryPairSummaries {
                     limit,
                     if (vectors == null) emptyList() else texts,
                     vectors.orEmpty(),
-                    chain.nativeEngine,
                 ),
             ) { "The native core has the pair summaries" }
             if (batch.nodesToAdd.isEmpty()) return 0
@@ -419,8 +413,6 @@ internal object MemoryPairSummaries {
     const val SIDE_A = "A: "
     const val SIDE_B = "B: "
     const val DIVERGENCE_HEADER = "Same question, different answers:"
-    private const val PAIR_SIDE_INSTRUCTION =
-        "Summarize this memory, one side of a linked pair, within the character limit. Add no facts."
     private const val UNLABELLED_SEPARATOR = " / "
 
     /** A pair summary is within its limit and has a non-blank part for each side (labelled or separated). */
@@ -433,11 +425,6 @@ internal object MemoryPairSummaries {
         val last = lines.last()
         return last.contains(UNLABELLED_SEPARATOR) && last.split(UNLABELLED_SEPARATOR, limit = 2).all(String::isNotBlank)
     }
-    private const val DIVERGENCE_INSTRUCTION =
-        "Summarize this side of a divergence within the character limit. State what it says; do not judge whether it is right."
-
-    /** Words a divergence pair summary's model wording may not add: it describes, never judges. */
-    val JUDGING = Regex("\\b(correct|incorrect|wrong|right|true|false|better|worse|outdated|obsolete|mistaken|wins?|chosen|prefer\\w*|should)\\b")
 }
 
 /** Pair summaries written per consolidation pass; the remainder carries over to the next pass. */
@@ -456,7 +443,6 @@ const val SUMMARIZER: String = "summarizer"
 const val SUMMARY_MILLIS: String = "summaryMillis"
 const val SUMMARY_LAST_RESORT: String = "summaryLastResort"
 const val TREE_NODES: String = "treeNodes"
-const val TREE_MODEL_CALLS: String = "treeModelCalls"
 const val TREE_EMBEDDING_CALLS: String = "treeEmbeddingCalls"
 const val TREE_MILLIS: String = "treeMillis"
 const val PAIR_OF: String = "pairOf"

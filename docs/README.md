@@ -72,7 +72,6 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`Memory-Layer-Owner-Design.md`](Memory-Layer-Owner-Design.md) (**design**): the owner's own words on what the memory layer is. It governs: where any other memory document or code disagrees with it, that is what is wrong.
 - [`architecture/MEMORY_GIT_BANKS.md`](architecture/MEMORY_GIT_BANKS.md) (**design**): the owner's proposal of 2026-12-19 for banks as encrypted commits on a separate memory branch, processed by installable workflows, with what it reuses and what is still open. Nothing built.
 - [`architecture/HEADLESS_MEMORY_ENGINE.md`](architecture/HEADLESS_MEMORY_ENGINE.md) (**current**): `aive memory bank|cues|drain`, the app's own memory layer run headless over a directory of bank files (the LLM plugin's engine, first slice: no git or encryption yet). Commands, the chat line schema, the bank layout, exit codes, and the measured cost (start, memory, bank size, distribution) that feeds the Rust decision.
-- [`model-research.md`](model-research.md) (**design**): research (2026-12-21) on better on-device models and methods for the memory clerks and the embedder: candidate small models, encoders per task, quantisation that loads, grammar-guided decoding, embedding alternatives, a per-stage recommendation and an offline benchmark plan. A recommendation, not a decision; nothing was changed.
 - [`Memory-layer.md`](Memory-layer.md) (**current**): the memory model (banks, lineage, merge, consolidation) and the clerk model family's training and deployment contract.
 - [`Memory-Web.md`](Memory-Web.md) (**current**): the memory network in the world and its note panel.
 - [`Bisociation.md`](Bisociation.md) (**current**): unlinked memory pairs that share a hub, and the plan rule that makes writing steps pick one.
@@ -125,6 +124,7 @@ History and background, in [`archive/`](archive). None of it is maintained.
 - [`archive/completed-work-items.md`](archive/completed-work-items.md): the closed items of the old TODO, working list and readiness plan.
 - [`archive/project-history.md`](archive/project-history.md): how the project began, moved out of the README.
 - [`archive/PUPPET_RIG_FORMAT.md`](archive/PUPPET_RIG_FORMAT.md): the puppet-rig file format (the editor was removed).
+- [`archive/model-research.md`](archive/model-research.md): the study of small models for trained memory clerks (the clerks were deleted).
 - [`archive/Memory-model-gap.md`](archive/Memory-model-gap.md): the audit of the memory model against the code, as of 2026-12-02.
 - [`archive/Agentic Memory System Research.md`](<archive/Agentic Memory System Research.md>), [`archive/Composite Frontier Model Architectures.md`](<archive/Composite Frontier Model Architectures.md>) and [`archive/Agent Models in Collective Cognition.md`](<archive/Agent Models in Collective Cognition.md>): background research reports. They are not product specifications.
 

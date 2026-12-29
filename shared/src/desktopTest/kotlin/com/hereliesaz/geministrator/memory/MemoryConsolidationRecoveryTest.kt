@@ -97,10 +97,10 @@ class MemoryConsolidationRecoveryTest {
             items = listOf(MemoryWorkItem("chunk", "chunk", "remember this")),
             instruction = "section",
         )
-        // The epoch-8 training format used to decode to an empty proposal and silently drop the packet.
-        val epoch8 = """{"mutations":[{"op":"segment","target_ref":"chunk","payload":{}}]}"""
+        // JSON in another shape used to decode to an empty proposal and silently drop the packet.
+        val otherShape = """{"mutations":[{"op":"segment","target_ref":"chunk","payload":{}}]}"""
         val failure = assertFailsWith<IllegalArgumentException> {
-            agent(MemoryMicroAgentRole.Sectioner, epoch8).process(packet)
+            agent(MemoryMicroAgentRole.Sectioner, otherShape).process(packet)
         }
         assertTrue("mutations" in failure.message.orEmpty())
 

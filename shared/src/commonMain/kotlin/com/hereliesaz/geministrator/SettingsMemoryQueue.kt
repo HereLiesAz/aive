@@ -112,7 +112,7 @@ internal fun MemorySummaryCost(keeper: MemoryKeeperActions) {
         if (!hasSummaryCost(metrics)) {
             Text(stringResource(Res.string.mempanel_cost_none), style = deviceDim)
         } else {
-            Text(stringResource(Res.string.mempanel_cost_calls, metrics.modelCalls, metrics.modelFailures, metrics.embeddingCalls, metrics.embeddingFailures), style = deviceDim)
+            Text(stringResource(Res.string.mempanel_cost_calls, metrics.embeddingCalls, metrics.embeddingFailures), style = deviceDim)
             Text(
                 stringResource(Res.string.mempanel_cost_made, metrics.summaries, metrics.pairSummaries, metrics.pairSummaryViolations, metrics.treeNodes, summarySeconds(metrics).toInt()),
                 style = deviceDim,

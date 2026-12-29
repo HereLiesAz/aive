@@ -8,8 +8,6 @@ data class MemoryPairRow(val edge: MemoryEdge, val partner: MemoryNode?, val sum
 
 /** A copy of [MemorySummaryMetrics] taken when the Memory screen was last published. */
 data class MemorySummaryMetricsView(
-    val modelCalls: Int = 0,
-    val modelFailures: Int = 0,
     val embeddingCalls: Int = 0,
     val embeddingFailures: Int = 0,
     val summaries: Int = 0,
@@ -21,8 +19,6 @@ data class MemorySummaryMetricsView(
 ) {
     companion object {
         fun of(metrics: MemorySummaryMetrics) = MemorySummaryMetricsView(
-            modelCalls = metrics.modelCalls,
-            modelFailures = metrics.modelFailures,
             embeddingCalls = metrics.embeddingCalls,
             embeddingFailures = metrics.embeddingFailures,
             summaries = metrics.summaries,

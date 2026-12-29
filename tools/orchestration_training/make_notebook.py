@@ -177,7 +177,7 @@ def find_dataset():
     for root in (Path("/kaggle/input"), WORK / "corpus"):
         for manifest in root.rglob("manifest.json") if root.exists() else []:
             data = json.loads(manifest.read_text())
-            # Both corpora may be attached; take this family's, which holds the requested roles.
+            # Another corpus may be attached; take this family's, which holds the requested roles.
             if (data.get("schema") == 1 and "roles" in data and f"/{FAMILY}/" in data.get("generator", "")
                     and set(ROLES or []) <= set(data["roles"])):
                 return manifest.parent, data
@@ -246,21 +246,12 @@ def load_role(slug):
 def prompt_messages(config, row):
     return [{"role": "system", "content": config["system_prompt"]}, {"role": "user", "content": row["input"]}]
 
-EMPTY_PROPOSAL = {"sections": [], "nodes": [], "links": []}
-
 def json_exact(text, expected):
-    """Same rule as tools/specialist_optimization: parsed JSON must be equal.
-
-    A memory clerk may also decline with DO_NOT_CONDENSE (before any JSON), which the runtime reads
-    exactly as the empty proposal, so it matches an empty-proposal label.
-    """
+    """Same rule as tools/specialist_optimization: parsed JSON must be equal."""
     try:
         wanted = json.loads(expected)
     except ValueError:
         return False
-    marker = text.find("DO_NOT_CONDENSE")
-    if wanted == EMPTY_PROPOSAL and marker >= 0 and ("{" not in text or text.index("{") > marker):
-        return True
     try:
         start, end = text.index("{"), text.rindex("}") + 1
         return json.loads(text[start:end]) == wanted
@@ -479,7 +470,7 @@ def shortcut_answer(name, row, constant):
     if name == "copy":
         return row.get("copy")
     if name == "empty":
-        return json.dumps(EMPTY_PROPOSAL)
+        return "{}"
     if name == "constant":
         return constant
     raise ValueError(f"unknown shortcut {name}")
@@ -1236,31 +1227,6 @@ FAMILIES = {
         "kaggle_model": "hereliesaz/aive-orchestration-specialists",
         "substitutions": [],
     },
-    "memory": {
-        "title": "memory clerk",
-        "corpus": "tools/memory_training/aive-memory-corpus.zip",
-        "notebooks": ROOT / "tools/memory_training/notebooks",
-        "register": "tools/memory_training/register_catalog.py",
-        "version": "v1",
-        "capability": "memory-clerk",
-        "kaggle_model": "hereliesaz/aive-memory-clerks",
-        "substitutions": [
-            ("MAX_LENGTH = 1024 ", "MAX_LENGTH = 3072 "),
-            ("BATCH_SIZE = 4\n", "BATCH_SIZE = 1\n"),
-            ("GRAD_ACCUM = 4\n", "GRAD_ACCUM = 16\n"),
-            # Memory rows run ~3x longer than orchestration rows: 400 steps is ~6 epochs of one clerk.
-            ("ADAPTER_MIN_STEPS = 450\n", "ADAPTER_MIN_STEPS = 400\n"),
-            ("tools/orchestration_training/aive-orchestration-corpus.zip", "tools/memory_training/aive-memory-corpus.zip"),
-            ("attach aive-orchestration-corpus", "attach aive-memory-corpus"),
-            # Without a dataset attached, the corpus comes from main, or this branch before it merges.
-            ('for ref in ("main", "claude/amazing-fermi-3o92qn")', 'for ref in ("main", "claude/memory-clerk-corpus")'),
-            # No edit beyond secrets: publish when GITHUB_TOKEN is set, mirror when KAGGLE_KEY is.
-            ("UPLOAD = False                       # True: publish to the GitHub releases (needs GITHUB_TOKEN secret)",
-             'UPLOAD = "auto"                      # "auto": publish when a GITHUB_TOKEN secret is set; True or False to force'),
-            ("KAGGLE_MIRROR = True                 # with UPLOAD: also publish adapters to Kaggle (KAGGLE_KEY secret)",
-             'KAGGLE_MIRROR = "auto"               # with UPLOAD, "auto": mirror to Kaggle when a KAGGLE_KEY secret is set'),
-        ],
-    },
 }
 
 BASE_RUN = r"""
@@ -1339,21 +1305,6 @@ retrained against it.
 """
 
 
-def all_intro(family, spec, base_tag):
-    return f"""
-# Aive {spec['title']}s: every role
-
-Trains, gates and releases every {family} role's LoRA adapter on the published `{base_tag}` shared
-base, one after another, in one session. Each passing role is published exactly as its own notebook
-(`<role>.ipynb`) would publish it: its own `{family}-<role>-{spec['version']}` release with a one-role
-`catalog.json`, and, with `KAGGLE_MIRROR`, its variation of the `{spec['kaggle_model']}` Kaggle model.
-A role already released is reused rather than retrained; `catalog.json` in the assets folder lists
-every released role, ready to register. Run `base.ipynb` first if `{base_tag}` is not published.
-
-{GENERATOR_NOTE}
-"""
-
-
 def variant_cells(intro, substitutions, run=None, output_substitutions=()):
     """The notebook above with [intro], its config rewritten, and (for the base notebook) its own run cell."""
     cells = json.loads(json.dumps(CELLS))
@@ -1412,13 +1363,6 @@ for family, spec in FAMILIES.items():
             [OUTPUT_DIR],
         ),
     }
-    if family != "orchestration":
-        # Orchestration's all-roles notebook is aive_orchestration_specialists.ipynb itself.
-        files["all.ipynb"] = variant_cells(
-            all_intro(family, spec, base_tag),
-            config_substitutions(family, spec, f"{family}-all-{version}", None),
-            output_substitutions=[OUTPUT_DIR],
-        )
     for slug in slugs:
         tag = f"{family}-{slug}-{version}"
         files[f"{slug}.ipynb"] = variant_cells(

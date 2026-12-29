@@ -68,7 +68,7 @@ impl MiniLm {
         })
     }
 
-    /// Mean-pooled, L2-normalized sentence embeddings (`DesktopEpoch8EmbeddingAdapter.embed`).
+    /// Mean-pooled, L2-normalized sentence embeddings (`DesktopMemoryEmbeddingAdapter.embed`).
     pub fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
         let mut guard = self.loaded.lock().unwrap_or_else(|p| p.into_inner());
         if guard.is_none() {

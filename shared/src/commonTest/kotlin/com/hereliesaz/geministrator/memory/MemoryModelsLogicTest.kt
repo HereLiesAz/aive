@@ -11,25 +11,15 @@ class MemoryModelsLogicTest {
     private val embedder = MemoryMicroAgentRole.AssociationLinker
 
     @Test
-    fun listShowsTheEmbedderFirstAndEveryUnreleasedClerkAsNotReleased() {
-        val rows = memoryModelRows(listOf(MemoryLocalModelStatus(embedder.name, embedder.name, "embedder.tar.gz", installed = false)), released = { false })
-        assertEquals(embedder.name, rows.first().id)
-        assertTrue(rows.first().canInstall)
-        val unreleased = rows.drop(1)
-        assertEquals(MemoryMicroAgentRole.entries.size - 1, unreleased.size)
-        assertTrue(unreleased.all { it.state == MemoryModelState.NotReleased && !it.canInstall && !it.canRemove })
-    }
-
-    @Test
-    fun theSummarySynthesizerOffersItsLocalModelAndTheOtherClerksDoNot() {
-        assertEquals(
-            MemoryEngineKind.entries,
-            offeredEngines(MemoryMicroAgentRole.SummarySynthesizer, hasLocalModels = true, clerkReleased = MemoryClerkCatalog.released(MemoryMicroAgentRole.SummarySynthesizer) != null),
+    fun listShowsTheEmbedderFirst() {
+        val rows = memoryModelRows(
+            listOf(
+                MemoryLocalModelStatus("small-task", "Small tasks", "small.tar.gz", installed = false),
+                MemoryLocalModelStatus(embedder.name, embedder.name, "embedder.tar.gz", installed = false),
+            ),
         )
-        assertEquals(null, MemoryClerkCatalog.released(MemoryMicroAgentRole.Sectioner))
-        val rows = memoryModelRows(emptyList())
-        assertTrue(rows.none { it.id == MemoryMicroAgentRole.SummarySynthesizer.name })
-        assertTrue(rows.any { it.id == MemoryMicroAgentRole.Sectioner.name && it.state == MemoryModelState.NotReleased })
+        assertEquals(listOf(embedder.name, "small-task"), rows.map { it.id })
+        assertTrue(rows.first().canInstall)
     }
 
     @Test
@@ -40,7 +30,6 @@ class MemoryModelsLogicTest {
                 MemoryLocalModelStatus("b", "B", "b", installed = false, installing = true),
                 MemoryLocalModelStatus("c", "C", "c", installed = false, error = "no network"),
             ),
-            released = { true },
         )
         assertEquals(listOf(MemoryModelState.Installed, MemoryModelState.Installing, MemoryModelState.NotInstalled), rows.map { it.state })
         assertTrue(rows[0].canRemove)
@@ -64,24 +53,19 @@ class MemoryModelsLogicTest {
     }
 
     @Test
-    fun offeredEnginesFollowThePlatformAndTheRelease() {
-        assertEquals(
-            listOf(MemoryEngineKind.Programmatic, MemoryEngineKind.LocalModel),
-            offeredEngines(embedder, hasLocalModels = true, clerkReleased = false),
-        )
-        assertEquals(listOf(MemoryEngineKind.Programmatic), offeredEngines(embedder, hasLocalModels = false, clerkReleased = false))
-        assertEquals(
-            listOf(MemoryEngineKind.Programmatic, MemoryEngineKind.HostedModel),
-            offeredEngines(MemoryMicroAgentRole.Sectioner, hasLocalModels = true, clerkReleased = false),
-        )
-        assertEquals(MemoryEngineKind.entries, offeredEngines(MemoryMicroAgentRole.Sectioner, hasLocalModels = true, clerkReleased = true))
+    fun onlyTheEmbeddingStageIsOfferedALocalModel() {
+        assertEquals(listOf(MemoryEngineKind.Programmatic, MemoryEngineKind.LocalModel), offeredEngines(embedder, hasLocalModels = true))
+        assertEquals(listOf(MemoryEngineKind.Programmatic), offeredEngines(embedder, hasLocalModels = false))
+        (MemoryMicroAgentRole.entries - embedder).forEach { role ->
+            assertEquals(listOf(MemoryEngineKind.Programmatic, MemoryEngineKind.HostedModel), offeredEngines(role, hasLocalModels = true), role.name)
+        }
     }
 
     @Test
     fun stageNoteSaysWhyAStageFellBack() {
         val role = MemoryMicroAgentRole.Sectioner
-        val fell = MemoryEngineAssembly(emptyList(), mapOf(role to MemoryEngineKind.Programmatic), mapOf(role to "No local model available"))
-        assertEquals(StageNote.FellBack("No local model available"), stageNote(role, MemoryEngineKind.LocalModel, fell, embedderInstalled = false))
+        val fell = MemoryEngineAssembly(emptyList(), mapOf(role to MemoryEngineKind.Programmatic), mapOf(role to "No hosted provider available"))
+        assertEquals(StageNote.FellBack("No hosted provider available"), stageNote(role, MemoryEngineKind.HostedModel, fell, embedderInstalled = false))
         val quiet = MemoryEngineAssembly(emptyList(), emptyMap(), emptyMap())
         assertNull(stageNote(role, MemoryEngineKind.Programmatic, quiet, embedderInstalled = false))
         assertEquals(StageNote.EmbedderMissing, stageNote(embedder, MemoryEngineKind.LocalModel, quiet, embedderInstalled = false))

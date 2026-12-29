@@ -316,8 +316,6 @@
     <string name="memmodel_state_installed">Installed</string>
     <string name="memmodel_state_installing">Installing, please wait</string>
     <string name="memmodel_state_not_installed">Not installed</string>
-    <string name="memmodel_state_not_released">Not released yet</string>
-    <string name="memmodel_specialists_none">Specialists: none released yet</string>
     <string name="memmodel_install">Install</string>
     <string name="memmodel_remove">Remove</string>
     <string name="memmodel_failed">That did not finish: %1$s</string>
@@ -475,7 +473,7 @@
     <string name="mempanel_inspect_failed">That memory could not be read.</string>
     <string name="mempanel_cost_title">What summarizing has cost</string>
     <string name="mempanel_cost_none">Nothing has been summarized since this start.</string>
-    <string name="mempanel_cost_calls">%1$d model calls (%2$d failed), %3$d embedding calls (%4$d failed).</string>
+    <string name="mempanel_cost_calls">%1$d embedding calls (%2$d failed).</string>
     <string name="mempanel_cost_made">%1$d summaries, %2$d pair summaries (%3$d rejected), %4$d tree levels, %5$d seconds.</string>
     <string name="mempanel_cost_engine">%1$s: %2$d</string>
 

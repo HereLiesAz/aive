@@ -179,7 +179,7 @@ jobs:
         shell: bash
         run: python3 -I tools/hosts/check.py
 
-      - name: Verify orchestration and memory training tooling
+      - name: Verify orchestration training tooling
         shell: bash
         run: |
           set -euo pipefail
@@ -194,10 +194,9 @@ jobs:
           git diff --exit-code -- \
             aive_orchestration_specialists.ipynb \
             tools/orchestration_training/aive_orchestration_specialists.ipynb \
-            tools/orchestration_training/notebooks \
-            tools/memory_training/notebooks
+            tools/orchestration_training/notebooks
           # A notebook the generator no longer writes must not linger either.
-          test -z "$(git status --porcelain -- tools/orchestration_training/notebooks tools/memory_training/notebooks)"
+          test -z "$(git status --porcelain -- tools/orchestration_training/notebooks)"
 
       # Gradle caches a dependency it could not find (a 404) for a day, and this job's Gradle home is restored from the
       # previous run's cache, so one failed lookup (run 3167) kept every later run red at "Could not find

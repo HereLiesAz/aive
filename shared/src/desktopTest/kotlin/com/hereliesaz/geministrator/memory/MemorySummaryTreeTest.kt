@@ -4,7 +4,6 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -29,37 +28,19 @@ class MemorySummaryTreeTest {
     }
 
     @Test
-    fun chainFallsBackModelThenCentroidThenLexRankThenLuhn() = runBlocking {
+    fun chainFallsBackCentroidThenLexRankThenLuhn() = runBlocking {
         val limit = 220
-        val good = MemoryAbstractiveSummarizer { _, _, _ -> paragraphs[1] }
-        assertEquals(MemorySummarizerChain.ENGINE_MODEL, MemorySummarizerChain(model = good, embedder = embedderOf()).summarize(request(limit)).engine)
-
-        val unavailable = MemoryAbstractiveSummarizer { _, _, _ -> error("model failed to load") }
-        val chain = MemorySummarizerChain(model = unavailable, embedder = embedderOf())
-        val centroid = chain.summarize(request(limit))
+        val centroid = MemorySummarizerChain(embedder = embedderOf()).summarize(request(limit))
         assertEquals(MemorySummarizerChain.ENGINE_CENTROID, centroid.engine)
-        assertEquals(1, chain.metrics.modelFailures)
-        assertEquals(1, centroid.modelCalls)
         assertTrue("pizza" !in centroid.text, centroid.text)
 
         val noEmbedder = MemoryTextEmbedder { error("embedder unavailable") }
-        val lexChain = MemorySummarizerChain(model = null, embedder = noEmbedder)
+        val lexChain = MemorySummarizerChain(embedder = noEmbedder)
         assertEquals(MemorySummarizerChain.ENGINE_LEXRANK, lexChain.summarize(request(limit)).engine)
         assertEquals(1, lexChain.metrics.embeddingFailures)
 
         val short = listOf("Gradle heap 4 GB.", "Daemon restarted; heap ok.")
         assertEquals(MemorySummarizerChain.ENGINE_LUHN, MemorySummarizerChain().summarize(request(20, short)).engine)
-    }
-
-    @Test
-    fun modelOutputThatInventsAValueOrBreaksTheBudgetIsRejected() = runBlocking {
-        val inventing = MemoryAbstractiveSummarizer { _, _, _ -> "Raised the Gradle heap to 16 GB." }
-        val tooLong = MemoryAbstractiveSummarizer { _, _, _ -> paragraphs.joinToString(" ") }
-        listOf(inventing, tooLong).forEach { model ->
-            val out = MemorySummarizerChain(model = model).summarize(request(220))
-            assertNotEquals(MemorySummarizerChain.ENGINE_MODEL, out.engine)
-            assertTrue(out.text.length <= 220)
-        }
     }
 
     @Test
@@ -113,7 +94,6 @@ class MemorySummaryTreeTest {
         val root = byId[MemorySummaryTree.rootId(episode)] ?: error("no root; outline=${byId.keys} queue=${snapshot.queue} sections=${snapshot.sections.size}")
         assertEquals("0", root.metadata[OUTLINE_LEVEL])
         assertTrue(children.getValue(root.id).size >= 3, "prompt, plan and message are the root's phases")
-        assertNotNull(root.metadata[TREE_MODEL_CALLS])
         assertNotNull(root.metadata[TREE_MILLIS])
 
         outline.forEach { node ->
@@ -231,21 +211,15 @@ class MemorySummaryTreeTest {
         val b = MemoryNode(MemoryNodeId("b"), MemoryNodeKind.Context, "For the memory store we chose MySQL as the database engine because the hosting plan includes it.", createdAtEpochMillis = 2L)
         val edge = MemoryEdge(MemoryEdgeId("diverges:a|b"), a.id, b.id, MemoryRelationKind.Diverges, createdAtEpochMillis = 3L)
         val snapshot = MemorySnapshot(nodes = listOf(a, b), edges = listOf(edge))
-        val judging = MemoryAbstractiveSummarizer { ps, _, _ -> if ("Postgres" in ps.first()) "Postgres is the correct database." else "MySQL is wrong." }
-        listOf(MemorySummarizerChain(), MemorySummarizerChain(model = judging)).forEach { chain ->
-            val pair = MemoryPairSummaries.summaryFor(snapshot, edge, 4L, chain)
-            assertEquals("divergence", pair.metadata[PAIR_KIND])
-            assertTrue(pair.text.startsWith(MemoryPairSummaries.DIVERGENCE_HEADER), pair.text)
-            assertTrue("Postgres" in pair.text && "MySQL" in pair.text, pair.text)
-            assertFalse(MemoryPairSummaries.JUDGING.containsMatchIn(pair.text.lowercase()), pair.text)
-            assertFalse(pair.metadata.keys.any { it == "chosen" })
-            assertFalse(pair.metadata[SUMMARIZER].orEmpty().contains(MemorySummarizerChain.ENGINE_MODEL))
-            assertTrue(pair.text.length < a.text.length + b.text.length)
-        }
-        // A model's wording that adds a judgement is rejected; the side falls back to an extractive engine.
-        val side = MemorySummaryRequest(listOf(a.text, "It was picked in March."), 60, listOf(0.5, 0.5), forbidden = MemoryPairSummaries.JUDGING)
-        val out = MemorySummarizerChain(model = judging).summarize(side)
-        assertNotEquals(MemorySummarizerChain.ENGINE_MODEL, out.engine)
+        val pair = MemoryPairSummaries.summaryFor(snapshot, edge, 4L, MemorySummarizerChain())
+        assertEquals("divergence", pair.metadata[PAIR_KIND])
+        assertTrue(pair.text.startsWith(MemoryPairSummaries.DIVERGENCE_HEADER), pair.text)
+        // Both sides are their own words: nothing is written about them.
+        pair.text.lines().filter { it.startsWith("A: ") }.forEach { assertTrue(it.drop(3) in a.text, pair.text) }
+        pair.text.lines().filter { it.startsWith("B: ") }.forEach { assertTrue(it.drop(3) in b.text, pair.text) }
+        assertTrue("Postgres" in pair.text && "MySQL" in pair.text, pair.text)
+        assertFalse(pair.metadata.keys.any { it == "chosen" })
+        assertTrue(pair.text.length < a.text.length + b.text.length)
     }
 
     private suspend fun drain(layer: AgentMemoryLayer) {

@@ -1,15 +1,11 @@
-//! The summarizer chain's model and centroid engines (`MemorySummaryChain.kt`) against the real Kotlin jar driven from Java
-//! (`scripts/gen-jvm-memory-engines-fixture.java`): 1500 requests, each with a canned model clerk (answers, throws or is absent) and a
-//! canned embedder (vectors, throws, miscounts, returns an empty vector or is absent). Both sides replay the same canned answers, so what is
-//! compared is the chain's own logic: the order of the engines, the abstractive retention rule with and without the judging words, the
-//! centroid weights, the embedder going down for good, and the counts.
+//! The summarizer chain's centroid engine (`MemorySummaryChain.kt`) against frozen answers of the Kotlin chain: requests with a canned
+//! embedder (vectors, throws, miscounts, returns an empty vector or is absent). What is compared is the chain's own logic: the order of the
+//! engines, the centroid weights, the embedder going down for good, and the counts.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use aive_memory::consolidate::summary_chain::{
-    AbstractiveSummarizer, Judging, SummarizerChain, SummaryRequest,
-};
+use aive_memory::consolidate::summary_chain::{SummarizerChain, SummaryRequest};
 
 fn dec(h: &str) -> String {
     let hex = h.strip_prefix('h').expect("a hex string starts with h");
@@ -26,17 +22,9 @@ fn hex(s: &str) -> String {
     )
 }
 
-struct Canned(Option<String>);
-
-impl AbstractiveSummarizer for Canned {
-    fn summarize(&self, _: &[String], _: usize, _: &str) -> Result<String, String> {
-        self.0.clone().ok_or_else(|| "model down".to_string())
-    }
-}
-
 fn run(input: &str) -> String {
     let w: Vec<&str> = input.split(' ').collect();
-    assert_eq!(w[0], "MCH");
+    assert_eq!(w[0], "CCH");
     let separator = if w[1] == "S" { " " } else { "\n\n" };
     let limit: usize = w[2].parse().unwrap();
     let paragraphs: Vec<String> = w[3].split(',').map(dec).collect();
@@ -44,14 +32,8 @@ fn run(input: &str) -> String {
         .split(',')
         .map(|b| f64::from_bits(b.parse::<i64>().unwrap() as u64))
         .collect();
-    let forbid = w[5] == "1";
     let mut chain = SummarizerChain::new();
-    match w[6] {
-        "-" => {}
-        "!" => chain = chain.with_model(Box::new(Canned(None))),
-        t => chain = chain.with_model(Box::new(Canned(Some(dec(&t[1..]))))),
-    }
-    let emb = w[7];
+    let emb = w[5];
     if emb != "-" {
         let by_text: HashMap<String, Vec<f32>> = match emb.strip_prefix('V') {
             Some(v) => paragraphs
@@ -84,10 +66,7 @@ fn run(input: &str) -> String {
             }
         }));
     }
-    let mut request = SummaryRequest::new(paragraphs, limit, salience, separator);
-    if forbid {
-        request.forbidden = Some(Judging);
-    }
+    let request = SummaryRequest::new(paragraphs, limit, salience, separator);
     let s = chain.summarize(&request);
     let m = chain.metrics();
     let selected = if s.selected.is_empty() {
@@ -100,22 +79,19 @@ fn run(input: &str) -> String {
             .join(",")
     };
     format!(
-        "{} {} {} {} {} {} {},{},{},{}",
+        "{} {} {} {} {} {},{}",
         s.engine,
         s.last_resort,
         selected,
         hex(&s.text),
-        s.model_calls,
         s.embedding_calls,
-        m.model_calls,
-        m.model_failures,
         m.embedding_calls,
         m.embedding_failures
     )
 }
 
 #[test]
-fn the_model_and_centroid_engines_match_the_kotlin_jar() {
+fn the_centroid_engine_matches_the_kotlin_jar() {
     let fixture = include_str!("data/jvm_memory_engines_fixture.txt");
     let mut lines = fixture.lines();
     let mut cases = 0;
@@ -131,20 +107,11 @@ fn the_model_and_centroid_engines_match_the_kotlin_jar() {
             .or_default() += 1;
         cases += 1;
     }
-    assert_eq!(cases, 1500);
-    for engine in ["model", "centroid", "lexrank", "luhn", "verbatim"] {
+    assert_eq!(cases, 233);
+    for engine in ["centroid", "lexrank", "luhn", "verbatim"] {
         assert!(
             engines.contains_key(engine),
             "no {engine} case in the fixture"
         );
     }
-}
-
-#[test]
-fn judging_words_are_ascii_whole_words() {
-    assert_eq!(
-        Judging::find_all("the right way; incorrect; prefers; wins win winner; unright; should"),
-        ["right", "incorrect", "prefers", "wins", "win", "should"]
-    );
-    assert!(Judging::find_all("café right").contains(&"right".to_string()));
 }

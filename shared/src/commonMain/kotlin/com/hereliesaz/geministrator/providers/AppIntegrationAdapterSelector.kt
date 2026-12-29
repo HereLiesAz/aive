@@ -15,13 +15,13 @@ interface OnDeviceAdapterNoteSource {
 }
 
 /**
- * Chooses, for the ONNX small-task generators, between the released app-integration adapter's real LoRA
- * tensors and zero tensors (the plain base, today's behaviour). Platform-neutral: [F] is the platform's file
+ * Decides, for the ONNX small-task generators, whether the released app-integration adapter can run.
+ * Platform-neutral: [F] is the platform's file
  * type and [A] its loaded adapter (the orchestration executors' `AndroidLoraAdapter` / `DesktopLoraAdapter`),
  * reached through [load] and [trainedFor], so there is one adapter loader and this holds only the decision.
  *
  * The adapter is used only when it and the shared base it names are both installed and verified, the file
- * reads, and the file says it was trained for that base. Anything else gives [Selection.Plain]: a missing
+ * reads, and the file says it was trained for that base. Anything else gives [Selection.Unavailable]: a missing
  * adapter is silent (nothing was asked for), the rest carry a plain reason. A rejected adapter is remembered
  * by its SHA-256, so it is not parsed again on every call; a new release has a new SHA-256.
  *
@@ -41,8 +41,8 @@ class AppIntegrationAdapterSelector<F : Any, A : AutoCloseable>(
     private val trainedFor: (A) -> String?,
 ) : OnDeviceAdapterNoteSource, AutoCloseable {
     sealed interface Selection<out F, out A> {
-        /** Run on the plain base with zero adapter tensors. [note] says why an installed adapter was not used. */
-        class Plain(val note: String?) : Selection<Nothing, Nothing>
+        /** The adapter does not run. [note] says why an installed one is not used. */
+        class Unavailable(val note: String?) : Selection<Nothing, Nothing>
 
         /** Run on [baseRoot] with [adapter]'s tensors. */
         class Adapter<F, A>(
@@ -87,17 +87,17 @@ class AppIntegrationAdapterSelector<F : Any, A : AutoCloseable>(
     } == AppIntegrationInstallState.Installed
 
     fun select(): Selection<F, A> {
-        val released = release() ?: return Selection.Plain(null)
-        val plan = released.plan(runtime) ?: return Selection.Plain(NOT_FIT)
+        val released = release() ?: return Selection.Unavailable(null)
+        val plan = released.plan(runtime) ?: return Selection.Unavailable(NOT_FIT)
         val adapterFile = installedAdapter(plan.adapter)
         if (adapterFile == null) {
             dropLoaded()
             rejected = emptyMap()
-            return Selection.Plain(null)
+            return Selection.Unavailable(null)
         }
-        val baseFile = installedBase(plan.base) ?: return Selection.Plain(BASE_MISSING)
+        val baseFile = installedBase(plan.base) ?: return Selection.Unavailable(BASE_MISSING)
         val sha = plan.adapter.sha256
-        rejected[sha]?.let { return Selection.Plain(it) }
+        rejected[sha]?.let { return Selection.Unavailable(it) }
         val current = loaded?.takeIf { it.sha256 == sha }?.adapter ?: run {
             dropLoaded()
             try {
@@ -106,7 +106,7 @@ class AppIntegrationAdapterSelector<F : Any, A : AutoCloseable>(
                 return reject(
                     sha,
                     "The app-integration adapter could not be read (${failure.message ?: failure::class.simpleName}), " +
-                        "so small tasks run on the plain model.",
+                        "so it is not used.",
                 )
             }
         }
@@ -115,7 +115,7 @@ class AppIntegrationAdapterSelector<F : Any, A : AutoCloseable>(
             return reject(
                 sha,
                 "The app-integration adapter was trained for $expected, not ${plan.base.logicalArtifactId}, " +
-                    "so small tasks run on the plain model.",
+                    "so it is not used.",
             )
         }
         return Selection.Adapter(plan, baseFile, current)
@@ -129,7 +129,7 @@ class AppIntegrationAdapterSelector<F : Any, A : AutoCloseable>(
     private fun reject(sha: String, reason: String): Selection<F, A> {
         rejected = rejected + (sha to reason)
         dropLoaded()
-        return Selection.Plain(reason)
+        return Selection.Unavailable(reason)
     }
 
     private fun dropLoaded() {
@@ -145,9 +145,9 @@ class AppIntegrationAdapterSelector<F : Any, A : AutoCloseable>(
     }
 
     companion object {
-        private const val NOT_FIT = "The app-integration adapter does not fit this runtime, so small tasks run on the plain model."
+        private const val NOT_FIT = "The app-integration adapter does not fit this runtime, so it is not used."
         private const val BASE_MISSING =
-            "The app-integration adapter is installed but its base model is not, so small tasks run on the plain model."
+            "The app-integration adapter is installed but its base model is not, so it is not used."
         private const val IN_USE = "Using the app-integration adapter."
         private const val INSTALLED = "The app-integration adapter is installed and is used from the next task."
 

@@ -185,7 +185,7 @@ class MemoryKeeperControlsTest {
         val file = MemoryLayerSettings(
             engines = mapOf(
                 MemoryMicroAgentRole.SummarySynthesizer to hosted,
-                MemoryMicroAgentRole.Sectioner to MemoryStageEngine(MemoryEngineKind.LocalModel),
+                MemoryMicroAgentRole.AssociationLinker to MemoryStageEngine(MemoryEngineKind.LocalModel),
                 MemoryMicroAgentRole.CategoryClassifier to hosted,
             ),
         )

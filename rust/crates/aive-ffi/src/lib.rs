@@ -31,7 +31,6 @@ pub mod lexical;
 pub mod memory;
 pub mod run_machine;
 pub mod runtime;
-pub mod summary_engine;
 pub mod workflow;
 
 uniffi::setup_scaffolding!();

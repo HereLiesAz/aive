@@ -7,7 +7,7 @@
 //!   the reason printed, when either is absent: the weights are not in the repository. They have been run against the published asset
 //!   (SHA-256 verified) and ONNX Runtime 1.32.0; `fixtures/minilm_reference.json` holds vectors made by the model itself through the
 //!   Python `onnxruntime` and `tokenizers` (`fixtures/generator/GenerateMiniLmReference.py`), the same tokenizer.json, no truncation, mean
-//!   over the attention mask, L2: the contract of `DesktopEpoch8EmbeddingAdapter`.
+//!   over the attention mask, L2: the contract of `DesktopMemoryEmbeddingAdapter`.
 #![cfg(feature = "minilm")]
 
 use aive_memory::recall::embedder::BuiltInTextEmbedder;

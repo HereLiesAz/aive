@@ -427,3 +427,18 @@ Every push cancels the running CI. Stacked pushes hid a broken Android file for 
 - Before merging a PR, `unit-tests` and `build` on its head must show success; a finished check suite or a green bot gate is not that. hereliesaz/aive#2010 merged without it and left main red on a stale assertion.
 - Square corners only: no `CircleShape` or any rounded shape in shared UI, pictures of people included (`AffordanceLintTest`).
 - A `suspend` function called from the UI runs on the UI thread until something moves it: installs, unpacking and model loads say `withContext` themselves. Every model load asks whether the memory is there first.
+
+## CI runs on the merge to main, and Az calls the merge
+
+"We do NOT need ci with every fucking change. When you merge to main, which I will tell you to do, is when ci runs." (2026-12-29)
+
+- Branch commits carry `[skip ci]`; the PR stays a draft; no asking whether to merge. The squash message leaves the marker out.
+
+## An audit is reported before it is acted on
+
+- "Fix everything in the audit" still means: findings first, then the work.
+- A brief to an agent carries Az's words verbatim, with no qualifier added and no scope widened.
+
+## Memory adds; it never judges
+
+- No clerk hides, drops, replaces or labels a memory, and no softer label stands in for "superseded". Size comes from storing text once and keeping only representatives in RAM, not from trimming.

@@ -77,7 +77,7 @@ class AppIntegrationAdapterSelectorTest {
     @Test
     fun withNothingReleasedItRunsThePlainBaseAndSaysNothing() {
         val selector = selector(Disk(release = null))
-        val chosen = assertIs<AppIntegrationAdapterSelector.Selection.Plain>(selector.select())
+        val chosen = assertIs<AppIntegrationAdapterSelector.Selection.Unavailable>(selector.select())
         assertNull(chosen.note)
         assertNull(selector.adapterNote())
         assertFalse(selector.available())
@@ -86,7 +86,7 @@ class AppIntegrationAdapterSelectorTest {
     @Test
     fun releasedButNotInstalledIsPlainAndSilent() {
         val selector = selector(Disk(release = release()))
-        assertNull(assertIs<AppIntegrationAdapterSelector.Selection.Plain>(selector.select()).note)
+        assertNull(assertIs<AppIntegrationAdapterSelector.Selection.Unavailable>(selector.select()).note)
         assertNull(selector.adapterNote())
         assertFalse(selector.available())
     }
@@ -130,10 +130,10 @@ class AppIntegrationAdapterSelectorTest {
     }
 
     @Test
-    fun anAdapterWithoutItsBaseRunsPlainAndSaysWhy() {
+    fun anAdapterWithoutItsBaseIsNotUsedAndSaysWhy() {
         val disk = Disk(release = release(), installed = mutableSetOf("app-integration:assistant:lora"))
         val selector = selector(disk)
-        val plain = assertIs<AppIntegrationAdapterSelector.Selection.Plain>(selector.select())
+        val plain = assertIs<AppIntegrationAdapterSelector.Selection.Unavailable>(selector.select())
         assertTrue("base model is not" in plain.note.orEmpty())
         assertEquals(plain.note, selector.adapterNote())
         assertFalse(selector.available())
@@ -141,15 +141,15 @@ class AppIntegrationAdapterSelectorTest {
     }
 
     @Test
-    fun anAdapterBuiltForAnotherBaseFallsBackToZerosAndIsNotReadAgain() {
+    fun anAdapterBuiltForAnotherBaseIsNotUsedAndIsNotReadAgain() {
         val disk = Disk(release = release(), installed = both, trainedFor = "orchestration:base:v3:int8")
         val selector = selector(disk)
-        val plain = assertIs<AppIntegrationAdapterSelector.Selection.Plain>(selector.select())
+        val plain = assertIs<AppIntegrationAdapterSelector.Selection.Unavailable>(selector.select())
         assertTrue("trained for orchestration:base:v3:int8, not orchestration:base:v4:int8" in plain.note.orEmpty())
         assertTrue(disk.loaded.single().closed)
         assertEquals(plain.note, selector.adapterNote())
         // Remembered by SHA-256: the second call does not parse the file again.
-        assertIs<AppIntegrationAdapterSelector.Selection.Plain>(selector.select())
+        assertIs<AppIntegrationAdapterSelector.Selection.Unavailable>(selector.select())
         assertEquals(1, disk.loads.size)
         // A new release is looked at afresh.
         disk.release = release("c")
@@ -164,11 +164,11 @@ class AppIntegrationAdapterSelectorTest {
     }
 
     @Test
-    fun anUnreadableAdapterFallsBackToZerosWithAPlainReason() {
+    fun anUnreadableAdapterIsNotUsedAndSaysWhyPlainly() {
         val selector = selector(Disk(release = release(), installed = both, failToLoad = true))
-        val plain = assertIs<AppIntegrationAdapterSelector.Selection.Plain>(selector.select())
+        val plain = assertIs<AppIntegrationAdapterSelector.Selection.Unavailable>(selector.select())
         assertTrue("could not be read (bad header)" in plain.note.orEmpty())
-        assertTrue("plain model" in plain.note.orEmpty())
+        assertTrue("not used" in plain.note.orEmpty())
     }
 
     @Test
@@ -176,19 +176,19 @@ class AppIntegrationAdapterSelectorTest {
         val disk = Disk(release = release(), installed = both)
         val selector = selector(disk)
         val chosen = assertIs<AppIntegrationAdapterSelector.Selection.Adapter<String, FakeAdapter>>(selector.select())
-        selector.reject(chosen.plan.adapter, "The app-integration adapter lacks 4 input(s) the base model needs, so small tasks run on the plain model.")
+        selector.reject(chosen.plan.adapter, "The app-integration adapter lacks 4 input(s) the base model needs, so it is not used.")
         assertTrue(disk.loaded.single().closed)
         assertTrue("lacks 4 input(s)" in selector.adapterNote().orEmpty())
-        assertIs<AppIntegrationAdapterSelector.Selection.Plain>(selector.select())
+        assertIs<AppIntegrationAdapterSelector.Selection.Unavailable>(selector.select())
     }
 
     @Test
-    fun removingTheAdapterReturnsToThePlainBaseAndFreesTheTensors() {
+    fun removingTheAdapterFreesTheTensors() {
         val disk = Disk(release = release(), installed = both)
         val selector = selector(disk)
         assertIs<AppIntegrationAdapterSelector.Selection.Adapter<String, FakeAdapter>>(selector.select())
         disk.installed.remove("app-integration:assistant:lora")
-        assertNull(assertIs<AppIntegrationAdapterSelector.Selection.Plain>(selector.select()).note)
+        assertNull(assertIs<AppIntegrationAdapterSelector.Selection.Unavailable>(selector.select()).note)
         assertTrue(disk.loaded.single().closed)
         assertNull(selector.adapterNote())
     }
@@ -196,7 +196,7 @@ class AppIntegrationAdapterSelectorTest {
     @Test
     fun aRuntimeThatCannotRunAdaptersStaysPlainAndSaysSo() {
         val selector = selector(Disk(release = release(), installed = both), runtime.copy(supportsSharedBaseAdapters = false))
-        val plain = assertIs<AppIntegrationAdapterSelector.Selection.Plain>(selector.select())
+        val plain = assertIs<AppIntegrationAdapterSelector.Selection.Unavailable>(selector.select())
         assertTrue("does not fit this runtime" in plain.note.orEmpty())
     }
 }

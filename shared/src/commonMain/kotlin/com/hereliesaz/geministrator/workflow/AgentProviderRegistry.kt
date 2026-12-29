@@ -15,7 +15,7 @@ import com.hereliesaz.geministrator.inference.SettingsCompoundInferenceFabric
 import com.hereliesaz.geministrator.inference.SettingsInferenceGenealogyGraph
 import com.hereliesaz.geministrator.inference.SettingsInferenceStateStore
 import com.hereliesaz.geministrator.inference.withLocalModelLibrary
-import com.hereliesaz.geministrator.memory.MemoryEpoch8LocalModelLibrary
+import com.hereliesaz.geministrator.memory.MemoryEmbeddingModel
 import com.hereliesaz.geministrator.orchestration.AgentRouteCandidate
 import com.hereliesaz.geministrator.orchestration.AgentRouteDecision
 import com.hereliesaz.geministrator.orchestration.AgentRoutingInput
@@ -75,7 +75,7 @@ class AgentProviderRegistry(
     genealogyGovernance: InferenceGenealogyGovernanceRuntime? = null,
     private val orchestrationUtilities: LocalOrchestrationUtilityFamily =
         DeterministicLocalOrchestrationUtilities,
-    localModelLibrary: LocalModelLibrary = MemoryEpoch8LocalModelLibrary.library,
+    localModelLibrary: LocalModelLibrary = MemoryEmbeddingModel.library,
     /**
      * Backing store for the default fabric and genealogy graph when those are not given; see
      * [com.hereliesaz.geministrator.persistence.WorkflowPersistence.inferenceSettings]. Null means

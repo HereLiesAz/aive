@@ -1,5 +1,5 @@
 //! The MiniLM sentence model the Association Linker runs, as the desktop app installs and reads it
-//! (`DesktopMemoryModelInstaller`, `DesktopEpoch8EmbeddingAdapter` in `DesktopMemoryLocalModels.kt`).
+//! (`DesktopMemoryModelInstaller`, `DesktopMemoryEmbeddingAdapter` in `DesktopMemoryLocalModels.kt`).
 //!
 //! This module holds what needs no runtime: the catalog entry (a GitHub release asset of the repository, never stored in it), where the
 //! installed model lives (`~/.aive/models/memory/memory-layer-epoch8/associationlinker`, the same directory the Kotlin installer fills, so
@@ -10,7 +10,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// One release asset of the repository: what the Kotlin catalog (`MemoryEpoch8LocalModelLibrary`) names.
+/// One release asset of the repository: what the Kotlin catalog (`MemoryEmbeddingModel`) names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReleaseAsset {
     pub release_tag: &'static str,
@@ -28,7 +28,7 @@ impl ReleaseAsset {
     }
 }
 
-/// The Association Linker's embedding model (`MemoryEpoch8LocalModelLibrary.productionArtifactFor(AssociationLinker)`).
+/// The Association Linker's embedding model (`MemoryEmbeddingModel.artifact`).
 pub const ASSOCIATION_LINKER: ReleaseAsset = ReleaseAsset {
     release_tag: "memory-layer-epoch8",
     asset_name: "haive-specialist_08_association_linker-onnx-epoch8.tar.gz",

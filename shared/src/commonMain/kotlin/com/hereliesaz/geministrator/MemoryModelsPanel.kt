@@ -43,7 +43,6 @@ import com.hereliesaz.geministrator.memory.configurableStages
 import com.hereliesaz.geministrator.memory.memoryModelRows
 import com.hereliesaz.geministrator.memory.offeredEngines
 import com.hereliesaz.geministrator.memory.stageNote
-import com.hereliesaz.geministrator.memory.MemoryClerkCatalog
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.memmodel_attention_even
 import com.hereliesaz.geministrator.resources.memmodel_attention_high
@@ -81,7 +80,6 @@ import com.hereliesaz.geministrator.resources.memmodel_stage_running
 import com.hereliesaz.geministrator.resources.memmodel_state_installed
 import com.hereliesaz.geministrator.resources.memmodel_state_installing
 import com.hereliesaz.geministrator.resources.memmodel_state_not_installed
-import com.hereliesaz.geministrator.resources.memmodel_specialists_none
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CancellationException
@@ -112,15 +110,11 @@ internal fun MemoryModelsList(controller: MemoryLayerController) {
         if (manager == null) {
             Text(stringResource(Res.string.memmodel_models_none), style = deviceDim)
         } else {
-            // Specialists with no release are one line, not a row each.
-            if (rows.any { it.state == MemoryModelState.NotReleased }) {
-                Text(stringResource(Res.string.memmodel_specialists_none), style = deviceDim)
-            }
-            rows.filter { it.state != MemoryModelState.NotReleased }.forEach { row ->
+            rows.forEach { row ->
                 val state = when (row.state) {
                     MemoryModelState.Installed -> stringResource(Res.string.memmodel_state_installed)
                     MemoryModelState.Installing -> stringResource(Res.string.memmodel_state_installing)
-                    MemoryModelState.NotInstalled, MemoryModelState.NotReleased -> stringResource(Res.string.memmodel_state_not_installed)
+                    MemoryModelState.NotInstalled -> stringResource(Res.string.memmodel_state_not_installed)
                 }
                 // A model that serves a stage is named for the job, not by the file it is downloaded as.
                 val stage = MemoryMicroAgentRole.entries.firstOrNull { it.name == row.id }
@@ -162,7 +156,7 @@ internal fun MemoryEnginesList(controller: MemoryLayerController, settings: Memo
         configurableStages().forEach { role ->
             val chosen = settings.engineFor(role)
             SectionItem {
-            val choices = offeredEngines(role, hasLocalModels = manager != null, clerkReleased = MemoryClerkCatalog.released(role) != null)
+            val choices = offeredEngines(role, hasLocalModels = manager != null)
             Text(stringResource(Res.string.memmodel_stage_now, stageLabel(role), engineLabel(chosen.kind)), style = deviceDim)
             assembly.resolved[role]?.let { running ->
                 if (running != chosen.kind) Text(stringResource(Res.string.memmodel_stage_running, engineLabel(running)), style = deviceDim)

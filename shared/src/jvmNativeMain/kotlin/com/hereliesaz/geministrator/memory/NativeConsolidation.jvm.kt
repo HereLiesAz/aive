@@ -79,7 +79,6 @@ internal actual fun consolidatePairSummariesNatively(
     limit: Int,
     texts: List<String>,
     vectors: List<List<Float>>,
-    engine: NativeSummaryEngine?,
 ): MemoryMutationBatch? = refusing {
     consolidatePairSummaries(
         bankPath,
@@ -87,7 +86,6 @@ internal actual fun consolidatePairSummariesNatively(
         limit.coerceAtLeast(0).toUInt(),
         texts,
         vectors,
-        (engine as UniffiSummaryEngine?)?.engine,
     ).toKotlin()
 }
 

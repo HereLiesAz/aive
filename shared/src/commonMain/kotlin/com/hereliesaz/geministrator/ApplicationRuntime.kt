@@ -65,7 +65,7 @@ import com.hereliesaz.geministrator.events.WorkflowCreated
 import com.hereliesaz.geministrator.events.UiEventRecorded
 import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.inference.LocalModelLibrary
-import com.hereliesaz.geministrator.memory.MemoryEpoch8LocalModelLibrary
+import com.hereliesaz.geministrator.memory.MemoryEmbeddingModel
 import com.hereliesaz.geministrator.distributed.ComputeDelegationTarget
 import com.hereliesaz.geministrator.distributed.withRoleComputeDelegation
 import com.hereliesaz.geministrator.distributed.withTaskComputeDelegation
@@ -3651,7 +3651,7 @@ class ApplicationRuntime private constructor(
             providerRegistry: AgentProviderRegistry? = null,
             orchestrationUtilities: LocalOrchestrationUtilityFamily =
                 DeterministicLocalOrchestrationUtilities,
-            localModelLibrary: LocalModelLibrary = MemoryEpoch8LocalModelLibrary.library,
+            localModelLibrary: LocalModelLibrary = MemoryEmbeddingModel.library,
             /** Opt-in, task-scoped external agent conversation channel. Off unless explicitly provided. */
             duplexAttachment: DuplexSessionAttachment? = null,
             /** Repository and artifact chunks offered to the Context Packer; upstream artifacts only by default. */
