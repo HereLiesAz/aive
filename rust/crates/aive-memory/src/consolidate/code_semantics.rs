@@ -66,7 +66,7 @@ const CONTROL_WORDS: &[&str] = &[
     "if", "for", "while", "when", "switch", "catch", "return", "super", "this",
 ];
 
-/// `normalizeAction`.
+/// The plain form of an action word: the same verb, never another one that means much the same.
 pub fn normalize_action(value: &str) -> String {
     let lower = lowercase(value);
     match lower.as_str() {
@@ -74,29 +74,33 @@ pub fn normalize_action(value: &str) -> String {
         "reads" | "reading" => "read",
         "writes" | "wrote" | "writing" => "write",
         "updates" | "updated" | "updating" => "update",
-        "deletes" | "deleted" | "deleting" | "remove" | "removes" | "removed" => "delete",
-        "fetches" | "fetched" | "fetching" | "gets" | "getting" => "fetch",
+        "deletes" | "deleted" | "deleting" => "delete",
+        "removes" | "removed" => "remove",
+        "fetches" | "fetched" | "fetching" => "fetch",
+        "gets" | "getting" => "get",
         "parses" | "parsed" | "parsing" => "parse",
         "validates" | "validated" | "validating" => "validate",
-        "serializes" | "serialized" | "serializing" | "encode" | "encodes" | "encoded" => {
-            "serialize"
-        }
-        "deserializes" | "deserialized" | "deserializing" | "decode" | "decodes" | "decoded" => {
-            "deserialize"
-        }
+        "serializes" | "serialized" | "serializing" => "serialize",
+        "encodes" | "encoded" => "encode",
+        "deserializes" | "deserialized" | "deserializing" => "deserialize",
+        "decodes" | "decoded" => "decode",
         "merges" | "merged" | "merging" => "merge",
-        "compiles" | "compiled" | "compiling" | "build" | "builds" | "building" | "assemble"
-        | "assembles" => "build",
-        "tests" | "tested" | "testing" | "verify" | "verifies" | "verified" | "verifying" => "test",
-        "deploys" | "deployed" | "deploying" | "release" | "releases" | "released" => "deploy",
+        "compiles" | "compiled" | "compiling" => "compile",
+        "builds" | "building" => "build",
+        "assembles" => "assemble",
+        "tests" | "tested" | "testing" => "test",
+        "verifies" | "verified" | "verifying" => "verify",
+        "deploys" | "deployed" | "deploying" => "deploy",
+        "releases" | "released" => "release",
         "commits" | "committed" | "committing" => "commit",
         "maps" | "mapped" | "mapping" => "map",
         "filters" | "filtered" | "filtering" => "filter",
         "sorts" | "sorted" | "sorting" => "sort",
         "loads" | "loaded" | "loading" => "load",
-        "saves" | "saved" | "saving" | "persist" | "persists" | "persisted" => "persist",
-        "send" | "sends" | "sent" => "send",
-        "receive" | "receives" | "received" => "receive",
+        "saves" | "saved" | "saving" => "save",
+        "persists" | "persisted" => "persist",
+        "sends" | "sent" => "send",
+        "receives" | "received" => "receive",
         _ => return lower,
     }
     .to_string()
@@ -221,5 +225,22 @@ mod tests {
         assert!(hints.noun_candidates.contains(&"/api/items.".to_string()));
         let prose = extract_code_semantic_hints("We get the report and put it away");
         assert!(prose.noun_candidates.is_empty(), "{prose:?}");
+    }
+
+    #[test]
+    fn an_action_keeps_its_own_verb() {
+        for (word, verb) in [
+            ("saved", "save"),
+            ("persisted", "persist"),
+            ("removed", "remove"),
+            ("gets", "get"),
+            ("verified", "verify"),
+            ("encoded", "encode"),
+            ("compiled", "compile"),
+            ("releases", "release"),
+        ] {
+            assert_eq!(normalize_action(word), verb);
+            assert_eq!(normalize_action(verb), verb);
+        }
     }
 }

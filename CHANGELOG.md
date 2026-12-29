@@ -20,6 +20,8 @@ All notable changes to **The Aive** are documented here from the current product
 - **Repeated runs fold into their habit.** The runs of one action are one record with its counts instead of a record each: 5,000 runs take 0.6 to 2.0 MB instead of 6.4 MB, and the habits and sequences formed from them are the same. Only identical actions are folded; what was said about a habit stays whole. (Kotlin not compiled, tests not run.)
 - **Learning from a chat no longer loads the whole bank.** Each step reads the chat it is on and the queue, and the words of a message are looked up on disk. (Kotlin not compiled, tests not run.)
 - **Removed "Stop trying" from the memory queue.** It let a chat leave the queue without ever becoming memory. A chat that keeps failing waits until it is retried.
+- **A long memory's vector covers all of it.** Only its first 512 tokens were read before; the rest could not be found by meaning. (Kotlin not compiled, tests not run.)
+- **A verb keeps its own word.** "Saved" was filed as "persist", "removed" as "delete" and "verify" as "test", so the same act had two names.
 - Bisociation reads the few memories around its seed instead of the whole bank.
 - A weak match comes last instead of being left out, and every recalled memory gets a share of the prompt.
 - An on-device task whose adapter cannot run is refused with the reason, instead of being answered by an untrained base model.

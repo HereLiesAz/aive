@@ -19,6 +19,7 @@ import com.hereliesaz.geministrator.memory.AndroidOrtEmbeddingInferenceRuntime
 import com.hereliesaz.geministrator.memory.AndroidOrtEmbeddingModelAdapter
 import com.hereliesaz.geministrator.memory.AndroidOrtMemorySessionManager
 import com.hereliesaz.geministrator.memory.EmbeddingAssociationLinkerMicroAgent
+import com.hereliesaz.geministrator.memory.EmbeddingBatch
 import com.hereliesaz.geministrator.memory.MemoryComputePreference
 import com.hereliesaz.geministrator.memory.MemoryEmbeddingInferenceRequest
 import com.hereliesaz.geministrator.memory.MemoryEmbeddingModel
@@ -54,7 +55,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
-import kotlin.math.sqrt
 
 internal class InstalledMemoryModel(val root: File, val onnxModel: File, val tokenizerJson: File)
 
@@ -166,7 +166,7 @@ private class InstalledAndroidMemoryArtifactResolver(
         installer.installed()?.onnxModel?.absolutePath ?: error("The local model for ${artifact.artifactId} is not installed")
 }
 
-/** Mean-pooled, L2-normalized sentence embeddings. */
+/** Mean-pooled, L2-normalized sentence embeddings of whole texts, however long ([EmbeddingBatch]). */
 private class AndroidMemoryEmbeddingAdapter(
     private val installer: AndroidMemoryModelInstaller,
 ) : AndroidOrtEmbeddingModelAdapter {
@@ -174,94 +174,27 @@ private class AndroidMemoryEmbeddingAdapter(
 
     override suspend fun embed(session: OrtSession, request: MemoryEmbeddingInferenceRequest): List<List<Float>> {
         val installed = installer.installed() ?: error("The local model for ${request.artifact.artifactId} is not installed")
-        HuggingFaceTokenizer.newInstance(installed.tokenizerJson.parentFile!!.toPath()).use { tokenizer ->
-            val encodings = request.texts.map { text -> tokenizer.encode(text) }
-            val maxLength = encodings.maxOf { it.ids.size }
-            require(maxLength > 0) { "Embedding tokenizer returned no tokens" }
-            val batch = encodings.size
-            val inputIds = LongArray(batch * maxLength)
-            val attentionMask = LongArray(batch * maxLength)
-            encodings.forEachIndexed { row, encoding ->
-                encoding.ids.forEachIndexed { column, token ->
-                    inputIds[row * maxLength + column] = token
-                    attentionMask[row * maxLength + column] = 1L
-                }
+        val batch = HuggingFaceTokenizer.newInstance(installed.tokenizerJson.parentFile!!.toPath(), EmbeddingBatch.TOKENIZER_OPTIONS).use { tokenizer ->
+            EmbeddingBatch(request.texts.map { tokenizer.encode(it).ids })
+        }
+        val inputs = linkedMapOf<String, OnnxTensor>()
+        try {
+            session.inputInfo.keys.forEach { name ->
+                inputs[name] = OnnxTensor.createTensor(environment, LongBuffer.wrap(batch.input(name)), batch.shape)
             }
-
-            val inputs = linkedMapOf<String, OnnxTensor>()
-            val shape = longArrayOf(batch.toLong(), maxLength.toLong())
-            val result = try {
-                session.inputInfo.keys.forEach { name ->
-                    inputs[name] = when (name) {
-                        "input_ids" -> longTensor(inputIds, shape)
-                        "attention_mask" -> longTensor(attentionMask, shape)
-                        "token_type_ids" -> longTensor(LongArray(batch * maxLength), shape)
-                        else -> error("Unsupported memory embedding model input $name")
-                    }
-                }
-                session.run(inputs)
-            } finally {
-                inputs.values.forEach(OnnxTensor::close)
+            session.run(inputs).use { output ->
+                val tensor = (
+                    output.get("sentence_embedding").orElse(null)
+                        ?: output.get("last_hidden_state").orElse(null)
+                        ?: output.iterator().asSequence().map { it.value }.filterIsInstance<OnnxTensor>().firstOrNull()
+                    ) as? OnnxTensor ?: error("Embedding model produced no tensor output")
+                val buffer = tensor.floatBuffer ?: error("Embedding output cannot be represented as floats")
+                return batch.vectors(FloatArray(buffer.remaining()).also { buffer.get(it) }, tensor.info.shape)
             }
-            result.use { output ->
-                val preferred = output.get("sentence_embedding").orElse(null)
-                    ?: output.get("last_hidden_state").orElse(null)
-                    ?: output.iterator().asSequence().map { it.value }.filterIsInstance<OnnxTensor>().firstOrNull()
-                    ?: error("Embedding model produced no tensor output")
-                val tensor = preferred as? OnnxTensor ?: error("Embedding output is not a tensor")
-                return extractEmbeddings(tensor, attentionMask, batch, maxLength)
-            }
+        } finally {
+            inputs.values.forEach(OnnxTensor::close)
         }
     }
-
-    private fun extractEmbeddings(
-        tensor: OnnxTensor,
-        attentionMask: LongArray,
-        batch: Int,
-        sequenceLength: Int,
-    ): List<List<Float>> {
-        val shape = tensor.info.shape
-        val values = tensor.floatBuffer ?: error("Embedding output cannot be represented as floats")
-        return when (shape.size) {
-            2 -> {
-                require(shape[0].toInt() == batch)
-                val dimension = shape[1].toInt()
-                List(batch) { row ->
-                    normalize(List(dimension) { column -> values.get(row * dimension + column) })
-                }
-            }
-            3 -> {
-                require(shape[0].toInt() == batch)
-                val modelSequence = shape[1].toInt()
-                val dimension = shape[2].toInt()
-                require(modelSequence == sequenceLength)
-                List(batch) { row ->
-                    val pooled = FloatArray(dimension)
-                    var tokenCount = 0
-                    for (token in 0 until sequenceLength) {
-                        if (attentionMask[row * sequenceLength + token] == 0L) continue
-                        tokenCount++
-                        val offset = (row * sequenceLength + token) * dimension
-                        for (dimensionIndex in 0 until dimension) {
-                            pooled[dimensionIndex] += values.get(offset + dimensionIndex)
-                        }
-                    }
-                    require(tokenCount > 0)
-                    normalize(pooled.map { it / tokenCount.toFloat() })
-                }
-            }
-            else -> error("Unexpected embedding output shape ${shape.contentToString()}")
-        }
-    }
-
-    private fun normalize(vector: List<Float>): List<Float> {
-        val norm = sqrt(vector.sumOf { value -> (value * value).toDouble() }).toFloat()
-        if (norm == 0f) return vector
-        return vector.map { it / norm }
-    }
-
-    private fun longTensor(values: LongArray, shape: LongArray): OnnxTensor =
-        OnnxTensor.createTensor(environment, LongBuffer.wrap(values), shape)
 }
 
 /** On-device models: the memory layer's vector model and the LiteRT-LM small-task model; what is installed, and installs/removals on request. */

@@ -1,7 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
 // The deterministic lexical analyzer (MemoryLexicon, RuleBasedMemoryLexicon, MemoryLexicalAnalyzer) is Rust's alone: its terms and pair
-// evidence cross as [lexicalTermsNatively] and [lexicalPairEvidenceNatively]; the Java golden `jvm_lexical_features_parity.rs` keeps it frozen.
+// evidence cross as [lexicalTermsNatively] and [lexicalPairEvidenceNatively]; `jvm_lexical_features_parity.rs` holds what it answers.
 
 internal fun String.looksStronglyTechnical(): Boolean =
     '`' in this ||

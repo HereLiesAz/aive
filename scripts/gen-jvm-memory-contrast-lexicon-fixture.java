@@ -1,3 +1,4 @@
+// FROZEN: the Kotlin this drove, or the jar it was driven from (`memoryServer`), is gone, so it cannot be run again. It is kept to say how the fixture was made.
 // Regenerates rust/crates/aive-memory/tests/data/jvm_memory_contrast_lexicon_fixture.txt: the Kotlin WordNet contrast lexicon (MemoryContrastLexicon in
 // MemoryContrast.kt: synonymy over the three most frequent senses, sameWords, sibling concepts under a common hypernym within two levels) and the
 // contrast detector that reads it (MemoryContrast.between / contrasts / anyContrast with a WordNet), DRIVEN FROM THE REAL KOTLIN JAR (the shared-desktop.jar of

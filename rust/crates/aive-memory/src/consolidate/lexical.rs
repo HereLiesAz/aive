@@ -1,6 +1,6 @@
-//! `MemoryLexicalSemantics.kt`: `RuleBasedMemoryLexicon.resolveVerb` (a verb only when its normalized form belongs to the bounded action
-//! vocabulary Aive already treats as meaningful; [`resolve_verb`] keeps only the lemma) and `MemoryLexicalAnalyzer.analyze` ([`lexical_features`]:
-//! the deterministic features the lexical associator groups memories by).
+//! The plain forms of a text's words, its code names and its actions ([`lexical_features`]), which recall adds to a question
+//! ([`lexical_terms`]). A verb is known only when its plain form is in a bounded vocabulary of actions ([`resolve_verb`]), and it keeps its own
+//! verb: "saved" is "save", not "persist". Ported from `MemoryLexicalSemantics.kt`, which mapped some verbs to others.
 
 use super::kt::{is_blank, lowercase, trim, units};
 use super::synthesis::memory_semantic_key as semantic_key;
@@ -16,28 +16,17 @@ const VERB_DETACHMENT_RULES: &[(&str, &str)] = &[
     ("s", ""),
 ];
 
-const ACTION_NORMALIZATION: &[(&str, &str)] = &[
+/// The forms the suffix rules cannot undo.
+const IRREGULAR_ACTIONS: &[(&str, &str)] = &[
     ("wrote", "write"),
     ("written", "write"),
     ("sent", "send"),
     ("built", "build"),
     ("ran", "run"),
     ("read", "read"),
-    ("saved", "persist"),
-    ("saving", "persist"),
-    ("saves", "persist"),
-    ("persisted", "persist"),
-    ("persists", "persist"),
-    ("removed", "delete"),
-    ("removes", "delete"),
-    ("deleted", "delete"),
-    ("deletes", "delete"),
-    ("fetched", "fetch"),
-    ("fetches", "fetch"),
-    ("got", "fetch"),
-    ("gets", "fetch"),
+    ("got", "get"),
+    ("getting", "get"),
     ("verified", "verify"),
-    ("verifies", "verify"),
 ];
 
 const CANONICAL_ACTIONS: &[&str] = &[
@@ -48,6 +37,7 @@ const CANONICAL_ACTIONS: &[&str] = &[
     "generate",
     "read",
     "fetch",
+    "get",
     "load",
     "receive",
     "download",
@@ -100,7 +90,7 @@ fn lexical_token(word: &str) -> Option<String> {
 
 fn normalize_known_action(value: &str) -> Option<String> {
     let lower = semantic_key(value);
-    if let Some((_, to)) = ACTION_NORMALIZATION.iter().find(|(from, _)| *from == lower) {
+    if let Some((_, to)) = IRREGULAR_ACTIONS.iter().find(|(from, _)| *from == lower) {
         return Some((*to).to_string());
     }
     if CANONICAL_ACTIONS.contains(&lower.as_str()) {
@@ -248,7 +238,7 @@ fn len16_ascii(s: &str) -> usize {
 fn action_family(lemma: &str) -> &'static str {
     match lemma {
         "create" | "build" | "compile" | "assemble" | "generate" => "creation",
-        "read" | "fetch" | "load" | "receive" | "download" => "acquisition",
+        "read" | "fetch" | "get" | "load" | "receive" | "download" => "acquisition",
         "write" | "update" | "save" | "persist" | "serialize" | "upload" | "send" => "persistence",
         "delete" | "remove" => "deletion",
         "parse" | "deserialize" | "decode" | "map" | "filter" | "sort" | "transform" => {
@@ -451,4 +441,26 @@ pub fn lexical_terms(text: &str) -> Vec<String> {
         }
     }
     terms
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_verb_keeps_its_own_verb_in_every_form() {
+        for (forms, verb) in [
+            (&["save", "saves", "saved", "saving"][..], "save"),
+            (&["persist", "persists", "persisted"], "persist"),
+            (&["remove", "removes", "removed", "removing"], "remove"),
+            (&["delete", "deletes", "deleted"], "delete"),
+            (&["get", "gets", "got"], "get"),
+            (&["fetch", "fetches", "fetched"], "fetch"),
+            (&["verify", "verifies", "verified"], "verify"),
+        ] {
+            for form in forms {
+                assert_eq!(resolve_verb(form).as_deref(), Some(verb), "{form}");
+            }
+        }
+    }
 }

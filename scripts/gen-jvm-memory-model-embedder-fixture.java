@@ -1,3 +1,4 @@
+// FROZEN: the Kotlin this drove, or the jar it was driven from (`memoryServer`), is gone, so it cannot be run again. It is kept to say how the fixture was made.
 // Regenerates rust/crates/aive-memory/tests/data/jvm_memory_model_embedder_fixture.txt: the Kotlin ModelTextEmbedder (memory/ModelTextEmbedder.kt) -- the
 // installed model with the built-in space behind it, the switch to the fallback on a failure, the retry, the blank-text rule, the width checks -- DRIVEN FROM
 // THE REAL KOTLIN JAR (the shared-desktop.jar of the memoryServer install). The model is a scripted function (a pure function of each text and the width the

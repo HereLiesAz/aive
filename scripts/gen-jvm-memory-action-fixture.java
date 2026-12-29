@@ -1,3 +1,4 @@
+// FROZEN: the Kotlin this drove, or the jar it was driven from (`memoryServer`), is gone, so it cannot be run again. It is kept to say how the fixture was made.
 // Regenerates rust/crates/aive-memory/tests/data/jvm_memory_action_fixture.txt: the Kotlin action fold, ActionFrameText.kt and ActionFold.kt
 // (parse, render, readFolded, fold, plan, stepsOf, contrast, register), `actionFolds` and the action `BridgeFold.batch` of MemoryConsolidation.kt,
 // and the contrast step with real action steps (MemoryVariantRegister.contrastMutation), transcribed into Java. The JSON elements are the REAL

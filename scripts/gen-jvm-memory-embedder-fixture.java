@@ -1,3 +1,4 @@
+// FROZEN: the Kotlin this drove, or the jar it was driven from (`memoryServer`), is gone, so it cannot be run again. It is kept to say how the fixture was made.
 // Regenerates rust/crates/aive-memory/tests/data/jvm_memory_embedder_fixture.txt: the Kotlin BuiltInTextEmbedder (vector/TextEmbedder.kt) -- the hashing
 // embedder -- DRIVEN FROM THE REAL KOTLIN JAR (the shared-desktop.jar of the memoryServer install), not transcribed: its id, version and the raw bits of every
 // component of embedOne(text), with and without a concept function (a pure function of the word's String.hashCode, written the same way in the Rust test).

@@ -77,6 +77,32 @@ fn a_verified_archive_installs_where_the_kotlin_installer_puts_it() {
 }
 
 #[test]
+fn an_archive_with_an_entry_outside_its_directory_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("models");
+    let path = dir.path().join("escaping.tar.gz");
+    let encoder = flate2::write::GzEncoder::new(
+        std::fs::File::create(&path).unwrap(),
+        flate2::Compression::fast(),
+    );
+    let mut tar = tar::Builder::new(encoder);
+    let mut header = tar::Header::new_gnu();
+    // `append_data` refuses such a name, so it is written into the header as an attacker's archive would have it.
+    let name = b"../../escaped.txt";
+    header.as_mut_bytes()[..name.len()].copy_from_slice(name);
+    header.set_size(1);
+    header.set_mode(0o644);
+    header.set_cksum();
+    tar.append(&header, &b"x"[..]).unwrap();
+    tar.into_inner().unwrap().finish().unwrap().flush().unwrap();
+
+    let refused = install_verified(&path, &root).unwrap_err();
+    assert!(refused.contains("Unsafe archive entry"), "{refused}");
+    assert!(installed(&root).is_none());
+    assert!(!root.join("escaped.txt").exists() && !dir.path().join("escaped.txt").exists());
+}
+
+#[test]
 fn an_archive_without_a_tokenizer_or_a_model_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("models");

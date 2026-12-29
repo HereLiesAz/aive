@@ -1,5 +1,5 @@
-//! The lexical analyzer against the real Kotlin jar driven from Java (`scripts/gen-jvm-memory-lexical-features-fixture.java`): 600 texts'
-//! features (kind, value, confidence within 2e-5, order) and their terms (`memoryLexicalTerms`).
+//! 600 texts' features (kind, value, confidence within 2e-5, order) and their terms. The answers were the Kotlin analyzer's, which is gone;
+//! 111 of them were changed on 2026-12-29, when "saved", "removes", "got" and "verify" stopped being answered with another verb.
 
 use aive_memory::consolidate::lexical::{lexical_features, lexical_terms};
 
@@ -22,7 +22,7 @@ fn bits(s: &str) -> f32 {
 }
 
 #[test]
-fn texts_features_and_terms_match_kotlin() {
+fn texts_features_and_terms_are_as_recorded() {
     let mut texts = 0;
     for line in FIXTURE.lines() {
         let f: Vec<&str> = line.split(' ').collect();
