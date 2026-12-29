@@ -11,9 +11,9 @@ internal object MemoryValidTime {
         node.sourceEpisodeIds.mapNotNull { episodesById[it]?.occurredAtEpochMillis }.minOrNull()
 
     /** Extraction: each node takes its sources' time as its valid-from when they carry one. */
-    fun stampExtracted(snapshot: MemorySnapshot, nodes: List<MemoryNode>): List<MemoryNode> {
+    suspend fun stampExtracted(store: MemoryStore, nodes: List<MemoryNode>): List<MemoryNode> {
         if (nodes.isEmpty()) return nodes
-        val episodesById = snapshot.episodes.associateBy(MemoryEpisode::id)
+        val episodesById = store.episodesByIds(nodes.flatMapTo(linkedSetOf()) { it.sourceEpisodeIds }).associateBy(MemoryEpisode::id)
         return nodes.map { node ->
             val time = sourceTime(episodesById, node)
             if (time == null || time == node.validFromEpochMillis) node else node.copy(validFromEpochMillis = time)

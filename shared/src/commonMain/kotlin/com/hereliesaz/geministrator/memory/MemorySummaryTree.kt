@@ -24,7 +24,7 @@ import kotlin.time.TimeSource
  * Every node is an [MemoryNodeKind.Outline] memory node with `Outlines` edges parent → child, its
  * level (root 0), path and cues (top TF-IDF terms); the producing-workflow tag is stamped by the lineage store as on every
  * memory. An interior node is a summary of its children under the existing size rules: its children
- * are the contributors of a combined rewrite (MemoryRewrite.kt), so its limit is
+ * are what its text is made from (MemoryRewrite.kt), so its limit is
  * `memoryRewriteLimit(children)` and it records the folded original size and life position. No
  * tighter budget is imposed toward the root; the combining rule alone makes upper levels shorter
  * and further along the curve. Built once, before the episode's memories are consolidated.
@@ -36,11 +36,11 @@ internal object MemorySummaryTree {
 
     private class Built(val node: MemoryNode, val state: MemorySizeState)
 
-    suspend fun mutationFor(snapshot: MemorySnapshot, episodeId: MemoryEpisodeId, nowEpochMillis: Long, chain: MemorySummarizerChain): MemoryStoreMutation {
+    suspend fun mutationFor(store: MemoryStore, episodeId: MemoryEpisodeId, nowEpochMillis: Long, chain: MemorySummarizerChain): MemoryStoreMutation {
         val rootId = rootId(episodeId)
-        if (snapshot.nodes.any { it.id == rootId }) return MemoryStoreMutation()
-        val episode = snapshot.episodes.firstOrNull { it.id == episodeId } ?: return MemoryStoreMutation()
-        val units = unitsOf(snapshot, episode)
+        if (store.nodesByIds(listOf(rootId)).isNotEmpty()) return MemoryStoreMutation()
+        val episode = store.episodesByIds(listOf(episodeId)).firstOrNull() ?: return MemoryStoreMutation()
+        val units = unitsOf(store.sectionsInEpisode(episodeId), episode)
         if (units.isEmpty()) return MemoryStoreMutation()
         val mark = TimeSource.Monotonic.markNow()
         val embedBefore = chain.metrics.embeddingCalls
@@ -128,8 +128,8 @@ internal object MemorySummaryTree {
     }
 
     /** The episode's paragraphs in order: each section's paragraph-level blocks (chunks when unsectioned). */
-    private fun unitsOf(snapshot: MemorySnapshot, episode: MemoryEpisode): List<Para> {
-        val sections = snapshot.sections.filter { it.episodeId == episode.id }.sortedBy(MemorySection::ordinal)
+    private fun unitsOf(written: List<MemorySection>, episode: MemoryEpisode): List<Para> {
+        val sections = written.sortedBy(MemorySection::ordinal)
         if (sections.isNotEmpty()) {
             return sections.flatMap { section ->
                 val part = section.sourceChunkIds.minOfOrNull { partOf(it.value) } ?: ""

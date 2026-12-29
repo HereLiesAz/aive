@@ -51,11 +51,12 @@ class MemoryConsolidationQueue(
             envelope.toEpisode(envelope.episodeId(), maxChunkChars)
         }.distinctBy { it.id }
         while (true) {
-            val snapshot = store.read()
-            val retained = snapshot.episodes.mapTo(hashSetOf()) { it.id }
+            // The revision first: whatever is written after it is read makes the commit stale, and the batch is read again.
+            val revision = store.revision()
+            val retained = store.episodesByIds(incoming.map { it.id }).mapTo(hashSetOf()) { it.id }
             val episodes = incoming.filterNot { it.id in retained }
             if (episodes.isEmpty()) return 0
-            val first = snapshot.nextQueueSequence()
+            val first = store.lastQueueSequence() + 1L
             val entries = episodes.mapIndexed { index, episode ->
                 val sequence = first + index
                 MemoryQueueEntry(
@@ -66,7 +67,7 @@ class MemoryConsolidationQueue(
                     createdAtEpochMillis = episode.createdAtEpochMillis,
                 )
             }
-            if (store.commit(snapshot.revision, MemoryStoreMutation(episodesToAdd = episodes, queueUpserts = entries))) {
+            if (store.commit(revision, MemoryStoreMutation(episodesToAdd = episodes, queueUpserts = entries))) {
                 return episodes.size
             }
         }
@@ -85,8 +86,8 @@ class MemoryConsolidationQueue(
         priority: MemoryQueuePriority = MemoryQueuePriority.Next,
     ): MemoryQueueEntry {
         while (true) {
-            val snapshot = store.read()
-            val sequence = snapshot.nextQueueSequence()
+            val revision = store.revision()
+            val sequence = store.lastQueueSequence() + 1L
             val episodeId = request.episodeId(sequence)
             val episode = request.toEpisode(episodeId, maxChunkChars)
             val entry = MemoryQueueEntry(
@@ -98,7 +99,7 @@ class MemoryConsolidationQueue(
             )
             if (
                 store.commit(
-                    expectedRevision = snapshot.revision,
+                    expectedRevision = revision,
                     mutation = MemoryStoreMutation(
                         episodesToAdd = listOf(episode),
                         queueUpserts = listOf(entry),
@@ -117,10 +118,9 @@ class MemoryConsolidationQueue(
      */
     internal suspend fun enqueueBankBatch(requests: List<MemoryBankRequest>): Boolean {
         require(requests.isNotEmpty())
-        val snapshot = store.read()
-        if (snapshot.episodes.isNotEmpty() || snapshot.queue.isNotEmpty() || snapshot.nodes.isNotEmpty() ||
-            snapshot.sections.isNotEmpty() || snapshot.edges.isNotEmpty()) return false
-        val first = snapshot.nextQueueSequence()
+        // A bank that anything was ever written to is past its first revision.
+        if (store.revision() != 0L) return false
+        val first = 1L
         val episodes = requests.mapIndexed { index, request ->
             request.toEpisode(request.episodeId(first + index), maxChunkChars)
         }
@@ -134,7 +134,7 @@ class MemoryConsolidationQueue(
                 createdAtEpochMillis = episode.createdAtEpochMillis,
             )
         }
-        return store.commit(snapshot.revision, MemoryStoreMutation(episodesToAdd = episodes, queueUpserts = entries))
+        return store.commit(0L, MemoryStoreMutation(episodesToAdd = episodes, queueUpserts = entries))
     }
 
     private suspend fun enqueueEpisode(
@@ -142,15 +142,16 @@ class MemoryConsolidationQueue(
         priority: MemoryQueuePriority,
     ): MemoryQueueEntry {
         while (true) {
-            val snapshot = store.read()
-            val existing = snapshot.queue.firstOrNull { it.episodeId == episode.id }
+            val revision = store.revision()
+            // An episode is queued in the commit that adds it, so one the bank does not hold has no entry to look for.
+            val existing = if (store.episodesByIds(listOf(episode.id)).isEmpty()) null else store.queueEntry { it.episodeId == episode.id }
             if (existing != null) {
                 if (
                     existing.status != MemoryQueueStatus.Complete &&
                     priority.ordinal > existing.priority.ordinal
                 ) {
                     val promoted = existing.copy(priority = priority)
-                    if (store.commit(snapshot.revision, MemoryStoreMutation(queueUpserts = listOf(promoted)))) {
+                    if (store.commit(revision, MemoryStoreMutation(queueUpserts = listOf(promoted)))) {
                         return promoted
                     }
                     continue
@@ -158,7 +159,7 @@ class MemoryConsolidationQueue(
                 return existing
             }
 
-            val sequence = snapshot.nextQueueSequence()
+            val sequence = store.lastQueueSequence() + 1L
             val entry = MemoryQueueEntry(
                 id = MemoryQueueId("queue-$sequence-${episode.id.value}"),
                 sequence = sequence,
@@ -168,7 +169,7 @@ class MemoryConsolidationQueue(
             )
             if (
                 store.commit(
-                    expectedRevision = snapshot.revision,
+                    expectedRevision = revision,
                     mutation = MemoryStoreMutation(
                         episodesToAdd = listOf(episode),
                         queueUpserts = listOf(entry),
@@ -180,9 +181,6 @@ class MemoryConsolidationQueue(
         }
     }
 }
-
-private fun MemorySnapshot.nextQueueSequence(): Long =
-    (queue.maxOfOrNull(MemoryQueueEntry::sequence) ?: 0L) + 1L
 
 sealed interface MemoryConsolidationResult {
     data object Idle : MemoryConsolidationResult
@@ -224,19 +222,15 @@ class MemoryConsolidator(
      * packets; entries at the same priority remain FIFO by sequence. An entry that has failed
      * [MemoryConsolidationPolicy.maxAttempts] times is parked and skipped, so one permanent failure
      * cannot hold the head of the queue forever.
+     *
+     * The bank is never read whole: the revision is read first and then only what the step needs, by key. A commit against that revision
+     * fails if anything was written since, and the step is read again.
      */
     suspend fun processNext(nowEpochMillis: Long): MemoryConsolidationResult {
         while (true) {
-            val snapshot = store.read()
-            val entry = snapshot.queue
-                .asSequence()
-                .filter { it.status != MemoryQueueStatus.Complete && !it.isParked() }
-                .sortedWith(
-                    compareByDescending<MemoryQueueEntry> { it.priority.ordinal }
-                        .thenBy { it.sequence },
-                )
-                .firstOrNull()
-                ?: return MemoryConsolidationResult.Idle
+            val revision = store.revision()
+            val unfinished = store.unfinishedQueue()
+            val entry = unfinished.workable(policy).firstOrNull() ?: return MemoryConsolidationResult.Idle
 
             // Deterministic contrast step, once the episode's memories are written and before similar memories are
             // consolidated: divergence markers and the variant register, written by code for every engine.
@@ -244,7 +238,7 @@ class MemoryConsolidator(
                 val register = contrastStep(entry.episodeId, nowEpochMillis)
                 if (register.nodesToAdd.isEmpty() && register.edgesToAdd.isEmpty()) {
                     registeredEpisodes += entry.episodeId
-                } else if (store.commit(snapshot.revision, register)) {
+                } else if (store.commit(revision, register)) {
                     registeredEpisodes += entry.episodeId
                 }
                 continue
@@ -254,15 +248,15 @@ class MemoryConsolidator(
             // Deterministic apart from an optional model clerk.
             if (entry.stage == MemoryConsolidationStage.Consolidation && entry.episodeId !in outlinedEpisodes) {
                 lateinit var tree: MemoryStoreMutation
-                summarizer.whileLoaded { tree = MemorySummaryTree.mutationFor(snapshot, entry.episodeId, nowEpochMillis, summarizer) }
-                if (tree.nodesToAdd.isEmpty() || store.commit(snapshot.revision, tree)) outlinedEpisodes += entry.episodeId
+                summarizer.whileLoaded { tree = MemorySummaryTree.mutationFor(store, entry.episodeId, nowEpochMillis, summarizer) }
+                if (tree.nodesToAdd.isEmpty() || store.commit(revision, tree)) outlinedEpisodes += entry.episodeId
                 continue
             }
 
             // Consolidation: each group of similar memories becomes one text made from all of them. It needs no clerk and leaves
             // nothing half done, so the entry finishes with it.
             if (entry.stage == MemoryConsolidationStage.Consolidation) {
-                val similar = consolidateSimilar(snapshot, entry, nowEpochMillis)
+                val similar = consolidateSimilar(unfinished, entry, nowEpochMillis)
                 val completed = entry.copy(
                     stage = MemoryConsolidationStage.Complete,
                     cursor = 0,
@@ -273,7 +267,7 @@ class MemoryConsolidator(
                 )
                 if (
                     store.commit(
-                        snapshot.revision,
+                        revision,
                         MemoryStoreMutation(nodesToAdd = similar.nodesToAdd, edgesToAdd = similar.edgesToAdd, queueUpserts = listOf(completed)),
                     )
                 ) {
@@ -284,14 +278,14 @@ class MemoryConsolidator(
 
             if (entry.stage == MemoryConsolidationStage.Complete) {
                 val completed = entry.copy(status = MemoryQueueStatus.Complete, lastError = null)
-                if (store.commit(snapshot.revision, MemoryStoreMutation(queueUpserts = listOf(completed)))) {
+                if (store.commit(revision, MemoryStoreMutation(queueUpserts = listOf(completed)))) {
                     return MemoryConsolidationResult.Completed(entry.id)
                 }
                 continue
             }
 
             val plan = try {
-                buildPacket(snapshot, entry)
+                buildPacket(entry)
             } catch (failure: IllegalArgumentException) {
                 val reason = failure.message ?: "Oversized memory work item prevented packet construction"
                 markFailed(entry, reason)
@@ -305,12 +299,12 @@ class MemoryConsolidator(
                     status = MemoryQueueStatus.Pending,
                     lastError = null,
                 )
-                store.commit(snapshot.revision, MemoryStoreMutation(queueUpserts = listOf(advanced)))
+                store.commit(revision, MemoryStoreMutation(queueUpserts = listOf(advanced)))
                 continue
             }
 
             val processing = entry.copy(status = MemoryQueueStatus.Processing, lastError = null)
-            if (!store.commit(snapshot.revision, MemoryStoreMutation(queueUpserts = listOf(processing)))) {
+            if (!store.commit(revision, MemoryStoreMutation(queueUpserts = listOf(processing)))) {
                 continue
             }
 
@@ -331,11 +325,11 @@ class MemoryConsolidator(
             }
 
             // Valid time is the engine's: an extracted memory became true when its source says it happened.
-            val batch = validated.copy(nodesToAdd = MemoryValidTime.stampExtracted(snapshot, validated.nodesToAdd))
+            val batch = validated.copy(nodesToAdd = MemoryValidTime.stampExtracted(store, validated.nodesToAdd))
 
             while (true) {
-                val latest = store.read()
-                val current = latest.queue.firstOrNull { it.id == entry.id }
+                val latest = store.revision()
+                val current = store.queueEntry { it.id == entry.id }
                     ?: error("Memory queue entry ${entry.id.value} disappeared")
                 if (current.stage != entry.stage) break
 
@@ -359,7 +353,7 @@ class MemoryConsolidator(
 
                 if (
                     store.commit(
-                        expectedRevision = latest.revision,
+                        expectedRevision = latest,
                         mutation = MemoryStoreMutation(
                             sectionsToAdd = batch.sectionsToAdd,
                             nodesToAdd = batch.nodesToAdd,
@@ -382,14 +376,13 @@ class MemoryConsolidator(
     private var mirror: NativeBankMirror? = null
 
     /**
-     * The file of the one bank this consolidator works on ([MemoryStore.physicalBanks], which the app's wrappers hand on). A store that reads more
-     * than one bank (a workflow with ancestors) or whose bank has no file is given a Rust-owned mirror of everything it reads, brought up to date
-     * ([NativeBankMirror]): the own file alone does not hold the inherited memories. The
-     * contrast step and the consolidation of similar memories are Rust's over that file; a native core that is missing or refuses the call throws
+     * The file of the one bank this consolidator works on: the first of [MemoryStore.physicalBanks], which is the workflow's own. Its ancestors'
+     * banks are not consolidated here ([ShortTermView]). A bank with no file is given a Rust-owned mirror, brought up to date
+     * ([NativeBankMirror]). The contrast step and the consolidation of similar memories are Rust's over that file; a native core that is missing or refuses the call throws
      * [com.hereliesaz.geministrator.NativeCoreUnavailable], and there is no fallback.
      */
     private suspend fun nativePath(): String {
-        store.physicalBanks().singleOrNull()?.store?.bankFilePath?.let { return it }
+        store.physicalBanks().first().store.bankFilePath?.let { return it }
         val current = mirror ?: NativeBankMirror(store).also { mirror = it }
         return current.path()
     }
@@ -405,11 +398,9 @@ class MemoryConsolidator(
      * unfinished waits until they are, so nothing is made from part of a session. The vectors choose the sentence, so the core is asked
      * again with the ones it lacks until it lacks none; if they cannot be made it chooses without them.
      */
-    private suspend fun consolidateSimilar(snapshot: MemorySnapshot, entry: MemoryQueueEntry, nowEpochMillis: Long): MemoryMutationBatch {
-        val unfinished = snapshot.queue
-            .filter { it.status != MemoryQueueStatus.Complete && it.id != entry.id }
-            .mapTo(linkedSetOf()) { it.episodeId }
-        val projectId = snapshot.episodes.firstOrNull { it.id == entry.episodeId }?.projectId
+    private suspend fun consolidateSimilar(queue: List<MemoryQueueEntry>, entry: MemoryQueueEntry, nowEpochMillis: Long): MemoryMutationBatch {
+        val unfinished = queue.filter { it.id != entry.id }.mapTo(linkedSetOf()) { it.episodeId }
+        val projectId = store.episodesByIds(listOf(entry.episodeId)).firstOrNull()?.projectId
         // Without the dictionary and the tagger only sentences that share words are made one.
         runCatchingCancellable { MemoryLanguage.load() }
         val path = nativePath()
@@ -429,7 +420,7 @@ class MemoryConsolidator(
             runCatchingCancellable {
                 MemoryReembedder(embedder, saved, { space, limit -> store.clerkNodesWithoutVectors(space, limit) }).memories()
             }
-            if (store.physicalBanks().singleOrNull()?.store?.bankFilePath == null) mirror?.syncVectors(embedder.space)
+            if (store.physicalBanks().first().store.bankFilePath == null) mirror?.syncVectors(embedder.space)
         }
         val vectors = hashMapOf<String, FloatArray>()
         var space: String? = null
@@ -445,9 +436,6 @@ class MemoryConsolidator(
         }
     }
 
-    private fun MemoryQueueEntry.isParked(): Boolean =
-        status == MemoryQueueStatus.Failed && attempt >= policy.maxAttempts
-
     private suspend fun failed(entry: MemoryQueueEntry, reason: String, retryAfterMillis: Long? = null): MemoryConsolidationResult {
         markFailed(entry, reason)
         return MemoryConsolidationResult.Failed(entry.id, entry.stage, reason, retryAfterMillis)
@@ -455,26 +443,23 @@ class MemoryConsolidator(
 
     private suspend fun markFailed(entry: MemoryQueueEntry, reason: String) {
         while (true) {
-            val snapshot = store.read()
-            val current = snapshot.queue.firstOrNull { it.id == entry.id } ?: return
+            val revision = store.revision()
+            val current = store.queueEntry { it.id == entry.id } ?: return
             if (current.stage != entry.stage) return
             val failed = current.copy(
                 status = MemoryQueueStatus.Failed,
                 attempt = current.attempt + 1,
                 lastError = reason.take(1_000),
             )
-            if (store.commit(snapshot.revision, MemoryStoreMutation(queueUpserts = listOf(failed)))) return
+            if (store.commit(revision, MemoryStoreMutation(queueUpserts = listOf(failed)))) return
         }
     }
 
-    private suspend fun buildPacket(snapshot: MemorySnapshot, entry: MemoryQueueEntry): PacketPlan? {
-        val episode = snapshot.episodes.firstOrNull { it.id == entry.episodeId }
-            ?: error("Memory episode ${entry.episodeId.value} is missing")
-
+    private suspend fun buildPacket(entry: MemoryQueueEntry): PacketPlan? {
         val allItems = when (entry.stage) {
-            MemoryConsolidationStage.Sectioning -> episode.chunks.map(MemorySourceChunk::asWorkItem)
-            MemoryConsolidationStage.Salience -> snapshot.sections
-                .filter { it.episodeId == entry.episodeId }
+            MemoryConsolidationStage.Sectioning -> store.episodesByIds(listOf(entry.episodeId)).firstOrNull()?.chunks?.map(MemorySourceChunk::asWorkItem)
+                ?: error("Memory episode ${entry.episodeId.value} is missing")
+            MemoryConsolidationStage.Salience -> store.sectionsInEpisode(entry.episodeId)
                 .sortedBy(MemorySection::ordinal)
                 .map(MemorySection::asWorkItem)
             MemoryConsolidationStage.Tags,

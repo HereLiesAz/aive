@@ -53,7 +53,7 @@ class MemoryValidTimeTest {
 
         val snapshot = MemorySnapshot(episodes = listOf(dated, undated))
         val stamped = MemoryValidTime.stampExtracted(
-            snapshot,
+            rustMemoryStore(snapshot),
             listOf(context("from-dated", "Gradle 9 builds it.", dated.id, 1000L), context("from-undated", "Something else.", undated.id, 1000L)),
         ).associateBy { it.id.value }
 

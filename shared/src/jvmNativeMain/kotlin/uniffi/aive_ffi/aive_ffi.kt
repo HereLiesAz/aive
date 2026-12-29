@@ -987,6 +987,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_first_node_id(
     ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_last_queue_sequence(
+    ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_link_tags(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_load_vectors_page(
@@ -1012,6 +1014,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aive_ffi_checksum_method_nativebank_save_vectors(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_sections_by_ids(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_sections_in_episode(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_tags_by_words(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_tags_without_vectors(
     ): Int
@@ -1135,6 +1141,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_nativebank_first_node_id(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_last_queue_sequence(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_aive_ffi_fn_method_nativebank_link_tags(`ptr`: Long,`space`: RustBuffer.ByValue,`tags`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_aive_ffi_fn_method_nativebank_load_vectors_page(`ptr`: Long,`space`: RustBuffer.ByValue,`after`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
@@ -1160,6 +1168,10 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_method_nativebank_save_vectors(`ptr`: Long,`space`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_aive_ffi_fn_method_nativebank_sections_by_ids(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_sections_in_episode(`ptr`: Long,`episodeId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_tags_by_words(`ptr`: Long,`words`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_nativebank_tags_without_vectors(`ptr`: Long,`space`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1894,6 +1906,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_method_nativebank_first_node_id() and 0xFFFF) != 21177) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_last_queue_sequence() and 0xFFFF) != 64453) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_method_nativebank_link_tags() and 0xFFFF) != 23557) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1931,6 +1946,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_nativebank_sections_by_ids() and 0xFFFF) != 8609) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_sections_in_episode() and 0xFFFF) != 19219) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_tags_by_words() and 0xFFFF) != 17) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_nativebank_tags_without_vectors() and 0xFFFF) != 33994) {
@@ -3591,6 +3612,11 @@ public interface NativeBankInterface {
     fun `firstNodeId`(): kotlin.String?
     
     /**
+     * The highest sequence a queue entry of any status has; 0 when nothing was ever queued.
+     */
+    fun `lastQueueSequence`(): kotlin.Long
+    
+    /**
      * Puts `tags`, each with the vector at its place in `vectors`, into the graph of tags of `space`.
      */
     fun `linkTags`(`space`: kotlin.String, `tags`: List<kotlin.String>, `vectors`: List<List<kotlin.Float>>)
@@ -3654,6 +3680,16 @@ public interface NativeBankInterface {
      * The sections (`MemorySection` bodies) with these ids, unknown ids skipped.
      */
     fun `sectionsByIds`(`ids`: List<kotlin.String>): List<kotlin.String>
+    
+    /**
+     * The sections (`MemorySection` bodies) of one episode, in the order they were written.
+     */
+    fun `sectionsInEpisode`(`episodeId`: kotlin.String): List<kotlin.String>
+    
+    /**
+     * The tags (`MemoryNode` bodies) any of `words` names: a word of the tag, or all of its text, in lower case.
+     */
+    fun `tagsByWords`(`words`: List<kotlin.String>): List<kotlin.String>
     
     /**
      * Up to `limit` tags of the bank's memories with no vector in `space`, for [`Self::link_tags`].
@@ -4004,6 +4040,23 @@ open class NativeBank: Disposable, AutoCloseable, NativeBankInterface
 
     
     /**
+     * The highest sequence a queue entry of any status has; 0 when nothing was ever queued.
+     */
+    @Throws(FfiException::class)override fun `lastQueueSequence`(): kotlin.Long {
+            return FfiConverterLong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_last_queue_sequence(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Puts `tags`, each with the vector at its place in `vectors`, into the graph of tags of `space`.
      */
     @Throws(FfiException::class)override fun `linkTags`(`space`: kotlin.String, `tags`: List<kotlin.String>, `vectors`: List<List<kotlin.Float>>)
@@ -4233,6 +4286,42 @@ open class NativeBank: Disposable, AutoCloseable, NativeBankInterface
         it,
         
         FfiConverterSequenceString.lower(`ids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The sections (`MemorySection` bodies) of one episode, in the order they were written.
+     */
+    @Throws(FfiException::class)override fun `sectionsInEpisode`(`episodeId`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_sections_in_episode(
+        it,
+        
+        FfiConverterString.lower(`episodeId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The tags (`MemoryNode` bodies) any of `words` names: a word of the tag, or all of its text, in lower case.
+     */
+    @Throws(FfiException::class)override fun `tagsByWords`(`words`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_tags_by_words(
+        it,
+        
+        FfiConverterSequenceString.lower(`words`),_status)
 }
     }
     )

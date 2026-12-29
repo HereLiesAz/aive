@@ -298,11 +298,9 @@ class MemoryLayerController(
         return layersMutex.withLock {
             lineageViews[workflowId] // keeps the view as recently used as its layer, so they leave together
             layers.getOrPut(workflowId) {
-                // Every commit through the layer reaches its keyword trigger table at once.
-                val triggers = keywordTriggers.getOrPut(workflowId) { MemoryKeywordTriggers() }
                 lineageViews[workflowId] = store
                 // The consolidators work on the workflow's own bank (short-term memory); recall reads the whole lineage (docs/architecture/SLEEP.md).
-                build(KeywordTriggeringStore(ShortTermView(store), triggers), settings.value, recallStore = KeywordTriggeringStore(store, triggers))
+                build(ShortTermView(store), settings.value, recallStore = store)
             }
         }
     }
@@ -325,30 +323,10 @@ class MemoryLayerController(
         return view.read().also { published = PublishedLineage(workflowId, stamps, it) }
     }
 
-    /**
-     * Each physical bank's cue trigger table (keyword -> tags), held ready for [cueCloud]: one per bank, however many workflows read it, rebuilt only
-     * when that bank changes. A workflow's table is its lineage's banks' tables read together ([ComposedKeywordTriggers]).
-     */
-    private val keywordTriggers = RecentlyUsedMap<String, MemoryKeywordTriggers>(MAX_CACHED_WORKFLOWS)
-
-    /** [bank]'s own trigger table, current with the bank: one revision read, and the bank is read whole only if it changed. */
-    private suspend fun triggerTable(bank: String): MemoryKeywordTriggers {
-        val table = layersMutex.withLock { keywordTriggers.getOrPut(bank) { MemoryKeywordTriggers() } }
-        table.ensureCurrent(banks.store(bank))
-        return table
-    }
-
-    private suspend fun triggersFor(workflowId: String): KeywordMatcher {
-        layerFor(workflowId)
-        // Own bank first, then the ancestors, nearest first: the order the lineage view reads its banks in.
-        return ComposedKeywordTriggers((listOf(workflowId) + lineage.ancestorsOf(workflowId)).map { triggerTable(it) })
-    }
-
     private suspend fun resetLayers() {
         layersMutex.withLock {
             layers.clear()
             lineageViews.clear()
-            keywordTriggers.clear()
             published = null
         }
         // The discarded layers' held snapshots are derived caches the budget would otherwise keep alive.
@@ -796,9 +774,9 @@ class MemoryLayerController(
         val ends = lineageStore(workflow).nodesByIds(listOf(MemoryNodeId(from), MemoryNodeId(to)))
         if (ends.size < 2) return false
         val store = layerFor(workflow).store
-        val snapshot = store.read()
+        val revision = store.revision()
         val id = MemoryEdgeId("bridge:$from|$to")
-        if (snapshot.edges.any { it.id == id }) return true
+        if (store.edgesTouching(MemoryNodeId(from), Int.MAX_VALUE).any { it.id == id }) return true
         val edge = MemoryEdge(
             id = id,
             from = MemoryNodeId(from),
@@ -811,7 +789,7 @@ class MemoryLayerController(
                 if (!owner.isNullOrBlank()) put("owner", owner)
             },
         )
-        if (!store.commit(snapshot.revision, MemoryStoreMutation(edgesToAdd = listOf(edge)))) return false
+        if (!store.commit(revision, MemoryStoreMutation(edgesToAdd = listOf(edge)))) return false
         publish()
         drainSoon()
         return true
@@ -1199,7 +1177,7 @@ class MemoryLayerController(
         for (workflow in banks.known()) {
             val summary = summaryOf(workflow) ?: continue
             if (!summary.hasWork) continue
-            packets += runCatchingCancellable { layerFor(workflow).store.read().workable(settings.value.policy).size }.getOrDefault(0)
+            packets += runCatchingCancellable { layerFor(workflow).store.unfinishedQueue().workable(settings.value.policy).size }.getOrDefault(0)
         }
         val (short, long) = upkeepPendingBanks.partition { costs.estimate("upkeep:$it", DEFAULT_UPKEEP_MILLIS) <= SleepState.HEAVY_SHORT_MILLIS }
         // Memories and tags the second stage has not vectored yet (a bounded count), and banks whose mycelial layout was never made.
@@ -1338,7 +1316,7 @@ class MemoryLayerController(
             if (workflow in skip) continue
             val summary = summaryOf(workflow) ?: continue
             if (!summary.hasWork) continue
-            val entries = runCatchingCancellable { layerFor(workflow).store.read().workable(settings.value.policy) }.getOrNull().orEmpty()
+            val entries = runCatchingCancellable { layerFor(workflow).store.unfinishedQueue().workable(settings.value.policy) }.getOrNull().orEmpty()
             val entry = entries.firstOrNull() ?: continue
             since += entries.map { it.createdAtEpochMillis }
             best = mostUrgent(best, workflow to entry)
@@ -1410,11 +1388,6 @@ class MemoryLayerController(
         it.copy(status = MemoryQueueStatus.Pending, attempt = 0)
     }
 
-    /** Stops consolidating an entry. Its episode and anything already derived stay in memory. */
-    suspend fun discard(queueId: MemoryQueueId) = updateQueue(queueId) {
-        it.copy(status = MemoryQueueStatus.Complete, lastError = "Discarded: ${it.lastError.orEmpty()}".take(1_000))
-    }
-
     suspend fun retryAllParked() {
         (selectedOwnStore() ?: return).queueEntries(MemoryQueueStatus.Failed)
             .forEach { entry -> retry(entry.id) }
@@ -1424,9 +1397,9 @@ class MemoryLayerController(
         drainMutex.withLock {
             val store = selectedOwnStore() ?: return@withLock
             while (true) {
-                val snapshot = store.read()
-                val entry = snapshot.queue.firstOrNull { it.id == queueId } ?: break
-                if (store.commit(snapshot.revision, MemoryStoreMutation(queueUpserts = listOf(change(entry))))) break
+                val revision = store.revision()
+                val entry = store.queueEntry { it.id == queueId } ?: break
+                if (store.commit(revision, MemoryStoreMutation(queueUpserts = listOf(change(entry))))) break
             }
         }
         publish()
@@ -1518,17 +1491,7 @@ class MemoryLayerController(
             val workflowId = selectedWorkflow() ?: throw IllegalStateException("No workflow's memory bank is selected")
             // An export is untrusted input: it must form a whole graph (citing at most this
             // workflow's ancestors) before anything of it is deposited, as every commit must.
-            val ancestorParts = lineage.ancestorsOf(workflowId).map { banks.store(it).read() }
-            snapshot.requireConsistentGraph(
-                MemoryIdIndex(
-                    MemorySnapshot(
-                        episodes = ancestorParts.flatMap { it.episodes },
-                        sections = ancestorParts.flatMap { it.sections },
-                        nodes = ancestorParts.flatMap { it.nodes },
-                        edges = ancestorParts.flatMap { it.edges },
-                    ),
-                ),
-            )
+            snapshot.requireConsistentGraph(MemoryIdIndex(snapshot.citedIn(lineage.ancestorsOf(workflowId).map { banks.store(it) })))
             snapshot.nodes.forEach { node ->
                 val tagged = node.metadata[PRODUCED_BY_WORKFLOW]
                 require(tagged == null || tagged == workflowId) {
@@ -1552,10 +1515,10 @@ class MemoryLayerController(
     private suspend fun depositAll(own: MemoryStore, records: MemoryStoreMutation) {
         if (records == MemoryStoreMutation()) return
         while (true) {
-            val current = own.read()
-            val after = current.queue.maxOfOrNull { it.sequence } ?: 0L
+            val revision = own.revision()
+            val after = own.lastQueueSequence()
             val numbered = records.copy(queueUpserts = records.queueUpserts.map { it.copy(sequence = it.sequence + after) })
-            if (own.commit(current.revision, numbered)) return
+            if (own.commit(revision, numbered)) return
         }
     }
 
@@ -3111,16 +3074,14 @@ class MemoryLayerController(
         physicalOnly: Boolean = false): List<MemoryRecallHit> {
         val physical = if (physicalOnly) readOnlyRecall(workflow, withEmbedder = true) else null
         val tool = physical?.tool ?: layerFor(workflow).tool
-        val triggers = if (physical == null) triggersFor(workflow)
-            else triggerTable(workflow)
+        val tags: MemoryStore = if (physical == null) lineageStore(workflow) else banks.store(workflow)
         val words = CONTENT_WORD.findAll(text).map { it.value }
             // A word of two letters is only a cue when it is written as a name: AR, UI, CI.
             .filter { it.length > 2 || it == it.uppercase() }
             .map { it.lowercase() }.filter { it !in CLOUD_STOPWORDS && it !in SHORT_STOPWORDS }.distinct().toList()
         val cueWords = words.filterNot { isCommonWord(tool, it) }.take(MAX_CLOUD_QUERY_WORDS)
-        // Keyword triggers: the text's words and 2–3 word phrases looked up in the table held ready
-        // (no search), each firing its tag at the relevance its keyword weight earns.
-        val keywordHits = keywordCueHits(text, tool, triggers)
+        // The text's words and 2–3 word phrases looked up in the bank's word index, each firing the tags it names.
+        val keywordHits = keywordCueHits(text, tool, tags)
         if (cueWords.isEmpty() && keywordHits.isEmpty()) return emptyList()
         // Each uncommon word seeds its own cues (a word should not be diluted by its neighbours);
         // a tag reached by several words, or by a keyword too, keeps its best score.
@@ -3177,11 +3138,11 @@ class MemoryLayerController(
      * The tags [text] names by a word of theirs: single words pass the same stopword and common-word filter as the searched cue words; 2–3
      * word phrases are matched as-is. Scored [KEYWORD_RELEVANCE], under an exact tag-search hit.
      */
-    private suspend fun keywordCueHits(text: String, tool: MemoryTool, triggers: KeywordMatcher): List<MemoryRecallHit> {
-        val keys = MemoryKeywordTriggers.keys(text) { word ->
+    private suspend fun keywordCueHits(text: String, tool: MemoryTool, tags: MemoryStore): List<MemoryRecallHit> {
+        val asked = MemoryTagWords.asked(text) { word ->
             word.length < 3 || word in CLOUD_STOPWORDS || word in SHORT_STOPWORDS || isCommonWord(tool, word)
         }
-        return triggers.match(keys).values
+        return tags.tagsByWords(asked)
             .filter { it.kind in AttentionGatedRecall.CUE_KINDS }
             .map { MemoryRecallHit(it, KEYWORD_RELEVANCE) }
     }
@@ -3284,9 +3245,15 @@ class MemoryLayerController(
         }
         MemoryRuntimeBridge.procedureTraceSink = procedureTraceSink
         MemoryRuntimeBridge.procedureTraceReader = procedureTraceReader
-        MemoryRuntimeBridge.memoryAuthors = { runId ->
+        MemoryRuntimeBridge.memoryAuthors = { runId, addresses ->
             // A run with no bank has no memory authors; reading would only create an empty one.
-            if (runId in banks.known()) com.hereliesaz.geministrator.memoryAuthorsOf(lineageStore(runId).read()) else emptyMap()
+            if (runId !in banks.known()) emptyMap() else {
+                val store = lineageStore(runId)
+                val nodes = store.nodesByIds(addresses.map { MemoryNodeId(it.removePrefix(MEMORY_NODE_ADDRESS_PREFIX)) })
+                val episodes = nodes.flatMapTo(linkedSetOf()) { it.sourceEpisodeIds }.chunked(SUMMARY_EPISODES_PER_READ)
+                    .flatMap { page -> store.episodesByIds(page).map { it.copy(userPrompt = "", chunks = emptyList()) } }
+                com.hereliesaz.geministrator.memoryAuthorsOf(MemorySnapshot(episodes = episodes, nodes = nodes))
+            }
         }
         MemoryRuntimeBridge.bisociationCandidates = { goal, runIds, projectId ->
             val known = banks.known()
@@ -3454,7 +3421,10 @@ private fun MemoryRecallHit.lineageLabel(): String {
 internal fun MemorySnapshot.nextWorkable(policy: MemoryConsolidationPolicy): MemoryQueueEntry? = workable(policy).firstOrNull()
 
 /** Every entry that could be worked, in the order it would be: the most urgent, then the oldest. */
-internal fun MemorySnapshot.workable(policy: MemoryConsolidationPolicy): List<MemoryQueueEntry> = queue
+internal fun MemorySnapshot.workable(policy: MemoryConsolidationPolicy): List<MemoryQueueEntry> = queue.workable(policy)
+
+/** Of these entries, those that could be worked: the most urgent, then the oldest. */
+internal fun List<MemoryQueueEntry>.workable(policy: MemoryConsolidationPolicy): List<MemoryQueueEntry> = this
     .asSequence()
     .filter { it.status != MemoryQueueStatus.Complete }
     .filterNot { it.status == MemoryQueueStatus.Failed && it.attempt >= policy.maxAttempts }

@@ -121,7 +121,7 @@ class MemorySummaryTreeTest {
         val bank = LineageMemoryStore("wf", rustMemoryStore()) { emptyList() }
         assertTrue(bank.commit(0, MemoryStoreMutation(episodesToAdd = snapshot.episodes, sectionsToAdd = snapshot.sections)))
         val view = bank.read()
-        assertTrue(bank.commit(view.revision, MemorySummaryTree.mutationFor(view, episode, 5L, MemorySummarizerChain())))
+        assertTrue(bank.commit(view.revision, MemorySummaryTree.mutationFor(bank, episode, 5L, MemorySummarizerChain())))
         val banked = bank.read().nodes.filter { it.kind == MemoryNodeKind.Outline }
         assertEquals(outline.size, banked.size)
         assertTrue(banked.all { it.metadata[PRODUCED_BY_WORKFLOW] == "wf" })

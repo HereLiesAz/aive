@@ -18,7 +18,7 @@ use super::codec::{decode_vector, encode_vector_int8, java_string_hash};
 use super::model::*;
 use super::reading::Reading;
 use super::rows::{corrupt, decode, encode, Row};
-use super::terms::memory_index_terms;
+use super::terms::{memory_index_terms, memory_query_terms, tag_words};
 use super::text::{text_key, Name, Texts};
 use crate::recall::bm25::Lengths;
 use rusqlite::{
@@ -44,7 +44,8 @@ pub const SCHEMA: &[&str] = &[
     "CREATE INDEX memory_text_hash ON memory_text(hash)",
     "CREATE TABLE memory_episode (\n    id INTEGER NOT NULL UNIQUE,\n    source_session_id INTEGER NOT NULL,\n    body BLOB NOT NULL\n)",
     "CREATE INDEX memory_episode_source ON memory_episode(source_session_id)",
-    "CREATE TABLE memory_section (\n    id INTEGER NOT NULL UNIQUE,\n    body BLOB NOT NULL\n)",
+    "CREATE TABLE memory_section (\n    id INTEGER NOT NULL UNIQUE,\n    episode_id INTEGER NOT NULL,\n    body BLOB NOT NULL\n)",
+    "CREATE INDEX memory_section_episode ON memory_section(episode_id)",
     "CREATE TABLE memory_node (\n    id INTEGER NOT NULL UNIQUE,\n    kind INTEGER NOT NULL,\n    clerk INTEGER NOT NULL,\n    created_at INTEGER NOT NULL,\n    body BLOB NOT NULL\n)",
     "CREATE INDEX memory_node_recent ON memory_node(created_at DESC, id) WHERE clerk = 1",
     "CREATE TABLE memory_edge (\n    key INTEGER NOT NULL,\n    from_id INTEGER NOT NULL,\n    to_id INTEGER NOT NULL,\n    relation INTEGER NOT NULL,\n    weight REAL NOT NULL,\n    body BLOB NOT NULL\n)",
@@ -914,6 +915,73 @@ impl SqlMemoryStore {
         )
     }
 
+    /// The sections of `episode`, in the order they were written.
+    pub fn sections_in_episode(&self, episode: &MemoryEpisodeId) -> Result<Vec<MemorySection>> {
+        let conn = self.lock();
+        let texts = Texts::new(&conn);
+        match texts.find(&episode.value)? {
+            Some(name) => Self::bodies(
+                &texts,
+                "SELECT body FROM memory_section WHERE episode_id = ? ORDER BY rowid",
+                &[&name],
+            ),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// The highest sequence a queue entry of any status has; 0 when nothing was ever queued.
+    pub fn last_queue_sequence(&self) -> Result<i64> {
+        Ok(self.lock().query_row(
+            "SELECT COALESCE(MAX(sequence), 0) FROM memory_queue",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// The tags any of `words` names ([`tag_words`]): a word of the tag, or all of its text. Each once, by the words' order and then the
+    /// tags' own.
+    pub fn tags_by_words(&self, words: &[String]) -> Result<Vec<MemoryNode>> {
+        let conn = self.lock();
+        let texts = Texts::new(&conn);
+        let sql = format!(
+            "SELECT memory_node.body FROM memory_node JOIN memory_term ON memory_term.node_id = memory_node.id \
+             WHERE memory_term.term = ? AND memory_node.kind IN ({}, {}) ORDER BY memory_node.rowid",
+            MemoryNodeKind::NounTag.code(),
+            MemoryNodeKind::VerbTag.code()
+        );
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for word in words {
+            let mut found: Vec<MemoryNode> = Vec::new();
+            // The tag of exactly this text, which may have no word long enough to be indexed.
+            if let Some(name) = texts.find(&super::tags::tag_id(word))? {
+                found.extend(Self::bodies(
+                    &texts,
+                    "SELECT body FROM memory_node WHERE id = ?",
+                    &[&name],
+                )?);
+            }
+            // Every other tag it names holds each of its words, so the longest finds them all.
+            let longest = memory_query_terms(word)
+                .into_iter()
+                .max_by_key(|term| term.len());
+            if let Some(name) = longest.map(|t| texts.find(&t)).transpose()?.flatten() {
+                let holding: Vec<MemoryNode> = Self::bodies(&texts, &sql, &[&name])?;
+                found.extend(
+                    holding
+                        .into_iter()
+                        .filter(|tag| tag_words(&tag.text).contains(word)),
+                );
+            }
+            out.extend(
+                found
+                    .into_iter()
+                    .filter(|tag| seen.insert(tag.id.value.clone())),
+            );
+        }
+        Ok(out)
+    }
+
     /// The queue entries in this status, oldest (lowest sequence) first.
     pub fn queue_entries(&self, status: MemoryQueueStatus) -> Result<Vec<MemoryQueueEntry>> {
         Self::bodies(
@@ -1387,8 +1455,12 @@ fn write_mutation(texts: &Texts<'_>, canonical: &super::tags::Canonical<'_>) -> 
     }
     for s in &m.sections_to_add {
         let body = s.pack(texts)?;
-        tx.prepare_cached("INSERT INTO memory_section(id, body) VALUES (?, ?)")?
-            .execute(params![texts.put_id(&s.id.value)?, body])?;
+        tx.prepare_cached("INSERT INTO memory_section(id, episode_id, body) VALUES (?, ?, ?)")?
+            .execute(params![
+                texts.put_id(&s.id.value)?,
+                texts.put_id(&s.episode_id.value)?,
+                body
+            ])?;
     }
     let mut lengths = lengths_of(tx)?;
     for n in &m.nodes_to_add {

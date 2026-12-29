@@ -22,6 +22,8 @@ Today: a session's text is stored three times (episode, sections, context memori
 - [x] Stop making links between memories and summaries of links; delete what made them
 - [x] One record per tag, held in a list by each memory; words are looked up on disk, not in RAM
 - [x] Fold habits: runs of one action become the habit, with its counts
+- [x] Banking and consolidating a chat read by key, not the whole bank; a chat's words are looked up on disk, not in a table in RAM; nothing takes a chat out of the queue unlearned
+- [ ] The rest of the audit (`memory-audit-2026-12-29.md`): Rust passes that read whole, bugs, false docs, licence notices, tests that prove nothing
 - [ ] Keep the graph of vectors between runs instead of making it on the first recall
 - [ ] The lower vector cutoff for linking memories (links need 0.75; the owner's example pair scores 0.43): the owner's to set
 - [x] Remove `Supersedes`: writer, recall mask, BM25 masking, `validUntil`, pass exclusions

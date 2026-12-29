@@ -1,6 +1,5 @@
 package com.hereliesaz.geministrator
 
-import com.hereliesaz.geministrator.resources.confirm_stop_trying
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,8 +18,6 @@ import com.hereliesaz.geministrator.resources.mempanel_cost_engine
 import com.hereliesaz.geministrator.resources.mempanel_cost_made
 import com.hereliesaz.geministrator.resources.mempanel_cost_none
 import com.hereliesaz.geministrator.resources.mempanel_queue_banked
-import com.hereliesaz.geministrator.resources.mempanel_queue_discard
-import com.hereliesaz.geministrator.resources.mempanel_queue_discard_note
 import com.hereliesaz.geministrator.resources.mempanel_queue_parked_none
 import com.hereliesaz.geministrator.resources.mempanel_queue_parked_row
 import com.hereliesaz.geministrator.resources.mempanel_queue_parked_row_plain
@@ -58,7 +55,7 @@ internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                // A failed retry or discard leaves the entry parked; the list shows it again.
+                // A failed retry leaves the entry parked; the list shows it again.
             }
         }
     }
@@ -93,10 +90,8 @@ internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
                     style = deviceDim,
                 )
                 HudAction(stringResource(Res.string.mempanel_queue_retry), { work { controller.retry(row.id) } }, tag = "memory-queue-retry-${row.id.value}")
-                ConfirmAction(stringResource(Res.string.mempanel_queue_discard), stringResource(Res.string.confirm_stop_trying), "memory-queue-discard-${row.id.value}") { work { controller.discard(row.id) } }
                 }
             }
-            Text(stringResource(Res.string.mempanel_queue_discard_note), style = deviceDim)
             if (parked.size > 1) {
                 HudAction(stringResource(Res.string.mempanel_queue_retry_all), { work { controller.retryAllParked() } }, tag = "memory-queue-retry-all")
             }

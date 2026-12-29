@@ -45,7 +45,13 @@ class AgentMemoryLayer private constructor(
      * no model call or persistence mutation is required.
      */
     suspend fun temporalIndex(axis: MemoryTimeAxis = MemoryTimeAxis.Ingest): MemoryTemporalIndex =
-        MemoryTemporalIndex.build(store.read().episodes, axis)
+        MemoryTemporalIndex.build(
+            // Only the times are wanted: a page of chats is let go of before the next is read.
+            store.episodeIds().chunked(EPISODES_PER_READ).flatMap { page ->
+                store.episodesByIds(page).map { it.copy(userPrompt = "", chunks = emptyList()) }
+            },
+            axis,
+        )
 
     /**
      * The other episodes that happened around the same time as [episodeId]: those in its finest time bucket on [axis] (ingest time, or the time
@@ -55,14 +61,16 @@ class AgentMemoryLayer private constructor(
         temporalIndex(axis).bucketsForEpisode(episodeId).minByOrNull { it.endEpochMillisExclusive - it.startEpochMillis }
             ?.episodeIds.orEmpty() - episodeId
 
-    suspend fun pendingEpisodes(): List<MemoryQueueEntry> = store.read().queue
-        .filter { it.status != MemoryQueueStatus.Complete }
+    suspend fun pendingEpisodes(): List<MemoryQueueEntry> = store.unfinishedQueue()
         .sortedWith(
             compareByDescending<MemoryQueueEntry> { it.priority.ordinal }
                 .thenBy { it.sequence },
         )
 
     companion object {
+        /** Chats read at a time by a pass that wants a line of each. */
+        private const val EPISODES_PER_READ = 32
+
         fun create(
             store: MemoryStore,
             manager: MemoryManagerAgent? = null,

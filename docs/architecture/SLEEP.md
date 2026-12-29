@@ -20,13 +20,13 @@ The owner's refinement (2026-12-15): consolidation while the app runs concerns o
 What does not match yet is the implementation. `LineageMemoryStore.read()` merges every ancestor's lists into one snapshot, and the awake consolidators are handed that merged snapshot, so the whole long-term history sits in RAM whenever a run is working. The change this asks for:
 
 - Awake consolidators take the workflow's **own** bank as their snapshot (small, bounded by what this run did).
-- Whatever they need from long-term they ask for by key: `MemoryStore.nodesByIds`, `edgesTouching`, the keyword-trigger table, and the vector index (`MemoryVectorStore.fetch`). The reads that exist for this are [`BOUNDED_MEMORY.md`](BOUNDED_MEMORY.md) steps 4 and 5.
+- Whatever they need from long-term they ask for by key: `MemoryStore.nodesByIds`, `edgesTouching`, `tagsByWords`, and the vector index (`MemoryVectorStore.fetch`). The reads that exist for this are [`BOUNDED_MEMORY.md`](BOUNDED_MEMORY.md) steps 4 and 5.
 - What they need from long-term is narrow: which old memories say the same thing as this one, and does it diverge from one.
 - Writes stay in the workflow's own bank, as now.
 
 Sleep is then the pass that works across the lineage: it opens the long-term banks, consolidates the finished short-term records into them (consolidation across old and new), and is the only time the long-term bank is read whole.
 
-**Built (step 1).** The memory layer's consolidators now work on the workflow's own bank (`ShortTermView`, `LineageMemoryStore.ownSnapshot`); recall still reads the whole lineage (`recallStore`). `LineageMemoryStore.commit` checks ids against the own bank and looks up what an edge cites in an ancestor by key (`nodesByIds`), instead of merging the lineage. Two consequences, both intended for now: awake consolidation no longer sees ancestors' memories, so nothing is merged across banks until a sleep pass exists (the lineage merge's contrasts wait for it); and a duplicate id against an ancestor is no longer caught at commit (ids embed the episode id, which is unique). Still whole-lineage reads: recall's index, `withProvenance`, the Memory Web, and the keyword-trigger table.
+**Built (step 1).** The memory layer's consolidators now work on the workflow's own bank (`ShortTermView`), by key; recall reaches the whole lineage (`recallStore`). `LineageMemoryStore.commit` checks ids against the own bank and looks up what an edge cites in an ancestor by key (`nodesByIds`), instead of merging the lineage. Two consequences, both intended for now: awake consolidation no longer sees ancestors' memories, so nothing is merged across banks until a sleep pass exists (the lineage merge's contrasts wait for it); and a duplicate id against an ancestor is no longer caught at commit (ids embed the episode id, which is unique). Still read whole: the Memory Web.
 
 ## What stays awake and what sleeps
 

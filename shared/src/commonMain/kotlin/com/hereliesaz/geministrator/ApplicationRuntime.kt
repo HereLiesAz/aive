@@ -3371,10 +3371,12 @@ class ApplicationRuntime private constructor(
         return roleReports(roles, echo.withBirths(roles.toList()).balances, trophic.balances, operationalTraits(operational.profiles))
     }
 
-    /** Who wrote each stored memory a run could read, from the live memory layer; empty if none is attached. */
+    /** Who wrote each stored memory the run's requests carried, from the live memory layer; empty if none is attached. */
     internal suspend fun memoryAuthorsOfRun(run: WorkflowRun): Map<String, Set<RoleDefinitionId>> =
-        runCatchingCancellable { com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.memoryAuthors(run.id.value) }
-            .getOrDefault(emptyMap())
+        runCatchingCancellable {
+            val carried = reportedMemoryReads(run, usageReports(run)).values.flatMapTo(linkedSetOf()) { it }
+            if (carried.isEmpty()) emptyMap() else com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.memoryAuthors(run.id.value, carried)
+        }.getOrDefault(emptyMap())
 
     private suspend fun usageReports(run: WorkflowRun) = persistence.events.forRun(run.id)
         .filterIsInstance<com.hereliesaz.geministrator.events.ProviderUsageRecorded>()

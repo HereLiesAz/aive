@@ -102,7 +102,7 @@ class MemoryLayerControllerTest {
     }
 
     @Test
-    fun parkedEntriesCanBeRetriedOrDiscarded() = runBlocking {
+    fun aParkedEntryWaitsUntilItIsRetriedAndThenBecomesMemory() = runBlocking {
         val store = rustMemoryStore()
         store.bank("a", "First episode that will fail sectioning.")
         store.bank("b", "Second episode that will fail sectioning.")
@@ -122,11 +122,12 @@ class MemoryLayerControllerTest {
         failing = false
         controller.retry(parked[0].id)
         controller.drain()
-        controller.discard(parked[1].id)
-        val queue = store.read().queue.associateBy { it.id }
-        assertEquals(MemoryQueueStatus.Complete, queue.getValue(parked[0].id).status)
-        assertEquals(MemoryQueueStatus.Complete, queue.getValue(parked[1].id).status)
-        assertTrue(queue.getValue(parked[1].id).lastError.orEmpty().startsWith("Discarded"))
+        val waiting = store.read().queue.associateBy { it.id }
+        assertEquals(MemoryQueueStatus.Complete, waiting.getValue(parked[0].id).status)
+        assertEquals(MemoryQueueStatus.Failed, waiting.getValue(parked[1].id).status, "a chat that failed is kept to be tried again")
+        controller.retryAllParked()
+        controller.drain()
+        assertTrue(store.read().queue.all { it.status == MemoryQueueStatus.Complete })
     }
 
     /** A store that banks one more episode right after the first read, as a deposit landing mid-operation would. */

@@ -437,9 +437,7 @@
     <string name="mempanel_queue_parked_row">Step %1$d, %2$d attempts: %3$s</string>
     <string name="mempanel_queue_parked_row_plain">Step %1$d, %2$d attempts</string>
     <string name="mempanel_queue_retry">Try again</string>
-    <string name="mempanel_queue_discard">Stop trying</string>
     <string name="mempanel_queue_retry_all">Try all again</string>
-    <string name="mempanel_queue_discard_note">Stopping keeps the session and everything already learned from it.</string>
 
     <string name="mempanel_bank_title">Which swarm to show</string>
     <string name="mempanel_bank_lead">Choose whose memory the other screens show and where an import goes.</string>
@@ -1169,7 +1167,6 @@
     <string name="confirm_remove_program">Remove %1$s? It stops working for you and has to ask again.</string>
     <string name="confirm_remove_written">Remove what was written for %1$s? Those files are deleted.</string>
     <string name="confirm_forget_claim">Forget this claim? It cannot be brought back.</string>
-    <string name="confirm_stop_trying">Stop trying this memory? It leaves the queue.</string>
     <string name="confirm_clear_log">Clear the log, and the saved copy of it?</string>
     <string name="schedules_run_requested">Asked to start; it begins within a minute.</string>
     <string name="more_entire_unanswered">Entire did not answer.</string>

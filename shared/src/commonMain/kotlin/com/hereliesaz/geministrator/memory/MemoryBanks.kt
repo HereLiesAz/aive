@@ -164,6 +164,9 @@ class MemoryBanks(
         override suspend fun revision(): Long = withBank(key) { it.revision() }
         override suspend fun firstNodeId(): MemoryNodeId? = withBank(key) { it.firstNodeId() }
         override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> = withBank(key) { it.sectionsByIds(ids) }
+        override suspend fun sectionsInEpisode(episodeId: MemoryEpisodeId): List<MemorySection> = withBank(key) { it.sectionsInEpisode(episodeId) }
+        override suspend fun tagsByWords(words: Collection<String>): List<MemoryNode> = withBank(key) { it.tagsByWords(words) }
+        override suspend fun lastQueueSequence(): Long = withBank(key) { it.lastQueueSequence() }
         override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = withBank(key) { it.queueEntries(status) }
         override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = withBank(key) { it.episodesBySource(sourceSessionId) }
         override suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = withBank(key) { it.nodesInEpisode(episodeId, kinds) }
@@ -250,10 +253,7 @@ class WorkflowBankStore(
     /** The budget that holds this bank's decoded copy, or null for none (every read then decodes the bank). */
     private val snapshotBudget: () -> BankSnapshotBudget? = { null },
 ) : MemoryStore {
-    /**
-     * The one decoded copy of this bank: the one held under the budget advanced by the rows written since, else read whole. The same object is
-     * what recall's index of the bank holds, so a bank is in memory once.
-     */
+    /** This bank decoded whole: the copy held under the budget, advanced by the rows written since, else read from the start. */
     override suspend fun read(): MemorySnapshot {
         val budget = snapshotBudget() ?: return delegate.read()
         return budget.bankSnapshot(this) { previous ->
@@ -269,7 +269,7 @@ class WorkflowBankStore(
 
     override val vectors: MemoryVectorStore? get() = delegate.vectors
 
-    /** The delegate's file: the native core reads the bank by it. This store stays its own physical bank (recall's index is keyed by it). */
+    /** The delegate's file: the native core reads the bank by it. This store stays its own physical bank. */
     override val bankFilePath: String? get() = delegate.bankFilePath
 
     override suspend fun physicalBanks(): List<PhysicalBank> {
@@ -289,6 +289,9 @@ class WorkflowBankStore(
     override suspend fun revision(): Long = delegate.revision()
     override suspend fun firstNodeId(): MemoryNodeId? = delegate.firstNodeId()
     override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> = delegate.sectionsByIds(ids)
+    override suspend fun sectionsInEpisode(episodeId: MemoryEpisodeId): List<MemorySection> = delegate.sectionsInEpisode(episodeId)
+    override suspend fun tagsByWords(words: Collection<String>): List<MemoryNode> = delegate.tagsByWords(words)
+    override suspend fun lastQueueSequence(): Long = delegate.lastQueueSequence()
     override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = delegate.queueEntries(status)
     override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = delegate.episodesBySource(sourceSessionId)
     override suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = delegate.nodesInEpisode(episodeId, kinds)

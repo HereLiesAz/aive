@@ -387,6 +387,22 @@ impl NativeBank {
         encode_all(&self.store.sections_by_ids(&ids).map_err(owned)?)
     }
 
+    /// The sections (`MemorySection` bodies) of one episode, in the order they were written.
+    pub fn sections_in_episode(&self, episode_id: String) -> Result<Vec<String>, FfiError> {
+        let episode = MemoryEpisodeId::new(episode_id);
+        encode_all(&self.store.sections_in_episode(&episode).map_err(owned)?)
+    }
+
+    /// The tags (`MemoryNode` bodies) any of `words` names: a word of the tag, or all of its text, in lower case.
+    pub fn tags_by_words(&self, words: Vec<String>) -> Result<Vec<String>, FfiError> {
+        encode_all(&self.store.tags_by_words(&words).map_err(owned)?)
+    }
+
+    /// The highest sequence a queue entry of any status has; 0 when nothing was ever queued.
+    pub fn last_queue_sequence(&self) -> Result<i64, FfiError> {
+        self.store.last_queue_sequence().map_err(owned)
+    }
+
     /// The queue entries (`MemoryQueueEntry` bodies) in `status` (a `MemoryQueueStatus` name), oldest first.
     pub fn queue_entries(&self, status: String) -> Result<Vec<String>, FfiError> {
         let status: MemoryQueueStatus = name_of(&status)?;

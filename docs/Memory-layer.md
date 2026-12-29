@@ -489,7 +489,7 @@ engine with the reason it fell back, the consolidation fields (attempts, packet 
 
 **Operations and their surfaces.** Each of these is a section of Settings > Memory (written without being compiled or run):
 
-- The queue: retry, discard, retry all, and the activity line (`SettingsMemoryQueue.kt`).
+- The queue: retry, retry all, and the activity line (`SettingsMemoryQueue.kt`). A chat that failed too often stays parked until it is retried; nothing takes it out of the queue unlearned.
 - Banks: choosing a bank, the banks that cannot be read, the lineage log, and widening a neighborhood (`selectBank`, `expandProject`; `SettingsMemoryBanks.kt`).
 - Inspection: a memory's history, links and summary levels (`history`, `MemoryInspection`; `SettingsMemoryInspect.kt`). The summarizer's cost is under Queue and work (`MemorySummaryMetrics`; `SettingsMemoryQueue.kt`).
 - JSON import of one bank (`importJson`; `SettingsMemoryImport.kt`).
@@ -553,11 +553,10 @@ Useful actions include call, invoke, fetch, parse, validate, serialize, deserial
 
 The same identifier may appear in both indexes. `saveUser()` can be an entity named `saveUser` and an action meaning save/persist user.
 
-### Trigger table
+### Words that name a tag
 
-Each workflow layer holds a `MemoryKeywordTriggers` table: a tag is found by its own text and by each word of it, and by nothing else. It is
-built on first use and updated the instant a tag is committed through the layer's store (`KeywordTriggeringStore`); a revision it did not
-see rebuilds it. Cue clouds consult it alongside the tag search (GRIP.md, Recall triggers in thought); what is delivered is always the tag.
+A tag is found by its own text and by each word of it, and by nothing else (`MemoryTagWords`). The bank looks the words up in its word index on
+disk (`MemoryStore.tagsByWords`), so a tag is found as soon as it is written and no table of tags is held in RAM. Cue clouds ask it alongside the tag search (GRIP.md, Recall triggers in thought); what is delivered is always the tag.
 
 ## The vector model
 

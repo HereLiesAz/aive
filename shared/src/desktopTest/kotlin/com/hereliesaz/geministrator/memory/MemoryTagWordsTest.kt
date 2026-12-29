@@ -16,7 +16,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class MemoryKeywordTriggersTest {
+class MemoryTagWordsTest {
     private fun tag(text: String) = MemoryNode(memoryTagId(text), MemoryNodeKind.NounTag, text, createdAtEpochMillis = 0)
 
     private fun snapshot(vararg tags: String) = MemorySnapshot(
@@ -27,22 +27,33 @@ class MemoryKeywordTriggersTest {
     )
 
     @Test
-    fun theTableIsBuiltFromTheTagsAndUpdatedOnCommit() = runBlocking {
-        val triggers = MemoryKeywordTriggers()
-        val store = KeywordTriggeringStore(rustMemoryStore(snapshot("release build")), triggers)
-        triggers.ensureCurrent(store)
+    fun aTagIsFoundByItsWordsAndItsWholeTextAsSoonAsItIsCommitted() = runBlocking {
+        val store = rustMemoryStore(snapshot("release build"))
+        suspend fun named(vararg words: String) = store.tagsByWords(words.toList()).map { it.id }
         val id = memoryTagId("release build")
-        assertTrue(id in triggers.match(listOf("release")), "a word of the tag finds it")
-        assertTrue(id in triggers.match(listOf("release build")), "and its whole text")
-        assertEquals(emptyMap(), triggers.match(listOf("deployment")), "nothing else does")
+        assertEquals(listOf(id), named("release"), "a word of the tag finds it")
+        assertEquals(listOf(id), named("release build", "build"), "and its whole text, once")
+        assertEquals(emptyList(), named("deployment", "something"), "nothing else does")
 
-        // A committed tag is in the table at once, without a rebuild.
         assertTrue(store.commit(store.revision(), MemoryStoreMutation(nodesToAdd = listOf(tag("ice cream")))))
-        assertTrue(memoryTagId("ice cream") in triggers.match(listOf("ice cream")), "phrase keys match")
-        triggers.ensureCurrent(store)
-        assertTrue(memoryTagId("ice cream") in triggers.match(listOf("ice cream")))
+        assertEquals(listOf(memoryTagId("ice cream")), named("ice cream"))
 
-        val keys = MemoryKeywordTriggers.keys("I bought an ice cream cone") { it == "an" }
+        // What the bank answers is what the words of a tag are.
+        assertEquals(listOf("release", "build", "release build"), MemoryTagWords.of("Release  build"))
+        assertEquals(emptyList(), MemoryTagWords.of("!"))
+    }
+
+    @Test
+    fun aLineageNamesItsAncestorsTagsEachOnce() = runBlocking {
+        val ancestor = rustMemoryStore(snapshot("glaze", "kiln"))
+        val view = LineageMemoryStore("now", rustMemoryStore(snapshot("kiln"), allowExternalReferences = true)) { listOf(ancestor) }
+        assertEquals(listOf(memoryTagId("kiln"), memoryTagId("glaze")), view.tagsByWords(listOf("glaze", "kiln")).map { it.id })
+        assertEquals(listOf(memoryTagId("kiln")), ShortTermView(view).tagsByWords(listOf("glaze", "kiln")).map { it.id })
+    }
+
+    @Test
+    fun aMessageAsksForItsWordsAndItsShortPhrases() {
+        val keys = MemoryTagWords.asked("I bought an ice cream cone") { it == "an" }
         assertTrue("ice cream" in keys && "ice cream cone" in keys && "an ice cream" in keys && "an" !in keys, "$keys")
     }
 
@@ -65,7 +76,7 @@ class MemoryKeywordTriggersTest {
 
     @Test
     fun aShortWordOfATagFiresItWithoutTheTagSearch() = runBlocking {
-        // "car" is too short to be a searched cue word, so only the trigger table can fire the tag.
+        // "car" is too short to be a searched cue word, so only the word lookup can fire the tag.
         val annotated = cue("Where is the car?", 0.5f, "car park")
         assertTrue(annotated.contains("$MEMORY_MESSAGE_MARKER #car-park"), annotated)
     }

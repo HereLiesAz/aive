@@ -151,6 +151,14 @@ internal class RustMemoryBank(private val path: String, private val bank: Native
         return bankCall { bank.sectionsByIds(ids.map { it.value }.distinct()) }.decoded(MemorySection.serializer())
     }
 
+    override suspend fun sectionsInEpisode(episodeId: MemoryEpisodeId): List<MemorySection> =
+        bankCall { bank.sectionsInEpisode(episodeId.value) }.decoded(MemorySection.serializer())
+
+    override suspend fun tagsByWords(words: Collection<String>): List<MemoryNode> =
+        if (words.isEmpty()) emptyList() else nodes(bankCall { bank.tagsByWords(words.distinct()) })
+
+    override suspend fun lastQueueSequence(): Long = bankCall { bank.lastQueueSequence() }
+
     override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> =
         bankCall { bank.queueEntries(status.name) }.decoded(MemoryQueueEntry.serializer())
 

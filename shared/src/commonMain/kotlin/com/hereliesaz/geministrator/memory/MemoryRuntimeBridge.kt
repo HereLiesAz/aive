@@ -213,11 +213,11 @@ object MemoryRuntimeBridge {
     var workflowEventCue: ((com.hereliesaz.geministrator.events.WorkflowEvent) -> Unit)? = null
 
     /**
-     * `memory-node:<id>` to the roles that wrote it, for the memory bank of one workflow run (Echo reads who wrote
+     * Of these `memory-node:<id>` addresses, each to the roles that wrote it, from the memory bank of one workflow run (Echo reads who wrote
      * what a creature read). Empty when no memory layer is attached or the run has no bank: unknown, not "self".
      */
-    var memoryAuthors: suspend (workflowRunId: String) -> Map<String, Set<com.hereliesaz.geministrator.domain.RoleDefinitionId>> =
-        { emptyMap() }
+    var memoryAuthors: suspend (workflowRunId: String, addresses: Set<String>) -> Map<String, Set<com.hereliesaz.geministrator.domain.RoleDefinitionId>> =
+        { _, _ -> emptyMap() }
 
     /**
      * Unlinked memory pairs for a goal, one plain line each (`anchor × remote via hub`; see [BisociationSource]), read from the heredity of the
@@ -227,7 +227,7 @@ object MemoryRuntimeBridge {
 
     fun reset() {
         bisociationCandidates = { _, _, _ -> emptyList() }
-        memoryAuthors = { emptyMap() }
+        memoryAuthors = { _, _ -> emptyMap() }
         observer = NoOpMemorySessionObserver
         promptContextProvider = NoOpMemoryPromptContextProvider
         procedureTraceSink = NoOpProcedureTraceSink

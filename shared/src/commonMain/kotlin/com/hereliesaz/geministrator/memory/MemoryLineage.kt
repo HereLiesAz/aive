@@ -25,7 +25,7 @@ import kotlinx.serialization.Serializable
  *   workflow's lineage are read, read-only and labelled.
  *
  * This graph is add-only: workflows, parent links, project expansions and repository links are appended
- * and never removed, and never cut to a limit (storage is never the concern). Which memory is right is never decided here.
+ * and never removed, and never cut to a limit: it holds ids, not memories. Which memory is right is never decided here.
  */
 @Serializable
 data class MemoryWorkflowRecord(
@@ -419,8 +419,8 @@ class LineageMemoryStore(
     override val vectors: MemoryVectorStore? get() = own.vectors
 
     /**
-     * The lineage as one snapshot, merged now from the banks' own snapshots (each one decoded copy of its bank, shared with recall's index and
-     * every other reader, see [WorkflowBankStore.read]). Nothing is kept here: a merge held per view would pin every bank it merged past the
+     * The lineage as one snapshot, merged now from the banks' own snapshots (each one decoded copy of its bank, shared with every other
+     * reader, see [WorkflowBankStore.read]). Nothing is kept here: a merge held per view would pin every bank it merged past the
      * budget, and once per workflow. A caller that needs the lineage whole more than once keeps the result for as long as it needs it.
      */
     override suspend fun read(): MemorySnapshot {
@@ -501,14 +501,16 @@ class LineageMemoryStore(
         return found
     }
 
-    /** The workflow's own bank alone (its short-term memory); the ancestors are not read. See [ShortTermView]. */
-    suspend fun ownSnapshot(): MemorySnapshot = own.read()
+    /** The workflow's own bank alone (its short-term memory), for the reads of [ShortTermView]. */
+    internal val ownBank: MemoryStore get() = own
 
     /** The lineage view's revision is its own bank's: the queue and the revision are the workflow's own, so no bank is read for it. */
     override suspend fun revision(): Long = own.revision()
 
     /** The queue is the workflow's own, as in [read]. */
     override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = own.queueEntries(status)
+
+    override suspend fun lastQueueSequence(): Long = own.lastQueueSequence()
 
     /** The first memory the merged lineage holds: the own bank's, else the first ancestor's that has one. */
     override suspend fun firstNodeId(): MemoryNodeId? {
@@ -527,15 +529,11 @@ class LineageMemoryStore(
     override suspend fun relatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> =
         banks().flatMap { it.relatedCandidates(terms, ids) }.distinctBy { it.id }
 
-    /** The own bank's alone, as [ownSnapshot] is: what [ShortTermView] answers from. */
-    suspend fun ownNodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = own.nodesInEpisode(episodeId, kinds)
+    override suspend fun sectionsInEpisode(episodeId: MemoryEpisodeId): List<MemorySection> =
+        banks().flatMap { it.sectionsInEpisode(episodeId) }.distinctBy { it.id }
 
-    suspend fun ownRelatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> = own.relatedCandidates(terms, ids)
-
-    suspend fun ownEdgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = own.edgesOfRelation(relation, minWeight)
-
-    suspend fun ownEdgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> =
-        own.edgesOfRelationTouching(relation, ids)
+    /** Own bank first, then the ancestors, nearest first; a tag has one id in every bank. */
+    override suspend fun tagsByWords(words: Collection<String>): List<MemoryNode> = banks().flatMap { it.tagsByWords(words) }.distinctBy { it.id }
 
     // The merged lineage's edges are the own bank's, then each ancestor's, each once.
     override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> =

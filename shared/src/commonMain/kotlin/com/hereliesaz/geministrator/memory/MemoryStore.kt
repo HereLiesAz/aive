@@ -100,6 +100,22 @@ interface MemoryStore {
         return read().sections.filter { it.id in wanted }
     }
 
+    /** The sections of [episodeId], in the order they were written. Same default and override as [nodesByIds]. */
+    suspend fun sectionsInEpisode(episodeId: MemoryEpisodeId): List<MemorySection> = read().sections.filter { it.episodeId == episodeId }
+
+    /**
+     * The tags any of [words] names, each once: a word (or a phrase), in lower case, names a tag by one of its words or by all of its text
+     * ([MemoryTagWords]). What a cue looks its words up in. Same default and override as [nodesByIds].
+     */
+    suspend fun tagsByWords(words: Collection<String>): List<MemoryNode> {
+        if (words.isEmpty()) return emptyList()
+        val wanted = words.toHashSet()
+        return read().nodes.filter { it.kind in MemoryTagWords.TAG_KINDS && MemoryTagWords.of(it.text).any(wanted::contains) }
+    }
+
+    /** The highest sequence a queue entry of any status has; 0 when nothing was ever queued. Default reads the snapshot. */
+    suspend fun lastQueueSequence(): Long = read().queue.maxOfOrNull(MemoryQueueEntry::sequence) ?: 0L
+
     /** The queue entries in this [status], oldest first, without reading the bank. Default reads the snapshot. */
     suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = read().queue.filter { it.status == status }
 
@@ -167,6 +183,14 @@ interface MemoryStore {
     suspend fun physicalBanks(): List<PhysicalBank> = listOf(PhysicalBank(this, this))
 }
 
+/** The queue entries that are not done, oldest first, without reading the bank. */
+internal suspend fun MemoryStore.unfinishedQueue(): List<MemoryQueueEntry> =
+    MemoryQueueStatus.entries.filter { it != MemoryQueueStatus.Complete }.flatMap { queueEntries(it) }.sortedBy(MemoryQueueEntry::sequence)
+
+/** The queue entry [matches] picks, if there is one: those that are not done are asked first, and there are few of them. */
+internal suspend fun MemoryStore.queueEntry(matches: (MemoryQueueEntry) -> Boolean): MemoryQueueEntry? =
+    unfinishedQueue().firstOrNull(matches) ?: queueEntries(MemoryQueueStatus.Complete).firstOrNull(matches)
+
 /**
  * A store holding a connection (a database) that can be released when idle and reopened later from the same
  * place. Only such a store may be closed by [MemoryBanks]; one that keeps its data in memory must not be.
@@ -197,6 +221,22 @@ internal class MemoryIdIndex(snapshot: MemorySnapshot, val allowExternalReferenc
     val sections: MutableSet<MemorySectionId> = snapshot.sections.mapTo(hashSetOf()) { it.id }
     val nodes: MutableSet<MemoryNodeId> = snapshot.nodes.mapTo(hashSetOf()) { it.id }
     val edges: MutableSet<MemoryEdgeId> = snapshot.edges.mapTo(hashSetOf()) { it.id }
+}
+
+/** The records this graph cites that [stores] hold, read by key: what [requireConsistentGraph] may take as known outside the graph. */
+internal suspend fun MemorySnapshot.citedIn(stores: List<MemoryStore>): MemorySnapshot {
+    val episodeIds = sections.mapTo(hashSetOf()) { it.episodeId }.apply { nodes.forEach { addAll(it.sourceEpisodeIds) } }
+    episodes.forEach { episodeIds -= it.id }
+    val sectionIds = nodes.flatMapTo(hashSetOf()) { it.sourceSectionIds }
+    sections.forEach { sectionIds -= it.id }
+    val nodeIds = edges.flatMapTo(hashSetOf()) { listOf(it.from, it.to) }
+    tagged.forEach { tag -> nodeIds += tag.tag; tag.memories.keys.mapTo(nodeIds, ::MemoryNodeId) }
+    nodes.forEach { nodeIds -= it.id }
+    return MemorySnapshot(
+        episodes = stores.flatMap { it.episodesByIds(episodeIds) },
+        sections = stores.flatMap { it.sectionsByIds(sectionIds) },
+        nodes = stores.flatMap { it.nodesByIds(nodeIds) },
+    )
 }
 
 /**
