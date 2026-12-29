@@ -47,11 +47,12 @@ class MemoryWebExportTest {
     }
 
     @Test
-    fun theStampIsAUtcDateAndMinute() {
-        assertEquals("1970-01-01 00-00", MemoryWebExport.stampOf(0L))
-        assertEquals("2025-11-20 18-05", MemoryWebExport.stampOf(1_763_661_900_000L))
-        // A leap day, to the last minute of it.
-        assertEquals("2000-02-29 23-59", MemoryWebExport.stampOf(951_868_799_000L))
+    fun theStampIsAUtcDateToTheMillisecond() {
+        assertEquals("1970-01-01 00-00-00-000", MemoryWebExport.stampOf(0L))
+        assertEquals("2025-11-20 18-05-00-000", MemoryWebExport.stampOf(1_763_661_900_000L))
+        assertEquals("2025-11-20 18-05-09-123", MemoryWebExport.stampOf(1_763_661_909_123L))
+        // A leap day, to the last second of it.
+        assertEquals("2000-02-29 23-59-59-000", MemoryWebExport.stampOf(951_868_799_000L))
         assertEquals("Memory Web 2025-11-20 18-05", MemoryWebExport.subfolderFor("2025-11-20 18-05"))
     }
 }

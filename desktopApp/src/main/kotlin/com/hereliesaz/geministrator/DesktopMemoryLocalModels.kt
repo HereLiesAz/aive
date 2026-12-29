@@ -79,6 +79,20 @@ internal class DesktopMemoryModelInstaller(
         }
     }
 
+    /**
+     * Deletes what earlier versions of the app left here: other releases, models of clerks that are gone, and their unfinished
+     * downloads. Nothing reads them any more. Only the present model and its own staging are kept.
+     */
+    suspend fun removeOutdated() = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val staging = File(installRoot, ".staging")
+            val kept = setOf(directory, directory.parentFile, staging, File(staging, directory.name))
+            listOf(installRoot, directory.parentFile, staging).forEach { parent ->
+                parent.listFiles().orEmpty().filter { it !in kept }.forEach(File::deleteRecursively)
+            }
+        }
+    }
+
     suspend fun remove() = mutex.withLock {
         withContext(Dispatchers.IO) {
             directory.deleteRecursively()
@@ -215,10 +229,14 @@ internal class DesktopMemoryLocalModels(
     override val models: StateFlow<List<MemoryLocalModelStatus>> = mutableModels.asStateFlow()
 
     init {
-        scope.launch(Dispatchers.IO) { refresh() }
+        scope.launch(Dispatchers.IO) {
+            refresh()
+            installer.removeOutdated()
+        }
     }
 
-    override suspend fun install(id: String) {
+    // Asked for from the UI: walking the model files and dropping a loaded engine must not run on its thread.
+    override suspend fun install(id: String): Unit = withContext(Dispatchers.IO) {
         mark(id) { it.copy(installing = true, error = null) }
         val failure = runCatching {
             if (adapterInstaller != null && id == adapterInstaller.artifact.id) {
@@ -237,7 +255,7 @@ internal class DesktopMemoryLocalModels(
         failure?.let { error -> mark(id) { it.copy(error = error.message ?: error::class.simpleName) } }
     }
 
-    override suspend fun remove(id: String) {
+    override suspend fun remove(id: String): Unit = withContext(Dispatchers.IO) {
         if (adapterInstaller != null && id == adapterInstaller.artifact.id) {
             onLiteRtLmChanged()
             adapterInstaller.remove()

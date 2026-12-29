@@ -570,7 +570,7 @@ class MemoryControllerCuePipelineTest {
         val blocks = controller.promptContextProvider.recallFor(request, MemoryQueryPlan(emptyList(), enoughEvidence = false)).blocks
 
         // Lessons are ordinary associations, not a special role-specific prompt block.
-        assertTrue(blocks.none { it.label == "Role lessons" || lesson in it.content })
+        assertTrue(blocks.none { lesson in it.content })
         // It arrives with the unrelated role's cue cloud: the shared tag, then its key phrase.
         val cloud = blocks.single { it.label == "Memory" }.content.lines()
         assertEquals("$MEMORY_MESSAGE_MARKER #filing", cloud.first(), "$blocks")
@@ -587,7 +587,7 @@ class MemoryControllerCuePipelineTest {
 
         // Later prompts do not repeat the pointer.
         val later = controller.promptContextProvider.recallFor(request, MemoryQueryPlan(emptyList(), enoughEvidence = false)).blocks
-        assertTrue(later.none { it.label == "Role lessons" }, "$later")
+        assertTrue(later.none { "#filing" in it.content || "check the filing year first" in it.content }, "$later")
     }
 
     /** The owner's ruling (2026-12-25): recall before a prompt stops at heredity; an explicit search still reads every bank. */

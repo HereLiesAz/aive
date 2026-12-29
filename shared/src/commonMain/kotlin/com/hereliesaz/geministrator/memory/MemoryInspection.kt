@@ -39,9 +39,10 @@ object MemoryInspection {
         val children = snapshot.edges.filter { it.relation == MemoryRelationKind.Outlines }
             .groupBy({ it.from }, { it.to })
         val rows = mutableListOf<MemoryOutlineRow>()
+        val listed = HashSet<MemoryNodeId>()
         fun walk(id: MemoryNodeId, level: Int) {
             val node = nodesById[id] ?: return
-            if (rows.size >= MAX_OUTLINE_ROWS || rows.any { it.node.id == id }) return
+            if (!listed.add(id)) return
             rows += MemoryOutlineRow(node, node.metadata[OUTLINE_LEVEL]?.toIntOrNull() ?: level, node.metadata[OUTLINE_LEAF] == "true")
             children[id].orEmpty()
                 .mapNotNull(nodesById::get)
@@ -69,14 +70,12 @@ object MemoryInspection {
             }
     }
 
-    /** Memories a person can inspect: not tree levels, pair summaries or register entries. */
-    fun inspectable(snapshot: MemorySnapshot, limit: Int = 24): List<MemoryNode> = snapshot.nodes
+    /** Every memory a person can inspect, newest first: not tree levels, pair summaries or register entries. */
+    fun inspectable(snapshot: MemorySnapshot): List<MemoryNode> = snapshot.nodes
         .filter { it.kind !in NOT_INSPECTABLE }
         .sortedByDescending { it.createdAtEpochMillis }
-        .take(limit)
 
     private fun String.pathKey(): String = split('.').joinToString(".") { it.padStart(6, '0') }
 
     private val NOT_INSPECTABLE = setOf(MemoryNodeKind.Outline, MemoryNodeKind.PairSummary, MemoryNodeKind.Frame, MemoryNodeKind.Variant)
-    private const val MAX_OUTLINE_ROWS = 400
 }

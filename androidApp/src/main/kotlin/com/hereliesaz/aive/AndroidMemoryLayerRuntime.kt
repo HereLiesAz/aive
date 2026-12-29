@@ -100,6 +100,20 @@ internal class AndroidMemoryModelInstaller(
         installed() ?: error("${artifact.assetName} did not install")
     }
 
+    /**
+     * Deletes what earlier versions of the app left here: other releases, models of clerks that are gone, and their unfinished
+     * downloads. Nothing reads them any more. Only the present model and its own staging are kept.
+     */
+    suspend fun removeOutdated() = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val staging = File(installRoot, ".staging")
+            val kept = setOf(directory, directory.parentFile, staging, File(staging, directory.name))
+            listOf(installRoot, directory.parentFile, staging).forEach { parent ->
+                parent.listFiles().orEmpty().filter { it !in kept }.forEach(File::deleteRecursively)
+            }
+        }
+    }
+
     suspend fun remove() = mutex.withLock {
         directory.deleteRecursively()
         File(installRoot, ".staging/${directory.name}").deleteRecursively()
@@ -174,23 +188,20 @@ private class AndroidMemoryEmbeddingAdapter(
                 }
             }
 
-            val owned = mutableListOf<OnnxTensor>()
             val inputs = linkedMapOf<String, OnnxTensor>()
-            session.inputInfo.forEach { (name, _) ->
-                val tensor = when (name) {
-                    "input_ids" -> longTensor(inputIds, longArrayOf(batch.toLong(), maxLength.toLong()))
-                    "attention_mask" -> longTensor(attentionMask, longArrayOf(batch.toLong(), maxLength.toLong()))
-                    "token_type_ids" -> longTensor(LongArray(batch * maxLength), longArrayOf(batch.toLong(), maxLength.toLong()))
-                    else -> error("Unsupported memory embedding model input $name")
-                }
-                inputs[name] = tensor
-                owned += tensor
-            }
-
+            val shape = longArrayOf(batch.toLong(), maxLength.toLong())
             val result = try {
+                session.inputInfo.keys.forEach { name ->
+                    inputs[name] = when (name) {
+                        "input_ids" -> longTensor(inputIds, shape)
+                        "attention_mask" -> longTensor(attentionMask, shape)
+                        "token_type_ids" -> longTensor(LongArray(batch * maxLength), shape)
+                        else -> error("Unsupported memory embedding model input $name")
+                    }
+                }
                 session.run(inputs)
             } finally {
-                owned.forEach(OnnxTensor::close)
+                inputs.values.forEach(OnnxTensor::close)
             }
             result.use { output ->
                 val preferred = output.get("sentence_embedding").orElse(null)
@@ -267,7 +278,10 @@ private class AndroidMemoryLocalModels(
     override val models: StateFlow<List<MemoryLocalModelStatus>> = mutableModels.asStateFlow()
 
     init {
-        scope.launch { refresh() }
+        scope.launch {
+            refresh()
+            installer.removeOutdated()
+        }
     }
 
     // Downloading, unpacking and loading take minutes: on the UI thread they freeze the app until Android kills it.
@@ -389,6 +403,16 @@ internal class AndroidMemoryLayerRuntime(
         }
     }
 
+    /** Owns the loaded adapter's tensors (tens of MB), so it is closed with this. */
+    private val appIntegration = AppIntegrationAdapterSelector<File, AndroidLoraAdapter>(
+        release = orchestrationInstaller::appIntegrationRelease,
+        runtime = AndroidOrchestrationSpecialists.runtimeCapabilities,
+        installedAdapter = orchestrationInstaller::installed,
+        installedBase = orchestrationInstaller::installed,
+        load = { file -> AndroidLoraAdapter.load(file) },
+        trainedFor = { adapter -> adapter.metadata["base"] },
+    )
+
     /** LiteRT-LM first, the ONNX app-integration adapter second; a hot phone declines both. */
     val onDeviceTextGenerator: SelectingOnDeviceTextGenerator = SelectingOnDeviceTextGenerator(
         candidates = listOf(
@@ -397,14 +421,7 @@ internal class AndroidMemoryLayerRuntime(
                 OnDeviceTextRuntime.OnnxRuntime,
                 AndroidOnDeviceTextGenerator(
                     sessionManager,
-                    appIntegration = AppIntegrationAdapterSelector(
-                        release = orchestrationInstaller::appIntegrationRelease,
-                        runtime = AndroidOrchestrationSpecialists.runtimeCapabilities,
-                        installedAdapter = orchestrationInstaller::installed,
-                        installedBase = orchestrationInstaller::installed,
-                        load = { file -> AndroidLoraAdapter.load(file) },
-                        trainedFor = { adapter -> adapter.metadata["base"] },
-                    ),
+                    appIntegration = appIntegration,
                 ),
             ),
         ),
@@ -470,5 +487,6 @@ internal class AndroidMemoryLayerRuntime(
         detach()
         scope.cancel()
         sessionManager.close()
+        appIntegration.close()
     }
 }

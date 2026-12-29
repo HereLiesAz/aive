@@ -130,7 +130,9 @@ class MemoryDeliveryLedger(settings: Settings, private val segmentSize: Int = 20
     /** Empty until [load] or the first [append]. */
     val counts: StateFlow<MemoryDeliveryCounts> = mutableCounts.asStateFlow()
 
-    private fun segments(): Int = store.getStringOrNull("$KEY.segments")?.toIntOrNull() ?: 0
+    /** How many segments there are. A lost or unreadable count is found again from the segments themselves, or an append would start over on top of them. */
+    private fun segments(): Int = runCatching { store.getStringOrNull("$KEY.segments")?.toIntOrNull() }.getOrNull()
+        ?: generateSequence(0) { it + 1 }.first { !store.hasKey("$KEY.$it") }
 
     /** The segment's records, or null when its stored text cannot be read. */
     private fun segment(index: Int): List<MemoryDelivery>? =

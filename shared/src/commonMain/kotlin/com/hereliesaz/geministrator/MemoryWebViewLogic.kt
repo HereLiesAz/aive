@@ -81,8 +81,6 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
-private const val LINKS_SHOWN = 24
-
 /** The colour of each family of the layer; the legend, the map and the note chips all use these. */
 internal fun webGroupColor(group: WebGroup): Color = when (group) {
     WebGroup.Source -> Azphalt.hues[10]
@@ -132,17 +130,17 @@ internal fun NotePanel(note: WebNote, onSelect: (String) -> Unit, onClose: () ->
         }
         Text(node.title, style = TextStyle(fontFamily = hudSerif(androidx.compose.ui.text.font.FontWeight.Medium), fontSize = 22.sp, color = HudInk), maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         SelectionContainer { Text(node.text, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, lineHeight = 22.sp, color = HudInk.copy(alpha = .9f))) }
-        node.sources.take(6).forEach { Text(it, style = hudCaps(9), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-        LinkSection(stringResource(Res.string.memory_web_links), note.outgoing, onSelect)
-        LinkSection(stringResource(Res.string.memory_web_backlinks), note.backlinks, onSelect)
+        node.sources.forEach { Text(it, style = hudCaps(9), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+        LinkSection(stringResource(Res.string.memory_web_links), note.outgoing, "web-note-links-more", onSelect)
+        LinkSection(stringResource(Res.string.memory_web_backlinks), note.backlinks, "web-note-backlinks-more", onSelect)
     }
 }
 
 @Composable
-private fun LinkSection(title: String, links: List<com.hereliesaz.geministrator.memory.WebLink>, onSelect: (String) -> Unit) {
+private fun LinkSection(title: String, links: List<com.hereliesaz.geministrator.memory.WebLink>, moreTag: String, onSelect: (String) -> Unit) {
     if (links.isEmpty()) return
     Text("$title (${links.size})".uppercase(), style = hudCaps(10), modifier = Modifier.padding(top = 8.dp))
-    links.take(LINKS_SHOWN).forEach { link ->
+    StepThrough(links, step = 24, tag = moreTag) { link ->
         TapItem({ onSelect(link.target) }, link.title.take(60)) {
             Text(link.title.take(60), style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(link.relation.uppercase(), style = hudCaps(9))
@@ -150,13 +148,13 @@ private fun LinkSection(title: String, links: List<com.hereliesaz.geministrator.
     }
 }
 
-/** The notes that hold [query] (title first, then text), at most [limit]; none for a blank query. */
-internal fun memoryMatches(notes: Collection<WebNote>, query: String, limit: Int = 8): List<WebNote> {
+/** Every note that holds [query] (title first, then text); none for a blank query. */
+internal fun memoryMatches(notes: Collection<WebNote>, query: String): List<WebNote> {
     val q = query.trim()
     if (q.isEmpty()) return emptyList()
     val (inTitle, inText) = notes.filter { it.node.title.contains(q, ignoreCase = true) || it.node.text.contains(q, ignoreCase = true) }
         .partition { it.node.title.contains(q, ignoreCase = true) }
-    return (inTitle.sortedByDescending { it.node.size } + inText.sortedByDescending { it.node.size }).take(limit)
+    return inTitle.sortedByDescending { it.node.size } + inText.sortedByDescending { it.node.size }
 }
 
 /** A line to search the memory network by, in the HUD's glass: what it finds opens as a note. */
@@ -167,9 +165,14 @@ internal fun MemorySearchCard(notes: Collection<WebNote>, onPick: (String) -> Un
     HudCard(modifier) {
         HudCaption(stringResource(Res.string.memory_web_caption, notes.size))
         HudField(query, { query = it }, stringResource(Res.string.memory_web_search_hint), stringResource(Res.string.memory_web_search_field))
-        found.forEach { match ->
-            TapItem({ onPick(match.node.id) }, match.node.title, tag = "memory-match-${match.node.id}") {
-                Text(match.node.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Bounded in height: the card stands over the world and does not scroll itself.
+        Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+            androidx.compose.runtime.key(query) {
+                StepThrough(found, step = 8, tag = "memory-match-more") { match ->
+                    TapItem({ onPick(match.node.id) }, match.node.title, tag = "memory-match-${match.node.id}") {
+                        Text(match.node.title, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
         if (query.isNotBlank() && found.isEmpty()) Text(stringResource(Res.string.memory_web_nothing_found), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, color = HudDim))

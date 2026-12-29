@@ -61,6 +61,14 @@ class MemoryBackupFlowTest {
         a.session("wf-a", "a1", "The staging host is zebra-17.", 3_000L)
         b.session("wf-b", "b1", "Deploys run from main.", 1_000L)
         b.session("wf-b", "b2", "Signing keys live in the vault.", 2_000L)
+        fun MemoryStoreMutation.into(store: MemoryStore) = runBlocking { assertTrue(store.commit(store.revision(), this@into)) }
+        val episode = a.read().episodes.single()
+        val section = MemorySection(MemorySectionId("sec"), episode.id, episode.chunks.mapTo(linkedSetOf()) { it.id }, 0, "The staging host is zebra-17.")
+        val nodes = listOf("n1" to "zebra-17 is the staging host", "n2" to "staging runs on one host").map { (id, text) ->
+            MemoryNode(MemoryNodeId(id), MemoryNodeKind.Summary, text, sourceEpisodeIds = setOf(episode.id), sourceSectionIds = setOf(section.id), createdAtEpochMillis = 1L)
+        }
+        val link = MemoryEdge(MemoryEdgeId("l"), nodes[0].id, nodes[1].id, MemoryRelationKind.AssociatedWith, createdAtEpochMillis = 1L)
+        MemoryStoreMutation(sectionsToAdd = listOf(section), nodesToAdd = nodes, edgesToAdd = listOf(link)).into(a)
         val files = FakeFiles()
         val destination = LocalFileMemoryBackupDestination(files)
 
@@ -86,6 +94,19 @@ class MemoryBackupFlowTest {
         assertEquals(4, b.read().episodes.size)
         assertTrue(a.read().episodes.containsAll(held[0]))
         assertTrue(b.read().episodes.containsAll(held[1]))
+
+        // Its sections, memories and links came too, the new ones joined to each other and not to the old.
+        val after = a.read()
+        val newEpisode = after.episodes.single { it.id != episode.id }.id
+        val newSection = after.sections.single { it.id != section.id }
+        assertEquals(newEpisode, newSection.episodeId)
+        assertEquals(section.text, newSection.text)
+        val newNodes = after.nodes.filter { it.sourceEpisodeIds == setOf(newEpisode) }
+        assertEquals(nodes.map { it.text }.toSet(), newNodes.map { it.text }.toSet())
+        assertTrue(newNodes.all { it.sourceSectionIds == setOf(newSection.id) })
+        val newLink = after.edges.single { it.id != link.id }
+        assertEquals(nodes[0].text, newNodes.single { it.id == newLink.from }.text)
+        assertEquals(nodes[1].text, newNodes.single { it.id == newLink.to }.text)
     }
 
     @Test

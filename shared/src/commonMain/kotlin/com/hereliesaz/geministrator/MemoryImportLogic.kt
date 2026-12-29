@@ -5,8 +5,8 @@ package com.hereliesaz.geministrator
  * and what failed. The controller's importJson does the real check (a whole graph, one swarm's own records).
  */
 
-/** What importing one bank's file came to. */
-internal enum class MemoryImportOutcome { Replaced, NotAnExport, OtherSwarm, NoBank, Failed }
+/** Why importing one bank's file failed. */
+internal enum class MemoryImportOutcome { NotAnExport, OtherSwarm, NoBank, Failed }
 
 /** A cheap look before asking: a bank's export is one JSON object. */
 internal fun looksLikeBankExport(content: String): Boolean {

@@ -48,9 +48,11 @@ class BisociationSourceTest {
     }
 
     @Test
-    fun aMemoryCoveredByAnotherIsLeftOut() {
-        val covered = memory(listOf(edge("mourn", "hyst", MemoryRelationKind.Supersedes)))
-        assertTrue(BisociationSource.pairsFor(covered, MemoryNodeId("loss")).isEmpty())
+    fun noMemoryIsLeftOutForTheSizeOfTheBank() {
+        val base = memory()
+        val others = (1..600).map { node("other$it", MemoryNodeKind.Summary, "an unrelated matter $it", "e9", 1f) }
+        val pairs = BisociationSource.pairsFor(base.copy(nodes = others + base.nodes), MemoryNodeId("loss"))
+        assertEquals(listOf("hyst"), pairs.map { it.remote.id.value })
     }
 
     @Test
@@ -71,11 +73,10 @@ class BisociationSourceTest {
     }
 
     @Test
-    fun candidateLinesAreOnePlainLineEachWithoutMarkup() {
-        val dirty = memory().copy(nodes = memory().nodes.map { if (it.id.value == "hyst") it.copy(text = "`magnets` <b>keep</b>\nfield") else it })
-        val lines = BisociationSource.candidatesFor(dirty, "trust broken promise")
-        val line = assertNotNull(lines.singleOrNull())
-        assertTrue(" × " in line && " via irreversible thresholds" in line)
-        assertTrue(line.none { it in "`<>\n" })
+    fun aCandidateLineHoldsEachMemorysWholeWordsOnOneLine() {
+        val long = "`magnets` <b>keep</b>\nfield " + "and hold it ".repeat(30) + "to the end"
+        val whole = memory().copy(nodes = memory().nodes.map { if (it.id.value == "hyst") it.copy(text = long) else it })
+        val line = assertNotNull(BisociationSource.candidatesFor(whole, "trust broken promise").singleOrNull())
+        assertEquals("loss of trust in a team after a broken promise × ${long.replace('\n', ' ')} via irreversible thresholds", line)
     }
 }

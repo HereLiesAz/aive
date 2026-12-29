@@ -188,7 +188,7 @@ object MemoryBackupCrypto {
 fun String.asMemoryBackupFileName(): String {
     val clean = trim()
         .ifEmpty { "The Aive memory" }
-        .replace(Regex("[\\/:*?\"<>|]+"), "-")
+        .replace(Regex("[\\\\/:*?\"<>|]+"), "-")
         .trim('.', ' ')
         .ifEmpty { "The Aive memory" }
     return if (clean.endsWith(MEMORY_BACKUP_EXTENSION, ignoreCase = true)) clean else clean + MEMORY_BACKUP_EXTENSION

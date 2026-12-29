@@ -19,7 +19,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.defaultMinSize
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.affordance_more
 import com.hereliesaz.geministrator.resources.affordance_off
 import com.hereliesaz.geministrator.resources.affordance_on
 import org.jetbrains.compose.resources.stringResource
@@ -199,6 +202,14 @@ internal fun TapItem(
         }
         SectionDivider()
     }
+}
+
+/** [items], [step] at a time so that a long list opens at once, with More for the next [step] until the last is shown. */
+@Composable
+internal fun <T> StepThrough(items: List<T>, step: Int, tag: String, item: @Composable (T) -> Unit) {
+    var shown by remember(step) { mutableStateOf(step) }
+    items.take(shown).forEach { item(it) }
+    if (items.size > shown) HudAction(stringResource(Res.string.affordance_more), { shown += step }, tag = tag)
 }
 
 /** One selectable item of a section: the boxed mark at the left (filled and checked when chosen), its content, then a divider. */

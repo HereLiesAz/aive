@@ -190,4 +190,17 @@ class MemoryDeliveryLedgerTest {
         assertEquals(1, reopened.counts.value.unreadableSegments)
         assertEquals(3L, reopened.counts.value.total)
     }
+
+    @Test
+    fun aLostSegmentCountDoesNotStartTheLedgerOverOnWhatItHolds(): Unit = runBlocking {
+        for (count in listOf(null, "not a number")) {
+            val settings = MapSettings()
+            fun delivery(node: String) = MemoryDelivery(1L, "run", "task", node, MemoryOrigin.Lineage, MemoryDeliveryLevel.Phrase)
+            MemoryDeliveryLedger(settings, segmentSize = 2).append(listOf("a", "b", "c").map(::delivery))
+            if (count == null) settings.remove("aive.memory.deliveries.v1.segments") else settings.putString("aive.memory.deliveries.v1.segments", count)
+            val reopened = MemoryDeliveryLedger(settings, segmentSize = 2)
+            reopened.append(listOf(delivery("d"), delivery("e")))
+            assertEquals(listOf("a", "b", "c", "d", "e"), reopened.all().map { it.nodeId })
+        }
+    }
 }

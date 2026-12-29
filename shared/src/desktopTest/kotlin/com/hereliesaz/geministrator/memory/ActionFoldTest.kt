@@ -62,9 +62,10 @@ class ActionFoldTest {
 
     private fun layer(store: MemoryStore) = AgentMemoryLayer.createWithMicroAgents(store, ProgrammaticMemoryClerks.all { 1_000L })
 
-    private fun MemorySnapshot.current(kind: MemoryNodeKind): List<MemoryNode> {
-        val superseded = edges.filter { it.relation == MemoryRelationKind.Supersedes }.mapTo(hashSetOf()) { it.to }
-        return nodes.filter { it.kind == kind && it.id !in superseded }
+    /** The memories no fold was made from. */
+    private fun MemorySnapshot.unfolded(kind: MemoryNodeKind): List<MemoryNode> {
+        val folded = edges.filter { it.relation == MemoryRelationKind.CondensedFrom }.mapTo(hashSetOf()) { it.to }
+        return nodes.filter { it.kind == kind && it.id !in folded }
     }
 
     private fun MemorySnapshot.folds(): List<MemoryNode> = nodes.filter { it.id.value.startsWith(ActionFold.ID_PREFIX) }
@@ -90,10 +91,9 @@ class ActionFoldTest {
             "the constants stay as they are, the arguments that vary are slots, and the results (evidence) stay with the sources",
         )
         assertEquals("limit,query", fold.metadata[ActionFold.SLOTS])
-        // The three calls are history of the version, each linked and superseded; nothing is deleted.
+        // The version is linked to each of the three calls it was made from; nothing is deleted.
         val sources = snapshot.edges.filter { it.relation == MemoryRelationKind.CondensedFrom && it.from == fold.id }.map { it.to }
         assertEquals(3, sources.size)
-        assertEquals(sources.toSet(), snapshot.edges.filter { it.relation == MemoryRelationKind.Supersedes && it.from == fold.id }.map { it.to }.toSet())
         assertEquals(setOf("e-s1", "e-s2", "e-s3").size, fold.sourceEpisodeIds.size)
         assertTrue(sources.all { id -> snapshot.nodes.any { it.id == id } })
         // Varying arguments are slots, not a contrast: no divergence marker between the calls.
@@ -106,9 +106,9 @@ class ActionFoldTest {
         )
         val tenAttestors = snapshot.edges.filter { it.relation == MemoryRelationKind.Attests && snapshot.nodes.single { n -> n.id == it.to }.text == "limit = 10" }.map { it.from }
         assertTrue(fold.id in tenAttestors && tenAttestors.size == 2, "the call that said 10 and the version: $tenAttestors")
-        // It is a current memory like any other: recall by its operation returns it alone, not the three calls.
+        // It is a memory like any other: recall by its operation returns it.
         val hits = layer.tool.grip(MemoryQuery("search_issues", resolution = MemoryResolution.Context)).hits
-        assertEquals(listOf(fold.id), hits.filter { it.node.kind == MemoryNodeKind.Context && "ACTION" in it.node.text }.map { it.node.id })
+        assertTrue(hits.any { it.node.id == fold.id }, "$hits")
     }
 
     @Test
@@ -125,11 +125,11 @@ class ActionFoldTest {
         drain(layer)
 
         val snapshot = store.read()
-        val second = snapshot.current(MemoryNodeKind.Context).single { it.id.value.startsWith(ActionFold.ID_PREFIX) }
+        val second = snapshot.unfolded(MemoryNodeKind.Context).single { it.id.value.startsWith(ActionFold.ID_PREFIX) }
         assertFalse(second.id == first.id)
         assertEquals("limit = 5", second.text.lines().single { it.startsWith(" limit") }.trim())
         assertEquals("query = _", second.text.lines().single { it.startsWith(" query") }.trim(), "the slot the later call opened")
-        assertTrue(snapshot.edges.any { it.relation == MemoryRelationKind.Supersedes && it.from == second.id && it.to == first.id }, "the earlier version is history")
+        assertTrue(snapshot.edges.any { it.relation == MemoryRelationKind.CondensedFrom && it.from == second.id && it.to == first.id }, "the new version is linked to the earlier one")
         // The value the earlier version held as a constant is in the register for the opened slot, attested by it and by the new version.
         val flaky = snapshot.nodes.single { it.kind == MemoryNodeKind.Variant && it.text == "query = \"flaky test\"" }
         val attestors = snapshot.edges.filter { it.relation == MemoryRelationKind.Attests && it.to == flaky.id }.map { it.from }
@@ -173,7 +173,7 @@ class ActionFoldTest {
         assertTrue(snapshot.folds().isEmpty(), "ok and error are two frames: a failure is not blurred into the successes")
         val marker = snapshot.edges.single { it.relation == MemoryRelationKind.Diverges && "ACTION" in snapshot.nodes.single { n -> n.id == it.from }.text }
         assertEquals(setOf("ok", "error"), setOf(marker.metadata["fromFiller"], marker.metadata["toFiller"]))
-        assertTrue(snapshot.current(MemoryNodeKind.Context).count { "ACTION" in it.text } == 2, "both sides stay current, held apart")
+        assertTrue(snapshot.unfolded(MemoryNodeKind.Context).count { "ACTION" in it.text } == 2, "both sides stay, held apart")
         // And the register notes the one slot they differ in, the outcome.
         assertEquals(setOf("ok", "error"), snapshot.nodes.filter { it.kind == MemoryNodeKind.Variant }.map { it.text }.toSet())
     }
