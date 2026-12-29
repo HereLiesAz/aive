@@ -68,6 +68,39 @@ fn corpus() -> Vec<MemoryNode> {
 }
 
 #[test]
+fn a_memory_that_says_all_of_the_question_is_not_crowded_out_by_those_that_share_a_word() {
+    // Many memories tagged with one of the words score as much as the one that has them all; it comes last in the bank.
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+    let texts = (0..60)
+        .map(|i| format!("gradle note number {i}"))
+        .chain(["gradle daemon restarts nightly".to_string()]);
+    for (i, text) in texts.enumerate() {
+        let (id, tag) = (format!("m{i}"), format!("t{i}"));
+        nodes.push(node(&id, MemoryNodeKind::Context, &text, 100));
+        nodes.push(node(&tag, MemoryNodeKind::NounTag, "gradle", 100));
+        let link = format!("e{i}");
+        edges.push(
+            MemoryEdge::new(
+                link.as_str(),
+                tag.as_str(),
+                id.as_str(),
+                MemoryRelationKind::Indexes,
+                100,
+            )
+            .unwrap(),
+        );
+    }
+    let store = bank(nodes, edges);
+    let recall = lineage(&[("own", &store)], &Arc::new(BankBudget::default()));
+    let mut q = MemoryQuery::new("gradle daemon restarts nightly").unwrap();
+    q.resolution = MemoryResolution::Context;
+    q.max_results = 3;
+    let found = recall.grip(&q).unwrap();
+    assert!(scores(&found).contains_key("m60"));
+}
+
+#[test]
 fn a_lineage_scores_as_one_merged_bank_does_and_a_consolidated_member_is_recalled() {
     let all = corpus();
     let from = vec![MemoryEdge::new(

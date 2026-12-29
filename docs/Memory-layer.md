@@ -85,8 +85,16 @@ The engine enforces the boundary; it does not trust a clerk to keep it. Whatever
   are, in the vector model's space; a memory's context is where its things are as every other memory speaks of them. Two memories that
   share no word are near when their surroundings are alike. Made from the saved vectors, read one at a time; one bit a number, 48 bytes
   each. Measured on 1,400 memories from these docs, each half of a paragraph with no word in common: the other half is in the nearest
-  ten for 29% by context and 26% by the memories' own vectors, 46% by either (chance 0.7%). Lookup only; recall does not use it yet.
-  Code: `aive_memory::consolidate::context`, `ContextIndex`.
+  ten for 29% by context and 26% by the memories' own vectors, 46% by either (chance 0.7%).
+  Code: `aive_memory::consolidate::context`.
+- **It generalizes as the text does.** A consolidated memory speaks for its members in the graph of vectors once it has a vector: what they
+  said counts once, and the graph has one entry where it had several. Its members lead to what it leads to, and are recalled like any other.
+- **Recall adds what the graph of vectors finds.** After the ranked results come up to three memories nearest in context to the best one
+  that nothing links to it (three, as many as the vector links a memory gets); they displace none. On the same 1,400 memories, asked with
+  one half, the other half is recalled 59 times in 200 with them and 43 without. Made on the first recall (about 0.1 s for 1,400) and
+  again once the saved vectors change by a tenth; needs a vector model. Code: `GraphRecall::with_context`.
+- **Tied memories are kept by how much of the question they share.** One keyword in common scores as much as all of them, and recall ranks
+  only the first 24 or more; ties now go by words and meaning. Asked in a memory's own words, it comes first 195 times in 200 (46 before).
 - There is no forgetting. No episode, memory, link or register entry is ever removed; what changes is how
   memories are weighted and blended with new context, never whether they exist.
 

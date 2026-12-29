@@ -21,7 +21,6 @@ use aive_memory::consolidate::clerks::{
     WorkItem, WorkPacket,
 };
 use aive_memory::consolidate::consolidation::{self, Vectors};
-use aive_memory::consolidate::context::Contexts;
 use aive_memory::consolidate::contrast::ContrastLexicon;
 use aive_memory::consolidate::model::{Bank, Batch, Policy};
 use aive_memory::consolidate::names::Reading;
@@ -34,7 +33,6 @@ use aive_memory::consolidate::variant;
 use aive_memory::consolidate::wordnet::WordNetContrast;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
-use std::sync::Arc;
 
 /// A memory's metadata key for the workflow whose session it came from (Kotlin `PRODUCED_BY_WORKFLOW`).
 const PRODUCED_BY_WORKFLOW: &str = "producedByWorkflow";
@@ -413,51 +411,6 @@ pub fn pair_summary_texts(path: String, now: i64, limit: u32) -> Result<Vec<Stri
 pub struct ConsolidationPolicy {
     /// The weakest `SimilarTo` link that joins two memories.
     pub minimum_similarity_weight: f32,
-}
-
-/// Something near a memory in context ([`ContextIndex::around`]).
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct NearInContext {
-    /// A memory's id, or `NounTag:`, `VerbTag:`, `Phrase:` or `Category:` and what it says.
-    pub id: String,
-    pub closeness: f32,
-}
-
-/// The graph of vectors of one bank ([`Contexts`]): what is alike in its surroundings though nothing connects it. It holds 48 bytes of
-/// vector for each memory and thing, not the bank.
-#[derive(Debug, uniffi::Object)]
-pub struct ContextIndex(Contexts);
-
-#[uniffi::export]
-impl ContextIndex {
-    /// Made from the vectors of `space` the bank at `path` has saved.
-    #[uniffi::constructor]
-    pub fn of(path: String, space: String) -> Result<Arc<Self>, FfiError> {
-        let store = SqlMemoryStore::open_read_only(Path::new(&path), true).map_err(refused)?;
-        let bank = bank_of(&store.read().map_err(refused)?);
-        let mut failed = None;
-        let contexts = Contexts::of(&bank, &mut |each| {
-            if let Err(e) = store.load_vectors(&space, |id, _, vector| each(id, &vector)) {
-                failed = Some(e);
-            }
-        });
-        match failed {
-            Some(e) => Err(refused(e)),
-            None => Ok(Arc::new(Self(contexts))),
-        }
-    }
-
-    /// The `most` memories and things nearest to `id` in context that nothing yet connects to it, nearest first.
-    pub fn around(&self, id: String, most: u32) -> Vec<NearInContext> {
-        self.0
-            .around(&id, most as usize)
-            .into_iter()
-            .map(|n| NearInContext {
-                id: n.id,
-                closeness: n.closeness,
-            })
-            .collect()
-    }
 }
 
 /// What [`consolidate_similar`] made, and the texts it has no vector for.

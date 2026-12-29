@@ -484,7 +484,7 @@ fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Li
                 return Err(invalid("a query vector is empty"));
             }
             let e = Arc::new(QueryVectorEmbedder::new(space, vector.len()));
-            recall = recall.with_embedder(e.clone());
+            recall = recall.with_embedder(e.clone()).with_contexts(space);
             query = Some(e);
         }
     }
@@ -495,6 +495,9 @@ fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Li
         }
         let e = Arc::new(QueryVectorEmbedder::new(&s.space, s.vector.len()));
         recall = recall.with_second_embedder(e.clone());
+        if query.is_none() {
+            recall = recall.with_contexts(&s.space);
+        }
         second = Some(e);
     }
     if o.word_net {
@@ -1085,6 +1088,66 @@ mod tests {
             })
             .collect();
         store.save_vectors(&embedder.space(), &saved).unwrap();
+    }
+
+    #[test]
+    fn recall_follows_what_is_alike_in_its_surroundings_though_nothing_links_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("context.db");
+        // "slow" and "refund" share no word and no link; elsewhere, what is said of their things is alike.
+        let told: [(&str, &str, &str, [f32; 4]); 6] = [
+            ("slow", "checkout crawls", "checkout", [1.0, 0.0, 0.0, 0.0]),
+            ("refund", "invoice bounced", "invoice", [0.0, 1.0, 0.0, 0.0]),
+            ("paint", "wall peeling", "wall", [0.0, 0.0, 1.0, 0.0]),
+            ("till", "till checkout", "checkout", [-0.1, -0.1, 0.0, 1.0]),
+            ("bill", "bill invoice", "invoice", [-0.1, -0.1, 0.0, 1.0]),
+            ("brush", "brush wall", "wall", [-0.1, 0.0, 1.0, -1.0]),
+        ];
+        let mut nodes = vec![];
+        let mut edges = vec![];
+        for (i, (id, text, thing, _)) in told.iter().enumerate() {
+            nodes.push(node(id, text, 100 + i as i64));
+            let tag = format!("tag:{id}");
+            nodes.push(MemoryNode::new(tag.as_str(), MemoryNodeKind::NounTag, thing, 100).unwrap());
+            let link = format!("link:{id}");
+            edges.push(
+                MemoryEdge::new(
+                    link.as_str(),
+                    tag.as_str(),
+                    *id,
+                    MemoryRelationKind::Indexes,
+                    100,
+                )
+                .unwrap(),
+            );
+        }
+        write(&file, nodes, edges);
+        let store = SqlMemoryStore::open(&file, true).unwrap();
+        let saved: Vec<StoredVector> = told
+            .iter()
+            .map(|(id, text, _, vector)| StoredVector {
+                node_id: id.to_string(),
+                text_hash: java_string_hash(text),
+                vector: vector.to_vec(),
+            })
+            .collect();
+        store.save_vectors("model@1/4", &saved).unwrap();
+        let mut q = query("crawls");
+        q.resolution = RecallResolution::Context;
+        let o = RecallOptions {
+            embedder: RecallEmbedder::QueryVector {
+                space: "model@1/4".into(),
+                vector: vec![1.0, 0.0, 0.0, 0.0],
+            },
+            ..none()
+        };
+        let path = vec![file.to_string_lossy().into_owned()];
+        let found = |o| -> Vec<String> {
+            let hits = recall_lineage(path.clone(), q.clone(), o).unwrap();
+            hits.into_iter().map(|h| h.node_id).collect()
+        };
+        assert!(!found(none()).contains(&"refund".to_string()));
+        assert!(found(o).contains(&"refund".to_string()));
     }
 
     #[test]

@@ -17,6 +17,7 @@ use crate::bank::model::*;
 use crate::bank::store::SqlMemoryStore;
 use crate::bank::terms::memory_terms;
 use crate::consolidate::adapter;
+use crate::consolidate::context::{Contexts, Item, Link};
 use crate::consolidate::language::WordNetLexicon;
 use crate::consolidate::pair_summary;
 use crate::consolidate::summary_chain::SummarizerChain;
@@ -36,6 +37,8 @@ const FUSION_SEMANTIC: f64 = 1.0;
 const SEMANTIC_RELEVANCE: f32 = 0.5;
 /// A seed with a second vector gains this times its similarity to the query.
 const SECOND_RERANK_WEIGHT: f32 = 0.25;
+/// Memories a recall adds for being near the best one in context, as many as the vector links a memory gets.
+const CONTEXT_NEIGHBOURS: usize = crate::consolidate::semantic::PER_MEMORY;
 const MAX_RECALL_DEPTH: usize = 6;
 const EXPANSION_WEIGHT: f64 = 0.4;
 
@@ -240,6 +243,13 @@ struct SemanticState {
     indexed_text: HashMap<MemoryNodeId, i32>,
 }
 
+/// The contexts of the lineage, and how many vectors they were made from.
+#[derive(Default)]
+struct ContextState {
+    contexts: Arc<Contexts>,
+    vectors: usize,
+}
+
 /// Recall over a lineage of banks (own bank first).
 pub struct GraphRecall {
     banks: Vec<RecallBank>,
@@ -251,6 +261,9 @@ pub struct GraphRecall {
     parts: Arc<SharedBankRecalls>,
     view: Mutex<Option<Arc<RecallIndex>>>,
     semantic: Mutex<SemanticState>,
+    /// The space whose saved vectors contexts are made from; none without a vector model.
+    context_space: Option<String>,
+    contexts: Mutex<ContextState>,
 }
 
 impl std::fmt::Debug for GraphRecall {
@@ -302,7 +315,15 @@ impl GraphRecall {
             parts: Arc::default(),
             view: Mutex::new(None),
             semantic: Mutex::new(SemanticState::default()),
+            context_space: None,
+            contexts: Mutex::new(ContextState::default()),
         }
+    }
+
+    /// Recall also follows what is alike in its surroundings though nothing links it ([`Contexts`]), by the vectors saved in `space`.
+    pub fn with_contexts(mut self, space: &str) -> Self {
+        self.context_space = Some(space.to_string());
+        self
     }
 
     /// Adds meaning to recall: memories similar to the query become candidates even without a shared word.
@@ -684,6 +705,101 @@ impl GraphRecall {
             .collect())
     }
 
+    /// The contexts of the lineage's memories, made again once a tenth more (or fewer) vectors are saved: a memory newer than that is
+    /// recalled in every other way until then.
+    fn contexts(&self, index: &RecallIndex) -> Result<Arc<Contexts>> {
+        let Some(space) = &self.context_space else {
+            return Ok(Arc::default());
+        };
+        let mut vectors = 0;
+        for bank in &self.banks {
+            vectors += bank.store.vector_count(space)?;
+        }
+        let mut state = self.contexts.lock().unwrap_or_else(|p| p.into_inner());
+        if vectors.abs_diff(state.vectors) * 10 <= state.vectors {
+            return Ok(state.contexts.clone());
+        }
+        let mut items: Vec<Item<'_>> = Vec::new();
+        let mut links: Vec<Link<'_>> = Vec::new();
+        for part in &index.parts {
+            let nodes = part.snapshot.nodes.iter();
+            items.extend(nodes.filter(|n| n.kind.is_clerk_memory()).map(|n| {
+                Item {
+                    id: &n.id.value,
+                    kind: adapter::node_kind(n.kind),
+                    text: &n.text,
+                    sections: n
+                        .source_section_ids
+                        .iter()
+                        .map(|s| s.value.as_str())
+                        .collect(),
+                }
+            }));
+            links.extend(part.snapshot.edges.iter().map(|e| Link {
+                from: &e.from.value,
+                to: &e.to.value,
+                made_of: e.relation == MemoryRelationKind::ConsolidatedFrom,
+            }));
+        }
+        let mut failed = None;
+        let contexts = Arc::new(Contexts::of(&items, &links, &mut |each| {
+            for bank in &self.banks {
+                let read = bank.store.load_vectors(space, |id, _, v| each(id, &v));
+                failed = read.err().or(failed.take());
+            }
+        }));
+        if let Some(e) = failed {
+            return Err(e);
+        }
+        *state = ContextState {
+            contexts: contexts.clone(),
+            vectors,
+        };
+        Ok(contexts)
+    }
+
+    /// `bundle` with the few memories nearest to its best one in context that nothing links to it, after everything recall ranked: they take
+    /// the place of none.
+    fn with_context(
+        &self,
+        index: &RecallIndex,
+        active: &ActiveScope<'_>,
+        mut bundle: MemoryRecallBundle,
+    ) -> Result<MemoryRecallBundle> {
+        let query = &bundle.query;
+        let (Some(best), Some(last)) = (bundle.hits.first(), bundle.hits.last()) else {
+            return Ok(bundle);
+        };
+        if query.valid_at_epoch_millis.is_some() {
+            return Ok(bundle);
+        }
+        let kinds = query.resolution.node_kinds();
+        let recalled: HashSet<&str> = bundle
+            .hits
+            .iter()
+            .map(|h| h.node.id.value.as_str())
+            .collect();
+        let near = self
+            .contexts(index)?
+            .around(&best.node.id.value, CONTEXT_NEIGHBOURS, &|id| {
+                let id = MemoryNodeId::new(id);
+                !recalled.contains(id.value.as_str())
+                    && active.contains(&id)
+                    && index.node(&id).is_some_and(|n| kinds.contains(&n.kind))
+            });
+        let added: Vec<MemoryRecallHit> = near
+            .into_iter()
+            .filter(|n| n.closeness > 0.0)
+            .filter_map(|n| {
+                let node = index.node(&MemoryNodeId::new(n.id))?;
+                let score = (best.score * n.closeness).min(last.score);
+                Some(hit_of(index, query, node, score))
+            })
+            .collect();
+        bundle.hits.extend(added);
+        Ok(bundle)
+    }
+
     /// `seeds` re-ordered by the second stage's vectors, where it has made any for them.
     fn reranked(&self, seeds: Vec<Seed>, text: &str) -> Vec<Seed> {
         let Some(second) = &self.second_embedder else {
@@ -841,10 +957,22 @@ impl GraphRecall {
                 .into_iter()
                 .filter_map(|(id, s)| index.node(id).map(|n| (n, s * SEMANTIC_RELEVANCE))),
         );
-        sort_seeds(&mut merged);
+        // One keyword in common scores as much as every word in common, so many tie: of those, the ones nearer the query in words and in
+        // meaning are kept.
+        let words: HashMap<&MemoryNodeId, f32> = scored.iter().map(|(n, s)| (&n.id, *s)).collect();
+        let nearer = |n: &MemoryNode| {
+            words.get(&n.id).copied().unwrap_or(0.0) + semantic.get(&n.id).copied().unwrap_or(0.0)
+        };
+        merged.sort_by(|a, b| {
+            b.1.total_cmp(&a.1)
+                .then_with(|| nearer(&b.0).total_cmp(&nearer(&a.0)))
+                .then_with(|| b.0.salience.total_cmp(&a.0.salience))
+                .then_with(|| b.0.confidence.total_cmp(&a.0.confidence))
+        });
         merged.truncate((query.max_results * 4).max(24));
         let seeds = self.reranked(merged, &query.text);
         let bundle = recall_from_seeds(&index, query, &seeds, &active, &keywords, &semantic);
+        let bundle = self.with_context(&index, &active, bundle)?;
         Ok(self.with_links(&index, bundle))
     }
 
@@ -885,6 +1013,7 @@ impl GraphRecall {
             &HashMap::new(),
             &HashMap::new(),
         );
+        let bundle = self.with_context(&index, &active, bundle)?;
         Ok(self.with_links(&index, bundle))
     }
 
@@ -1146,6 +1275,30 @@ fn fused_order(
     order.into_iter().map(|i| candidates[i].clone()).collect()
 }
 
+fn hit_of(
+    index: &RecallIndex,
+    query: &MemoryQuery,
+    node: Arc<MemoryNode>,
+    score: f32,
+) -> MemoryRecallHit {
+    MemoryRecallHit {
+        conflicts: if query.include_conflicts {
+            index.conflicts_for(&node.id)
+        } else {
+            Vec::new()
+        },
+        deliberations: if query.include_conflicts {
+            index.deliberations_for(&node.id)
+        } else {
+            Vec::new()
+        },
+        pair_summaries: Vec::new(),
+        outline: Vec::new(),
+        node,
+        score,
+    }
+}
+
 fn recall_from_seeds(
     index: &RecallIndex,
     query: &MemoryQuery,
@@ -1215,22 +1368,7 @@ fn recall_from_seeds(
     let hits = fused_order(index, query, candidates, keywords, semantic)
         .into_iter()
         .take(query.max_results)
-        .map(|(node, score)| MemoryRecallHit {
-            conflicts: if query.include_conflicts {
-                index.conflicts_for(&node.id)
-            } else {
-                Vec::new()
-            },
-            deliberations: if query.include_conflicts {
-                index.deliberations_for(&node.id)
-            } else {
-                Vec::new()
-            },
-            pair_summaries: Vec::new(),
-            outline: Vec::new(),
-            node,
-            score,
-        })
+        .map(|(node, score)| hit_of(index, query, node, score))
         .collect();
     MemoryRecallBundle {
         query: query.clone(),

@@ -1003,6 +1003,16 @@ impl SqlMemoryStore {
 
     // ---- vectors ------------------------------------------------------------------------------------------
 
+    /// How many vectors of `space` the bank has saved.
+    pub fn vector_count(&self, space: &str) -> Result<usize> {
+        let conn = self.lock();
+        let space = Texts::new(&conn).find(space)?;
+        let count: i64 = conn
+            .prepare_cached("SELECT COUNT(*) FROM memory_vector WHERE space = ?1")?
+            .query_row(params![space], |r| r.get(0))?;
+        Ok(count as usize)
+    }
+
     /// Every saved vector of `space`, a page at a time. A blob that cannot be decoded is a cache miss.
     pub fn load_vectors(
         &self,
