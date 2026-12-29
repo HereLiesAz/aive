@@ -28,7 +28,7 @@ When the keeper hands a tag stage to a hosted model, a packet of nothing but cod
 
 The Sectioner (`aive_memory::consolidate::section`) splits structure first: typed blocks for headings, fenced code, stack traces, diff hunks, log runs, lists, tables, quotes and paragraphs; a heading joins the block after it. Typed blocks stay whole (oversized logs, traces and diffs split only between lines, diffs between hunks; fences never). Prose over 1,200 characters gets TextTiling topic boundaries when long enough to measure, then a recursive split (paragraphs, lines, sentences, clauses, words) that guarantees the limit; small neighbours merge back to at least 160. Sentences never split inside URLs, paths, versions, decimals, dotted identifiers or after common abbreviations.
 
-The Salience clerk makes a memory of every section, in its own words, and leaves nothing out. Its score says how a section stands out, as a sum of recorded parts (`salienceFeatures`): source kind, technical text, decision/error/action-item cues, IDF-weighted overlap with the user's prompt, specificity, repetition, and recency (position within the episode, up to 0.05). It measures; it never judges whether a section is true.
+The Salience clerk makes a memory of every section, in its own words, and leaves nothing out. Its score says how a section stands out, as a sum of parts (only the sum is stored): source kind, technical text, decision/error/action-item cues, IDF-weighted overlap with the user's prompt, specificity, repetition, and recency (position within the episode, up to 0.05). It measures; it never judges whether a section is true.
 
 ## Summaries, categories and phrases
 

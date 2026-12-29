@@ -30,7 +30,7 @@ fn concepts(word: &str) -> Vec<i32> {
 }
 
 #[test]
-fn the_hashing_embedder_matches_the_kotlin_jar() {
+fn the_hashing_embedder_writes_the_recorded_vectors() {
     let fixture = include_str!("data/jvm_memory_embedder_fixture.txt");
     // A `# de-Java'd: was <kotlin>` line before a case marks a vector that is no longer bit-identical to the Kotlin jar's
     // (the words are added first-seen, not in `java.util.HashMap` order; `docs/RUST-DE-JAVA.md`). The expected line after it is
@@ -141,5 +141,5 @@ fn the_hashing_embedder_matches_the_kotlin_jar() {
     assert_eq!(count, 700);
     assert_eq!((rewritten, utf8_changed), (20, 429));
     assert!(nonzero > 500);
-    println!("{count} texts, {nonzero} non-empty, all bit-identical");
+    println!("{count} texts, {nonzero} non-empty, all as recorded; {rewritten} were rounded and {utf8_changed} changed since the Kotlin jar");
 }

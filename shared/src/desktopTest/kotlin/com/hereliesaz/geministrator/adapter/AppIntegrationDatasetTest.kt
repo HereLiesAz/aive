@@ -45,7 +45,7 @@ class AppIntegrationDatasetTest {
         assertTrue(adversarial.size >= 30, "only ${adversarial.size} adversarial rows")
         AppIntegrationDatasetGenerator.FAMILIES.forEach { family ->
             val count = adversarial.count { it.family == family }
-            assertTrue(count >= if (family == "F6") 8 else 5, "$family has $count adversarial rows")
+            assertTrue(count >= 5, "$family has $count adversarial rows")
         }
     }
 
@@ -88,12 +88,12 @@ class AppIntegrationDatasetTest {
     }
 
     @Test
-    fun memoryAndHabitTextIsTheRealRendererOutput() {
+    fun memoryTextIsTheRealRendererOutput() {
         built.forEach { b ->
             if (b.recallHits.isNotEmpty()) {
                 assertTrue(b.row.user.contains(relevantMemoryText(b.recallHits)), "recall block of ${b.row.id}")
             }
-            b.habitBlock?.let { assertTrue(b.row.user.contains(it), "habit block of ${b.row.id}") }
+            assertTrue("HABITS\n" !in b.row.user, "${b.row.id} holds a habits block, which the app never sends this model")
         }
     }
 

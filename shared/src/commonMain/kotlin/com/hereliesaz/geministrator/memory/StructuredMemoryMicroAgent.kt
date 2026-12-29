@@ -148,7 +148,6 @@ private fun MicroAgentProposal.toMutationBatch(
                 .minOrNull()
                 ?: index,
             text = draft.text.trim(),
-            metadata = mapOf("microAgentRole" to role.name),
         )
     }
 
@@ -181,7 +180,6 @@ private fun MicroAgentProposal.toMutationBatch(
             salience = draft.salience.coerceIn(0f, 1f),
             confidence = draft.confidence.coerceIn(0f, 1f),
             createdAtEpochMillis = nowEpochMillis,
-            metadata = mapOf("microAgentRole" to role.name),
         )
     }.distinctBy { it.id }
 
@@ -203,7 +201,6 @@ private fun MicroAgentProposal.toMutationBatch(
             relation = relation,
             weight = link.weight.coerceIn(0f, 1f),
             createdAtEpochMillis = nowEpochMillis,
-            metadata = mapOf("microAgentRole" to role.name),
         )
     }
 

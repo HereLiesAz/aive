@@ -455,7 +455,6 @@ fn memory_of(bank: &Bank, members: &[&Node], text: String, ids: &[String], now: 
     };
     let mut metadata: BTreeMap<String, String> =
         time_range_metadata(bank, ids).into_iter().collect();
-    metadata.insert("semanticSource".into(), "consolidation".into());
     metadata.insert(
         MEMORY_OCCURRENCES.into(),
         occurrences(bank, ids).to_string(),

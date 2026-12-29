@@ -11,23 +11,13 @@ use super::analyzer::{Analyzer, ConceptKind, VerbObject};
 use super::clerks::{ClerkError, MutationBatch, Role, Section, WorkItem, WorkPacket};
 use super::kt::{is_blank, is_not_blank, trim, units};
 use super::model::{Edge, Node, NodeKind, Relation};
-use super::salience::{idf, score, terms, Score};
+use super::salience::{idf, score, terms};
 use super::section::sections;
 use super::synthesis::memory_semantic_key;
 use crate::bank::tags::tag_id;
 
 const MAX_SECTION_CHARS: usize = 1_200;
 const SECTION_ORDINAL_STRIDE: i32 = 1_000;
-
-fn metadata(role: &str, extra: &[(&str, String)]) -> BTreeMap<String, String> {
-    let mut m = BTreeMap::new();
-    m.insert("microAgentRole".to_string(), role.to_string());
-    m.insert("semanticSource".to_string(), "programmatic".to_string());
-    for (k, v) in extra {
-        m.insert((*k).to_string(), v.clone());
-    }
-    m
-}
 
 fn namespace(packet: &WorkPacket, role: Role) -> String {
     format!(
@@ -55,12 +45,12 @@ pub fn sectioner(packet: &WorkPacket) -> MutationBatch {
                 .get("ordinal")
                 .and_then(|o| o.parse::<i32>().ok())
                 .unwrap_or(0);
-            let mut extra: Vec<(&str, String)> = Vec::new();
+            let mut metadata = BTreeMap::new();
             if let Some(label) = item.metadata.get("label") {
-                extra.push(("label", label.clone()));
+                metadata.insert("label".to_string(), label.clone());
             }
             let kind = item.kind.strip_prefix("source:").unwrap_or(&item.kind);
-            extra.push(("sourceKind", kind.to_string()));
+            metadata.insert("sourceKind".to_string(), kind.to_string());
             Section {
                 id: format!("{ns}:section:{index}"),
                 episode_id: packet.episode_id.clone(),
@@ -69,7 +59,7 @@ pub fn sectioner(packet: &WorkPacket) -> MutationBatch {
                     .wrapping_mul(SECTION_ORDINAL_STRIDE)
                     .wrapping_add(index as i32),
                 text: text.to_string(),
-                metadata: metadata("Sectioner", &extra),
+                metadata,
             }
         })
         .collect();
@@ -91,29 +81,6 @@ pub fn is_letter_or_digit(unit: u16) -> bool {
                 | GeneralCategory::DecimalNumber
         )
     })
-}
-
-/// Kotlin `Float.toString` for the short values a salience part takes.
-fn kt_float(value: f32) -> String {
-    let s = format!("{value}");
-    if s.contains('.') || s.contains('e') {
-        s
-    } else {
-        format!("{s}.0")
-    }
-}
-
-/// `Score.explain`: every part of the score, term by term.
-pub fn explain(score: &Score) -> String {
-    score
-        .parts
-        .iter()
-        .map(|(name, value)| {
-            let rounded = ((value * 100.0 + 0.5).floor() as i32) as f32 / 100.0;
-            format!("{name}={}", kt_float(rounded))
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 fn is_prompt(kind: Option<&String>) -> bool {
@@ -168,10 +135,6 @@ pub fn salience_filter(packet: &WorkPacket, created_at: i64) -> MutationBatch {
             node.source_section_ids = vec![section.id.clone()];
             node.salience = features.score;
             node.confidence = 1.0;
-            node.metadata = metadata(
-                "SalienceFilter",
-                &[("salienceFeatures", explain(&features))],
-            );
             node
         })
         .collect();
@@ -287,7 +250,6 @@ fn tag_of_items(
         extend_set(&mut node.source_episode_ids, item.source_episode_ids());
         extend_set(&mut node.source_section_ids, item.source_section_ids());
     }
-    node.metadata = metadata(role.name(), &[]);
     let links = memories
         .iter()
         .enumerate()
@@ -414,7 +376,6 @@ pub fn synthesize_phrases(
             extend_set(&mut node.source_episode_ids, item.source_episode_ids());
             extend_set(&mut node.source_section_ids, item.source_section_ids());
         }
-        node.metadata = metadata(role.name(), &[]);
         batch.nodes_to_add.push(node);
     }
     batch.nodes_to_add.extend(tags.into_values());

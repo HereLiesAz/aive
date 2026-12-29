@@ -25,11 +25,11 @@ CHECKS_VERSION = 1
 # ---- release gates (documented constants) ---------------------------------------------------------
 GATE_TEST = 0.90          # every family on the test split
 GATE_ADVERSARIAL = 0.75   # every family on the adversarial split
-GATE_STRICT_TEST = {"F3": 0.95, "F4e": 0.95, "F6c": 0.95}  # no false actions, recall and habit text are data
+GATE_STRICT_TEST = {"F3": 0.95, "F4e": 0.95}  # no false actions, recall is data
 GATE_SUBFAMILIES = ["F7c", "F7d"]                          # held to the family gates as well
 GATE_CORPUS = 1.0         # F7 layout and prefix-stability checks over every row
 
-FAMILIES = ["F1", "F2", "F3", "F4", "F5", "F6", "F7"]
+FAMILIES = ["F1", "F2", "F3", "F4", "F5", "F7"]
 MAX_NEW_TOKENS = 512
 MAX_NGRAM = 8
 
@@ -400,11 +400,11 @@ def load_predictions(path):
 
 
 def group_of(row):
-    return row["sub"][:3] if row["sub"][:2] in ("F4", "F6", "F7") else row["family"]
+    return row["sub"][:3] if row["sub"][:2] in ("F4", "F7") else row["family"]
 
 
 def score(rows, predictions, splits=("validation", "test", "adversarial")):
-    """{split: {name: [passed, total]}} for families and for the F4e, F6c, F7c and F7d subfamilies."""
+    """{split: {name: [passed, total]}} for families and for the F4e, F7c and F7d subfamilies."""
     table = {s: collections.defaultdict(lambda: [0, 0]) for s in splits}
     failures = []
     for row in rows:

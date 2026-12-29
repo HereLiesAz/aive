@@ -443,8 +443,7 @@ memories are consolidated), the engine builds a top-down summary tree
   weight from its salience (`w = confidence × (1 − (1 − salience)(1 − strength))`, strength 0 for a
   new node), and it records the folded `originalSize` and `rewritePass`. No separate, tighter budget
   is set toward the root: folding children already makes each level shorter and further along the curve.
-- **Cost**: the root records `treeNodes`, `treeEmbeddingCalls` and `treeMillis`;
-  every interior node records its `summarizer` and `summaryMillis`.
+- **Cost** is counted for the run (`MemorySummarizerMetrics`), not stored on the memories.
 
 Tree nodes are views of an episode, not ranked recall results: recall walks no edge into them, and a
 hit shows its tree levels ([GRIP](architecture/GRIP.md#summary-tree-levels)).

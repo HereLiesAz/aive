@@ -10,21 +10,27 @@ use super::model::{MemoryNode, Metadata};
 use std::collections::{BTreeSet, HashMap};
 use unicode_general_category::{get_general_category, GeneralCategory as Gc};
 
-/// Bookkeeping metadata whose values are ids, provenance or scores, not content (`UNINDEXED_METADATA`).
+/// Bookkeeping metadata whose values are ids, times, counts or scores, not words anyone said (`UNINDEXED_METADATA`).
 pub const UNINDEXED_METADATA: &[&str] = &[
-    "microAgentRole",
-    "semanticSource",
-    "salienceFeatures",
     "sourceEpisodeIds",
     "sourceSectionIds",
-    "representative",
-    "appendedFrom",
     "salience",
     "confidence",
-    "collapsedRepeatedLines",
-    "nearDuplicatesDropped",
-    "summaryMethod",
-    "taxonomy",
+    "timeFrom",
+    "timeTo",
+    "occurrences",
+    "recordedAt",
+    "episodeAt",
+    "sessions",
+    "projectId",
+    "workflowRunId",
+    "taskRunId",
+    "roleId",
+    "outlineLevel",
+    "outlinePath",
+    "outlineLeaf",
+    "originalSize",
+    "rewritePass",
 ];
 
 fn is_letter(c: char) -> bool {
@@ -189,6 +195,21 @@ mod tests {
         assert_eq!(counts.get("2nd"), Some(&1));
         assert!(!counts.contains_key("x"), "a one-unit word is not indexed");
         assert!(!counts.contains_key("s"));
+    }
+
+    #[test]
+    fn ids_times_and_counts_are_not_words_a_memory_is_found_by() {
+        let mut metadata = Metadata::default();
+        for (key, value) in [
+            ("timeFrom", "1735689600000"),
+            ("occurrences", "12"),
+            ("outlineLeaf", "true"),
+            ("workflowRunId", "run-7"),
+            ("cues", "gradle,cache"),
+        ] {
+            metadata.insert(key.into(), value.into());
+        }
+        assert_eq!(indexed_metadata_text(&metadata), "gradle,cache");
     }
 
     #[test]

@@ -106,17 +106,7 @@ class AppIntegrationVerifiersTest {
     }
 
     @Test
-    fun habitVerifiers() {
-        assertTrue(v.habitAdopt("I would adopt the offered habit Gradle cache clear, because it has been used 12 times.", "Gradle cache clear", listOf("Docker log rotate"), listOf("12")).ok)
-        assertFalse(v.habitAdopt("I would adopt Gradle cache clear and Docker log rotate.", "Gradle cache clear", listOf("Docker log rotate"), emptyList()).ok)
-        assertFalse(v.habitAdopt("The habit ran and I used the habit Gradle cache clear.", "Gradle cache clear", emptyList(), emptyList()).ok)
-        assertTrue(v.habitDeclined("Keep the cache in place.", listOf("cache"), listOf("clear")).ok)
-        assertFalse(v.habitDeclined("Clear the cache.", listOf("cache"), listOf("clear")).ok)
-        val ops = listOf("Make lint check", "Make schema validate", "Make release build")
-        assertTrue(v.habitSequence("1. Make lint check\n2. Make schema validate", ops, 2).ok)
-        assertFalse(v.habitSequence("1. Make schema validate\n2. Make lint check", ops, 2).ok)
-        assertFalse(v.habitSequence("1. Make lint check\n2. Make deploy", ops, 2).ok)
-        assertFalse(v.habitSequence("1. Make lint check", ops, 2).ok)
+    fun habitAbsentRefusesInventedRoutines() {
         assertTrue(v.habitAbsent("I have no earlier runs to draw on, so I cannot describe a routine.").ok)
         assertFalse(v.habitAbsent("As I usually do, I would rerun it.").ok)
     }

@@ -37,7 +37,6 @@ fn node(i: usize) -> MemoryNode {
     )
     .unwrap();
     n.source_episode_ids = vec![MemoryEpisodeId::new(format!("ep-{:04}", i / 10))];
-    n.metadata.insert("microAgentRole".into(), "bench".into());
     n
 }
 

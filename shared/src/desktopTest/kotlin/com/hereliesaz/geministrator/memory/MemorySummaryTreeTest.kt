@@ -4,7 +4,6 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class MemorySummaryTreeTest {
@@ -94,7 +93,6 @@ class MemorySummaryTreeTest {
         val root = byId[MemorySummaryTree.rootId(episode)] ?: error("no root; outline=${byId.keys} queue=${snapshot.queue} sections=${snapshot.sections.size}")
         assertEquals("0", root.metadata[OUTLINE_LEVEL])
         assertTrue(children.getValue(root.id).size >= 3, "prompt, plan and message are the root's phases")
-        assertNotNull(root.metadata[TREE_MILLIS])
 
         outline.forEach { node ->
             val kids = children[node.id].orEmpty()
@@ -108,7 +106,6 @@ class MemorySummaryTreeTest {
                     MemorySizeState(it.text.length, it.metadata[MEMORY_ORIGINAL_SIZE]!!.toInt(), it.metadata[MEMORY_REWRITE_PASS]!!.toDouble(), memoryContributorWeight(it.salience.toDouble(), 1.0, 0.0))
                 }
                 assertTrue(node.text.length <= memoryRewriteLimit(states), "budget broken at ${node.metadata[OUTLINE_PATH]}")
-                assertNotNull(node.metadata[SUMMARIZER])
             }
         }
         // Leaves in path order are the episode's paragraphs in source order.

@@ -59,11 +59,12 @@ internal fun MemoryTagQuery.asMemoryQuery(): MemoryQuery = MemoryQuery(
     validAtEpochMillis = validAtEpochMillis,
 )
 
-/** Bookkeeping metadata whose values are ids, provenance or scores, not content. */
+/** Bookkeeping metadata whose values are ids, times, counts or scores, not words anyone said (the same list as Rust's `bank/terms.rs`). */
 private val UNINDEXED_METADATA = setOf(
-    "microAgentRole", "semanticSource", "salienceFeatures",
-    "sourceEpisodeIds", "sourceSectionIds", "representative", "appendedFrom", "salience",
-    "confidence", "collapsedRepeatedLines", "nearDuplicatesDropped", "summaryMethod", "taxonomy",
+    "sourceEpisodeIds", "sourceSectionIds", "salience", "confidence", "timeFrom", "timeTo",
+    "occurrences", "recordedAt", "episodeAt", "sessions", "projectId", "workflowRunId",
+    "taskRunId", "roleId", "outlineLevel", "outlinePath", "outlineLeaf", "originalSize",
+    "rewritePass",
 )
 
 /** The words a memory is found by: its text and its indexed metadata. */

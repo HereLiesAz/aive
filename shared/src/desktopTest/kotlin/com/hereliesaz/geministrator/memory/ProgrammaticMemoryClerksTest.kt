@@ -73,7 +73,7 @@ class ProgrammaticMemoryClerksTest {
         val early = MemorySalienceFeatures.score("The build passed.", "Message", emptySet(), emptyMap(), 0, position = 0f)
         val late = MemorySalienceFeatures.score("The build passed.", "Message", emptySet(), emptyMap(), 0, position = 1f)
         assertTrue(late.score > early.score)
-        assertTrue("recency=" in late.explain())
+        assertTrue(late.parts.any { it.first == "recency" })
     }
 
     @Test

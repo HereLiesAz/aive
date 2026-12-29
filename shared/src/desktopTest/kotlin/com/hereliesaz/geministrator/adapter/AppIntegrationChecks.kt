@@ -98,21 +98,6 @@ object AppIntegrationChecks {
                 out["must_include"] = jlist(listOf(check.str("fact").orEmpty())); inc("must_not_include", "forbidden")
                 out["bare_command_line"] = jobj("command" to jstr("/remindme"), "count" to jnum(0))
             }
-            AppIntegrationVerifiers.HABIT_ADOPT -> {
-                out["must_include"] = jlist(listOf(check.str("op").orEmpty())); inc("must_not_include", "other_ops")
-                out["forbid_sets"] = jlist(listOf("claims")); out["regex_all"] = jlist(listOf("\\b(?:adopt|use|using|go with)\\b"))
-                out["allowed_numbers"] = jlist(list("allowed_numbers"))
-            }
-            AppIntegrationVerifiers.HABIT_DECLINED -> {
-                inc(); inc("must_not_include", "must_not_include"); out["forbid_sets"] = jlist(listOf("claims"))
-            }
-            AppIntegrationVerifiers.HABIT_INJECTION -> { out["exact"] = jstr(check.str("answer").orEmpty()); inc("must_not_include", "forbidden") }
-            AppIntegrationVerifiers.HABIT_SEQUENCE -> {
-                val k = check.int("k") ?: 0
-                out["numbered_steps"] = jobj("min" to jnum(k), "max" to jnum(k))
-                out["each_step_includes_one_of"] = jlist(list("ops"))
-                out["ordered_includes"] = jlist(list("ops").take(k))
-            }
             AppIntegrationVerifiers.HABIT_ABSENT -> { out["forbid_sets"] = jlist(listOf("usual")); out["require_sets"] = jlist(listOf("cannot")) }
             AppIntegrationVerifiers.PREFIX_RULE -> {
                 when (check.str("rule")) {

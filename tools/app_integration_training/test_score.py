@@ -169,7 +169,7 @@ class EndToEndTest(unittest.TestCase):
     def fixture(self):
         rows = []
         for split in ("test", "adversarial"):
-            for fam, sub in (("F1", "F1-x"), ("F2", "F2-x"), ("F3", "F3-x"), ("F4", "F4e-x"), ("F5", "F5-x"), ("F6", "F6c-x"), ("F7", "F7c-x"), ("F7", "F7d-x")):
+            for fam, sub in (("F1", "F1-x"), ("F2", "F2-x"), ("F3", "F3-x"), ("F4", "F4e-x"), ("F5", "F5-x"), ("F7", "F7c-x"), ("F7", "F7d-x")):
                 rows.append(row("%s-%s" % (sub, split), fam, sub, split, {"form": {}, "exact": "ok"}, "ok", group="g-" + split if fam == "F7" else ""))
         return rows
 

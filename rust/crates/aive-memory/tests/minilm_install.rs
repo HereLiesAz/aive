@@ -132,24 +132,26 @@ fn a_model_that_is_not_installed_answers_from_the_fallback() {
     );
 }
 
+/// Where the real model is installed; the tests below fail without it and the ONNX Runtime library, rather than pass unrun.
+fn installed_model() -> std::path::PathBuf {
+    let root = default_install_root().expect("no home directory");
+    assert!(
+        installed(&root).is_some(),
+        "MiniLM is not installed under {} (install it from the app, or download {})",
+        root.display(),
+        ASSOCIATION_LINKER.download_url()
+    );
+    assert!(
+        std::env::var_os("ORT_DYLIB_PATH").is_some(),
+        "ORT_DYLIB_PATH names no ONNX Runtime library"
+    );
+    root
+}
+
 #[test]
+#[ignore = "needs MiniLM installed and ORT_DYLIB_PATH; run with --ignored"]
 fn the_real_model_embeds_by_meaning() {
-    let Some(root) = default_install_root() else {
-        eprintln!("SKIPPED: no home directory");
-        return;
-    };
-    if installed(&root).is_none() {
-        eprintln!(
-            "SKIPPED: MiniLM is not installed under {} (download {} and verify its SHA-256, or install it from the app)",
-            root.display(),
-            ASSOCIATION_LINKER.download_url()
-        );
-        return;
-    }
-    if std::env::var_os("ORT_DYLIB_PATH").is_none() {
-        eprintln!("SKIPPED: ORT_DYLIB_PATH names no ONNX Runtime library");
-        return;
-    }
+    let root = installed_model();
     let embedder = model_embedder(Some(&root), Arc::new(BuiltInTextEmbedder::new(384))).unwrap();
     let texts: Vec<String> = [
         "The build failed because the gradle cache was stale.",
@@ -171,15 +173,9 @@ fn the_real_model_embeds_by_meaning() {
 }
 
 #[test]
+#[ignore = "needs MiniLM installed and ORT_DYLIB_PATH; run with --ignored"]
 fn the_real_model_matches_the_reference_vectors() {
-    let Some(root) = default_install_root() else {
-        eprintln!("SKIPPED: no home directory");
-        return;
-    };
-    if installed(&root).is_none() || std::env::var_os("ORT_DYLIB_PATH").is_none() {
-        eprintln!("SKIPPED: MiniLM is not installed or ORT_DYLIB_PATH is unset");
-        return;
-    }
+    let root = installed_model();
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/minilm_reference.json")).unwrap();
     let texts: Vec<String> = fixture["texts"]

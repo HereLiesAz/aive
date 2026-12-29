@@ -1,7 +1,6 @@
 package com.hereliesaz.geministrator.memory
 
 import kotlin.math.sqrt
-import kotlin.time.TimeSource
 
 /**
  * The top-down summary tree of one banked episode.
@@ -42,8 +41,6 @@ internal object MemorySummaryTree {
         val episode = store.episodesByIds(listOf(episodeId)).firstOrNull() ?: return MemoryStoreMutation()
         val units = unitsOf(store.sectionsInEpisode(episodeId), episode)
         if (units.isEmpty()) return MemoryStoreMutation()
-        val mark = TimeSource.Monotonic.markNow()
-        val embedBefore = chain.metrics.embeddingCalls
 
         val texts = units.map(Para::text)
         val idf = MemorySalienceFeatures.idf(texts)
@@ -65,7 +62,6 @@ internal object MemorySummaryTree {
             val id = MemoryNodeId("outline:${episodeId.value}:$path")
             val sections = range.mapNotNullTo(linkedSetOf()) { units[it].section }
             val base = mapOf(
-                OUTLINE_EPISODE to episodeId.value,
                 OUTLINE_LEVEL to level.toString(),
                 OUTLINE_PATH to path,
                 OUTLINE_CUES to cues(range.joinToString(" ") { units[it].text }),
@@ -99,12 +95,9 @@ internal object MemorySummaryTree {
                 id = id, kind = MemoryNodeKind.Outline, text = summary.text, sourceEpisodeIds = setOf(episodeId), sourceSectionIds = sections,
                 salience = nodeSalience, createdAtEpochMillis = nowEpochMillis,
                 metadata = base + mapOf(
-                    OUTLINE_CHILDREN to children.size.toString(),
-                    SUMMARIZER to summary.engine,
-                    SUMMARY_MILLIS to summary.millis.toString(),
                     MEMORY_ORIGINAL_SIZE to original.toString(),
                     MEMORY_REWRITE_PASS to pass.toString(),
-                ) + (if (summary.lastResort) mapOf(SUMMARY_LAST_RESORT to "true") else emptyMap()),
+                ),
             )
             nodes += node
             children.forEach { child ->
@@ -118,13 +111,7 @@ internal object MemorySummaryTree {
 
         build(units.indices, "0", 0)
         chain.metrics.treeNodes += nodes.size
-        val cost = mapOf(
-            TREE_NODES to nodes.size.toString(),
-            TREE_EMBEDDING_CALLS to (chain.metrics.embeddingCalls - embedBefore).toString(),
-            TREE_MILLIS to mark.elapsedNow().inWholeMilliseconds.toString(),
-        )
-        val withCost = nodes.map { if (it.id == rootId) it.copy(metadata = it.metadata + cost) else it }
-        return MemoryStoreMutation(nodesToAdd = withCost, edgesToAdd = edges)
+        return MemoryStoreMutation(nodesToAdd = nodes, edgesToAdd = edges)
     }
 
     /** The episode's paragraphs in order: each section's paragraph-level blocks (chunks when unsectioned). */
@@ -192,16 +179,8 @@ internal object MemorySummaryTree {
 /** Summary-tree nodes' cue terms (top TF-IDF terms of the node's span). */
 private const val CUES_PER_NODE = 6
 
-const val OUTLINE_EPISODE: String = "outlineEpisode"
 const val OUTLINE_LEVEL: String = "outlineLevel"
 const val OUTLINE_PATH: String = "outlinePath"
 const val OUTLINE_LEAF: String = "outlineLeaf"
-const val OUTLINE_CHILDREN: String = "outlineChildren"
 const val OUTLINE_CUES: String = "cues"
-const val SUMMARIZER: String = "summarizer"
-const val SUMMARY_MILLIS: String = "summaryMillis"
-const val SUMMARY_LAST_RESORT: String = "summaryLastResort"
-const val TREE_NODES: String = "treeNodes"
-const val TREE_EMBEDDING_CALLS: String = "treeEmbeddingCalls"
-const val TREE_MILLIS: String = "treeMillis"
 

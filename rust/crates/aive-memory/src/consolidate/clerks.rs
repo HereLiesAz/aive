@@ -297,17 +297,6 @@ fn edge(
     Ok(e)
 }
 
-/// `metadata(extra)`: the role and the semantic source, then `extra`.
-fn metadata(role: Role, extra: &[(&str, String)]) -> BTreeMap<String, String> {
-    let mut m = BTreeMap::new();
-    m.insert("microAgentRole".to_string(), role.name().to_string());
-    m.insert("semanticSource".to_string(), "programmatic".to_string());
-    for (k, v) in extra {
-        m.insert((*k).to_string(), v.clone());
-    }
-    m
-}
-
 /// Appends `more` to `into`, skipping what is already there (a `LinkedHashSet`).
 fn extend_set(into: &mut Vec<String>, more: impl IntoIterator<Item = String>) {
     for m in more {
@@ -372,7 +361,7 @@ pub fn summarize_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, 
             salience,
             1.0,
             now,
-            metadata(role, &[]),
+            BTreeMap::new(),
         )?);
         for (part, member) in members.iter().enumerate() {
             edges.push(edge(
@@ -382,7 +371,7 @@ pub fn summarize_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, 
                 Relation::Summarizes,
                 1.0,
                 now,
-                metadata(role, &[]),
+                BTreeMap::new(),
             )?);
         }
     }
@@ -473,7 +462,7 @@ pub fn classify_packet(
             salience,
             1.0,
             now,
-            metadata(role, &[]),
+            BTreeMap::new(),
         )?);
         for (part, summary) in members.iter().enumerate() {
             edges.push(edge(
@@ -483,7 +472,7 @@ pub fn classify_packet(
                 Relation::Categorizes,
                 1.0,
                 now,
-                metadata(role, &[]),
+                BTreeMap::new(),
             )?);
         }
     }

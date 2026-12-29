@@ -24,6 +24,8 @@ All notable changes to **The Aive** are documented here from the current product
 - **A long memory's vector covers all of it.** Only its first 512 tokens were read before; the rest could not be found by meaning. (Kotlin not compiled, tests not run.)
 - **A verb keeps its own word.** "Saved" was filed as "persist", "removed" as "delete" and "verify" as "test", so the same act had two names.
 - Bisociation reads the few memories around its seed instead of the whole bank.
+- Bookkeeping no longer reaches the word index: a memory's ids, times and counts were searched as if someone had said them. Labels nothing read (which clerk, how it was scored, how long a summary took) are not stored. (Kotlin not compiled, tests not run.)
+- The training rows for the on-device adapter no longer include offered habits, which the app never sends that model.
 - A weak match comes last instead of being left out, and every recalled memory gets a share of the prompt.
 - An on-device task whose adapter cannot run is refused with the reason, instead of being answered by an untrained base model.
 
