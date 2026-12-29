@@ -6,35 +6,24 @@ use super::kotlin::{cmp_utf16, first_max_by_key, group_by};
 use super::trace::*;
 use std::collections::HashSet;
 
-/// The keeper's decisions on formation (HABITS_AS_MEMORY.md section 9): a habit is offered at three uses,
-/// and an alternative consolidates after as many knowing passes, because it is just a new habit.
+/// The keeper's decision on formation (HABITS_AS_MEMORY.md section 9): a habit is offered at three uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HabitSettings {
     pub offer_at_uses: usize,
-    pub controlled_passes_to_consolidate: usize,
 }
 
 impl Default for HabitSettings {
     fn default() -> Self {
-        Self {
-            offer_at_uses: 3,
-            controlled_passes_to_consolidate: 3,
-        }
+        Self { offer_at_uses: 3 }
     }
 }
 
 impl HabitSettings {
-    pub fn new(
-        offer_at_uses: usize,
-        controlled_passes_to_consolidate: usize,
-    ) -> Result<Self, String> {
-        if offer_at_uses < 1 || controlled_passes_to_consolidate < 1 {
-            return Err("Both thresholds are at least 1".into());
+    pub fn new(offer_at_uses: usize) -> Result<Self, String> {
+        if offer_at_uses < 1 {
+            return Err("The threshold is at least 1".into());
         }
-        Ok(Self {
-            offer_at_uses,
-            controlled_passes_to_consolidate,
-        })
+        Ok(Self { offer_at_uses })
     }
 }
 
@@ -72,7 +61,7 @@ pub struct HabitSlot {
     pub values: Vec<HabitSlotValue>,
 }
 
-/// Flags counted by who wrote them, with the newest quoted: counts and quotes, never a score.
+/// Flags counted by who wrote them, and every one quoted, newest first: counts and quotes, never a score.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HabitFlags {
     pub used: usize,
@@ -82,8 +71,6 @@ pub struct HabitFlags {
 }
 
 impl HabitFlags {
-    pub const NEWEST: usize = 3;
-
     pub fn total(&self) -> usize {
         self.used + self.handled + self.keeper
     }
@@ -103,7 +90,8 @@ pub struct HabitContrast {
     pub turned_back: usize,
 }
 
-/// A written decision the offer shows first, with what to do instead. It informs; it never blocks.
+/// A written decision with what to do instead, shown with the habit for as long as the habit is. It informs; it
+/// never blocks and never retires anything.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HabitOverride {
     pub author: String,
@@ -112,8 +100,9 @@ pub struct HabitOverride {
     pub alternative_operation: Option<String>,
     pub at_epoch_millis: i64,
     pub uses_since: usize,
+    /// Every use of the alternative since, and how many of those completed: two facts.
     pub alternative_uses: Option<usize>,
-    pub retired: bool,
+    pub alternative_completed_uses: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -134,9 +123,6 @@ pub struct FormedHabit {
     pub recent_uses: usize,
     pub recent_failed_uses: usize,
     pub flags: HabitFlags,
-    /// 1, plus one for each deliberation that superseded the habit.
-    pub version: usize,
-    pub earlier_uses: usize,
     pub open_contrasts: Vec<HabitContrast>,
     pub contrasts_before_decline: Vec<HabitContrast>,
     pub last_deliberation: Option<ProcedureTraceDeliberation>,
@@ -149,7 +135,7 @@ pub struct FormedHabit {
 }
 
 impl FormedHabit {
-    /// A habit with the counts of its uses and nothing else said: version 1, nothing flagged or decided.
+    /// A habit with the counts of its uses and nothing else said: nothing flagged or decided.
     pub fn blank(executor_kind: &str, operation: &str, uses: usize, failed_uses: usize) -> Self {
         Self {
             executor_kind: executor_kind.into(),
@@ -157,7 +143,6 @@ impl FormedHabit {
             uses,
             completed_uses: uses - failed_uses,
             failed_uses,
-            version: 1,
             strength: if uses >= HabitSettings::default().offer_at_uses {
                 HabitStrength::Low
             } else {
@@ -171,9 +156,9 @@ impl FormedHabit {
         self.strength != HabitStrength::Forming
     }
 
-    /// An override that still stands and should be shown first.
-    pub fn active_override(&self) -> Option<&HabitOverride> {
-        self.habit_override.as_ref().filter(|o| !o.retired)
+    /// How a task or a model names this habit.
+    pub fn reference(&self) -> String {
+        format!("proc:{}@1", self.operation)
     }
 
     /// Uses no reviewing task has approved or turned back.
@@ -185,10 +170,6 @@ impl FormedHabit {
     }
 }
 
-pub const MAX_HABITS: usize = 64;
-pub const MAX_VALUES_PER_SLOT: usize = 8;
-pub const MAX_CONTRASTS: usize = 4;
-pub const MAX_ENVIRONMENTS: usize = 8;
 /// The executor kind of a keeper-decline receipt: the approval task in front of a habit's step, declined.
 pub const KEEPER_DECLINE_KIND: &str = "HumanApproval";
 /// How many of the newest uses make up a habit's recent outcomes.
@@ -358,7 +339,6 @@ pub fn form(traces: &[ProcedureTrace], settings: HabitSettings) -> Vec<FormedHab
         })
         .collect();
     habits.sort_by(habit_order);
-    habits.truncate(MAX_HABITS);
     habits
 }
 
@@ -403,11 +383,7 @@ fn flags_of(receipts: &[ProcedureTrace]) -> HabitFlags {
             .iter()
             .filter(|f| f.1.source == ProcedureFlagSource::Keeper)
             .count(),
-        newest: newest
-            .into_iter()
-            .take(HabitFlags::NEWEST)
-            .map(|f| f.1.clone())
-            .collect(),
+        newest: newest.into_iter().map(|f| f.1.clone()).collect(),
     }
 }
 
@@ -415,7 +391,7 @@ fn flags_of(receipts: &[ProcedureTrace]) -> HabitFlags {
 fn habit_of(
     executor_kind: &str,
     operation: &str,
-    all_uses: &[Use],
+    uses: &[Use],
     settings: HabitSettings,
     flags: HabitFlags,
     deliberations: &[ProcedureTrace],
@@ -431,16 +407,6 @@ fn habit_of(
         })
         .collect();
     decided.sort_by_key(|d| d.0);
-    // A superseding deliberation closes a version: what came before it is history.
-    let superseded: Vec<&(i64, &ProcedureTraceDeliberation)> = decided
-        .iter()
-        .filter(|d| d.1.outcome == ProcedureDeliberationOutcome::Superseded)
-        .collect();
-    let boundary = superseded.iter().map(|d| d.0).max();
-    let uses: Vec<&Use> = all_uses
-        .iter()
-        .filter(|u| boundary.is_none_or(|b| u.at > b))
-        .collect();
     let last_stands = decided
         .iter()
         .filter(|d| d.1.outcome == ProcedureDeliberationOutcome::Stands)
@@ -448,11 +414,7 @@ fn habit_of(
         .max();
 
     // A decline restarts the count: only approved uses after the newest decline count toward the threshold.
-    let current_declines: Vec<&ProcedureTrace> = declines
-        .iter()
-        .filter(|t| boundary.is_none_or(|b| t.recorded_at_epoch_millis > b))
-        .collect();
-    let last_decline = current_declines
+    let last_decline = declines
         .iter()
         .map(|t| t.recorded_at_epoch_millis)
         .chain(
@@ -462,30 +424,20 @@ fn habit_of(
         )
         .max();
     let after_decline = |at: i64| last_decline.is_none_or(|d| at > d);
-    let verified: Vec<&&Use> = uses
+    let verified: Vec<&Use> = uses
         .iter()
         .filter(|u| u.verification == ProcedureTraceVerification::Verified)
         .collect();
     let verified_since = verified.iter().filter(|u| after_decline(u.at)).count();
 
     let failed_uses = uses.iter().filter(|u| u.failed).count();
-    let mut recent: Vec<&&Use> = uses.iter().collect();
+    let mut recent: Vec<&Use> = uses.iter().collect();
     recent.sort_by_key(|u| std::cmp::Reverse(u.at));
     recent.truncate(RECENT);
-    let timed: Vec<&Use> = if uses.is_empty() {
-        all_uses.iter().collect()
-    } else {
-        uses.clone()
-    };
 
-    let open: Vec<&Use> = uses
-        .iter()
-        .copied()
-        .filter(|u| after_decline(u.at))
-        .collect();
+    let open: Vec<&Use> = uses.iter().filter(|u| after_decline(u.at)).collect();
     let before: Vec<&Use> = uses
         .iter()
-        .copied()
         .filter(|u| last_decline.is_some_and(|d| u.at <= d))
         .collect();
 
@@ -504,7 +456,6 @@ fn habit_of(
             .cmp(&a.uses)
             .then_with(|| cmp_utf16(&a.name, &b.name))
     });
-    environments.truncate(MAX_ENVIRONMENTS);
 
     FormedHabit {
         executor_kind: executor_kind.to_string(),
@@ -517,9 +468,9 @@ fn habit_of(
             .iter()
             .filter(|u| u.verification == ProcedureTraceVerification::Rejected)
             .count(),
-        slots: slots_of(&uses),
-        first_used_at_epoch_millis: timed.iter().map(|u| u.at).min().expect("a habit has a use"),
-        last_used_at_epoch_millis: timed.iter().map(|u| u.at).max().expect("a habit has a use"),
+        slots: slots_of(uses),
+        first_used_at_epoch_millis: uses.iter().map(|u| u.at).min().expect("a habit has a use"),
+        last_used_at_epoch_millis: uses.iter().map(|u| u.at).max().expect("a habit has a use"),
         strength: if uses.len() >= settings.offer_at_uses {
             HabitStrength::Low
         } else {
@@ -530,7 +481,7 @@ fn habit_of(
         flags,
         verified_uses_before_decline: verified.len() - verified_since,
         last_decline_at_epoch_millis: last_decline,
-        keeper_declines: current_declines
+        keeper_declines: declines
             .iter()
             .filter(|t| t.executor_kind == KEEPER_DECLINE_KIND)
             .count(),
@@ -538,8 +489,6 @@ fn habit_of(
             .iter()
             .filter(|u| !u.failed && after_decline(u.at))
             .count(),
-        version: 1 + superseded.len(),
-        earlier_uses: all_uses.len() - uses.len(),
         open_contrasts: contrasts_of(&open, last_stands),
         contrasts_before_decline: if last_decline.is_none() {
             Vec::new()
@@ -547,34 +496,30 @@ fn habit_of(
             contrasts_of(&before, last_stands)
         },
         last_deliberation: decided.last().map(|d| d.1.clone()),
-        habit_override: override_of(&decided, boundary, all_uses, all_ops, settings),
+        habit_override: override_of(&decided, uses, all_ops),
         environments,
     }
 }
 
-/// The newest override of the current version. Its alternative's uses since it was written are the
-/// controlled passes: the alternative is just a new habit, so the same number of uses that offers any
-/// habit retires the override.
+/// The newest override, with the uses since it was written of the habit and of the alternative it names.
 fn override_of(
     decided: &[(i64, &ProcedureTraceDeliberation)],
-    boundary: Option<i64>,
     habit_uses: &[Use],
     all_ops: &[(String, Vec<Use>)],
-    settings: HabitSettings,
 ) -> Option<HabitOverride> {
     let (at, decision) = first_max_by_key(
-        decided.iter().filter(|d| {
-            d.1.outcome == ProcedureDeliberationOutcome::Overrides
-                && boundary.is_none_or(|b| d.0 > b)
-        }),
+        decided
+            .iter()
+            .filter(|d| d.1.outcome == ProcedureDeliberationOutcome::Overrides),
         |d| d.0,
     )
     .map(|d| (d.0, d.1))?;
-    let alternative_uses = decision.alternative_operation.as_deref().map(|op| {
+    let since: Option<Vec<&Use>> = decision.alternative_operation.as_deref().map(|op| {
         all_ops
             .iter()
-            .find(|(k, _)| k == op)
-            .map_or(0, |(_, v)| v.iter().filter(|u| u.at > at).count())
+            .filter(|(k, _)| k == op)
+            .flat_map(|(_, v)| v.iter().filter(|u| u.at > at))
+            .collect()
     });
     Some(HabitOverride {
         author: decision.author.clone(),
@@ -586,8 +531,8 @@ fn override_of(
         alternative_operation: decision.alternative_operation.clone(),
         at_epoch_millis: at,
         uses_since: habit_uses.iter().filter(|u| u.at > at).count(),
-        alternative_uses,
-        retired: alternative_uses.is_some_and(|n| n >= settings.controlled_passes_to_consolidate),
+        alternative_uses: since.as_ref().map(Vec::len),
+        alternative_completed_uses: since.map(|v| v.iter().filter(|u| !u.failed).count()),
     })
 }
 
@@ -615,11 +560,10 @@ fn contrasts_of(uses: &[&Use], last_stands: Option<i64>) -> Vec<HabitContrast> {
             .cmp(&(a.completed + a.turned_back))
             .then_with(|| cmp_utf16(&a.signature, &b.signature))
     });
-    out.truncate(MAX_CONTRASTS);
     out
 }
 
-fn slots_of(uses: &[&Use]) -> Vec<HabitSlot> {
+fn slots_of(uses: &[Use]) -> Vec<HabitSlot> {
     let seen = uses
         .iter()
         .flat_map(|u| u.slots.iter().map(move |s| (s, u.at)));
@@ -641,7 +585,6 @@ fn slots_of(uses: &[&Use]) -> Vec<HabitSlot> {
                         .cmp(&a.last_seen_at_epoch_millis),
                 )
             });
-            values.truncate(MAX_VALUES_PER_SLOT);
             HabitSlot { name, kind, values }
         })
         .collect();

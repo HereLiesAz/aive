@@ -9,20 +9,22 @@
 //! Kotlin. The observers are pure: a receipt is returned (or handed to a [`ReplayHost`]) for the host to
 //! record through its opt-in sink, so a host with capture off records nothing.
 
+pub use super::cues::HabitChoice;
+use super::cues::Recent;
 use super::decisions;
-use super::kotlin::{lines, take_utf16, KotlinStr};
+use super::kotlin::{lines, KotlinStr};
+use super::ledger::{HabitReplayLedger, LedgerError};
 use super::offers::cues_of;
 use super::redactor::{self, TaskExecutor};
 use super::replay::{
-    invoke_command, HabitReplayLedger, ReplayContextItem, ReplayInputs, ReplaySourceRun,
-    ReplayStatus,
+    invoke_command, ReplayContextItem, ReplayInputs, ReplaySourceRun, ReplayStatus,
 };
 use super::trace::*;
 use aive_core::workflow::readiness::RunStatus;
 use std::collections::{BTreeMap, HashSet};
 
-/// The observers cap what they read of a task's text and how many outcomes they remember.
-const MAX_WINDOW: usize = 4000;
+/// How many outcomes a receipt-writing observer remembers having reported. One forgotten and read again makes the same
+/// receipt, which the store holds once.
 const MAX_REMEMBERED: usize = 4096;
 
 pub mod model {
@@ -261,16 +263,6 @@ pub fn verification_of(
     }
 }
 
-fn remember(set: &mut HashSet<String>, key: String) -> bool {
-    if !set.insert(key) {
-        return false;
-    }
-    if set.len() > MAX_REMEMBERED {
-        set.clear();
-    }
-    true
-}
-
 fn environment_of(project: &Project) -> Option<String> {
     redactor::environment_of(
         project
@@ -284,7 +276,7 @@ fn environment_of(project: &Project) -> Option<String> {
 /// back a system executor's completed work. Each outcome is reported once.
 #[derive(Debug, Default)]
 pub struct ProcedureVerificationObserver {
-    reported: HashSet<String>,
+    reported: Recent,
 }
 
 impl ProcedureVerificationObserver {
@@ -320,7 +312,7 @@ impl ProcedureVerificationObserver {
                 task_run.attempt,
                 verification.name()
             );
-            if !remember(&mut self.reported, key) {
+            if !self.reported.first_time(key, MAX_REMEMBERED) {
                 continue;
             }
             // `ProcedureTraceRedactor.captureVerification`: the execution's operation and slots are repeated so
@@ -346,14 +338,14 @@ impl ProcedureVerificationObserver {
     }
 }
 
-fn text_window(task_run: &TaskRun) -> String {
-    let joined = task_run
+/// Everything the task run wrote.
+fn text_of(task_run: &TaskRun) -> String {
+    task_run
         .artifacts
         .iter()
         .filter_map(|a| a.text_content.as_deref())
         .collect::<Vec<_>>()
-        .join("\n");
-    take_utf16(&joined, MAX_WINDOW)
+        .join("\n")
 }
 
 fn author_of(task_run: &TaskRun, task: &Task) -> String {
@@ -369,7 +361,7 @@ fn author_of(task_run: &TaskRun, task: &Task) -> String {
 /// is recorded at most once per task run and operation.
 #[derive(Debug, Default)]
 pub struct HabitDecisionObserver {
-    reported: HashSet<String>,
+    reported: Recent,
 }
 
 impl HabitDecisionObserver {
@@ -394,7 +386,7 @@ impl HabitDecisionObserver {
             if !is_role_agent(task_run.executor.as_ref().or(task.executor.as_ref())) {
                 continue;
             }
-            let text = text_window(task_run);
+            let text = text_of(task_run);
             if text.kblank() {
                 continue;
             }
@@ -419,7 +411,7 @@ impl HabitDecisionObserver {
                     "{}:{}:{}:{}",
                     run.id, task_run.id, task_run.attempt, decision.operation
                 );
-                if !remember(&mut self.reported, key) {
+                if !self.reported.first_time(key, MAX_REMEMBERED) {
                     continue;
                 }
                 let Ok(deliberation) = ProcedureTraceDeliberation::new(
@@ -458,11 +450,11 @@ impl HabitDecisionObserver {
 pub type CautionClerk<'a> = &'a dyn Fn(&str, &str) -> Result<bool, ()>;
 
 /// `HabitFlagObserver`: the results window and the use window of `HABITS_AS_MEMORY.md` 5.3. An agent's own
-/// cautions about a system executor's work are recorded as a flag on the habit that work belongs to, at most
-/// one per agent task run per habit per source. An agent that wrote no warning leaves nothing.
+/// cautions about a system executor's work are recorded as a flag on the habit that work belongs to, one
+/// receipt per agent task run per habit per source, holding every warning it wrote. An agent that wrote no warning leaves nothing.
 #[derive(Debug, Default)]
 pub struct HabitFlagObserver {
-    reported: HashSet<String>,
+    reported: Recent,
 }
 
 type Scope<'a> = (&'a Project, &'a Definition, &'a Run);
@@ -553,22 +545,7 @@ impl HabitFlagObserver {
         let Some(operation) = redactor::operation_of(executor) else {
             return;
         };
-        let cues = cues_of(&operation);
-        let mut cautions = super::caution::recognize(window, &cues);
-        // The recognizer is conservative on purpose. A clerk, when the app has one, may add to what it kept by
-        // labelling the sentences it set aside; it never rewrites one.
-        if cautions.is_empty() {
-            if let Some(label) = clerk {
-                cautions = super::caution::candidates(window, &cues)
-                    .into_iter()
-                    .filter(|s| label(s, &operation).unwrap_or(false))
-                    .take(super::caution::MAX_SENTENCES)
-                    .collect();
-            }
-        }
-        if cautions.is_empty() {
-            return;
-        }
+        // A finished run's text does not change, so it is read, and the clerk asked, once.
         let key = format!(
             "{}:{}:{}:{}:{}",
             source.name(),
@@ -577,14 +554,28 @@ impl HabitFlagObserver {
             agent_run.attempt,
             operation
         );
-        if !remember(&mut self.reported, key) {
+        if !self.reported.first_time(key, MAX_REMEMBERED) {
+            return;
+        }
+        let cues = cues_of(&operation);
+        let mut cautions = super::caution::recognize(window, &cues);
+        // The recognizer is conservative on purpose. A clerk, when the app has one, adds to what it kept by
+        // labelling the sentences it set aside; it never rewrites or drops one.
+        if let Some(label) = clerk {
+            cautions.extend(
+                super::caution::candidates(window, &cues)
+                    .into_iter()
+                    .filter(|s| label(s, &operation).unwrap_or(false)),
+            );
+        }
+        if cautions.is_empty() {
             return;
         }
         let tainted = definition.taint_untrusted(run, agent);
         let Ok(flag) = ProcedureTraceFlag::new(
             source,
             &author_of(agent_run, agent),
-            &take_utf16(&cautions.join(" "), MAX_FLAG_TEXT),
+            &cautions.join(" "),
             tainted,
         ) else {
             return;
@@ -615,7 +606,7 @@ fn is_finished_agent(task: &Task, task_run: &TaskRun) -> bool {
 }
 
 fn window_of(task_run: &TaskRun) -> Option<String> {
-    Some(text_window(task_run)).filter(|w| !w.kblank())
+    Some(text_of(task_run)).filter(|w| !w.kblank())
 }
 
 fn finished_system_executor<'a>(
@@ -633,15 +624,6 @@ fn finished_system_executor<'a>(
         .as_ref()
         .or(source_task.executor.as_ref())?;
     is_system_executor(executor).then_some(executor)
-}
-
-/// An approved executor habit an agent chose, from a task that has finished; the live firing decides whether it acts.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HabitChoice {
-    pub run_id: String,
-    pub task_id: String,
-    pub role_id: String,
-    pub reference: String,
 }
 
 /// One `PolicyDecisionRecorded` the replay observer writes to the run's story (action `InvokeHabit`,
@@ -663,8 +645,9 @@ pub struct PolicyNote {
 pub trait ReplayHost {
     /// `ledger() != null && allowed()`.
     fn enabled(&self) -> bool;
-    fn has_seen(&self, key: &str) -> bool;
-    fn mark_seen(&mut self, key: &str);
+    /// Whether `key` was never read before; it is remembered for good, over restarts too, so an old approval seen again
+    /// never undoes what the keeper did since.
+    fn first_time(&mut self, key: &str) -> bool;
     fn record_source(&mut self, run: ReplaySourceRun);
     fn decline(&mut self, habit_id: &str, reason: &str, at_epoch_millis: i64);
     fn record_miss(&mut self, reference: &str);
@@ -679,13 +662,23 @@ pub trait ReplayHost {
 }
 
 /// The real host: a [`HabitReplayLedger`] and what to ask about effect habits. The receipts and notes it is
-/// handed are collected for the caller to record.
+/// handed are collected for the caller to record. The first ledger call that fails is kept in `failed` and nothing more
+/// is read as new, so a caller can undo the pass ([`observe_with_ledger`]).
 pub struct LedgerHost<'a> {
     pub ledger: &'a mut HabitReplayLedger,
     pub allowed: bool,
     pub proposable: &'a dyn Fn(&str) -> bool,
     pub traces: Vec<ProcedureTrace>,
     pub notes: Vec<PolicyNote>,
+    pub failed: Option<LedgerError>,
+}
+
+impl LedgerHost<'_> {
+    fn keep(&mut self, done: Result<(), LedgerError>) {
+        if let Err(e) = done {
+            self.failed.get_or_insert(e);
+        }
+    }
 }
 
 impl std::fmt::Debug for LedgerHost<'_> {
@@ -702,23 +695,38 @@ impl ReplayHost for LedgerHost<'_> {
     fn enabled(&self) -> bool {
         self.allowed
     }
-    fn has_seen(&self, key: &str) -> bool {
-        self.ledger.has_seen(key)
-    }
-    fn mark_seen(&mut self, key: &str) {
-        self.ledger.mark_seen(key);
+    fn first_time(&mut self, key: &str) -> bool {
+        if self.failed.is_some() {
+            return false;
+        }
+        match self.ledger.has_seen(key) {
+            Ok(true) => false,
+            Ok(false) => {
+                let done = self.ledger.mark_seen(key);
+                self.keep(done);
+                self.failed.is_none()
+            }
+            Err(e) => {
+                self.keep(Err(e));
+                false
+            }
+        }
     }
     fn record_source(&mut self, run: ReplaySourceRun) {
-        self.ledger.record_source(run);
+        let done = self.ledger.record_source(run).map(drop);
+        self.keep(done);
     }
     fn decline(&mut self, habit_id: &str, reason: &str, at: i64) {
-        self.ledger.decline(habit_id, reason, at);
+        let done = self.ledger.decline(habit_id, reason, at).map(drop);
+        self.keep(done);
     }
     fn record_miss(&mut self, reference: &str) {
-        self.ledger.record_miss(reference);
+        let done = self.ledger.record_miss(reference);
+        self.keep(done);
     }
     fn approve_continued_use(&mut self, operation: &str) {
-        self.ledger.approve_continued_use(operation);
+        let done = self.ledger.approve_continued_use(operation);
+        self.keep(done);
     }
     fn text_habit_active(&self, reference: &str) -> Option<bool> {
         self.ledger
@@ -742,16 +750,14 @@ impl ReplayHost for LedgerHost<'_> {
 pub const GATE_PREFIX: &str = "Approve: ";
 pub const STEP_PREFIX: &str = "Habit: ";
 pub const STEP_N_PREFIX: &str = "Habit step ";
-const MAX_TEXT: usize = 8000;
-const MAX_CONTEXT: usize = 2000;
-const MAX_QUEUED: usize = 16;
 
 /// `HabitReplayObserver`: teaches and polices habit replay from what a run did. See the Kotlin class for the
-/// five things it reads; each outcome is read once per process, and the ledger also remembers task runs it has read.
-#[derive(Debug, Default)]
+/// five things it reads; each outcome is read once, which the ledger remembers. A reference an agent wrote is read once
+/// per process: what comes of it waits in memory too.
+#[derive(Debug, Clone, Default)]
 pub struct HabitReplayObserver {
     replayed: BTreeMap<String, String>,
-    done: HashSet<String>,
+    chosen: Recent,
     queued: Vec<HabitChoice>,
 }
 
@@ -763,10 +769,6 @@ impl HabitReplayObserver {
     /// The accepted executor-habit choices not yet handed on; each is returned once.
     pub fn take_choices(&mut self) -> Vec<HabitChoice> {
         std::mem::take(&mut self.queued)
-    }
-
-    fn once(&mut self, key: String) -> bool {
-        remember(&mut self.done, key)
     }
 
     pub fn observe(
@@ -795,7 +797,7 @@ impl HabitReplayObserver {
                 let operation = substring_after(step, ": ").ktrim().to_string();
                 if is_step
                     && task_run.status == RunStatus::Completed
-                    && self.once(format!("g:{}:{}", task_run.id, task_run.attempt))
+                    && host.first_time(&format!("g:{}:{}", task_run.id, task_run.attempt))
                 {
                     host.approve_continued_use(&operation);
                 }
@@ -805,8 +807,8 @@ impl HabitReplayObserver {
                         task_run.status,
                         RunStatus::Failed | RunStatus::Cancelled | RunStatus::Escalated
                     )
-                    && self.once(format!("d:{}:{}", task_run.id, task_run.attempt))
                     && is_operation(&operation)
+                    && host.first_time(&format!("d:{}:{}", task_run.id, task_run.attempt))
                 {
                     let mut trace = ProcedureTrace::new(
                         &run.id,
@@ -861,8 +863,9 @@ impl HabitReplayObserver {
                     if (verification == ProcedureTraceVerification::Rejected
                         || bad_status
                         || task_run.failed_last)
-                        && self.once(format!("q:{}", task_run.id))
+                        && host.first_time(&format!("q:{}", task_run.id))
                     {
+                        self.replayed.remove(&task_run.id);
                         host.decline(
                             &habit_id,
                             "A replayed result was turned back or failed a check.",
@@ -874,6 +877,9 @@ impl HabitReplayObserver {
 
             if task_run.status != RunStatus::Completed {
                 continue;
+            }
+            if verification == ProcedureTraceVerification::Verified {
+                self.replayed.remove(&task_run.id);
             }
             let untrusted = definition.taint_untrusted(run, task)
                 || task_run
@@ -888,10 +894,8 @@ impl HabitReplayObserver {
                 .join("\n");
 
             for reference in invoke_command::refs_in(&text) {
-                if !self.once(format!(
-                    "i:{}:{}:{}",
-                    task_run.id, task_run.attempt, reference
-                )) {
+                let key = format!("{}:{}:{reference}", task_run.id, task_run.attempt);
+                if !self.chosen.first_time(key, MAX_REMEMBERED) {
                     continue;
                 }
                 let text_habit = host.text_habit_active(&reference);
@@ -919,7 +923,7 @@ impl HabitReplayObserver {
                         ),
                         occurred_at_epoch_millis: run.updated_at_epoch_millis,
                     });
-                } else if approved && self.queued.len() < MAX_QUEUED {
+                } else if approved {
                     self.queued.push(HabitChoice {
                         run_id: run.id.clone(),
                         task_id: task.id.clone(),
@@ -935,19 +939,46 @@ impl HabitReplayObserver {
             if verification != ProcedureTraceVerification::Verified || untrusted {
                 continue;
             }
-            if !self.once(format!("s:{}:{}", task_run.id, task_run.attempt)) {
+            if !host.first_time(&format!("{}:{}", task_run.id, task_run.attempt)) {
                 continue;
             }
-            let seen = format!("{}:{}", task_run.id, task_run.attempt);
-            if host.has_seen(&seen) {
-                continue;
-            }
-            host.mark_seen(&seen);
             if let Some(source) = source(definition, run, task, task_run, &role_id) {
                 host.record_source(source);
             }
         }
     }
+}
+
+/// One pass of `observer` over a run with the real ledger, as one write: when the ledger fails, nothing of the pass is
+/// kept and the run is read again at its next event.
+#[allow(clippy::too_many_arguments)]
+pub fn observe_with_ledger(
+    observer: &mut HabitReplayObserver,
+    ledger: &mut HabitReplayLedger,
+    allowed: bool,
+    proposable: &dyn Fn(&str) -> bool,
+    project: &Project,
+    definition: &Definition,
+    run: &Run,
+) -> Result<(Vec<ProcedureTrace>, Vec<PolicyNote>), LedgerError> {
+    let mut trial = observer.clone();
+    let recorded = ledger.atomically(|ledger| {
+        let mut host = LedgerHost {
+            ledger,
+            allowed,
+            proposable,
+            traces: Vec::new(),
+            notes: Vec::new(),
+            failed: None,
+        };
+        trial.observe(&mut host, project, definition, run);
+        match host.failed {
+            Some(e) => Err(e),
+            None => Ok((host.traces, host.notes)),
+        }
+    })?;
+    *observer = trial;
+    Ok(recorded)
 }
 
 fn substring_after<'a>(text: &'a str, delimiter: &str) -> &'a str {
@@ -1005,7 +1036,7 @@ fn source(
         return None;
     };
     let text = artifact.text_content.as_deref().filter(|t| !t.kblank())?;
-    let output = take_utf16(text, MAX_TEXT);
+    let output = text.to_string();
     let context: Vec<ReplayContextItem> = definition
         .released_dependencies(task)
         .iter()
@@ -1015,7 +1046,7 @@ fn source(
         .filter_map(|a| {
             a.text_content.as_deref().map(|t| ReplayContextItem {
                 label: a.label.clone(),
-                text: take_utf16(t, MAX_CONTEXT),
+                text: t.to_string(),
             })
         })
         .collect();
@@ -1050,3 +1081,6 @@ fn source(
         at_epoch_millis: run.updated_at_epoch_millis,
     })
 }
+
+#[cfg(test)]
+mod tests;

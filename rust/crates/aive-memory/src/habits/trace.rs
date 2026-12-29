@@ -48,7 +48,6 @@ impl ProcedureFlagSource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ProcedureDeliberationOutcome {
     Stands,
-    Superseded,
     Overrides,
 }
 
@@ -56,7 +55,6 @@ impl ProcedureDeliberationOutcome {
     pub fn name(self) -> &'static str {
         match self {
             Self::Stands => "Stands",
-            Self::Superseded => "Superseded",
             Self::Overrides => "Overrides",
         }
     }
@@ -112,8 +110,6 @@ pub enum ProcedureParameterType {
     Identifier,
 }
 
-pub const MAX_FLAG_TEXT: usize = 400;
-
 fn chars(text: &str) -> usize {
     text.encode_utf16().count()
 }
@@ -154,16 +150,14 @@ impl ProcedureTraceDeliberation {
         if self.author.kblank() || chars(&self.author) > 128 {
             return Err("Invalid deliberation author".into());
         }
-        if self.text.kblank() || chars(&self.text) > MAX_FLAG_TEXT {
-            return Err(format!("A deliberation is 1..{MAX_FLAG_TEXT} characters"));
+        if self.text.kblank() {
+            return Err("A deliberation says something".into());
         }
         if self.outcome == ProcedureDeliberationOutcome::Overrides {
             match &self.alternative {
-                Some(a) if !a.kblank() && chars(a) <= MAX_FLAG_TEXT => {}
+                Some(a) if !a.kblank() => {}
                 _ => {
-                    return Err(format!(
-                        "An override names its alternative in 1..{MAX_FLAG_TEXT} characters"
-                    ))
+                    return Err("An override names its alternative".into());
                 }
             }
             if let Some(op) = &self.alternative_operation {
@@ -210,8 +204,8 @@ impl ProcedureTraceFlag {
         if self.author.kblank() || chars(&self.author) > 128 {
             return Err("Invalid flag author".into());
         }
-        if self.text.kblank() || chars(&self.text) > MAX_FLAG_TEXT {
-            return Err(format!("A flag is 1..{MAX_FLAG_TEXT} characters"));
+        if self.text.kblank() {
+            return Err("A flag says something".into());
         }
         Ok(())
     }
@@ -396,7 +390,8 @@ impl ProcedureTrace {
         Ok(())
     }
 
-    /// The key a receipt is stored under: one receipt per workflow, task run, attempt and kind of record.
+    /// The key a receipt is stored under: one receipt per workflow, task run, attempt and kind of record. What an agent
+    /// says of a habit is one per habit and text: the same words about two habits are two receipts.
     pub fn receipt_key(&self) -> String {
         let mut key = format!(
             "{}:{}:{}:{}:{}",
@@ -413,12 +408,22 @@ impl ProcedureTrace {
             }
             ProcedureTracePhase::Flag => {
                 if let Some(f) = &self.flag {
-                    key.push_str(&format!(":{}:{}", f.source.name(), hash_hex(&f.text)));
+                    let about = self.operation.as_deref().unwrap_or("");
+                    key.push_str(&format!(
+                        ":{}:{about}:{}",
+                        f.source.name(),
+                        hash_hex(&f.text)
+                    ));
                 }
             }
             ProcedureTracePhase::Deliberation => {
                 if let Some(d) = &self.deliberation {
-                    key.push_str(&format!(":{}:{}", d.outcome.name(), hash_hex(&d.text)));
+                    let about = self.operation.as_deref().unwrap_or("");
+                    key.push_str(&format!(
+                        ":{}:{about}:{}",
+                        d.outcome.name(),
+                        hash_hex(&d.text)
+                    ));
                 }
             }
             _ => {}
@@ -557,7 +562,7 @@ mod tests {
     }
 
     #[test]
-    fn receipt_keys_follow_kotlin() {
+    fn receipt_keys_tell_records_apart() {
         let mut t = base();
         assert_eq!(t.receipt_key(), "wf:run-1:1:Reconcile:Completed");
         t.phase = ProcedureTracePhase::Verification;
@@ -566,6 +571,18 @@ mod tests {
             t.receipt_key(),
             "wf:run-1:1:Verification:Completed:Rejected"
         );
+        // The same warning about two habits is two receipts.
+        t.phase = ProcedureTracePhase::Flag;
+        t.flag = Some(
+            ProcedureTraceFlag::new(ProcedureFlagSource::Handled, "qa", "It failed.", false)
+                .unwrap(),
+        );
+        let about = |operation: &str| {
+            let mut t = t.clone();
+            t.operation = Some(operation.into());
+            t.receipt_key()
+        };
+        assert_ne!(about("github-action:ci.yml"), about("deployment:prod"));
     }
 
     #[test]

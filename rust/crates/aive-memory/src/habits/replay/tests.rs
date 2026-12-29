@@ -2,8 +2,6 @@
 
 use super::*;
 use crate::habits::formation::{FormedHabit, HabitStrength};
-use std::cell::RefCell;
-use std::rc::Rc;
 
 fn criteria_list() -> Vec<String> {
     vec!["Keep it under 40 words".into()]
@@ -58,29 +56,18 @@ fn made(runs: &[ReplaySourceRun]) -> ReplayTemplate {
     }
 }
 
-type Stored = Rc<RefCell<Option<String>>>;
-
-fn ledger_with(initial: Option<&str>, stored: &Stored) -> HabitReplayLedger {
-    let sink = stored.clone();
-    HabitReplayLedger::open(
-        initial,
-        |_| {},
-        move |t| {
-            *sink.borrow_mut() = Some(t.to_string());
-            Ok(())
-        },
-        HabitFormationSettings::default,
-    )
-}
-
 fn ledger() -> HabitReplayLedger {
-    ledger_with(None, &Stored::default())
+    HabitReplayLedger::open_in_memory(HabitFormationSettings::default()).unwrap()
 }
 
 fn learned() -> HabitReplayLedger {
     let mut l = ledger();
-    runs().into_iter().for_each(|r| l.record_source(r));
+    runs().into_iter().for_each(|r| add(&mut l, r));
     l
+}
+
+fn add(l: &mut HabitReplayLedger, run: ReplaySourceRun) {
+    l.record_source(run).unwrap();
 }
 
 fn query(objective: &str, crit: Vec<String>, constrained: bool, kinds: &[&str]) -> ReplayQuery {
@@ -294,9 +281,9 @@ fn a_learned_text_habit_replays_with_no_approval() {
     );
     assert_eq!(used.template.tokens_avoided(), 140);
     // Only the keeper's own switch stops it, and only the keeper's switch turns it back on.
-    l.revoke(habit.id());
+    l.revoke(habit.id()).unwrap();
     assert!(!replays(&l, &q()));
-    l.reinstate(habit.id());
+    l.reinstate(habit.id()).unwrap();
     assert!(replays(&l, &q()));
 }
 
@@ -345,33 +332,16 @@ fn every_technical_condition_that_is_false_means_no_replay() {
 }
 
 #[test]
-fn a_tampered_template_fails_its_digest() {
-    let l = learned();
-    let mut state = l.state().clone();
-    state.habits[0].template.parts = state.habits[0]
-        .template
-        .parts
-        .iter()
-        .map(|p| format!("{p} extra"))
-        .collect();
-    let loaded = ledger_with(
-        Some(&serde_json::to_string(&state).unwrap()),
-        &Stored::default(),
-    );
-    assert!(!replays(&loaded, &q()));
-}
-
-#[test]
 fn a_decline_stops_replay_until_new_evidence_arrives_and_never_is_undone_for_good() {
     let mut l = learned();
     let id = habit_of(&l).id().to_string();
-    l.decline(&id, "turned back", 1000);
+    l.decline(&id, "turned back", 1000).unwrap();
     assert!(!replays(&l, &q()));
     // Three accepted runs after the decline make it replay again, with no keeper act.
     fn later(l: &mut HabitReplayLedger, i: i64, n: &str, at: i64) {
         let mut r = run(i, n);
         r.at_epoch_millis = at;
-        l.record_source(r);
+        add(l, r);
     }
     later(&mut l, 9, "Kestrel v5.0.0", 2000);
     later(&mut l, 10, "Merlin v5.0.1", 2001);
@@ -385,10 +355,10 @@ fn a_decline_stops_replay_until_new_evidence_arrives_and_never_is_undone_for_goo
 fn a_new_version_replays_its_own_template_without_an_approval() {
     let mut l = learned();
     // A fourth run with the same fixed text leaves the template as it was.
-    l.record_source(run(4, "Kestrel v5.0.0"));
+    add(&mut l, run(4, "Kestrel v5.0.0"));
     let same = habit_of(&l);
     assert_eq!(same.version, 1);
-    l.record_source(run_with(5, "Plover v6.1.0", "Status update for Plover v6.1.0 - all checks passed and the team approved the rollout plan.".into()));
+    add(&mut l, run_with(5, "Plover v6.1.0", "Status update for Plover v6.1.0 - all checks passed and the team approved the rollout plan.".into()));
     let changed = habit_of(&l);
     assert_ne!(same.template.digest, changed.template.digest);
     assert_eq!(changed.version, 2);
@@ -396,34 +366,11 @@ fn a_new_version_replays_its_own_template_without_an_approval() {
 }
 
 #[test]
-fn nothing_is_erased_and_approvals_survive_a_reload() {
-    let stored = Stored::default();
-    let mut l = ledger_with(None, &stored);
-    runs().into_iter().for_each(|r| l.record_source(r));
-    l.approve_continued_use("github-action:ci.yml");
-    let text = stored.borrow().clone().unwrap();
-    let mut reloaded = ledger_with(Some(&text), &Stored::default());
-    assert_eq!(
-        (
-            reloaded.state().habits.len(),
-            reloaded.state().sources.len()
-        ),
-        (1, 3)
-    );
-    assert!(reloaded.is_continued_use_approved("github-action:ci.yml"));
-    assert!(replays(&reloaded, &q()));
-    // Revoking returns it to asking; it is not a wipe.
-    reloaded.revoke_continued_use("github-action:ci.yml");
-    assert!(!reloaded.is_continued_use_approved("github-action:ci.yml"));
-    assert_eq!(reloaded.state().habits.len(), 1);
-}
-
-#[test]
 fn tokens_avoided_are_counted_per_replay() {
     let mut l = learned();
     let id = habit_of(&l).id().to_string();
-    l.record_replay(&id, 140);
-    l.record_replay(&id, 140);
+    l.record_replay(&id, 140).unwrap();
+    l.record_replay(&id, 140).unwrap();
     assert_eq!((l.state().replays(), l.state().tokens_avoided()), (2, 280));
 }
 
@@ -449,7 +396,7 @@ fn the_catalogue_lists_active_habits_and_not_ones_the_keeper_switched_off() {
     let habit = habit_of(&l);
     let text = catalogue(l.state(), &[]).unwrap();
     assert!(text.contains(&habit.reference()) && text.contains("/habit"));
-    l.revoke(habit.id());
+    l.revoke(habit.id()).unwrap();
     assert!(catalogue(l.state(), &[]).is_none());
 }
 
@@ -468,7 +415,7 @@ fn regenerate(l: &mut HabitReplayLedger) {
     .iter()
     .enumerate()
     {
-        l.record_source(run_with(10 + i as i64, n, format!("Status update for {n} - shipped, and the rollout is fully complete and verified by the whole team today.")));
+        add(l, run_with(10 + i as i64, n, format!("Status update for {n} - shipped, and the rollout is fully complete and verified by the whole team today.")));
     }
     assert_ne!(before, habit_of(l).template.digest);
 }
@@ -480,10 +427,8 @@ fn a_regenerated_template_keeps_the_old_version_instead_of_overwriting_it() {
     regenerate(&mut l);
     let h = habit_of(&l);
     assert!(h.version >= 2);
-    assert_eq!(
-        h.history.iter().find(|r| r.version == 1).unwrap().template,
-        v1
-    );
+    let kept = l.versions(h.id()).unwrap();
+    assert_eq!(kept.iter().find(|r| r.version == 1).unwrap().template, v1);
 }
 
 #[test]
@@ -493,14 +438,15 @@ fn rollback_restores_an_old_template_as_a_new_version() {
     regenerate(&mut l);
     let before = habit_of(&l).version;
     let id = habit_of(&l).id().to_string();
-    assert!(l.rollback(&id, 1, 99));
+    assert!(l.rollback(&id, 1, 99).unwrap());
     let h = habit_of(&l);
     assert_eq!((h.template, h.version), (v1, before + 1));
-    assert!(h
-        .history
+    assert!(l
+        .versions(&id)
+        .unwrap()
         .iter()
         .any(|r| r.cause == ReplayVersionCause::RolledBack));
-    assert!(!l.rollback(&id, 1000, 100));
+    assert!(!l.rollback(&id, 1000, 100).unwrap());
 }
 
 #[test]
@@ -508,7 +454,7 @@ fn a_decline_restarts_the_count_and_never_disqualifies_for_good() {
     let mut l = learned();
     let id = habit_of(&l).id().to_string();
     assert!(replays(&l, &q()));
-    l.decline(&id, "turned back", 50);
+    l.decline(&id, "turned back", 50).unwrap();
     // Declined: the three accepted runs from before do not count any more.
     let ReplayDecision::NotApplicable(reason) = decide(&l, true, &q()) else {
         panic!("replayed")
@@ -518,101 +464,69 @@ fn a_decline_restarts_the_count_and_never_disqualifies_for_good() {
         (habit_of(&l).status, habit_of(&l).declines),
         (ReplayStatus::Active, 1)
     );
-    l.record_source(run(60, "Kestrel v3.0.0"));
-    l.record_source(run(61, "Merlin v3.0.1"));
+    add(&mut l, run(60, "Kestrel v3.0.0"));
+    add(&mut l, run(61, "Merlin v3.0.1"));
     assert!(!replays(&l, &q()));
-    l.record_source(run(62, "Swift v3.0.2"));
+    add(&mut l, run(62, "Swift v3.0.2"));
     assert!(replays(&l, &q()));
     // Nothing was erased: every source and the decline itself are still there.
-    assert_eq!((l.state().sources.len(), habit_of(&l).declines), (6, 1));
+    assert_eq!((l.source_count().unwrap(), habit_of(&l).declines), (6, 1));
 }
 
 #[test]
 fn only_the_keeper_switches_a_text_habit_off_and_on() {
     let mut l = learned();
     let id = habit_of(&l).id().to_string();
-    l.revoke(&id);
+    l.revoke(&id).unwrap();
     assert!(!replays(&l, &q()));
-    l.record_source(run(70, "Kestrel v3.0.0"));
+    add(&mut l, run(70, "Kestrel v3.0.0"));
     assert_eq!(habit_of(&l).status, ReplayStatus::Revoked);
-    l.reinstate(&id);
+    l.reinstate(&id).unwrap();
     assert!(replays(&l, &q()));
 }
 
 #[test]
-fn no_cap_drops_a_source_a_class_a_history_record_or_a_seen_entry() {
-    let mut l = ledger();
-    for c in 0..30 {
-        for i in 0..12 {
-            l.record_source(ReplaySourceRun {
-                workflow_run_id: format!("w{c}-{i}"),
-                task_run_id: format!("t{c}-{i}"),
-                attempt: 1,
-                role_id: format!("role{c}"),
-                inputs: ReplayInputs {
-                    objective: format!("Write the status update for item{i}"),
-                    criteria: criteria_list(),
-                    context: vec![],
-                },
-                artifact_kind: "Research".into(),
-                output: format!("Status update for item{i} {TAIL}"),
-                prompt_tokens: 100,
-                output_tokens: 40,
-                at_epoch_millis: c * 100 + i,
-            });
-        }
-    }
-    assert_eq!(l.state().sources.len(), 360);
-    for n in 0..2100 {
-        l.mark_seen(&format!("run{n}:1"));
-    }
-    assert_eq!((l.state().seen.len(), l.state().habits.len()), (2100, 30));
-}
-
-#[test]
-fn an_unreadable_ledger_is_kept_aside_and_not_lost_to_the_next_write() {
-    let kept: Rc<RefCell<Option<String>>> = Rc::default();
-    let sink = kept.clone();
-    let l = HabitReplayLedger::open(
-        Some("{ not a ledger"),
-        move |t| *sink.borrow_mut() = Some(t.to_string()),
-        |_| Ok(()),
-        HabitFormationSettings::default,
-    );
-    assert_eq!(kept.borrow().as_deref(), Some("{ not a ledger"));
-    assert!(l.state().habits.is_empty());
-}
-
-#[test]
 fn the_formation_settings_are_honoured() {
-    let settings = Rc::new(RefCell::new(
-        HabitFormationSettings::new(4, 0.40, 8).unwrap(),
-    ));
-    let read = settings.clone();
-    let mut l = HabitReplayLedger::open(None, |_| {}, |_| Ok(()), move || *read.borrow());
-    runs().into_iter().for_each(|r| l.record_source(r));
-    assert!(l.state().habits.is_empty());
-    *settings.borrow_mut() = HabitFormationSettings::new(3, 0.40, 8).unwrap();
-    l.record_source(run(3, "Kestrel v3.0.0"));
+    let mut l = HabitReplayLedger::open_in_memory(HabitFormationSettings::new(4, 0.40, 8).unwrap())
+        .unwrap();
+    runs().into_iter().for_each(|r| add(&mut l, r));
+    assert!(l.state().habits.is_empty(), "three runs, four are needed");
+    l.set_formation(HabitFormationSettings::new(3, 0.40, 8).unwrap());
+    add(&mut l, run(3, "Kestrel v3.0.0"));
     assert_eq!(l.state().habits.len(), 1);
-    // A stricter skeleton share refuses a template the default accepts.
-    let mut strict = HabitReplayLedger::open(
-        None,
-        |_| {},
-        |_| Ok(()),
-        || HabitFormationSettings::new(3, 1.0, 8).unwrap(),
-    );
-    runs().into_iter().for_each(|r| strict.record_source(r));
-    assert!(strict.state().habits.is_empty());
-    // The window only chooses the runs a template is built from; every run stays.
-    let mut narrow = HabitReplayLedger::open(
-        None,
-        |_| {},
-        |_| Ok(()),
-        || HabitFormationSettings::new(3, 0.40, 3).unwrap(),
-    );
-    (0..5).for_each(|i| narrow.record_source(run(i, &format!("Name{i} v1.0.{i}"))));
-    assert_eq!(narrow.state().sources.len(), 5);
+    // A stricter skeleton share refuses a template the default accepts, and the reason names that share.
+    let ReplayGeneralization::Rejected(reason, detail) = generalizer::generalize(&runs(), 3, 1.0)
+    else {
+        panic!("a whole output cannot be the skeleton")
+    };
+    assert_eq!(reason, ReplayRejectionReason::SkeletonTooSmall);
+    assert!(detail.contains("100%"), "{detail}");
+    // The window chooses the runs a template is built from: the newest three say other words than the first three.
+    let mut narrow =
+        HabitReplayLedger::open_in_memory(HabitFormationSettings::new(3, 0.40, 3).unwrap())
+            .unwrap();
+    let mut wide = learned();
+    runs().into_iter().for_each(|r| add(&mut narrow, r));
+    for (i, n) in ["Kestrel v3.1.0", "Merlin v4.0.0", "Swift v5.0.0"]
+        .iter()
+        .enumerate()
+    {
+        let later = run_with(
+            10 + i as i64,
+            n,
+            format!("Status update for {n} - shipped, and the rollout is complete and verified by the whole team today."),
+        );
+        add(&mut narrow, later.clone());
+        add(&mut wide, later);
+    }
+    assert!(habit_of(&narrow)
+        .template
+        .parts
+        .concat()
+        .contains("shipped"));
+    assert!(!habit_of(&wide).template.parts.concat().contains("shipped"));
+    // Every run stays, whatever the window.
+    assert_eq!(narrow.source_count().unwrap(), 6);
     assert!(
         HabitFormationSettings::new(1, 0.4, 8).is_err()
             && HabitFormationSettings::new(3, 0.01, 8).is_err()
@@ -620,60 +534,73 @@ fn the_formation_settings_are_honoured() {
     );
 }
 
+fn perms(max: ProcedureSideEffect, kinds: Option<&[&str]>) -> ReplayPermissions {
+    ReplayPermissions {
+        max_side_effect: max,
+        allowed_executor_kinds: kinds.map(|k| k.iter().map(|k| k.to_string()).collect()),
+    }
+}
+
 #[test]
 fn operation_bounds_only_narrow_and_refuse_an_exceeding_operation() {
+    use ProcedureSideEffect::{Mutating, Privileged, Reversible};
     let mut l = learned();
-    let perms = |m, kinds: &[&str]| ReplayPermissions {
-        max_side_effect: m,
-        allowed_executor_kinds: kinds.iter().map(|k| k.to_string()).collect(),
-    };
     let op = "github-action:ci.yml";
-    assert!(l.bound_operation(
-        op,
-        perms(ProcedureSideEffect::Privileged, &["GitHubAction"])
-    ));
-    assert!(!l.bound_operation(
-        op,
-        perms(
-            ProcedureSideEffect::Privileged,
-            &["GitHubAction", "Deployment"]
-        )
-    ));
+    let mut bound = |p| l.bound_operation(op, p).unwrap();
+    assert!(bound(perms(Privileged, Some(&["GitHubAction"]))));
+    assert!(!bound(perms(
+        Privileged,
+        Some(&["GitHubAction", "Deployment"])
+    )));
+    // No restriction on the executor is wider than one.
+    assert!(!bound(perms(Reversible, None)));
     let p = l.state().operation_bounds[op].clone();
-    assert!(p.permits(ProcedureSideEffect::Mutating, "GitHubAction"));
-    assert!(!p.permits(ProcedureSideEffect::Mutating, "Deployment"));
-    assert!(!l.bound_operation(op, perms(ProcedureSideEffect::Reversible, &[])));
+    assert!(p.permits(Mutating, "GitHubAction"));
+    assert!(!p.permits(Mutating, "Deployment"));
 }
 
 #[test]
 fn permission_bounds_only_narrow() {
+    use ProcedureSideEffect::{Mutating, ReadOnly, Reversible};
     let mut l = learned();
     let id = habit_of(&l).id().to_string();
-    let perms = |m, kinds: &[&str]| ReplayPermissions {
-        max_side_effect: m,
-        allowed_executor_kinds: kinds.iter().map(|k| k.to_string()).collect(),
-    };
-    assert!(l.bound(
-        &id,
-        perms(
-            ProcedureSideEffect::Mutating,
-            &["GitHubAction", "Deployment"]
-        )
-    ));
-    assert!(l.bound(
-        &id,
-        perms(ProcedureSideEffect::Reversible, &["GitHubAction"])
-    ));
-    assert!(!l.bound(&id, perms(ProcedureSideEffect::Mutating, &["GitHubAction"])));
-    assert!(!l.bound(&id, perms(ProcedureSideEffect::Reversible, &[])));
+    let mut bound = |p| l.bound(&id, p).unwrap();
+    assert!(bound(perms(
+        Mutating,
+        Some(&["GitHubAction", "Deployment"])
+    )));
+    assert!(bound(perms(Reversible, Some(&["GitHubAction"]))));
+    assert!(!bound(perms(Mutating, Some(&["GitHubAction"]))));
+    assert!(!bound(perms(Reversible, None)));
     let p = habit_of(&l).permissions.unwrap();
-    assert_eq!(p.max_side_effect, ProcedureSideEffect::Reversible);
-    assert!(p.permits(ProcedureSideEffect::ReadOnly, "GitHubAction"));
-    assert!(!p.permits(ProcedureSideEffect::Mutating, "GitHubAction"));
-    assert!(!p.permits(ProcedureSideEffect::ReadOnly, "Deployment"));
+    assert_eq!(p.max_side_effect, Reversible);
+    assert!(p.permits(ReadOnly, "GitHubAction"));
+    assert!(!p.permits(Mutating, "GitHubAction"));
+    assert!(!p.permits(ReadOnly, "Deployment"));
 }
 
-fn step_habit(operation: &str, verified: usize, rejected: usize, version: usize) -> FormedHabit {
+#[test]
+fn bounds_with_nothing_in_common_allow_nothing() {
+    use ProcedureSideEffect::{Privileged, ReadOnly};
+    let both = perms(Privileged, Some(&["GitHubAction"]))
+        .narrowed_by(&perms(Privileged, Some(&["Deployment"])));
+    assert_eq!(both.allowed_executor_kinds, Some(vec![]));
+    assert!(!both.permits(ReadOnly, "GitHubAction"));
+    assert!(!both.permits(ReadOnly, "Deployment"));
+    // An empty list is the narrowest bound there is: it is accepted, and nothing widens it again.
+    let mut l = ledger();
+    let op = "github-action:ci.yml";
+    assert!(l.bound_operation(op, perms(Privileged, Some(&[]))).unwrap());
+    assert!(!eligible(&step_habit(op, 3, 0), l.state()));
+    assert!(!l
+        .bound_operation(op, perms(Privileged, Some(&["GitHubAction"])))
+        .unwrap());
+    // None is no restriction, also when it is read back.
+    let read: ReplayPermissions = serde_json::from_str("{}").unwrap();
+    assert!(read.permits(Privileged, "Deployment"));
+}
+
+fn step_habit(operation: &str, verified: usize, rejected: usize) -> FormedHabit {
     FormedHabit {
         executor_kind: "GitHubAction".into(),
         operation: operation.into(),
@@ -683,7 +610,6 @@ fn step_habit(operation: &str, verified: usize, rejected: usize, version: usize)
         rejected_uses: rejected,
         last_used_at_epoch_millis: 2,
         strength: HabitStrength::Low,
-        version,
         ..FormedHabit::default()
     }
 }
@@ -691,19 +617,17 @@ fn step_habit(operation: &str, verified: usize, rejected: usize, version: usize)
 #[test]
 fn the_eligibility_matrix_each_false_condition_means_nothing_is_proposed() {
     let ok = ReplayLedgerState::default();
-    assert!(eligible(&step_habit("github-action:ci.yml", 3, 0, 1), &ok));
-    assert!(!eligible(&step_habit("github-action:ci.yml", 2, 0, 1), &ok));
+    assert!(eligible(&step_habit("github-action:ci.yml", 3, 0), &ok));
+    assert!(!eligible(&step_habit("github-action:ci.yml", 2, 0), &ok));
     // A rejection alone no longer disqualifies: the count restarts.
-    assert!(eligible(&step_habit("github-action:ci.yml", 3, 1, 1), &ok));
-    // A new version is proposed like any other; the approval of continued use is per operation.
-    assert!(eligible(&step_habit("github-action:ci.yml", 3, 0, 2), &ok));
-    let mut distributed = step_habit("github-action:ci.yml", 3, 0, 1);
+    assert!(eligible(&step_habit("github-action:ci.yml", 3, 1), &ok));
+    let mut distributed = step_habit("github-action:ci.yml", 3, 0);
     distributed.executor_kind = "Distributed".into();
     assert!(!eligible(&distributed, &ok));
-    let mut forming = step_habit("github-action:ci.yml", 3, 0, 1);
+    let mut forming = step_habit("github-action:ci.yml", 3, 0);
     forming.strength = HabitStrength::Forming;
     assert!(!eligible(&forming, &ok));
-    let mut failing = step_habit("github-action:ci.yml", 3, 0, 1);
+    let mut failing = step_habit("github-action:ci.yml", 3, 0);
     failing.recent_failed_uses = 1;
     assert!(!eligible(&failing, &ok));
     // The keeper's bounds on the operation can forbid a mutating step.
@@ -712,11 +636,11 @@ fn the_eligibility_matrix_each_false_condition_means_nothing_is_proposed() {
         "github-action:ci.yml".into(),
         ReplayPermissions {
             max_side_effect: ProcedureSideEffect::Reversible,
-            allowed_executor_kinds: vec![],
+            allowed_executor_kinds: None,
         },
     );
     assert!(!eligible(
-        &step_habit("github-action:ci.yml", 3, 0, 1),
+        &step_habit("github-action:ci.yml", 3, 0),
         &bounded
     ));
 }
@@ -734,9 +658,9 @@ fn a_reference_names_an_operation_and_a_version() {
 #[test]
 fn continued_use_is_per_operation_and_survives_revocation_as_no_deletion() {
     let mut l = ledger();
-    assert!(!l.is_continued_use_approved("deployment:staging"));
-    l.approve_continued_use("deployment:staging");
-    assert!(l.is_continued_use_approved("deployment:staging"));
-    l.revoke_continued_use("deployment:staging");
-    assert!(!l.is_continued_use_approved("deployment:staging"));
+    assert!(!l.state().continued_use_approved("deployment:staging"));
+    l.approve_continued_use("deployment:staging").unwrap();
+    assert!(l.state().continued_use_approved("deployment:staging"));
+    l.revoke_continued_use("deployment:staging").unwrap();
+    assert!(!l.state().continued_use_approved("deployment:staging"));
 }

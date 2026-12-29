@@ -36,7 +36,6 @@ fn a_habit_is_offered_at_three_uses_at_low_strength_and_not_before() {
         ),
         (1, 3)
     );
-    assert_eq!(HabitSettings::default().controlled_passes_to_consolidate, 3);
 }
 
 #[test]
@@ -469,7 +468,7 @@ fn a_decision_that_the_habit_stands_answers_a_contrast_and_only_new_evidence_reo
     let stand = decision(4, CI, ProcedureDeliberationOutcome::Stands, None, None);
     let answered = form_one(&cat(vec![before.clone(), vec![stand.clone()]]));
     assert!(answered.open_contrasts.is_empty());
-    assert_eq!((answered.uses, answered.version), (3, 1));
+    assert_eq!(answered.uses, 3);
     let reopened = form_one(&cat(vec![
         before,
         vec![stand, use_ref("d", 5, true, "main")],
@@ -485,32 +484,55 @@ fn a_decision_that_the_habit_stands_answers_a_contrast_and_only_new_evidence_reo
 }
 
 #[test]
-fn a_superseding_decision_closes_the_version_and_the_new_one_starts_from_what_is_done_after() {
-    let old = vec![
+fn no_decision_resets_a_habits_uses_or_versions_it() {
+    let mut traces = vec![
         use_ref("a", 1, false, "main"),
         use_ref("b", 2, false, "main"),
         use_ref("c", 3, true, "main"),
     ];
-    let sup = decision(10, CI, ProcedureDeliberationOutcome::Superseded, None, None);
-    let superseded = form_one(&cat(vec![old.clone(), vec![sup.clone()]]));
-    assert_eq!(
-        (superseded.version, superseded.earlier_uses, superseded.uses),
-        (2, 3, 0)
-    );
-    assert!(!superseded.offered());
-    assert!(superseded.open_contrasts.is_empty());
-    // The alternative is just a new habit: offered again after three uses.
-    let again = form_one(&cat(vec![
-        old,
-        vec![
-            sup,
-            use_ref("d", 11, false, "main"),
-            use_ref("e", 12, false, "main"),
-            use_ref("f", 13, false, "main"),
-        ],
-    ]));
-    assert_eq!((again.uses, again.earlier_uses, again.version), (3, 3, 2));
-    assert!(again.offered());
+    let before = form_one(&traces);
+    for outcome in [
+        ProcedureDeliberationOutcome::Stands,
+        ProcedureDeliberationOutcome::Overrides,
+    ] {
+        let instead = (outcome == ProcedureDeliberationOutcome::Overrides).then_some("Use v2.");
+        traces.push(decision(
+            10 + traces.len() as i64,
+            CI,
+            outcome,
+            instead,
+            None,
+        ));
+        let after = form_one(&traces);
+        assert_eq!(
+            (after.uses, after.completed_uses, after.offered()),
+            (before.uses, before.completed_uses, true)
+        );
+        assert_eq!(after.reference(), before.reference());
+    }
+    // A receipt of a replacement decision cannot even be written.
+    let text = traces[3].to_json().replace("Stands", "Superseded");
+    assert!(ProcedureTrace::from_json(&text).is_err());
+}
+
+#[test]
+fn every_habit_value_contrast_and_environment_is_kept() {
+    let many: Vec<ProcedureTrace> = (0..80)
+        .map(|i| receipt(&format!("r{i}"), i, &format!("github-action:job{i}.yml")))
+        .collect();
+    assert_eq!(form(&many, HabitSettings::default()).len(), 80);
+    let varied: Vec<ProcedureTrace> = (0..24)
+        .map(|i| {
+            with(
+                use_ref(&format!("r{i}"), i, i % 2 == 1, &format!("branch{}", i / 2)),
+                |t| t.environment = Some(format!("place{}", i / 2)),
+            )
+        })
+        .collect();
+    let habit = form_one(&varied);
+    assert_eq!(habit.slots[0].values.len(), 12);
+    assert_eq!(habit.open_contrasts.len(), 12);
+    assert_eq!(habit.environments.len(), 12);
 }
 
 #[test]
@@ -615,101 +637,65 @@ fn an_override_is_required_to_name_its_alternative_and_only_an_override_may() {
 }
 
 #[test]
-fn the_alternatives_uses_are_the_controlled_passes_and_three_of_them_retire_the_override() {
+fn an_override_informs_and_stays_with_its_habit_however_often_the_alternative_is_used() {
     let start = habit_for(cat(vec![old_uses(), vec![over(10, Some(NEW))]]), CI);
     let o = start.habit_override.clone().unwrap();
     assert_eq!((o.uses_since, o.alternative_uses), (0, Some(0)));
-    assert!(start.active_override().is_some());
     // The habit is not hidden or blocked by its override.
     assert!(start.offered());
-    let two = habit_for(
-        cat(vec![
-            old_uses(),
-            vec![
-                over(10, Some(NEW)),
-                receipt("d", 11, NEW),
-                receipt("e", 12, NEW),
-                receipt("f", 13, CI),
-            ],
-        ]),
-        CI,
-    );
-    assert_eq!(
-        two.habit_override.as_ref().unwrap().alternative_uses,
-        Some(2)
-    );
-    assert_eq!(two.habit_override.as_ref().unwrap().uses_since, 1);
-    assert!(two.active_override().is_some());
-    let three = vec![
+    let mut verified = start;
+    verified.verified_uses = 3;
+    assert!(ok(&verified));
+    let later = vec![
         over(10, Some(NEW)),
         receipt("d", 11, NEW),
-        receipt("e", 12, NEW),
-        receipt("g", 13, NEW),
+        failed(receipt("e", 12, NEW)),
+        receipt("f", 13, CI),
+        receipt("g", 14, NEW),
+        receipt("h", 15, NEW),
     ];
-    let h = habit_for(cat(vec![old_uses(), three.clone()]), CI);
-    assert_eq!(h.habit_override.as_ref().unwrap().alternative_uses, Some(3));
-    assert!(h.habit_override.as_ref().unwrap().retired);
-    assert!(h.active_override().is_none());
-    // The alternative is now an ordinary habit of its own.
-    assert!(habit_for(cat(vec![old_uses(), three]), NEW).offered());
+    let h = habit_for(cat(vec![old_uses(), later.clone()]), CI);
+    let o = h.habit_override.clone().unwrap();
+    // A failed run of the alternative is a use of it and no completed one: both numbers are stated.
+    assert_eq!(
+        (
+            o.uses_since,
+            o.alternative_uses,
+            o.alternative_completed_uses
+        ),
+        (1, Some(4), Some(3))
+    );
+    assert_eq!(o.alternative, "Use the v2 job.");
+    // The alternative is an ordinary habit of its own.
+    assert!(habit_for(cat(vec![old_uses(), later]), NEW).offered());
 }
 
 #[test]
-fn passes_before_the_override_do_not_count_and_without_a_named_alternative_nothing_retires_it() {
+fn uses_before_the_override_are_not_counted_and_an_unnamed_alternative_has_no_count() {
     let before = habit_for(
         cat(vec![
             old_uses(),
             vec![
                 receipt("x", 5, NEW),
                 receipt("y", 6, NEW),
-                receipt("z", 7, NEW),
                 over(10, Some(NEW)),
             ],
         ]),
         CI,
     );
-    assert_eq!(
-        before.habit_override.as_ref().unwrap().alternative_uses,
-        Some(0)
-    );
-    assert!(!before.habit_override.as_ref().unwrap().retired);
+    assert_eq!(before.habit_override.unwrap().alternative_uses, Some(0));
     let unnamed = habit_for(
         cat(vec![
             old_uses(),
-            vec![
-                over(10, None),
-                receipt("d", 11, NEW),
-                receipt("e", 12, NEW),
-                receipt("g", 13, NEW),
-            ],
+            vec![over(10, None), receipt("d", 11, NEW)],
         ]),
         CI,
     );
-    assert_eq!(
-        unnamed.habit_override.as_ref().unwrap().alternative_uses,
-        None
-    );
-    assert!(!unnamed.habit_override.as_ref().unwrap().retired);
+    assert_eq!(unnamed.habit_override.unwrap().alternative_uses, None);
 }
 
 #[test]
-fn a_superseding_decision_after_an_override_ends_it_with_the_version() {
-    let h = habit_for(
-        cat(vec![
-            old_uses(),
-            vec![
-                over(10, Some(NEW)),
-                decision(20, CI, ProcedureDeliberationOutcome::Superseded, None, None),
-            ],
-        ]),
-        CI,
-    );
-    assert!(h.habit_override.is_none());
-    assert_eq!(h.version, 2);
-}
-
-#[test]
-fn an_active_override_is_shown_where_the_cue_appears_even_before_the_habit_is_offered() {
+fn an_override_is_shown_where_the_cue_appears_even_before_the_habit_is_offered() {
     let forming = habit_for(vec![receipt("a", 1, CI), over(10, Some(NEW))], CI);
     assert!(!forming.offered());
     let habits = [forming];
@@ -726,14 +712,16 @@ fn an_active_override_is_shown_where_the_cue_appears_even_before_the_habit_is_of
 }
 
 #[test]
-fn the_offer_states_the_override_and_its_passes_as_data_and_never_hides_the_habit() {
+fn the_offer_states_the_override_whole_and_never_hides_the_habit() {
     let h = habit_for(
         cat(vec![
             old_uses(),
             vec![
                 over(10, Some(NEW)),
                 receipt("d", 11, NEW),
-                receipt("e", 12, CI),
+                receipt("e", 12, NEW),
+                receipt("g", 13, NEW),
+                receipt("i", 14, CI),
             ],
         ]),
         CI,
@@ -753,27 +741,10 @@ fn the_offer_states_the_override_and_its_passes_as_data_and_never_hides_the_habi
         ),
         "{text}"
     );
-    assert!(text.contains(&format!("Since it was written this habit has been used 1 time and {NEW} 1 time (it becomes a habit of its own at 3 uses).")), "{text}");
-    let retired = habit_for(
-        cat(vec![
-            old_uses(),
-            vec![
-                over(10, Some(NEW)),
-                receipt("d", 11, NEW),
-                receipt("e", 12, NEW),
-                receipt("g", 13, NEW),
-            ],
-        ]),
-        CI,
+    assert!(
+        text.contains(&format!(
+            "Since it was written this habit has been used 1 time and {NEW} 3 times (3 completed;"
+        )),
+        "{text}"
     );
-    let gone = offers::render(
-        &[offers::HabitOffer {
-            habit: &retired,
-            matched_cues: vec!["ci".into()],
-        }],
-        20,
-    )
-    .unwrap();
-    assert!(gone.contains(&format!("Earlier override by keeper (retired: its alternative {NEW} has been used 3 times and is a habit of its own)")), "{gone}");
-    assert!(!gone.contains("Instead:"));
 }

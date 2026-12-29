@@ -15,7 +15,7 @@ use super::kotlin::KotlinStr;
 use super::log::{self, HabitLogEntry};
 use super::sequences;
 use super::trace::ProcedureTrace;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, ToSql, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -336,7 +336,7 @@ pub struct ProcedureSnapshot {
     pub definitions: Vec<ProcedureDefinition>,
     #[serde(default)]
     pub evidence: Vec<ProcedureEvidence>,
-    /// Bounded, source-redacted execution receipts, independent of summarized contextual memory.
+    /// Every execution receipt, source-redacted, independent of summarized contextual memory.
     #[serde(default)]
     pub traces: Vec<ProcedureTrace>,
     #[serde(default)]
@@ -367,6 +367,18 @@ fn all_unique<T: std::hash::Hash + Eq>(items: impl Iterator<Item = T>) -> bool {
 
 /// Checks a whole snapshot against the invariants of a bank: nothing foreign, duplicated or dangling.
 pub fn validate_snapshot(workflow_id: &str, s: &ProcedureSnapshot) -> Result<(), String> {
+    validate_records(workflow_id, s)?;
+    let refs: HashSet<&ProcedureReference> = s.definitions.iter().map(|d| &d.reference).collect();
+    if !s.evidence.iter().all(|e| refs.contains(&e.procedure)) {
+        return Err(DANGLING.into());
+    }
+    Ok(())
+}
+
+const DANGLING: &str = "Evidence must reference an existing procedure in this bank";
+
+/// The invariants records keep among themselves; what evidence refers to is checked where it can be looked up.
+fn validate_records(workflow_id: &str, s: &ProcedureSnapshot) -> Result<(), String> {
     if s.revision < 0 {
         return Err("A revision is not negative".into());
     }
@@ -408,10 +420,6 @@ pub fn validate_snapshot(workflow_id: &str, s: &ProcedureSnapshot) -> Result<(),
             .map(|e| (e.procedure.clone(), e.receipt_id.clone())),
     ) {
         return Err("An execution receipt may be recorded only once per procedure".into());
-    }
-    let refs: HashSet<&ProcedureReference> = s.definitions.iter().map(|d| &d.reference).collect();
-    if !s.evidence.iter().all(|e| refs.contains(&e.procedure)) {
-        return Err("Evidence must reference an existing procedure in this bank".into());
     }
     if !s.traces.iter().all(|t| t.workflow_id == workflow_id) {
         return Err("Cannot bank a trace for another workflow".into());
@@ -550,6 +558,15 @@ impl From<StoreCorruption> for StoreError {
     }
 }
 
+const HAS_TRACE: &str = "SELECT 1 FROM procedure_trace WHERE receipt_key = ?";
+const HAS_ARTIFACT: &str = "SELECT 1 FROM procedure_artifact WHERE digest = ?";
+
+fn exists(conn: &Connection, sql: &str, key: &[&dyn ToSql]) -> Result<bool, StoreCorruption> {
+    conn.prepare_cached(sql)
+        .and_then(|mut s| s.exists(key))
+        .map_err(corrupt)
+}
+
 /// Durable, workflow-owned procedural catalogue in SQLite.
 #[derive(Debug)]
 pub struct SqlProcedureStore {
@@ -636,17 +653,122 @@ impl SqlProcedureStore {
         expected_revision: i64,
         mutation: &ProcedureMutation,
     ) -> Result<bool, StoreError> {
-        let workflow_id = self.workflow_id.clone();
         let tx = self
             .conn
-            .transaction()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| StoreError::Corrupt(corrupt(e)))?;
-        let current = Self::read_conn(&workflow_id, &tx)?;
-        let Some(next) = apply(&workflow_id, &current, expected_revision, mutation)
-            .map_err(StoreError::Invalid)?
-        else {
+        if Self::revision(&tx)? != expected_revision {
             return Ok(false);
+        }
+        Self::insert(&self.workflow_id, tx, mutation)?;
+        Ok(true)
+    }
+
+    /// Adds the receipts and artifacts of `mutation` the bank does not hold yet, looked up by key, so recording one
+    /// receipt reads one row and not the bank. False when it held them all and nothing changed.
+    pub fn add_missing(&mut self, mutation: &ProcedureMutation) -> Result<bool, StoreError> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| StoreError::Corrupt(corrupt(e)))?;
+        let mut fresh = mutation.clone();
+        let (mut known, mut failed) = (HashSet::new(), None);
+        let mut new_row = |sql: &str, key: String| {
+            let held = exists(&tx, sql, &[&key]).unwrap_or_else(|e| {
+                failed = Some(e);
+                true
+            });
+            !held && known.insert(key)
         };
+        fresh
+            .traces_to_add
+            .retain(|t| new_row(HAS_TRACE, t.receipt_key()));
+        fresh
+            .artifacts_to_add
+            .retain(|a| new_row(HAS_ARTIFACT, a.digest.clone()));
+        if let Some(e) = failed {
+            return Err(e.into());
+        }
+        if fresh.is_empty() {
+            return Ok(false);
+        }
+        Self::insert(&self.workflow_id, tx, &fresh)?;
+        Ok(true)
+    }
+
+    /// Checks `mutation` against the invariants, the bank's rows looked up by key, then writes its rows and commits.
+    fn insert(
+        workflow_id: &str,
+        tx: Transaction<'_>,
+        mutation: &ProcedureMutation,
+    ) -> Result<(), StoreError> {
+        if mutation.is_empty() {
+            return Err(StoreError::Invalid(
+                "Empty procedural memory mutation".into(),
+            ));
+        }
+        let records = ProcedureSnapshot {
+            revision: 0,
+            definitions: mutation.definitions_to_add.clone(),
+            evidence: mutation.evidence_to_add.clone(),
+            traces: mutation.traces_to_add.clone(),
+            artifacts: mutation.artifacts_to_add.clone(),
+        };
+        validate_records(workflow_id, &records).map_err(StoreError::Invalid)?;
+        for a in &records.artifacts {
+            a.verify().map_err(StoreError::Invalid)?;
+        }
+        let refuse = |held: bool, why: &str| {
+            if held {
+                Err(StoreError::Invalid(why.into()))
+            } else {
+                Ok(())
+            }
+        };
+        const HAS_DEFINITION: &str = "SELECT 1 FROM procedure_definition WHERE ref = ?";
+        for d in &records.definitions {
+            refuse(
+                exists(&tx, HAS_DEFINITION, &[&d.reference.key()])?,
+                "A procedure version is immutable and may be inserted only once",
+            )?;
+        }
+        for e in &records.evidence {
+            refuse(
+                exists(
+                    &tx,
+                    "SELECT 1 FROM procedure_evidence WHERE id = ?",
+                    &[&e.id],
+                )?,
+                "Duplicate procedural evidence id",
+            )?;
+            refuse(
+                exists(
+                    &tx,
+                    "SELECT 1 FROM procedure_evidence WHERE procedure_ref = ? AND receipt_id = ?",
+                    &[&e.procedure.key(), &e.receipt_id],
+                )?,
+                "An execution receipt may be recorded only once per procedure",
+            )?;
+            let defined = records
+                .definitions
+                .iter()
+                .any(|d| d.reference == e.procedure)
+                || exists(&tx, HAS_DEFINITION, &[&e.procedure.key()])?;
+            refuse(!defined, DANGLING)?;
+        }
+        for t in &records.traces {
+            refuse(
+                exists(&tx, HAS_TRACE, &[&t.receipt_key()])?,
+                "An execution receipt can be stored only once per workflow and attempt",
+            )?;
+        }
+        for a in &records.artifacts {
+            refuse(
+                exists(&tx, HAS_ARTIFACT, &[&a.digest])?,
+                "Duplicate procedure artifact digest",
+            )?;
+        }
+        let revision = Self::revision(&tx)? + 1;
         let db = |e: rusqlite::Error| StoreError::Corrupt(corrupt(e));
         let json = |v: &dyn Fn() -> Result<String, serde_json::Error>| {
             v().map_err(|e| StoreError::Corrupt(corrupt(e)))
@@ -684,11 +806,10 @@ impl SqlProcedureStore {
         }
         tx.execute(
             "INSERT OR REPLACE INTO procedure_meta (key, value) VALUES ('revision', ?)",
-            params![next.revision.to_string()],
+            params![revision.to_string()],
         )
         .map_err(db)?;
-        tx.commit().map_err(db)?;
-        Ok(true)
+        tx.commit().map_err(db)
     }
 
     /// Every named operation the bank holds receipts for, with how many receipts are stored for it. Read
@@ -753,7 +874,7 @@ impl SqlProcedureStore {
 
 /// The banks a workflow's habits can form from: its own, its ancestors', and, read-only, those of the other
 /// workflows of its project (the reach of memory recall), as the caller's lineage decides. A bank that
-/// cannot be read adds nothing. Receipts are kept forever and every one counts.
+/// cannot be read is an error, so its habits are never taken for none. Receipts are kept forever and every one counts.
 #[derive(Debug)]
 pub struct HabitReach<'a> {
     pub banks: Vec<&'a SqlProcedureStore>,
@@ -761,37 +882,44 @@ pub struct HabitReach<'a> {
 
 impl HabitReach<'_> {
     /// Every named operation in reach, with the number of receipts stored for it across the banks.
-    pub fn operations(&self) -> BTreeMap<String, usize> {
+    pub fn operations(&self) -> Result<BTreeMap<String, usize>, StoreCorruption> {
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
         for bank in &self.banks {
-            for (op, n) in bank.trace_operations().unwrap_or_default() {
+            for (op, n) in bank.trace_operations()? {
                 *counts.entry(op).or_default() += n;
             }
         }
-        counts
+        Ok(counts)
     }
 
     /// Every receipt for `operation` in reach, none dropped.
-    pub fn traces_for(&self, operation: &str) -> Vec<ProcedureTrace> {
-        self.banks
-            .iter()
-            .flat_map(|b| b.traces_for(operation).unwrap_or_default())
-            .collect()
+    pub fn traces_for(&self, operation: &str) -> Result<Vec<ProcedureTrace>, StoreCorruption> {
+        let mut out = Vec::new();
+        for bank in &self.banks {
+            out.extend(bank.traces_for(operation)?);
+        }
+        Ok(out)
     }
 
     /// The artifact with `digest` from the banks in reach, checked against its own content, or none.
-    pub fn artifact(&self, digest: &str) -> Option<ProcedureArtifact> {
-        self.banks
-            .iter()
-            .find_map(|b| b.artifact(digest).ok().flatten())
+    pub fn artifact(&self, digest: &str) -> Result<Option<ProcedureArtifact>, StoreCorruption> {
+        for bank in &self.banks {
+            if let Some(found) = bank.artifact(digest)? {
+                return Ok(Some(found));
+            }
+        }
+        Ok(None)
     }
 
     /// The habits formed, one operation's receipts in memory at a time (plus those of the alternative an
     /// override names). Equal to forming from all receipts at once.
-    pub fn formed_habits(&self, settings: HabitSettings) -> Vec<FormedHabit> {
+    pub fn formed_habits(
+        &self,
+        settings: HabitSettings,
+    ) -> Result<Vec<FormedHabit>, StoreCorruption> {
         let mut kept: Vec<FormedHabit> = Vec::new();
-        for operation in self.operations().keys() {
-            let own = self.traces_for(operation);
+        for operation in self.operations()?.keys() {
+            let own = self.traces_for(operation)?;
             let mut alternatives: Vec<String> = own
                 .iter()
                 .filter_map(|t| t.deliberation.as_ref()?.alternative_operation.clone())
@@ -801,7 +929,7 @@ impl HabitReach<'_> {
             alternatives.retain(|a| seen.insert(a.clone()));
             let mut all = own;
             for alt in &alternatives {
-                all.extend(self.traces_for(alt));
+                all.extend(self.traces_for(alt)?);
             }
             let Some(formed) = formation::form(&all, settings)
                 .into_iter()
@@ -810,37 +938,44 @@ impl HabitReach<'_> {
                 continue;
             };
             kept.push(formed);
-            kept.sort_by(formation::habit_order);
-            kept.truncate(formation::MAX_HABITS);
         }
-        kept
+        kept.sort_by(formation::habit_order);
+        Ok(kept)
     }
 
     /// The newest `limit` log lines for `operation` (all operations when none), one operation's receipts at a time.
-    pub fn habit_entries(&self, operation: Option<&str>, limit: usize) -> Vec<HabitLogEntry> {
+    pub fn habit_entries(
+        &self,
+        operation: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<HabitLogEntry>, StoreCorruption> {
         let mut kept: Vec<HabitLogEntry> = Vec::new();
-        for name in self.operations().keys() {
+        for name in self.operations()?.keys() {
             if operation.is_some_and(|o| o != name) {
                 continue;
             }
-            kept.extend(log::entries(&self.traces_for(name), Some(name), limit));
+            kept.extend(log::entries(&self.traces_for(name)?, Some(name), limit));
             kept.sort_by(log::order);
             kept.truncate(limit);
         }
-        kept
+        Ok(kept)
     }
 
     /// One compact record per finished execution, for readers that look across a run.
-    pub fn executions(&self) -> Vec<formation::Execution> {
-        self.operations()
-            .keys()
-            .flat_map(|op| formation::executions(&self.traces_for(op)))
-            .collect()
+    pub fn executions(&self) -> Result<Vec<formation::Execution>, StoreCorruption> {
+        let mut out = Vec::new();
+        for op in self.operations()?.keys() {
+            out.extend(formation::executions(&self.traces_for(op)?));
+        }
+        Ok(out)
     }
 
     /// The sequences formed across the banks in reach.
-    pub fn sequences(&self, settings: HabitSettings) -> Vec<sequences::FormedSequence> {
-        sequences::form_from(&self.executions(), settings)
+    pub fn sequences(
+        &self,
+        settings: HabitSettings,
+    ) -> Result<Vec<sequences::FormedSequence>, StoreCorruption> {
+        Ok(sequences::form_from(&self.executions()?, settings))
     }
 }
 

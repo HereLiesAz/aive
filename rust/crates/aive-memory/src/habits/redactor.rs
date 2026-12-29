@@ -5,7 +5,7 @@
 //! Success is a reported outcome, not independently verified success.
 
 use super::hit;
-use super::redact::scrub;
+use super::redact::{scrub, secret_name};
 use super::trace::*;
 use std::collections::BTreeMap;
 
@@ -140,9 +140,7 @@ pub fn slots_of(executor: &TaskExecutor) -> Vec<ProcedureTraceSlot> {
 
 fn slot_of(raw_name: &str, value: &str) -> Option<ProcedureTraceSlot> {
     let name = raw_name.to_lowercase().replace('-', "_");
-    let sensitive =
-        find!(r"(?i)(token|secret|password|passwd|credential|auth|bearer|key|private|cert)");
-    if !hit(full!("[a-z][a-z0-9_]{0,63}"), &name) || hit(sensitive, &name) {
+    if !hit(full!("[a-z][a-z0-9_]{0,63}"), &name) || secret_name(&name) {
         return None;
     }
     if scrub(value) != value {

@@ -7,10 +7,11 @@
 //! replays with no approval; an effect habit's step is added behind its own human-approval task until the
 //! keeper approves its continued use (a step the graph rules require an approval for keeps its task); an
 //! event names a macro only when every cue word of its first call is said; a slotted fold is filled only
-//! when each slot has exactly one candidate; nothing is deleted and nothing is deduplicated.
+//! when each slot has exactly one candidate; nothing is deleted. Reading a cue answers each reference
+//! once, and a receipt already stored is not stored again.
 
 use super::action::{action_habits, ActionBody, ActionRecord, SlottedActionBody};
-use super::cues;
+use super::cues::{self, safe_id_part};
 use super::formation::FormedHabit;
 use super::invocation::{propose, propose_sequence, Proposal, ProposedTask, SequenceProposal};
 use super::kotlin::group_by;
@@ -34,9 +35,9 @@ pub trait MacroSource {
     fn slotted_sequences(&self) -> Vec<SlottedSequence>;
     /// The body at `address` from the sidecar of the banks in reach, checked against its address, or none.
     fn body(&self, address: &str) -> Option<ActionBody>;
-    /// Writes `artifact` to the workflow's own sidecar if it is not there (content-addressed, so the same
-    /// call is kept once).
-    fn store_body(&mut self, artifact: &ProcedureArtifact);
+    /// Keeps `artifact`, a call an event filled, where [`body`](Self::body) finds it. It is only a recall so far: the
+    /// host writes it to the workflow's sidecar when a task made from it is proposed, not before.
+    fn hold_body(&mut self, artifact: &ProcedureArtifact);
 }
 
 fn action_habits_of(habits: Vec<FormedHabit>) -> Vec<FormedHabit> {
@@ -75,12 +76,7 @@ pub fn habit_refs_for(
             body_of(src, &h.operation)
                 .is_some_and(|b| cues::matches(text, &cues::cue_words_of_args(&b.args)))
         })
-        .map(|h| {
-            (
-                h.operation.clone(),
-                format!("proc:{}@{}", h.operation, h.version),
-            )
-        })
+        .map(|h| (h.operation.clone(), h.reference()))
         .collect();
     // A multi-step macro the event recalls runs as its chain, so its steps are not also added one by one.
     let mut chains = sequence_habit_refs(src, &habits, text, state);
@@ -179,8 +175,8 @@ fn slotted_steps(
 }
 
 /// The slotted sequences `text` recalls and fills: each step's call is filled from the event (the event
-/// says every constant word of the first call, as for an exact chain), every filled call is written to the
-/// sidecar as an ordinary body, and the reference is the exact chain of those calls (`seq:`), which
+/// says every constant word of the first call, as for an exact chain), every filled call is held as an
+/// ordinary body, and the reference is the exact chain of those calls (`seq:`), which
 /// [`habit_sequence_tasks`] resolves to the fold. A step is eligible as any habit is, the fold's uses
 /// added up; a chain whose calls were already made exactly is left to the exact chain.
 fn slotted_sequence_refs(
@@ -195,7 +191,7 @@ fn slotted_sequence_refs(
     }
     let exact = src.sequences();
     let mut out = Vec::new();
-    let mut to_store = Vec::new();
+    let mut to_hold = Vec::new();
     for sequence in src.slotted_sequences() {
         let Some(steps) = slotted_steps(src, habits, &sequence) else {
             continue;
@@ -235,11 +231,11 @@ fn slotted_sequence_refs(
         {
             continue;
         }
-        to_store.extend(artifacts);
+        to_hold.extend(artifacts);
         out.push((operations, reference));
     }
-    for a in &to_store {
-        src.store_body(a);
+    for a in &to_hold {
+        src.hold_body(a);
     }
     out
 }
@@ -297,7 +293,7 @@ fn bodies_of(src: &dyn MacroSource, habits: &[FormedHabit]) -> Vec<(FormedHabit,
 
 /// The slotted folds of `habits` that `text` recalls and fills: the calls of one frame, taken together as
 /// one habit (their uses added, their failures, contrasts and overrides standing), eligible as any habit
-/// is. The call the event fills is written to the sidecar as an ordinary body, and the reference is that
+/// is. The call the event fills is held as an ordinary body, and the reference is that
 /// call's habit (`proc:<operation>@1`), which [`habit_ref_task`] resolves to the fold. A call already made
 /// exactly is left to the exact habit.
 fn slotted_habit_refs(
@@ -313,7 +309,7 @@ fn slotted_habit_refs(
     let known: HashSet<&str> = habits.iter().map(|h| h.operation.as_str()).collect();
     let groups = group_by(bodies_of(src, habits), |(_, b)| super::action::frame_of(b));
     let mut refs = Vec::new();
-    let mut to_store = Vec::new();
+    let mut to_hold = Vec::new();
     for (_, group) in groups {
         let bodies: Vec<ActionBody> = group.iter().map(|g| g.1.clone()).collect();
         let Some(fold) = SlottedActionBody::derive(&bodies) else {
@@ -334,11 +330,11 @@ fn slotted_habit_refs(
         if !eligible(&action_habits::aggregate(&members, &operation), state) {
             continue;
         }
-        to_store.push(artifact);
+        to_hold.push(artifact);
         refs.push(format!("proc:{operation}@1"));
     }
-    for a in &to_store {
-        src.store_body(a);
+    for a in &to_hold {
+        src.hold_body(a);
     }
     refs
 }
@@ -372,7 +368,7 @@ fn slotted_stand_in(
 }
 
 /// The one task the approved executor habit `reference` proposes, or why not (`HabitStepReplay.planFor`):
-/// the same eligibility as [`plan`], at that version. An approval of an agent's own call shows the call, not
+/// the same eligibility as [`plan`]. An approval of an agent's own call shows the call, not
 /// the name of its address.
 pub fn habit_ref_task(
     src: &dyn MacroSource,
@@ -415,19 +411,15 @@ pub fn plan_for(
     state: &ReplayLedgerState,
     id_prefix: &str,
 ) -> Proposal {
-    let Some((operation, version)) = replay::parse_ref(reference) else {
+    if replay::parse_ref(reference).is_none() {
         return Proposal::Refused("That is not a habit reference.".into());
-    };
-    let Some(habit) = habits
-        .iter()
-        .find(|h| h.operation == operation && h.version == version as usize)
-    else {
-        return Proposal::Refused("No habit by that name and version has formed.".into());
+    }
+    let Some(habit) = habits.iter().find(|h| h.reference() == reference) else {
+        return Proposal::Refused("No habit by that name has formed.".into());
     };
     if !eligible(habit, state) {
         return Proposal::Refused(
-            "That habit has not been approved enough times since its last decline at this version."
-                .into(),
+            "That habit has not been approved enough times since its last decline.".into(),
         );
     }
     propose(habit, &format!("{id_prefix}-1"), None, &BTreeMap::new())
@@ -565,8 +557,7 @@ pub fn action_habit_needs_approval(src: &dyn MacroSource, operation: &str) -> Op
 /// One call an agent made, kept so it can be replayed (`recordAction`): its exact body goes to the
 /// procedure sidecar of `workflow`, content-addressed, and a receipt makes the call one use of the habit
 /// named by that address. A call that must not become a body (secret-shaped arguments, or too large) is
-/// banked as memory and nothing more: `Ok(false)`. The write is retried against a newer revision, never
-/// forced.
+/// banked as memory and nothing more: `Ok(false)`.
 pub fn record_action(
     store: &mut SqlProcedureStore,
     project_id: &str,
@@ -599,51 +590,12 @@ pub fn record_action(
         body.needs_approval(),
     )
     .map_err(StoreError::Invalid)?;
-    loop {
-        let current = store.read()?;
-        let new_artifacts = if current
-            .artifacts
-            .iter()
-            .any(|a| a.digest == artifact.digest)
-        {
-            vec![]
-        } else {
-            vec![artifact.clone()]
-        };
-        let new_traces = if current
-            .traces
-            .iter()
-            .any(|t| t.receipt_key() == trace.receipt_key())
-        {
-            vec![]
-        } else {
-            vec![trace.clone()]
-        };
-        if new_artifacts.is_empty() && new_traces.is_empty() {
-            return Ok(true);
-        }
-        let mutation = ProcedureMutation {
-            traces_to_add: new_traces,
-            artifacts_to_add: new_artifacts,
-            ..Default::default()
-        };
-        if store.commit(current.revision, &mutation)? {
-            return Ok(true);
-        }
-    }
-}
-
-/// A habit's reference in a task id, made safe (`HabitLiveFiring.safe`).
-pub fn safe_id_part(text: &str) -> String {
-    text.chars()
-        .map(|c| {
-            if c.is_alphanumeric() || c == '.' || c == '_' {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect()
+    store.add_missing(&ProcedureMutation {
+        traces_to_add: vec![trace],
+        artifacts_to_add: vec![artifact],
+        ..Default::default()
+    })?;
+    Ok(true)
 }
 
 /// The id prefix of the tasks a habit adds after `task_id` in a live run (`HabitLiveFiring`).

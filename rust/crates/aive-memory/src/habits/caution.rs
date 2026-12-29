@@ -10,9 +10,6 @@ use super::kotlin::KotlinStr;
 use super::redact::scrub;
 use std::collections::HashSet;
 
-pub const MAX_SENTENCES: usize = 3;
-pub const MAX_SENTENCE_CHARS: usize = 200;
-pub const MAX_CANDIDATES: usize = 6;
 const MIN_SENTENCE_CHARS: usize = 12;
 
 fn strong() -> &'static regex::Regex {
@@ -29,6 +26,14 @@ fn weak() -> &'static regex::Regex {
 fn calm() -> &'static regex::Regex {
     find!(
         r"(?i)\b(no (errors?|failures?|problems?|issues?|warnings?)|without (any )?(errors?|issues?|problems?|warnings?)|all (green|passed|tests passed)|passed|succeeded|successful(ly)?)\b"
+    )
+}
+
+/// A calm word turned over ("has not passed yet", "unsuccessful"): a warning, so it is read before the calm phrases
+/// are set aside.
+fn negated() -> &'static regex::Regex {
+    find!(
+        r"(?i)\b((not|never|cannot|\w+n['\u{2019}]t)( (yet|all|been|fully|be))* (pass(ed|ing)?|succeed(ed)?|successful(ly)?|green)|(none|not all|no) (\w+ ){0,4}(passed|succeeded)|unsuccessful(ly)?)\b"
     )
 }
 
@@ -75,10 +80,7 @@ fn sentences(text: &str) -> Vec<String> {
     split_sentences(text)
         .into_iter()
         .map(|s| s.ktrim().to_string())
-        .filter(|s| {
-            let n = s.encode_utf16().count();
-            (MIN_SENTENCE_CHARS..=MAX_SENTENCE_CHARS).contains(&n)
-        })
+        .filter(|s| s.encode_utf16().count() >= MIN_SENTENCE_CHARS)
         .collect()
 }
 
@@ -98,35 +100,52 @@ fn distinct(items: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-/// The caution sentences in `text`, verbatim, at most [`MAX_SENTENCES`]. `cues` are the words of the
+fn warns(sentence: &str) -> bool {
+    let body = replace_all(calm(), sentence, " ");
+    hit(negated(), sentence) || hit(strong(), &body) || hit(weak(), &body)
+}
+
+/// Whether `sentence` says nothing beyond a calm outcome of the work ("The build passed.").
+fn only_calm(sentence: &str, cue_words: &HashSet<String>) -> bool {
+    hit(calm(), sentence)
+        && replace_all(calm(), sentence, " ")
+            .to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .all(|w| {
+                cue_words.contains(w)
+                    || hit(referent(), w)
+                    || hit(
+                        full!("the|a|an|all|my|its?|this|that|and|with|then|is|are|was|were|has|have|of|in|on|for|to"),
+                        w,
+                    )
+            })
+}
+
+/// Every caution sentence in `text`, verbatim. `cues` are the words of the
 /// habit's operation (see `offers::cues_of`).
 pub fn recognize(text: &str, cues: &[String]) -> Vec<String> {
     let cue_words: HashSet<String> = cues.iter().map(|c| c.to_lowercase()).collect();
     let kept: Vec<String> = sentences(text)
         .into_iter()
-        .filter(|s| {
-            let body = replace_all(calm(), s, " ");
-            about(s, &cue_words) && (hit(strong(), &body) || hit(weak(), &body))
-        })
+        .filter(|s| about(s, &cue_words) && warns(s))
         .map(|s| scrub(&s))
         .collect();
-    distinct(kept).into_iter().take(MAX_SENTENCES).collect()
+    distinct(kept)
 }
 
-/// Sentences that are about the work but that [`recognize`] did not keep, scrubbed, at most
-/// [`MAX_CANDIDATES`]: what a clerk could be asked about. A sentence with only a calm outcome is not one.
+/// Sentences that are about the work but that [`recognize`] did not keep, scrubbed: what a clerk could be asked
+/// about. A sentence that says only a calm outcome is not one.
 pub fn candidates(text: &str, cues: &[String]) -> Vec<String> {
     let cue_words: HashSet<String> = cues.iter().map(|c| c.to_lowercase()).collect();
     let kept: HashSet<String> = recognize(text, cues).into_iter().collect();
     let found: Vec<String> = sentences(text)
         .into_iter()
-        .filter(|s| {
-            about(s, &cue_words) && !replace_all(calm(), s, " ").kblank() && !hit(calm(), s)
-        })
+        .filter(|s| about(s, &cue_words) && !only_calm(s, &cue_words))
         .map(|s| scrub(&s))
         .filter(|s| !kept.contains(s))
         .collect();
-    distinct(found).into_iter().take(MAX_CANDIDATES).collect()
+    distinct(found)
 }
 
 #[cfg(test)]
@@ -151,6 +170,23 @@ mod tests_inline {
             &["ci".into()],
         );
         assert_eq!(kept.len(), 1);
+    }
+
+    #[test]
+    fn a_calm_word_turned_over_is_a_warning() {
+        for text in [
+            "The tests have not passed yet.",
+            "The deploy hasn't succeeded so far.",
+            "The release run was unsuccessful.",
+        ] {
+            assert_eq!(recognize(text, &[]), vec![text]);
+        }
+    }
+
+    #[test]
+    fn a_sentence_with_a_calm_word_and_something_more_is_asked_about() {
+        let c = candidates("The build passed, yet the log shows odd timings.", &[]);
+        assert_eq!(c, vec!["The build passed, yet the log shows odd timings."]);
     }
 
     #[test]

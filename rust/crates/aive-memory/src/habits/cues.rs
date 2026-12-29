@@ -144,9 +144,44 @@ pub fn matches(event_text: &str, cue_words: &HashSet<String>) -> bool {
 pub const TASK_KEY: &str = "taskDefinitionId";
 /// The id prefix of every task a habit adds to a run.
 pub const HABIT_TASK_PREFIX: &str = "habit-";
-const MAX_REFS: usize = 3;
-const MAX_QUEUED: usize = 16;
+/// How many events are remembered as read.
 const MAX_SEEN: usize = 1_000;
+
+/// The keys met lately, so that one thing is read once: when full it forgets the oldest, never all of them.
+#[derive(Debug, Clone, Default)]
+pub struct Recent {
+    set: HashSet<String>,
+    order: VecDeque<String>,
+}
+
+impl Recent {
+    /// Whether `key` is new here; it is remembered, with at most `max` others.
+    pub fn first_time(&mut self, key: String, max: usize) -> bool {
+        if !self.set.insert(key.clone()) {
+            return false;
+        }
+        self.order.push_back(key);
+        while self.order.len() > max {
+            if let Some(old) = self.order.pop_front() {
+                self.set.remove(&old);
+            }
+        }
+        true
+    }
+}
+
+/// `text` as a part of a task id: letters, digits, `.` and `_` stay and the rest becomes `-`.
+pub fn safe_id_part(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '.' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
 
 /// A habit reference as it can appear in a task id: its name made safe, and for a sequence (many long
 /// names) a short hash of them.
@@ -154,22 +189,11 @@ pub fn ref_tag(reference: &str) -> String {
     if reference.starts_with(super::sequences::REF_PREFIX) {
         format!("seq-{}", hash_hex(reference))
     } else {
-        reference
-            .strip_prefix("proc:")
-            .unwrap_or(reference)
-            .chars()
-            .map(|c| {
-                if c.is_alphanumeric() || c == '.' || c == '_' {
-                    c
-                } else {
-                    '-'
-                }
-            })
-            .collect()
+        safe_id_part(reference.strip_prefix("proc:").unwrap_or(reference))
     }
 }
 
-/// A habit an event recalled, to be added after the task the event is about once that task is finished.
+/// A habit an event recalled or an agent chose, to be added after the task it is about once that task is finished.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HabitChoice {
     pub run_id: String,
@@ -187,14 +211,13 @@ pub struct HabitLaunch {
     pub at_epoch_millis: i64,
 }
 
-/// The state of the engine as a second reader of the cue cloud: once per event and habit, bounded queues,
-/// a task a habit itself added never a source of cues. It never changes a run and never fails an append.
+/// The state of the engine as a second reader of the cue cloud: once per event and habit, nothing
+/// recalled is dropped from the queues, and a task a habit itself added is never a source of cues. It never changes a run and never fails an append.
 #[derive(Debug, Default)]
 pub struct EventHabitCues {
     queued: Vec<HabitChoice>,
     launches: Vec<HabitLaunch>,
-    seen: VecDeque<String>,
-    seen_set: HashSet<String>,
+    seen: Recent,
 }
 
 impl EventHabitCues {
@@ -209,16 +232,7 @@ impl EventHabitCues {
     }
 
     fn first_time(&mut self, key: String) -> bool {
-        if !self.seen_set.insert(key.clone()) {
-            return false;
-        }
-        self.seen.push_back(key);
-        while self.seen.len() > MAX_SEEN {
-            if let Some(old) = self.seen.pop_front() {
-                self.seen_set.remove(&old);
-            }
-        }
-        true
+        self.seen.first_time(key, MAX_SEEN)
     }
 
     /// An event of `event_type` in run `run_id` (about `task_id`, or none) at `occurred_at` recalled `refs`.
@@ -245,31 +259,23 @@ impl EventHabitCues {
                 distinct.push(r);
             }
         }
-        for reference in distinct.into_iter().take(MAX_REFS) {
+        for reference in distinct {
             if !self.first_time(format!("{identity}|{reference}")) {
                 continue;
             }
             match task_id {
-                None => {
-                    if self.launches.len() < MAX_QUEUED {
-                        self.launches.push(HabitLaunch {
-                            run_id: run_id.into(),
-                            source: format!("event:{event_type}"),
-                            reference: reference.clone(),
-                            at_epoch_millis: occurred_at,
-                        });
-                    }
-                }
-                Some(task) => {
-                    if self.queued.len() < MAX_QUEUED {
-                        self.queued.push(HabitChoice {
-                            run_id: run_id.into(),
-                            task_id: task.into(),
-                            role_id: format!("event:{event_type}"),
-                            reference: reference.clone(),
-                        });
-                    }
-                }
+                None => self.launches.push(HabitLaunch {
+                    run_id: run_id.into(),
+                    source: format!("event:{event_type}"),
+                    reference: reference.clone(),
+                    at_epoch_millis: occurred_at,
+                }),
+                Some(task) => self.queued.push(HabitChoice {
+                    run_id: run_id.into(),
+                    task_id: task.into(),
+                    role_id: format!("event:{event_type}"),
+                    reference: reference.clone(),
+                }),
             }
         }
     }
@@ -293,10 +299,8 @@ impl EventHabitCues {
                 distinct.push(r);
             }
         }
-        for reference in distinct.into_iter().take(MAX_REFS) {
-            if self.first_time(format!("{identity}|{reference}"))
-                && self.launches.len() < MAX_QUEUED
-            {
+        for reference in distinct {
+            if self.first_time(format!("{identity}|{reference}")) {
                 self.launches.push(HabitLaunch {
                     run_id: run_id.into(),
                     source: "keeper".into(),
@@ -309,28 +313,22 @@ impl EventHabitCues {
 
     /// Turns a choice that has nothing to follow (its run finished) into a launch of its own.
     pub fn launch_instead(&mut self, choice: &HabitChoice, at_epoch_millis: i64) {
-        if self.launches.len() < MAX_QUEUED {
-            self.launches.push(HabitLaunch {
-                run_id: choice.run_id.clone(),
-                source: choice.role_id.clone(),
-                reference: choice.reference.clone(),
-                at_epoch_millis,
-            });
-        }
+        self.launches.push(HabitLaunch {
+            run_id: choice.run_id.clone(),
+            source: choice.role_id.clone(),
+            reference: choice.reference.clone(),
+            at_epoch_millis,
+        });
     }
 
     /// Puts back a launch that must wait for the run on screen to finish.
     pub fn requeue_launch(&mut self, launch: HabitLaunch) {
-        if self.launches.len() < MAX_QUEUED {
-            self.launches.push(launch);
-        }
+        self.launches.push(launch);
     }
 
     /// Puts back a choice whose task has not finished yet; kept until then.
     pub fn requeue(&mut self, choice: HabitChoice) {
-        if self.queued.len() < MAX_QUEUED {
-            self.queued.push(choice);
-        }
+        self.queued.push(choice);
     }
 
     /// The launches events made that nobody has acted on yet; each is returned once.
@@ -390,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn a_choice_is_made_once_per_event_and_habit_and_the_queues_are_bounded() {
+    fn a_choice_is_made_once_per_event_and_habit_and_none_is_dropped() {
         let mut cues = EventHabitCues::new();
         let refs = vec![
             "proc:a@1".to_string(),
@@ -407,7 +405,31 @@ mod tests {
         for n in 0..40 {
             cues.on_event("E", "r", None, n, &["proc:z@1".to_string()]);
         }
-        assert_eq!(cues.take_launches().len(), MAX_QUEUED);
+        assert_eq!(cues.take_launches().len(), 40);
+        // Every habit one event recalls is kept, and so is a choice put back while many wait.
+        let many: Vec<String> = (0..7).map(|n| format!("proc:m{n}@1")).collect();
+        cues.on_event("E", "r", Some("build"), 99, &many);
+        let waiting = cues.take();
+        assert_eq!(waiting.len(), 7);
+        for n in 0..30 {
+            for c in &waiting {
+                let mut c = c.clone();
+                c.task_id = format!("t{n}");
+                cues.requeue(c);
+            }
+        }
+        assert_eq!(cues.take().len(), 210);
+    }
+
+    #[test]
+    fn a_full_memory_forgets_the_oldest_key_and_not_the_rest() {
+        let mut recent = Recent::default();
+        for k in ["a", "b", "c"] {
+            assert!(recent.first_time(k.into(), 2));
+        }
+        assert!(!recent.first_time("c".into(), 2));
+        assert!(!recent.first_time("b".into(), 2));
+        assert!(recent.first_time("a".into(), 2));
     }
 
     #[test]

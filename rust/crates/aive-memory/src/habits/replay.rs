@@ -8,6 +8,7 @@ use super::action::action_habits;
 use super::formation::FormedHabit;
 use super::kotlin::KotlinStr;
 use super::kotlin::{cmp_utf16, len_utf16, lines, replace_all, split_spaces, take_utf16};
+use super::ledger::HabitReplayLedger;
 use super::redact::scrub;
 use super::{cap, hit};
 use serde::{Deserialize, Serialize};
@@ -633,7 +634,10 @@ pub mod generalizer {
         if (fixed_length as f64) < min_skeleton_share * average_length {
             return no(
                 SkeletonTooSmall,
-                "the common text is under 40% of an average output",
+                &format!(
+                    "the common text is under {:.0}% of an average output",
+                    min_skeleton_share * 100.0
+                ),
             );
         }
 
@@ -818,8 +822,8 @@ pub enum ProcedureSideEffect {
     Privileged,
 }
 
-/// Bounds on what a habit may do. `max_side_effect` is a ceiling and `allowed_executor_kinds` (empty means
-/// no executor restriction) a whitelist. Bounds only narrow: [`narrowed_by`](Self::narrowed_by) returns the
+/// Bounds on what a habit may do. `max_side_effect` is a ceiling and `allowed_executor_kinds` a whitelist: none means
+/// no executor restriction, and an empty one allows no executor at all. Bounds only narrow: [`narrowed_by`](Self::narrowed_by) returns the
 /// intersection, so a proposal wider than the current bounds cannot replace them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -827,7 +831,7 @@ pub struct ReplayPermissions {
     #[serde(default = "privileged")]
     pub max_side_effect: ProcedureSideEffect,
     #[serde(default)]
-    pub allowed_executor_kinds: Vec<String>,
+    pub allowed_executor_kinds: Option<Vec<String>>,
 }
 
 fn privileged() -> ProcedureSideEffect {
@@ -838,7 +842,7 @@ impl Default for ReplayPermissions {
     fn default() -> Self {
         Self {
             max_side_effect: ProcedureSideEffect::Privileged,
-            allowed_executor_kinds: Vec::new(),
+            allowed_executor_kinds: None,
         }
     }
 }
@@ -846,24 +850,22 @@ impl Default for ReplayPermissions {
 impl ReplayPermissions {
     pub fn permits(&self, side_effect: ProcedureSideEffect, executor_kind: &str) -> bool {
         side_effect <= self.max_side_effect
-            && (self.allowed_executor_kinds.is_empty()
-                || self
-                    .allowed_executor_kinds
-                    .iter()
-                    .any(|k| k == executor_kind))
+            && self
+                .allowed_executor_kinds
+                .as_ref()
+                .is_none_or(|allowed| allowed.iter().any(|k| k == executor_kind))
     }
 
     pub fn narrowed_by(&self, other: &ReplayPermissions) -> ReplayPermissions {
-        let allowed = if self.allowed_executor_kinds.is_empty() {
-            other.allowed_executor_kinds.clone()
-        } else if other.allowed_executor_kinds.is_empty() {
-            self.allowed_executor_kinds.clone()
-        } else {
-            self.allowed_executor_kinds
-                .iter()
-                .filter(|k| other.allowed_executor_kinds.contains(k))
-                .cloned()
-                .collect()
+        let allowed = match (&self.allowed_executor_kinds, &other.allowed_executor_kinds) {
+            (None, kinds) | (kinds, None) => kinds.clone(),
+            (Some(mine), Some(theirs)) => Some(
+                theirs
+                    .iter()
+                    .filter(|k| mine.contains(k))
+                    .cloned()
+                    .collect(),
+            ),
         };
         ReplayPermissions {
             max_side_effect: if other.max_side_effect < self.max_side_effect {
@@ -888,8 +890,6 @@ pub enum ReplayVersionCause {
 pub struct ReplayVersionRecord {
     pub version: u32,
     pub template: ReplayTemplate,
-    #[serde(default)]
-    pub approved_digest: Option<String>,
     pub replaced_at_epoch_millis: i64,
     pub cause: ReplayVersionCause,
 }
@@ -923,8 +923,9 @@ pub struct ReplayHabit {
     pub tokens_avoided: i64,
     #[serde(default)]
     pub matcher_misses: u32,
+    /// Accepted runs of its class since the last decline: what a declined habit needs to replay again.
     #[serde(default)]
-    pub history: Vec<ReplayVersionRecord>,
+    pub accepted_since_decline: u32,
     #[serde(default)]
     pub permissions: Option<ReplayPermissions>,
 }
@@ -949,7 +950,7 @@ impl ReplayHabit {
             replays: 0,
             tokens_avoided: 0,
             matcher_misses: 0,
-            history: Vec::new(),
+            accepted_since_decline: 0,
             permissions: None,
         }
     }
@@ -963,11 +964,10 @@ impl ReplayHabit {
     }
 }
 
+/// What the replay ledger ([`super::ledger`]) knows that a decision reads.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReplayLedgerState {
-    #[serde(default)]
-    pub sources: Vec<ReplaySourceRun>,
     #[serde(default)]
     pub habits: Vec<ReplayHabit>,
     /// Operations (any version) whose continued use the keeper approved.
@@ -978,9 +978,6 @@ pub struct ReplayLedgerState {
     /// Keeper bounds on executor habits by operation. They only narrow.
     #[serde(default)]
     pub operation_bounds: BTreeMap<String, ReplayPermissions>,
-    /// Task runs already read, so a restart does not count one twice.
-    #[serde(default)]
-    pub seen: Vec<String>,
 }
 
 impl ReplayLedgerState {
@@ -1045,255 +1042,6 @@ impl HabitFormationSettings {
     }
 }
 
-type SaveFn = Box<dyn FnMut(&str) -> Result<(), String>>;
-
-/// Keeps the replay state. `save` is the durable store; a failed save never fails the caller.
-pub struct HabitReplayLedger {
-    state: ReplayLedgerState,
-    save: SaveFn,
-    formation: Box<dyn Fn() -> HabitFormationSettings>,
-}
-
-impl std::fmt::Debug for HabitReplayLedger {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("HabitReplayLedger")
-            .field("state", &self.state)
-            .finish_non_exhaustive()
-    }
-}
-
-impl HabitReplayLedger {
-    /// Opens the ledger from `encoded` (its stored text). An unreadable ledger is not treated as empty and
-    /// then overwritten: its raw text is handed to `keep_unreadable` first.
-    pub fn open(
-        encoded: Option<&str>,
-        mut keep_unreadable: impl FnMut(&str),
-        save: impl FnMut(&str) -> Result<(), String> + 'static,
-        formation: impl Fn() -> HabitFormationSettings + 'static,
-    ) -> Self {
-        let state = match encoded {
-            None => ReplayLedgerState::default(),
-            Some(text) => serde_json::from_str(text).unwrap_or_else(|_| {
-                keep_unreadable(text);
-                ReplayLedgerState::default()
-            }),
-        };
-        Self {
-            state,
-            save: Box::new(save),
-            formation: Box::new(formation),
-        }
-    }
-
-    pub fn state(&self) -> &ReplayLedgerState {
-        &self.state
-    }
-
-    fn change(&mut self, transform: impl FnOnce(&mut ReplayLedgerState)) {
-        transform(&mut self.state);
-        if let Ok(text) = serde_json::to_string(&self.state) {
-            let _ = (self.save)(&text);
-        }
-    }
-
-    pub fn has_seen(&self, key: &str) -> bool {
-        self.state.seen.iter().any(|s| s == key)
-    }
-
-    /// Nothing is dropped: every task run read stays in the ledger.
-    pub fn mark_seen(&mut self, key: &str) {
-        if !self.has_seen(key) {
-            self.change(|s| s.seen.push(key.to_string()));
-        }
-    }
-
-    /// Adds an accepted run and regenerates its class. Every source run is kept; the keeper's setting only
-    /// chooses how many of the newest runs of a class the template is built from. Never revives a revoked habit.
-    pub fn record_source(&mut self, run: ReplaySourceRun) {
-        if self
-            .state
-            .sources
-            .iter()
-            .any(|s| s.task_run_id == run.task_run_id && s.attempt == run.attempt)
-        {
-            return;
-        }
-        let class_id = run.class_id();
-        let settings = (self.formation)();
-        let mut of_class: Vec<ReplaySourceRun> = self
-            .state
-            .sources
-            .iter()
-            .filter(|s| s.class_id() == class_id)
-            .cloned()
-            .collect();
-        of_class.push(run.clone());
-        let window: Vec<ReplaySourceRun> =
-            of_class[of_class.len().saturating_sub(settings.runs_per_class)..].to_vec();
-        let made = generalizer::generalize(&window, settings.min_runs, settings.min_skeleton_share);
-        self.change(|state| {
-            state.sources.push(run.clone());
-            let ReplayGeneralization::Made(template) = made else {
-                return;
-            };
-            match state.habits.iter_mut().find(|h| h.id() == class_id) {
-                None => state.habits.push(ReplayHabit::new(template)),
-                Some(existing)
-                    if existing.status == ReplayStatus::Revoked
-                        || existing.template.digest == template.digest => {}
-                Some(existing) => {
-                    let kept = ReplayVersionRecord {
-                        version: existing.version,
-                        template: existing.template.clone(),
-                        approved_digest: None,
-                        replaced_at_epoch_millis: run.at_epoch_millis,
-                        cause: ReplayVersionCause::Regenerated,
-                    };
-                    existing.template = template;
-                    existing.version += 1;
-                    existing.history.push(kept);
-                }
-            }
-        });
-    }
-
-    fn edit(&mut self, id: &str, transform: impl FnOnce(&mut ReplayHabit)) {
-        self.change(|s| {
-            if let Some(h) = s.habits.iter_mut().find(|h| h.id() == id) {
-                transform(h);
-            }
-        });
-    }
-
-    /// The keeper switches a text habit off. It stays, with its history; only `reinstate` turns it back on.
-    pub fn revoke(&mut self, id: &str) {
-        self.edit(id, |h| {
-            h.status = ReplayStatus::Revoked;
-            h.reason = Some("the keeper switched it off".into());
-        });
-    }
-
-    /// The keeper switches a text habit back on. Its declines stay in its history.
-    pub fn reinstate(&mut self, id: &str) {
-        self.edit(id, |h| {
-            h.status = ReplayStatus::Active;
-            h.reason = None;
-        });
-    }
-
-    /// Restores an earlier version's template as a NEW version: the current one goes to history and the
-    /// version number only grows. Returns false if `to_version` is not in history.
-    pub fn rollback(&mut self, id: &str, to_version: u32, at_epoch_millis: i64) -> bool {
-        let Some(target) = self
-            .state
-            .habits
-            .iter()
-            .find(|h| h.id() == id)
-            .and_then(|h| h.history.iter().find(|r| r.version == to_version))
-            .cloned()
-        else {
-            return false;
-        };
-        self.edit(id, |h| {
-            let kept = ReplayVersionRecord {
-                version: h.version,
-                template: h.template.clone(),
-                approved_digest: None,
-                replaced_at_epoch_millis: at_epoch_millis,
-                cause: ReplayVersionCause::RolledBack,
-            };
-            h.template = target.template.clone();
-            h.version += 1;
-            h.history.push(kept);
-        });
-        true
-    }
-
-    /// A replayed result was turned back or failed a check. This restarts the count: the habit replays again
-    /// only after the formation minimum of accepted source runs has been read after `at_epoch_millis`. It
-    /// never disqualifies for good, and nothing is erased.
-    pub fn decline(&mut self, id: &str, reason: &str, at_epoch_millis: i64) {
-        self.edit(id, |h| {
-            h.last_decline_at_epoch_millis =
-                Some(at_epoch_millis.max(h.last_decline_at_epoch_millis.unwrap_or(i64::MIN)));
-            h.declines += 1;
-            h.reason = Some(take_utf16(reason, 200));
-        });
-    }
-
-    /// Applies bounds that may only narrow the existing ones. Returns false (and changes nothing) if they would widen.
-    pub fn bound(&mut self, id: &str, bounds: ReplayPermissions) -> bool {
-        let Some(habit) = self.state.habits.iter().find(|h| h.id() == id) else {
-            return false;
-        };
-        let narrowed = habit
-            .permissions
-            .as_ref()
-            .map_or_else(|| bounds.clone(), |p| p.narrowed_by(&bounds));
-        if habit.permissions.is_some() && narrowed != bounds {
-            return false;
-        }
-        self.edit(id, |h| h.permissions = Some(narrowed));
-        true
-    }
-
-    pub fn record_replay(&mut self, id: &str, tokens_avoided: i64) {
-        self.edit(id, |h| {
-            h.replays += 1;
-            h.tokens_avoided += tokens_avoided.max(0);
-        });
-    }
-
-    pub fn record_miss(&mut self, reference: &str) {
-        self.change(|s| {
-            let known = s.habits.iter().any(|h| h.reference() == reference);
-            for h in s.habits.iter_mut().filter(|h| h.reference() == reference) {
-                h.matcher_misses += 1;
-            }
-            if !known {
-                s.operation_matcher_misses += 1;
-            }
-        });
-    }
-
-    /// The keeper approves `operation`'s continued use (the first time it reruns a procedure that needed approval).
-    pub fn approve_continued_use(&mut self, operation: &str) {
-        self.change(|s| {
-            if !s.continued_use_approved(operation) {
-                s.continued_use_operations.push(operation.to_string());
-            }
-        });
-    }
-
-    /// Back to asking each time. Nothing is deleted: the habit, its uses and its other state stay.
-    pub fn revoke_continued_use(&mut self, operation: &str) {
-        self.change(|s| s.continued_use_operations.retain(|o| o != operation));
-    }
-
-    /// Narrow-only bounds on an executor habit's operation. False (nothing changed) if they would widen.
-    pub fn bound_operation(&mut self, operation: &str, bounds: ReplayPermissions) -> bool {
-        let current = self.state.operation_bounds.get(operation).cloned();
-        let narrowed = current
-            .as_ref()
-            .map_or_else(|| bounds.clone(), |c| c.narrowed_by(&bounds));
-        if current.is_some() && narrowed != bounds {
-            return false;
-        }
-        self.change(|s| {
-            s.operation_bounds.insert(operation.to_string(), narrowed);
-        });
-        true
-    }
-
-    pub fn formation_settings(&self) -> HabitFormationSettings {
-        (self.formation)()
-    }
-
-    pub fn is_continued_use_approved(&self, operation: &str) -> bool {
-        self.state.continued_use_approved(operation)
-    }
-}
-
 /// What the planner needs to know about one task about to start.
 #[derive(Debug, Clone)]
 pub struct ReplayQuery {
@@ -1343,12 +1091,8 @@ pub fn decide(ledger: &HabitReplayLedger, allowed: bool, query: &ReplayQuery) ->
     if habit.status != ReplayStatus::Active {
         return no("the keeper switched the habit off".into());
     }
-    if let Some(declined_at) = habit.last_decline_at_epoch_millis {
-        let since = state
-            .sources
-            .iter()
-            .filter(|s| s.class_id() == habit.id() && s.at_epoch_millis > declined_at)
-            .count();
+    if habit.last_decline_at_epoch_millis.is_some() {
+        let since = habit.accepted_since_decline as usize;
         let needed = ledger.formation_settings().min_runs;
         if since < needed {
             return no(format!(
@@ -1395,9 +1139,7 @@ pub fn decide(ledger: &HabitReplayLedger, allowed: bool, query: &ReplayQuery) ->
 pub mod invoke_command {
     use super::*;
 
-    pub const MAX: usize = 3;
-
-    /// The distinct references written as the command, at most [`MAX`]. Anything that is not exactly the
+    /// The distinct references written as the command. Anything that is not exactly the
     /// grammar is ignored.
     pub fn refs_in(text: &str) -> Vec<String> {
         let re = find!(r"(?mR)^[ \t]*/habit[ \t]+(proc:[A-Za-z0-9._:/-]+@[0-9]+)[ \t]*$");
@@ -1405,7 +1147,6 @@ pub mod invoke_command {
         re.captures_iter(text)
             .filter_map(|c| c.get(1).map(|m| m.as_str().to_string()))
             .filter(|r| seen.insert(r.clone()))
-            .take(MAX)
             .collect()
     }
 }
@@ -1414,8 +1155,8 @@ pub mod invoke_command {
 pub const MIN_VERIFIED_USES: usize = 3;
 
 /// Whether an executor habit may be proposed as a step: offered, enough approved uses since the last
-/// decline, no recent failure, no open contrast, no standing override, not placed on another node, and the
-/// keeper's bounds permit a mutating step of its executor kind.
+/// decline, no recent failure, no open contrast, not placed on another node, and the keeper's bounds permit a
+/// mutating step of its executor kind. An override is shown with the habit and never blocks it.
 pub fn eligible(habit: &FormedHabit, state: &ReplayLedgerState) -> bool {
     // Counted since the last decline: a turned-back use or a declined approval restarts the count and never
     // disqualifies for good. An agent's own tool calls have no reviewing task to verify them: their
@@ -1429,7 +1170,6 @@ pub fn eligible(habit: &FormedHabit, state: &ReplayLedgerState) -> bool {
         && counted >= MIN_VERIFIED_USES
         && habit.recent_failed_uses == 0
         && habit.open_contrasts.is_empty()
-        && habit.active_override().is_none()
         && habit.executor_kind != "Distributed"
         // An executor operation has outside effects, so it counts as Mutating against the keeper's bounds.
         && state.operation_bounds.get(&habit.operation).is_none_or(|p| p.permits(ProcedureSideEffect::Mutating, &habit.executor_kind))
@@ -1443,39 +1183,47 @@ pub fn parse_ref(reference: &str) -> Option<(String, u32)> {
     Some((body[..at].to_string(), version))
 }
 
-/// The compact catalogue of approved habits an agent is shown, with how to choose one.
-pub const MAX_CATALOGUE_ENTRIES: usize = 5;
-
+/// The compact catalogue of approved habits an agent is shown, with how to choose one. What a prompt has no room for is
+/// counted and named ([`super::offers::fit`]).
 pub fn catalogue(state: &ReplayLedgerState, executor_habits: &[FormedHabit]) -> Option<String> {
     let text = state
         .habits
         .iter()
         .filter(|h| h.status == ReplayStatus::Active)
         .map(|h| {
-            format!(
+            let line = format!(
                 "- {}: text for tasks like \"{}\", from {} accepted runs, {} inputs.",
                 h.reference(),
                 take_utf16(&h.template.shape, 80),
                 h.template.source_runs,
                 h.template.slots.len()
-            )
+            );
+            (h.reference(), line)
         });
     let steps = executor_habits
         .iter()
         .filter(|h| eligible(h, state))
         .map(|h| {
-            format!(
-                "- proc:{}@{}: {}, {} reviewed and approved uses since the last decline.",
-                h.operation, h.version, h.operation, h.verified_uses
-            )
+            // The count `eligible` read: an agent's own calls have no reviewer.
+            let counted = if action_habits::is_action(&h.operation) {
+                format!("{} completed uses", h.uses_since_decline)
+            } else {
+                format!("{} reviewed and approved uses", h.verified_uses)
+            };
+            let line = format!(
+                "- {}: {}, {counted} since the last decline.",
+                h.reference(),
+                h.operation
+            );
+            (h.reference(), line)
         });
-    let all: Vec<String> = text.chain(steps).take(MAX_CATALOGUE_ENTRIES).collect();
+    let all: Vec<(String, String)> = text.chain(steps).collect();
     if all.is_empty() {
         return None;
     }
-    Some(format!(
-        "Habits that have formed. To use one, write a line of its own: /habit <ref>. It runs only if its checks pass; a step that has effects still asks a person first until the keeper has approved that habit's continued use.\n{}",
-        all.join("\n")
+    Some(super::offers::fit(
+        "Habits that have formed. To use one, write a line of its own: /habit <ref>. It runs only if its checks pass; a step that has effects still asks a person first until the keeper has approved that habit's continued use.",
+        &all,
     ))
 }
 

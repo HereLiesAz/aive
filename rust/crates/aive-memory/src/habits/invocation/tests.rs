@@ -12,7 +12,6 @@ fn habit(operation: &str, kind: &str) -> FormedHabit {
         failed_uses: 1,
         last_used_at_epoch_millis: 1,
         strength: HabitStrength::Low,
-        version: 1,
         ..FormedHabit::default()
     }
 }
@@ -176,7 +175,7 @@ fn a_standing_override_is_named_in_the_proposal_not_hidden_from_it() {
         at_epoch_millis: 0,
         uses_since: 0,
         alternative_uses: None,
-        retired: false,
+        alternative_completed_uses: None,
     });
     let task = proposed(propose(&h, "t", None, &none()));
     assert!(
