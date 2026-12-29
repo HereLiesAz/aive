@@ -32,6 +32,6 @@ internal object RoleInstructionProposalsHost {
         RoleInstructionProposalLedger(
             load = { DurableUiState.store.getString(KEY) },
             save = { DurableUiState.store.putString(KEY, it) },
-        )
+        ).also { if (it.unreadable) appLog("Improvement", "The stored role-instruction proposals could not be read. They are left as they are and nothing new is proposed.") }
     }
 }

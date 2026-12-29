@@ -1,58 +1,18 @@
 package com.hereliesaz.geministrator
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.dp
-import com.hereliesaz.geministrator.domain.TaskDefinition
-import com.hereliesaz.geministrator.memory.MemoryLayerController
-import com.hereliesaz.geministrator.memory.MemoryLayerSettings
 import com.hereliesaz.geministrator.memory.MemoryRuntimeBridge
-import com.hereliesaz.geministrator.memory.procedural.FormedHabit
-import com.hereliesaz.geministrator.memory.procedural.FormedSequence
-import com.hereliesaz.geministrator.memory.procedural.HabitInvocation
-import com.hereliesaz.geministrator.memory.procedural.HabitLog
-import com.hereliesaz.geministrator.memory.procedural.HabitLogEntry
-import com.hereliesaz.geministrator.memory.procedural.HabitOffers
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayPlanner
-import com.hereliesaz.geministrator.memory.procedural.HabitStepReplay
-import com.hereliesaz.geministrator.memory.procedural.ProcedureDeliberationOutcome
-import com.hereliesaz.geministrator.memory.procedural.ReplayStatus
-import com.hereliesaz.geministrator.resources.Res
-import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
-import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.getString
-import org.jetbrains.compose.resources.stringResource
+import com.hereliesaz.geministrator.persistence.habitReplayLedgerPath
 
-/** The app's one replay ledger and planner, kept with the other durable UI state. */
+/** The app's one replay ledger, in a file of its own, and the planner that reads it. */
 internal object HabitReplayHost {
-    private const val KEY = "procedural.habit-replay.v1"
-
     val ledger: HabitReplayLedger by lazy {
-        HabitReplayLedger(
-            load = { DurableUiState.store.getString(KEY) },
-            save = { DurableUiState.store.putString(KEY, it) },
-            // A ledger that cannot be read is kept aside, once, and is never the only copy to be overwritten.
-            keepUnreadable = { raw -> if (DurableUiState.store.getString("$KEY.unreadable") == null) DurableUiState.store.putString("$KEY.unreadable", raw) },
-            formation = { MemoryRuntimeBridge.habitFormationSettings() },
-        ).also { MemoryRuntimeBridge.replayLedger = it }
+        HabitReplayLedger(habitReplayLedgerPath()) { MemoryRuntimeBridge.habitFormationSettings() }
+            .also { ledger ->
+                ledger.problem.value?.let { appLog("Habits", "The replay ledger cannot be read, so nothing replays: $it") }
+                MemoryRuntimeBridge.replayLedger = ledger
+            }
     }
 
     val planner: HabitReplayPlanner by lazy { HabitReplayPlanner(ledger) { MemoryRuntimeBridge.habitLearningOn() } }

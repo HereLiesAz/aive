@@ -656,10 +656,20 @@ class MemoryLayerController(
         return MemoryWebSource(lineageSnapshot(workflow), habits, sequences, procedures)
     }
 
+    /** What [read] answers, or null when it failed, which the log then says: a bank that cannot be read is not one that holds nothing. */
+    private suspend fun <T> habitsRead(what: String, read: suspend () -> T): T? = try {
+        read()
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        com.hereliesaz.geministrator.appLog("Habits", "$what could not be read: ${failure.message ?: failure::class.simpleName}")
+        null
+    }
+
     private suspend fun webParts(workflow: String): Triple<List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>, List<com.hereliesaz.geministrator.memory.procedural.FormedSequence>, List<com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition>> {
-        val habits = runCatchingCancellable { formedHabits(workflow) }.getOrDefault(emptyList())
-        val sequences = runCatchingCancellable { formedSequences(workflow) }.getOrDefault(emptyList())
-        val procedures = runCatchingCancellable { procedureCatalog?.visible(workflow).orEmpty().map { it.definition } }.getOrDefault(emptyList())
+        val habits = habitsRead("Habits") { formedHabits(workflow) }.orEmpty()
+        val sequences = habitsRead("Habit sequences") { formedSequences(workflow) }.orEmpty()
+        val procedures = habitsRead("Procedures") { procedureCatalog?.visible(workflow).orEmpty().map { it.definition } }.orEmpty()
         return Triple(habits, sequences, procedures)
     }
 
@@ -1837,13 +1847,7 @@ class MemoryLayerController(
     val procedureTraceSink: ProcedureTraceSink = ProcedureTraceSink { trace ->
         val inserted = proceduralTraceMutex.withLock {
             registerWorkflow(trace.workflowId, trace.projectId)
-            procedureCatalog?.own(trace.workflowId)?.let { procedureBank ->
-                while (true) {
-                    val current = procedureBank.read()
-                    if (current.traces.any { it.receiptKey == trace.receiptKey }) break
-                    if (procedureBank.commit(current.revision, ProcedureMutation(tracesToAdd = listOf(trace)))) break
-                }
-            }
+            procedureCatalog?.own(trace.workflowId)?.addMissing(ProcedureMutation(tracesToAdd = listOf(trace)))
             val bank = banks.store(trace.workflowId)
             val source = "executor:${trace.taskRunId}:${trace.attempt}"
             val description = "Execution receipt ${trace.receiptKey}: ${trace.contextualSummary()}"
@@ -1876,19 +1880,13 @@ class MemoryLayerController(
     }
 
     /**
-     * Read-only receipts of one workflow bank, for role-instruction proposals. Empty when the workflow has no bank; a bank that cannot be read reads as empty.
+     * Read-only receipts of one workflow bank, for role-instruction proposals. Empty when the workflow has no bank; one that cannot be read is an error.
      */
     val procedureTraceReader: ProcedureTraceReader = ProcedureTraceReader { workflowId ->
         if (memoryBankKey(workflowId) == null) {
             emptyList()
         } else {
-            try {
-                procedureCatalog?.own(workflowId)?.read()?.traces.orEmpty()
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                emptyList()
-            }
+            procedureCatalog?.own(workflowId)?.read()?.traces.orEmpty()
         }
     }
 
@@ -1928,14 +1926,13 @@ class MemoryLayerController(
 
     /**
      * The keeper's own flag on a habit (docs/architecture/HABITS_AS_MEMORY.md, 5.4). It needs no
-     * window and no clerk: it is recorded as the keeper wrote it, bounded and scrubbed, as a flag
+     * window and no clerk: it is recorded whole, as the keeper wrote it and scrubbed, as a flag
      * receipt beside the habit's others. Returns false when capture is off, the operation is not a
      * plain operation name, or the text is empty.
      */
     suspend fun flagHabit(workflowId: String, operation: String, text: String): Boolean {
         if (!operation.matches(com.hereliesaz.geministrator.memory.procedural.ProcedureTrace.OPERATION)) return false
         val quote = com.hereliesaz.geministrator.control.ControlRedaction.scrub(text.trim())
-            .take(com.hereliesaz.geministrator.memory.procedural.ProcedureTraceFlag.MAX_TEXT)
         if (quote.isBlank()) return false
         val project = lineage.projectOf(workflowId) ?: return false
         procedureTraceSink.record(
@@ -1962,8 +1959,8 @@ class MemoryLayerController(
 
     /**
      * A written decision about a habit, by the keeper (`author` "keeper") or by a model (its role id):
-     * the habit stands, or it is superseded and a new version begins. It answers a contrast; it never
-     * edits the habit, which is a set of receipts. Recorded as a Deliberation receipt, bounded and
+     * the habit stands, or an alternative overrides it. It answers a contrast; it never
+     * edits the habit, which is a set of receipts, and hides none of its uses. Recorded whole as a Deliberation receipt,
      * scrubbed. Returns false when capture is off, the operation is not a plain operation name, or the
      * text or author is empty.
      */
@@ -1978,12 +1975,10 @@ class MemoryLayerController(
     ): Boolean {
         if (!operation.matches(com.hereliesaz.geministrator.memory.procedural.ProcedureTrace.OPERATION)) return false
         val quote = com.hereliesaz.geministrator.control.ControlRedaction.scrub(text.trim())
-            .take(com.hereliesaz.geministrator.memory.procedural.ProcedureTraceFlag.MAX_TEXT)
         if (quote.isBlank() || author.isBlank() || author.length > 128) return false
         val isOverride = outcome == com.hereliesaz.geministrator.memory.procedural.ProcedureDeliberationOutcome.Overrides
         val instead = alternative?.let {
             com.hereliesaz.geministrator.control.ControlRedaction.scrub(it.trim())
-                .take(com.hereliesaz.geministrator.memory.procedural.ProcedureTraceFlag.MAX_TEXT)
         }?.takeIf { it.isNotBlank() }
         if (isOverride != (instead != null)) return false
         if (alternativeOperation != null &&
@@ -2044,22 +2039,16 @@ class MemoryLayerController(
 
     /**
      * The text of a "Habits" prompt block for a task that states [objective], or null. Only habits
-     * already offered (three uses) whose operation the objective names appear, at most a few, as
-     * counts and facts. Null while memory or procedural capture is off, or on any read failure.
+     * already offered (three uses) whose operation the objective names appear, as
+     * counts and facts. Null while memory or procedural capture is off; a bank that cannot be read is an error.
      */
     suspend fun habitOfferText(workflowId: String, objective: String): String? {
-        val traces = try {
-            habitTraces(workflowId)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            return null
-        }
+        val traces = habitTraces(workflowId)
         val now = nowEpochMillis()
         // The habits, the sequences and the offer are worked out by the native core over the receipts; a missing library is NativeCoreUnavailable.
         val offers = com.hereliesaz.geministrator.memory.procedural.habitOfferTextNatively(traces, objective, now).text
         // The keeper's approved habits, as references the agent may choose with a line of its own.
-        val catalogue = MemoryRuntimeBridge.replayLedger?.let { com.hereliesaz.geministrator.memory.procedural.habitCatalogueNatively(traces, it.storedText()) }
+        val catalogue = MemoryRuntimeBridge.replayLedger?.readable?.let { com.hereliesaz.geministrator.memory.procedural.habitCatalogueNatively(traces, it) }
         return listOfNotNull(offers, catalogue).joinToString("\n").ifBlank { null }
     }
 
@@ -2077,14 +2066,12 @@ class MemoryLayerController(
 
     /**
      * The references (`proc:<operation>@<version>`) of the executor habits of [workflowId] the replay ledger lets a task propose now,
-     * as the native core decides them ([eligibleHabitRefsNatively]). Empty when habit replay is off.
+     * as the native core decides them ([eligibleHabitRefsNatively]). Empty when habit replay is off or its ledger cannot be read.
      */
     private suspend fun eligibleRefs(workflowId: String): Set<String> {
-        val ledger = MemoryRuntimeBridge.replayLedger ?: return emptySet()
-        return eligibleHabitRefsNatively(habitTraces(workflowId), ledger.storedText()).toSet()
+        val ledger = MemoryRuntimeBridge.replayLedger?.readable ?: return emptySet()
+        return eligibleHabitRefsNatively(habitTraces(workflowId), ledger).toSet()
     }
-
-    private fun refOf(habit: com.hereliesaz.geministrator.memory.procedural.FormedHabit): String = "proc:${habit.operation}@${habit.version}"
 
     /** Each formed habit of [workflowId] as the facts its offer states, by operation ([describeHabitsNatively]). */
     suspend fun habitDescriptions(workflowId: String, nowEpochMillis: Long): Map<String, String> {
@@ -2102,7 +2089,7 @@ class MemoryLayerController(
         if (MemoryRuntimeBridge.replayLedger == null) return emptyList()
         val refs = eligibleRefs(workflowId)
         return com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.plan(
-            formedHabits(workflowId), formedSequences(workflowId), objective, { refOf(it) in refs },
+            formedHabits(workflowId), formedSequences(workflowId), objective, { it.ref in refs },
         )
     }
 
@@ -2129,16 +2116,7 @@ class MemoryLayerController(
             atEpochMillis = action.finishedAt,
             needsApproval = body.needsApproval,
         )
-        proceduralTraceMutex.withLock {
-            while (true) {
-                val current = bank.read()
-                val newArtifacts = if (current.artifacts.any { it.digest == artifact.digest }) emptyList() else listOf(artifact)
-                val newTraces = if (current.traces.any { it.receiptKey == trace.receiptKey }) emptyList() else listOf(trace)
-                if (newArtifacts.isEmpty() && newTraces.isEmpty()) break
-                if (bank.commit(current.revision, com.hereliesaz.geministrator.memory.procedural.ProcedureMutation(
-                        tracesToAdd = newTraces, artifactsToAdd = newArtifacts))) break
-            }
-        }
+        bank.addMissing(ProcedureMutation(tracesToAdd = listOf(trace), artifactsToAdd = listOf(artifact)))
     }
 
     /**
@@ -2203,9 +2181,30 @@ class MemoryLayerController(
     )
     private var eventCueJob: kotlinx.coroutines.Job? = null
 
-    /** The body at [address] for [workflowId]: from its own sidecar, its ancestors' or its project's, checked against its address. */
+    /**
+     * The calls an event filled ([habitRefsFor]), by address. An event recalls far more calls than are ever proposed, so one is written to the
+     * sidecar only when it is ([keepFilled]); until then the newest are held here, and an older one is made again by the next event that says it.
+     */
+    private val filledBodies = LinkedHashMap<String, com.hereliesaz.geministrator.memory.procedural.ActionBody>()
+
+    private fun holdFilled(address: String, body: com.hereliesaz.geministrator.memory.procedural.ActionBody) = synchronized(filledBodies) {
+        filledBodies.remove(address)
+        filledBodies[address] = body
+        while (filledBodies.size > MAX_FILLED_BODIES) filledBodies.remove(filledBodies.keys.first())
+    }
+
+    /** Writes the call of [operation] to [workflow]'s sidecar when it is one an event filled: it has been proposed, so it may run. */
+    private suspend fun keepFilled(workflow: String, operation: String) {
+        val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operation) ?: return
+        val body = synchronized(filledBodies) { filledBodies[address] } ?: return
+        val artifact = body.artifact(workflow) ?: return
+        procedureCatalog?.own(workflow)?.addMissing(ProcedureMutation(artifactsToAdd = listOf(artifact)))
+    }
+
+    /** The body at [address] for [workflowId]: one an event filled, or from its own sidecar, its ancestors' or its project's, checked against its address. */
     suspend fun actionBody(workflowId: String, address: String): com.hereliesaz.geministrator.memory.procedural.ActionBody? {
         if (memoryBankKey(workflowId) == null) return null
+        synchronized(filledBodies) { filledBodies[address] }?.let { return it }
         val artifact = procedureCatalog?.habitArtifact(workflowId, address) ?: return null
         return com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(artifact.source)
     }
@@ -2223,20 +2222,20 @@ class MemoryLayerController(
      * Then the slotted folds: calls of one frame that differ in an argument an event can fill, filled from [fillText].
      */
     suspend fun habitRefsFor(workflow: String, text: String, fillText: String = text): List<String> {
-        val ledger = MemoryRuntimeBridge.replayLedger ?: return emptyList()
+        val ledger = MemoryRuntimeBridge.replayLedger?.readable ?: return emptyList()
         if (text.isBlank()) return emptyList()
         val catalog = procedureCatalog ?: return emptyList()
         // The native core recalls the exact calls, the chains (exact and slotted) and the slotted folds; the bodies stay in the sidecar and only
-        // the address is in memory, so the sidecar bodies of the action habits in reach go in and the calls an event filled come back to be written.
+        // the address is in memory, so the sidecar bodies of the action habits in reach go in and the calls an event filled come back to be held until one is proposed.
         val traces = habitTraces(workflow)
         val bodies = traces.mapNotNull { it.operation }.distinct().mapNotNull { operation ->
             val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operation) ?: return@mapNotNull null
             catalog.habitArtifact(workflow, address)?.let { com.hereliesaz.geministrator.memory.procedural.ActionBody.parse(it.source) }
         }
         val found = com.hereliesaz.geministrator.memory.procedural.habitRefsRecallNatively(
-            workflow, traces, bodies, ledger.storedText() ?: "{}", text, fillText,
+            workflow, traces, bodies, ledger, text, fillText,
         )
-        found.filled.forEach { body -> body.artifact(workflow)?.let { storeBody(workflow, it) } }
+        found.filled.forEach { body -> body.artifact(workflow)?.let { holdFilled(it.digest, body) } }
         return found.refs
     }
 
@@ -2250,7 +2249,7 @@ class MemoryLayerController(
         idPrefix: String,
     ): com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult {
         val refused = { why: String -> com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Refused(why) }
-        if (MemoryRuntimeBridge.replayLedger == null) return refused("Habit replay is off.")
+        val state = MemoryRuntimeBridge.replayLedger?.readable ?: return refused(REPLAY_OFF)
         val operations = com.hereliesaz.geministrator.memory.procedural.HabitSequences.operationsOf(ref) ?: return refused("That is not a sequence reference.")
         if (operations.any { !com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(it) }) return refused("Only a sequence of an agent's own calls is replayed this way.")
         val habits = formedHabits(workflowId)
@@ -2259,12 +2258,12 @@ class MemoryLayerController(
         // A chain the native recall filled from a slotted sequence: the calls have no habit of their own, so each stands for the fold of its frame.
         val slotted = if (formed == null) slottedChain(workflowId, operations, habits) else null
         val sequence = formed ?: slotted?.first ?: return refused("No sequence of those steps has formed.")
-        val state = MemoryRuntimeBridge.replayLedger?.state?.value ?: return refused("Habit replay is off.")
         val stands = slotted?.second.orEmpty()
-        val usable = habits.filter { refOf(it) in refs } +
+        val usable = habits.filter { it.ref in refs } +
             stands.filter { com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(it, state) }
         val result = com.hereliesaz.geministrator.memory.procedural.HabitInvocation.proposeSequence(sequence, usable, idPrefix)
         if (result !is com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Proposed) return result
+        operations.forEach { keepFilled(workflowId, it) }
         return com.hereliesaz.geministrator.memory.procedural.HabitInvocation.SequenceResult.Proposed(
             result.tasks.mapIndexed { index, task ->
                 val body = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operations[index])?.let { actionBody(workflowId, it) }
@@ -2292,7 +2291,7 @@ class MemoryLayerController(
         return com.hereliesaz.geministrator.memory.procedural.FormedSequence(operations, formed.runs, formed.cleanRuns, formed.lastSeenAtEpochMillis, offered = true) to stands
     }
 
-    /** The exact bodies of [habits] from the sidecar, each with the habit that holds it. A body that is not there reads as none. */
+    /** The exact bodies of [habits] from the sidecar, each with the habit that holds it. A habit whose body is not there is left out. */
     private suspend fun bodiesOf(
         workflow: String,
         habits: List<com.hereliesaz.geministrator.memory.procedural.FormedHabit>,
@@ -2302,26 +2301,14 @@ class MemoryLayerController(
             actionBody(workflow, address)?.let { habit to it }
         }
 
-    /** Writes [artifact] to [workflow]'s procedure sidecar if it is not there (content-addressed, so the same call is kept once). */
-    private suspend fun storeBody(workflow: String, artifact: com.hereliesaz.geministrator.memory.procedural.ProcedureArtifact) {
-        val bank = procedureCatalog?.own(workflow) ?: return
-        proceduralTraceMutex.withLock {
-            while (true) {
-                val current = bank.read()
-                if (current.artifacts.any { it.digest == artifact.digest }) break
-                if (bank.commit(current.revision, com.hereliesaz.geministrator.memory.procedural.ProcedureMutation(artifactsToAdd = listOf(artifact)))) break
-            }
-        }
-    }
-
     /** The one task the approved executor habit [ref] proposes, or why not (see HabitStepReplay.planFor). */
     suspend fun habitRefTask(
         workflowId: String,
         ref: String,
         idPrefix: String,
     ): com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result {
-        val state = MemoryRuntimeBridge.replayLedger?.state?.value
-            ?: return com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Refused("Habit replay is off.")
+        val state = MemoryRuntimeBridge.replayLedger?.readable
+            ?: return com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Refused(REPLAY_OFF)
         val habits = formedHabits(workflowId)
         val operation = ref.removePrefix("proc:").substringBeforeLast('@')
         val address = com.hereliesaz.geministrator.memory.procedural.ActionHabits.addressOf(operation)
@@ -2331,9 +2318,10 @@ class MemoryLayerController(
         val refs = eligibleRefs(workflowId)
         val result = com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.planFor(
             habits + listOfNotNull(standingFor), ref,
-            { if (it === standingFor) com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(it, state) else refOf(it) in refs },
+            { if (it === standingFor) com.hereliesaz.geministrator.memory.procedural.HabitStepReplay.eligible(it, state) else it.ref in refs },
             idPrefix,
         )
+        if (result is com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Proposed) keepFilled(workflowId, operation)
         // An approval of an agent's own call shows the call, not the name of its address.
         val body = address?.let { actionBody(workflowId, it) }
         return if (result is com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Proposed && body != null) {
@@ -3009,7 +2997,7 @@ class MemoryLayerController(
                 put(PromptContextBlock("Recalled on request", content))
             }
             // Habits already formed from earlier runs that this task names: counts and facts, offer only.
-            runCatchingCancellable { habitOfferText(memoryWorkflowOf(request), request.objective) }.getOrNull()
+            habitsRead("The habits a task names") { habitOfferText(memoryWorkflowOf(request), request.objective) }
                 ?.let { put(PromptContextBlock("Habits", it)) }
             if (relevant.isNotEmpty()) hitBlock("Relevant memory", relevant)
             if (timeline.isNotEmpty()) {
@@ -3375,7 +3363,8 @@ class MemoryLayerController(
         MemoryRuntimeBridge.habitFormationSettings = { settings.value.habitFormation }
         MemoryRuntimeBridge.updateHabitFormation = { formation -> settingsStore.update { it.copy(habitFormation = formation) } }
         MemoryRuntimeBridge.habitStepProposer = { objective ->
-            selectedWorkflow()?.let { habitStepTasks(it, objective) }.orEmpty()
+            // A run starts without its habits' steps when they cannot be read.
+            habitsRead("The habits an objective names") { selectedWorkflow()?.let { habitStepTasks(it, objective) } }.orEmpty()
         }
         MemoryRuntimeBridge.actionBodyReader = { workflowId, address -> actionBody(workflowId, address) }
         MemoryRuntimeBridge.actionHabitNeedsApproval = { operation ->
@@ -3387,8 +3376,8 @@ class MemoryLayerController(
                         ?.let { address -> actionBody(workflow, address)?.needsApproval }
             }
         }
-        MemoryRuntimeBridge.eventCueSink = { event -> eventHabitRefs(event) }
-        MemoryRuntimeBridge.textCueSink = { workflowId, text -> habitRefsFor(workflowId, text) }
+        MemoryRuntimeBridge.eventCueSink = { event -> habitsRead("The habits an event recalls") { eventHabitRefs(event) }.orEmpty() }
+        MemoryRuntimeBridge.textCueSink = { workflowId, text -> habitsRead("The habits a message recalls") { habitRefsFor(workflowId, text) }.orEmpty() }
         MemoryRuntimeBridge.workflowEventCue = { event -> eventQueue.trySend(event) }
         if (eventCueJob?.isActive != true) {
             eventCueJob = scope.launch {
@@ -3398,8 +3387,13 @@ class MemoryLayerController(
         MemoryRuntimeBridge.habitLaunchProposer = { workflowId, ref, idPrefix -> habitRefTask(workflowId, ref, idPrefix) }
         MemoryRuntimeBridge.habitSequenceProposer = { workflowId, ref, idPrefix -> habitSequenceTasks(workflowId, ref, idPrefix) }
         MemoryRuntimeBridge.habitRefProposer = { ref, idPrefix ->
-            selectedWorkflow()?.let { habitRefTask(it, ref, idPrefix) }
-                ?: com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Refused("Memory is not attached to a workflow.")
+            val workflow = selectedWorkflow()
+            if (workflow == null) {
+                com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Refused("Memory is not attached to a workflow.")
+            } else {
+                habitsRead("The habit an agent chose") { habitRefTask(workflow, ref, idPrefix) }
+                    ?: com.hereliesaz.geministrator.memory.procedural.HabitInvocation.Result.Refused("The habits could not be read.")
+            }
         }
         scope.launch { runCatchingCancellable { recoverCapturedSessions() } }
         drainSoon()
@@ -3462,6 +3456,10 @@ class MemoryLayerController(
         const val DEEPER_EXTRA_SUMMARIES = 2
         const val MAX_PENDING_RECALLS = 8
         const val MAX_QUEUED_EVENT_CUES = 32
+
+        /** Calls events filled that are held until one is proposed. */
+        const val MAX_FILLED_BODIES = 1_024
+        const val REPLAY_OFF = "Habit replay is off, or its ledger cannot be read."
         const val MAX_CLOUD_QUERY_WORDS = 12
         /** Other banks' recall tools kept ready. */
         const val MAX_READ_ONLY_TOOLS = 64

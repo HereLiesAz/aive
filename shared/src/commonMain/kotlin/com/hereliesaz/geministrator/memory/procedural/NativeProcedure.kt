@@ -41,24 +41,23 @@ internal data class NativeHabitObservation(
     val replay: List<ProcedureTrace>,
     val notes: List<NativePolicyNote>,
     val choices: List<NativeHabitChoice>,
-    /** The replay ledger's text after the event, when the event changed it. */
-    val ledger: String?,
-    /** The ledger's text when it could not be read: kept by the host, never overwritten unseen. */
-    val unreadableLedger: String?,
+    /** Why the replay ledger could not be read or written, when it could not: the event is read again at the run's next one. */
+    val ledgerError: String?,
 )
 
 /** The verification, decision, flag and replay observers behind one call per event; each outcome is read once per instance. */
 internal interface NativeHabitObserver {
     /**
-     * [ledger] is the replay ledger's stored text (null turns replay learning off) and [replayAllowed] the host's opt-in. [proposable] says
-     * whether an effect-habit reference names a habit that can be proposed now (`MemoryRuntimeBridge.habitRefProposer`). The model-backed
+     * [ledger] is the replay ledger the observer reads and writes (null, or one that could not be opened, turns replay learning off) and [replayAllowed] the host's opt-in. [proposable] says
+     * whether an effect-habit reference names a habit that can be proposed now (`MemoryRuntimeBridge.habitRefProposer`); it is asked while the ledger is
+     * held, so it must not use the ledger. The model-backed
      * caution clerk of the flag observer is not asked.
      */
     fun observe(
         project: Project,
         definition: WorkflowDefinition,
         run: WorkflowRun,
-        ledger: String?,
+        ledger: HabitReplayLedger?,
         replayAllowed: Boolean,
         /** How a text habit forms (the keeper's settings); the defaults when null. */
         formation: HabitFormationSettings? = null,

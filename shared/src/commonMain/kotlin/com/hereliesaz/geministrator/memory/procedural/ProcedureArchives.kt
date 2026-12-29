@@ -55,22 +55,33 @@ object ProcedureArchives {
 }
 
 /**
+ * [prefix] and [id] joined, within [max] characters. One that is too long keeps its start, prefix included, and ends in a hash of the
+ * whole id, so two long ids stay two and a prefix is never lost.
+ */
+private suspend fun prefixed(prefix: String, id: String, max: Int): String {
+    val whole = prefix + id
+    if (whole.length <= max) return whole
+    val digest = ProcedureArtifact.fingerprint(id).removePrefix("sha256:").take(16)
+    return whole.take(max - 17) + "-" + digest
+}
+
+/**
  * What importing this snapshot deposits into [held]: EVERY procedure version, evidence record and receipt it carries, as new records beside
- * what the bank holds, under ids made new by [prefix] (a procedure's name, an evidence id and receipt, a trace's task run), so the same
+ * what the bank holds, under ids made new by [prefix] (a procedure's name, an evidence id, receipt and task run, a trace's task run), so the same
  * document imported twice is held twice and weighs that way. Nothing held is replaced or removed. The one exception is a source (artifact):
  * it is addressed by the SHA-256 of its own bytes, so a source the bank already holds byte for byte is the same record and is not repeated.
  */
-internal fun ProcedureSnapshot.addedWith(prefix: String, held: ProcedureSnapshot): ProcedureMutation {
-    fun renamed(ref: ProcedureReference) = ref.copy(name = prefix + ref.name.take(128 - prefix.length))
-    val refs = definitions.associate { it.ref to renamed(it.ref) }
-    val receipts = traces.associate { it.receiptKey to it.copy(taskRunId = (prefix + it.taskRunId).takeLast(256)) }
+internal suspend fun ProcedureSnapshot.addedWith(prefix: String, held: ProcedureSnapshot): ProcedureMutation {
+    val refs = definitions.associate { it.ref to it.ref.copy(name = prefixed(prefix, it.ref.name, 128)) }
+    val receipts = traces.associate { it.receiptKey to it.copy(taskRunId = prefixed(prefix, it.taskRunId, 256)) }
     val heldDigests = held.artifacts.mapTo(hashSetOf()) { it.digest }
     return ProcedureMutation(
         definitionsToAdd = definitions.map { it.copy(ref = refs.getValue(it.ref)) },
         evidenceToAdd = evidence.filter { it.procedure in refs }.map {
             it.copy(
-                id = (prefix + it.id).takeLast(128),
+                id = prefixed(prefix, it.id, 128),
                 procedure = refs.getValue(it.procedure),
+                taskRunId = prefixed(prefix, it.taskRunId, 256),
                 receiptId = receipts[it.receiptId]?.receiptKey ?: it.receiptId,
             )
         },

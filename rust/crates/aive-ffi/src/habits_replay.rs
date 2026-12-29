@@ -1,9 +1,10 @@
 //! Replay across the boundary, slice 6 of `docs/RUST-MEMORY-SWITCHOVER.md` (third step): the text habit's template, the replay
 //! ledger's edits, the planner's decision, and which executor habits the ledger lets a task propose.
 //!
-//! **The ledger stays Kotlin's to persist**: its stored text goes in and, when a call changes it, the new text comes out; a ledger
-//! that cannot be read is handed back as `unreadable` (kept by the host, never overwritten unseen), exactly as `HabitReplayLedger`
-//! does. Records (runs, templates, habits, inputs, bounds) cross as the JSON bodies the ledger stores. Every call is pure.
+//! **The ledger is [`NativeReplayLedger`]**: SQLite rows in the file Kotlin chose, one handle that the keeper's edits and the workflow
+//! observers share, so neither can overwrite the other. A ledger that cannot be read does not open, and with no ledger nothing replays.
+//! Records (runs, templates, habits, inputs, bounds) cross as JSON bodies, and what a decision reads (its state) as one JSON text; the
+//! calls that read it are pure, and a state they cannot read is an error.
 //!
 //! Owner rulings the logic carries: a text habit replays with no approval; an effect habit needs the keeper's continued-use approval
 //! (`ApproveContinuedUse`) through the existing gates; a decline restarts the count and never disqualifies for good; nothing is
@@ -11,20 +12,21 @@
 //!
 //! Not exported (stays Kotlin): `HabitStepReplay.plan` and `planFor`, which build workflow `TaskDefinition`s through `HabitInvocation`.
 //!
-//! Oracles: Kotlin `ReplayGeneralizer.generalize`, `HabitReplayLedger`, `HabitReplayPlanner.decide`, `HabitStepReplay.eligible`,
-//! `HabitCatalogue.render` and `HabitInvokeCommand.refsIn`; `NativeCoreParityTest` keeps them equal.
 
+use crate::habits_formation::{settings_of, traces_of};
+use crate::habits_values::ledger_state;
 use crate::FfiError;
-use aive_memory::habits::formation::{form, HabitSettings};
+use aive_memory::habits::formation::{form, FormedHabit};
+use aive_memory::habits::ledger::{HabitReplayLedger, LedgerError};
 use aive_memory::habits::replay::{
     catalogue, decide, eligible, generalizer, invoke_command, HabitFormationSettings,
-    HabitReplayLedger, ReplayDecision, ReplayGeneralization, ReplayInputs, ReplayLedgerState,
-    ReplayPermissions, ReplayQuery, ReplaySourceRun,
+    ReplayDecision, ReplayGeneralization, ReplayInputs, ReplayQuery, ReplaySourceRun,
 };
-use aive_memory::habits::trace::ProcedureTrace;
-use std::cell::RefCell;
+use rusqlite::Connection;
 use std::collections::HashSet;
-use std::rc::Rc;
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 fn invalid(reason: impl std::fmt::Display) -> FfiError {
     FfiError::ProcedureInvalid {
@@ -97,13 +99,10 @@ pub fn replay_generalize(
     )
 }
 
-/// One edit of the replay ledger (the `HabitReplayLedger` methods of Kotlin). Bodies are JSON: a `ReplaySourceRun`, or a
+/// One edit of the replay ledger. Bodies are JSON: a `ReplaySourceRun`, or a
 /// `ReplayPermissions`.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum ReplayLedgerOp {
-    MarkSeen {
-        key: String,
-    },
     RecordSource {
         run: String,
     },
@@ -146,89 +145,6 @@ pub enum ReplayLedgerOp {
     },
 }
 
-/// What an edit did to the ledger.
-#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct ReplayLedgerUpdate {
-    /// The ledger's new text, when the edit changed it.
-    pub ledger: Option<String>,
-    /// The text of a ledger that could not be read: kept by the host, never overwritten unseen.
-    pub unreadable: Option<String>,
-    /// False only for a rollback to a version not in history, or bounds that would widen: nothing changed then.
-    pub accepted: bool,
-}
-
-type Cell = Rc<RefCell<Option<String>>>;
-
-fn open(
-    ledger: Option<&str>,
-    formation: HabitFormationSettings,
-) -> (HabitReplayLedger, Cell, Cell) {
-    let saved: Cell = Rc::new(RefCell::new(None));
-    let unreadable: Cell = Rc::new(RefCell::new(None));
-    let sink = Rc::clone(&saved);
-    let kept = Rc::clone(&unreadable);
-    let l = HabitReplayLedger::open(
-        ledger,
-        move |raw| *kept.borrow_mut() = Some(raw.to_string()),
-        move |text| {
-            *sink.borrow_mut() = Some(text.to_string());
-            Ok(())
-        },
-        move || formation,
-    );
-    (l, saved, unreadable)
-}
-
-/// The ledger state a stored text holds; a ledger that cannot be read is empty here (the host keeps its text).
-fn state_of(ledger: Option<&str>) -> ReplayLedgerState {
-    ledger
-        .and_then(|t| serde_json::from_str(t).ok())
-        .unwrap_or_default()
-}
-
-/// Applies one edit to the ledger text and returns the new text. The text is Kotlin's to persist.
-#[uniffi::export]
-pub fn replay_ledger_apply(
-    ledger: Option<String>,
-    op: ReplayLedgerOp,
-    formation: ReplayFormationRecord,
-) -> Result<ReplayLedgerUpdate, FfiError> {
-    let (mut l, saved, unreadable) = open(ledger.as_deref(), formation_of(formation)?);
-    let mut accepted = true;
-    match op {
-        ReplayLedgerOp::MarkSeen { key } => l.mark_seen(&key),
-        ReplayLedgerOp::RecordSource { run } => l.record_source(from_json(&run)?),
-        ReplayLedgerOp::Revoke { id } => l.revoke(&id),
-        ReplayLedgerOp::Reinstate { id } => l.reinstate(&id),
-        ReplayLedgerOp::Rollback {
-            id,
-            to_version,
-            at_epoch_millis,
-        } => accepted = l.rollback(&id, u32::try_from(to_version).unwrap_or(0), at_epoch_millis),
-        ReplayLedgerOp::Decline {
-            id,
-            reason,
-            at_epoch_millis,
-        } => l.decline(&id, &reason, at_epoch_millis),
-        ReplayLedgerOp::Bound { id, bounds } => {
-            accepted = l.bound(&id, from_json::<ReplayPermissions>(&bounds)?)
-        }
-        ReplayLedgerOp::RecordReplay { id, tokens_avoided } => l.record_replay(&id, tokens_avoided),
-        ReplayLedgerOp::RecordMiss { reference } => l.record_miss(&reference),
-        ReplayLedgerOp::ApproveContinuedUse { operation } => l.approve_continued_use(&operation),
-        ReplayLedgerOp::RevokeContinuedUse { operation } => l.revoke_continued_use(&operation),
-        ReplayLedgerOp::BoundOperation { operation, bounds } => {
-            accepted = l.bound_operation(&operation, from_json::<ReplayPermissions>(&bounds)?)
-        }
-    }
-    let (ledger, unreadable) = (saved.borrow().clone(), unreadable.borrow().clone());
-    Ok(ReplayLedgerUpdate {
-        ledger,
-        unreadable,
-        accepted,
-    })
-}
-
 /// What the planner needs to know about one task about to start (Kotlin `ReplayQuery`); `inputs` is the `ReplayInputs` JSON body.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct ReplayQueryRecord {
@@ -247,46 +163,132 @@ pub struct ReplayDecisionRecord {
     pub reason: Option<String>,
 }
 
-/// Whether a task may be answered by replay: Kotlin `HabitReplayPlanner.decide` over the ledger text. Asks for no approval.
+/// The replay ledger, open (`aive_memory::habits::ledger`).
+#[derive(Debug, uniffi::Object)]
+pub struct NativeReplayLedger {
+    ledger: Mutex<HabitReplayLedger>,
+}
+
+fn broken(e: impl std::fmt::Display) -> FfiError {
+    FfiError::Memory {
+        reason: e.to_string(),
+    }
+}
+
+impl NativeReplayLedger {
+    pub(crate) fn lock(&self) -> Result<MutexGuard<'_, HabitReplayLedger>, FfiError> {
+        self.ledger.lock().map_err(broken)
+    }
+}
+
 #[uniffi::export]
-pub fn replay_decide(
-    ledger: Option<String>,
-    formation: ReplayFormationRecord,
-    allowed: bool,
-    query: ReplayQueryRecord,
-) -> Result<ReplayDecisionRecord, FfiError> {
-    let (l, _, _) = open(ledger.as_deref(), formation_of(formation)?);
-    let query = ReplayQuery {
-        role_id: query.role_id,
-        inputs: from_json::<ReplayInputs>(&query.inputs)?,
-        required_artifact_kinds: query
-            .required_artifact_kinds
-            .into_iter()
-            .collect::<HashSet<_>>(),
-        constrained: query.constrained,
-    };
-    Ok(match decide(&l, allowed, &query) {
-        ReplayDecision::Replay { habit, text } => ReplayDecisionRecord {
-            replay: true,
-            habit: Some(to_json(&*habit)?),
-            text: Some(text),
-            reason: None,
-        },
-        ReplayDecision::NotApplicable(reason) => ReplayDecisionRecord {
-            replay: false,
-            habit: None,
-            text: None,
-            reason: Some(reason),
-        },
-    })
-}
+impl NativeReplayLedger {
+    /// Opens (creating it if need be) the ledger in the SQLite file at `path`, or one in memory that nothing persists when there is no
+    /// path. A file that cannot be read is an error and is left as it is.
+    #[uniffi::constructor]
+    pub fn open(path: Option<String>) -> Result<Arc<Self>, FfiError> {
+        let conn = match path {
+            Some(path) => Connection::open(Path::new(&path)),
+            None => Connection::open_in_memory(),
+        }
+        .map_err(broken)?;
+        conn.busy_timeout(Duration::from_secs(5)).map_err(broken)?;
+        let ledger = HabitReplayLedger::open(conn, HabitFormationSettings::default());
+        Ok(Arc::new(Self {
+            ledger: Mutex::new(ledger.map_err(broken)?),
+        }))
+    }
 
-fn settings_of(offer_at_uses: i32, controlled_passes: i32) -> Result<HabitSettings, FfiError> {
-    HabitSettings::new(size(offer_at_uses), size(controlled_passes)).map_err(invalid)
-}
+    /// Applies one edit. False when it changed nothing: bounds that would widen, a rollback to a version there is not, a habit or a run
+    /// the ledger does not hold or holds already. An edit that cannot be written is an error and changes nothing.
+    pub fn apply(
+        &self,
+        op: ReplayLedgerOp,
+        formation: ReplayFormationRecord,
+    ) -> Result<bool, FfiError> {
+        let mut l = self.lock()?;
+        l.set_formation(formation_of(formation)?);
+        let always = |done: Result<(), LedgerError>| done.map(|()| true);
+        match op {
+            ReplayLedgerOp::RecordSource { run } => l.record_source(from_json(&run)?),
+            ReplayLedgerOp::Revoke { id } => l.revoke(&id),
+            ReplayLedgerOp::Reinstate { id } => l.reinstate(&id),
+            ReplayLedgerOp::Rollback {
+                id,
+                to_version,
+                at_epoch_millis,
+            } => l.rollback(&id, u32::try_from(to_version).unwrap_or(0), at_epoch_millis),
+            ReplayLedgerOp::Decline {
+                id,
+                reason,
+                at_epoch_millis,
+            } => l.decline(&id, &reason, at_epoch_millis),
+            ReplayLedgerOp::Bound { id, bounds } => l.bound(&id, from_json(&bounds)?),
+            ReplayLedgerOp::RecordReplay { id, tokens_avoided } => {
+                l.record_replay(&id, tokens_avoided)
+            }
+            ReplayLedgerOp::RecordMiss { reference } => always(l.record_miss(&reference)),
+            ReplayLedgerOp::ApproveContinuedUse { operation } => {
+                always(l.approve_continued_use(&operation))
+            }
+            ReplayLedgerOp::RevokeContinuedUse { operation } => {
+                always(l.revoke_continued_use(&operation))
+            }
+            ReplayLedgerOp::BoundOperation { operation, bounds } => {
+                l.bound_operation(&operation, from_json(&bounds)?)
+            }
+        }
+        .map_err(broken)
+    }
 
-fn traces_of(bodies: &[String]) -> Result<Vec<ProcedureTrace>, FfiError> {
-    bodies.iter().map(|b| from_json(b)).collect()
+    /// What a decision reads of the ledger (Kotlin `ReplayLedgerState`), as one JSON text.
+    pub fn state(&self) -> Result<String, FfiError> {
+        to_json(self.lock()?.state())
+    }
+
+    /// The earlier versions of the habit `id`, oldest first (Kotlin `ReplayVersionRecord` bodies).
+    pub fn versions(&self, id: String) -> Result<Vec<String>, FfiError> {
+        self.lock()?
+            .versions(&id)
+            .map_err(broken)?
+            .iter()
+            .map(to_json)
+            .collect()
+    }
+
+    /// Whether a task may be answered by replay: Kotlin `HabitReplayPlanner.decide`. Asks for no approval.
+    pub fn decide(
+        &self,
+        formation: ReplayFormationRecord,
+        allowed: bool,
+        query: ReplayQueryRecord,
+    ) -> Result<ReplayDecisionRecord, FfiError> {
+        let mut l = self.lock()?;
+        l.set_formation(formation_of(formation)?);
+        let query = ReplayQuery {
+            role_id: query.role_id,
+            inputs: from_json::<ReplayInputs>(&query.inputs)?,
+            required_artifact_kinds: query
+                .required_artifact_kinds
+                .into_iter()
+                .collect::<HashSet<_>>(),
+            constrained: query.constrained,
+        };
+        Ok(match decide(&l, allowed, &query) {
+            ReplayDecision::Replay { habit, text } => ReplayDecisionRecord {
+                replay: true,
+                habit: Some(to_json(&*habit)?),
+                text: Some(text),
+                reason: None,
+            },
+            ReplayDecision::NotApplicable(reason) => ReplayDecisionRecord {
+                replay: false,
+                habit: None,
+                text: None,
+                reason: Some(reason),
+            },
+        })
+    }
 }
 
 /// The executor habits `traces` form that the ledger lets a task propose, as `proc:<operation>@<version>` references, in the
@@ -295,15 +297,14 @@ fn traces_of(bodies: &[String]) -> Result<Vec<ProcedureTrace>, FfiError> {
 pub fn replay_eligible_habits(
     traces: Vec<String>,
     offer_at_uses: i32,
-    controlled_passes_to_consolidate: i32,
     ledger: Option<String>,
 ) -> Result<Vec<String>, FfiError> {
-    let settings = settings_of(offer_at_uses, controlled_passes_to_consolidate)?;
-    let state = state_of(ledger.as_deref());
+    let settings = settings_of(offer_at_uses)?;
+    let state = ledger_state(ledger.as_deref())?;
     Ok(form(&traces_of(&traces)?, settings)
         .iter()
         .filter(|h| eligible(h, &state))
-        .map(|h| format!("proc:{}@{}", h.operation, h.version))
+        .map(FormedHabit::reference)
         .collect())
 }
 
@@ -313,15 +314,14 @@ pub fn replay_eligible_habits(
 pub fn replay_catalogue(
     traces: Vec<String>,
     offer_at_uses: i32,
-    controlled_passes_to_consolidate: i32,
     ledger: Option<String>,
 ) -> Result<Option<String>, FfiError> {
-    let settings = settings_of(offer_at_uses, controlled_passes_to_consolidate)?;
-    let state = state_of(ledger.as_deref());
+    let settings = settings_of(offer_at_uses)?;
+    let state = ledger_state(ledger.as_deref())?;
     Ok(catalogue(&state, &form(&traces_of(&traces)?, settings)))
 }
 
-/// The distinct `/habit proc:<ref>` commands on a line of their own, at most three: Kotlin `HabitInvokeCommand.refsIn`.
+/// The distinct `/habit proc:<ref>` commands on a line of their own: Kotlin `HabitInvokeCommand.refsIn`.
 #[uniffi::export]
 pub fn replay_invoke_refs(text: String) -> Vec<String> {
     invoke_command::refs_in(&text)
@@ -330,9 +330,9 @@ pub fn replay_invoke_refs(text: String) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aive_memory::habits::replay::{ReplayContextItem, ReplayStatus};
+    use aive_memory::habits::replay::{ReplayContextItem, ReplayLedgerState, ReplayStatus};
     use aive_memory::habits::trace::{
-        ProcedureTraceOutcome, ProcedureTracePhase, ProcedureTraceVerification,
+        ProcedureTrace, ProcedureTraceOutcome, ProcedureTracePhase, ProcedureTraceVerification,
     };
 
     const F: ReplayFormationRecord = ReplayFormationRecord {
@@ -365,191 +365,146 @@ mod tests {
         }
     }
 
-    fn apply(ledger: Option<String>, op: ReplayLedgerOp) -> ReplayLedgerUpdate {
-        replay_ledger_apply(ledger, op, F).unwrap()
+    fn apply(l: &NativeReplayLedger, op: ReplayLedgerOp) -> bool {
+        l.apply(op, F).unwrap()
     }
 
-    fn with_three_runs() -> String {
-        let mut ledger = None;
+    fn state(l: &NativeReplayLedger) -> ReplayLedgerState {
+        serde_json::from_str(&l.state().unwrap()).unwrap()
+    }
+
+    fn with_three_runs() -> Arc<NativeReplayLedger> {
+        let l = NativeReplayLedger::open(None).unwrap();
         for (n, issue) in [(1, "AB-1"), (2, "CD-22"), (3, "EF-333")] {
-            let r = apply(
-                ledger.clone(),
-                ReplayLedgerOp::RecordSource {
-                    run: to_json(&run(n, issue)).unwrap(),
-                },
-            );
-            ledger = r.ledger.or(ledger);
+            let run = to_json(&run(n, issue)).unwrap();
+            assert!(apply(&l, ReplayLedgerOp::RecordSource { run }));
         }
-        ledger.unwrap()
+        l
     }
 
-    #[test]
-    fn three_accepted_runs_make_a_habit_and_the_planner_replays_it() {
-        let ledger = with_three_runs();
-        let state: ReplayLedgerState = serde_json::from_str(&ledger).unwrap();
-        assert_eq!(state.sources.len(), 3);
-        assert_eq!(state.habits.len(), 1, "{state:?}");
-        let query = ReplayQueryRecord {
+    fn query() -> ReplayQueryRecord {
+        ReplayQueryRecord {
             role_id: "writer".into(),
             inputs: to_json(&run(9, "GH-4444").inputs).unwrap(),
             required_artifact_kinds: vec!["text".into()],
             constrained: false,
-        };
-        let d = replay_decide(Some(ledger.clone()), F, true, query.clone()).unwrap();
+        }
+    }
+
+    #[test]
+    fn three_accepted_runs_make_a_habit_and_the_planner_replays_it() {
+        let l = with_three_runs();
+        assert_eq!(state(&l).habits.len(), 1);
+        let d = l.decide(F, true, query()).unwrap();
         assert!(d.replay, "{d:?}");
         assert!(d.text.unwrap().contains("GH-4444"));
-        let off = replay_decide(Some(ledger.clone()), F, false, query.clone()).unwrap();
+        let off = l.decide(F, false, query()).unwrap();
         assert_eq!(off.reason.as_deref(), Some("habit learning is off"));
         let named = ReplayQueryRecord {
             constrained: true,
-            ..query.clone()
+            ..query()
         };
-        assert!(!replay_decide(Some(ledger), F, true, named).unwrap().replay);
+        assert!(!l.decide(F, true, named).unwrap().replay);
     }
 
     #[test]
     fn a_decline_restarts_the_count_for_a_text_habit() {
-        let ledger = with_three_runs();
-        let id = serde_json::from_str::<ReplayLedgerState>(&ledger)
-            .unwrap()
-            .habits[0]
-            .id()
-            .to_string();
-        let declined = apply(
-            Some(ledger),
+        let l = with_three_runs();
+        let id = state(&l).habits[0].id().to_string();
+        assert!(apply(
+            &l,
             ReplayLedgerOp::Decline {
                 id,
                 reason: "turned back".into(),
                 at_epoch_millis: 5000,
             },
-        )
-        .ledger
-        .unwrap();
-        let query = ReplayQueryRecord {
-            role_id: "writer".into(),
-            inputs: to_json(&run(9, "GH-4444").inputs).unwrap(),
-            required_artifact_kinds: vec![],
-            constrained: false,
-        };
-        let d = replay_decide(Some(declined.clone()), F, true, query.clone()).unwrap();
+        ));
+        let d = l.decide(F, true, query()).unwrap();
         assert!(!d.replay);
         assert!(d.reason.unwrap().contains("0 of 3 accepted runs"));
-        // Three accepted runs after the decline: it replays again, and nothing was erased.
-        let mut ledger = declined;
+        // Three accepted runs after the decline: it replays again, and the decline stays counted.
         for n in 10..13 {
-            let r = apply(
-                Some(ledger.clone()),
-                ReplayLedgerOp::RecordSource {
-                    run: to_json(&ReplaySourceRun {
-                        at_epoch_millis: 6000 + i64::from(n),
-                        ..run(n, &format!("ZZ-{n}"))
-                    })
-                    .unwrap(),
-                },
-            );
-            ledger = r.ledger.unwrap_or(ledger);
+            let run = to_json(&ReplaySourceRun {
+                at_epoch_millis: 6000 + i64::from(n),
+                ..run(n, &format!("ZZ-{n}"))
+            })
+            .unwrap();
+            apply(&l, ReplayLedgerOp::RecordSource { run });
         }
-        assert!(
-            replay_decide(Some(ledger.clone()), F, true, query)
-                .unwrap()
-                .replay
-        );
-        let state: ReplayLedgerState = serde_json::from_str(&ledger).unwrap();
-        assert_eq!(state.habits[0].declines, 1);
-        assert_eq!(state.sources.len(), 6);
+        assert!(l.decide(F, true, query()).unwrap().replay);
+        assert_eq!(state(&l).habits[0].declines, 1);
     }
 
     #[test]
     fn revoke_keeps_the_habit_and_reinstate_turns_it_on() {
-        let ledger = with_three_runs();
-        let id = serde_json::from_str::<ReplayLedgerState>(&ledger)
-            .unwrap()
-            .habits[0]
-            .id()
-            .to_string();
-        let off = apply(Some(ledger), ReplayLedgerOp::Revoke { id: id.clone() })
-            .ledger
-            .unwrap();
-        let s: ReplayLedgerState = serde_json::from_str(&off).unwrap();
-        assert_eq!(s.habits[0].status, ReplayStatus::Revoked);
-        let on = apply(Some(off), ReplayLedgerOp::Reinstate { id })
-            .ledger
-            .unwrap();
-        let s: ReplayLedgerState = serde_json::from_str(&on).unwrap();
-        assert_eq!(s.habits[0].status, ReplayStatus::Active);
+        let l = with_three_runs();
+        let id = state(&l).habits[0].id().to_string();
+        assert!(apply(&l, ReplayLedgerOp::Revoke { id: id.clone() }));
+        assert_eq!(state(&l).habits[0].status, ReplayStatus::Revoked);
+        assert!(apply(&l, ReplayLedgerOp::Reinstate { id }));
+        assert_eq!(state(&l).habits[0].status, ReplayStatus::Active);
+        assert!(!apply(&l, ReplayLedgerOp::Revoke { id: "none".into() }));
     }
 
     #[test]
     fn rollback_and_bounds_report_whether_they_were_accepted() {
-        let ledger = with_three_runs();
-        let id = serde_json::from_str::<ReplayLedgerState>(&ledger)
-            .unwrap()
-            .habits[0]
-            .id()
-            .to_string();
-        let r = apply(
-            Some(ledger.clone()),
+        let l = with_three_runs();
+        let id = state(&l).habits[0].id().to_string();
+        assert!(l.versions(id.clone()).unwrap().is_empty());
+        assert!(!apply(
+            &l,
             ReplayLedgerOp::Rollback {
-                id: id.clone(),
+                id,
                 to_version: 7,
                 at_epoch_millis: 1,
             },
-        );
-        assert!(!r.accepted && r.ledger.is_none());
-        let narrow = r#"{"maxSideEffect":"ReadOnly","allowedExecutorKinds":[]}"#;
-        let ok = apply(
-            Some(ledger.clone()),
-            ReplayLedgerOp::BoundOperation {
-                operation: "github-action:ci.yml".into(),
-                bounds: narrow.into(),
-            },
-        );
-        assert!(ok.accepted);
-        let wide = r#"{"maxSideEffect":"Privileged","allowedExecutorKinds":[]}"#;
-        let refused = apply(
-            ok.ledger,
-            ReplayLedgerOp::BoundOperation {
-                operation: "github-action:ci.yml".into(),
-                bounds: wide.into(),
-            },
-        );
-        assert!(!refused.accepted, "bounds only narrow");
+        ));
+        let bound = |bounds: &str| {
+            apply(
+                &l,
+                ReplayLedgerOp::BoundOperation {
+                    operation: "github-action:ci.yml".into(),
+                    bounds: bounds.into(),
+                },
+            )
+        };
+        assert!(bound(
+            r#"{"maxSideEffect":"ReadOnly","allowedExecutorKinds":null}"#
+        ));
+        assert!(!bound(
+            r#"{"maxSideEffect":"Privileged","allowedExecutorKinds":null}"#
+        ));
+        // No executor at all is the narrowest bound, not the widest.
+        assert!(bound(
+            r#"{"maxSideEffect":"ReadOnly","allowedExecutorKinds":[]}"#
+        ));
+        assert!(!bound(
+            r#"{"maxSideEffect":"ReadOnly","allowedExecutorKinds":["GitHubAction"]}"#
+        ));
     }
 
     #[test]
     fn continued_use_replay_counts_and_misses_are_recorded() {
-        let ledger = with_three_runs();
-        let s: ReplayLedgerState = serde_json::from_str(&ledger).unwrap();
-        let (id, reference) = (s.habits[0].id().to_string(), s.habits[0].reference());
-        let l = apply(
-            Some(ledger),
+        let l = with_three_runs();
+        let habit = state(&l).habits[0].clone();
+        let operation = "op".to_string();
+        apply(
+            &l,
             ReplayLedgerOp::ApproveContinuedUse {
-                operation: "op".into(),
+                operation: operation.clone(),
             },
-        )
-        .ledger
-        .unwrap();
-        let l = apply(
-            Some(l),
+        );
+        apply(
+            &l,
             ReplayLedgerOp::RecordReplay {
-                id,
+                id: habit.id().into(),
                 tokens_avoided: 50,
             },
-        )
-        .ledger
-        .unwrap();
-        let l = apply(Some(l), ReplayLedgerOp::RecordMiss { reference })
-            .ledger
-            .unwrap();
-        let l = apply(
-            Some(l),
-            ReplayLedgerOp::RecordMiss {
-                reference: "proc:none@1".into(),
-            },
-        )
-        .ledger
-        .unwrap();
-        let s: ReplayLedgerState = serde_json::from_str(&l).unwrap();
+        );
+        for reference in [habit.reference(), "proc:none@1".into()] {
+            apply(&l, ReplayLedgerOp::RecordMiss { reference });
+        }
+        let s = state(&l);
         assert_eq!(s.continued_use_operations, vec!["op"]);
         assert_eq!(
             (
@@ -560,28 +515,24 @@ mod tests {
             (1, 50, 1)
         );
         assert_eq!(s.operation_matcher_misses, 1);
-        let l = apply(
-            Some(l),
-            ReplayLedgerOp::RevokeContinuedUse {
-                operation: "op".into(),
-            },
-        )
-        .ledger
-        .unwrap();
-        assert!(serde_json::from_str::<ReplayLedgerState>(&l)
-            .unwrap()
-            .continued_use_operations
-            .is_empty());
+        apply(&l, ReplayLedgerOp::RevokeContinuedUse { operation });
+        assert!(state(&l).continued_use_operations.is_empty());
     }
 
     #[test]
-    fn an_unreadable_ledger_is_handed_back_not_overwritten_unseen() {
-        let r = apply(
-            Some("not json".into()),
-            ReplayLedgerOp::MarkSeen { key: "k".into() },
+    fn a_ledger_file_that_cannot_be_read_does_not_open_and_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("replay.db");
+        std::fs::write(&path, "not a database, and long enough to have a header").unwrap();
+        let name = path.to_string_lossy().into_owned();
+        assert!(matches!(
+            NativeReplayLedger::open(Some(name)),
+            Err(FfiError::Memory { .. })
+        ));
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "not a database, and long enough to have a header"
         );
-        assert_eq!(r.unreadable.as_deref(), Some("not json"));
-        assert!(r.ledger.unwrap().contains("\"k\""));
     }
 
     #[test]
@@ -635,31 +586,26 @@ mod tests {
                 ProcedureTraceVerification::Verified,
             ));
         }
-        let refs = replay_eligible_habits(bodies(&t), 3, 3, None).unwrap();
+        let refs = replay_eligible_habits(bodies(&t), 3, None).unwrap();
         assert_eq!(refs, vec!["proc:github-action:ci.yml@1"]);
-        let cat = replay_catalogue(bodies(&t), 3, 3, None).unwrap().unwrap();
+        let cat = replay_catalogue(bodies(&t), 3, None).unwrap().unwrap();
         assert!(cat.contains("proc:github-action:ci.yml@1"));
         t.push(reviewed("c", 50, ProcedureTraceVerification::Rejected));
         assert!(
-            replay_eligible_habits(bodies(&t), 3, 3, None)
+            replay_eligible_habits(bodies(&t), 3, None)
                 .unwrap()
                 .is_empty(),
             "a decline restarts the count"
         );
-        assert!(replay_catalogue(bodies(&t), 3, 3, None).unwrap().is_none());
-        // The keeper's bound that forbids this executor kind keeps a habit off.
-        let bound = apply(
-            None,
-            ReplayLedgerOp::BoundOperation {
-                operation: "github-action:ci.yml".into(),
-                bounds: r#"{"maxSideEffect":"Reversible","allowedExecutorKinds":[]}"#.into(),
-            },
-        )
-        .ledger;
+        assert!(replay_catalogue(bodies(&t), 3, None).unwrap().is_none());
+        // The keeper's bound that forbids this executor kind keeps a habit off, and so does a ledger that cannot be read.
         t.pop();
-        assert!(replay_eligible_habits(bodies(&t), 3, 3, bound)
+        let bound = r#"{"operationBounds":{"github-action:ci.yml":{"allowedExecutorKinds":[]}}}"#;
+        assert!(replay_eligible_habits(bodies(&t), 3, Some(bound.into()))
             .unwrap()
             .is_empty());
+        assert!(replay_eligible_habits(bodies(&t), 3, Some("{".into())).is_err());
+        assert!(replay_catalogue(bodies(&t), 3, Some("{".into())).is_err());
     }
 
     #[test]
@@ -679,7 +625,7 @@ mod tests {
         ));
         let bad = ReplayFormationRecord { min_runs: 1, ..F };
         assert!(matches!(
-            replay_ledger_apply(None, ReplayLedgerOp::MarkSeen { key: "k".into() }, bad),
+            with_three_runs().decide(bad, true, query()),
             Err(FfiError::ProcedureInvalid { .. })
         ));
     }

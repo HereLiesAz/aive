@@ -130,7 +130,7 @@ class ImprovementAdoptionTest {
     }
 
     @Test
-    fun m7_aRunHistoryProposalDraftedAgainstTextTheKeeperSinceChangedIsSetAsideNotAppliedOverTheEdit() = runTest {
+    fun m7_aRunHistoryProposalDraftedAgainstTextTheKeeperSinceChangedIsDraftedAgainNotAppliedOverTheEdit() = runTest {
         val roles = host.installedRoles()
         roleLedger.observe(failures(), roles, nowEpochMillis = 100L)
         store.merge { state ->
@@ -143,8 +143,28 @@ class ImprovementAdoptionTest {
         assertEquals(AdoptionResult.Stale, adoption.adopt(id))
 
         assertEquals(1, saves.size, "only the earlier decision saved a role; the keeper's rewrite was not overwritten")
-        assertEquals(ProposalStatus.Superseded, statusOf(id).status)
         assertEquals("Rewritten by the keeper.", role("implementation-engineer").instructions)
+        assertEquals(ProposalStatus.Proposed, statusOf(id).status, "it waits, now against the keeper's text")
+
+        assertEquals(AdoptionResult.Done, adoption.adopt(id))
+        assertTrue(role("implementation-engineer").instructions.startsWith("Rewritten by the keeper."))
+        assertEquals("Rewritten by the keeper.", statusOf(id).appliedBefore)
+    }
+
+    @Test
+    fun aRunHistoryProposalDraftedAgainSinceTheKeeperReadItIsShownAgainBeforeItIsApplied() = runTest {
+        val roles = host.installedRoles()
+        roleLedger.observe(failures(), roles, nowEpochMillis = 100L)
+        store.merge { ProposalMirrors.roleHistory(it, roleLedger.state.value, 100L) }
+        val id = store.state().proposals.single().id
+        val more = listOf("a", "b").map { RoleObservation(RoleObservationKind.Failure, engineer.id, "r2", it, 1, "Lint failed", 20L) }
+        roleLedger.observe(more, roles, nowEpochMillis = 200L)
+
+        assertEquals(AdoptionResult.Stale, adoption.adopt(id))
+        assertTrue(saves.isEmpty())
+        assertTrue("Lint failed" in statusOf(id).newText, "the screen now shows both lessons")
+        assertEquals(AdoptionResult.Done, adoption.adopt(id))
+        assertTrue("Lint failed" in saves.single().second)
     }
 
     private fun failures() = listOf("a", "b").map { task ->

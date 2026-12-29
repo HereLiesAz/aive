@@ -17,6 +17,14 @@ internal actual fun openDurableWorkflowPersistence(): DurableWorkflowPersistence
     )
 }
 
+/** ~/.aive/habit-replay.db, readable by its owner alone from the start: SQLite takes the empty file made here as a new database. */
+internal actual fun habitReplayLedgerPath(): String {
+    val file = File(File(System.getProperty("user.home"), ".aive").apply { mkdirs() }, "habit-replay.db")
+    file.createNewFile()
+    OwnerOnlyFiles.restrict(file)
+    return file.absolutePath
+}
+
 /** Opens (creating or upgrading) a desktop workflow database; `null` [file] means in-memory. */
 fun desktopSqlWorkflowPersistence(
     file: File?,

@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.workflow.improvement
 
 import com.hereliesaz.geministrator.memory.procedural.FormedHabit
 import com.hereliesaz.geministrator.memory.procedural.HabitStrength
+import com.hereliesaz.geministrator.memory.procedural.RoleInstructionProposal
 import com.hereliesaz.geministrator.memory.procedural.RoleInstructionProposalState
 import com.hereliesaz.geministrator.memory.procedural.RoleInstructionProposalStatus
 
@@ -37,40 +38,40 @@ object ProposalMirrors {
             val existing = byId[id]
             if (existing == null) {
                 if (p.status != RoleInstructionProposalStatus.Pending) return@forEach
-                val evidence = p.changes.joinToString("; ") { c ->
-                    c.kind.name + ": " + c.evidence.take(3).joinToString(" / ") { o -> o.detail.ifBlank { o.kind.name } }
-                }
-                byId[id] = ImprovementProposal(
-                    id = id, cycleRunId = "role-history", kind = ImprovementKind.RoleInstruction, target = p.roleId.value,
-                    summary = "Add ${p.changes.size} lesson${if (p.changes.size == 1) "" else "s"} to ${p.roleId.value}'s instructions",
-                    newText = p.changes.joinToString("\n") { it.line }.take(1_200),
-                    expectedEffect = "Fewer repeats of the same failures; measure the role's failed and retried steps over the next seven days",
-                    undo = "Revert restores the instructions as they were",
-                    meta = ImprovementParser.isMeta(ImprovementKind.RoleInstruction, p.roleId.value),
-                    createdAtEpochMillis = p.createdAtEpochMillis,
-                    source = ImprovementSource.RoleHistory, sourceRef = p.id, evidence = evidence.take(EVIDENCE_CHARS),
-                    appliedBefore = null,
-                )
+                byId[id] = drafted(id, p)
                 order += id
             } else if (existing.status == ProposalStatus.Proposed) {
-                // Decided, or replaced, in the mechanism itself (the Mind tab): follow it.
+                // Decided, or drafted again, in the mechanism itself: follow it.
                 val next = when (p.status) {
-                    RoleInstructionProposalStatus.Pending -> existing
+                    RoleInstructionProposalStatus.Pending -> drafted(id, p)
                     RoleInstructionProposalStatus.Approved -> existing.copy(
                         status = ProposalStatus.Adopted, decidedAtEpochMillis = p.decidedAtEpochMillis ?: nowEpochMillis,
                         appliedBefore = p.baseInstructions, appliedAfter = p.proposedInstructions,
                         note = "Approved on the creature's Mind tab.",
                     )
                     RoleInstructionProposalStatus.Dismissed -> existing.copy(status = ProposalStatus.Dismissed, decidedAtEpochMillis = p.decidedAtEpochMillis ?: nowEpochMillis, note = "Dismissed on the creature's Mind tab.")
-                    RoleInstructionProposalStatus.Superseded -> existing.copy(
-                        status = ProposalStatus.Superseded, decidedAtEpochMillis = p.decidedAtEpochMillis ?: nowEpochMillis,
-                        note = "The role changed, or new evidence replaced it.",
-                    )
                 }
                 byId[id] = next
             }
         }
         return current.copy(proposals = order.mapNotNull { byId[it] })
+    }
+
+    private fun drafted(id: String, p: RoleInstructionProposal): ImprovementProposal {
+        val evidence = p.changes.joinToString("; ") { c ->
+            c.kind.name + ": " + c.evidence.take(3).joinToString(" / ") { o -> o.detail.ifBlank { o.kind.name } }
+        }
+        return ImprovementProposal(
+            id = id, cycleRunId = "role-history", kind = ImprovementKind.RoleInstruction, target = p.roleId.value,
+            summary = "Add ${p.changes.size} lesson${if (p.changes.size == 1) "" else "s"} to ${p.roleId.value}'s instructions",
+            newText = p.changes.joinToString("\n") { it.line },
+            expectedEffect = "Fewer repeats of the same failures; measure the role's failed and retried steps over the next seven days",
+            undo = "Revert restores the instructions as they were",
+            meta = ImprovementParser.isMeta(ImprovementKind.RoleInstruction, p.roleId.value),
+            createdAtEpochMillis = p.createdAtEpochMillis,
+            source = ImprovementSource.RoleHistory, sourceRef = p.id, evidence = evidence.take(EVIDENCE_CHARS),
+            appliedBefore = null,
+        )
     }
 
     /**

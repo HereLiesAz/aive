@@ -109,7 +109,7 @@ object HabitInvocation {
     private fun objectiveOf(habit: FormedHabit): String = buildString {
         append("Carry out ").append(habit.operation).append(" as it has been done before: ")
             .append(habit.completedUses).append(" of ").append(habit.uses).append(" earlier uses completed.")
-        habit.activeOverride?.let { o ->
+        habit.habitOverride?.let { o ->
             append(" An override stands (").append(o.author).append("): ")
                 .append(o.text.replace(Regex("\\s+"), " ")).append(" Instead: ")
                 .append(o.alternative.replace(Regex("\\s+"), " "))

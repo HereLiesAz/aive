@@ -25,6 +25,7 @@ data class HabitLogEntry(
 }
 
 object HabitLog {
+    /** Lines on one page of the log. A larger limit reads further back: every receipt is kept. */
     const val DEFAULT_LIMIT = 100
 
     /** Newest first; equal instants by text. */

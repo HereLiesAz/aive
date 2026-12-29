@@ -233,10 +233,12 @@ class RoleInstructionProposalsTest {
         val edited = roles.map { if (it.id == engineer.id) it.copy(instructions = "Something new.") else it }
 
         assertEquals(RoleInstructionApproval.Stale, ledger.approve(proposal.id, edited))
-        assertEquals(RoleInstructionProposalStatus.Superseded, ledger.state.value.proposals.single().status)
-        // The next observation drafts against the current text.
-        ledger.observe(recurringFailure(), edited, nowEpochMillis = 200)
-        assertEquals("Something new.", ledger.pendingFor(engineer.id).single().baseInstructions)
+        // It is drafted again against the current text, and still waits for the keeper.
+        val again = ledger.pendingFor(engineer.id).single()
+        assertEquals(proposal.id, again.id)
+        assertEquals("Something new.", again.baseInstructions)
+        assertEquals(proposal.changes, again.changes)
+        assertIs<RoleInstructionApproval.Applied>(ledger.approve(again.id, edited))
     }
 
     @Test
@@ -248,6 +250,34 @@ class RoleInstructionProposalsTest {
 
         val second = RoleInstructionProposalLedger(load = { stored }, save = { stored = it })
         assertEquals(proposal, second.pendingFor(engineer.id).single())
+    }
+
+    @Test
+    fun everyObservationAndDecisionIsKeptAndEveryRepeatedFailureIsProposed() {
+        val ledger = RoleInstructionProposalLedger()
+        val many = (0 until 1_200).map {
+            RoleObservation(RoleObservationKind.Fix, engineer.id, "run-$it", "a", 1, "", it.toLong())
+        }
+        ledger.observe(many, roles, nowEpochMillis = 100)
+        assertEquals(1_200, ledger.state.value.observations.size)
+
+        val reasons = listOf("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta")
+        val failures = reasons.flatMap { reason ->
+            listOf("a", "b").map { RoleObservation(RoleObservationKind.Failure, engineer.id, "r1", it, 1, "$reason is missing", 5L) }
+        }
+        ledger.observe(failures, roles, nowEpochMillis = 200)
+        val proposed = ledger.pendingFor(engineer.id).single().proposedInstructions
+        assertTrue(reasons.all { "$it is missing" in proposed }, proposed)
+    }
+
+    @Test
+    fun aStoredStateThatCannotBeReadIsNeverOverwritten() {
+        var stored = "{not json"
+        val ledger = RoleInstructionProposalLedger(load = { stored }, save = { stored = it })
+        assertTrue(ledger.unreadable)
+        ledger.observe(recurringFailure(), roles, nowEpochMillis = 100)
+        assertTrue(ledger.state.value.proposals.isEmpty())
+        assertEquals("{not json", stored)
     }
 
     @Test
@@ -267,7 +297,7 @@ class RoleInstructionProposalsTest {
                 proposal("1", engineer, RoleInstructionProposalStatus.Pending),
                 proposal("2", qa, RoleInstructionProposalStatus.Pending),
                 proposal("3", qa, RoleInstructionProposalStatus.Dismissed),
-                proposal("4", engineer, RoleInstructionProposalStatus.Superseded),
+                proposal("4", engineer, RoleInstructionProposalStatus.Approved),
             ),
         )
         assertEquals(2, state.pendingCount)

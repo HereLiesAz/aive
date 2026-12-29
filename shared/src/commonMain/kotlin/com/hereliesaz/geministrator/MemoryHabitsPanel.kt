@@ -98,13 +98,14 @@ import com.hereliesaz.geministrator.resources.habits_propose
 import com.hereliesaz.geministrator.resources.habits_proposed
 import com.hereliesaz.geministrator.resources.habits_recorded
 import com.hereliesaz.geministrator.resources.habits_refused
-import com.hereliesaz.geministrator.resources.habits_replace
 import com.hereliesaz.geministrator.resources.habits_replay_lead
 import com.hereliesaz.geministrator.resources.habits_replay_set_aside
 import com.hereliesaz.geministrator.resources.habits_replay_step_line
 import com.hereliesaz.geministrator.resources.habits_replay_summary
 import com.hereliesaz.geministrator.resources.habits_replay_text_line
 import com.hereliesaz.geministrator.resources.habits_replay_title
+import com.hereliesaz.geministrator.resources.habits_replay_unreadable
+import com.hereliesaz.geministrator.resources.habits_replay_unsaved
 import com.hereliesaz.geministrator.resources.habits_revoke
 import com.hereliesaz.geministrator.resources.habits_sequence_line
 import com.hereliesaz.geministrator.resources.habits_sequence_propose
@@ -116,6 +117,7 @@ import com.hereliesaz.geministrator.resources.memhabits_formation_row
 import com.hereliesaz.geministrator.resources.memhabits_formed_row
 import com.hereliesaz.geministrator.resources.memhabits_offers_row
 import com.hereliesaz.geministrator.resources.memhabits_replay_none
+import com.hereliesaz.geministrator.resources.habits_unread
 import com.hereliesaz.geministrator.resources.habits_words_open
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -128,14 +130,23 @@ import kotlin.time.ExperimentalTime
  * Settings > Memory > Habits (docs/architecture/HABITS_AS_MEMORY.md, docs/architecture/PROCEDURAL_MEMORY.md), a row to each screen: the habits
  * offered as steps; the habits and sequences the swarms have formed, with your own words on them; Approve and Revoke for replay; the formation
  * numbers; and the procedure library, a list of patterns found in what the swarms did that you can turn into a candidate, with an export and an
- * import of procedures. All of it is information or a proposal: nothing here
- * hides, blocks or carries out a habit. Habit learning is always on.
+ * import of procedures. Nothing here hides or blocks a habit, and what cannot be read is said, never shown as none. Habit learning is always on.
  */
 
 private val habitsTitle: TextStyle
     @Composable get() = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk)
 
-private enum class HabitWords { Flag, Stands, Replace, Override }
+private enum class HabitWords { Flag, Stands, Override }
+
+/** Runs [read]; null when it went, else the line to show in place of what it could not read. */
+private suspend fun unreadLine(read: suspend () -> Unit): String? = try {
+    read()
+    null
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Exception) {
+    getString(Res.string.habits_unread, plainFailureLineOutsideComposition(failure.message))
+}
 
 /** The Habits page: rows, each a screen. With no swarm yet, the rows that need one say so and so do their screens. */
 @Composable
@@ -191,10 +202,13 @@ private fun FormedHabits(controller: MemoryLayerController, bank: String, snapsh
         var sequences by remember { mutableStateOf<List<FormedSequence>>(emptyList()) }
         // Each habit's facts, worked out by the native core ([MemoryLayerController.habitDescriptions]), by operation.
         var descriptions by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+        var unread by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(bank, snapshot, refresh) {
-            habits = runCatching { controller.formedHabits(bank) }.getOrDefault(emptyList())
-            sequences = runCatching { controller.formedSequences(bank) }.getOrDefault(emptyList())
-            descriptions = runCatching { controller.habitDescriptions(bank, Clock.System.now().toEpochMilliseconds()) }.getOrDefault(emptyMap())
+            unread = unreadLine {
+                habits = controller.formedHabits(bank)
+                sequences = controller.formedSequences(bank)
+                descriptions = controller.habitDescriptions(bank, Clock.System.now().toEpochMilliseconds())
+            }
         }
         var open by remember { mutableStateOf<String?>(null) }
         var message by remember { mutableStateOf<String?>(null) }
@@ -211,8 +225,9 @@ private fun FormedHabits(controller: MemoryLayerController, bank: String, snapsh
             }
         }
 
+        unread?.let { Text(it, style = deviceDim) }
         if (habits.isEmpty()) {
-            Text(stringResource(Res.string.habits_none), style = deviceDim)
+            if (unread == null) Text(stringResource(Res.string.habits_none), style = deviceDim)
         } else {
             val stats = HabitOffers.stats(habits, sequences)
             Text(
@@ -231,16 +246,19 @@ private fun FormedHabits(controller: MemoryLayerController, bank: String, snapsh
                 HudAction(stringResource(Res.string.habits_words_open), { open = habit.operation; message = null }, tag = "habit-open-${habit.operation}")
                 HudAction(stringResource(Res.string.habits_propose), {
                     scope.launch {
-                        message = when (val result = controller.proposeHabitTask(bank, habit.operation, MemoryHabitsPanelLogic.taskIdFor(habit.operation))) {
-                            is HabitInvocation.Result.Proposed -> {
-                                proposal = listOf(result.task)
-                                getString(Res.string.habits_proposed, result.task.name, result.task.objective)
-                            }
-                            is HabitInvocation.Result.Refused -> {
-                                proposal = null
-                                getString(Res.string.habits_refused, result.reason)
+                        val failed = unreadLine {
+                            message = when (val result = controller.proposeHabitTask(bank, habit.operation, MemoryHabitsPanelLogic.taskIdFor(habit.operation))) {
+                                is HabitInvocation.Result.Proposed -> {
+                                    proposal = listOf(result.task)
+                                    getString(Res.string.habits_proposed, result.task.name, result.task.objective)
+                                }
+                                is HabitInvocation.Result.Refused -> {
+                                    proposal = null
+                                    getString(Res.string.habits_refused, result.reason)
+                                }
                             }
                         }
+                        if (failed != null) message = failed
                     }
                 }, tag = "habit-propose-${habit.operation}")
             } else {
@@ -250,7 +268,6 @@ private fun FormedHabits(controller: MemoryLayerController, bank: String, snapsh
                             val recorded = when (kind) {
                                 HabitWords.Flag -> controller.flagHabit(bank, habit.operation, note)
                                 HabitWords.Stands -> controller.deliberateHabit(bank, habit.operation, ProcedureDeliberationOutcome.Stands, "keeper", note)
-                                HabitWords.Replace -> controller.deliberateHabit(bank, habit.operation, ProcedureDeliberationOutcome.Superseded, "keeper", note)
                                 HabitWords.Override -> controller.deliberateHabit(
                                     bank, habit.operation, ProcedureDeliberationOutcome.Overrides, "keeper", note,
                                     alternative.ifBlank { null }, alternativeOperation.ifBlank { null },
@@ -340,7 +357,6 @@ private fun HabitWordsEditor(
     )
     HudAction(stringResource(Res.string.habits_flag), { onRecord(HabitWords.Flag, note, "", "") }, tag = "habit-flag")
     HudAction(stringResource(Res.string.habits_stands), { onRecord(HabitWords.Stands, note, "", "") }, tag = "habit-stands")
-    HudAction(stringResource(Res.string.habits_replace), { onRecord(HabitWords.Replace, note, "", "") }, tag = "habit-replace")
     HudAction(stringResource(Res.string.habits_override), { onRecord(HabitWords.Override, note, alternative, alternativeOperation) }, tag = "habit-override")
     HudAction(stringResource(Res.string.habits_close), onClose, tag = "habit-close")
 }
@@ -349,19 +365,29 @@ private fun HabitWordsEditor(
 @Composable
 private fun ReplayScreen(controller: MemoryLayerController, bank: String, snapshot: Any) {
     var habits by remember(bank) { mutableStateOf<List<FormedHabit>>(emptyList()) }
-    LaunchedEffect(bank, snapshot) { habits = runCatching { controller.formedHabits(bank) }.getOrDefault(emptyList()) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) { ReplayApprovals(habits) }
+    var unread by remember(bank) { mutableStateOf<String?>(null) }
+    LaunchedEffect(bank, snapshot) { unread = unreadLine { habits = controller.formedHabits(bank) } }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        unread?.let { Text(it, style = deviceDim) }
+        ReplayApprovals(habits)
+    }
 }
 
 /**
- * Approve and Revoke for replay: text habits the swarm generalised, and executor habits whose proposed steps may be replayed. Approval is for
- * that version only. It approves the habit, never a step's outside effects: each step it proposes still waits behind its own approval task.
+ * Approve and Revoke for replay. A text habit the swarm generalised replays without asking until it is revoked. An executor habit's approval is
+ * for its operation's continued use: its step waits behind an approval task each time until then, and reruns with none after.
  */
 @OptIn(ExperimentalTime::class)
 @Composable
 private fun ReplayApprovals(habits: List<FormedHabit>) {
     val ledger = HabitReplayHost.ledger
     val state by ledger.state.collectAsState()
+    val problem by ledger.problem.collectAsState()
+    problem?.let { why ->
+        val said = plainFailureLine(why)
+        Text(stringResource(if (ledger.readable == null) Res.string.habits_replay_unreadable else Res.string.habits_replay_unsaved, said), style = deviceDim)
+    }
+    if (ledger.readable == null) return
     val candidates = MemoryHabitsPanelLogic.replayCandidates(habits)
     if (state.habits.isEmpty() && candidates.isEmpty()) {
         Text(stringResource(Res.string.memhabits_replay_none), style = deviceDim)
@@ -379,10 +405,9 @@ private fun ReplayApprovals(habits: List<FormedHabit>) {
     state.habits.forEach { habit ->
         SectionItem {
         val on = habit.status == ReplayStatus.Active
-        val since = state.sources.count { it.classId == habit.id && habit.lastDeclineAtEpochMillis?.let { at -> it.atEpochMillis > at } != false }
         val status = when {
             habit.status != ReplayStatus.Active -> stringResource(Res.string.habits_replay_set_aside, habit.reason ?: habit.status.name.lowercase())
-            habit.lastDeclineAtEpochMillis != null -> stringResource(Res.string.habits_replay_restarted, since.toString(), HabitReplayHost.ledger.formationSettings().minRuns.toString())
+            habit.lastDeclineAtEpochMillis != null -> stringResource(Res.string.habits_replay_restarted, habit.acceptedSinceDecline.toString(), ledger.formationSettings().minRuns.toString())
             else -> stringResource(Res.string.habits_replay_text_ready)
         }
         Text(
@@ -407,7 +432,7 @@ private fun ReplayApprovals(habits: List<FormedHabit>) {
         Text(
             stringResource(
                 Res.string.habits_replay_step_line,
-                habit.operation, habit.version.toString(), preview,
+                habit.operation, preview,
                 stringResource(if (on) Res.string.habits_continued_on else Res.string.habits_continued_off),
             ),
             style = deviceDim,

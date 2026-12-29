@@ -22,14 +22,11 @@ enum class ProcedureDeliberationOutcome {
     /** The habit stands. The contrast that prompted this is answered, and only new evidence reopens it. */
     Stands,
 
-    /** The habit is replaced. What was done before is history; a new version begins. */
-    Superseded,
-
     /**
      * The habit stays, and wherever its cue appears the offer shows this decision and its
      * alternative first. It only informs and redirects; it never hides or blocks the habit
      * (docs/architecture/HABITS_AS_MEMORY.md, section 5). When the alternative names an operation,
-     * three uses of that operation make it a habit of its own and retire the override.
+     * the offer also says how often that operation has been used since.
      */
     Overrides,
 }
@@ -52,13 +49,9 @@ data class ProcedureTraceDeliberation(
 ) {
     init {
         require(author.isNotBlank() && author.length <= 128) { "Invalid deliberation author" }
-        require(text.isNotBlank() && text.length <= ProcedureTraceFlag.MAX_TEXT) {
-            "A deliberation is 1..${ProcedureTraceFlag.MAX_TEXT} characters"
-        }
+        require(text.isNotBlank()) { "A deliberation says something" }
         if (outcome == ProcedureDeliberationOutcome.Overrides) {
-            require(!alternative.isNullOrBlank() && alternative.length <= ProcedureTraceFlag.MAX_TEXT) {
-                "An override names its alternative in 1..${ProcedureTraceFlag.MAX_TEXT} characters"
-            }
+            require(!alternative.isNullOrBlank()) { "An override names its alternative" }
             require(alternativeOperation == null || alternativeOperation.matches(ProcedureTrace.OPERATION)) {
                 "Invalid alternative operation"
             }
@@ -83,11 +76,7 @@ data class ProcedureTraceFlag(
 ) {
     init {
         require(author.isNotBlank() && author.length <= 128) { "Invalid flag author" }
-        require(text.isNotBlank() && text.length <= MAX_TEXT) { "A flag is 1..$MAX_TEXT characters" }
-    }
-
-    companion object {
-        const val MAX_TEXT = 400
+        require(text.isNotBlank()) { "A flag says something" }
     }
 }
 
@@ -185,13 +174,14 @@ data class ProcedureTrace(
         }
     }
 
+    /** What an agent says of a habit is one receipt per habit and text: the same words about two habits are two receipts. */
     val receiptKey: String
         get() = "$workflowId:$taskRunId:$attempt:${phase.name}:${outcome.name}" +
             when (phase) {
                 ProcedureTracePhase.Verification -> ":${verification.name}"
-                ProcedureTracePhase.Flag -> ":${flag?.source?.name}:${flag?.text.hashCode().toUInt().toString(16)}"
+                ProcedureTracePhase.Flag -> ":${flag?.source?.name}:${operation.orEmpty()}:${flag?.text.hashCode().toUInt().toString(16)}"
                 ProcedureTracePhase.Deliberation ->
-                    ":${deliberation?.outcome?.name}:${deliberation?.text.hashCode().toUInt().toString(16)}"
+                    ":${deliberation?.outcome?.name}:${operation.orEmpty()}:${deliberation?.text.hashCode().toUInt().toString(16)}"
                 else -> ""
             }
 

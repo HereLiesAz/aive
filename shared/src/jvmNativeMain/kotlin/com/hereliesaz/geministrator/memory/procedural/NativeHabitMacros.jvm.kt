@@ -63,7 +63,7 @@ internal actual fun habitRefsRecallNatively(
     workflowId: String,
     traces: List<ProcedureTrace>,
     bodies: List<ActionBody>,
-    ledger: String?,
+    ledger: ReplayLedgerState,
     text: String,
     fillText: String,
     settings: HabitSettings,
@@ -73,8 +73,7 @@ internal actual fun habitRefsRecallNatively(
         traces.map { macroJson.encodeToString(ProcedureTrace.serializer(), it) },
         bodies.map { macroJson.encodeToString(ActionBody.serializer(), it) },
         settings.offerAtUses,
-        settings.controlledPassesToConsolidate,
-        ledger,
+        ledger.body(),
         text,
         fillText,
     )

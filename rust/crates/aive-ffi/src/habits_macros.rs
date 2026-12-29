@@ -9,13 +9,16 @@
 //!
 //! The macro planner's recall, `habit_refs_for` (`aive_memory::habits::macros`), is exported too: a [`MacroSource`] over the receipts,
 //! the sidecar bodies and the replay ledger Kotlin hands in, answering the references an event recalls (an exact call, a multi-step
-//! chain, a slotted chain or fold filled from the event) and the filled calls Kotlin writes to the sidecar.
+//! chain, a slotted chain or fold filled from the event) and the filled calls, which Kotlin keeps in memory and writes to the
+//! sidecar only when a task is made from one.
 //!
 //! Not exported (stays Kotlin): the stateful event-cue matcher (`EventHabitCues`), the task builders (`add_proposed_tasks`,
 //! `plan_launch`), which read the app's stores and build workflow tasks.
 //!
 //! Oracles: Kotlin `HabitDecisions.parse`, `ActionBody`, `SlottedActionBody` and `EventCues`; `NativeCoreParityTest` keeps them equal.
 
+use crate::habits_formation::settings_of;
+use crate::habits_values::ledger_state;
 use crate::FfiError;
 use aive_memory::habits::action::{
     ActionBody, ActionGate, ActionRecord, SlotKind, SlottedActionBody,
@@ -23,10 +26,9 @@ use aive_memory::habits::action::{
 use aive_memory::habits::codex;
 use aive_memory::habits::cues;
 use aive_memory::habits::decisions;
-use aive_memory::habits::formation::{executions, form, FormedHabit, HabitSettings};
+use aive_memory::habits::formation::{executions, form, FormedHabit};
 use aive_memory::habits::json::Jv;
 use aive_memory::habits::macros::{habit_refs_for, MacroSource};
-use aive_memory::habits::replay::ReplayLedgerState;
 use aive_memory::habits::sequences::{self, FormedSequence, SlottedSequence};
 use aive_memory::habits::store::ProcedureArtifact;
 use aive_memory::habits::trace::ProcedureDeliberationOutcome;
@@ -76,7 +78,7 @@ pub fn codex_call_of_line(line: String) -> Option<CodexCallRecord> {
     })
 }
 
-/// The decisions in `text`, at most three; a line that does not parse is ignored, never guessed at: Kotlin `HabitDecisions.parse`.
+/// The decisions in `text`; a line that does not parse is ignored, never guessed at: Kotlin `HabitDecisions.parse`.
 #[uniffi::export]
 pub fn habit_decisions_parse(text: String) -> Vec<HabitDecisionRecord> {
     decisions::parse(&text)
@@ -85,7 +87,6 @@ pub fn habit_decisions_parse(text: String) -> Vec<HabitDecisionRecord> {
             operation: d.operation,
             outcome: match d.outcome {
                 ProcedureDeliberationOutcome::Stands => "Stands",
-                ProcedureDeliberationOutcome::Superseded => "Superseded",
                 ProcedureDeliberationOutcome::Overrides => "Overrides",
             }
             .into(),
@@ -215,7 +216,8 @@ pub fn action_fold(bodies: Vec<String>, event_text: String) -> Result<ActionFold
 }
 
 /// What `habit_refs_for` answers: the references an event recalls, and the calls it filled, each as the sidecar artifact (`digest`,
-/// `source`) Kotlin writes to the workflow's own sidecar if it is not there (content-addressed, so the same call is kept once).
+/// `source`) of the workflow's own sidecar. Kotlin writes one there only when a task is made from it: an event that only recalls a
+/// habit stores nothing.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct HabitRefsRecord {
     pub refs: Vec<String>,
@@ -249,7 +251,7 @@ impl MacroSource for SidecarSource {
     fn body(&self, address: &str) -> Option<ActionBody> {
         self.bodies.get(address).cloned()
     }
-    fn store_body(&mut self, artifact: &ProcedureArtifact) {
+    fn hold_body(&mut self, artifact: &ProcedureArtifact) {
         if self.filled.iter().any(|a| a.digest == artifact.digest) {
             return;
         }
@@ -262,8 +264,8 @@ impl MacroSource for SidecarSource {
 
 /// The references an event recalls for `workflow_id`: `aive_memory::habits::macros::habit_refs_for` over the receipts (`traces`, the
 /// JSON bodies a procedure bank stores), the action bodies the sidecar holds (`bodies`, each body's JSON text; one whose text is not
-/// its canonical form is read at its canonical address, so it never answers for another), and the replay ledger text (`None`: replay is
-/// off and nothing is answered). Kotlin `MemoryLayerController.habitRefsFor` is the oracle for the single-step and exact-chain answers.
+/// its canonical form is read at its canonical address, so it never answers for another), and the replay ledger's state (`None`: replay is
+/// off and nothing is answered; one that cannot be read is an error). Kotlin `MemoryLayerController.habitRefsFor` is the oracle for the single-step and exact-chain answers.
 /// Rulings: nothing here runs a call; a text habit replays with no approval, an effect habit is added behind its approval task until the
 /// keeper approves its continued use (the gate that adds it, not this answer), and a decline restarts the count the ledger reads.
 #[uniffi::export]
@@ -273,16 +275,11 @@ pub fn habit_refs_recall(
     traces: Vec<String>,
     bodies: Vec<String>,
     offer_at_uses: i32,
-    controlled_passes_to_consolidate: i32,
     ledger: Option<String>,
     text: String,
     fill_text: String,
 ) -> Result<HabitRefsRecord, FfiError> {
-    let settings = HabitSettings::new(
-        usize::try_from(offer_at_uses).unwrap_or(0),
-        usize::try_from(controlled_passes_to_consolidate).unwrap_or(0),
-    )
-    .map_err(invalid)?;
+    let settings = settings_of(offer_at_uses)?;
     let traces: Vec<ProcedureTrace> = traces
         .iter()
         .map(|b| serde_json::from_str(b).map_err(invalid))
@@ -308,8 +305,7 @@ pub fn habit_refs_recall(
         bodies: by_address.clone(),
         filled: Vec::new(),
     };
-    let state: Option<ReplayLedgerState> =
-        ledger.map(|t| serde_json::from_str(&t).unwrap_or_default());
+    let state = ledger.map(|t| ledger_state(Some(&t))).transpose()?;
     let refs = habit_refs_for(&mut src, state.as_ref(), &text, &fill_text);
     Ok(HabitRefsRecord {
         refs,
@@ -365,7 +361,7 @@ mod tests {
     }
 
     #[test]
-    fn decisions_read_the_three_outcomes_and_ignore_the_rest() {
+    fn decisions_read_the_two_outcomes_and_ignore_the_rest() {
         let text = "Done.\nHABIT-DECISION: github-action:ci.yml | stands | The runner image changed.\n\
                     * habit decision: github-action:ci.yml | overrides | It deploys wrong. | Use v2. | github-action:ci-v2.yml\n\
                     HABIT-DECISION: github-action:ci.yml | supersedes | It needs the integration job first.\n\
@@ -374,14 +370,18 @@ mod tests {
                     HABIT-DECISION: github-action:ci.yml | overrides | only a reason\n\
                     HABIT-DECISION: github-action:ci.yml | stands | fourth";
         let found = habit_decisions_parse(text.into());
-        assert_eq!(found.len(), 3, "at most three are read");
+        assert_eq!(
+            found.len(),
+            3,
+            "a line that replaces a habit is no decision"
+        );
         assert_eq!(found[0].outcome, "Stands");
         assert_eq!(found[1].outcome, "Overrides");
         assert_eq!(
             found[1].alternative_operation.as_deref(),
             Some("github-action:ci-v2.yml")
         );
-        assert_eq!(found[2].outcome, "Superseded");
+        assert_eq!(found[2].text, "fourth");
         assert!(habit_decisions_parse("no decisions here".into()).is_empty());
     }
 
@@ -575,7 +575,6 @@ mod tests {
             receipts(&a, 3, 10),
             vec![a.clone()],
             3,
-            3,
             Some("{}".into()),
             "CI says the flaky test is back".into(),
             "CI says the flaky test is back".into(),
@@ -592,7 +591,6 @@ mod tests {
                 receipts(&a, 3, 10),
                 bodies,
                 3,
-                3,
                 ledger,
                 text.into(),
                 text.into(),
@@ -603,6 +601,17 @@ mod tests {
         assert!(off(None, vec![a.clone()], "the flaky test").is_empty());
         assert!(off(Some("{}".into()), vec![], "the flaky test").is_empty());
         assert!(off(Some("{}".into()), vec![a.clone()], "something else").is_empty());
+        // A ledger that cannot be read recalls nothing and says so.
+        assert!(habit_refs_recall(
+            "wf".into(),
+            receipts(&a, 3, 10),
+            vec![a.clone()],
+            3,
+            Some("{".into()),
+            "the flaky test".into(),
+            "the flaky test".into(),
+        )
+        .is_err());
     }
 
     #[test]
@@ -615,7 +624,6 @@ mod tests {
             "wf".into(),
             traces,
             vec![x, y],
-            3,
             3,
             Some("{}".into()),
             "close issue 303".into(),

@@ -6,16 +6,16 @@ package com.hereliesaz.geministrator.memory.procedural
  * another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback.
  */
 
-/** For each of [habits], whether [ledger] (the stored text, null for none) lets a task propose it as a step. */
-internal expect fun habitValuesEligibleNatively(habits: List<FormedHabit>, ledger: String?): List<Boolean>
+/** For each of [habits], whether [ledger] lets a task propose it as a step. */
+internal expect fun habitValuesEligibleNatively(habits: List<FormedHabit>, ledger: ReplayLedgerState): List<Boolean>
 
 /** The habit that stands for a slotted fold: [members] added up under [operation]. */
 internal expect fun habitValuesAggregateNatively(members: List<FormedHabit>, operation: String): FormedHabit
 
-/** The offered habits whose cue appears in [objective], most matched first then most used, at most three. */
+/** The offered habits whose cue appears in [objective], most matched first then most used. */
 internal expect fun habitValuesSelectNatively(habits: List<FormedHabit>, objective: String): List<HabitOffer>
 
-/** The sequences whose first step [objective] names, at most two. */
+/** The sequences whose first step [objective] names. */
 internal expect fun habitValuesSelectSequencesNatively(sequences: List<FormedSequence>, objective: String): List<FormedSequence>
 
 /** The plain words of [operation]: what a task would name. */
@@ -23,6 +23,12 @@ internal expect fun habitCuesOfNatively(operation: String): List<String>
 
 /** What [habits] and [sequences] add up to, as counts only. */
 internal expect fun habitStatsNatively(habits: List<FormedHabit>, sequences: List<FormedSequence>): HabitOffers.Stats
+
+/** The sentences of [text] that warn about the work the words [cues] name, word for word ([CautionRecognizer.recognize]). */
+internal expect fun recognizeCautionsNatively(text: String, cues: List<String>): List<String>
+
+/** The sentences about that work [recognizeCautionsNatively] did not keep ([CautionRecognizer.candidates]). */
+internal expect fun cautionCandidatesNatively(text: String, cues: List<String>): List<String>
 
 /** The reference of a sequence of action habits (`seq:<op>><op>...`). */
 internal expect fun sequenceRefNatively(operations: List<String>): String

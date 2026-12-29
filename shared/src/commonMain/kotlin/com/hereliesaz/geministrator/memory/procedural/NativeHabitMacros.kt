@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonObject
  * calls it filled for Kotlin to write to the sidecar). The stateful event-cue matcher and the task builders stay Kotlin.
  */
 
-/** The decisions written as `HABIT-DECISION:` lines in [text] ([HabitDecisions]), at most three. */
+/** The decisions written as `HABIT-DECISION:` lines in [text] ([HabitDecisions]). */
 internal expect fun parseHabitDecisionsNatively(text: String): List<HabitDecisions.Decision>
 
 /** A body as the native side canonicalizes it: its one canonical [source], its sidecar [address] (null when over one artifact), what an approval shows. */
@@ -59,7 +59,7 @@ internal data class NativeHabitRefs(val refs: List<String>, val filled: List<Act
 
 /**
  * `MemoryLayerController.habitRefsFor`'s recall over the receipts [traces], the sidecar [bodies] of the action habits in reach and the replay
- * [ledger] text (null: replay is off, nothing is answered). Exact calls, multi-step chains (exact and slotted) and slotted folds filled from
+ * [ledger]. Exact calls, multi-step chains (exact and slotted) and slotted folds filled from
  * [fillText]. A text habit replays with no approval and an effect habit needs the keeper's continued-use approval where it is added; a decline
  * restarts the count. Nothing here runs a call.
  */
@@ -67,7 +67,7 @@ internal expect fun habitRefsRecallNatively(
     workflowId: String,
     traces: List<ProcedureTrace>,
     bodies: List<ActionBody>,
-    ledger: String?,
+    ledger: ReplayLedgerState,
     text: String,
     fillText: String,
     settings: HabitSettings = HabitSettings(),
