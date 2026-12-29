@@ -1008,7 +1008,7 @@ mod tests {
                 MemoryEdge::new(
                     link.as_str(),
                     tag.as_str(),
-                    *id,
+                    id,
                     MemoryRelationKind::Indexes,
                     100,
                 )

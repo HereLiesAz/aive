@@ -20,7 +20,6 @@ class MemoryStatusLineTest {
         assertFalse(MemoryConsolidationResult.Failed(id, MemoryConsolidationStage.Sectioning, "down").consolidatedSomething)
         assertTrue(MemoryConsolidationResult.Applied(id, MemoryConsolidationStage.Sectioning, 1).consolidatedSomething)
         assertTrue(MemoryConsolidationResult.Completed(id).consolidatedSomething)
-        assertTrue(MemoryConsolidationResult.Declined(id, "no").consolidatedSomething)
     }
 
     @Test

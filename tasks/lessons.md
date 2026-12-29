@@ -461,3 +461,11 @@ Every push cancels the running CI. Stacked pushes hid a broken Android file for 
 ## Measure a rule before shipping it (2026-12-29)
 - "Names with the same company are the same thing" was pushed unmeasured and was wrong (0 of 60). Measure first, then write the rule.
 - When real code scores lower than the experiment, suspect the experiment: a hidden cue (both halves equally long) had raised it from 29% to 37%.
+
+## Read every document before touching a shared system (2026-12-29)
+
+"You need to read all the docs and follow all rules and procedures."
+
+- Before proposing or changing anything in `HereLiesAz/workflows`, read its README, everything in `docs/`, and its `tasks/lessons.md` in full. A switch was proposed for behaviour the docs already describe as deliberate: a sync named by hand also starts missed push workflows.
+- A central run that has not appeared may be held, not lost. Look at the controller's queued runs before calling it missing, and never sync or dispatch while one is held: it would start twice.
+- Catch-up looks only at the newest commit on main. A release pushes a version commit, so its own status is then on an older one and a sync starts that release again. Sync before a release or after it finishes, and check what started.
