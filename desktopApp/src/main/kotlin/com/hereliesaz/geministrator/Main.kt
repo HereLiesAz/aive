@@ -18,6 +18,7 @@ import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.distributed.ComputeNodeDescriptor
 import com.hereliesaz.geministrator.distributed.DistributedComputeUiState
 import com.hereliesaz.geministrator.distributed.SettingsDistributedComputeConfigurationStore
+import com.hereliesaz.geministrator.memory.OrtLoraAdapter
 import com.hereliesaz.geministrator.providers.AgentProvider
 import com.hereliesaz.geministrator.providers.onDeviceTextProviderOrNull
 import com.hereliesaz.geministrator.providers.llm.AnthropicMessagesApi
@@ -180,7 +181,7 @@ fun main() {
     // gateway captures the observer.
     val memoryEngines = HostedMemoryEngineProvider(desktopMemoryPlatform())
     val memoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + loggingExceptionHandler("DesktopMemory"))
-    val memoryModelInstaller = DesktopMemoryModelInstaller(httpClient)
+    val memoryModelInstaller = desktopMemoryModelInstaller(httpClient)
     val memorySessions = DesktopOrtMemorySessionManager()
     // Small text tasks on the device, when the keeper turns it on.
     val liteRtLmInstaller = DesktopLiteRtLmModelInstaller(httpClient, com.hereliesaz.geministrator.inference.LiteRtLmModelCatalog.qwen25Instruct05b)
@@ -216,7 +217,7 @@ fun main() {
                         runtime = DesktopOrchestrationSpecialists.runtimeCapabilities,
                         installedAdapter = orchestrationSpecialistInstaller::installed,
                         installedBase = orchestrationSpecialistInstaller::installed,
-                        load = { file -> DesktopLoraAdapter.load(file) },
+                        load = { file -> OrtLoraAdapter.load(file) },
                         trainedFor = { adapter -> adapter.metadata["base"] },
                     ),
                 ),
@@ -234,7 +235,7 @@ fun main() {
         procedureCatalog = com.hereliesaz.geministrator.memory.procedural.desktopSqlProcedureCatalog(memoryLineage),
         engineProvider = DesktopMemoryEngineProvider(memoryEngines, memoryModelInstaller, memorySessions),
         scope = memoryScope,
-        localModels = DesktopMemoryLocalModels(memoryModelInstaller, liteRtLmInstaller, { liteRtLmGenerator.release() }, memoryScope, liteRtLmAdapterInstaller),
+        localModels = desktopLocalModels(memoryModelInstaller, listOfNotNull(liteRtLmInstaller, liteRtLmAdapterInstaller), { liteRtLmGenerator.release() }, memoryScope),
     ).also { it.attach() }
     val entireRecorder = EntireRecorder()
     val desktopEntire = DesktopEntire()

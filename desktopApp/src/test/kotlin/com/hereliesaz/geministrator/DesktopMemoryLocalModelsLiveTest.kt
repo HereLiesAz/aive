@@ -34,7 +34,7 @@ class DesktopMemoryLocalModelsLiveTest {
             }
         }.use { httpClient ->
             DesktopOrtMemorySessionManager().use { sessions ->
-                val installer = DesktopMemoryModelInstaller(httpClient, root)
+                val installer = desktopMemoryModelInstaller(httpClient, root)
                 val engines = DesktopMemoryEngineProvider(
                     HostedMemoryEngineProvider(MemoryMicroAgentPlatform.Linux),
                     installer,

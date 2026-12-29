@@ -104,6 +104,7 @@ Headless runtime integrations a role can use without a provider: the spreadsheet
 Notes.
 
 - Desktop surfaces live under `~/.aive/role-surfaces` (`spreadsheets/`, `databases/`, and one marker file per applied mutation key in `mutations/`); Android keeps the same pieces in the app's private storage and preferences.
+- The on-device ONNX model code (choosing a processor, sessions, the memory vector model with its installer, LoRA adapters) is one copy in `shared/src/jvmOrtMain`; Android and desktop add only their providers, folders and downloader.
 - The XLSX reader and writer is one class, `XlsxCodec` (`shared/src/jvmArchiveMain`), compiled into both JVM targets.
 - A desktop script that returns a promise fails the step (local scripts stay synchronous there); on Android it completes with no output.
 

@@ -1,247 +1,63 @@
 package com.hereliesaz.geministrator
 
 import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer
-import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
-import com.hereliesaz.geministrator.memory.DesktopOrtArtifactResolver
-import com.hereliesaz.geministrator.memory.DesktopOrtEmbeddingInferenceRuntime
-import com.hereliesaz.geministrator.memory.DesktopOrtEmbeddingModelAdapter
 import com.hereliesaz.geministrator.memory.DesktopOrtMemorySessionManager
 import com.hereliesaz.geministrator.memory.EmbeddingAssociationLinkerMicroAgent
 import com.hereliesaz.geministrator.memory.EmbeddingBatch
 import com.hereliesaz.geministrator.memory.HostedMemoryEngineProvider
-import com.hereliesaz.geministrator.memory.MemoryEmbeddingInferenceRequest
-import com.hereliesaz.geministrator.memory.MemoryEngineProvider
-import com.hereliesaz.geministrator.memory.MemoryEngineKind
+import com.hereliesaz.geministrator.memory.InstallableModel
+import com.hereliesaz.geministrator.memory.LocalModels
 import com.hereliesaz.geministrator.memory.MemoryEmbeddingModel
-import com.hereliesaz.geministrator.memory.MemoryLocalModelManager
-import com.hereliesaz.geministrator.memory.MemoryLocalModelStatus
+import com.hereliesaz.geministrator.memory.MemoryEngineKind
+import com.hereliesaz.geministrator.memory.MemoryEngineProvider
 import com.hereliesaz.geministrator.memory.MemoryMicroAgent
-import com.hereliesaz.geministrator.memory.MemoryMicroAgentArtifact
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
+import com.hereliesaz.geministrator.memory.MemoryModelInstaller
+import com.hereliesaz.geministrator.memory.OrtEmbeddingInferenceRuntime
+import com.hereliesaz.geministrator.memory.asInstallable
 import io.ktor.client.HttpClient
 import java.io.File
-import java.nio.LongBuffer
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
-/**
- * The memory layer's vector model ([MemoryEmbeddingModel]) under ~/.aive/models/memory. Only [install] downloads: reading what
- * is installed, and inference, never do. A directory without its [INSTALLED_MARKER] is an install that did not finish.
- */
-internal class DesktopMemoryModelInstaller(
+/** The memory layer's vector model, by default under ~/.aive/models/memory. */
+internal fun desktopMemoryModelInstaller(
     httpClient: HttpClient,
-    private val installRoot: File = File(System.getProperty("user.home"), ".aive/models/memory"),
-) {
-    private val directory = File(installRoot, "${MemoryEmbeddingModel.RELEASE_TAG}/${MemoryEmbeddingModel.ROLE.name.lowercase()}")
-    private val downloader = DesktopResumableFileDownloader(httpClient)
-    private val mutex = Mutex()
-
-    /** The installed, complete model's directory, or null. */
-    fun installed(): File? = directory.takeIf {
-        val marker = File(it, INSTALLED_MARKER)
-        marker.isFile && marker.readText().trim() == MemoryEmbeddingModel.artifact.sha256 && modelFile(it) != null && tokenizerRoot(it) != null
-    }
-
-    suspend fun install(): File = mutex.withLock {
-        installed()?.let { return@withLock it }
-        withContext(Dispatchers.IO) {
-            val artifact = MemoryEmbeddingModel.artifact
-            val staging = File(installRoot, ".staging/${directory.name}").apply { mkdirs() }
-            // Verified parts and .download partials stay in staging on failure, so a retry resumes.
-            val archive = downloader.downloadVerified(
-                url = artifact.downloadUrl,
-                output = File(staging, artifact.assetName),
-                expectedSha256 = artifact.sha256,
-            )
-            val extracted = File(staging, "extracted").apply {
-                deleteRecursively()
-                mkdirs()
-            }
-            extractTarGzSafely(archive, extracted)
-            checkNotNull(modelFile(extracted)) { "${artifact.assetName} has no ONNX model" }
-            checkNotNull(tokenizerRoot(extracted)) { "${artifact.assetName} has no tokenizer.json" }
-            directory.deleteRecursively()
-            directory.parentFile?.mkdirs()
-            if (!extracted.renameTo(directory)) extracted.copyRecursively(directory, overwrite = true)
-            // Written last: a copy cut short has no marker, so it is installed again rather than loaded.
-            File(directory, INSTALLED_MARKER).writeText(artifact.sha256 + "\n")
-            staging.deleteRecursively()
-            installed() ?: error("${artifact.assetName} did not install")
-        }
-    }
-
-    /**
-     * Deletes what earlier versions of the app left here: other releases, models of clerks that are gone, and their unfinished
-     * downloads. Nothing reads them any more. Only the present model and its own staging are kept.
-     */
-    suspend fun removeOutdated() = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            val staging = File(installRoot, ".staging")
-            val kept = setOf(directory, directory.parentFile, staging, File(staging, directory.name))
-            listOf(installRoot, directory.parentFile, staging).forEach { parent ->
-                parent.listFiles().orEmpty().filter { it !in kept }.forEach(File::deleteRecursively)
-            }
-        }
-    }
-
-    suspend fun remove() = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            directory.deleteRecursively()
-            File(installRoot, ".staging/${directory.name}").deleteRecursively()
-        }
-    }
-
-    fun modelFile(root: File): File? {
-        val files = root.walkTopDown().filter(File::isFile).toList()
-        return files.firstOrNull { it.name == "model.onnx" }
-            ?: files.firstOrNull { it.extension.equals("onnx", ignoreCase = true) }
-    }
-
-    /** The directory holding tokenizer.json (and config.json), which may be nested in the archive. */
-    fun tokenizerRoot(root: File): File? =
-        root.walkTopDown().firstOrNull { it.isFile && it.name == "tokenizer.json" }?.parentFile
-
-    private companion object {
-        const val INSTALLED_MARKER = ".installed-sha256"
-    }
+    installRoot: File = File(System.getProperty("user.home"), ".aive/models/memory"),
+): MemoryModelInstaller {
+    val downloader = DesktopResumableFileDownloader(httpClient)
+    return MemoryModelInstaller(
+        installRoot = installRoot,
+        download = { url, output, sha256 -> downloader.downloadVerified(url, output, sha256) },
+        extract = ::extractTarGzSafely,
+    )
 }
 
-private class InstalledDesktopMemoryArtifactResolver(
-    private val installer: DesktopMemoryModelInstaller,
-) : DesktopOrtArtifactResolver {
-    override suspend fun isAvailable(artifact: MemoryMicroAgentArtifact): Boolean = installer.installed() != null
-
-    override suspend fun resolvePath(artifact: MemoryMicroAgentArtifact): String =
-        installer.installed()?.let(installer::modelFile)?.absolutePath
-            ?: error("The local model for ${artifact.artifactId} is not installed")
-}
-
-/** Mean-pooled, L2-normalized sentence embeddings of whole texts, however long ([EmbeddingBatch]). */
-private class DesktopMemoryEmbeddingAdapter(
-    private val installer: DesktopMemoryModelInstaller,
-) : DesktopOrtEmbeddingModelAdapter {
-    private val environment = OrtEnvironment.getEnvironment()
-
-    override suspend fun embed(session: OrtSession, request: MemoryEmbeddingInferenceRequest): List<List<Float>> {
-        val root = installer.installed()?.let(installer::tokenizerRoot)
-            ?: error("The local model for ${request.artifact.artifactId} is not installed")
-        val batch = HuggingFaceTokenizer.newInstance(root.toPath(), EmbeddingBatch.TOKENIZER_OPTIONS).use { tokenizer ->
-            EmbeddingBatch(request.texts.map { tokenizer.encode(it).ids })
-        }
-        val inputs = linkedMapOf<String, OnnxTensor>()
-        try {
-            session.inputInfo.keys.forEach { name ->
-                inputs[name] = OnnxTensor.createTensor(environment, LongBuffer.wrap(batch.input(name)), batch.shape)
-            }
-            session.run(inputs).use { output ->
-                val tensor = (
-                    output.get("sentence_embedding").orElse(null)
-                        ?: output.get("last_hidden_state").orElse(null)
-                        ?: output.iterator().asSequence().map { it.value }.filterIsInstance<OnnxTensor>().firstOrNull()
-                    ) as? OnnxTensor ?: error("Embedding model produced no tensor output")
-                val buffer = tensor.floatBuffer ?: error("Embedding output cannot be represented as floats")
-                return batch.vectors(FloatArray(buffer.remaining()).also { buffer.get(it) }, tensor.info.shape)
-            }
-        } finally {
-            inputs.values.forEach(OnnxTensor::close)
-        }
-    }
-}
-
-/** What is installed (the memory layer's vector model and the LiteRT-LM small-task model), and installs/removals on request from the Memory screen. */
-internal class DesktopMemoryLocalModels(
-    private val installer: DesktopMemoryModelInstaller,
-    private val liteRtInstaller: DesktopLiteRtLmModelInstaller,
-    /** Called after the LiteRT-LM model is installed or removed, so a loaded engine is dropped. */
-    private val onLiteRtLmChanged: suspend () -> Unit,
+/** What the Memory screen lists: the vector model and the LiteRT-LM small-task models. [onLiteRtLmChanged] drops a loaded engine. */
+internal fun desktopLocalModels(
+    installer: MemoryModelInstaller,
+    liteRtLm: List<DesktopLiteRtLmModelInstaller>,
+    onLiteRtLmChanged: suspend () -> Unit,
     scope: CoroutineScope,
-    /** The merged app-integration model, pinned in `LiteRtLmModelCatalog.adapterModel` from the app-integration-v1 release. */
-    private val adapterInstaller: DesktopLiteRtLmModelInstaller? = null,
-) : MemoryLocalModelManager {
-    private val mutableModels = MutableStateFlow(emptyList<MemoryLocalModelStatus>())
-    override val models: StateFlow<List<MemoryLocalModelStatus>> = mutableModels.asStateFlow()
-
-    init {
-        scope.launch(Dispatchers.IO) {
-            refresh()
-            installer.removeOutdated()
-        }
-    }
-
-    // Asked for from the UI: walking the model files and dropping a loaded engine must not run on its thread.
-    override suspend fun install(id: String): Unit = withContext(Dispatchers.IO) {
-        mark(id) { it.copy(installing = true, error = null) }
-        val failure = runCatching {
-            if (adapterInstaller != null && id == adapterInstaller.artifact.id) {
-                adapterInstaller.install()
-                onLiteRtLmChanged()
-            } else if (id == liteRtInstaller.artifact.id) {
-                liteRtInstaller.install()
-                onLiteRtLmChanged()
-            } else {
-                requireMemoryModel(id)
-                installer.install()
-            }
-        }.exceptionOrNull()
-        if (failure is kotlinx.coroutines.CancellationException) throw failure
-        refresh()
-        failure?.let { error -> mark(id) { it.copy(error = error.message ?: error::class.simpleName) } }
-    }
-
-    override suspend fun remove(id: String): Unit = withContext(Dispatchers.IO) {
-        if (adapterInstaller != null && id == adapterInstaller.artifact.id) {
-            onLiteRtLmChanged()
-            adapterInstaller.remove()
-        } else if (id == liteRtInstaller.artifact.id) {
-            onLiteRtLmChanged()
-            liteRtInstaller.remove()
-        } else {
-            requireMemoryModel(id)
-            installer.remove()
-        }
-        refresh()
-    }
-
-    private fun refresh() {
-        mutableModels.value = listOf(
-            MemoryLocalModelStatus(
-                id = MemoryEmbeddingModel.ROLE.name,
-                eyebrow = MemoryEmbeddingModel.ROLE.name,
-                name = MemoryEmbeddingModel.artifact.assetName,
-                installed = installer.installed() != null,
-            ),
-        ) + MemoryLocalModelStatus(
-            id = liteRtInstaller.artifact.id,
+): LocalModels = LocalModels(
+    installables = listOf(installer.asInstallable()) + liteRtLm.map { model ->
+        InstallableModel(
+            id = model.artifact.id,
             eyebrow = "LiteRT-LM",
-            name = liteRtInstaller.artifact.displayName,
-            installed = liteRtInstaller.modelFile() != null,
-        ) + listOfNotNull(
-            adapterInstaller?.let {
-                MemoryLocalModelStatus(
-                    id = it.artifact.id,
-                    eyebrow = "LiteRT-LM",
-                    name = it.artifact.displayName,
-                    installed = it.modelFile() != null,
-                )
+            name = model.artifact.displayName,
+            isInstalled = { model.modelFile() != null },
+            install = {
+                model.install()
+                onLiteRtLmChanged()
+            },
+            remove = {
+                onLiteRtLmChanged()
+                model.remove()
             },
         )
-    }
-
-    private fun requireMemoryModel(id: String) = require(id == MemoryEmbeddingModel.ROLE.name) { "Unknown local model $id" }
-
-    private fun mark(id: String, change: (MemoryLocalModelStatus) -> MemoryLocalModelStatus) {
-        mutableModels.value = mutableModels.value.map { if (it.id == id) change(it) else it }
-    }
-}
+    },
+    scope = scope,
+    atStart = installer::removeOutdated,
+)
 
 /**
  * Desktop memory engines: the vector model with ONNX Runtime as the local engine, and [hosted]
@@ -249,11 +65,12 @@ internal class DesktopMemoryLocalModels(
  */
 internal class DesktopMemoryEngineProvider(
     private val hosted: HostedMemoryEngineProvider,
-    private val installer: DesktopMemoryModelInstaller,
+    private val installer: MemoryModelInstaller,
     sessions: DesktopOrtMemorySessionManager,
 ) : MemoryEngineProvider by hosted {
-    private val resolver = InstalledDesktopMemoryArtifactResolver(installer)
-    private val embeddingRuntime = DesktopOrtEmbeddingInferenceRuntime(sessions, resolver, DesktopMemoryEmbeddingAdapter(installer))
+    private val embeddingRuntime = OrtEmbeddingInferenceRuntime(sessions, installer) { tokenizer, texts ->
+        HuggingFaceTokenizer.newInstance(tokenizer.toPath(), EmbeddingBatch.TOKENIZER_OPTIONS).use { all -> texts.map { all.encode(it).ids } }
+    }
 
     /** The vector model is used as soon as it is installed; every other clerk stays programmatic until the keeper picks one. */
     override fun defaultEngine(role: MemoryMicroAgentRole): MemoryEngineKind? =

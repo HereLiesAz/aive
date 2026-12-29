@@ -1,4 +1,4 @@
-package com.hereliesaz.geministrator
+package com.hereliesaz.geministrator.memory
 
 import java.io.File
 import java.nio.ByteBuffer
@@ -6,8 +6,9 @@ import java.nio.ByteOrder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
-class DesktopLoraAdapterTest {
+class OrtLoraAdapterTest {
     @Test
     fun halfPrecisionWidensExactly() {
         val cases = mapOf(
@@ -15,9 +16,11 @@ class DesktopLoraAdapterTest {
             0x7BFF to 65504f, 0x0001 to 5.9604645e-8f, 0x03FF to 6.097555e-5f,
         )
         cases.forEach { (bits, expected) ->
-            assertEquals(expected, DesktopLoraAdapter.halfToFloat(bits.toShort()), "0x%04x".format(bits))
+            assertEquals(expected, OrtLoraAdapter.halfToFloat(bits.toShort()), "0x%04x".format(bits))
         }
-        assertEquals(Float.POSITIVE_INFINITY, DesktopLoraAdapter.halfToFloat(0x7C00.toShort()))
+        assertEquals(Float.POSITIVE_INFINITY, OrtLoraAdapter.halfToFloat(0x7C00.toShort()))
+        assertEquals(-0f, OrtLoraAdapter.halfToFloat(0x8000.toShort()))
+        assertTrue(OrtLoraAdapter.halfToFloat(0x7E00.toShort()).isNaN())
     }
 
     /** Same layout the notebook's `save_adapter_file` writes. */
@@ -28,7 +31,7 @@ class DesktopLoraAdapterTest {
             name = "onnx::MatMul_1",
             halves = shortArrayOf(0x3C00, 0xC000.toShort(), 0x0000, 0x3800),
         )
-        DesktopLoraAdapter.load(file).use { adapter ->
+        OrtLoraAdapter.load(file).use { adapter ->
             assertEquals("orchestration:base:int8", adapter.metadata["base"])
             val tensor = adapter.tensors.getValue("onnx::MatMul_1")
             assertEquals(listOf(2L, 2L), tensor.info.shape.toList())
@@ -40,7 +43,7 @@ class DesktopLoraAdapterTest {
     @Test
     fun rejectsOtherSafetensors() {
         val file = safetensors(metadata = """{"format":"pt"}""", name = "w", halves = shortArrayOf(0))
-        assertFailsWith<IllegalArgumentException> { DesktopLoraAdapter.load(file) }
+        assertFailsWith<IllegalArgumentException> { OrtLoraAdapter.load(file) }
     }
 
     private fun safetensors(metadata: String, name: String, halves: ShortArray): File {

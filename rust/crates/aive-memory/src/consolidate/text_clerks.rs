@@ -432,6 +432,25 @@ mod tests {
     }
 
     #[test]
+    fn a_tag_is_words_of_the_text_it_came_from() {
+        let text = "The team saved the build cache and removed the old folder. Verify the backup.";
+        let packet = packet(Stage::Tags, vec![section("s", text)]);
+        let said = crate::bank::terms::query_tokens(text);
+        for role in [Role::NounTagger, Role::VerbTagger] {
+            let batch = tag_packet(&packet, role, 1, &analyzer()).unwrap();
+            assert!(!batch.nodes_to_add.is_empty(), "{role:?}");
+            for tag in &batch.nodes_to_add {
+                for word in crate::bank::terms::query_tokens(&tag.text) {
+                    assert!(
+                        said.iter().any(|s| s.starts_with(&word)),
+                        "{word} is not in the text"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_long_session_loses_no_tag_and_every_phrase_is_its_own_words() {
         let texts: Vec<String> = (0..300)
             .map(|i| format!("The team deleted the cache{i} folder. We didn't move the backup."))

@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.inference.LocalModelLoadPlan
 import com.hereliesaz.geministrator.inference.LocalModelRuntimeCapabilities
 import com.hereliesaz.geministrator.memory.DesktopOrtMemorySessionManager
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentModelSpec
+import com.hereliesaz.geministrator.memory.OrtLoraAdapter
 import com.hereliesaz.geministrator.orchestration.AppIntegrationInstallState
 import com.hereliesaz.geministrator.orchestration.AppIntegrationRelease
 import com.hereliesaz.geministrator.orchestration.CatalogBackedLocalOrchestrationSpecialistRuntime
@@ -242,8 +243,8 @@ internal class DesktopLocalOrchestrationModelExecutor(
 ) : LocalOrchestrationModelExecutor {
     private var sessions = DesktopOrtMemorySessionManager()
 
-    private val adapters = object : LinkedHashMap<String, DesktopLoraAdapter>(ADAPTER_CACHE_SIZE, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DesktopLoraAdapter>): Boolean =
+    private val adapters = object : LinkedHashMap<String, OrtLoraAdapter>(ADAPTER_CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, OrtLoraAdapter>): Boolean =
             (size > ADAPTER_CACHE_SIZE).also { evict -> if (evict) eldest.value.close() }
     }
 
@@ -252,7 +253,7 @@ internal class DesktopLocalOrchestrationModelExecutor(
     fun reset() {
         sessions.close()
         synchronized(adapters) {
-            adapters.values.forEach(DesktopLoraAdapter::close)
+            adapters.values.forEach(OrtLoraAdapter::close)
             adapters.clear()
         }
         sessions = DesktopOrtMemorySessionManager()
@@ -273,7 +274,7 @@ internal class DesktopLocalOrchestrationModelExecutor(
                 val file = installer.installed(plan.adapter) ?: return null
                 // Serialized: an adapter's tensors must not be evicted while a run still reads them.
                 synchronized(adapters) {
-                    val adapter = adapters.getOrPut(plan.adapter.sha256) { DesktopLoraAdapter.load(file) }
+                    val adapter = adapters.getOrPut(plan.adapter.sha256) { OrtLoraAdapter.load(file) }
                     val expectedBase = adapter.metadata["base"]
                     require(expectedBase == null || expectedBase == plan.base.logicalArtifactId) {
                         "${plan.adapter.assetName} was trained for $expectedBase, not ${plan.base.logicalArtifactId}"

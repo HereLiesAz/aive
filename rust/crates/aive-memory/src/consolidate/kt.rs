@@ -4,14 +4,11 @@
 
 use std::cmp::Ordering;
 
+pub use crate::bank::codec::{cmp_utf16, java_string_hash as java_hash_code};
+
 /// The UTF-16 units of `s`: what a Kotlin `String` is made of.
 pub fn units(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
-}
-
-/// `String.compareTo`: lexicographic over UTF-16 units (Rust's `str` order is by code point, which differs above U+D800).
-pub fn cmp_utf16(a: &str, b: &str) -> Ordering {
-    a.encode_utf16().cmp(b.encode_utf16())
 }
 
 /// `String.length`: the number of UTF-16 units.
@@ -103,12 +100,6 @@ pub fn stable_hash(text: &str) -> String {
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     format!("{hash:x}")
-}
-
-/// Java `String.hashCode`.
-pub fn java_hash_code(text: &str) -> i32 {
-    text.encode_utf16()
-        .fold(0i32, |h, u| h.wrapping_mul(31).wrapping_add(u as i32))
 }
 
 /// Kotlin `Int.toString(16)`: signed, lowercase.

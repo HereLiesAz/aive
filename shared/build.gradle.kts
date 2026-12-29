@@ -140,6 +140,9 @@ kotlin {
         getByName("androidMain").kotlin.srcDir("src/jvmNativeMain/kotlin")
         getByName("desktopMain").kotlin.srcDir("src/jvmNativeMain/kotlin")
         getByName("desktopMain").resources.srcDir(generatedAiveFfiHostDir)
+        // The on-device ONNX models (sessions, vector model, adapters): both JVM targets.
+        getByName("androidMain").kotlin.srcDir("src/jvmOrtMain/kotlin")
+        getByName("desktopMain").kotlin.srcDir("src/jvmOrtMain/kotlin")
         // The MCP script sandbox (QuickJsScriptSandbox): both JVM targets.
         getByName("androidMain").kotlin.srcDir("src/jvmSandboxMain/kotlin")
         getByName("desktopMain").kotlin.srcDir("src/jvmSandboxMain/kotlin")

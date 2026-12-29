@@ -13,6 +13,7 @@ import com.hereliesaz.geministrator.inference.LocalModelLoadPlan
 import com.hereliesaz.geministrator.inference.LocalModelRuntimeCapabilities
 import com.hereliesaz.geministrator.memory.AndroidOrtMemorySessionManager
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentModelSpec
+import com.hereliesaz.geministrator.memory.OrtLoraAdapter
 import com.hereliesaz.geministrator.orchestration.AppIntegrationInstallState
 import com.hereliesaz.geministrator.orchestration.AppIntegrationRelease
 import com.hereliesaz.geministrator.orchestration.CatalogBackedLocalOrchestrationSpecialistRuntime
@@ -26,11 +27,7 @@ import com.hereliesaz.geministrator.orchestration.OrchestrationQuestion
 import com.hereliesaz.geministrator.orchestration.OrchestrationSpecialistPrompts
 import com.hereliesaz.geministrator.orchestration.OrchestrationUtilityRole
 import io.ktor.client.HttpClient
-import java.io.BufferedInputStream
-import java.io.BufferedOutputStream
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.nio.ShortBuffer
@@ -41,8 +38,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 
 internal object AndroidOrchestrationSpecialists {
     val runtimeCapabilities = LocalModelRuntimeCapabilities(
@@ -219,28 +214,6 @@ internal class AndroidOrchestrationSpecialistInstaller(
 
     private fun String.safeName() = replace(Regex("[^A-Za-z0-9._-]"), "_")
 
-    private fun extractTarGzSafely(archive: File, destination: File) {
-        val root = destination.canonicalFile
-        TarArchiveInputStream(
-            GzipCompressorInputStream(BufferedInputStream(FileInputStream(archive))),
-        ).use { tar ->
-            while (true) {
-                val entry = tar.nextEntry ?: break
-                val output = File(root, entry.name).canonicalFile
-                check(output.path == root.path || output.path.startsWith(root.path + File.separator)) {
-                    "Unsafe archive entry"
-                }
-                when {
-                    entry.isDirectory -> output.mkdirs()
-                    entry.isFile -> {
-                        output.parentFile?.mkdirs()
-                        BufferedOutputStream(FileOutputStream(output)).use { stream -> tar.copyTo(stream) }
-                    }
-                }
-            }
-        }
-    }
-
     private companion object {
         const val INSTALLED_MARKER = ".installed-sha256"
     }
@@ -250,9 +223,9 @@ internal class AndroidLocalOrchestrationModelExecutor(
     private val installer: AndroidOrchestrationSpecialistInstaller,
 ) : LocalOrchestrationModelExecutor, AutoCloseable {
     private val generator = AndroidOrchestrationCausalGenerator()
-    private val adapters = object : LinkedHashMap<String, AndroidLoraAdapter>(ADAPTER_CACHE_SIZE, 0.75f, true) {
+    private val adapters = object : LinkedHashMap<String, OrtLoraAdapter>(ADAPTER_CACHE_SIZE, 0.75f, true) {
         override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<String, AndroidLoraAdapter>,
+            eldest: MutableMap.MutableEntry<String, OrtLoraAdapter>,
         ): Boolean = (size > ADAPTER_CACHE_SIZE).also { evict ->
             if (evict) eldest.value.close()
         }
@@ -264,7 +237,7 @@ internal class AndroidLocalOrchestrationModelExecutor(
     fun reset() {
         sessions.close()
         synchronized(adapters) {
-            adapters.values.forEach(AndroidLoraAdapter::close)
+            adapters.values.forEach(OrtLoraAdapter::close)
             adapters.clear()
         }
         sessions = AndroidOrtMemorySessionManager()
@@ -274,7 +247,7 @@ internal class AndroidLocalOrchestrationModelExecutor(
     override fun close() {
         sessions.close()
         synchronized(adapters) {
-            adapters.values.forEach(AndroidLoraAdapter::close)
+            adapters.values.forEach(OrtLoraAdapter::close)
             adapters.clear()
         }
     }
@@ -302,7 +275,7 @@ internal class AndroidLocalOrchestrationModelExecutor(
                 val file = installer.installed(plan.adapter) ?: return null
                 synchronized(adapters) {
                     val adapter = adapters.getOrPut(plan.adapter.sha256) {
-                        AndroidLoraAdapter.load(file)
+                        OrtLoraAdapter.load(file)
                     }
                     val expectedBase = adapter.metadata["base"]
                     require(expectedBase == null || expectedBase == plan.base.logicalArtifactId) {

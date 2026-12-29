@@ -1,10 +1,6 @@
 //! Small helpers that reproduce what Kotlin's standard library does, where a stored value depends on it.
 
-/// `String.hashCode()`: 31-based over the UTF-16 code units, wrapping in 32 bits.
-pub fn string_hash(text: &str) -> i32 {
-    text.encode_utf16()
-        .fold(0i32, |h, u| h.wrapping_mul(31).wrapping_add(i32::from(u)))
-}
+pub use crate::bank::codec::{cmp_utf16, java_string_hash as string_hash};
 
 /// `hashCode().toUInt().toString(16)`.
 pub fn hash_hex(text: &str) -> String {
@@ -52,11 +48,6 @@ pub fn squash_spaces(text: &str) -> String {
         .join(" ")
         .ktrim()
         .to_string()
-}
-
-/// Compares strings the way Kotlin's `String.compareTo` does: by UTF-16 code unit.
-pub fn cmp_utf16(a: &str, b: &str) -> std::cmp::Ordering {
-    a.encode_utf16().cmp(b.encode_utf16())
 }
 
 /// `groupBy`: groups in the order their keys first appear, each group in input order.

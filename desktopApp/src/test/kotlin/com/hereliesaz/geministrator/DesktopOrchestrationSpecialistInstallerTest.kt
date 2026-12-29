@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.inference.LocalModelArtifactKind
+import com.hereliesaz.geministrator.memory.OrtLoraAdapter
 import com.hereliesaz.geministrator.providers.AppIntegrationAdapterSelector
 import com.hereliesaz.geministrator.orchestration.AppIntegrationInstallState
 import com.hereliesaz.geministrator.orchestration.DecisionInformedOrchestrationUtilities
@@ -125,12 +126,12 @@ class DesktopOrchestrationSpecialistInstallerTest {
         }
     }
 
-    private fun selector() = AppIntegrationAdapterSelector<File, DesktopLoraAdapter>(
+    private fun selector() = AppIntegrationAdapterSelector<File, OrtLoraAdapter>(
         release = installer::appIntegrationRelease,
         runtime = DesktopOrchestrationSpecialists.runtimeCapabilities,
         installedAdapter = installer::installed,
         installedBase = installer::installed,
-        load = { file -> DesktopLoraAdapter.load(file) },
+        load = { file -> OrtLoraAdapter.load(file) },
         trainedFor = { adapter -> adapter.metadata["base"] },
     )
 
@@ -169,7 +170,7 @@ class DesktopOrchestrationSpecialistInstallerTest {
         val selector = selector()
         try {
             val chosen = selector.select()
-            assertIs<AppIntegrationAdapterSelector.Selection.Adapter<File, DesktopLoraAdapter>>(chosen)
+            assertIs<AppIntegrationAdapterSelector.Selection.Adapter<File, OrtLoraAdapter>>(chosen)
             assertEquals(setOf("onnx::MatMul_1"), chosen.adapter.tensors.keys)
             assertEquals(File(root, "orchestration_base_v4_int8"), chosen.baseRoot)
         } finally {

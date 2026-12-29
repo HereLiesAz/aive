@@ -17,7 +17,7 @@ interface OnDeviceAdapterNoteSource {
 /**
  * Decides, for the ONNX small-task generators, whether the released app-integration adapter can run.
  * Platform-neutral: [F] is the platform's file
- * type and [A] its loaded adapter (the orchestration executors' `AndroidLoraAdapter` / `DesktopLoraAdapter`),
+ * type and [A] its loaded adapter (the orchestration executors' `OrtLoraAdapter`),
  * reached through [load] and [trainedFor], so there is one adapter loader and this holds only the decision.
  *
  * The adapter is used only when it and the shared base it names are both installed and verified, the file

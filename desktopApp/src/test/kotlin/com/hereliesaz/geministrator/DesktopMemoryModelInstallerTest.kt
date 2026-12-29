@@ -20,7 +20,7 @@ class DesktopMemoryModelInstallerTest {
                 ".staging/${MemoryEmbeddingModel.RELEASE_TAG}/shared-base/model.tar.gz",
             )
             (present + old).forEach { File(root, it).apply { parentFile.mkdirs(); writeText("x") } }
-            HttpClient(CIO).use { DesktopMemoryModelInstaller(it, root).removeOutdated() }
+            HttpClient(CIO).use { desktopMemoryModelInstaller(it, root).removeOutdated() }
             assertEquals(present.toSet(), root.walkTopDown().filter { it.isFile }.map { it.relativeTo(root).invariantSeparatorsPath }.toSet())
         } finally {
             root.deleteRecursively()

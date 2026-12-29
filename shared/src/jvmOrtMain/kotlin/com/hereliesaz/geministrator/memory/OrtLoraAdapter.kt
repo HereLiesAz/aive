@@ -1,4 +1,4 @@
-package com.hereliesaz.aive
+package com.hereliesaz.geministrator.memory
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
@@ -14,8 +14,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 
-/** Android loader for Aive's safetensors LoRA graph-input adapters. */
-internal class AndroidLoraAdapter private constructor(
+/**
+ * A role's LoRA weights as ONNX tensors, keyed by the shared base graph's input names.
+ *
+ * The file is the notebook's `aive-lora-inputs` safetensors: fp16 (or fp32) tensors already oriented
+ * the way the base graph consumes them. Values are widened to fp32, the graph's input type.
+ */
+class OrtLoraAdapter private constructor(
     val tensors: Map<String, OnnxTensor>,
     val metadata: Map<String, String>,
 ) : AutoCloseable {
@@ -24,20 +29,11 @@ internal class AndroidLoraAdapter private constructor(
     companion object {
         const val FORMAT = "aive-lora-inputs"
         private val json = Json { ignoreUnknownKeys = true }
-        private const val MAX_HEADER_BYTES = 16L * 1024 * 1024
 
-        fun load(
-            file: File,
-            environment: OrtEnvironment = OrtEnvironment.getEnvironment(),
-        ): AndroidLoraAdapter {
+        fun load(file: File, environment: OrtEnvironment = OrtEnvironment.getEnvironment()): OrtLoraAdapter {
             RandomAccessFile(file, "r").use { raf ->
-                val headerLength = ByteBuffer
-                    .wrap(ByteArray(8).also(raf::readFully))
-                    .order(ByteOrder.LITTLE_ENDIAN)
-                    .long
-                require(headerLength in 2..MAX_HEADER_BYTES) {
-                    "${file.name}: invalid safetensors header"
-                }
+                val headerLength = ByteBuffer.wrap(ByteArray(8).also(raf::readFully)).order(ByteOrder.LITTLE_ENDIAN).long
+                require(headerLength in 2..MAX_HEADER_BYTES) { "${file.name}: invalid safetensors header" }
                 val header = json.parseToJsonElement(
                     ByteArray(headerLength.toInt()).also(raf::readFully).decodeToString(),
                 ).jsonObject
@@ -45,21 +41,15 @@ internal class AndroidLoraAdapter private constructor(
                 val metadata = (header["__metadata__"] as? JsonObject)
                     ?.mapValues { it.value.jsonPrimitive.content }
                     .orEmpty()
-                require(metadata["format"] == FORMAT) {
-                    "${file.name} is not an $FORMAT adapter"
-                }
-
+                require(metadata["format"] == FORMAT) { "${file.name} is not an $FORMAT adapter" }
                 val tensors = linkedMapOf<String, OnnxTensor>()
                 try {
                     header.forEach { (name, entry) ->
                         if (name == "__metadata__") return@forEach
                         val info = entry.jsonObject
                         val dtype = info.getValue("dtype").jsonPrimitive.content
-                        val shape = info.getValue("shape").jsonArray
-                            .map { it.jsonPrimitive.long }
-                            .toLongArray()
-                        val (begin, end) = info.getValue("data_offsets").jsonArray
-                            .map { it.jsonPrimitive.long }
+                        val shape = info.getValue("shape").jsonArray.map { it.jsonPrimitive.long }.toLongArray()
+                        val (begin, end) = info.getValue("data_offsets").jsonArray.map { it.jsonPrimitive.long }
                         val count = shape.fold(1L, Long::times)
                         val width = when (dtype) {
                             "F16" -> 2
@@ -69,32 +59,27 @@ internal class AndroidLoraAdapter private constructor(
                         require(end - begin == count * width && dataStart + end <= raf.length()) {
                             "${file.name}: bad offsets for $name"
                         }
-
                         val bytes = ByteArray((end - begin).toInt())
                         raf.seek(dataStart + begin)
                         raf.readFully(bytes)
                         val raw = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
                         val values = FloatArray(count.toInt()) { index ->
-                            if (width == 2) halfToFloat(raw.getShort(index * 2))
-                            else raw.getFloat(index * 4)
+                            if (width == 2) halfToFloat(raw.getShort(index * 2)) else raw.getFloat(index * 4)
                         }
-                        tensors[name] = OnnxTensor.createTensor(
-                            environment,
-                            FloatBuffer.wrap(values),
-                            shape,
-                        )
+                        tensors[name] = OnnxTensor.createTensor(environment, FloatBuffer.wrap(values), shape)
                     }
                 } catch (failure: Throwable) {
                     tensors.values.forEach(OnnxTensor::close)
                     throw failure
                 }
-
-                return AndroidLoraAdapter(tensors, metadata)
+                return OrtLoraAdapter(tensors, metadata)
             }
         }
 
-        /** IEEE 754 binary16 -> binary32. */
-        internal fun halfToFloat(half: Short): Float {
+        private const val MAX_HEADER_BYTES = 16L * 1024 * 1024
+
+        /** IEEE 754 binary16 → binary32 (JDK 17 has no Float.float16ToFloat). */
+        fun halfToFloat(half: Short): Float {
             val bits = half.toInt() and 0xFFFF
             val sign = (bits and 0x8000) shl 16
             val exponent = (bits ushr 10) and 0x1F
@@ -102,6 +87,7 @@ internal class AndroidLoraAdapter private constructor(
             val out = when {
                 exponent == 0 && mantissa == 0 -> sign
                 exponent == 0 -> {
+                    // Subnormal: normalize.
                     var m = mantissa
                     var e = -1
                     do {

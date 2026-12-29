@@ -7,6 +7,7 @@ import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
 import com.hereliesaz.geministrator.memory.AndroidOrtMemorySessionManager
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentModelSpec
+import com.hereliesaz.geministrator.memory.OrtLoraAdapter
 import com.hereliesaz.geministrator.providers.AppIntegrationAdapterSelector
 import com.hereliesaz.geministrator.providers.OnDeviceAdapterNoteSource
 import com.hereliesaz.geministrator.providers.OnDeviceRuntimeUnavailableException
@@ -29,7 +30,7 @@ import kotlinx.coroutines.withContext
 /**
  * Small text tasks on Android, on the released app-integration adapter and the shared base it was trained on, both installed
  * from Settings, Local orchestration. It runs on that base with the adapter's LoRA tensors, read by the same loader the
- * orchestration specialists use ([AndroidLoraAdapter]). Nothing is downloaded here. If either is missing, the adapter is
+ * orchestration specialists use ([OrtLoraAdapter]). Nothing is downloaded here. If either is missing, the adapter is
  * unreadable, was built for another base or lacks inputs the graph needs, this runtime is not available: the next one in
  * line does the task, and [adapterNote] says why.
  */
@@ -37,7 +38,7 @@ internal class AndroidOnDeviceTextGenerator(
     private val sessions: AndroidOrtMemorySessionManager,
     private val generator: AndroidOrchestrationCausalGenerator = AndroidOrchestrationCausalGenerator(),
     /** The released app-integration adapter's selection. */
-    private val appIntegration: AppIntegrationAdapterSelector<File, AndroidLoraAdapter>,
+    private val appIntegration: AppIntegrationAdapterSelector<File, OrtLoraAdapter>,
 ) : OnDeviceTextGenerator, OnDeviceAdapterNoteSource {
     override fun isReady(): Boolean = appIntegration.available()
 

@@ -5,6 +5,7 @@
 //! [`features`] must build exactly the strings the training script's `features()` builds; `tools/memory_lexicon/pos_tagger_golden.tsv` pins
 //! the two together. Code tokens arrive masked as [`CODE_TOKEN`], which the model was trained to read as names.
 
+use crate::recall::embedder::fnv1a64;
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::Arc;
@@ -33,12 +34,6 @@ impl<W> std::fmt::Debug for PerceptronTagger<W> {
             .field("features", &self.weights.len())
             .finish_non_exhaustive()
     }
-}
-
-fn fnv64(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
-    })
 }
 
 fn suffix(word: &str) -> &str {
@@ -103,7 +98,10 @@ impl<W: WordNet> PerceptronTagger<W> {
                         });
                         cells.push(parsed.ok_or_else(|| format!("not a weight: {cell:?}"))?);
                     }
-                    weights.insert(fnv64(feature), (from as u32, (cells.len() - from) as u16));
+                    weights.insert(
+                        fnv1a64("", feature),
+                        (from as u32, (cells.len() - from) as u16),
+                    );
                 }
                 _ => {}
             }
@@ -193,7 +191,7 @@ impl<W: WordNet> PosTagger for PerceptronTagger<W> {
                 None => {
                     scores.fill(0);
                     for feature in self.features(i, word, &context, prev, prev2) {
-                        if let Some(&(from, count)) = self.weights.get(&fnv64(&feature)) {
+                        if let Some(&(from, count)) = self.weights.get(&fnv1a64("", &feature)) {
                             let from = from as usize;
                             for &(tag, weight) in &self.cells[from..from + usize::from(count)] {
                                 scores[usize::from(tag)] += i64::from(weight);
