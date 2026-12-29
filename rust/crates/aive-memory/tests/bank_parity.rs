@@ -29,11 +29,13 @@ fn bodies(c: &Connection, table: &str) -> Vec<String> {
     s.query_map([], |r| r.get::<_, String>(0))
         .unwrap()
         .map(|r| r.unwrap())
+        // The relation that hid a memory is gone from the bank.
+        .filter(|body: &String| !body.contains("\"relation\":\"Supersedes\""))
         .collect()
 }
 
 /// de-Java'd: was `schema_is_memory_sq_verbatim` (the schema equalled Kotlin's `Memory.sq`). The schema is now the Rust-native layout:
-/// a fresh bank holds exactly `SCHEMA`, at schema version 2, in WAL mode.
+/// a fresh bank holds exactly `SCHEMA`, at the current schema version, in WAL mode.
 #[test]
 fn a_fresh_bank_holds_exactly_the_rust_native_schema() {
     let dir = tempfile::tempdir().unwrap();
@@ -176,7 +178,6 @@ fn generated_mutations() -> Vec<MemoryStoreMutation> {
             episodes_to_add: vec![episodes[1].clone()],
             nodes_to_add: nodes[4..].to_vec(),
             edges_to_add: edges[3..].to_vec(),
-            condensation_declines_to_add: vec!["noun-gradle|verb-build".into()],
             ..Default::default()
         },
         MemoryStoreMutation {
@@ -233,10 +234,6 @@ fn a_bank_written_by_rust_holds_the_kotlin_rows_byte_for_byte() {
             .map(|e| serde_json::to_string(e).unwrap())
             .collect::<Vec<_>>(),
         kq
-    );
-    assert_eq!(
-        snapshot.declined_condensations,
-        vec!["noun-gradle|verb-build".to_string()]
     );
     assert_eq!(snapshot.revision, 3);
 }
@@ -388,10 +385,6 @@ fn keyed_reads() {
             .len(),
         2
     );
-    let sup = store
-        .superseded_among(&[MemoryNodeId::new("sum-1"), MemoryNodeId::new("sum-2")])
-        .unwrap();
-    assert_eq!(sup, HashSet::from([MemoryNodeId::new("sum-1")]));
     assert_eq!(
         ids(store.recent_clerk_nodes(2, 0).unwrap()),
         vec!["ctx-2", "sum-2"]

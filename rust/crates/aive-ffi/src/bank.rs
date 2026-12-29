@@ -8,7 +8,7 @@
 //! the rows returned. Nothing is written and nothing is created: a missing file is an error.
 //!
 //! Slice 4 adds [`NativeBank`]: the Rust-owned store. Rust holds the one connection to the bank file; Kotlin holds only the object, and does not
-//! open the file itself. The file is in the Rust-native layout (schema 2: typed columns, binary `postcard` bodies, WAL; docs/RUST-DE-JAVA.md,
+//! open the file itself. The file is in the Rust-native layout (schema 3: typed columns, binary `postcard` bodies, WAL; docs/RUST-DE-JAVA.md,
 //! "Rust-native bank layout"); a bank in the retired Kotlin layout is refused with a re-import message, nothing is migrated. The records still
 //! cross this boundary as JSON, which Rust re-encodes from the binary bodies on a whole-bank read.
 
@@ -18,7 +18,6 @@ use aive_memory::bank::{
     MemoryEpisodeId, MemoryError, MemoryNodeId, MemoryNodeKind, MemoryQueueStatus,
     MemoryRelationKind, MemorySectionId, MemoryStoreMutation, StoredVector,
 };
-use aive_memory::consolidate::adapter::rewrites_shrink_guard;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -65,8 +64,6 @@ pub struct BankRows {
     pub edges: Vec<String>,
     /// Every `MemoryQueueEntry` body, in sequence order (the queue changes in place, so it always comes whole).
     pub queue: Vec<String>,
-    /// Every declined condensation cluster key.
-    pub declined_condensations: Vec<String>,
 }
 
 fn refused(e: aive_memory::bank::MemoryError) -> FfiError {
@@ -127,8 +124,6 @@ pub struct BankMutation {
     pub edges: Vec<String>,
     /// `MemoryQueueEntry` bodies: each is added, or replaces the entry with its id.
     pub queue_upserts: Vec<String>,
-    /// Condensation cluster keys to remember as declined.
-    pub condensation_declines: Vec<String>,
 }
 
 /// A saved vector (Kotlin `StoredVector`): the memory it is for, the hash of the text it was made from, and the vector.
@@ -203,9 +198,8 @@ impl NativeBank {
     /// whose records may cite its ancestors'. Another connection holding the file's lock is waited for a few seconds.
     #[uniffi::constructor]
     pub fn open(path: String, allow_external_references: bool) -> Result<Arc<Self>, FfiError> {
-        let store = SqlMemoryStore::open(Path::new(&path), allow_external_references)
-            .map_err(owned)?
-            .with_guard(rewrites_shrink_guard());
+        let store =
+            SqlMemoryStore::open(Path::new(&path), allow_external_references).map_err(owned)?;
         Ok(Arc::new(Self { store }))
     }
 
@@ -232,7 +226,6 @@ impl NativeBank {
             nodes_to_add: decode_all(&mutation.nodes)?,
             edges_to_add: decode_all(&mutation.edges)?,
             queue_upserts: decode_all(&mutation.queue_upserts)?,
-            condensation_declines_to_add: mutation.condensation_declines,
         };
         self.store
             .commit(expected_revision, &mutation)
@@ -332,19 +325,6 @@ impl NativeBank {
                 .edges_of_relation_touching(relation, &node_ids(ids))
                 .map_err(owned)?,
         )
-    }
-
-    /// Of these memories, the ones a `Supersedes` link in this bank replaces.
-    pub fn superseded_among(&self, ids: Vec<String>) -> Result<Vec<String>, FfiError> {
-        let mut found: Vec<String> = self
-            .store
-            .superseded_among(&node_ids(ids))
-            .map_err(owned)?
-            .into_iter()
-            .map(|id| id.value)
-            .collect();
-        found.sort();
-        Ok(found)
     }
 
     /// How many clerk-made memories the bank holds.
@@ -518,7 +498,6 @@ fn rows_of(rows: aive_memory::bank::store::RawRows) -> Result<BankRows, FfiError
         nodes: rows.nodes,
         edges: rows.edges,
         queue: rows.queue,
-        declined_condensations: rows.declined_condensations,
     })
 }
 
@@ -639,7 +618,6 @@ mod tests {
         assert_eq!(rows.episodes.len(), want.episodes.len());
         assert_eq!(rows.sections.len(), want.sections.len());
         assert_eq!(rows.queue.len(), want.queue.len());
-        assert_eq!(rows.declined_condensations, want.declined_condensations);
         // The bodies are the stored ones, byte for byte: they decode to the very records the store holds.
         for (body, node) in rows.nodes.iter().zip(&want.nodes) {
             assert_eq!(&serde_json::from_str::<MemoryNode>(body).unwrap(), &**node);
@@ -744,7 +722,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("owned.db");
         let path = file.to_string_lossy().into_owned();
-        // A directory that does not exist yet is made; the bank is created in the Rust-native layout (user_version 2).
+        // A directory that does not exist yet is made; the bank is created in the Rust-native layout (user_version 3).
         let nested = dir.path().join("banks/deeper/new.db");
         let created = NativeBank::open(nested.to_string_lossy().into_owned(), false).unwrap();
         assert_eq!(created.revision().unwrap(), 0);
@@ -753,7 +731,7 @@ mod tests {
             .unwrap()
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 2); // de-Java'd: was 1 (Kotlin's schema version)
+        assert_eq!(version, aive_memory::bank::store::SCHEMA_VERSION);
 
         let bank = NativeBank::open(path.clone(), false).unwrap();
         let a = text_node(
@@ -802,16 +780,8 @@ mod tests {
             Err(FfiError::MemoryInvalid { .. })
         ));
         assert_eq!(bank.revision().unwrap(), 1);
-        // The rewrite-shrink rule is installed: a version far longer than the memory it supersedes is refused.
-        let long = text_node("v", MemoryNodeKind::Context, &"x".repeat(2_000), 8);
-        let rewrite = MemoryEdge::new("e3", "v", "c0", MemoryRelationKind::Supersedes, 9).unwrap();
         let small = text_node("c0", MemoryNodeKind::Context, "tiny", 8);
         assert!(bank.commit(1, mutation(vec![small], vec![])).unwrap());
-        assert!(matches!(
-            bank.commit(2, mutation(vec![long], vec![rewrite])),
-            Err(FfiError::MemoryInvalid { reason }) if reason.contains("never grows")
-        ));
-        assert_eq!(bank.revision().unwrap(), 2);
 
         // Another connection to the same file (the reads of slices 1 to 3 still open their own) sees what was committed.
         let seen = bank_read(path.clone()).unwrap();
@@ -872,7 +842,6 @@ mod tests {
                 .len(),
             1
         );
-        assert!(bank.superseded_among(vec!["a".into()]).unwrap().is_empty());
         assert_eq!(
             bank.clerk_nodes_without_vectors("s@1/3".into(), 10)
                 .unwrap()

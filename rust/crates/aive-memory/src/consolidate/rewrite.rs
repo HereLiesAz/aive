@@ -8,20 +8,17 @@
 //!
 //! The retention weight of a sentence is the salience filter's score ([`weigher`]); `fit` and `compress` take it as a parameter.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use super::blend::condense_text;
-use super::kt::{cmp_f64, cmp_utf16, len16, lowercase, memory_join, trim};
+use super::kt::{cmp_utf16, len16, lowercase, memory_join, trim};
 use super::model::{Bank, Edge, Node, Relation};
 use super::salience;
 use super::sentences::{memory_sentences, AWB, WS};
 use super::strength::{accumulate_association_evidence, is_associative_evidence};
-use super::time::{
-    occurrences, time_range_metadata, version_valid_from, MEMORY_OCCURRENCES, MEMORY_VALID_UNTIL,
-};
 
 pub const MEMORY_LIFESPAN_PASSES: i32 = 10;
 pub const MEMORY_MIDPOINT_FRACTION: f64 = 0.6;
@@ -257,33 +254,6 @@ pub fn normalize(text: &str) -> String {
 
 /// Last resort: drop function words, then cut at a word boundary.
 
-fn select(
-    parts: &[String],
-    limit: usize,
-    separator: &str,
-    weight: &dyn Fn(&str) -> f64,
-) -> Vec<usize> {
-    let weights: Vec<f64> = parts.iter().map(|p| weight(p)).collect();
-    let mut order: Vec<usize> = (0..parts.len()).collect();
-    order.sort_by(|&a, &b| cmp_f64(weights[b], weights[a]).then(a.cmp(&b)));
-    let mut chosen: Vec<usize> = Vec::new();
-    let mut length = 0usize;
-    for i in order {
-        let extra = len16(&parts[i])
-            + if chosen.is_empty() {
-                0
-            } else {
-                len16(separator)
-            };
-        if length + extra <= limit {
-            chosen.push(i);
-            length += extra;
-        }
-    }
-    chosen.sort_unstable();
-    chosen
-}
-
 /// `MemoryRewrite.compress`: `text` in `limit` characters with something of every sentence in it ([`super::blend`]), and the sentences there
 /// was no room for.
 pub fn compress(text: &str, limit: i32, weight: &dyn Fn(&str) -> f64) -> Compression {
@@ -296,193 +266,4 @@ pub fn compress(text: &str, limit: i32, weight: &dyn Fn(&str) -> f64) -> Compres
     }
     let (text, dropped) = condense_text(text, limit, weight);
     Compression { text, dropped }
-}
-
-/// `MemoryRewrite.isExactRepeat`: every contributor states exactly `text`; folding repeats rewrites nothing.
-pub fn is_exact_repeat(bank: &Bank, text: &str, contributors: &[String]) -> bool {
-    let ids: HashSet<&str> = contributors.iter().map(String::as_str).collect();
-    let texts: Vec<String> = bank
-        .nodes
-        .iter()
-        .filter(|n| ids.contains(n.id.as_str()))
-        .map(|n| normalize(&n.text))
-        .collect();
-    let wanted = normalize(text);
-    !texts.is_empty() && texts.iter().all(|t| *t == wanted)
-}
-
-/// `MemoryRewrite.fit`: a rewrite of `predecessors` fitted to its limit, with the detail it drops.
-pub fn fit(
-    bank: &Bank,
-    text: &str,
-    predecessors: &[String],
-    weight: &dyn Fn(&str) -> f64,
-) -> Compression {
-    if is_exact_repeat(bank, text, predecessors) {
-        return Compression {
-            text: text.to_string(),
-            dropped: Vec::new(),
-        };
-    }
-    compress(
-        text,
-        memory_rewrite_limit(&contributor_states(bank, predecessors)),
-        weight,
-    )
-}
-
-/// `MemoryRewrite.versionMetadata`: the version's curve state, time range and occurrences, from its predecessors.
-pub fn version_metadata(bank: &Bank, predecessors: &[String]) -> BTreeMap<String, String> {
-    let states = contributor_states(bank, predecessors);
-    let mut out = BTreeMap::new();
-    if states.is_empty() {
-        return out;
-    }
-    let (original, pass) = memory_rewrite_state(&states);
-    out.insert(MEMORY_ORIGINAL_SIZE.to_string(), original.to_string());
-    out.insert(MEMORY_REWRITE_PASS.to_string(), kt_double_to_string(pass));
-    out.extend(time_range_metadata(bank, predecessors));
-    out.insert(
-        MEMORY_OCCURRENCES.to_string(),
-        occurrences(bank, predecessors).to_string(),
-    );
-    out
-}
-
-/// `MemoryRewrite.spillFor`: the dropped detail of a rewrite `version` as a separate new memory linked to it (not growth).
-pub fn spill_for(version: &Node, dropped: &[String]) -> Option<(Node, Edge)> {
-    if dropped.is_empty() {
-        return None;
-    }
-    let id = format!("detail:{}", version.id);
-    let spill = Node {
-        id: id.clone(),
-        kind: version.kind,
-        text: dropped.join(" "),
-        source_episode_ids: version.source_episode_ids.clone(),
-        source_section_ids: Vec::new(),
-        salience: 0.5,
-        confidence: 1.0,
-        created_at: version.created_at,
-        metadata: BTreeMap::from([("detailOf".to_string(), version.id.clone())]),
-        valid_from: version.valid_from,
-    };
-    let mut edge = Edge::new(
-        &format!("{id}:associated:{}", version.id),
-        &id,
-        &version.id,
-        Relation::AssociatedWith,
-        1.0,
-        version.created_at,
-    );
-    edge.metadata.insert("basis".into(), "detail-spill".into());
-    Some((spill, edge))
-}
-
-/// `fitCondensation`: the folded version fitted to its sources by weight, whatever clerk wrote it, with the detail it drops as a
-/// separate linked memory.
-pub fn fit_condensation(
-    bank: &Bank,
-    sources: &[String],
-    batch: super::condense::Batch,
-    weight: &dyn Fn(&str) -> f64,
-) -> super::condense::Batch {
-    let [generalized] = batch.nodes.as_slice() else {
-        return batch;
-    };
-    let fitted = fit(bank, &generalized.text, sources, weight);
-    let mut version = generalized.clone();
-    version.text = fitted.text;
-    version.metadata.extend(version_metadata(bank, sources));
-    // It restates its sources, so it holds once all of them do; they stop at that time.
-    version.valid_from = version_valid_from(bank, sources).unwrap_or(generalized.valid_from);
-    let spill = spill_for(&version, &fitted.dropped);
-    let mut edges = batch.edges;
-    let mut nodes = vec![version];
-    if let Some((node, edge)) = spill {
-        nodes.push(node);
-        edges.push(edge);
-    }
-    super::condense::Batch { nodes, edges }
-}
-
-/// `condensationEngineEdges`: the edges only the engine writes for a condensation: the sources' divergence markers and variant
-/// attestations carried over to the generalized memory (its sources agree, so it states what they state), then `Supersedes` from the
-/// generalized memory to every source (consolidation rewrites; each edge records when its source stopped being valid).
-pub fn condensation_engine_edges(bank: &Bank, sources: &[String], generalized: &Node) -> Vec<Edge> {
-    let source_ids: HashSet<&str> = sources.iter().map(String::as_str).collect();
-    let valid_until = version_valid_from(bank, sources).unwrap_or(generalized.valid_from);
-    let existing: HashSet<&str> = bank.edges.iter().map(|e| e.id.as_str()).collect();
-    let mut inherited: Vec<Edge> = Vec::new();
-    let mut put = |edge: Edge| match inherited.iter_mut().find(|e| e.id == edge.id) {
-        Some(slot) => *slot = edge,
-        None => inherited.push(edge),
-    };
-    for edge in &bank.edges {
-        match edge.relation {
-            Relation::Diverges => {
-                let partner = if source_ids.contains(edge.from.as_str())
-                    && !source_ids.contains(edge.to.as_str())
-                {
-                    &edge.to
-                } else if source_ids.contains(edge.to.as_str())
-                    && !source_ids.contains(edge.from.as_str())
-                {
-                    &edge.from
-                } else {
-                    continue;
-                };
-                let (from, to) = if cmp_utf16(&generalized.id, partner).is_le() {
-                    (&generalized.id, partner)
-                } else {
-                    (partner, &generalized.id)
-                };
-                let id = format!("diverges:{from}|{to}");
-                if !existing.contains(id.as_str()) {
-                    let mut copy = edge.clone();
-                    copy.id = id;
-                    copy.from = from.clone();
-                    copy.to = to.clone();
-                    copy.created_at = generalized.created_at;
-                    copy.metadata
-                        .insert("inheritedFrom".into(), edge.id.clone());
-                    put(copy);
-                }
-            }
-            Relation::Attests if source_ids.contains(edge.from.as_str()) => {
-                let id = format!("attests:{}|{}", generalized.id, edge.to);
-                if !existing.contains(id.as_str()) {
-                    let mut copy = edge.clone();
-                    copy.id = id;
-                    copy.from = generalized.id.clone();
-                    copy.created_at = generalized.created_at;
-                    copy.metadata
-                        .insert("recordedAt".into(), generalized.created_at.to_string());
-                    copy.metadata.insert(
-                        "sourceEpisodeIds".into(),
-                        generalized.source_episode_ids.join(","),
-                    );
-                    copy.metadata
-                        .insert("inheritedFrom".into(), edge.from.clone());
-                    put(copy);
-                }
-            }
-            _ => {}
-        }
-    }
-    let supersedes = sources.iter().map(|id| {
-        let mut edge = Edge::new(
-            &format!("{}:supersedes:{id}", generalized.id),
-            &generalized.id,
-            id,
-            Relation::Supersedes,
-            1.0,
-            generalized.created_at,
-        );
-        edge.metadata.insert("basis".into(), "condensation".into());
-        edge.metadata
-            .insert(MEMORY_VALID_UNTIL.into(), valid_until.to_string());
-        edge
-    });
-    inherited.into_iter().chain(supersedes).collect()
 }

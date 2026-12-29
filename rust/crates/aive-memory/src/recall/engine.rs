@@ -9,7 +9,7 @@
 
 use super::assoc::{fan_damping, weighted_traversal_score};
 use super::bank_recall::BankRecall;
-use super::index::{RecallIndex, MEMORY_VALID_UNTIL};
+use super::index::RecallIndex;
 use super::vectors::{new_index, rescore_exact, TextEmbedder, VectorIndex, BINARY_RERANK_FACTOR};
 use crate::bank::budget::BankBudget;
 use crate::bank::codec::{cmp_utf16, java_string_hash, normalized};
@@ -20,7 +20,6 @@ use crate::consolidate::adapter;
 use crate::consolidate::language::WordNetLexicon;
 use crate::consolidate::pair_summary;
 use crate::consolidate::summary_chain::SummarizerChain;
-use crate::consolidate::wordnet::WordNetContrast;
 use indexmap::IndexMap;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -200,7 +199,6 @@ pub struct MemoryRecallHit {
     pub deliberations: Vec<Arc<MemoryNode>>,
     pub pair_summaries: Vec<MemoryPairSummary>,
     pub outline: Vec<Arc<MemoryNode>>,
-    pub valid_until_epoch_millis: Option<i64>,
 }
 
 /// `MemoryRecallBundle`.
@@ -555,7 +553,7 @@ impl GraphRecall {
                 state.indexed_text.insert(MemoryNodeId::new(id), hash);
             }
         }
-        // Superseded memories leave the index; only current ones are searched.
+        // A memory the view does not hold leaves the index.
         let gone: Vec<MemoryNodeId> = state
             .indexed_text
             .keys()
@@ -904,7 +902,6 @@ impl GraphRecall {
                     },
                     pair_summaries: Vec::new(),
                     outline: Vec::new(),
-                    valid_until_epoch_millis: index.valid_until_of(id),
                     node,
                 })
             })
@@ -1194,7 +1191,6 @@ fn recall_from_seeds(
             } else {
                 Vec::new()
             },
-            valid_until_epoch_millis: index.valid_until_of(&node.id),
             pair_summaries: Vec::new(),
             outline: Vec::new(),
             node,
@@ -1256,6 +1252,3 @@ fn project_to_kinds(
     }
     result
 }
-
-/// Re-exported for callers that build a query and want the validity metadata key.
-pub const VALID_UNTIL_KEY: &str = MEMORY_VALID_UNTIL;

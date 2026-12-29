@@ -377,8 +377,8 @@ impl ProgrammaticIndex {
         }
     }
 
-    /// Drops a memory (it was superseded).
-    pub fn retire(&mut self, id: &str) {
+    /// Takes out the entry an [`insert`](Self::insert) of the same memory replaces.
+    fn retire(&mut self, id: &str) {
         let Some(old) = self.recs.remove(id) else {
             return;
         };
@@ -1060,19 +1060,11 @@ pub fn programmatic_association_candidates(
     if limit == 0 || nodes.len() < 2 {
         return Vec::new();
     }
-    let superseded: HashSet<&str> = edges
-        .iter()
-        .filter(|e| e.relation == Relation::Supersedes)
-        .map(|e| e.to.as_str())
-        .collect();
     let mut index = ProgrammaticIndex::new();
     for e in episodes {
         index.add_episode(e.clone());
     }
-    for n in nodes
-        .iter()
-        .filter(|n| n.kind.is_clerk_memory() && !superseded.contains(n.id.as_str()))
-    {
+    for n in nodes.iter().filter(|n| n.kind.is_clerk_memory()) {
         index.insert(rec_of(n));
     }
     if index.active_count() < 2 {

@@ -77,6 +77,8 @@ struct Case {
     want: Vec<Want>,
 }
 
+/// The Kotlin linkers passed over a memory a `Supersedes` link pointed at. Nothing is passed over now, so such a memory (and the link) is
+/// left out of the case's bank: the bank the answers were computed over.
 fn cases() -> Vec<Case> {
     let text = include_str!("data/jvm_memory_lexical_fixture.txt");
     let lines: Vec<&str> = text.lines().collect();
@@ -86,28 +88,38 @@ fn cases() -> Vec<Case> {
             let w: Vec<&str> = pair[0].split(' ').collect();
             assert_eq!(w[1], "LEX");
             let limit: i64 = w[3].parse().unwrap();
-            let nodes = w[4]
+            let nodes: Vec<Node> = w[4]
                 .split('|')
                 .map(|n| {
                     let f: Vec<&str> = n.split(';').collect();
                     Node::new(&dec(f[0]), kind(f[1]), &dec(f[3]), f[2].parse().unwrap())
                 })
                 .collect();
-            let edges = if w[5] == "-" {
+            let links: Vec<(bool, Edge)> = if w[5] == "-" {
                 Vec::new()
             } else {
                 w[5].split('|')
                     .map(|e| {
                         let f: Vec<&str> = e.split(';').collect();
-                        let relation = if f[3] == "Supersedes" {
-                            Relation::Supersedes
-                        } else {
-                            Relation::AssociatedWith
-                        };
-                        Edge::new(&dec(f[0]), &dec(f[1]), &dec(f[2]), relation, 1.0, 1)
+                        (
+                            f[3] == "Supersedes",
+                            Edge::new(
+                                &dec(f[0]),
+                                &dec(f[1]),
+                                &dec(f[2]),
+                                Relation::AssociatedWith,
+                                1.0,
+                                1,
+                            ),
+                        )
                     })
                     .collect()
             };
+            let hidden: HashSet<String> = links
+                .iter()
+                .filter(|(hides, _)| *hides)
+                .map(|(_, e)| e.to.clone())
+                .collect();
             Case {
                 now: w[2].parse().unwrap(),
                 limit: if limit < 0 {
@@ -115,8 +127,15 @@ fn cases() -> Vec<Case> {
                 } else {
                     limit as usize
                 },
-                nodes,
-                edges,
+                nodes: nodes
+                    .into_iter()
+                    .filter(|n| !hidden.contains(&n.id))
+                    .collect(),
+                edges: links
+                    .into_iter()
+                    .filter(|(hides, _)| !hides)
+                    .map(|(_, e)| e)
+                    .collect(),
                 want: wanted(pair[1].strip_prefix("O ").unwrap()),
             }
         })
@@ -209,17 +228,11 @@ fn a_focus_gets_the_oracles_edges_that_touch_it() {
         .enumerate()
         .filter(|(_, c)| c.limit == usize::MAX)
     {
-        let superseded: HashSet<&str> = c
-            .edges
-            .iter()
-            .filter(|e| e.relation == Relation::Supersedes)
-            .map(|e| e.to.as_str())
-            .collect();
         let mut index = LexicalIndex::new();
         let active: Vec<&Node> = c
             .nodes
             .iter()
-            .filter(|n| n.kind.is_clerk_memory() && !superseded.contains(n.id.as_str()))
+            .filter(|n| n.kind.is_clerk_memory())
             .collect();
         if active.len() < 2 {
             continue;
@@ -274,9 +287,9 @@ fn a_focus_gets_the_oracles_edges_that_touch_it() {
     assert!(checked > 100, "{checked}");
 }
 
-/// Break test for the bound: a memory retired from the index stops grouping; a stop-feature group (over 50 and 5%) makes no edge.
+/// Break test for the bound: a memory put in again with other text groups by that text; a stop-feature group (over 50 and 5%) makes no edge.
 #[test]
-fn a_retired_memory_and_a_stop_feature_make_no_edges() {
+fn a_reworded_memory_and_a_stop_feature_make_no_edges() {
     let mut index = LexicalIndex::new();
     for i in 0..60 {
         index.insert(entry_of(&Node::new(
@@ -310,7 +323,12 @@ fn a_retired_memory_and_a_stop_feature_make_no_edges() {
     assert!(!small
         .candidates(&focus, &HashSet::new(), 1, Bounds::UNBOUNDED)
         .is_empty());
-    small.retire("a");
+    small.insert(entry_of(&Node::new(
+        "a",
+        NodeKind::Context,
+        "tea under the old bridge",
+        1,
+    )));
     assert!(small
         .candidates(&focus, &HashSet::new(), 1, Bounds::UNBOUNDED)
         .is_empty());

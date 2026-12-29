@@ -791,15 +791,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_clerk(
     ): Int
-    external fun uniffi_aive_ffi_checksum_func_consolidate_condensation_clusters(
-    ): Int
-    external fun uniffi_aive_ffi_checksum_func_consolidate_condensation_plans(
-    ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_contrast(
     ): Int
-    external fun uniffi_aive_ffi_checksum_func_consolidate_fit_condensation(
-    ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_pair_summaries(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_consolidate_similar(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_pair_summary_texts(
     ): Int
@@ -1021,8 +1017,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_sections_by_ids(
     ): Int
-    external fun uniffi_aive_ffi_checksum_method_nativebank_superseded_among(
-    ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_term_memory_count(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_habitrefproposer_proposable(
@@ -1155,8 +1149,6 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_aive_ffi_fn_method_nativebank_sections_by_ids(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_method_nativebank_superseded_among(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_nativebank_term_memory_count(`ptr`: Long,`term`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_clone_habitrefproposer(`handle`: Long,uniffi_out_err: Pointer, 
@@ -1247,15 +1239,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_clerk(`role`: RustBuffer.ByValue,`packet`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_consolidate_condensation_clusters(`path`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`newestSettles`: Byte,`policy`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_consolidate_condensation_plans(`path`: RustBuffer.ByValue,`episodeId`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_contrast(`path`: RustBuffer.ByValue,`episodeId`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_consolidate_fit_condensation(`path`: RustBuffer.ByValue,`sourceIds`: RustBuffer.ByValue,`batch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_pair_summaries(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,`texts`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_consolidate_similar(`path`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`policy`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_pair_summary_texts(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1588,19 +1576,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_clerk() and 0xFFFF) != 17692) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_condensation_clusters() and 0xFFFF) != 49241) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_condensation_plans() and 0xFFFF) != 64851) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_contrast() and 0xFFFF) != 53997) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_fit_condensation() and 0xFFFF) != 45081) {
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_pair_summaries() and 0xFFFF) != 1188) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_pair_summaries() and 0xFFFF) != 61702) {
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_similar() and 0xFFFF) != 8084) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_pair_summary_texts() and 0xFFFF) != 42862) {
@@ -1931,9 +1913,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_nativebank_sections_by_ids() and 0xFFFF) != 8609) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_superseded_among() and 0xFFFF) != 14095) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_nativebank_term_memory_count() and 0xFFFF) != 44602) {
@@ -3634,11 +3613,6 @@ public interface NativeBankInterface {
     fun `sectionsByIds`(`ids`: List<kotlin.String>): List<kotlin.String>
     
     /**
-     * Of these memories, the ones a `Supersedes` link in this bank replaces.
-     */
-    fun `supersededAmong`(`ids`: List<kotlin.String>): List<kotlin.String>
-    
-    /**
      * How many clerk-made memories hold `term`.
      */
     fun `termMemoryCount`(`term`: kotlin.String): kotlin.ULong
@@ -4190,24 +4164,6 @@ open class NativeBank: Disposable, AutoCloseable, NativeBankInterface
     callWithHandle {
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_method_nativebank_sections_by_ids(
-        it,
-        
-        FfiConverterSequenceString.lower(`ids`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Of these memories, the ones a `Supersedes` link in this bank replaces.
-     */
-    @Throws(FfiException::class)override fun `supersededAmong`(`ids`: List<kotlin.String>): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_superseded_among(
         it,
         
         FfiConverterSequenceString.lower(`ids`),_status)
@@ -5901,11 +5857,6 @@ data class BankMutation (
      * `MemoryQueueEntry` bodies: each is added, or replaces the entry with its id.
      */
     var `queueUpserts`: List<kotlin.String>
-    , 
-    /**
-     * Condensation cluster keys to remember as declined.
-     */
-    var `condensationDeclines`: List<kotlin.String>
     
 ){
     
@@ -5927,7 +5878,6 @@ public object FfiConverterTypeBankMutation: FfiConverterRustBuffer<BankMutation>
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
-            FfiConverterSequenceString.read(buf),
         )
     }
 
@@ -5936,8 +5886,7 @@ public object FfiConverterTypeBankMutation: FfiConverterRustBuffer<BankMutation>
             FfiConverterSequenceString.allocationSize(value.`sections`) +
             FfiConverterSequenceString.allocationSize(value.`nodes`) +
             FfiConverterSequenceString.allocationSize(value.`edges`) +
-            FfiConverterSequenceString.allocationSize(value.`queueUpserts`) +
-            FfiConverterSequenceString.allocationSize(value.`condensationDeclines`)
+            FfiConverterSequenceString.allocationSize(value.`queueUpserts`)
     )
 
     override fun write(value: BankMutation, buf: ByteBuffer) {
@@ -5946,7 +5895,6 @@ public object FfiConverterTypeBankMutation: FfiConverterRustBuffer<BankMutation>
             FfiConverterSequenceString.write(value.`nodes`, buf)
             FfiConverterSequenceString.write(value.`edges`, buf)
             FfiConverterSequenceString.write(value.`queueUpserts`, buf)
-            FfiConverterSequenceString.write(value.`condensationDeclines`, buf)
     }
 }
 
@@ -6099,11 +6047,6 @@ data class BankRows (
      * Every `MemoryQueueEntry` body, in sequence order (the queue changes in place, so it always comes whole).
      */
     var `queue`: List<kotlin.String>
-    , 
-    /**
-     * Every declined condensation cluster key.
-     */
-    var `declinedCondensations`: List<kotlin.String>
     
 ){
     
@@ -6128,7 +6071,6 @@ public object FfiConverterTypeBankRows: FfiConverterRustBuffer<BankRows> {
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
-            FfiConverterSequenceString.read(buf),
         )
     }
 
@@ -6140,8 +6082,7 @@ public object FfiConverterTypeBankRows: FfiConverterRustBuffer<BankRows> {
             FfiConverterSequenceString.allocationSize(value.`sections`) +
             FfiConverterSequenceString.allocationSize(value.`nodes`) +
             FfiConverterSequenceString.allocationSize(value.`edges`) +
-            FfiConverterSequenceString.allocationSize(value.`queue`) +
-            FfiConverterSequenceString.allocationSize(value.`declinedCondensations`)
+            FfiConverterSequenceString.allocationSize(value.`queue`)
     )
 
     override fun write(value: BankRows, buf: ByteBuffer) {
@@ -6153,7 +6094,6 @@ public object FfiConverterTypeBankRows: FfiConverterRustBuffer<BankRows> {
             FfiConverterSequenceString.write(value.`nodes`, buf)
             FfiConverterSequenceString.write(value.`edges`, buf)
             FfiConverterSequenceString.write(value.`queue`, buf)
-            FfiConverterSequenceString.write(value.`declinedCondensations`, buf)
     }
 }
 
@@ -6744,63 +6684,8 @@ public object FfiConverterTypeCodexCallRecord: FfiConverterRustBuffer<CodexCallR
 
 
 /**
- * The fields of `MemoryConsolidationPolicy` the cluster search reads, as the app holds them.
- */
-data class CondensationPolicy (
-    /**
-     * The weakest `SimilarTo` link that joins two memories.
-     */
-    var `minimumSimilarityWeight`: kotlin.Float
-    , 
-    /**
-     * The batch size the newest-settles pass cuts to.
-     */
-    var `condensationBatchSize`: kotlin.UInt
-    , 
-    /**
-     * By `MemoryNodeKind` name: a component of more than this many similar memories is offered. A kind not named never is.
-     */
-    var `maxSimilarPerKind`: Map<kotlin.String, kotlin.UInt>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCondensationPolicy: FfiConverterRustBuffer<CondensationPolicy> {
-    override fun read(buf: ByteBuffer): CondensationPolicy {
-        return CondensationPolicy(
-            FfiConverterFloat.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterMapStringUInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CondensationPolicy) = (
-            FfiConverterFloat.allocationSize(value.`minimumSimilarityWeight`) +
-            FfiConverterUInt.allocationSize(value.`condensationBatchSize`) +
-            FfiConverterMapStringUInt.allocationSize(value.`maxSimilarPerKind`)
-    )
-
-    override fun write(value: CondensationPolicy, buf: ByteBuffer) {
-            FfiConverterFloat.write(value.`minimumSimilarityWeight`, buf)
-            FfiConverterUInt.write(value.`condensationBatchSize`, buf)
-            FfiConverterMapStringUInt.write(value.`maxSimilarPerKind`, buf)
-    }
-}
-
-
-
-/**
  * What a pass adds, as the JSON bodies of the bank's own records (`MemorySection`, `MemoryNode`, `MemoryEdge`: the codec the
- * SQLite file and `SettingsMemoryStore.defaultJson` share). Add-only: nothing is superseded in place, deleted or deduplicated.
+ * SQLite file and `SettingsMemoryStore.defaultJson` share). Add-only: nothing is changed in place, deleted or deduplicated.
  */
 data class ConsolidationBatch (
     /**
@@ -6849,6 +6734,53 @@ public object FfiConverterTypeConsolidationBatch: FfiConverterRustBuffer<Consoli
             FfiConverterSequenceString.write(value.`sections`, buf)
             FfiConverterSequenceString.write(value.`nodes`, buf)
             FfiConverterSequenceString.write(value.`edges`, buf)
+    }
+}
+
+
+
+/**
+ * The fields of `MemoryConsolidationPolicy` consolidation reads, as the app holds them.
+ */
+data class ConsolidationPolicy (
+    /**
+     * The weakest `SimilarTo` link that joins two memories.
+     */
+    var `minimumSimilarityWeight`: kotlin.Float
+    , 
+    /**
+     * By `MemoryNodeKind` name: a group of more than this many similar memories is consolidated. A kind not named never is.
+     */
+    var `maxSimilarPerKind`: Map<kotlin.String, kotlin.UInt>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeConsolidationPolicy: FfiConverterRustBuffer<ConsolidationPolicy> {
+    override fun read(buf: ByteBuffer): ConsolidationPolicy {
+        return ConsolidationPolicy(
+            FfiConverterFloat.read(buf),
+            FfiConverterMapStringUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ConsolidationPolicy) = (
+            FfiConverterFloat.allocationSize(value.`minimumSimilarityWeight`) +
+            FfiConverterMapStringUInt.allocationSize(value.`maxSimilarPerKind`)
+    )
+
+    override fun write(value: ConsolidationPolicy, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`minimumSimilarityWeight`, buf)
+            FfiConverterMapStringUInt.write(value.`maxSimilarPerKind`, buf)
     }
 }
 
@@ -7630,77 +7562,6 @@ public object FfiConverterTypeFailureWaiterFacts: FfiConverterRustBuffer<Failure
             FfiConverterSequenceString.write(value.`dependsOn`, buf)
             FfiConverterOptionalTypeTaskRunStatusKind.write(value.`status`, buf)
             FfiConverterBoolean.write(value.`conditionAlways`, buf)
-    }
-}
-
-
-
-/**
- * One condensation Kotlin may run next, in the order Kotlin tries them: bridges, then actions, then clusters.
- */
-data class FoldPlan (
-    /**
-     * The kind of fold.
-     */
-    var `kind`: FoldKind
-    , 
-    /**
-     * The memories folded, in the order the pass gives them (a bridge's first).
-     */
-    var `memberIds`: List<kotlin.String>
-    , 
-    /**
-     * The key a decline is recorded under (`MemoryWorkItem` ids sorted and joined).
-     */
-    var `clusterKey`: kotlin.String
-    , 
-    /**
-     * The version's text for a bridge or action fold (the engine chose it); empty for a cluster.
-     */
-    var `text`: kotlin.String
-    , 
-    /**
-     * What a bridge or action fold adds before it is fitted: the version and its `CondensedFrom` links; empty for a cluster.
-     */
-    var `batch`: ConsolidationBatch
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFoldPlan: FfiConverterRustBuffer<FoldPlan> {
-    override fun read(buf: ByteBuffer): FoldPlan {
-        return FoldPlan(
-            FfiConverterTypeFoldKind.read(buf),
-            FfiConverterSequenceString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterTypeConsolidationBatch.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FoldPlan) = (
-            FfiConverterTypeFoldKind.allocationSize(value.`kind`) +
-            FfiConverterSequenceString.allocationSize(value.`memberIds`) +
-            FfiConverterString.allocationSize(value.`clusterKey`) +
-            FfiConverterString.allocationSize(value.`text`) +
-            FfiConverterTypeConsolidationBatch.allocationSize(value.`batch`)
-    )
-
-    override fun write(value: FoldPlan, buf: ByteBuffer) {
-            FfiConverterTypeFoldKind.write(value.`kind`, buf)
-            FfiConverterSequenceString.write(value.`memberIds`, buf)
-            FfiConverterString.write(value.`clusterKey`, buf)
-            FfiConverterString.write(value.`text`, buf)
-            FfiConverterTypeConsolidationBatch.write(value.`batch`, buf)
     }
 }
 
@@ -11376,11 +11237,6 @@ data class RecallHit (
      * The links delivered with the hit, in order.
      */
     var `pairs`: List<RecallPair>
-    , 
-    /**
-     * When the memory stopped being valid, if it did.
-     */
-    var `validUntilEpochMillis`: kotlin.Long?
     
 ){
     
@@ -11405,7 +11261,6 @@ public object FfiConverterTypeRecallHit: FfiConverterRustBuffer<RecallHit> {
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceTypeRecallPair.read(buf),
-            FfiConverterOptionalLong.read(buf),
         )
     }
 
@@ -11417,8 +11272,7 @@ public object FfiConverterTypeRecallHit: FfiConverterRustBuffer<RecallHit> {
             FfiConverterSequenceString.allocationSize(value.`conflictIds`) +
             FfiConverterSequenceString.allocationSize(value.`deliberationIds`) +
             FfiConverterSequenceString.allocationSize(value.`outlineIds`) +
-            FfiConverterSequenceTypeRecallPair.allocationSize(value.`pairs`) +
-            FfiConverterOptionalLong.allocationSize(value.`validUntilEpochMillis`)
+            FfiConverterSequenceTypeRecallPair.allocationSize(value.`pairs`)
     )
 
     override fun write(value: RecallHit, buf: ByteBuffer) {
@@ -11430,7 +11284,6 @@ public object FfiConverterTypeRecallHit: FfiConverterRustBuffer<RecallHit> {
             FfiConverterSequenceString.write(value.`deliberationIds`, buf)
             FfiConverterSequenceString.write(value.`outlineIds`, buf)
             FfiConverterSequenceTypeRecallPair.write(value.`pairs`, buf)
-            FfiConverterOptionalLong.write(value.`validUntilEpochMillis`, buf)
     }
 }
 
@@ -15205,11 +15058,7 @@ enum class ClerkRole {
     /**
      * Association links.
      */
-    ASSOCIATION_LINKER,
-    /**
-     * The condensation rewriter.
-     */
-    CONDENSATION_REWRITER;
+    ASSOCIATION_LINKER;
 
     
 
@@ -15931,53 +15780,6 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
     }
 
 }
-
-
-
-/**
- * What kind of fold a plan is.
- */
-
-enum class FoldKind {
-    
-    /**
-     * A later memory that says both sides of a contrasting pair folds the pair with it: the engine's own wording.
-     */
-    BRIDGE,
-    /**
-     * Repeated actions of one frame fold into one memory with the varying arguments as slots: the engine's own text.
-     */
-    ACTION,
-    /**
-     * An ordinary cluster of similar memories: a clerk writes the wording (in Kotlin, if it needs a model).
-     */
-    CLUSTER;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFoldKind: FfiConverterRustBuffer<FoldKind> {
-    override fun read(buf: ByteBuffer) = try {
-        FoldKind.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: FoldKind) = 4UL
-
-    override fun write(value: FoldKind, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
 
 
 
@@ -20005,34 +19807,6 @@ public object FfiConverterSequenceTypeFailureWaiterFacts: FfiConverterRustBuffer
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeFoldPlan: FfiConverterRustBuffer<List<FoldPlan>> {
-    override fun read(buf: ByteBuffer): List<FoldPlan> {
-        val len = buf.getInt()
-        return List<FoldPlan>(len) {
-            FfiConverterTypeFoldPlan.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<FoldPlan>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeFoldPlan.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<FoldPlan>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeFoldPlan.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeFoldSlotRecord: FfiConverterRustBuffer<List<FoldSlotRecord>> {
     override fun read(buf: ByteBuffer): List<FoldSlotRecord> {
         val len = buf.getInt()
@@ -21993,34 +21767,6 @@ public object FfiConverterSequenceSequenceFloat: FfiConverterRustBuffer<List<Lis
 /**
  * @suppress
  */
-public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<List<kotlin.String>>> {
-    override fun read(buf: ByteBuffer): List<List<kotlin.String>> {
-        val len = buf.getInt()
-        return List<List<kotlin.String>>(len) {
-            FfiConverterSequenceString.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<List<kotlin.String>>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterSequenceString.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<List<kotlin.String>>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterSequenceString.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterMapStringUInt: FfiConverterRustBuffer<Map<kotlin.String, kotlin.UInt>> {
     override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.UInt> {
         val len = buf.getInt()
@@ -22427,50 +22173,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * **Condensation cluster search**: the ordinary clusters (`condensationClusters`, under the caller's `policy`) as lists of memory ids, in the order Kotlin
-         * offers them, largest first. With `newest_settles` only the clusters whose newest member settles its older members' differences are
-         * offered, newest first (the pass before the ordinary one). The contrast lexicon is WordNet's when Kotlin loaded it (`load_word_net`),
-         * as `MemoryContrast` reads it in Kotlin, and none otherwise. Kotlin keeps the packet: it fits the slice, drops the declined keys and builds
-         * the instruction.
-         */
-    @Throws(FfiException::class) fun `consolidateCondensationClusters`(`path`: kotlin.String, `protectedEpisodeIds`: List<kotlin.String>, `projectId`: kotlin.String?, `newestSettles`: kotlin.Boolean, `policy`: CondensationPolicy): List<List<kotlin.String>> {
-            return FfiConverterSequenceSequenceString.lift(
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_consolidate_condensation_clusters(
-    
-        
-        FfiConverterString.lower(`path`),
-        FfiConverterSequenceString.lower(`protectedEpisodeIds`),
-        FfiConverterOptionalString.lower(`projectId`),
-        FfiConverterBoolean.lower(`newestSettles`),
-        FfiConverterTypeCondensationPolicy.lower(`policy`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * **Condensation**: the folds available when condensing `episode_id`: bridge folds, action folds, then the ordinary
-         * clusters, largest first (`bridgeFolds`, `actionFolds`, `condensationClusters`, the default policy). `protected_episode_ids`
-         * are the other unfinished entries' episodes (their memories are left alone); `project_id` scopes the pass.
-         */
-    @Throws(FfiException::class) fun `consolidateCondensationPlans`(`path`: kotlin.String, `episodeId`: kotlin.String, `protectedEpisodeIds`: List<kotlin.String>, `projectId`: kotlin.String?, `now`: kotlin.Long): List<FoldPlan> {
-            return FfiConverterSequenceTypeFoldPlan.lift(
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_consolidate_condensation_plans(
-    
-        
-        FfiConverterString.lower(`path`),
-        FfiConverterString.lower(`episodeId`),
-        FfiConverterSequenceString.lower(`protectedEpisodeIds`),
-        FfiConverterOptionalString.lower(`projectId`),
-        FfiConverterLong.lower(`now`),_status)
-}
-    )
-    }
-    
-
-        /**
          * **Contrast and variants**: the divergence markers and the variant register for the memories of the finished episode
          * `episode_id` (`MemoryVariantRegister.mutationFor`). Writing it twice is a no-op, since every id derives from content, so
          * a lost race costs nothing.
@@ -22490,30 +22192,8 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * **The size-budget fold**: `batch` (the single version a clerk or an engine fold wrote for `source_ids`) fitted to the
-         * sources' size budget by weight (`MemoryRewrite.fit`: a memory never grows), with the detail it drops as a separate linked
-         * memory, and the edges only the engine writes: the sources' divergence markers and attestations carried over, then
-         * `Supersedes` from the version to every source. A batch of anything but one version is returned as it came.
-         * The declines (a fitted claim that no longer restates its sources, a bridge that lost a side, an action that lost its frame)
-         * read plan state Kotlin holds and stay Kotlin's.
-         */
-    @Throws(FfiException::class) fun `consolidateFitCondensation`(`path`: kotlin.String, `sourceIds`: List<kotlin.String>, `batch`: ConsolidationBatch): ConsolidationBatch {
-            return FfiConverterTypeConsolidationBatch.lift(
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_consolidate_fit_condensation(
-    
-        
-        FfiConverterString.lower(`path`),
-        FfiConverterSequenceString.lower(`sourceIds`),
-        FfiConverterTypeConsolidationBatch.lower(`batch`),_status)
-}
-    )
-    }
-    
-
-        /**
          * **Associations, pair summaries**: the summaries of the oldest `limit` links that lack one (`MemoryPairSummaries.step`),
-         * without writing them. A link whose summary cannot represent both sides is an error and nothing is returned. `texts` and `vectors` are
+         * without writing them. A link whose summary cannot represent both sides is passed over; the others are still written. `texts` and `vectors` are
          * the embeddings of the paragraphs the centroid engine ranks (what [`pair_summary_texts`] named, embedded by Kotlin's embedder); empty
          * for a chain with no embedder.
          */
@@ -22528,6 +22208,27 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterUInt.lower(`limit`),
         FfiConverterSequenceString.lower(`texts`),
         FfiConverterSequenceSequenceFloat.lower(`vectors`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * **Consolidation**: every group of similar memories becomes one memory made from all their texts, in their place in the graph; the members
+         * stay as they are, linked from it ([`consolidation`]). `protected_episode_ids` are the other unfinished entries' episodes (their
+         * memories are left alone); `project_id` scopes the pass.
+         */
+    @Throws(FfiException::class) fun `consolidateSimilar`(`path`: kotlin.String, `protectedEpisodeIds`: List<kotlin.String>, `projectId`: kotlin.String?, `policy`: ConsolidationPolicy, `now`: kotlin.Long): ConsolidationBatch {
+            return FfiConverterTypeConsolidationBatch.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_consolidate_similar(
+    
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterSequenceString.lower(`protectedEpisodeIds`),
+        FfiConverterOptionalString.lower(`projectId`),
+        FfiConverterTypeConsolidationPolicy.lower(`policy`),
+        FfiConverterLong.lower(`now`),_status)
 }
     )
     }

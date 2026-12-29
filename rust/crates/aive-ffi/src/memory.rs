@@ -169,8 +169,6 @@ pub struct RecallHit {
     pub outline_ids: Vec<String>,
     /// The links delivered with the hit, in order.
     pub pairs: Vec<RecallPair>,
-    /// When the memory stopped being valid, if it did.
-    pub valid_until_epoch_millis: Option<i64>,
 }
 
 /// How many active memories contain a term, out of how many.
@@ -235,7 +233,6 @@ fn hit(h: &MemoryRecallHit) -> RecallHit {
                 summary_id: p.summary.as_ref().map(|n| n.id.value.clone()),
             })
             .collect(),
-        valid_until_epoch_millis: h.valid_until_epoch_millis,
     }
 }
 
@@ -665,7 +662,7 @@ mod tests {
         let v: i64 = c
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(v, 2); // de-Java'd: was 1 (Kotlin's schema version)
+        assert_eq!(v, aive_memory::bank::store::SCHEMA_VERSION);
         path.to_string_lossy().into_owned()
     }
 
@@ -703,7 +700,6 @@ mod tests {
                     .collect::<Vec<_>>(),
                 ids(&e["pairs"])
             );
-            assert_eq!(h.valid_until_epoch_millis, e["validUntil"].as_i64());
         }
     }
 
@@ -895,31 +891,33 @@ mod tests {
     }
 
     #[test]
-    fn a_lineage_of_two_banks_recalls_as_one_merged_bank_does_and_supersession_crosses_banks() {
+    fn a_lineage_of_two_banks_recalls_as_one_merged_bank_does_with_a_consolidated_member_in_it() {
         let dir = tempfile::tempdir().unwrap();
         let newer = node("m7", "gradle daemon reuse", 500);
-        let sup = MemoryEdge::new("sup", "m7", "m0", MemoryRelationKind::Supersedes, 900).unwrap();
+        let from =
+            MemoryEdge::new("from", "m7", "m0", MemoryRelationKind::CondensedFrom, 900).unwrap();
         let merged = dir.path().join("merged.db");
         let mut all = corpus();
         all.push(newer.clone());
-        write(&merged, all, vec![sup.clone()]);
+        write(&merged, all, vec![from.clone()]);
         let parent = dir.path().join("parent.db");
         write(&parent, corpus(), vec![]);
         let child = dir.path().join("child.db");
-        write(&child, vec![newer], vec![sup]);
+        write(&child, vec![newer], vec![from]);
         let p = |f: &std::path::Path| f.to_string_lossy().into_owned();
         let mut q = query("gradle daemon build");
         q.resolution = RecallResolution::Context;
         q.max_results = 50;
         let one = recall_lineage(vec![p(&merged)], q.clone(), none()).unwrap();
         let two = recall_lineage(vec![p(&child), p(&parent)], q.clone(), none()).unwrap();
-        assert!(!one.iter().any(|h| h.node_id == "m0"));
+        // A memory another was made from is recalled like any other.
+        assert!(one.iter().any(|h| h.node_id == "m0"));
         assert_eq!(scores(&one), scores(&two));
         assert!(two.iter().any(|h| h.node_id == "m7") && two.iter().any(|h| h.node_id == "m2"));
         let f =
             |paths: Vec<String>| lineage_term_frequency(paths, "gradle".into(), none()).unwrap();
         assert_eq!(f(vec![p(&merged)]), f(vec![p(&child), p(&parent)]));
-        // As of a time before the link: the superseded memory is valid then.
+        // As of a time before the later memory was made: only what was valid by then.
         let mut then = q;
         then.valid_at_epoch_millis = Some(300);
         let past = recall_lineage(vec![p(&child), p(&parent)], then, none()).unwrap();

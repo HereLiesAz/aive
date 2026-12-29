@@ -1,6 +1,6 @@
 //! What recall derives from ONE physical bank at one revision (`BankRecall`): built once and shared by
 //! every lineage view that reads the bank. Everything here is local to the bank; what depends on other banks
-//! (which memories are superseded, links across banks, BM25 statistics over the lineage) is composed at query
+//! (links across banks, BM25 statistics over the lineage) is composed at query
 //! time by [`super::index::RecallIndex`], never stored here.
 
 use super::bm25::Bm25Index;
@@ -25,8 +25,6 @@ pub struct BankRecall {
     pub identity: String,
     nodes_at: HashMap<MemoryNodeId, usize>,
     episodes_at: HashMap<MemoryEpisodeId, usize>,
-    /// The memories this bank's own `Supersedes` links point at.
-    pub superseded_to: HashSet<MemoryNodeId>,
     pub bm25: Bm25Index,
     /// Every link by each of its two ends, in the bank's link order (a link to itself is listed twice).
     edges_at: HashMap<MemoryNodeId, Vec<usize>>,
@@ -113,12 +111,6 @@ impl BankRecall {
             .enumerate()
             .map(|(i, e)| (e.id.clone(), i))
             .collect();
-        let superseded_to = snapshot
-            .edges
-            .iter()
-            .filter(|e| e.relation == MemoryRelationKind::Supersedes)
-            .map(|e| e.to.clone())
-            .collect();
         let mut edges_at: HashMap<MemoryNodeId, Vec<usize>> = HashMap::new();
         let mut indexed_by: HashMap<MemoryNodeId, Vec<MemoryNodeId>> = HashMap::new();
         let mut group_edges = Vec::new();
@@ -193,7 +185,6 @@ impl BankRecall {
             identity: identity.to_string(),
             nodes_at,
             episodes_at,
-            superseded_to,
             bm25,
             edges_at,
             edge_ids,

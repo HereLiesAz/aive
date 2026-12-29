@@ -1,8 +1,7 @@
 //! What GRIP reads over a lineage (`MemoryRecallIndex`): the physical banks' own indexes
 //! ([`BankRecall`], built once per bank and shared), composed at query time. Nothing here is a copy of a bank.
-//! A memory is found in the first bank that holds it (a lineage's own bank first); a memory is superseded
-//! when a link in ANY bank says so; BM25's document counts, averages and word frequencies are the banks' sums
-//! less the memories masked (superseded, or shadowed by an earlier bank's copy), so a score equals the one a
+//! A memory is found in the first bank that holds it (a lineage's own bank first); BM25's document counts, averages and word frequencies are the banks' sums
+//! less the memories masked (shadowed by an earlier bank's copy), so a score equals the one a
 //! single index over the merged lineage gives; a memory's links are the links of every bank that touches it,
 //! in lineage order.
 
@@ -17,8 +16,6 @@ use indexmap::{IndexMap, IndexSet};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// `MemoryValidTime`: the metadata key naming when a superseded memory stopped being valid.
-pub const MEMORY_VALID_UNTIL: &str = "validUntil";
 const MAX_OUTLINE_DEPTH: usize = 64;
 /// Members of a hub reached either side of a memory.
 pub const HUB_WINDOW: usize = 32;
@@ -84,7 +81,7 @@ fn hub_family(edge: &MemoryEdge) -> Option<&'static str> {
 }
 
 impl RecallIndex {
-    /// A view over `parts` (own bank first); as of `valid_at` when given (lexical only, superseded memories included while they held).
+    /// A view over `parts` (own bank first); as of `valid_at` when given (lexical only).
     pub fn new(parts: Vec<Arc<BankRecall>>, valid_at: Option<i64>) -> Self {
         let shadowed_nodes: Vec<HashSet<MemoryNodeId>> = parts
             .iter()
@@ -170,57 +167,26 @@ impl RecallIndex {
 
     // ---- which memories are recallable --------------------------------------------------------------------
 
-    fn is_superseded(&self, id: &MemoryNodeId) -> bool {
-        self.parts.iter().any(|p| p.superseded_to.contains(id))
-    }
-
     /// [`MemoryValidTime.validAt`] over the lineage these banks make, without merging them.
     fn valid_at_in(&self, at: i64) -> Vec<Arc<MemoryNode>> {
-        let mut until: HashMap<MemoryNodeId, i64> = HashMap::new();
-        let mut seen_edges: HashSet<MemoryEdgeId> = HashSet::new();
-        for part in &self.parts {
-            for edge in &part.snapshot.edges {
-                if !seen_edges.insert(edge.id.clone())
-                    || edge.relation != MemoryRelationKind::Supersedes
-                {
-                    continue;
-                }
-                let Some(target) = self.node(&edge.to) else {
-                    continue;
-                };
-                let end = edge
-                    .metadata
-                    .get(MEMORY_VALID_UNTIL)
-                    .and_then(|v| v.parse::<i64>().ok())
-                    .or_else(|| self.node(&edge.from).map(|n| n.valid_from_epoch_millis))
-                    .unwrap_or(edge.created_at_epoch_millis);
-                let clamped = end.max(target.valid_from_epoch_millis);
-                let e = until.entry(edge.to.clone()).or_insert(clamped);
-                *e = (*e).min(clamped);
-            }
-        }
         let mut seen = HashSet::new();
         let mut out = Vec::new();
         for part in &self.parts {
             for node in &part.snapshot.nodes {
-                if seen.insert(node.id.clone()) {
-                    let u = until.get(&node.id).copied();
-                    if node.valid_from_epoch_millis <= at && u.is_none_or(|u| at < u) {
-                        out.push(node.clone());
-                    }
+                if seen.insert(node.id.clone()) && node.valid_from_epoch_millis <= at {
+                    out.push(node.clone());
                 }
             }
         }
         out
     }
 
-    /// Recallable: clerk-made and not superseded, or, as of a time, clerk-made and valid then.
+    /// Recallable: clerk-made, and, as of a time, valid by then.
     pub fn is_active(&self, id: &MemoryNodeId) -> bool {
         if let Some(ids) = &self.as_of_ids {
             return ids.contains(id);
         }
-        self.node(id)
-            .is_some_and(|n| n.kind.is_clerk_memory() && !self.is_superseded(id))
+        self.node(id).is_some_and(|n| n.kind.is_clerk_memory())
     }
 
     fn is_active_in(&self, part: usize, id: &MemoryNodeId) -> bool {
@@ -235,10 +201,7 @@ impl RecallIndex {
         let mut out = Vec::new();
         for (j, part) in self.parts.iter().enumerate() {
             for node in &part.snapshot.nodes {
-                if node.kind.is_clerk_memory()
-                    && !self.shadowed_nodes[j].contains(&node.id)
-                    && !self.is_superseded(&node.id)
-                {
+                if node.kind.is_clerk_memory() && !self.shadowed_nodes[j].contains(&node.id) {
                     out.push(node.clone());
                 }
             }
@@ -588,7 +551,7 @@ impl RecallIndex {
 
     // ---- divergences, deliberations, valid time ---------------------------------------------------------------
 
-    /// Every divergent partner of `id`, including superseded or out-of-scope ones: a marked pair is one unit.
+    /// Every divergent partner of `id`, including out-of-scope ones: a marked pair is one unit.
     pub fn conflicts_for(&self, id: &MemoryNodeId) -> Vec<Arc<MemoryNode>> {
         let mut seen = HashSet::new();
         self.partners_of(id)
@@ -607,26 +570,6 @@ impl RecallIndex {
         let mut nodes: Vec<Arc<MemoryNode>> = ids.iter().filter_map(|i| self.node(i)).collect();
         nodes.sort_by_key(|n| n.created_at_epoch_millis);
         nodes
-    }
-
-    /// When `id` stopped being valid: the earliest end among the links that supersede it, or none while it holds.
-    pub fn valid_until_of(&self, id: &MemoryNodeId) -> Option<i64> {
-        let target = self.node(id)?;
-        let mut until: Option<i64> = None;
-        for edge in self.edges_at(id) {
-            if &edge.to != id || edge.relation != MemoryRelationKind::Supersedes {
-                continue;
-            }
-            let end = edge
-                .metadata
-                .get(MEMORY_VALID_UNTIL)
-                .and_then(|v| v.parse::<i64>().ok())
-                .or_else(|| self.node(&edge.from).map(|n| n.valid_from_epoch_millis))
-                .unwrap_or(edge.created_at_epoch_millis);
-            let clamped = end.max(target.valid_from_epoch_millis);
-            until = Some(until.map_or(clamped, |u| u.min(clamped)));
-        }
-        until
     }
 
     // ---- traversal graph -----------------------------------------------------------------------------------
@@ -783,7 +726,6 @@ impl RecallIndex {
             HashSet::new(),
             HashSet::new(),
         );
-        let mut declined: IndexSet<String> = IndexSet::new();
         for part in &self.parts {
             let snap = &part.snapshot;
             out.episodes.extend(
@@ -810,9 +752,7 @@ impl RecallIndex {
                     .filter(|x| l.insert(x.id.clone()))
                     .cloned(),
             );
-            declined.extend(snap.declined_condensations.iter().cloned());
         }
-        out.declined_condensations = declined.into_iter().collect();
         out
     }
 }

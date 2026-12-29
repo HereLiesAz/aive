@@ -110,8 +110,8 @@ impl LexicalIndex {
         self.entries.insert(entry.id.clone(), entry);
     }
 
-    /// Drops a memory (it was superseded).
-    pub fn retire(&mut self, id: &str) {
+    /// Takes out the entry an [`insert`](Self::insert) of the same memory replaces.
+    fn retire(&mut self, id: &str) {
         let Some(old) = self.entries.remove(id) else {
             return;
         };
@@ -302,15 +302,7 @@ pub fn lexical_association_candidates_with(
     if limit == 0 || nodes.len() < 2 {
         return Vec::new();
     }
-    let superseded: HashSet<&str> = edges
-        .iter()
-        .filter(|e| e.relation == Relation::Supersedes)
-        .map(|e| e.to.as_str())
-        .collect();
-    let active: Vec<&Node> = nodes
-        .iter()
-        .filter(|n| n.kind.is_clerk_memory() && !superseded.contains(n.id.as_str()))
-        .collect();
+    let active: Vec<&Node> = nodes.iter().filter(|n| n.kind.is_clerk_memory()).collect();
     if active.len() < 2 {
         return Vec::new();
     }

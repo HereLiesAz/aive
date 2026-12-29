@@ -54,7 +54,6 @@ fn kind(name: &str) -> NodeKind {
 
 fn relation(name: &str) -> Relation {
     match name {
-        "Supersedes" => Relation::Supersedes,
         "CondensedFrom" => Relation::CondensedFrom,
         "SimilarTo" => Relation::SimilarTo,
         "AssociatedWith" => Relation::AssociatedWith,
@@ -87,6 +86,8 @@ struct Case {
     want: Vec<Want>,
 }
 
+/// The Kotlin linkers passed over a memory a `Supersedes` link pointed at. Nothing is passed over now, so such a memory (and the link) is
+/// left out of the case's bank: the bank the answers were computed over.
 fn cases() -> Vec<Case> {
     let text = include_str!("data/jvm_memory_programmatic_fixture.txt");
     let lines: Vec<&str> = text.lines().collect();
@@ -114,7 +115,7 @@ fn cases() -> Vec<Case> {
                     }
                 })
                 .collect();
-            let nodes = w[6]
+            let nodes: Vec<Node> = w[6]
                 .split('|')
                 .map(|n| {
                     let f: Vec<&str> = n.split(';').collect();
@@ -126,12 +127,27 @@ fn cases() -> Vec<Case> {
                     node
                 })
                 .collect();
+            let links: Vec<Vec<&str>> = if w[7] == "-" {
+                Vec::new()
+            } else {
+                w[7].split('|').map(|e| e.split(';').collect()).collect()
+            };
+            let hidden: HashSet<String> = links
+                .iter()
+                .filter(|f| f[3] == "Supersedes")
+                .map(|f| dec(f[2]))
+                .collect();
+            let nodes = nodes
+                .into_iter()
+                .filter(|n| !hidden.contains(&n.id))
+                .collect();
             let edges = if w[7] == "-" {
                 Vec::new()
             } else {
-                w[7].split('|')
-                    .map(|e| {
-                        let f: Vec<&str> = e.split(';').collect();
+                links
+                    .iter()
+                    .filter(|f| f[3] != "Supersedes")
+                    .map(|f| {
                         let mut edge = Edge::new(
                             &dec(f[0]),
                             &dec(f[1]),
@@ -277,22 +293,12 @@ fn break_test_the_comparison_catches_each_kind_of_divergence() {
 }
 
 fn index_of(c: &Case) -> (ProgrammaticIndex, Vec<String>) {
-    let superseded: HashSet<&str> = c
-        .edges
-        .iter()
-        .filter(|e| e.relation == Relation::Supersedes)
-        .map(|e| e.to.as_str())
-        .collect();
     let mut index = ProgrammaticIndex::new();
     for e in &c.episodes {
         index.add_episode(e.clone());
     }
     let mut active = Vec::new();
-    for n in c
-        .nodes
-        .iter()
-        .filter(|n| n.kind.is_clerk_memory() && !superseded.contains(n.id.as_str()))
-    {
+    for n in c.nodes.iter().filter(|n| n.kind.is_clerk_memory()) {
         index.insert(rec_of(n));
         active.push(n.id.clone());
     }
@@ -356,25 +362,4 @@ fn a_focus_gets_the_oracles_edges_that_touch_it() {
         );
     }
     assert!(checked > 500, "{checked}");
-}
-
-/// A retired memory takes no edge and stops anchoring its episode.
-#[test]
-fn a_retired_memory_makes_no_edges() {
-    let c = cases()
-        .into_iter()
-        .find(|c| c.want.len() >= 6 && c.limit == usize::MAX && !c.overlap_only)
-        .unwrap();
-    let (mut index, active) = index_of(&c);
-    let victim = c.want[0].1.clone();
-    index.retire(&victim);
-    let focus: HashSet<String> = active.into_iter().collect();
-    let view = EdgeView {
-        condensed: &c.edges,
-        evidence: &c.edges,
-        existing: c.edges.iter().map(|e| e.id.clone()).collect(),
-    };
-    let got = index.candidates(&focus, &view, c.now, Bounds::UNBOUNDED, false);
-    assert!(got.iter().all(|e| e.from != victim && e.to != victim));
-    assert!(!got.is_empty());
 }

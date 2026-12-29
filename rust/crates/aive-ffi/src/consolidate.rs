@@ -7,35 +7,27 @@
 //! writer is Kotlin's to retry, exactly as it is today.
 //!
 //! The model-backed clerks stay Kotlin. Kotlin's queue builds the packet and chooses the clerk; a clerk that needs a model
-//! gets one in Kotlin, and what it wrote crosses back only as text, to be fitted to its size budget
-//! ([`consolidate_fit_condensation`]). Rust calling Kotlin back through the provider path needs Rust to drive the queue,
+//! gets one in Kotlin. Rust calling Kotlin back through the provider path needs Rust to drive the queue,
 //! which it does not until the store is Rust's (slice 4); until then nothing here calls back.
 //!
-//! Oracles: the Kotlin clerks (`ProgrammaticMemoryClerks`), `MemoryVariantRegister`, `MemoryPairSummaries`, the condensation
-//! cluster search and `MemoryRewrite`; `NativeCoreParityTest` keeps them equal.
+//! Oracles: the Kotlin clerks (`ProgrammaticMemoryClerks`), `MemoryVariantRegister`, `MemoryPairSummaries`;
+//! `NativeCoreParityTest` keeps them equal. Consolidation itself ([`consolidate_similar`]) is only here.
 
 use crate::memory::loaded_word_net;
 use crate::FfiError;
 use aive_memory::bank::model::{MemoryError, MemorySnapshot};
 use aive_memory::bank::store::SqlMemoryStore;
-use aive_memory::consolidate::action::{
-    action_batch, action_folds, action_sections, ActionIndex, Section as ActionSection,
-};
-use aive_memory::consolidate::adapter::{
-    bank_edge, bank_node, bank_of, edge_of, mutation_of, node_of,
-};
+use aive_memory::consolidate::action::{action_sections, ActionIndex, Section as ActionSection};
+use aive_memory::consolidate::adapter::{bank_edge, bank_node, bank_of, mutation_of};
 use aive_memory::consolidate::clerks::{
-    classify_packet, condense_packet, link_packet, summarize_packet, ClerkError, MutationBatch,
-    Role, Stage, WorkItem, WorkPacket,
+    classify_packet, link_packet, summarize_packet, ClerkError, MutationBatch, Role, Stage,
+    WorkItem, WorkPacket,
 };
-use aive_memory::consolidate::condense::{
-    bridge_batch, bridge_folds, cluster_key, condensation_clusters, Batch, CondensationInputs,
-};
+use aive_memory::consolidate::consolidation;
 use aive_memory::consolidate::contrast::ContrastLexicon;
 use aive_memory::consolidate::language::WordNetLexicon;
-use aive_memory::consolidate::model::{NodeKind, Policy};
+use aive_memory::consolidate::model::{Batch, NodeKind, Policy};
 use aive_memory::consolidate::pair_summary;
-use aive_memory::consolidate::rewrite::{condensation_engine_edges, fit_condensation, weigher};
 use aive_memory::consolidate::summary_chain::SummarizerChain;
 use aive_memory::consolidate::text_clerks::{
     salience_filter, sectioner, synthesize_phrases, tag_packet,
@@ -46,7 +38,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 /// What a pass adds, as the JSON bodies of the bank's own records (`MemorySection`, `MemoryNode`, `MemoryEdge`: the codec the
-/// SQLite file and `SettingsMemoryStore.defaultJson` share). Add-only: nothing is superseded in place, deleted or deduplicated.
+/// SQLite file and `SettingsMemoryStore.defaultJson` share). Add-only: nothing is changed in place, deleted or deduplicated.
 #[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
 pub struct ConsolidationBatch {
     /// `MemorySection` bodies.
@@ -77,8 +69,6 @@ pub enum ClerkRole {
     CategoryClassifier,
     /// Association links.
     AssociationLinker,
-    /// The condensation rewriter.
-    CondensationRewriter,
 }
 
 /// One section or memory a packet shows a clerk (Kotlin `MemoryWorkItem`).
@@ -236,15 +226,6 @@ pub fn consolidate_clerk(
             clerk(classify_packet(&packet, now, lexicon))?
         }
         ClerkRole::AssociationLinker => clerk(link_packet(&packet, now))?,
-        ClerkRole::CondensationRewriter => {
-            let word_net = loaded_word_net();
-            let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
-            clerk(condense_packet(
-                &packet,
-                now,
-                lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
-            ))?
-        }
     };
     batch_of_mutation(&batch)
 }
@@ -364,44 +345,16 @@ pub fn pair_summary_texts(path: String, now: i64, limit: u32) -> Result<Vec<Stri
     Ok(found)
 }
 
-/// What kind of fold a plan is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
-pub enum FoldKind {
-    /// A later memory that says both sides of a contrasting pair folds the pair with it: the engine's own wording.
-    Bridge,
-    /// Repeated actions of one frame fold into one memory with the varying arguments as slots: the engine's own text.
-    Action,
-    /// An ordinary cluster of similar memories: a clerk writes the wording (in Kotlin, if it needs a model).
-    Cluster,
-}
-
-/// One condensation Kotlin may run next, in the order Kotlin tries them: bridges, then actions, then clusters.
+/// The fields of `MemoryConsolidationPolicy` consolidation reads, as the app holds them.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct FoldPlan {
-    /// The kind of fold.
-    pub kind: FoldKind,
-    /// The memories folded, in the order the pass gives them (a bridge's first).
-    pub member_ids: Vec<String>,
-    /// The key a decline is recorded under (`MemoryWorkItem` ids sorted and joined).
-    pub cluster_key: String,
-    /// The version's text for a bridge or action fold (the engine chose it); empty for a cluster.
-    pub text: String,
-    /// What a bridge or action fold adds before it is fitted: the version and its `CondensedFrom` links; empty for a cluster.
-    pub batch: ConsolidationBatch,
-}
-
-/// The fields of `MemoryConsolidationPolicy` the cluster search reads, as the app holds them.
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct CondensationPolicy {
+pub struct ConsolidationPolicy {
     /// The weakest `SimilarTo` link that joins two memories.
     pub minimum_similarity_weight: f32,
-    /// The batch size the newest-settles pass cuts to.
-    pub condensation_batch_size: u32,
-    /// By `MemoryNodeKind` name: a component of more than this many similar memories is offered. A kind not named never is.
+    /// By `MemoryNodeKind` name: a group of more than this many similar memories is consolidated. A kind not named never is.
     pub max_similar_per_kind: HashMap<String, u32>,
 }
 
-impl CondensationPolicy {
+impl ConsolidationPolicy {
     fn to_policy(&self) -> Result<Policy, FfiError> {
         let max_similar_per_kind = self
             .max_similar_per_kind
@@ -416,164 +369,31 @@ impl CondensationPolicy {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Policy {
             minimum_similarity_weight: self.minimum_similarity_weight,
-            condensation_batch_size: self.condensation_batch_size as usize,
             max_similar_per_kind,
         })
     }
 }
 
-/// **Condensation cluster search**: the ordinary clusters (`condensationClusters`, under the caller's `policy`) as lists of memory ids, in the order Kotlin
-/// offers them, largest first. With `newest_settles` only the clusters whose newest member settles its older members' differences are
-/// offered, newest first (the pass before the ordinary one). The contrast lexicon is WordNet's when Kotlin loaded it (`load_word_net`),
-/// as `MemoryContrast` reads it in Kotlin, and none otherwise. Kotlin keeps the packet: it fits the slice, drops the declined keys and builds
-/// the instruction.
+/// **Consolidation**: every group of similar memories becomes one memory made from all their texts, in their place in the graph; the members
+/// stay as they are, linked from it ([`consolidation`]). `protected_episode_ids` are the other unfinished entries' episodes (their
+/// memories are left alone); `project_id` scopes the pass.
 #[uniffi::export]
-pub fn consolidate_condensation_clusters(
+pub fn consolidate_similar(
     path: String,
     protected_episode_ids: Vec<String>,
     project_id: Option<String>,
-    newest_settles: bool,
-    policy: CondensationPolicy,
-) -> Result<Vec<Vec<String>>, FfiError> {
-    let snapshot = snapshot_of(&path)?;
-    let bank = bank_of(&snapshot);
-    let policy = policy.to_policy()?;
-    let protected: HashSet<String> = protected_episode_ids.into_iter().collect();
-    let inputs = CondensationInputs::from_bank(&bank, &policy);
-    let word_net = loaded_word_net();
-    let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
-    Ok(condensation_clusters(
-        &inputs,
-        &policy,
-        &protected,
-        project_id.as_deref(),
-        newest_settles,
-        lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
-    )
-    .map(|members| members.iter().map(|n| n.id.clone()).collect())
-    .collect())
-}
-
-/// **Condensation**: the folds available when condensing `episode_id`: bridge folds, action folds, then the ordinary
-/// clusters, largest first (`bridgeFolds`, `actionFolds`, `condensationClusters`, the default policy). `protected_episode_ids`
-/// are the other unfinished entries' episodes (their memories are left alone); `project_id` scopes the pass.
-#[uniffi::export]
-pub fn consolidate_condensation_plans(
-    path: String,
-    episode_id: String,
-    protected_episode_ids: Vec<String>,
-    project_id: Option<String>,
+    policy: ConsolidationPolicy,
     now: i64,
-) -> Result<Vec<FoldPlan>, FfiError> {
-    let snapshot = snapshot_of(&path)?;
-    let bank = bank_of(&snapshot);
-    let policy = Policy::default();
-    let protected: HashSet<String> = protected_episode_ids.into_iter().collect();
-    let sections = action_section_ids(&snapshot);
-    let mut plans = Vec::new();
-    for fold in bridge_folds(
-        &bank,
-        &policy,
-        &episode_id,
-        &protected,
-        project_id.as_deref(),
-    ) {
-        let text = fold.bridge.text.clone();
-        plans.push(FoldPlan {
-            kind: FoldKind::Bridge,
-            member_ids: fold.members.iter().map(|n| n.id.clone()).collect(),
-            cluster_key: cluster_key(&fold.members),
-            batch: batch_of_fold(&bridge_batch(&fold.members, &text, now))?,
-            text,
-        });
-    }
-    for fold in action_folds(
-        &bank,
-        &sections,
-        &policy,
-        &episode_id,
-        &protected,
-        project_id.as_deref(),
-    ) {
-        plans.push(FoldPlan {
-            kind: FoldKind::Action,
-            member_ids: fold.members.iter().map(|n| n.id.clone()).collect(),
-            cluster_key: cluster_key(&fold.members),
-            text: fold.plan.text.clone(),
-            batch: batch_of_fold(&action_batch(&fold.plan, now))?,
-        });
-    }
-    let inputs = CondensationInputs::from_bank(&bank, &policy);
-    let word_net = loaded_word_net();
-    let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
-    for members in condensation_clusters(
-        &inputs,
-        &policy,
-        &protected,
-        project_id.as_deref(),
-        false,
-        lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
-    ) {
-        plans.push(FoldPlan {
-            kind: FoldKind::Cluster,
-            member_ids: members.iter().map(|n| n.id.clone()).collect(),
-            cluster_key: cluster_key(&members),
-            text: String::new(),
-            batch: ConsolidationBatch::default(),
-        });
-    }
-    Ok(plans)
-}
-
-/// **The size-budget fold**: `batch` (the single version a clerk or an engine fold wrote for `source_ids`) fitted to the
-/// sources' size budget by weight (`MemoryRewrite.fit`: a memory never grows), with the detail it drops as a separate linked
-/// memory, and the edges only the engine writes: the sources' divergence markers and attestations carried over, then
-/// `Supersedes` from the version to every source. A batch of anything but one version is returned as it came.
-/// The declines (a fitted claim that no longer restates its sources, a bridge that lost a side, an action that lost its frame)
-/// read plan state Kotlin holds and stay Kotlin's.
-#[uniffi::export]
-pub fn consolidate_fit_condensation(
-    path: String,
-    source_ids: Vec<String>,
-    batch: ConsolidationBatch,
 ) -> Result<ConsolidationBatch, FfiError> {
     let snapshot = snapshot_of(&path)?;
-    let bank = bank_of(&snapshot);
-    let decode_nodes = batch
-        .nodes
-        .iter()
-        .map(|b| {
-            serde_json::from_str::<aive_memory::bank::model::MemoryNode>(b)
-                .map(|n| node_of(&n))
-                .map_err(refused)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let decode_edges = batch
-        .edges
-        .iter()
-        .map(|b| {
-            serde_json::from_str::<aive_memory::bank::model::MemoryEdge>(b)
-                .map(|e| edge_of(&e))
-                .map_err(refused)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let [generalized] = decode_nodes.as_slice() else {
-        return Ok(batch);
-    };
-    let weight = weigher(&bank, &source_ids);
-    let fitted = fit_condensation(
-        &bank,
-        &source_ids,
-        Batch {
-            nodes: decode_nodes.clone(),
-            edges: decode_edges,
-        },
-        &weight,
-    );
-    let mut out = fitted;
-    out.edges
-        .extend(condensation_engine_edges(&bank, &source_ids, generalized));
-    batch_of_fold(&out)
+    let protected: HashSet<String> = protected_episode_ids.into_iter().collect();
+    batch_of_fold(&consolidation::consolidate(
+        &bank_of(&snapshot),
+        &policy.to_policy()?,
+        &protected,
+        project_id.as_deref(),
+        now,
+    ))
 }
 
 #[cfg(test)]
@@ -727,7 +547,6 @@ mod tests {
                 ClerkRole::SummarySynthesizer => summarize_packet(&packet, 9).unwrap(),
                 ClerkRole::CategoryClassifier => classify_packet(&packet, 9, None).unwrap(),
                 ClerkRole::AssociationLinker => link_packet(&packet, 9).unwrap(),
-                ClerkRole::CondensationRewriter => condense_packet(&packet, 9, None).unwrap(),
             };
             batch_of_mutation(&r).unwrap()
         };
@@ -757,10 +576,6 @@ mod tests {
             (
                 ClerkRole::AssociationLinker,
                 packet("Associations", vec![node("a"), node("b")]),
-            ),
-            (
-                ClerkRole::CondensationRewriter,
-                packet("Condensation", vec![node("a"), node("b")]),
             ),
         ];
         let mut written = 0;
@@ -915,7 +730,7 @@ mod tests {
             Ok(wanted.iter().map(|t| lookup[t].clone()).collect())
         }));
         let edge = pair_summary::pending(&bank).remove(0);
-        let direct = pair_summary::summary_for(&bank, &edge, 600, &chain, None).unwrap();
+        let direct = pair_summary::summary_for(&bank, &edge, 600, &chain).unwrap();
         let mut got = nodes_of(&with).remove(0);
         let mut want = bank_node(&direct).unwrap();
         for node in [&mut got, &mut want] {
@@ -940,151 +755,56 @@ mod tests {
         assert!(consolidate_pair_summaries(path, 600, 8, vec!["x".into()], Vec::new()).is_err());
     }
 
-    #[test]
-    fn the_cluster_search_gives_the_ids_the_pass_gives_with_the_lexicon_kotlin_loaded() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = bank(&dir);
-        let bank = bank_of(&snapshot_of(&path).unwrap());
+    fn default_policy() -> ConsolidationPolicy {
         let policy = Policy::default();
-        let inputs = CondensationInputs::from_bank(&bank, &policy);
-        let word_net = loaded_word_net();
-        let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
-        for settles in [false, true] {
-            let direct: Vec<Vec<String>> = condensation_clusters(
-                &inputs,
-                &policy,
-                &HashSet::new(),
-                Some("p"),
-                settles,
-                lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
-            )
-            .map(|m| m.iter().map(|n| n.id.clone()).collect())
-            .collect();
-            let got = consolidate_condensation_clusters(
-                path.clone(),
-                vec![],
-                Some("p".into()),
-                settles,
-                default_policy(),
-            )
-            .unwrap();
-            assert_eq!(got, direct, "newest_settles = {settles}");
-        }
-        assert_eq!(
-            consolidate_condensation_clusters(
-                path.clone(),
-                vec![],
-                Some("p".into()),
-                false,
-                default_policy()
-            )
-            .unwrap()
-            .len(),
-            1
-        );
-        // Every episode protected: nothing to offer.
-        let protected = bank.episodes.iter().map(|e| e.id.clone()).collect();
-        assert!(consolidate_condensation_clusters(
-            path.clone(),
-            protected,
-            Some("p".into()),
-            false,
-            default_policy()
-        )
-        .unwrap()
-        .is_empty());
-        // The threshold is the caller's: a kind allowed fewer similar memories is offered, one allowed more is not.
-        let offered = |most: u32| {
-            let mut policy = default_policy();
-            policy.max_similar_per_kind = HashMap::from([("Context".to_owned(), most)]);
-            consolidate_condensation_clusters(path.clone(), vec![], Some("p".into()), false, policy)
-                .unwrap()
-                .len()
-        };
-        assert_eq!(offered(2), 1);
-        assert_eq!(offered(1_000), 0);
-    }
-
-    fn default_policy() -> CondensationPolicy {
-        let policy = Policy::default();
-        CondensationPolicy {
+        ConsolidationPolicy {
             minimum_similarity_weight: policy.minimum_similarity_weight,
-            condensation_batch_size: policy.condensation_batch_size as u32,
             max_similar_per_kind: policy
                 .max_similar_per_kind
                 .iter()
-                .map(|(kind, most)| (kind.name().to_owned(), *most as u32))
+                .map(|(kind, most)| (kind.name().to_string(), *most as u32))
                 .collect(),
         }
     }
 
     #[test]
-    fn condensation_plans_offer_the_clusters_and_fit_writes_a_version_that_does_not_grow() {
+    fn similar_memories_are_consolidated_into_one_made_from_all_of_them_without_writing() {
         let dir = tempfile::tempdir().unwrap();
         let path = bank(&dir);
-        let plans = consolidate_condensation_plans(
-            path.clone(),
-            "e1".into(),
-            vec![],
-            Some("p".into()),
-            700,
-        )
-        .unwrap();
-        let cluster = plans
-            .iter()
-            .find(|p| p.kind == FoldKind::Cluster)
-            .unwrap_or_else(|| panic!("no cluster in {plans:?}"));
-        let members = cluster.member_ids.clone();
-        assert_eq!(members.len(), 3, "the batch size");
-        let mut sorted = members.clone();
-        sorted.sort();
-        assert_eq!(cluster.cluster_key, sorted.join("|"));
-        // Whatever the pass offers over this snapshot, the call offers.
-        let bank = bank_of(&snapshot_of(&path).unwrap());
-        let policy = Policy::default();
-        let inputs = CondensationInputs::from_bank(&bank, &policy);
-        let direct: Vec<Vec<String>> =
-            condensation_clusters(&inputs, &policy, &HashSet::new(), Some("p"), false, None)
-                .map(|m| m.iter().map(|n| n.id.clone()).collect())
-                .collect();
-        assert_eq!(direct, vec![members.clone()]);
-        assert!(cluster.batch.nodes.is_empty() && cluster.text.is_empty());
-
-        // A clerk's version of the cluster, longer than its sources allow: the fit shortens it, never grows it.
-        let long = "Nightly builds run on the shared runner after midnight. ".repeat(12);
-        let mut version = MemoryNode::new("v", MemoryNodeKind::Context, long.trim(), 700).unwrap();
-        version.source_episode_ids = vec![MemoryEpisodeId::new("e1")];
-        let batch = ConsolidationBatch {
-            sections: vec![],
-            nodes: vec![json(&version).unwrap()],
-            edges: vec![],
+        let before = std::fs::read(&path).unwrap();
+        let of = |protected: Vec<String>, project: Option<String>| {
+            consolidate_similar(path.clone(), protected, project, default_policy(), 700).unwrap()
         };
-        let fitted =
-            consolidate_fit_condensation(path.clone(), members.clone(), batch.clone()).unwrap();
-        let out = nodes_of(&fitted);
-        assert_eq!(out[0].id.value, "v");
-        assert!(
-            out[0].text.chars().count() < long.chars().count(),
-            "the version grew or kept its length"
-        );
-        assert!(
-            out[0].metadata.contains_key("originalSize"),
-            "{:?}",
-            out[0].metadata
-        );
-        let supersedes = fitted
+        let got = of(vec![], Some("p".into()));
+        assert_eq!(std::fs::read(&path).unwrap(), before, "nothing is written");
+        let nodes = nodes_of(&got);
+        let edges: Vec<MemoryEdge> = got
             .edges
             .iter()
-            .map(|e| serde_json::from_str::<MemoryEdge>(e).unwrap())
-            .filter(|e| e.relation == MemoryRelationKind::Supersedes)
-            .count();
-        assert_eq!(supersedes, 3, "one Supersedes link to each source");
-        // Anything but one version comes back as it came.
-        let none = ConsolidationBatch::default();
+            .map(|e| serde_json::from_str(e).unwrap())
+            .collect();
+        let mut members: Vec<String> = edges
+            .iter()
+            .filter(|e| e.relation == MemoryRelationKind::CondensedFrom)
+            .map(|e| e.to.value.clone())
+            .collect();
+        members.sort();
+        let mut builds: Vec<String> = (3..=11).map(|i| format!("c{i}")).collect();
+        builds.sort();
+        assert_eq!(members, builds, "every member, once");
+        assert!(nodes.iter().all(|n| n.text.contains("Nightly builds run")));
+        // Another project's memories, and those of an episode still being worked on, are left alone.
         assert_eq!(
-            consolidate_fit_condensation(path, members, none.clone()).unwrap(),
-            none
+            of(vec![], Some("other".into())),
+            ConsolidationBatch::default()
         );
+        assert_eq!(
+            of(vec!["e1".into(), "e2".into()], Some("p".into())),
+            ConsolidationBatch::default()
+        );
+        let mut unknown = default_policy();
+        unknown.max_similar_per_kind.insert("Nonsense".into(), 1);
+        assert!(consolidate_similar(path, vec![], None, unknown, 1).is_err());
     }
 
     #[test]

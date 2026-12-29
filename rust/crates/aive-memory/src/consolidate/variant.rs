@@ -12,9 +12,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::action::ActionIndex;
-use super::condense::Batch;
 use super::contrast::{self, ContrastLexicon};
 use super::kt::{cmp_utf16, is_not_blank, stable_hash};
+use super::model::Batch;
 use super::model::{Bank, Edge, Episode, Node, NodeKind, Relation};
 
 pub const FRAME_KEY: &str = "frameKey";
@@ -142,16 +142,7 @@ pub fn attestation(
 }
 
 fn claims_of(bank: &Bank) -> Vec<&Node> {
-    let superseded: HashSet<&str> = bank
-        .edges
-        .iter()
-        .filter(|e| e.relation == Relation::Supersedes)
-        .map(|e| e.to.as_str())
-        .collect();
-    bank.nodes
-        .iter()
-        .filter(|n| n.kind.is_claim() && !superseded.contains(n.id.as_str()))
-        .collect()
+    bank.nodes.iter().filter(|n| n.kind.is_claim()).collect()
 }
 
 /// `MemoryVariantRegister.mutationFor`: the contrast step for the memories of one finished episode.

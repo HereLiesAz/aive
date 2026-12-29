@@ -13,8 +13,8 @@ use super::kt::{self, is_blank, len16, trim};
 use super::language::WordNetLexicon;
 use super::model::{Edge, Node, NodeKind, Relation};
 use super::synthesis::{
-    category_order, condensation_would_adjudicate, condense, memory_semantic_key, summarize,
-    text_similarity, CategoryLexicon, CondenseItem, CATEGORY_MIN_SCORE, SUMMARY_MAX_CHARS,
+    category_order, memory_semantic_key, summarize, text_similarity, CategoryLexicon,
+    CATEGORY_MIN_SCORE, SUMMARY_MAX_CHARS,
 };
 use super::{minhash, salience, similarity};
 
@@ -34,7 +34,6 @@ pub enum Role {
     SummarySynthesizer,
     CategoryClassifier,
     AssociationLinker,
-    CondensationRewriter,
 }
 
 impl Role {
@@ -49,7 +48,6 @@ impl Role {
             Role::SummarySynthesizer => "SummarySynthesizer",
             Role::CategoryClassifier => "CategoryClassifier",
             Role::AssociationLinker => "AssociationLinker",
-            Role::CondensationRewriter => "CondensationRewriter",
         }
     }
 
@@ -563,119 +561,6 @@ pub fn classify_packet(
 // Condensation.
 // ---------------------------------------------------------------------------------------------
 
-fn node_kind_named(name: &str) -> Option<NodeKind> {
-    [
-        NodeKind::Context,
-        NodeKind::NounTag,
-        NodeKind::VerbTag,
-        NodeKind::Phrase,
-        NodeKind::Summary,
-        NodeKind::Category,
-        NodeKind::Frame,
-        NodeKind::Variant,
-        NodeKind::Deliberation,
-        NodeKind::Outline,
-        NodeKind::PairSummary,
-    ]
-    .into_iter()
-    .find(|k| k.name() == name)
-}
-
-/// `ProgrammaticCondensationRewriter.process`: the most representative member plus the sentences only other members contain, declined
-/// when the members differ in values or contrast. `CondensedFrom` edges only: whether a source is covered is the engine's call.
-pub fn condense_packet(
-    packet: &WorkPacket,
-    now: i64,
-    lexicon: Option<&dyn super::contrast::ContrastLexicon>,
-) -> Result<MutationBatch, ClerkError> {
-    let role = Role::CondensationRewriter;
-    let items = &packet.items;
-    let texts: Vec<&str> = items.iter().map(|i| i.text.as_str()).collect();
-    if items.len() < 2 || condensation_would_adjudicate(&texts, lexicon) {
-        return Ok(MutationBatch::default());
-    }
-    let Some(kind) = node_kind_named(
-        items[0]
-            .kind
-            .strip_prefix("node:")
-            .unwrap_or(&items[0].kind),
-    ) else {
-        return Ok(MutationBatch::default());
-    };
-    let condensed = condense(
-        &items
-            .iter()
-            .map(|i| CondenseItem {
-                kind: &i.kind,
-                text: &i.text,
-            })
-            .collect::<Vec<_>>(),
-    );
-    let namespace = packet.namespace(role);
-    let id = format!("{namespace}:node:condensed");
-    let mut episodes: Vec<String> = Vec::new();
-    let mut sections: Vec<String> = Vec::new();
-    for item in items {
-        extend_set(&mut episodes, item.source_episode_ids());
-        extend_set(&mut sections, item.source_section_ids());
-    }
-    let confidence = items
-        .iter()
-        .map(|i| {
-            i.metadata
-                .get("confidence")
-                .and_then(|v| kt_to_float_or_null(v))
-                .unwrap_or(1.0)
-        })
-        .reduce(f32::min)
-        .unwrap_or(1.0);
-    let salience = items
-        .iter()
-        .map(WorkItem::salience)
-        .reduce(f32::max)
-        .unwrap_or(0.5);
-    let mut extra = vec![("representative", items[condensed.representative].id.clone())];
-    if !condensed.appended_from.is_empty() {
-        extra.push((
-            "appendedFrom",
-            condensed
-                .appended_from
-                .iter()
-                .map(|&i| items[i].id.as_str())
-                .collect::<Vec<_>>()
-                .join(","),
-        ));
-    }
-    let node = namespace_node(
-        id.clone(),
-        kind,
-        condensed.text,
-        episodes,
-        sections,
-        salience,
-        confidence,
-        now,
-        metadata(role, &extra),
-    )?;
-    let mut edges = Vec::new();
-    for (index, item) in items.iter().enumerate() {
-        edges.push(edge(
-            format!("{namespace}:edge:{index}:CondensedFrom"),
-            &id,
-            &item.id,
-            Relation::CondensedFrom,
-            1.0,
-            now,
-            metadata(role, &[]),
-        )?);
-    }
-    Ok(MutationBatch {
-        sections_to_add: Vec::new(),
-        nodes_to_add: vec![node],
-        edges_to_add: edges,
-    })
-}
-
 /// `ProgrammaticAssociationLinker.TAG_KINDS`: the kinds a tag clerk writes, compared by sense, synonym or spelling.
 const TAG_KINDS: [&str; 2] = ["node:NounTag", "node:VerbTag"];
 const TAG_THRESHOLD: f32 = 0.75;
@@ -793,19 +678,5 @@ mod tests {
         assert_eq!(kt_to_float_or_null(""), None);
         assert_eq!(kt_to_float_or_null("."), None);
         assert_eq!(kt_to_float_or_null("1e"), None);
-    }
-
-    #[test]
-    fn a_lone_member_is_not_condensed() {
-        let packet = WorkPacket {
-            queue_id: "q".into(),
-            episode_id: "e".into(),
-            stage: Stage::Condensation,
-            packet_key: "k".into(),
-            items: vec![WorkItem::new("a", "node:Context", "The build failed.")],
-            neighborhood: Vec::new(),
-            instruction: String::new(),
-        };
-        assert_eq!(condense_packet(&packet, 1, None).unwrap().size(), 0);
     }
 }

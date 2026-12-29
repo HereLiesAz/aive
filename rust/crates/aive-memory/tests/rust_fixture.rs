@@ -1,10 +1,10 @@
-//! Writes `tests/fixtures/rust-bank/memory.db`, the bank the Kotlin test `RustBankFixtureTest` opens.
-//! Run with `AIVE_WRITE_FIXTURE=1 cargo test -p aive-memory --test rust_fixture`; without it the test
-//! only checks that the committed file is the current output of this crate (same rows, same vectors).
+//! `tests/fixtures/rust-bank/memory.db` is a bank this crate wrote in schema 2, with a link that hid a memory and a declined group in
+//! it. Opening it brings it to the current schema: everything else in it is there, in order, and the hidden memory is a memory again.
+//! The Kotlin test `RustBankFixtureTest` opens the same file.
 
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::*;
-use std::path::PathBuf;
+use std::path::Path;
 
 fn kotlin_rows() -> rusqlite::Connection {
     rusqlite::Connection::open_with_flags(
@@ -23,7 +23,9 @@ fn decode_all<T: serde::de::DeserializeOwned>(c: &rusqlite::Connection, table: &
         .unwrap();
     s.query_map([], |r| r.get::<_, String>(0))
         .unwrap()
-        .map(|b| serde_json::from_str(&b.unwrap()).unwrap())
+        .map(|b| serde_json::from_str::<serde_json::Value>(&b.unwrap()).unwrap())
+        .filter(|body| body["relation"] != "Supersedes")
+        .map(|body| serde_json::from_value(body).unwrap())
         .collect()
 }
 
@@ -40,7 +42,6 @@ fn build(store: &SqlMemoryStore) {
         nodes_to_add: nodes,
         edges_to_add: edges,
         queue_upserts: queue,
-        condensation_declines_to_add: vec!["noun-gradle|verb-build".into()],
     };
     assert!(store.commit(0, &one).unwrap());
     // Two more commits so the revision is 3, as the Kotlin test expects.
@@ -77,18 +78,36 @@ fn build(store: &SqlMemoryStore) {
 }
 
 #[test]
-fn the_rust_bank_fixture_is_current() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rust-bank/memory.db");
-    if std::env::var("AIVE_WRITE_FIXTURE").is_ok() {
-        let _ = std::fs::remove_file(&path);
-        let store = SqlMemoryStore::open(&path, false).unwrap();
-        build(&store);
-        drop(store);
-        // One file, no journal.
-        return;
-    }
-    let committed = SqlMemoryStore::open(&path, false).unwrap().read().unwrap();
+fn a_schema_2_bank_opens_with_every_memory_in_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.db");
+    let committed =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rust-bank/memory.db");
     let fresh = SqlMemoryStore::in_memory(false).unwrap();
     build(&fresh);
-    assert_eq!(committed, fresh.read().unwrap());
+    // Whether a reader or a writer opens it first.
+    for writable in [false, true] {
+        std::fs::copy(&committed, &path).unwrap();
+        let store = if writable {
+            SqlMemoryStore::open(&path, false).unwrap()
+        } else {
+            SqlMemoryStore::open_read_only(&path, false).unwrap()
+        };
+        assert_eq!(store.read().unwrap(), fresh.read().unwrap());
+        // The relation column says what the bodies say.
+        assert_eq!(
+            store
+                .edges_of_relation(MemoryRelationKind::Indexes, 0.0)
+                .unwrap(),
+            fresh
+                .edges_of_relation(MemoryRelationKind::Indexes, 0.0)
+                .unwrap()
+        );
+        drop(store);
+        let version: i64 = rusqlite::Connection::open(&path)
+            .unwrap()
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, aive_memory::bank::store::SCHEMA_VERSION);
+    }
 }

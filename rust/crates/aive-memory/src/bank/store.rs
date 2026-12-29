@@ -1,4 +1,4 @@
-//! [`SqlMemoryStore`]: a bank in SQLite in the Rust-native layout (schema 2).
+//! [`SqlMemoryStore`]: a bank in SQLite in the Rust-native layout (schema 3).
 //!
 //! A record's body is its `postcard` encoding (compact binary, not JSON), and everything a query needs is a typed column: the kind, the
 //! relation, the stage and the status are small integers (`code()` of the enum), the weight is a real, `clerk` marks the six clerk-made
@@ -10,6 +10,7 @@
 //! connection, and the junction tables (`memory_term`, `memory_node_episode`, `memory_vector`) are `WITHOUT ROWID`, keyed the way they are read.
 //! A bank in the retired Kotlin layout (`user_version` 1) is not migrated (pre-1.0): a writer sets the file aside and starts an empty
 //! bank, and a read-only open is refused with an error asking for a re-import.
+//! A schema 2 bank is brought to schema 3 in place when it is opened ([`upgrade_from_2`]): every memory stays.
 //! JSON survives only as the export format: `read_raw` re-encodes the rows as the JSON bodies Kotlin decodes.
 
 use super::codec::{cmp_utf16, decode_vector, encode_vector, java_string_hash};
@@ -31,7 +32,7 @@ const VECTOR_PAGE: usize = 1_000;
 
 /// The DDL of the Rust-native layout, in creation order. Ids are text; bodies are `postcard` blobs; `kind`, `relation`, `stage` and `status`
 /// are the `code()` of the enum; `clerk` is 1 for the six clerk-made kinds. The partial index on `created_at` serves `recent_clerk_nodes`
-/// (newest first, stops at the page); `memory_edge_relation_to` serves `superseded_among` and the relation reads.
+/// (newest first, stops at the page); `memory_edge_relation_to` serves the relation reads.
 pub const SCHEMA: &[&str] = &[
     "CREATE TABLE memory_meta (\n    key TEXT NOT NULL PRIMARY KEY,\n    value TEXT NOT NULL\n) WITHOUT ROWID",
     "CREATE TABLE memory_episode (\n    id TEXT NOT NULL PRIMARY KEY,\n    project_id TEXT,\n    created_at INTEGER NOT NULL,\n    source_session_id TEXT NOT NULL,\n    body BLOB NOT NULL\n)",
@@ -49,23 +50,16 @@ pub const SCHEMA: &[&str] = &[
     "CREATE TABLE memory_vector (\n    space TEXT NOT NULL,\n    node_id TEXT NOT NULL,\n    text_hash INTEGER NOT NULL,\n    bytes BLOB NOT NULL,\n    PRIMARY KEY (space, node_id)\n) WITHOUT ROWID",
     "CREATE TABLE memory_term (\n    term TEXT NOT NULL,\n    node_id TEXT NOT NULL,\n    PRIMARY KEY (term, node_id)\n) WITHOUT ROWID",
     "CREATE TABLE memory_node_episode (\n    episode_id TEXT NOT NULL,\n    node_id TEXT NOT NULL,\n    PRIMARY KEY (episode_id, node_id)\n) WITHOUT ROWID",
-    "CREATE TABLE memory_declined_condensation (\n    cluster_key TEXT NOT NULL PRIMARY KEY\n)",
 ];
 
-/// The schema version in `PRAGMA user_version`: 2 is the Rust-native layout. Version 1 is the retired Kotlin (SQLDelight) layout, refused.
-pub const SCHEMA_VERSION: i64 = 2;
+/// The schema version in `PRAGMA user_version`: 3 is the Rust-native layout; 2 also held links that hid the memory they
+/// pointed at, and declined groups. Version 1 is the retired Kotlin (SQLDelight) layout, refused.
+pub const SCHEMA_VERSION: i64 = 3;
 
 /// Pragmas of a writable connection: WAL, one sync per checkpoint rather than per commit, temp tables in memory, a 16 MiB page cache.
 const PRAGMAS: &str = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -16384";
 /// Prepared statements kept per connection.
 const STATEMENT_CACHE: usize = 128;
-
-/// An extra rule a commit must satisfy, given the slice of the bank the mutation touches
-/// (the existing queue entries it collides with and the memories and links it supersedes) and the
-/// mutation. Kotlin's one such rule, `requireRewritesShrink`, belongs to consolidation and is
-/// installed here by it.
-pub type MutationGuard =
-    Arc<dyn Fn(&MemorySnapshot, &MemoryStoreMutation) -> Result<()> + Send + Sync>;
 
 /// How far an earlier read of one add-only table got: the rows it held and the id of the last of them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -97,7 +91,6 @@ pub struct RawRows {
     pub nodes: Vec<String>,
     pub edges: Vec<String>,
     pub queue: Vec<String>,
-    pub declined_condensations: Vec<String>,
 }
 
 /// A bank in SQLite. One instance per database per process: the mutex is what keeps a revision read
@@ -107,7 +100,6 @@ pub struct SqlMemoryStore {
     /// A writable file bank: its WAL is folded into the file when the store is dropped, so the file alone is the bank.
     writable: bool,
     allow_external_references: bool,
-    guard: Option<MutationGuard>,
 }
 
 impl std::fmt::Debug for SqlMemoryStore {
@@ -160,6 +152,71 @@ fn set_retired_bank_aside(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// An edge row of schema 2. A relation is stored as its position, read here as the number it is.
+#[derive(Serialize, serde::Deserialize)]
+struct EdgeOf2 {
+    id: MemoryEdgeId,
+    from: MemoryNodeId,
+    to: MemoryNodeId,
+    relation: u32,
+    weight: f32,
+    created_at_epoch_millis: i64,
+    metadata: Metadata,
+}
+
+/// The position of schema 2's relation that hid the memory it pointed at.
+const HIDING_RELATION_OF_2: u32 = 6;
+
+/// Brings a schema 2 bank to schema 3, in one transaction: the links that hid a memory go, so it is recalled again, the relations after them
+/// take their new positions, and the table of declined groups goes. No memory, section or episode is touched. The edges are written
+/// back in order, so the Nth row still has rowid N. Any other version is left as it is.
+fn upgrade_from_2(conn: &Connection) -> Result<()> {
+    let version =
+        |c: &Connection| c.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0));
+    if version(conn)? != 2 {
+        return Ok(());
+    }
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    // Another opener may have done it while this one waited for the lock.
+    if version(&tx)? != 2 {
+        return Ok(());
+    }
+    let mut kept: Vec<EdgeOf2> = Vec::new();
+    {
+        let mut stmt = tx.prepare("SELECT body FROM memory_edge ORDER BY rowid")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let mut edge: EdgeOf2 = decode(row.get_ref(0)?.as_blob()?)?;
+            if edge.relation == HIDING_RELATION_OF_2 {
+                continue;
+            }
+            if edge.relation > HIDING_RELATION_OF_2 {
+                edge.relation -= 1;
+            }
+            kept.push(edge);
+        }
+    }
+    tx.execute_batch("DELETE FROM memory_edge; DROP TABLE IF EXISTS memory_declined_condensation")?;
+    {
+        let mut insert = tx.prepare(
+            "INSERT INTO memory_edge(id, from_id, to_id, relation, weight, body) VALUES (?, ?, ?, ?, ?, ?)",
+        )?;
+        for e in &kept {
+            insert.execute(params![
+                e.id.value,
+                e.from.value,
+                e.to.value,
+                e.relation,
+                e.weight as f64,
+                encode(e)?
+            ])?;
+        }
+    }
+    tx.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))?;
+    tx.commit()?;
+    Ok(())
+}
+
 fn corrupt(what: &str, e: impl std::fmt::Display) -> MemoryError {
     MemoryError::Corrupt(format!("{what}: {e}"))
 }
@@ -199,11 +256,12 @@ impl SqlMemoryStore {
         conn.execute_batch(PRAGMAS)?;
         // Readers of the same file (recall, whole-bank reads) hold a read lock for a moment: wait for it rather than fail the commit.
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        upgrade_from_2(&conn)?;
         Self::from_connection(conn, allow_external_references)
     }
 
     /// Opens an existing bank read-only: a missing file is an error, nothing is created, and no write can happen
-    /// through the store (a commit fails). For readers that share the file with another writer.
+    /// through the store (a commit fails). For readers that share the file with another writer. Only a schema 2 bank is first upgraded.
     pub fn open_read_only(path: &Path, allow_external_references: bool) -> Result<Self> {
         let conn = Connection::open_with_flags(
             path,
@@ -211,6 +269,12 @@ impl SqlMemoryStore {
         )?;
         // Kotlin writes the same file: wait for its lock rather than fail the recall.
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        if conn.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0))? == 2 {
+            let writer =
+                Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+            writer.busy_timeout(std::time::Duration::from_secs(5))?;
+            upgrade_from_2(&writer)?;
+        }
         Self::from_connection(conn, allow_external_references)
     }
 
@@ -257,14 +321,7 @@ impl SqlMemoryStore {
             conn: Mutex::new(conn),
             writable,
             allow_external_references,
-            guard: None,
         })
-    }
-
-    /// Installs the extra commit rule (see [`MutationGuard`]).
-    pub fn with_guard(mut self, guard: MutationGuard) -> Self {
-        self.guard = Some(guard);
-        self
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
@@ -394,11 +451,6 @@ impl SqlMemoryStore {
                 .map(Arc::new)
                 .collect(),
                 queue: Self::bodies(conn, "SELECT body FROM memory_queue ORDER BY sequence", &[])?,
-                declined_condensations: Self::strings(
-                    conn,
-                    "SELECT cluster_key FROM memory_declined_condensation ORDER BY rowid",
-                    &[],
-                )?,
             })
         })()
         .map_err(wrap)
@@ -474,11 +526,6 @@ impl SqlMemoryStore {
             nodes: previous.nodes.clone(),
             edges: previous.edges.clone(),
             queue: Self::bodies(conn, "SELECT body FROM memory_queue ORDER BY sequence", &[])?,
-            declined_condensations: Self::strings(
-                conn,
-                "SELECT cluster_key FROM memory_declined_condensation ORDER BY rowid",
-                &[],
-            )?,
         };
         next.episodes.extend(
             Self::bodies::<MemoryEpisode>(
@@ -515,7 +562,7 @@ impl SqlMemoryStore {
     /// ([`RowPosition`]), only the rows added since. Everything is read in one transaction, so the revision names exactly the rows returned
     /// even while another connection commits. The add-only tables are the same bank at the same revision (`unchanged`), a prefix of it
     /// (only the new rows, `whole` false) or, when the earlier read is no longer a prefix (a restore replaced the bank) or is ahead of
-    /// it, the whole bank again. The queue and the declined clusters change in place and always come whole.
+    /// it, the whole bank again. The queue changes in place and always comes whole.
     pub fn read_raw(&self, previous: Option<&RowPosition>) -> Result<RawRows> {
         let conn = self.lock();
         let tx = conn.unchecked_transaction()?;
@@ -577,11 +624,6 @@ impl SqlMemoryStore {
             queue: Self::json_bodies::<MemoryQueueEntry>(
                 &tx,
                 "SELECT body FROM memory_queue ORDER BY sequence",
-                &[],
-            )?,
-            declined_condensations: Self::strings(
-                &tx,
-                "SELECT cluster_key FROM memory_declined_condensation ORDER BY rowid",
                 &[],
             )?,
         })
@@ -745,26 +787,6 @@ impl SqlMemoryStore {
                 if seen.insert(edge.id.clone()) {
                     out.push(edge);
                 }
-            }
-        }
-        Ok(out)
-    }
-
-    /// Of these memories, the ones a `Supersedes` link in this bank replaces.
-    pub fn superseded_among(&self, ids: &[MemoryNodeId]) -> Result<HashSet<MemoryNodeId>> {
-        let conn = self.lock();
-        let keys: Vec<String> = ids.iter().map(|i| i.value.clone()).collect();
-        let mut out = HashSet::new();
-        for chunk in distinct(&keys).chunks(ID_CHUNK) {
-            let sql = format!(
-                "SELECT DISTINCT to_id FROM memory_edge WHERE relation = {} AND to_id IN ({})",
-                MemoryRelationKind::Supersedes.code(),
-                placeholders(chunk.len())
-            );
-            let mut stmt = conn.prepare_cached(&sql)?;
-            let rows = stmt.query_map(params_from_iter(chunk.iter()), |r| r.get::<_, String>(0))?;
-            for row in rows {
-                out.insert(MemoryNodeId::new(row?));
             }
         }
         Ok(out)
@@ -1046,10 +1068,7 @@ impl SqlMemoryStore {
         if revision != expected_revision {
             return Ok(false);
         }
-        let slice = self.validate(&tx, mutation, revision)?;
-        if let Some(guard) = &self.guard {
-            guard(&slice, mutation)?;
-        }
+        self.validate(&tx, mutation)?;
         write_mutation(&tx, mutation)?;
         tx.prepare_cached("INSERT OR REPLACE INTO memory_meta(key, value) VALUES ('revision', ?)")?
             .execute([(revision + 1).to_string()])?;
@@ -1073,14 +1092,8 @@ impl SqlMemoryStore {
         Ok(out)
     }
 
-    /// `applyMutation`'s checks against the rows the mutation names. Returns the slice (the queue entries it
-    /// collides with, the memories its `Supersedes` links point at and the links touching them).
-    fn validate(
-        &self,
-        conn: &Connection,
-        m: &MemoryStoreMutation,
-        revision: i64,
-    ) -> Result<MemorySnapshot> {
+    /// `applyMutation`'s checks against the rows the mutation names.
+    fn validate(&self, conn: &Connection, m: &MemoryStoreMutation) -> Result<()> {
         let invalid = |s: String| Err(MemoryError::Invalid(s));
         let ext = self.allow_external_references;
 
@@ -1228,40 +1241,7 @@ impl SqlMemoryStore {
             }
         }
 
-        // For rewrites: the superseded memories with the links that give them their weight.
-        let superseded: Vec<String> = m
-            .edges_to_add
-            .iter()
-            .filter(|e| e.relation == MemoryRelationKind::Supersedes)
-            .map(|e| e.to.value.clone())
-            .collect();
-        let slice_nodes: Vec<MemoryNode> = Self::bodies_in(
-            conn,
-            "SELECT body FROM memory_node WHERE id IN",
-            &superseded,
-            "",
-        )?;
-        let mut slice_edges: Vec<MemoryEdge> = Vec::new();
-        let mut seen_edges = HashSet::new();
-        for node in &slice_nodes {
-            let touching: Vec<MemoryEdge> = Self::bodies(
-                conn,
-                "SELECT body FROM memory_edge WHERE from_id = ?1 OR to_id = ?1 ORDER BY rowid LIMIT ?2",
-                &[&node.id.value, &(i32::MAX as i64)],
-            )?;
-            for e in touching {
-                if seen_edges.insert(e.id.clone()) {
-                    slice_edges.push(e);
-                }
-            }
-        }
-        Ok(MemorySnapshot {
-            revision,
-            nodes: slice_nodes.into_iter().map(Arc::new).collect(),
-            edges: slice_edges.into_iter().map(Arc::new).collect(),
-            queue: slice_queue,
-            ..MemorySnapshot::default()
-        })
+        Ok(())
     }
 }
 
@@ -1352,14 +1332,6 @@ fn write_mutation(tx: &rusqlite::Transaction<'_>, m: &MemoryStoreMutation) -> Re
                 q.status.code(),
                 encode(q)?
             ])?;
-        }
-    }
-    if !m.condensation_declines_to_add.is_empty() {
-        let mut decline = tx.prepare_cached(
-            "INSERT OR IGNORE INTO memory_declined_condensation(cluster_key) VALUES (?)",
-        )?;
-        for key in &m.condensation_declines_to_add {
-            decline.execute([key])?;
         }
     }
     Ok(())

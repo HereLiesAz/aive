@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use aive_memory::consolidate::action::ActionIndex;
-use aive_memory::consolidate::condense::Batch;
+use aive_memory::consolidate::model::Batch;
 use aive_memory::consolidate::model::{Bank, Edge, Episode, Node, NodeKind, Relation};
 use aive_memory::consolidate::variant::{merge_mutation_for, mutation_for};
 
@@ -48,7 +48,6 @@ fn kind(name: &str) -> NodeKind {
 
 fn relation(name: &str) -> Relation {
     match name {
-        "Supersedes" => Relation::Supersedes,
         "Diverges" => Relation::Diverges,
         "VariantOf" => Relation::VariantOf,
         "Attests" => Relation::Attests,
@@ -142,6 +141,12 @@ fn the_contrast_step_matches_the_kotlin_transcription() {
         }
         for _ in 0..n_edges {
             let p: Vec<&str> = lines.next().unwrap().split(' ').collect();
+            // Kotlin passed over a memory such a link pointed at. Nothing is passed over now: the case's bank is the one without it.
+            if p[4] == "Supersedes" {
+                let hidden = dec(p[3]);
+                bank.nodes.retain(|n| n.id != hidden);
+                continue;
+            }
             bank.edges.push(Edge::new(
                 &dec(p[1]),
                 &dec(p[2]),

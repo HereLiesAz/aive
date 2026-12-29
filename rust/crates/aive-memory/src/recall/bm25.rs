@@ -127,7 +127,7 @@ pub fn score(node: &Fields, weights: &[(String, f64)], scoring: &Bm25Scoring<'_>
     }
 }
 
-/// The inverted index of one bank's clerk-made memories (superseded ones too: a lineage view masks them at query time).
+/// The inverted index of one bank's clerk-made memories.
 #[derive(Clone, Debug, Default)]
 pub struct Bm25Index {
     fields: HashMap<MemoryNodeId, Arc<Fields>>,

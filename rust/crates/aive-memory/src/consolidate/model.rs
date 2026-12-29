@@ -84,7 +84,6 @@ pub enum Relation {
     Categorizes,
     SimilarTo,
     AssociatedWith,
-    Supersedes,
     CondensedFrom,
     Diverges,
     Attests,
@@ -182,11 +181,17 @@ pub struct Bank {
     pub edges: Vec<Edge>,
 }
 
+/// What a pass writes: add-only nodes and edges.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Batch {
+    pub nodes: Vec<Node>,
+    pub edges: Vec<Edge>,
+}
+
 /// The fields of `MemoryConsolidationPolicy` the passes read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Policy {
     pub minimum_similarity_weight: f32,
-    pub condensation_batch_size: usize,
     pub max_similar_per_kind: Vec<(NodeKind, usize)>,
 }
 
@@ -194,7 +199,6 @@ impl Default for Policy {
     fn default() -> Self {
         Policy {
             minimum_similarity_weight: 0.82,
-            condensation_batch_size: 3,
             max_similar_per_kind: vec![
                 (NodeKind::Context, 8),
                 (NodeKind::NounTag, 12),

@@ -348,7 +348,6 @@ pub enum MemoryRelationKind {
     Categorizes,
     SimilarTo,
     AssociatedWith,
-    Supersedes,
     CondensedFrom,
     Diverges,
     Attests,
@@ -373,7 +372,6 @@ impl MemoryRelationKind {
             MemoryRelationKind::Categorizes => "Categorizes",
             MemoryRelationKind::SimilarTo => "SimilarTo",
             MemoryRelationKind::AssociatedWith => "AssociatedWith",
-            MemoryRelationKind::Supersedes => "Supersedes",
             MemoryRelationKind::CondensedFrom => "CondensedFrom",
             MemoryRelationKind::Diverges => "Diverges",
             MemoryRelationKind::Attests => "Attests",
@@ -609,7 +607,6 @@ pub struct MemorySnapshot {
     pub nodes: Vec<Arc<MemoryNode>>,
     pub edges: Vec<Arc<MemoryEdge>>,
     pub queue: Vec<MemoryQueueEntry>,
-    pub declined_condensations: Vec<String>,
 }
 
 /// `MemoryStoreMutation`: the rows one commit adds.
@@ -620,7 +617,6 @@ pub struct MemoryStoreMutation {
     pub nodes_to_add: Vec<MemoryNode>,
     pub edges_to_add: Vec<MemoryEdge>,
     pub queue_upserts: Vec<MemoryQueueEntry>,
-    pub condensation_declines_to_add: Vec<String>,
 }
 
 /// A saved vector: the cache of one embedding of a memory's text (`StoredVector`).

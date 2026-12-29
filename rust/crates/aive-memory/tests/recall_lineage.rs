@@ -67,19 +67,19 @@ fn corpus() -> Vec<MemoryNode> {
 }
 
 #[test]
-fn a_lineage_scores_as_one_merged_bank_does_and_supersession_crosses_banks() {
+fn a_lineage_scores_as_one_merged_bank_does_and_a_consolidated_member_is_recalled() {
     let all = corpus();
-    let supersede =
-        vec![MemoryEdge::new("sup", "m7", "m0", MemoryRelationKind::Supersedes, 900).unwrap()];
+    let from =
+        vec![MemoryEdge::new("from", "m7", "m0", MemoryRelationKind::CondensedFrom, 900).unwrap()];
     let newer = node("m7", MemoryNodeKind::Context, "gradle daemon reuse", 500);
 
     // One bank holding everything.
     let mut merged_nodes = all.clone();
     merged_nodes.push(newer.clone());
-    let merged = bank(merged_nodes, supersede.clone());
+    let merged = bank(merged_nodes, from.clone());
     // The same records over two banks: the parent holds the old memories, the child holds the new one and the link.
     let parent = bank(all, vec![]);
-    let child = bank(vec![newer], supersede);
+    let child = bank(vec![newer], from);
 
     let budget = Arc::new(BankBudget::default());
     let one = lineage(&[("merged", &merged)], &budget);
@@ -90,8 +90,8 @@ fn a_lineage_scores_as_one_merged_bank_does_and_supersession_crosses_banks() {
     let a = one.grip(&q).unwrap();
     let b = two.grip(&q).unwrap();
     assert!(
-        !scores(&a).contains_key("m0"),
-        "a memory a link in any bank supersedes is not recalled"
+        scores(&a).contains_key("m0"),
+        "a memory another was made from is recalled like any other"
     );
     assert_eq!(
         scores(&a),
@@ -103,20 +103,11 @@ fn a_lineage_scores_as_one_merged_bank_does_and_supersession_crosses_banks() {
         two.term_frequency("gradle").unwrap()
     );
     assert!(scores(&b).contains_key("m7") && scores(&b).contains_key("m2"));
-    // As of a time before the link: the superseded memory is valid then.
+    // As of a time before the later memory was made: only what was valid by then.
     let mut then = q.clone();
     then.valid_at_epoch_millis = Some(300);
     let past = two.grip(&then).unwrap();
     assert!(scores(&past).contains_key("m0") && !scores(&past).contains_key("m7"));
-    assert_eq!(
-        past.hits
-            .iter()
-            .find(|h| h.node.id.value == "m0")
-            .unwrap()
-            .valid_until_epoch_millis,
-        Some(500),
-        "a supersession ends validity at the superseding memory's valid-from"
-    );
 }
 
 #[test]

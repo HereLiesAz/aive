@@ -16,12 +16,11 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::blend::{blend, shorten};
-use super::claim::claim_signature;
 use super::kt::{self, len16, lowercase, trim, units};
 use super::language::{Pos, WordNetLexicon};
 use super::rewrite::kt_double_to_string;
 use super::salience;
-use super::sentences::{memory_sentences, AWB, WS};
+use super::sentences::AWB;
 
 /// `String.memorySemanticKey`: trimmed, lowercased, runs of whitespace as one space.
 pub fn memory_semantic_key(text: &str) -> String {
@@ -76,13 +75,6 @@ static OUTCOME: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i){AWB}(?:fail[A-Za-z0-9_]*|error|exception|crash[A-Za-z0-9_]*|pass(?:ed|es)?|succeed[A-Za-z0-9_]*|fixed|resolved|BUILD (?:FAILED|SUCCESSFUL)|decided|chose){AWB}"
     ))
 });
-static SPACES: LazyLock<Regex> = LazyLock::new(|| re(format!(r"[{WS}]{{2,}}")));
-
-fn replace_all(pattern: &Regex, text: &str, with: &str) -> String {
-    pattern
-        .replace_all(text, regex::NoExpand(with))
-        .into_owned()
-}
 
 fn is_outcome(text: &str) -> bool {
     OUTCOME.is_match(text)
@@ -119,14 +111,6 @@ pub fn content_words(sentence: &str) -> Vec<String> {
         i += 1;
     }
     out
-}
-
-fn word_jaccard(left: &[String], right: &[String]) -> f64 {
-    if left.is_empty() || right.is_empty() {
-        return 0.0;
-    }
-    let shared = left.iter().filter(|w| right.contains(w)).count();
-    shared as f64 / (left.len() + right.len() - shared) as f64
 }
 
 /// `MemoryExtractiveSummary.summarize`: something of every source sentence in up to `max_chars` ([`super::blend`]). A sentence's share
@@ -579,110 +563,4 @@ pub fn text_similarity(left: &str, right: &str, idf: &HashMap<String, f64>) -> f
     let lexical = tfidf_cosine(&salience::terms(left), &salience::terms(right), idf);
     let characters = f64::from(cosine(&trigram_vector(left), &trigram_vector(right)));
     ((0.6 * lexical + 0.4 * characters) as f32).clamp(0.0, 1.0)
-}
-
-/// `MemoryCondensation.Result`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Condensed {
-    pub text: String,
-    pub representative: usize,
-    pub appended_from: Vec<usize>,
-}
-
-/// `MemoryCondensation.MAX_CONDENSED_CHARS`.
-const MAX_CONDENSED_CHARS: usize = 1_200;
-
-/// The members of a condensation, as the clerk reads them: a kind (`node:Context`) and a text.
-#[derive(Debug, Clone, Copy)]
-pub struct CondenseItem<'a> {
-    pub kind: &'a str,
-    pub text: &'a str,
-}
-
-/// `MemoryCondensation.condense`: the most representative member (highest summed similarity to the rest), verbatim. For sections and
-/// summaries, each other member's sentences the text does not already cover (similarity 0.85 or more to a kept sentence, or a
-/// word-subset of one) are appended in member order, up to a section's limit. The result must assert the same values as the base;
-/// if it would not, the representative stands alone.
-pub fn condense(items: &[CondenseItem<'_>]) -> Condensed {
-    let texts: Vec<String> = items.iter().map(|i| i.text.to_string()).collect();
-    let idf = salience::idf(&texts);
-    let mut medoid = 0usize;
-    let mut best = f64::NEG_INFINITY;
-    for i in 0..items.len() {
-        let mut sum = 0.0f64;
-        for j in 0..items.len() {
-            if i != j {
-                sum += f64::from(text_similarity(items[i].text, items[j].text, &idf));
-            }
-        }
-        if i == 0 || sum > best {
-            best = sum;
-            medoid = i;
-        }
-    }
-    let base = items[medoid].text;
-    if items[medoid].kind != "node:Context" && items[medoid].kind != "node:Summary" {
-        return Condensed {
-            text: base.to_string(),
-            representative: medoid,
-            appended_from: Vec::new(),
-        };
-    }
-    let base_sentences = memory_sentences(base);
-    let mut kept = base_sentences.clone();
-    let mut appended: Vec<usize> = Vec::new();
-    let mut length = len16(base);
-    let cap = MAX_CONDENSED_CHARS.max(len16(base));
-    for (i, item) in items.iter().enumerate() {
-        if i == medoid {
-            continue;
-        }
-        for sentence in memory_sentences(item.text) {
-            let words = content_words(&sentence);
-            let covered = kept.iter().any(|existing| {
-                f64::from(text_similarity(existing, &sentence, &idf)) >= 0.85 || {
-                    let existing_words = content_words(existing);
-                    words.iter().all(|w| existing_words.contains(w))
-                }
-            });
-            if !covered && length + len16(&sentence) < cap {
-                length += len16(&sentence) + 1;
-                kept.push(sentence);
-                if !appended.contains(&i) {
-                    appended.push(i);
-                }
-            }
-        }
-    }
-    let text = if appended.is_empty() {
-        base.to_string()
-    } else {
-        format!("{base} {}", kept[base_sentences.len()..].join(" "))
-    };
-    if claim_signature(&text) == claim_signature(base) {
-        Condensed {
-            text,
-            representative: medoid,
-            appended_from: appended,
-        }
-    } else {
-        Condensed {
-            text: base.to_string(),
-            representative: medoid,
-            appended_from: Vec::new(),
-        }
-    }
-}
-
-/// `condensationWouldAdjudicate`: true when the members disagree on a value (a number, a quoted string, or negation present in
-/// some but not all) or any two contrast (WordNet not loaded). Choosing a representative would then choose a claim.
-pub fn condensation_would_adjudicate(
-    texts: &[&str],
-    lexicon: Option<&dyn super::contrast::ContrastLexicon>,
-) -> bool {
-    let signatures: Vec<_> = texts.iter().map(|t| claim_signature(t)).collect();
-    signatures
-        .first()
-        .is_some_and(|first| signatures.iter().any(|s| s != first))
-        || super::contrast::any_contrast(texts, lexicon)
 }
