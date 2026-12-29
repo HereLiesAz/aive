@@ -165,7 +165,7 @@ internal class AndroidOnDeviceTextGenerator(
         callLock.withLock {
             val target = adapterTarget()
                 ?: throw OnDeviceRuntimeUnavailableException(adapterNote() ?: "The app-integration adapter is not installed")
-            HuggingFaceTokenizer.newInstance(target.root.toPath()).use { tokenizer ->
+            openPromptTokenizer(target.root).use { tokenizer ->
                 try {
                     call = Call(
                         target.session,

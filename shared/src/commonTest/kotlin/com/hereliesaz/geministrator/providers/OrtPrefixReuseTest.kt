@@ -2,6 +2,8 @@ package com.hereliesaz.geministrator.providers
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
@@ -10,6 +12,7 @@ class OrtPrefixReuseTest {
     private class FakeBackend(
         var failPrime: Boolean = false,
         var failTail: Boolean = false,
+        var refuseTail: Boolean = false,
         /** When true, tokenising the whole prompt gives one token fewer than its halves (a merge across the cut). */
         var glue: Boolean = false,
     ) : OrtPrefixBackend {
@@ -29,6 +32,7 @@ class OrtPrefixReuseTest {
             primed += head
             return object : OrtPrimedHead {
                 override fun generate(tail: String, maxNewTokens: Int): OnDeviceTextGeneration {
+                    if (refuseTail) throw OnDeviceRuntimeUnavailableException("too long")
                     if (failTail) throw IllegalStateException("tail failed")
                     tails += tail
                     return OnDeviceTextGeneration("tail:$tail")
@@ -64,6 +68,21 @@ class OrtPrefixReuseTest {
         assertEquals(1, stats.misses)
         assertEquals(0, stats.fallbacks)
         assertEquals(2, stats.tasks)
+        assertTrue(backend.whole.isEmpty())
+    }
+
+    @Test
+    fun aPromptTooLongForTheModelIsRefusedAndTheHeldHeadStaysInUse() = runTest {
+        val backend = FakeBackend()
+        val reuse = OrtPrefixReuse(backend)
+        reuse.generate(bigHead, "t1", 8)
+        backend.refuseTail = true
+        assertFailsWith<OnDeviceRuntimeUnavailableException> { reuse.generate(bigHead, "far too long", 8) }
+        backend.refuseTail = false
+
+        assertEquals("tail:t2", reuse.generate(bigHead, "t2", 8).text)
+        assertFalse(reuse.stats().switchedOff)
+        assertEquals(listOf(bigHead), backend.primed)
         assertTrue(backend.whole.isEmpty())
     }
 

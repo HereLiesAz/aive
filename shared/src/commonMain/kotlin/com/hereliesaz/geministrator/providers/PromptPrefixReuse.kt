@@ -129,6 +129,9 @@ class OrtPrefixReuse(
         } catch (cancelled: CancellationException) {
             closePrimed()
             throw cancelled
+        } catch (refused: OnDeviceRuntimeUnavailableException) {
+            // The prompt does not fit the model, held head or not: nothing is wrong with the reuse.
+            throw refused
         } catch (failure: Throwable) {
             switch.disabled = true
             closePrimed()

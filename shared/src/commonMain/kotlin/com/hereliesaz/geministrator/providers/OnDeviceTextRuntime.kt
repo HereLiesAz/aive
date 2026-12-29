@@ -43,6 +43,18 @@ interface OnDeviceTextRuntimeSource {
  */
 class OnDeviceRuntimeUnavailableException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+/**
+ * Refuses a prompt of [promptTokens] that, with an answer of [maxNewTokens], is longer than the model's [contextTokens]: past
+ * them the model answers from positions it was never trained on. Null [contextTokens] (a config that does not say) refuses nothing.
+ */
+fun requirePromptFits(promptTokens: Int, maxNewTokens: Int, contextTokens: Int?) {
+    if (contextTokens != null && promptTokens.toLong() + maxNewTokens > contextTokens) {
+        throw OnDeviceRuntimeUnavailableException(
+            "The task is too long for the model's context: $promptTokens tokens and up to $maxNewTokens of answer, of $contextTokens",
+        )
+    }
+}
+
 /** The device declined a new local generation (too hot, or too little free memory). Not retried elsewhere. */
 class OnDeviceGenerationDeclined(message: String) : Exception(message)
 

@@ -1,6 +1,5 @@
 package com.hereliesaz.geministrator
 
-import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer
 import com.hereliesaz.geministrator.inference.LocalModelArtifactDescriptor
 import com.hereliesaz.geministrator.inference.LocalModelArtifactKind
 import com.hereliesaz.geministrator.inference.LocalModelLibrary
@@ -299,7 +298,7 @@ internal class DesktopLocalOrchestrationModelExecutor(
                 MemoryMicroAgentModelSpec(modelId = model.logicalArtifactId, quantization = model.precision),
             )
         }
-        return HuggingFaceTokenizer.newInstance(root.toPath()).use { tokenizer ->
+        return openPromptTokenizer(root).use { tokenizer ->
             generator.generate(
                 session = prepared.session,
                 tokenizer = tokenizer,
