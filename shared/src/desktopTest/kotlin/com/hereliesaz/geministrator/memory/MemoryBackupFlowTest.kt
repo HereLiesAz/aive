@@ -65,9 +65,9 @@ class MemoryBackupFlowTest {
         val episode = a.read().episodes.single()
         val section = MemorySection(MemorySectionId("sec"), episode.id, episode.chunks.mapTo(linkedSetOf()) { it.id }, 0, "The staging host is zebra-17.")
         val nodes = listOf("n1" to "zebra-17 is the staging host", "n2" to "staging runs on one host").map { (id, text) ->
-            MemoryNode(MemoryNodeId(id), MemoryNodeKind.Summary, text, sourceEpisodeIds = setOf(episode.id), sourceSectionIds = setOf(section.id), createdAtEpochMillis = 1L)
+            MemoryNode(MemoryNodeId(id), MemoryNodeKind.Summary, text, sourceEpisodeIds = setOf(episode.id), sourceSectionIds = setOf(section.id), salience = 0.75f, createdAtEpochMillis = 1L)
         }
-        val link = MemoryEdge(MemoryEdgeId("l"), nodes[0].id, nodes[1].id, MemoryRelationKind.AssociatedWith, createdAtEpochMillis = 1L)
+        val link = MemoryEdge(MemoryEdgeId("l"), nodes[0].id, nodes[1].id, MemoryRelationKind.AssociatedWith, weight = 0.25f, createdAtEpochMillis = 1L)
         MemoryStoreMutation(sectionsToAdd = listOf(section), nodesToAdd = nodes, edgesToAdd = listOf(link)).into(a)
         val files = FakeFiles()
         val destination = LocalFileMemoryBackupDestination(files)
@@ -104,7 +104,9 @@ class MemoryBackupFlowTest {
         val newNodes = after.nodes.filter { it.sourceEpisodeIds == setOf(newEpisode) }
         assertEquals(nodes.map { it.text }.toSet(), newNodes.map { it.text }.toSet())
         assertTrue(newNodes.all { it.sourceSectionIds == setOf(newSection.id) })
+        assertTrue(newNodes.all { it.salience == 0.75f })
         val newLink = after.edges.single { it.id != link.id }
+        assertEquals(0.25f, newLink.weight)
         assertEquals(nodes[0].text, newNodes.single { it.id == newLink.from }.text)
         assertEquals(nodes[1].text, newNodes.single { it.id == newLink.to }.text)
     }

@@ -1,7 +1,8 @@
 //! Recall parity with the REAL Kotlin `GraphMemoryTool`: `tests/fixtures/recall-oracle/expected.json` holds every hit,
 //! score, conflict and link the Kotlin tool returned over `bank.db` (both written by
-//! `tests/fixtures/generator/GenerateRecallOracle.java`; see tests/fixtures/README.md). The Rust recall runs the same
-//! queries over the same records and must return the same ids in the same order with the same scores.
+//! `tests/fixtures/generator/GenerateRecallOracle.java`; see tests/fixtures/README.md). The Rust recall runs the
+//! same queries and must return the same ids in the same order with the same scores, for the cases where both still mean the same: the bank is
+//! without the memories Kotlin hid (`hidden`), and cases about one of those, or asked within one project, are left out.
 
 use aive_memory::bank::codec::java_string_hash;
 use aive_memory::bank::store::SqlMemoryStore;

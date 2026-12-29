@@ -8,7 +8,7 @@ import kotlin.math.round
  * policy fields, and the default attention levels. Nothing here draws or touches a platform.
  */
 
-/** The embedder is the AssociationLinker's model; its status id is the role name (DesktopMemoryLocalModels, AndroidMemoryLocalModels). */
+/** The embedder is the AssociationLinker's model; its status id is the role name (`MemoryModelInstaller.asInstallable`). */
 val MEMORY_EMBEDDER_ID: String = MemoryMicroAgentRole.AssociationLinker.name
 
 enum class MemoryModelState { Installed, Installing, NotInstalled }

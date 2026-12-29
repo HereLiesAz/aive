@@ -54,6 +54,7 @@ One real chat of 172 KB (751 memories, 73 questions; an answer counts when a res
 |---|---|---|
 | RAM for the bank and recall | 187 MB | 0.3 MB (12 MB before recall read from disk) |
 | File, before vectors | 26.4 MB | 2.7 MB |
+| File, with the vectors of memories and tags and the tag links | not measured | 4.8 MB, 28 times the chat: 1.3 MB tag vectors, 0.8 MB text and ids, 0.4 MB word index, 0.4 MB tag links, 0.3 MB memory vectors, the rest records and indexes |
 | Questions answered | 84% (of 37) | 92% (of 73) |
 | Time per question | 820 ms | 43 ms |
 
