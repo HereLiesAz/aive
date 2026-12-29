@@ -40,12 +40,11 @@ class MemoryCueWatcherTest {
 
     @Test
     fun aWordUsedTwiceCallsItUpHoweverCommonItIs() = runBlocking {
-        val common: suspend (String) -> Boolean = { it == "build" }
-        val doubled = MemoryCueWatcher().read("The build failed, so the build must be rerun.", common)
+        val doubled = MemoryCueWatcher().read("The build failed, so the build must be rerun.")
         assertTrue(MemoryRecallTrigger.Doubled("build") in doubled, "$doubled")
         val watcher = MemoryCueWatcher()
         watcher.offered(listOf("build"))
-        assertTrue(MemoryRecallTrigger.Echo("build") in watcher.read("A build might be safer here.", common))
+        assertTrue(MemoryRecallTrigger.Echo("build") in watcher.read("A build might be safer here."))
     }
 
     @Test
