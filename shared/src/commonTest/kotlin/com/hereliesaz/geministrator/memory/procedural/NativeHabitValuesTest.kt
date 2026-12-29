@@ -17,13 +17,13 @@ class NativeHabitValuesTest {
     @Test
     fun eligibilityReadsTheCountsAndTheStandInIsTheSumOfItsMembers() {
         val ci = "github-action:ci.yml"
-        assertEquals(listOf(true, false), habitValuesEligibleNatively(listOf(habit(ci, 4, 3), habit(ci, 4, 2)), null))
+        assertEquals(listOf(true, false), habitValuesEligibleNatively(listOf(habit(ci, 4, 3), habit(ci, 4, 2)), ReplayLedgerState()))
         val member = { uses: Int -> habit("service:mcp-action:sha256:${"a".repeat(64)}", uses, 0).copy(executorKind = ActionHabits.EXECUTOR_KIND) }
         val op = ActionHabits.operationOf("sha256:" + "b".repeat(64))
         val stand = habitValuesAggregateNatively(listOf(member(1), member(2)), op)
         assertEquals(3, stand.uses)
-        assertEquals(listOf(true), habitValuesEligibleNatively(listOf(stand), null))
-        assertEquals(listOf(false), habitValuesEligibleNatively(listOf(habitValuesAggregateNatively(listOf(member(1), member(1)), op)), null))
+        assertEquals(listOf(true), habitValuesEligibleNatively(listOf(stand), ReplayLedgerState()))
+        assertEquals(listOf(false), habitValuesEligibleNatively(listOf(habitValuesAggregateNatively(listOf(member(1), member(1)), op)), ReplayLedgerState()))
     }
 
     @Test

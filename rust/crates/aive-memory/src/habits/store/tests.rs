@@ -428,25 +428,26 @@ impl Rng {
     }
 }
 
-const OPS: [&str; 4] = [
-    "github-action:ci.yml",
-    "deployment:production",
-    "repository:merge",
-    "service:slack",
-];
+/// More operations than one keyed read of a bank could once take (64).
+fn ops() -> Vec<String> {
+    (0..70)
+        .map(|i| format!("github-action:job{i}.yml"))
+        .collect()
+}
 
 fn random_receipts(rng: &mut Rng, workflow: &str, count: usize, start: i64) -> Vec<ProcedureTrace> {
+    let ops = ops();
     let mut out = Vec::new();
     let mut at = start;
     for i in 0..count {
         at += 1 + rng.below(5) as i64;
-        let op = OPS[rng.below(OPS.len() as u64) as usize];
+        let op = &ops[rng.below(ops.len() as u64) as usize];
         let run = format!("tr-{workflow}-{i}");
         let failed_run = rng.below(4) == 0;
         let base = |phase, outcome, when: i64, run: &str| {
             with(
                 ProcedureTrace::new(workflow, "p", run, "t", phase, "Exec", outcome, when),
-                |t| t.operation = Some(op.into()),
+                |t| t.operation = Some(op.clone()),
             )
         };
         let mut exec = base(
@@ -483,7 +484,7 @@ fn random_receipts(rng: &mut Rng, workflow: &str, count: usize, start: i64) -> V
             out.push(v);
         }
         if rng.below(25) == 0 {
-            let idx = OPS.iter().position(|o| *o == op).unwrap();
+            let idx = ops.iter().position(|o| o == op).unwrap();
             let mut d = base(
                 ProcedureTracePhase::Deliberation,
                 ProcedureTraceOutcome::Completed,
@@ -496,7 +497,7 @@ fn random_receipts(rng: &mut Rng, workflow: &str, count: usize, start: i64) -> V
                     "keeper",
                     "because",
                     Some("use another"),
-                    Some(OPS[(idx + 1) % OPS.len()]),
+                    Some(&ops[(idx + 1) % ops.len()]),
                 )
                 .unwrap(),
             );
@@ -521,22 +522,20 @@ fn keyed_reads_equal_forming_from_every_receipt() {
             banks: vec![&child, &root],
         };
         let named = all.iter().filter(|t| t.operation.is_some()).count();
-        assert_eq!(reach.operations().values().sum::<usize>(), named);
-        let order = |h: &[formation::FormedHabit]| h.to_vec();
+        assert_eq!(reach.operations().unwrap().values().sum::<usize>(), named);
+        let formed = reach.formed_habits(HabitSettings::default()).unwrap();
+        assert_eq!(formed.len(), 70);
+        assert_eq!(formed, formation::form(&all, HabitSettings::default()));
         assert_eq!(
-            order(&reach.formed_habits(HabitSettings::default())),
-            formation::form(&all, HabitSettings::default())
-        );
-        assert_eq!(
-            reach.habit_entries(None, 40),
+            reach.habit_entries(None, 40).unwrap(),
             crate::habits::log::entries(&all, None, 40)
         );
         assert_eq!(
-            reach.habit_entries(Some(OPS[0]), 15),
-            crate::habits::log::entries(&all, Some(OPS[0]), 15)
+            reach.habit_entries(Some(&ops()[0]), 15).unwrap(),
+            crate::habits::log::entries(&all, Some(&ops()[0]), 15)
         );
         assert_eq!(
-            reach.sequences(HabitSettings::default()),
+            reach.sequences(HabitSettings::default()).unwrap(),
             crate::habits::sequences::form(&all, HabitSettings::default())
         );
     }
@@ -574,7 +573,63 @@ fn the_sidecar_is_found_by_digest_across_the_banks_in_reach_and_only_when_it_mat
     let reach = HabitReach {
         banks: vec![&child, &root],
     };
-    assert_eq!(reach.artifact(&artifact.digest), Some(artifact));
-    assert_eq!(reach.artifact(&format!("sha256:{}", "0".repeat(64))), None);
+    assert_eq!(reach.artifact(&artifact.digest).unwrap(), Some(artifact));
+    let unknown = format!("sha256:{}", "0".repeat(64));
+    assert_eq!(reach.artifact(&unknown).unwrap(), None);
     let _ = (CI, receipt("a", 1, CI));
+}
+
+#[test]
+fn an_unreadable_bank_is_an_error_and_never_no_habits() {
+    let (_, file) = dir();
+    let mut bank = sql("root", &file);
+    let receipts = (1..=3).map(|i| receipt_in_root(i)).collect();
+    assert!(bank.commit(0, &trs(receipts)).unwrap());
+    let reach = HabitReach { banks: vec![&bank] };
+    assert_eq!(
+        reach.formed_habits(HabitSettings::default()).unwrap().len(),
+        1
+    );
+    Connection::open(&file)
+        .unwrap()
+        .execute("UPDATE procedure_trace SET body = '{'", [])
+        .unwrap();
+    assert!(reach.formed_habits(HabitSettings::default()).is_err());
+    assert!(reach.habit_entries(None, 40).is_err());
+    assert!(reach.sequences(HabitSettings::default()).is_err());
+}
+
+fn receipt_in_root(i: i64) -> ProcedureTrace {
+    with(receipt("root", i, CI), |t| {
+        t.task_run_id = format!("tr-{i}")
+    })
+}
+
+#[test]
+fn adding_what_is_missing_writes_only_that_and_reads_no_other_row() {
+    let (_, file) = dir();
+    let mut bank = sql("root", &file);
+    let artifact = ProcedureArtifact::from_source("root", "the body").unwrap();
+    let with_body = |i: i64| ProcedureMutation {
+        traces_to_add: vec![receipt_in_root(i)],
+        artifacts_to_add: vec![artifact.clone()],
+        ..Default::default()
+    };
+    assert!(bank.add_missing(&with_body(1)).unwrap());
+    // The body is already held; only the receipt is new.
+    assert!(bank.add_missing(&with_body(2)).unwrap());
+    assert!(!bank.add_missing(&with_body(2)).unwrap());
+    let held = bank.read().unwrap();
+    assert_eq!(
+        (held.traces.len(), held.artifacts.len(), held.revision),
+        (2, 1, 2)
+    );
+    // A bank whose old rows cannot be read still records: a write looks its own keys up and nothing else.
+    Connection::open(&file)
+        .unwrap()
+        .execute("UPDATE procedure_trace SET body = '{'", [])
+        .unwrap();
+    assert!(bank.add_missing(&with_body(3)).unwrap());
+    let foreign = trs(vec![trace_of("other", "task", 1)]);
+    assert!(bank.add_missing(&foreign).is_err());
 }

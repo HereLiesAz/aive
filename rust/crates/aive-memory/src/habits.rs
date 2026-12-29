@@ -5,7 +5,7 @@
 //! Rulings the code keeps (docs/architecture/HABITS_AS_MEMORY.md, sections 9 and 10): a text habit
 //! replays with no approval; an effect habit needs continued-use approval through the gates that already
 //! exist; a decline restarts the count and never disqualifies for good; an executable body stays in the
-//! sidecar and memory holds only its address; nothing is deduplicated and nothing is deleted.
+//! sidecar and memory holds only its address; no use is deleted or folded into another: every receipt counts.
 
 /// A regex compiled once, matching a whole string (Kotlin's `Regex.matches`). Patterns are the `regex` crate's own: `\s`, `\d`,
 /// `\w` and `\b` are Unicode, `.` and `^`/`$` follow the crate (an `(?R)` flag where CRLF lines are read).
@@ -47,6 +47,7 @@ pub mod formation;
 pub mod invocation;
 pub mod json;
 pub mod kotlin;
+pub mod ledger;
 pub mod log;
 pub mod macros;
 pub mod observers;

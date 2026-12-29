@@ -3,9 +3,46 @@
 //! engine with no backtracking limit, so no text goes unchecked. The two look-around checks the keyed pattern needs are
 //! made in code.
 
+use super::hit;
 use aive_core::secret_shape::{holds_value, looks_like_credential};
 use regex::Regex;
 use std::sync::OnceLock;
+
+/// Whether a field named `name` holds a credential. The unmistakable words count anywhere in it; the short ones only as a
+/// whole part of it (`api_key`, `authHeader`), so `keywords`, `author` and `certainty` are plain fields.
+pub fn secret_name(name: &str) -> bool {
+    hit(
+        find!(r"(?i)token|secret|password|passwd|passphrase|credential|bearer|(api|access|private|signing|ssh|auth)key"),
+        name,
+    ) || name
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .flat_map(camel_parts)
+        .any(|p| {
+            hit(
+                full!("auth|authorization|authentication|oauth|oauth2|keys?|private|certs?|certificates?|pwd"),
+                &p,
+            )
+        })
+}
+
+/// `authHeader` as `auth`, `header`; `APIKey` as `api`, `key`.
+fn camel_parts(word: &str) -> Vec<String> {
+    let chars: Vec<char> = word.chars().collect();
+    let mut parts = vec![String::new()];
+    for (i, c) in chars.iter().enumerate() {
+        let starts = c.is_ascii_uppercase()
+            && i > 0
+            && (!chars[i - 1].is_ascii_uppercase()
+                || chars.get(i + 1).is_some_and(char::is_ascii_lowercase));
+        if starts {
+            parts.push(String::new());
+        }
+        if let Some(last) = parts.last_mut() {
+            last.push(c.to_ascii_lowercase());
+        }
+    }
+    parts
+}
 
 /// What a secret becomes.
 pub const MASK: &str = "[redacted]";
@@ -151,6 +188,23 @@ pub fn scrub(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_is_secret_by_its_words_and_not_by_letters_inside_one() {
+        for secret in [
+            "api_key",
+            "apiKey",
+            "authHeader",
+            "access_token",
+            "private_key",
+            "password",
+        ] {
+            assert!(secret_name(secret), "{secret}");
+        }
+        for plain in ["keywords", "author", "certainty", "monkey", "query"] {
+            assert!(!secret_name(plain), "{plain}");
+        }
+    }
 
     #[test]
     fn keys_are_masked_and_plain_text_is_not() {

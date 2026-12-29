@@ -353,7 +353,6 @@
     <string name="habits_words_open">Add my words</string>
     <string name="habits_flag">Flag</string>
     <string name="habits_stands">It stands</string>
-    <string name="habits_replace">Replace it</string>
     <string name="habits_override">Override</string>
     <string name="habits_close">Close</string>
     <string name="habits_note_label">Your words</string>
@@ -375,10 +374,12 @@
     <string name="habits_sequence_line">%1$s. Seen in %2$s swarms, %3$s of them with every step clean.</string>
     <string name="habits_sequence_propose">Propose these steps</string>
     <string name="habits_replay_title">Replay</string>
-    <string name="habits_replay_lead">Approval covers one version of a habit. Each step it proposes still waits for your approval before it does anything outside.</string>
+    <string name="habits_replay_lead">Text habits replay on their own until you revoke them. A step asks you each time, until you approve its continued use: then it reruns without asking.</string>
     <string name="habits_replay_summary">%1$s approved to replay, %2$s replays so far, %3$s tokens avoided, %4$s missed.</string>
     <string name="habits_replay_text_line">%1$s, version %2$s, from %3$s uses. %4$s. %5$s replays, %6$s tokens avoided.</string>
-    <string name="habits_replay_step_line">%1$s, version %2$s: %3$s. %4$s.</string>
+    <string name="habits_replay_step_line">%1$s: %2$s. %3$s.</string>
+    <string name="habits_replay_unreadable">The replay record cannot be read, so nothing replays. %1$s</string>
+    <string name="habits_replay_unsaved">The last change to replay was not saved. %1$s</string>
     <string name="habits_replay_set_aside">Set aside: %1$s</string>
     <string name="habits_replay_restarted">Counting again after a decline: %1$s of %2$s accepted answers since</string>
     <string name="habits_formation_line">A habit forms from %1$s accepted answers that share %2$s percent of their words; its template is drawn from the newest %3$s.</string>
@@ -413,13 +414,14 @@
     <string name="habits_export_no_folder">Choose a folder first.</string>
     <string name="habits_export_unavailable">This device cannot save a file here.</string>
     <string name="habits_import">Import procedures</string>
-    <string name="habits_import_confirm">Importing replaces the procedures held for this memory with the ones in the file. They come in as proposals and nothing carries them out. This cannot be undone.</string>
-    <string name="habits_import_yes">Replace with the file</string>
+    <string name="habits_import_confirm">Importing adds the procedures in the file to the ones held for this memory. They come in as proposals and nothing carries them out. This cannot be undone.</string>
+    <string name="habits_import_yes">Add from the file</string>
     <string name="habits_import_cancel">Cancel</string>
     <string name="habits_import_done">Imported.</string>
     <string name="habits_import_unavailable">This device cannot open a file here.</string>
     <string name="habits_import_failed">That file is not a valid export of procedures.</string>
     <string name="habits_failed">That did not work.</string>
+    <string name="habits_unread">These could not be read. %1$s</string>
     <!-- Settings > Memory: consolidation queue, bank choice, inspection, import (mempanel_) -->
     <string name="mempanel_queue_title">Consolidation</string>
     <string name="mempanel_queue_working">Working on step %1$d of %2$d.</string>
@@ -708,7 +710,7 @@
     <string name="places_suggestions_available_empty">Nothing dismissed or reverted.</string>
     <string name="places_suggestions_adopted_empty">Nothing adopted yet.</string>
     <string name="adopt_noted">Noted: the app does not apply this kind by itself; it is yours to do by hand.</string>
-    <string name="adopt_stale">The role changed since this was drafted, so it was set aside.</string>
+    <string name="adopt_stale">What this changes is not as it was when this was drafted. Read what is offered now before you adopt it.</string>
     <string name="adopt_already_decided">It was already decided.</string>
     <string name="adopt_breaks_loop">It would break the loop's own rules, so it was not applied.</string>
     <string name="adopt_revert_conflict">It cannot be put back: the text is no longer what it was when adopted.</string>

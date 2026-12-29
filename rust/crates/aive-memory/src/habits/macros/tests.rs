@@ -37,7 +37,7 @@ impl MacroSource for Src {
         self.bodies.borrow().get(address).cloned()
     }
 
-    fn store_body(&mut self, artifact: &ProcedureArtifact) {
+    fn hold_body(&mut self, artifact: &ProcedureArtifact) {
         if let Some(b) = ActionBody::parse(&artifact.source) {
             self.bodies.borrow_mut().insert(artifact.digest.clone(), b);
         }
@@ -124,7 +124,7 @@ fn an_event_that_says_every_cue_word_of_an_exact_call_recalls_its_habit() {
 }
 
 #[test]
-fn a_fold_is_filled_from_the_event_and_its_call_is_stored_and_resolves_to_the_fold() {
+fn a_fold_is_filled_from_the_event_and_its_call_is_held_and_resolves_to_the_fold() {
     let calls = [
         body(
             r#"{"query":"flaky test","spec":"LoginSpec","limit":5}"#,
@@ -151,7 +151,7 @@ fn a_fold_is_filled_from_the_event_and_its_call_is_stored_and_resolves_to_the_fo
         .unwrap()
         .to_string();
     let address = action_habits::address_of(&operation).unwrap().to_string();
-    let stored = src.body(&address).expect("the filled call is stored");
+    let stored = src.body(&address).expect("the filled call is held");
     assert_eq!(stored.args.get("spec"), Some(&Jv::str("PaymentSpec")));
     assert_eq!(stored.args.get("limit"), Some(&Jv::number(25)));
     // The reference resolves to the fold's aggregate, and the approval shows the call.
@@ -615,7 +615,7 @@ fn a_slotted_chain_is_filled_from_the_event_and_replays_as_a_chain() {
     assert_eq!(refs.len(), 1, "{refs:?}");
     let operations = sequences::operations_of(&refs[0]).expect("a chain reference");
     assert_eq!(operations.len(), 2);
-    // Both filled calls are in the sidecar and say what the event said.
+    // Both filled calls are held and say what the event said.
     let first = body_of(&src, &operations[0]).unwrap();
     let second = body_of(&src, &operations[1]).unwrap();
     assert_eq!(first.args.get("spec"), Some(&Jv::Str("PaymentSpec".into())));

@@ -71,47 +71,32 @@ class HabitOverrideTest {
     }
 
     @Test
-    fun theAlternativesUsesAreTheControlledPassesAndThreeOfThemRetireTheOverride() {
+    fun usesOfTheAlternativeAreCountedAndNeverRetireTheOverride() {
         val start = habit(oldUses + anOverride())
         assertEquals(0, start.habitOverride?.usesSince)
         assertEquals(0, start.habitOverride?.alternativeUses)
-        assertNotNull(start.activeOverride)
         // The habit is not hidden or blocked by its override.
         assertTrue(start.offered)
 
-        val twoPasses = habit(oldUses + anOverride() + use("d", 11, new) + use("e", 12, new) + use("f", 13))
-        assertEquals(2, twoPasses.habitOverride?.alternativeUses)
-        assertEquals(1, twoPasses.habitOverride?.usesSince)
-        assertNotNull(twoPasses.activeOverride)
-
-        val threePasses = habit(oldUses + anOverride() + use("d", 11, new) + use("e", 12, new) + use("g", 13, new))
-        assertEquals(3, threePasses.habitOverride?.alternativeUses)
-        assertTrue(threePasses.habitOverride?.retired == true)
-        assertNull(threePasses.activeOverride)
-        // The alternative is now an ordinary habit of its own.
-        assertTrue(habit(oldUses + anOverride() + use("d", 11, new) + use("e", 12, new) + use("g", 13, new), new).offered)
+        val failed = use("g", 13, new).copy(outcome = ProcedureTraceOutcome.Failed)
+        val used = habit(oldUses + anOverride() + use("d", 11, new) + use("e", 12, new) + failed + use("f", 14))
+        assertEquals(3, used.habitOverride?.alternativeUses)
+        assertEquals(2, used.habitOverride?.alternativeCompletedUses)
+        assertEquals(1, used.habitOverride?.usesSince)
+        assertEquals("Use the v2 job.", used.habitOverride?.alternative)
     }
 
     @Test
-    fun passesBeforeTheOverrideDoNotCountAndWithoutANamedAlternativeNothingRetiresIt() {
+    fun usesBeforeTheOverrideDoNotCountAndWithoutANamedAlternativeThereIsNoCount() {
         val before = habit(oldUses + use("x", 5, new) + use("y", 6, new) + use("z", 7, new) + anOverride())
         assertEquals(0, before.habitOverride?.alternativeUses)
-        assertFalse(before.habitOverride?.retired == true)
-
-        val unnamed = habit(oldUses + anOverride(alternativeOperation = null) + use("d", 11, new) + use("e", 12, new) + use("g", 13, new))
+        val unnamed = habit(oldUses + anOverride(alternativeOperation = null) + use("d", 11, new))
         assertNull(unnamed.habitOverride?.alternativeUses)
-        assertFalse(unnamed.habitOverride?.retired == true)
+        assertNull(unnamed.habitOverride?.alternativeCompletedUses)
     }
 
     @Test
-    fun aSupersedingDecisionAfterAnOverrideEndsItWithTheVersion() {
-        val h = habit(oldUses + anOverride() + decision(20, ProcedureDeliberationOutcome.Superseded))
-        assertNull(h.habitOverride)
-        assertEquals(2, h.version)
-    }
-
-    @Test
-    fun anActiveOverrideIsShownWhereTheCueAppearsEvenBeforeTheHabitIsOffered() {
+    fun anOverrideIsShownWhereTheCueAppearsEvenBeforeTheHabitIsOffered() {
         val forming = habit(listOf(use("a", 1)) + anOverride())
         assertFalse(forming.offered)
         assertEquals(listOf(old), HabitOffers.select(listOf(forming), "run CI").map { it.habit.operation })
@@ -123,11 +108,10 @@ class HabitOverrideTest {
         val text = describeOld(oldUses + anOverride() + use("d", 11, new) + use("e", 12))
         assertTrue(old + ": used 4 times" in text)
         assertTrue("Override by keeper: \"It deploys to the wrong stage.\" Instead: \"Use the v2 job.\"." in text)
-        assertTrue("Since it was written this habit has been used 1 time and $new 1 time (it becomes a habit of its own at 3 uses)." in text)
+        assertTrue("Since it was written this habit has been used 1 time and $new 1 time (1 completed; any operation is offered as a habit at 3 uses)." in text)
 
-        val gone = describeOld(oldUses + anOverride() + use("d", 11, new) + use("e", 12, new) + use("g", 13, new))
-        assertTrue("Earlier override by keeper (retired: its alternative $new has been used 3 times and is a habit of its own)" in gone)
-        assertFalse("Instead:" in gone)
+        val later = describeOld(oldUses + anOverride() + use("d", 11, new) + use("e", 12, new) + use("g", 13, new))
+        assertTrue("Instead: \"Use the v2 job.\"." in later, "three uses of the alternative take nothing away")
     }
 
     @Test

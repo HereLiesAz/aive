@@ -49,6 +49,12 @@ object AndroidWorkflowPersistence {
         )
     }
 
+    /** Beside the procedure banks, in the app's database directory. */
+    internal fun habitReplayLedgerPath(): String {
+        val appContext = checkNotNull(context) { "AndroidWorkflowPersistence.install(context) must run before the replay ledger is used" }
+        return appContext.getDatabasePath("aive-habit-replay.db").also { it.parentFile?.mkdirs() }.absolutePath
+    }
+
     const val DATABASE_NAME: String = "aive-workflows.db"
 
     /** The preferences file (`aive_remembered_text.xml`) the backup rules exclude. */
@@ -60,3 +66,5 @@ object AndroidWorkflowPersistence {
 
 /** Workflow state in the app's aive-workflows.db. */
 internal actual fun openDurableWorkflowPersistence(): DurableWorkflowPersistence = AndroidWorkflowPersistence.open()
+
+internal actual fun habitReplayLedgerPath(): String = AndroidWorkflowPersistence.habitReplayLedgerPath()

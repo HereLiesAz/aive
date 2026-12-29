@@ -42,7 +42,7 @@ class HabitLaunchingTest {
         habits: List<FormedHabit>,
         needsApproval: Boolean?,
     ): HabitLaunching {
-        val ledger = HabitReplayLedger({ null }, {})
+        val ledger = HabitReplayLedger()
         return HabitLaunching(
             composition = WorkflowCompositionService(InMemoryWorkflowPersistence()),
             propose = { _, r, prefix -> HabitStepReplay.planFor(habits, r, ledger.state.value, prefix) },
@@ -95,8 +95,30 @@ class HabitLaunchingTest {
         val sent = mutableListOf<String>()
         val integration = com.hereliesaz.geministrator.chat.ChatPostExecutorIntegration { sent += it; 1 }
         assertEquals(false, ChatPostStep.isReadReplayPost(def(other, replayPost.copy(dependsOn = setOf(other.id))), replayPost.copy(dependsOn = setOf(other.id))))
-        assertEquals(0, sent.size)
         assertTrue(integration.supports(replayPost.executor!!))
+        val post = replayPost.copy(dependsOn = setOf(other.id))
+        val now = 1L
+        val projectId = com.hereliesaz.geministrator.domain.ProjectId("p")
+        val context = TaskExecutorContext(
+            project = com.hereliesaz.geministrator.domain.Project(projectId, "P", createdAtEpochMillis = now, updatedAtEpochMillis = now),
+            definition = def(other, post),
+            run = com.hereliesaz.geministrator.domain.WorkflowRun(
+                id = run, projectId = projectId, workflowDefinitionId = id, objective = "o",
+                status = com.hereliesaz.geministrator.domain.WorkflowRunStatus.Running, taskRuns = emptyMap(),
+                createdAtEpochMillis = now, updatedAtEpochMillis = now,
+            ),
+            task = post,
+            taskRun = com.hereliesaz.geministrator.domain.TaskRun(
+                id = com.hereliesaz.geministrator.domain.TaskRunId("tr"), taskDefinitionId = post.id,
+                status = com.hereliesaz.geministrator.domain.TaskRunStatus.Running, assignedRoleId = null,
+            ),
+            executor = post.executor!!,
+            nowEpochMillis = now,
+        )
+        val refusedPost = runBlocking { integration.dispatch(context) }
+        assertEquals(com.hereliesaz.geministrator.domain.TaskRunStatus.Failed, refusedPost.status)
+        assertTrue("you have not allowed posting" in refusedPost.progressMessage.orEmpty())
+        assertEquals(0, sent.size)
     }
 
     private fun launchStep(address: String) = com.hereliesaz.geministrator.domain.TaskDefinition(

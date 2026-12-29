@@ -1,17 +1,14 @@
 package com.hereliesaz.geministrator.memory.procedural
 
 /**
- * When a habit forms and when a controlled pass counts. These are the keeper's decisions
- * (docs/architecture/HABITS_AS_MEMORY.md, section 9): a habit is offered at three uses, at low
- * strength, and an alternative to a habit consolidates after the same number of knowing passes,
- * because that alternative is just a new habit.
+ * When a habit is offered: the keeper's decision (docs/architecture/HABITS_AS_MEMORY.md, section 9) is three uses, at low
+ * strength.
  */
 data class HabitSettings(
     val offerAtUses: Int = 3,
-    val controlledPassesToConsolidate: Int = 3,
 ) {
     init {
-        require(offerAtUses >= 1 && controlledPassesToConsolidate >= 1)
+        require(offerAtUses >= 1)
     }
 }
 
@@ -42,7 +39,7 @@ data class HabitSlot(
 )
 
 /**
- * The flags written about a habit, counted by who wrote them, with the newest quoted. These are
+ * The flags written about a habit, counted by who wrote them, and every one of them, [newest] first. These are
  * counts and quotes, not a score: nothing divides them or ranks a habit by them.
  */
 data class HabitFlags(
@@ -52,10 +49,6 @@ data class HabitFlags(
     val newest: List<ProcedureTraceFlag> = emptyList(),
 ) {
     val total: Int get() = used + handled + keeper
-
-    companion object {
-        const val NEWEST = 3
-    }
 }
 
 /** A repository a habit has been used in, with how many uses were there. */
@@ -86,15 +79,14 @@ data class HabitOverride(
     val usesSince: Int,
     /** Uses of the alternative operation since the override, when it names one. */
     val alternativeUses: Int?,
-    /** The alternative has become a habit of its own, so this override is history. */
-    val retired: Boolean,
+    /** How many of [alternativeUses] completed, when the override names an operation. A fact beside the override, which stays. */
+    val alternativeCompletedUses: Int?,
 )
 
 /**
  * What repeated runs of one named operation add up to. The frame is the named operation; the slots
  * are the fillers that varied. Nothing here judges: the counts are facts, and strength says only how
- * often the habit has been used. Every count is of the current version; what was done before a
- * superseding deliberation is [earlierUses], history.
+ * often the habit has been used.
  */
 data class FormedHabit(
     val executorKind: String,
@@ -108,7 +100,7 @@ data class FormedHabit(
      * count a habit's eligibility reads. A decline restarts it from zero and never disqualifies for good.
      */
     val verifiedUses: Int,
-    /** Uses a reviewing task turned back, over the whole current version. A fact; nothing disqualifies on it. */
+    /** Uses a reviewing task turned back, over all of them. A fact; nothing disqualifies on it. */
     val rejectedUses: Int,
     val slots: List<HabitSlot>,
     val firstUsedAtEpochMillis: Long,
@@ -118,10 +110,6 @@ data class FormedHabit(
     val recentUses: Int = 0,
     val recentFailedUses: Int = 0,
     val flags: HabitFlags = HabitFlags(),
-    /** 1, plus one for each deliberation that superseded the habit. */
-    val version: Int = 1,
-    /** Uses from before the latest superseding deliberation: history, not counted above. */
-    val earlierUses: Int = 0,
     /**
      * Contrasts among the uses since the last decline (all of them when there has been none) that no 'stands' decision
      * has answered. A decline restarts this too: a contrast between uses before it is [contrastsBeforeDecline].
@@ -129,17 +117,17 @@ data class FormedHabit(
     val openContrasts: List<HabitContrast> = emptyList(),
     /** Contrasts that exist only among uses up to the last decline: history, shown as a fact, never blocking. */
     val contrastsBeforeDecline: List<HabitContrast> = emptyList(),
-    /** The newest deliberation about this habit, of either outcome. */
+    /** The newest deliberation about this habit, of any outcome. */
     val lastDeliberation: ProcedureTraceDeliberation? = null,
-    /** The newest override of the current version, if any, active or retired. */
+    /** The newest override, if any. */
     val habitOverride: HabitOverride? = null,
-    /** Where the current version's uses were done, most used first. Empty if no receipt named one. */
+    /** Where the uses were done, most used first. Empty if no receipt named one. */
     val environments: List<HabitEnvironment> = emptyList(),
     /** Approved uses from before the last decline: history, kept and shown, not counted in [verifiedUses]. */
     val verifiedUsesBeforeDecline: Int = 0,
     /** When the newest decline was recorded: a use turned back by a reviewer, or the keeper declining the habit's approval task. */
     val lastDeclineAtEpochMillis: Long? = null,
-    /** Times the keeper declined the habit's approval task in the current version. */
+    /** Times the keeper declined the habit's approval task. */
     val keeperDeclines: Int = 0,
     /**
      * Completed uses since the last decline (all of them when there has been none). A habit made of an agent's own tool calls
@@ -149,16 +137,14 @@ data class FormedHabit(
 ) {
     val offered: Boolean get() = strength != HabitStrength.Forming
 
-    /** An override that still stands and should be shown first. */
-    val activeOverride: HabitOverride? get() = habitOverride?.takeUnless { it.retired }
+    /** The one reference a formed habit has: it is the receipts of its operation, so it has no versions. */
+    val ref: String get() = "proc:$operation@1"
 
     /** Uses no reviewing task has approved or turned back. */
     val unreviewedUses: Int get() = uses - verifiedUses - verifiedUsesBeforeDecline - rejectedUses
 }
 
 object HabitFormation {
-    const val MAX_HABITS = 64
-
     /** The executor kind of a keeper-decline receipt: the approval task in front of a habit's step, declined. */
     const val KEEPER_DECLINE_KIND = "HumanApproval"
 

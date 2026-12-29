@@ -21,7 +21,6 @@ pub struct FormedSequence {
 
 pub const MIN_STEPS: usize = 2;
 pub const MAX_STEPS: usize = 6;
-pub const MAX_SEQUENCES: usize = 16;
 /// The reference of a sequence of action habits an event recalled (`seq:<op>><op>...`).
 pub const REF_PREFIX: &str = "seq:";
 
@@ -188,7 +187,6 @@ fn maximal(
             .then(b.0.len().cmp(&a.0.len()))
             .then_with(|| cmp_utf16(&a.0.join(">"), &b.0.join(">")))
     });
-    out.truncate(MAX_SEQUENCES);
     out
 }
 

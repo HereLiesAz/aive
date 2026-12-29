@@ -4,8 +4,8 @@ import com.hereliesaz.geministrator.memory.MemoryEpisodeId
 import kotlinx.serialization.Serializable
 
 /**
- * Procedural memories are NOT executable contextual memories. Everything in this foundation is
- * a candidate; only a future governed validator/invoker may promote or execute a pinned version.
+ * Procedural memories are NOT executable contextual memories. Every definition here is a candidate: nothing runs one.
+ * What replays is a formed habit ([HabitReplayLedger], [HabitInvocation]), which these definitions are no part of.
  */
 @Serializable
 enum class ProcedureKind { Reflex, Habit }
@@ -133,10 +133,8 @@ data class ProcedureEvidence(
     }
 }
 
-/** Search/display only; no invoker exists until promotion and authority gates are implemented. */
+/** Search and display only: nothing runs a definition. */
 data class ProcedureCandidate(
     val definition: ProcedureDefinition,
     val inherited: Boolean,
-) {
-    val executable: Boolean get() = false
-}
+)

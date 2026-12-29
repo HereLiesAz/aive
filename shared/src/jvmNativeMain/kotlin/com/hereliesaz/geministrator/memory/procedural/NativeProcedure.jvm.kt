@@ -62,17 +62,21 @@ private class RustProcedureStore(private val store: NativeProcedureStore) : Proc
         store.tracesFor(operation).map { bodies.decodeFromString(ProcedureTrace.serializer(), it) }
     }
 
-    override suspend fun commit(expectedRevision: Long, mutation: ProcedureMutation): Boolean = native {
-        store.commit(
-            expectedRevision,
-            ProcedureMutationRecord(
-                definitions = mutation.definitionsToAdd.map { bodies.encodeToString(ProcedureDefinition.serializer(), it) },
-                evidence = mutation.evidenceToAdd.map { bodies.encodeToString(ProcedureEvidence.serializer(), it) },
-                traces = mutation.tracesToAdd.map { bodies.encodeToString(ProcedureTrace.serializer(), it) },
-                artifacts = mutation.artifactsToAdd.map { bodies.encodeToString(ProcedureArtifact.serializer(), it) },
-            ),
-        )
+    override suspend fun artifact(digest: String): ProcedureArtifact? = native {
+        store.artifact(digest)?.let { bodies.decodeFromString(ProcedureArtifact.serializer(), it) }
     }
+
+    override suspend fun commit(expectedRevision: Long, mutation: ProcedureMutation): Boolean =
+        native { store.commit(expectedRevision, mutation.record()) }
+
+    override suspend fun addMissing(mutation: ProcedureMutation): Boolean = native { store.addMissing(mutation.record()) }
+
+    private fun ProcedureMutation.record() = ProcedureMutationRecord(
+        definitions = definitionsToAdd.map { bodies.encodeToString(ProcedureDefinition.serializer(), it) },
+        evidence = evidenceToAdd.map { bodies.encodeToString(ProcedureEvidence.serializer(), it) },
+        traces = tracesToAdd.map { bodies.encodeToString(ProcedureTrace.serializer(), it) },
+        artifacts = artifactsToAdd.map { bodies.encodeToString(ProcedureArtifact.serializer(), it) },
+    )
 }
 
 internal actual fun openNativeProcedureStore(workflowId: String, path: String): ProcedureStore? =
@@ -162,7 +166,7 @@ private class RustHabitObserver(private val observers: NativeHabitObservers) : N
         project: Project,
         definition: WorkflowDefinition,
         run: WorkflowRun,
-        ledger: String?,
+        ledger: HabitReplayLedger?,
         replayAllowed: Boolean,
         formation: HabitFormationSettings?,
         proposable: (reference: String) -> Boolean,
@@ -187,7 +191,7 @@ private class RustHabitObserver(private val observers: NativeHabitObservers) : N
         }
         val seen = observers.observeEvent(
             event,
-            ledger,
+            (ledger?.native as? RustReplayLedger)?.ledger,
             replayAllowed,
             formation?.let { ObservedFormation(it.minRuns.toUInt(), it.minSkeletonShare, it.runsPerClass.toUInt()) },
             proposer,
@@ -202,8 +206,7 @@ private class RustHabitObserver(private val observers: NativeHabitObservers) : N
                 NativePolicyNote(it.workflowRunId, it.taskDefinitionId, it.allow, it.code, it.subjectId, it.resourceId, it.reason, it.occurredAtEpochMillis)
             },
             choices = seen.choices.map { NativeHabitChoice(it.runId, it.taskId, it.roleId, it.reference) },
-            ledger = seen.ledger,
-            unreadableLedger = seen.unreadableLedger,
+            ledgerError = seen.ledgerError,
         )
     }
 }

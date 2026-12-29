@@ -14,12 +14,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.habitoffers_adopted
 import com.hereliesaz.geministrator.resources.habitoffers_lead
+import com.hereliesaz.geministrator.resources.habits_unread
 import com.hereliesaz.geministrator.resources.memhabits_offers_none
 import com.hereliesaz.geministrator.resources.places_not_decided
 import com.hereliesaz.geministrator.resources.world_evolve_adopt
@@ -42,16 +42,21 @@ internal class HabitOfferActions(
 @Composable
 internal fun HabitOffersPanel(actions: HabitOfferActions) {
     var reload by remember { mutableIntStateOf(0) }
-    val rows by produceState<List<ProposalRow>?>(null, reload) {
+    val read by produceState<Result<List<ProposalRow>>?>(null, reload) {
         value = try {
-            actions.offers()
+            Result.success(actions.offers())
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            emptyList()
+        } catch (failure: Exception) {
+            Result.failure(failure)
         }
     }
-    val waiting = rows ?: return
+    val rows = read ?: return
+    val waiting = rows.getOrNull()
+    if (waiting == null) {
+        Text(stringResource(Res.string.habits_unread, plainFailureLine(rows.exceptionOrNull()?.message)), style = deviceDim)
+        return
+    }
     if (waiting.isEmpty()) {
         Text(stringResource(Res.string.memhabits_offers_none), style = deviceDim)
         return
@@ -62,9 +67,9 @@ internal fun HabitOffersPanel(actions: HabitOfferActions) {
     Column(Modifier.fillMaxWidth()) {
         Text(stringResource(Res.string.habitoffers_lead), style = deviceDim)
         for (row in waiting) SectionItem {
-            Text(row.summary, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(row.summary, style = TextStyle(fontFamily = hudSerif(), fontSize = 18.sp, color = HudInk))
             if (row.adopted) Text(stringResource(Res.string.habitoffers_adopted).uppercase(), style = hudCaps(9), maxLines = 1)
-            if (row.expected.isNotBlank()) Text(row.expected, style = deviceDim, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (row.expected.isNotBlank()) Text(row.expected, style = deviceDim)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 val verbs = if (row.adopted) listOf(ProposalVerb.Revert) else listOf(ProposalVerb.Adopt, ProposalVerb.Dismiss)
                 for (verb in verbs) HudAction(

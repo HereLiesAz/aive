@@ -7,7 +7,7 @@ use super::cues::{cue_words_of_args, matches as cues_match};
 use super::formation::{FormedHabit, HabitStrength};
 use super::json::{quote, Jv};
 use super::kotlin::{cmp_utf16, len_utf16, split_spaces, take_utf16};
-use super::redact::scrub;
+use super::redact::{scrub, secret_name};
 use super::replay::MIN_VERIFIED_USES;
 use super::trace::*;
 use super::{cap, hit};
@@ -270,12 +270,10 @@ pub mod frame_text {
 
 /// True when an argument is named like a credential, or a string value (at any depth) has the shape of a key.
 pub fn secret_shaped(element: &Jv) -> bool {
-    let sensitive =
-        find!(r"(?i)(token|secret|password|passwd|credential|auth|bearer|key|private|cert)");
     match element {
         Jv::Obj(entries) => entries
             .iter()
-            .any(|(name, value)| hit(sensitive, name) || secret_shaped(value)),
+            .any(|(name, value)| secret_name(name) || secret_shaped(value)),
         Jv::Arr(items) => items.iter().any(secret_shaped),
         Jv::Str(s) => scrub(s) != *s,
         _ => false,
@@ -499,15 +497,13 @@ pub mod action_habits {
             recent_uses: members.iter().map(|m| m.recent_uses).sum(),
             recent_failed_uses: members.iter().map(|m| m.recent_failed_uses).sum(),
             flags: Default::default(),
-            version: 1,
-            earlier_uses: 0,
             open_contrasts: members
                 .iter()
                 .flat_map(|m| m.open_contrasts.clone())
                 .collect(),
             contrasts_before_decline: Vec::new(),
             last_deliberation: None,
-            habit_override: members.iter().find_map(|m| m.active_override().cloned()),
+            habit_override: members.iter().find_map(|m| m.habit_override.clone()),
             environments: Vec::new(),
             verified_uses_before_decline: 0,
             last_decline_at_epoch_millis: members

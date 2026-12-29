@@ -81,7 +81,7 @@ class HabitInvocationTest {
     @Test
     fun aStandingOverrideIsNamedInTheProposalNotHiddenFromIt() {
         val withOverride = habit("github-action:ci.yml").copy(
-            habitOverride = HabitOverride("keeper", "Wrong stage.", "Use the v2 job.", null, 0L, 0, null, retired = false),
+            habitOverride = HabitOverride("keeper", "Wrong stage.", "Use the v2 job.", null, 0L, 0, null, null),
         )
         val task = proposed(HabitInvocation.propose(withOverride, id))
         assertTrue("An override stands (keeper): Wrong stage. Instead: Use the v2 job." in task.objective)

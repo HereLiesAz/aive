@@ -4,6 +4,7 @@
 //! removes or replaces nothing.
 
 use super::kotlin::{len_utf16, take_utf16};
+use super::replay::sha256_hex;
 use super::store::{
     validate_snapshot, EpisodeId, ProcedureEvidence, ProcedureMutation, ProcedureReference,
     ProcedureSnapshot,
@@ -102,15 +103,21 @@ pub fn decode(
     Ok(imported)
 }
 
-fn take_last_utf16(text: &str, n: usize) -> String {
-    let units: Vec<u16> = text.encode_utf16().collect();
-    let from = units.len().saturating_sub(n);
-    String::from_utf16_lossy(&units[from..])
+/// `prefix` and `id`, in at most `max` characters. An id too long to keep whole keeps its start and gets a digest of
+/// all of it, so the prefix always stands and two long ids never become one.
+fn prefixed(prefix: &str, id: &str, max: usize) -> String {
+    let whole = format!("{prefix}{id}");
+    if len_utf16(&whole) <= max {
+        return whole;
+    }
+    let digest = sha256_hex(id.as_bytes());
+    let tail = &digest[..16];
+    format!("{}-{tail}", take_utf16(&whole, max - 17))
 }
 
 /// What importing `incoming` deposits into `held`: EVERY procedure version, evidence record and receipt it
 /// carries, as new records beside what the bank holds, under ids made new by `prefix` (a procedure's name,
-/// an evidence id and receipt, a trace's task run), so the same document imported twice is held twice and
+/// an evidence id, receipt and task run, a trace's task run), so the same document imported twice is held twice and
 /// weighs that way. Nothing held is replaced or removed. The one exception is a source (artifact): it is
 /// addressed by the SHA-256 of its own bytes, so a source the bank already holds byte for byte is the same
 /// record and is not repeated.
@@ -121,10 +128,7 @@ pub fn added_with(
 ) -> ProcedureMutation {
     let renamed = |r: &ProcedureReference| ProcedureReference {
         workflow_id: r.workflow_id.clone(),
-        name: format!(
-            "{prefix}{}",
-            take_utf16(&r.name, 128usize.saturating_sub(len_utf16(prefix)))
-        ),
+        name: prefixed(prefix, &r.name, 128),
         version: r.version,
     };
     let refs: Vec<(ProcedureReference, ProcedureReference)> = incoming
@@ -142,7 +146,7 @@ pub fn added_with(
     for t in &incoming.traces {
         let key = t.receipt_key();
         let mut copy = t.clone();
-        copy.task_run_id = take_last_utf16(&format!("{prefix}{}", t.task_run_id), 256);
+        copy.task_run_id = prefixed(prefix, &t.task_run_id, 256);
         if receipts.insert(key.clone(), copy).is_none() {
             order.push(key);
         }
@@ -164,7 +168,7 @@ pub fn added_with(
             .filter_map(|e| {
                 let procedure = find(&e.procedure)?;
                 Some(ProcedureEvidence {
-                    id: take_last_utf16(&format!("{prefix}{}", e.id), 128),
+                    id: prefixed(prefix, &e.id, 128),
                     procedure,
                     receipt_id: receipts
                         .get(&e.receipt_id)
@@ -172,7 +176,7 @@ pub fn added_with(
                     source_episode_id: EpisodeId {
                         value: e.source_episode_id.value.clone(),
                     },
-                    task_run_id: e.task_run_id.clone(),
+                    task_run_id: prefixed(prefix, &e.task_run_id, 256),
                     outcome: e.outcome,
                     recorded_at_epoch_millis: e.recorded_at_epoch_millis,
                 })

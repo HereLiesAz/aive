@@ -24,7 +24,7 @@ class MemoryNeverDeletesTest {
     @Test
     fun theStoreInterfacesOfferOnlyReadsAndAppendingCommits() {
         assertEquals(emptyList(), names(MemoryStore::class.java).filter { forbidden.containsMatchIn(it) })
-        // The procedural catalog is add-only as well; its one cap (oldest execution receipts) is reported, not hidden.
+        // The procedural catalog is add-only as well, and keeps every receipt.
         assertEquals(emptyList(), names(ProcedureStore::class.java).filter { forbidden.containsMatchIn(it) })
         assertEquals(emptyList(), names(MemoryLineage::class.java).filter { forbidden.containsMatchIn(it) })
     }

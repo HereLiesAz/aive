@@ -3,9 +3,9 @@
 //! line that does not parse is ignored, never guessed at.
 
 use super::hit;
+use super::kotlin::lines;
 use super::kotlin::KotlinStr;
-use super::kotlin::{lines, take_utf16};
-use super::trace::{is_operation, ProcedureDeliberationOutcome, MAX_FLAG_TEXT};
+use super::trace::{is_operation, ProcedureDeliberationOutcome};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Decision {
@@ -17,10 +17,7 @@ pub struct Decision {
 }
 
 /// The instruction a task's objective may carry so its agent states a decision in a form this reads.
-pub const INSTRUCTION: &str = "To record a decision about a habit, write one line: `HABIT-DECISION: <operation> | stands|supersedes|overrides | <your reason>`; for overrides add ` | <what to do instead>` and, if it is a named operation, ` | <that operation>`.";
-
-/// At most this many decisions are read from one text.
-pub const MAX_PER_TEXT: usize = 3;
+pub const INSTRUCTION: &str = "To record a decision about a habit, write one line: `HABIT-DECISION: <operation> | stands|overrides | <your reason>`; for overrides add ` | <what to do instead>` and, if it is a named operation, ` | <that operation>`.";
 
 pub fn parse(text: &str) -> Vec<Decision> {
     let re = find!(r"(?i)^[^A-Za-z0-9_]*habit[-_ ]?decision\s*:\s*(.+)$");
@@ -30,7 +27,6 @@ pub fn parse(text: &str) -> Vec<Decision> {
             let caps = re.captures(raw.ktrim())?;
             decision_of(caps.get(1)?.as_str())
         })
-        .take(MAX_PER_TEXT)
         .collect()
 }
 
@@ -45,11 +41,10 @@ fn decision_of(body: &str) -> Option<Decision> {
     }
     let outcome = match fields[1].to_lowercase().as_str() {
         "stands" | "stand" => ProcedureDeliberationOutcome::Stands,
-        "supersedes" | "supersede" | "superseded" => ProcedureDeliberationOutcome::Superseded,
         "overrides" | "override" | "overridden" => ProcedureDeliberationOutcome::Overrides,
         _ => return None,
     };
-    let reason = take_utf16(fields[2], MAX_FLAG_TEXT);
+    let reason = fields[2].to_string();
     if reason.kblank() {
         return None;
     }
@@ -62,7 +57,7 @@ fn decision_of(body: &str) -> Option<Decision> {
             alternative_operation: None,
         });
     }
-    let instead = take_utf16(fields.get(3)?, MAX_FLAG_TEXT);
+    let instead = fields.get(3)?.to_string();
     if instead.kblank() {
         return None;
     }
@@ -89,11 +84,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_the_three_outcomes_and_ignores_what_does_not_parse() {
+    fn reads_both_outcomes_and_ignores_what_does_not_parse() {
         let text = "Done.\nHABIT-DECISION: github-action:ci.yml | stands | The runner image changed.\n\
                     * habit decision: github-action:ci.yml | overrides | It deploys wrong. | Use v2. | github-action:ci-v2.yml\n\
                     HABIT-DECISION: github-action:ci.yml | stands | x | extra\n\
                     HABIT-DECISION: not an op | stands | x\n\
+                    HABIT-DECISION: github-action:ci.yml | supersedes | A replacement word is no decision.\n\
                     HABIT-DECISION: github-action:ci.yml | overrides | only a reason";
         let found = parse(text);
         assert_eq!(found.len(), 2);
@@ -103,5 +99,14 @@ mod tests {
             found[1].alternative_operation.as_deref(),
             Some("github-action:ci-v2.yml")
         );
+    }
+
+    #[test]
+    fn every_decision_in_a_text_is_read() {
+        let text = (1..=9)
+            .map(|i| format!("HABIT-DECISION: github-action:job{i}.yml | stands | reason {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(parse(&text).len(), 9);
     }
 }

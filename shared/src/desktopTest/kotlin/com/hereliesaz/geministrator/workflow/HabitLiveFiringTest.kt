@@ -64,7 +64,7 @@ class HabitLiveFiringTest {
     )
 
     private fun ledger(approved: Boolean = false): HabitReplayLedger {
-        val ledger = HabitReplayLedger({ null }, {})
+        val ledger = HabitReplayLedger()
         if (approved) ledger.approveContinuedUse(op)
         return ledger
     }
@@ -268,8 +268,7 @@ class HabitLiveFiringTest {
     fun aTextHabitChoiceIsNeverAppliedBecauseTheTaskHadAlreadyFinished(): Unit = runBlocking {
         val criteria = listOf("Keep it under 40 words")
         val tail = "- all checks passed and the team approved the rollout plan for this release."
-        var stored: String? = null
-        val ledger = HabitReplayLedger({ stored }, { stored = it })
+        val ledger = HabitReplayLedger()
         listOf("Falcon v1.4.2", "Osprey v2.0.1", "Heron v0.9.7").forEachIndexed { i, n ->
             ledger.recordSource(
                 ReplaySourceRun(

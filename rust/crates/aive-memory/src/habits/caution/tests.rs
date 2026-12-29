@@ -30,14 +30,15 @@ fn the_habits_own_words_count_as_referring_back() {
 }
 
 #[test]
-fn at_most_a_few_sentences_are_kept_and_each_is_scrubbed_and_bounded() {
+fn every_warning_is_kept_whole_and_scrubbed() {
     let key = format!("sk-{}", "a1B2c3D4".repeat(5));
     let many = (1..=6).map(|i| format!("The build failed in step {i}.")).collect::<Vec<_>>().join(" ");
-    assert_eq!(recognize(&many, &cues()).len(), MAX_SENTENCES);
+    assert_eq!(recognize(&many, &cues()).len(), 6);
     let kept = recognize(&format!("The run failed because it printed {key} to the log."), &cues());
     assert_eq!(kept.len(), 1);
     assert!(!kept[0].contains(&key));
-    assert!(recognize(&format!("The build failed {}.", "x".repeat(300)), &cues()).is_empty());
+    let long = format!("The build failed {}.", "again and ".repeat(60));
+    assert_eq!(recognize(&long, &cues()), [long]);
 }
 
 #[test]

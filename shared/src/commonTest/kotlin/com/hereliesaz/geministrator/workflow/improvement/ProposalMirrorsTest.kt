@@ -56,8 +56,10 @@ class ProposalMirrorsTest {
 
         val dismissed = ProposalMirrors.roleHistory(mirrored, RoleInstructionProposalState(proposals = listOf(roleProposal("rip-1", "qa-engineer", RoleInstructionProposalStatus.Dismissed))), 300L)
         assertEquals(ProposalStatus.Dismissed, dismissed.proposals.single().status)
-        val superseded = ProposalMirrors.roleHistory(mirrored, RoleInstructionProposalState(proposals = listOf(roleProposal("rip-1", "qa-engineer", RoleInstructionProposalStatus.Superseded))), 300L)
-        assertEquals(ProposalStatus.Superseded, superseded.proposals.single().status)
+        val lesson = RoleInstructionChange("- Name the file.", RoleInstructionEvidenceKind.RepeatedFailure, emptyList())
+        val again = ProposalMirrors.roleHistory(mirrored, RoleInstructionProposalState(proposals = listOf(roleProposal("rip-1", "qa-engineer").copy(changes = listOf(lesson), createdAtEpochMillis = 20L))), 300L)
+        assertEquals(ProposalStatus.Proposed, again.proposals.single().status)
+        assertEquals("- Name the file.", again.proposals.single().newText, "a proposal drafted again shows its present text")
 
         val old = ProposalMirrors.roleHistory(ImprovementState(), RoleInstructionProposalState(proposals = listOf(roleProposal("rip-9", "qa-engineer", RoleInstructionProposalStatus.Dismissed))), 300L)
         assertEquals(emptyList(), old.proposals, "a proposal that was already decided before the ledger saw it is history, not a proposal")

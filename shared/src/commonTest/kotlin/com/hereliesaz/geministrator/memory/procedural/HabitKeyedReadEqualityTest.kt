@@ -11,7 +11,7 @@ import kotlin.test.assertEquals
  * what forming from every stored receipt at once gives, including past the old 1,000-receipt read.
  */
 class HabitKeyedReadEqualityTest {
-    private val ops = listOf("github-action:a.yml", "github-action:b.yml", "github-action:c.yml", "shell:d")
+    private val ops = (1..60).map { "github-action:job-$it.yml" }
 
     private fun receipts(random: Random, workflowId: String, count: Int, start: Long): List<ProcedureTrace> {
         val out = mutableListOf<ProcedureTrace>()
@@ -52,7 +52,7 @@ class HabitKeyedReadEqualityTest {
 
     @Test
     fun keyedReadsEqualFormingFromEveryReceipt() = runBlocking {
-        repeat(5) { seed ->
+        repeat(2) { seed ->
             val random = Random(seed)
             val lineage = MemoryLineage()
             lineage.registerWorkflow("root", "p", emptyList(), 1L)
@@ -66,6 +66,8 @@ class HabitKeyedReadEqualityTest {
                 assertEquals(true, store.commit(0, ProcedureMutation(tracesToAdd = traces)))
                 all += traces
             }
+            // More operations than a list of habits was once cut to, and every one is a habit.
+            assertEquals(ops.size, catalog.formedHabits("child").size)
             assertEquals(all.count { it.operation != null }, catalog.habitOperations("child").values.sum())
             assertEquals(formHabitsNatively(all), catalog.formedHabits("child"))
             assertEquals(HabitLog.entries(all, null, 40), catalog.habitEntries("child", null, 40))

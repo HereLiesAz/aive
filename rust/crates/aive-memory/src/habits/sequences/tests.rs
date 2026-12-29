@@ -180,3 +180,16 @@ fn a_slotted_sequence_is_the_same_frames_in_order_with_different_calls() {
     let unknown = |op: &str| frame(op).filter(|f| f != "frame-c");
     assert!(form_slotted(&list(&varied), &unknown, settings).is_empty());
 }
+
+#[test]
+fn every_repeated_order_is_kept() {
+    let traces: Vec<ProcedureTrace> = (0..20)
+        .flat_map(|n| {
+            let (first, second) = (format!("service:a{n}"), format!("service:b{n}"));
+            (0..3)
+                .flat_map(|r| run(&format!("r{n}-{r}"), &[&first, &second], &[]))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(form(&traces, HabitSettings::default()).len(), 20);
+}

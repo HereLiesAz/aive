@@ -3,40 +3,37 @@
 //!
 //! **The procedure store.** [`NativeProcedureStore`] is `aive_memory::habits::store::SqlProcedureStore` behind a handle: one
 //! store per workflow bank, in the SQLite file Kotlin chose (Rust never chooses a location), with the schema Kotlin's
-//! `Procedure.sq` defines and the same invariants on every write. Unlike the memory bank (slice 4 has not landed), a procedure
-//! bank is a file of its own that nothing in Kotlin shares a connection to, so the Rust-owned store is the whole of it: **a file
-//! opened here is not opened by Kotlin's `SqlProcedureStore` at the same time**, the rule slice 4 gives the memory banks.
+//! `Procedure.sq` defines and the same invariants on every write. A bank is a file of its own that nothing in Kotlin opens.
 //! Records cross as the JSON bodies the file stores; one crossing per operation.
 //!
 //! **The observers.** [`NativeHabitObservers`] holds the four workflow observers (verification, decision, flag, replay) and
 //! their once-per-process memory. [`NativeHabitObservers::observe_event`] is one call per workflow event: the run, its
-//! definition and the ledger in, the receipts to record, the run's story notes, the executor-habit choices and the ledger's new
-//! text out. Rust records nothing itself: the receipts come back as JSON for the host's opt-in sink, so a host with capture off
+//! definition and the open ledger in, the receipts to record, the run's story notes and the executor-habit choices out; what the
+//! replay observer learned is in the ledger. Rust records nothing itself: the receipts come back as JSON for the host's opt-in sink, so a host with capture off
 //! records nothing, as the observers always did. Whether an effect-habit reference can be proposed now is the host's to say, so
 //! the call asks back through [`HabitRefProposer`], a foreign trait Kotlin implements; the model-backed caution clerk stays
 //! Kotlin and is not asked.
 //!
-//! Oracles: the Kotlin `SqlProcedureStore`, `InMemoryProcedureStore` and the workflow observers; `NativeCoreParityTest` keeps them equal.
+//! `NativeCoreParityTest` pins what crosses.
 
+use crate::habits_replay::NativeReplayLedger;
 use crate::FfiError;
 use aive_core::workflow::readiness::RunStatus;
 use aive_memory::habits::observers::model::{Artifact, Definition, Project, Run, Task, TaskRun};
 use aive_memory::habits::observers::{
-    HabitDecisionObserver, HabitFlagObserver, HabitReplayObserver, LedgerHost, PolicyNote,
+    observe_with_ledger, HabitDecisionObserver, HabitFlagObserver, HabitReplayObserver, PolicyNote,
     ProcedureVerificationObserver,
 };
 use aive_memory::habits::redactor::TaskExecutor;
-use aive_memory::habits::replay::{HabitFormationSettings, HabitReplayLedger};
+use aive_memory::habits::replay::HabitFormationSettings;
 use aive_memory::habits::store::{
     ProcedureArtifact, ProcedureDefinition, ProcedureEvidence, ProcedureMutation,
     SqlProcedureStore, StoreError,
 };
 use aive_memory::habits::trace::ProcedureTrace;
 use rusqlite::Connection;
-use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -200,37 +197,42 @@ impl NativeProcedureStore {
         expected_revision: i64,
         mutation: ProcedureMutationRecord,
     ) -> Result<bool, FfiError> {
-        let mutation = ProcedureMutation {
-            definitions_to_add: mutation
-                .definitions
-                .iter()
-                .map(|b| from_json::<ProcedureDefinition>(b))
-                .collect::<Result<_, _>>()?,
-            evidence_to_add: mutation
-                .evidence
-                .iter()
-                .map(|b| from_json::<ProcedureEvidence>(b))
-                .collect::<Result<_, _>>()?,
-            traces_to_add: mutation
-                .traces
-                .iter()
-                .map(|b| {
-                    ProcedureTrace::from_json(b)
-                        .map_err(|reason| FfiError::ProcedureInvalid { reason })
-                })
-                .collect::<Result<_, _>>()?,
-            artifacts_to_add: mutation
-                .artifacts
-                .iter()
-                .map(|b| from_json::<ProcedureArtifact>(b))
-                .collect::<Result<_, _>>()?,
-        };
+        let mutation = mutation_of(&mutation)?;
         self.store
             .lock()
             .map_err(refused)?
             .commit(expected_revision, &mutation)
             .map_err(store_error)
     }
+
+    /// Adds the receipts and artifacts of `mutation` the bank does not hold yet, looked up by key without reading the bank. `false`
+    /// when it held them all. An invalid or cross-bank write is [`FfiError::ProcedureInvalid`] and changes nothing.
+    pub fn add_missing(&self, mutation: ProcedureMutationRecord) -> Result<bool, FfiError> {
+        let mutation = mutation_of(&mutation)?;
+        self.store
+            .lock()
+            .map_err(refused)?
+            .add_missing(&mutation)
+            .map_err(store_error)
+    }
+}
+
+fn mutation_of(mutation: &ProcedureMutationRecord) -> Result<ProcedureMutation, FfiError> {
+    fn bodies<T: serde::de::DeserializeOwned>(from: &[String]) -> Result<Vec<T>, FfiError> {
+        from.iter().map(|b| from_json(b)).collect()
+    }
+    Ok(ProcedureMutation {
+        definitions_to_add: bodies::<ProcedureDefinition>(&mutation.definitions)?,
+        evidence_to_add: bodies::<ProcedureEvidence>(&mutation.evidence)?,
+        traces_to_add: mutation
+            .traces
+            .iter()
+            .map(|b| {
+                ProcedureTrace::from_json(b).map_err(|reason| FfiError::ProcedureInvalid { reason })
+            })
+            .collect::<Result<_, _>>()?,
+        artifacts_to_add: bodies::<ProcedureArtifact>(&mutation.artifacts)?,
+    })
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -468,10 +470,9 @@ pub struct HabitObservation {
     pub notes: Vec<ObservedPolicyNote>,
     /// Executor-habit choices not yet handed on; each is returned once.
     pub choices: Vec<ObservedHabitChoice>,
-    /// The ledger's text after the event, when it changed (the host persists it).
-    pub ledger: Option<String>,
-    /// The ledger's text when it could not be read: kept by the host, never overwritten unseen.
-    pub unreadable_ledger: Option<String>,
+    /// Why the ledger could not be read or written, when it could not: the replay observer then kept nothing of this event, and reads
+    /// the run again at its next one.
+    pub ledger_error: Option<String>,
 }
 
 /// Asks the host whether an effect-habit reference names a habit that can be proposed now (formed, with three approved uses
@@ -649,14 +650,12 @@ impl NativeHabitObservers {
 
     /// One workflow event through all four observers, in order (verification, decision, flag, replay).
     ///
-    /// `ledger` is the replay ledger's stored text (`None` when there is none, which turns replay learning off, as a host
-    /// with no ledger does) and `replay_allowed` whether the host's opt-in lets it learn; `formation` is the keeper's setting
-    /// for how a text habit forms (the defaults when `None`). The ledger's new text comes back in
-    /// [`HabitObservation::ledger`] when the event changed it, for the host to persist.
+    /// `ledger` is the open replay ledger (`None` turns replay learning off) and `replay_allowed` whether the host's opt-in lets it learn; `formation` is the keeper's setting
+    /// for how a text habit forms (the defaults when `None`). `proposer` is asked while the ledger is locked, so it must not call it.
     pub fn observe_event(
         &self,
         event: ObservedEvent,
-        ledger: Option<String>,
+        ledger: Option<Arc<NativeReplayLedger>>,
         replay_allowed: bool,
         formation: Option<ObservedFormation>,
         proposer: Arc<dyn HabitRefProposer>,
@@ -679,46 +678,36 @@ impl NativeHabitObservers {
             flag: traces(observers.flag.observe(&project, &definition, &run, None)),
             ..HabitObservation::default()
         };
-        if let Some(text) = ledger {
-            let saved: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
-            let unreadable: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
-            let (on_save, on_unreadable) = (saved.clone(), unreadable.clone());
-            let mut ledger = HabitReplayLedger::open(
-                Some(&text),
-                move |raw| *on_unreadable.borrow_mut() = Some(raw.to_string()),
-                move |encoded| {
-                    *on_save.borrow_mut() = Some(encoded.to_string());
-                    Ok(())
-                },
-                move || formation,
+        if let Some(ledger) = ledger {
+            let mut ledger = ledger.lock()?;
+            ledger.set_formation(formation);
+            let done = observe_with_ledger(
+                &mut observers.replay,
+                &mut ledger,
+                replay_allowed,
+                &|reference| proposer.proposable(reference.to_string()),
+                &project,
+                &definition,
+                &run,
             );
-            let proposable = move |reference: &str| proposer.proposable(reference.to_string());
-            let mut host = LedgerHost {
-                ledger: &mut ledger,
-                allowed: replay_allowed,
-                proposable: &proposable,
-                traces: Vec::new(),
-                notes: Vec::new(),
-            };
-            observers
-                .replay
-                .observe(&mut host, &project, &definition, &run);
-            let (recorded, notes) = (host.traces, host.notes);
-            out.replay = traces(recorded);
-            out.notes = notes.into_iter().map(note_of).collect();
-            out.choices = observers
-                .replay
-                .take_choices()
-                .into_iter()
-                .map(|c| ObservedHabitChoice {
-                    run_id: c.run_id,
-                    task_id: c.task_id,
-                    role_id: c.role_id,
-                    reference: c.reference,
-                })
-                .collect();
-            out.ledger = saved.borrow().clone();
-            out.unreadable_ledger = unreadable.borrow().clone();
+            match done {
+                Ok((recorded, notes)) => {
+                    out.replay = traces(recorded);
+                    out.notes = notes.into_iter().map(note_of).collect();
+                    out.choices = observers
+                        .replay
+                        .take_choices()
+                        .into_iter()
+                        .map(|c| ObservedHabitChoice {
+                            run_id: c.run_id,
+                            task_id: c.task_id,
+                            role_id: c.role_id,
+                            reference: c.reference,
+                        })
+                        .collect();
+                }
+                Err(e) => out.ledger_error = Some(e.to_string()),
+            }
         }
         Ok(out)
     }
@@ -967,7 +956,7 @@ mod tests {
     fn a_keepers_decline_is_one_receipt_once_and_an_approval_changes_the_ledger() {
         let observers = NativeHabitObservers::new();
         let none: Arc<dyn HabitRefProposer> = Arc::new(Proposes(vec![]));
-        let ledger = Some("{}".to_string());
+        let ledger = Some(NativeReplayLedger::open(None).unwrap());
 
         // Declined: a decline receipt for the operation, written once however often the event repeats.
         let first = observers
@@ -1010,7 +999,7 @@ mod tests {
             )
             .unwrap());
 
-        // Approved: the ledger remembers the keeper approved the habit's continued use, and says so in the text it hands back.
+        // Approved: the ledger remembers the keeper approved the habit's continued use.
         let approved = observers
             .observe_event(
                 approval_event(ObservedStatus::Completed, 1),
@@ -1020,45 +1009,40 @@ mod tests {
                 none.clone(),
             )
             .unwrap();
-        let text = approved.ledger.expect("approving changes the ledger");
-        assert!(text.contains("github-action:ci.yml"), "{text}");
-        assert!(approved.replay.is_empty() && approved.unreadable_ledger.is_none());
+        assert!(approved.replay.is_empty() && approved.ledger_error.is_none());
+        let state = ledger.as_ref().unwrap().state().unwrap();
+        assert!(state.contains("github-action:ci.yml"), "{state}");
 
-        // Replay learning is off without a ledger, with the host's opt-in off, and for a ledger that cannot be read (kept, not overwritten).
+        // Replay learning is off without a ledger and with the host's opt-in off.
         let fresh = NativeHabitObservers::new();
+        let event = approval_event(ObservedStatus::Failed, 2);
         assert_eq!(
             fresh
-                .observe_event(
-                    approval_event(ObservedStatus::Failed, 1),
-                    None,
-                    true,
-                    None,
-                    none.clone()
-                )
+                .observe_event(event.clone(), None, true, None, none.clone())
                 .unwrap(),
             HabitObservation::default()
         );
         assert!(fresh
-            .observe_event(
-                approval_event(ObservedStatus::Failed, 1),
-                ledger,
-                false,
-                None,
-                none.clone()
-            )
+            .observe_event(event, ledger, false, None, none)
             .unwrap()
             .replay
             .is_empty());
-        let unreadable = fresh
-            .observe_event(
-                approval_event(ObservedStatus::Failed, 1),
-                Some("{not json".into()),
-                true,
-                None,
-                none,
-            )
-            .unwrap();
-        assert_eq!(unreadable.unreadable_ledger.as_deref(), Some("{not json"));
+    }
+
+    #[test]
+    fn adding_what_is_missing_reports_whether_anything_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("p.db").to_string_lossy().into_owned();
+        let store = NativeProcedureStore::open("root".into(), file).unwrap();
+        let trace = receipt("root", "a", "github-action:ci.yml", 10);
+        assert!(store.add_missing(mutation(&[], &[], &[&trace])).unwrap());
+        assert!(!store.add_missing(mutation(&[], &[], &[&trace])).unwrap());
+        assert_eq!(store.read().unwrap().traces.len(), 1);
+        let foreign = receipt("other", "a", "github-action:ci.yml", 10);
+        assert!(matches!(
+            store.add_missing(mutation(&[], &[], &[&foreign])),
+            Err(FfiError::ProcedureInvalid { .. })
+        ));
     }
 
     #[test]

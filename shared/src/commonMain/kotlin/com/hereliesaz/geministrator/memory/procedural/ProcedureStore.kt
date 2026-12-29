@@ -16,7 +16,7 @@ data class ProcedureSnapshot(
     val revision: Long = 0L,
     val definitions: List<ProcedureDefinition> = emptyList(),
     val evidence: List<ProcedureEvidence> = emptyList(),
-    /** Bounded, source-redacted execution receipts, independent of summarized contextual memory. */
+    /** Source-redacted execution receipts, every one kept, independent of summarized contextual memory. */
     val traces: List<ProcedureTrace> = emptyList(),
     val artifacts: List<ProcedureArtifact> = emptyList(),
 )
@@ -39,8 +39,17 @@ interface ProcedureStore {
     /** Every receipt stored for [operation], oldest first. Nothing is capped. */
     suspend fun tracesFor(operation: String): List<ProcedureTrace>
 
+    /** The source stored under [digest], or null. */
+    suspend fun artifact(digest: String): ProcedureArtifact?
+
     /** False on revision conflict; invalid or cross-bank writes throw. */
     suspend fun commit(expectedRevision: Long, mutation: ProcedureMutation): Boolean
+
+    /**
+     * Adds [mutation] whatever the revision and without reading the bank, less the receipts (by key) and sources (by digest) it already holds.
+     * False when nothing was left to add. Invalid or cross-bank writes throw.
+     */
+    suspend fun addMissing(mutation: ProcedureMutation): Boolean
 }
 
 /**
@@ -68,8 +77,28 @@ class InMemoryProcedureStore(
     override suspend fun tracesFor(operation: String): List<ProcedureTrace> =
         mutex.withLock { snapshot.traces.filter { it.operation == operation } }
 
+    override suspend fun artifact(digest: String): ProcedureArtifact? =
+        mutex.withLock { snapshot.artifacts.firstOrNull { it.digest == digest } }
+
+    override suspend fun addMissing(mutation: ProcedureMutation): Boolean = mutex.withLock {
+        val receipts = snapshot.traces.mapTo(hashSetOf()) { it.receiptKey }
+        val digests = snapshot.artifacts.mapTo(hashSetOf()) { it.digest }
+        val missing = mutation.copy(
+            tracesToAdd = mutation.tracesToAdd.filter { receipts.add(it.receiptKey) },
+            artifactsToAdd = mutation.artifactsToAdd.filter { digests.add(it.digest) },
+        )
+        if (missing == ProcedureMutation()) return@withLock false
+        add(missing)
+        true
+    }
+
     override suspend fun commit(expectedRevision: Long, mutation: ProcedureMutation): Boolean = mutex.withLock {
         if (snapshot.revision != expectedRevision) return@withLock false
+        add(mutation)
+        true
+    }
+
+    private suspend fun add(mutation: ProcedureMutation) {
         require(mutation.definitionsToAdd.isNotEmpty() || mutation.evidenceToAdd.isNotEmpty() || mutation.tracesToAdd.isNotEmpty() || mutation.artifactsToAdd.isNotEmpty()) {
             "Empty procedural memory mutation"
         }
@@ -106,7 +135,6 @@ class InMemoryProcedureStore(
         require(newArtifacts.map { it.digest }.distinct().size == newArtifacts.size) { "Duplicate procedure artifact digest" }
         mutation.artifactsToAdd.forEach { it.verify() }
         snapshot = ProcedureSnapshot(snapshot.revision + 1, newDefinitions, newEvidence, newTraces, newArtifacts)
-        true
     }
 
     private fun validateInitial(initial: ProcedureSnapshot) {
@@ -159,12 +187,12 @@ class ProcedureBankCatalog(
 
     /**
      * The artifact with [digest] from the banks a habit of [workflowId] can form from (the same reach as [habitOperations]), checked
-     * against its own content, or null. A bank that cannot be read adds nothing.
+     * against its own content, or null. A bank that cannot be read is an error.
      */
     suspend fun habitArtifact(workflowId: String, digest: String): ProcedureArtifact? {
         if (memoryBankKey(workflowId) == null) return null
         for (bank in habitBanks(workflowId)) {
-            val found = readableBank<ProcedureArtifact?>(bank, null) { store -> store.read().artifacts.firstOrNull { it.digest == digest } }
+            val found = own(bank).artifact(digest)
             if (found != null) {
                 try {
                     found.verify()
@@ -179,25 +207,17 @@ class ProcedureBankCatalog(
         return null
     }
 
-    private suspend fun <T> readableBank(bank: String, empty: T, read: suspend (ProcedureStore) -> T): T =
-        try {
-            read(own(bank))
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            empty
-        }
-
     /**
      * Every named operation [workflowId]'s habits can form from, with the number of receipts stored for it
      * across the banks in reach: its own, its ancestors', and, read-only, those of the other workflows of its
-     * project and of its repository ([MemoryLineage.readOnlyNeighboursOf]). A bank that cannot be read adds nothing. Receipts are kept forever
+     * project and of its repository ([MemoryLineage.readOnlyNeighboursOf]). A bank that cannot be read is an error: its receipts
+     * are never taken for none. Receipts are kept forever
      * and every one counts; the count is read from the bank's index, not by loading its receipts.
      */
     suspend fun habitOperations(workflowId: String): Map<String, Int> {
         val counts = mutableMapOf<String, Int>()
         habitBanks(workflowId).forEach { bank ->
-            readableBank(bank, emptyMap<String, Int>()) { it.traceOperations() }.forEach { (operation, count) ->
+            own(bank).traceOperations().forEach { (operation, count) ->
                 counts[operation] = (counts[operation] ?: 0) + count
             }
         }
@@ -206,7 +226,7 @@ class ProcedureBankCatalog(
 
     /** Every receipt for [operation] in reach of [workflowId] (see [habitOperations]), none dropped. */
     suspend fun habitTracesFor(workflowId: String, operation: String): List<ProcedureTrace> =
-        habitBanks(workflowId).flatMap { bank -> readableBank(bank, emptyList<ProcedureTrace>()) { it.tracesFor(operation) } }
+        habitBanks(workflowId).flatMap { bank -> own(bank).tracesFor(operation) }
 
     /** Every receipt in reach of [workflowId]'s habits, none dropped: what the native sequence, offer and eligibility calls read. */
     internal suspend fun habitTraces(workflowId: String): List<ProcedureTrace> =
@@ -217,15 +237,14 @@ class ProcedureBankCatalog(
      * alternative an override names), formed by the native core ([formHabitsNatively]). Equal to forming from all receipts at once.
      */
     suspend fun formedHabits(workflowId: String, settings: HabitSettings = HabitSettings()): List<FormedHabit> {
-        var kept = emptyList<FormedHabit>()
+        val formedHabits = mutableListOf<FormedHabit>()
         for (operation in habitOperations(workflowId).keys) {
             val own = habitTracesFor(workflowId, operation)
             val alternatives = own.mapNotNull { it.deliberation?.alternativeOperation }.filter { it != operation }.distinct()
-            val formed = formHabitsNatively(own + alternatives.flatMap { habitTracesFor(workflowId, it) }, settings)
-                .firstOrNull { it.operation == operation } ?: continue
-            kept = (kept + formed).sortedWith(HabitFormation.HABIT_ORDER).take(HabitFormation.MAX_HABITS)
+            formHabitsNatively(own + alternatives.flatMap { habitTracesFor(workflowId, it) }, settings)
+                .firstOrNull { it.operation == operation }?.let { formedHabits += it }
         }
-        return kept
+        return formedHabits.sortedWith(HabitFormation.HABIT_ORDER)
     }
 
     /** The newest [limit] log lines for [operation] (all operations when null), one operation's receipts at a time. */

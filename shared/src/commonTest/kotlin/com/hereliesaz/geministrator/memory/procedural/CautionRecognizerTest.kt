@@ -43,16 +43,16 @@ class CautionRecognizerTest {
     }
 
     @Test
-    fun atMostAFewSentencesAreKeptAndEachIsScrubbedAndBounded() {
+    fun everyWarningIsKeptWholeAndScrubbed() {
         val key = "sk-" + "a1B2c3D4".repeat(5)
         val many = (1..6).joinToString(" ") { "The build failed in step $it." }
-        assertEquals(CautionRecognizer.MAX_SENTENCES, CautionRecognizer.recognize(many, cues).size)
+        assertEquals(6, CautionRecognizer.recognize(many, cues).size)
 
         val kept = CautionRecognizer.recognize("The run failed because it printed $key to the log.", cues).single()
         assertTrue(key !in kept)
 
-        val tooLong = "The build failed " + "x".repeat(300) + "."
-        assertEquals(emptyList(), CautionRecognizer.recognize(tooLong, cues))
+        val long = "The build failed " + "x".repeat(300) + "."
+        assertEquals(listOf(long), CautionRecognizer.recognize(long, cues))
     }
 
     @Test

@@ -29,7 +29,6 @@ fn habit(
         },
         recent_uses: uses.min(3),
         recent_failed_uses: recent_failed,
-        version: 1,
         ..FormedHabit::default()
     }
 }
@@ -57,7 +56,7 @@ fn a_habit_is_offered_only_when_the_task_names_its_operation_and_it_has_been_use
 }
 
 #[test]
-fn the_best_matches_come_first_and_only_a_few_are_offered() {
+fn the_best_matches_come_first_and_every_match_is_offered() {
     let habits = [
         habit("repository:merge", 9, 1, 3, 1),
         habit("repository:rebase", 4, 1, 3, 1),
@@ -65,14 +64,14 @@ fn the_best_matches_come_first_and_only_a_few_are_offered() {
         habit("repository:merge-queue", 3, 1, 3, 1),
     ];
     let offers = select(&habits, "merge the queue then rebase and squash");
-    assert_eq!(offers.len(), MAX_OFFERS);
     // merge-queue matches two words, so it leads; the rest follow by use.
     assert_eq!(
         ops(&offers),
         [
             "repository:merge-queue",
             "repository:merge",
-            "repository:squash"
+            "repository:squash",
+            "repository:rebase"
         ]
     );
 }
@@ -135,14 +134,14 @@ fn the_rendered_offer_states_counts_and_facts_and_never_tells_the_reader_what_to
 }
 
 #[test]
-fn the_offer_is_bounded_by_whole_entries() {
-    let made: Vec<FormedHabit> = (1..=3)
+fn what_does_not_fit_the_prompt_is_counted_and_named() {
+    let made: Vec<FormedHabit> = (1..=12)
         .map(|i| {
             let mut h = plain(&format!("github-action:job{i}.yml"));
             h.slots = vec![HabitSlot {
                 name: "note".into(),
                 kind: ProcedureParameterType::Identifier,
-                values: (1..=8)
+                values: (1..=20)
                     .map(|v| HabitSlotValue {
                         value: format!("v{i}{v}"),
                         count: 1,
@@ -154,16 +153,31 @@ fn the_offer_is_bounded_by_whole_entries() {
             h
         })
         .collect();
-    let offers: Vec<HabitOffer<'_>> = made
-        .iter()
-        .map(|h| HabitOffer {
-            habit: h,
-            matched_cues: vec!["job".into()],
-        })
-        .collect();
-    let text = render(&offers, 0).unwrap();
+    let offers = |n: usize| -> Vec<HabitOffer<'_>> {
+        made[..n]
+            .iter()
+            .map(|h| HabitOffer {
+                habit: h,
+                matched_cues: vec!["job".into()],
+            })
+            .collect()
+    };
+    let text = render(&offers(12), 0).unwrap();
     assert!(crate::habits::kotlin::len_utf16(&text) <= MAX_CHARS);
-    assert!(text.contains("job1"));
+    let shown = text.matches("used 5 times").count();
+    assert!((1..12).contains(&shown), "{shown}");
+    assert!(
+        text.contains(&format!(
+            "Not shown here for length, {} more: proc:github-action:job{}.yml@1",
+            12 - shown,
+            shown + 1
+        )),
+        "{text}"
+    );
+    // Every value a shown habit took is in its entry, and one that fits says nothing about length.
+    let one = render(&offers(1), 0).unwrap();
+    assert!(one.contains("v120 (1)"), "{one}");
+    assert!(!one.contains("Not shown"));
 }
 
 #[test]
@@ -249,7 +263,16 @@ fn the_stats_are_counts_only() {
         turned_back: 1,
     }];
     let mut b = habit("deployment:x", 2, 0, 0, 0);
-    b.version = 2;
+    b.habit_override = Some(HabitOverride {
+        author: "keeper".into(),
+        text: "Wrong stage.".into(),
+        alternative: "Use v2.".into(),
+        alternative_operation: None,
+        at_epoch_millis: 1,
+        uses_since: 0,
+        alternative_uses: None,
+        alternative_completed_uses: None,
+    });
     let s = stats(&[a, b], &[]);
     assert_eq!(
         (
@@ -258,7 +281,7 @@ fn the_stats_are_counts_only() {
             s.uses,
             s.failed_uses,
             s.open_contrasts_unanswered,
-            s.superseded
+            s.overrides
         ),
         (2, 1, 7, 1, 1, 1)
     );

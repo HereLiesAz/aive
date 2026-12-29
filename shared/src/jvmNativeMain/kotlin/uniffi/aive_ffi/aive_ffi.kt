@@ -853,17 +853,17 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_replay_catalogue(
     ): Int
-    external fun uniffi_aive_ffi_checksum_func_replay_decide(
-    ): Int
     external fun uniffi_aive_ffi_checksum_func_replay_eligible_habits(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_replay_generalize(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_replay_invoke_refs(
     ): Int
-    external fun uniffi_aive_ffi_checksum_func_replay_ledger_apply(
-    ): Int
     external fun uniffi_aive_ffi_checksum_func_action_body_fields(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_caution_candidates(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_caution_recognize(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_habit_values_aggregate(
     ): Int
@@ -1025,6 +1025,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativehabitobservers_observe_event(
     ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativeprocedurestore_add_missing(
+    ): Int
     external fun uniffi_aive_ffi_checksum_method_nativeprocedurestore_artifact(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativeprocedurestore_commit(
@@ -1034,6 +1036,14 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aive_ffi_checksum_method_nativeprocedurestore_trace_operations(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativeprocedurestore_traces_for(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativereplayledger_apply(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativereplayledger_decide(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativereplayledger_state(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativereplayledger_versions(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativeliveswarm_step(
     ): Int
@@ -1048,6 +1058,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aive_ffi_checksum_constructor_nativehabitobservers_new(
     ): Int
     external fun uniffi_aive_ffi_checksum_constructor_nativeprocedurestore_open(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_constructor_nativereplayledger_open(
     ): Int
     external fun uniffi_aive_ffi_checksum_constructor_nativeliveswarm_open(
     ): Int
@@ -1175,6 +1187,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_aive_ffi_fn_constructor_nativeprocedurestore_open(`workflowId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_aive_ffi_fn_method_nativeprocedurestore_add_missing(`ptr`: Long,`mutation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_aive_ffi_fn_method_nativeprocedurestore_artifact(`ptr`: Long,`digest`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_nativeprocedurestore_commit(`ptr`: Long,`expectedRevision`: Long,`mutation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1184,6 +1198,20 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_method_nativeprocedurestore_trace_operations(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_nativeprocedurestore_traces_for(`ptr`: Long,`operation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_clone_nativereplayledger(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_free_nativereplayledger(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aive_ffi_fn_constructor_nativereplayledger_open(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_method_nativereplayledger_apply(`ptr`: Long,`op`: RustBuffer.ByValue,`formation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aive_ffi_fn_method_nativereplayledger_decide(`ptr`: Long,`formation`: RustBuffer.ByValue,`allowed`: Byte,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativereplayledger_state(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativereplayledger_versions(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_clone_nativeliveswarm(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
@@ -1271,15 +1299,15 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_func_build_render_frame(`bodies`: RustBuffer.ByValue,`connections`: RustBuffer.ByValue,`attacked`: RustBuffer.ByValue,`preview`: RustBuffer.ByValue,`branches`: RustBuffer.ByValue,`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`workflowId`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_habit_descriptions(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`nowEpochMillis`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_habit_descriptions(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`nowEpochMillis`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_habit_offer_text(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`objective`: RustBuffer.ByValue,`nowEpochMillis`: Long,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_habit_offer_text(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`objective`: RustBuffer.ByValue,`nowEpochMillis`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_habit_sequences_form(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_habit_sequences_form(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_habit_slotted_sequences_form(`traces`: RustBuffer.ByValue,`frames`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_habit_slotted_sequences_form(`traces`: RustBuffer.ByValue,`frames`: RustBuffer.ByValue,`offerAtUses`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_habits_form(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_habits_form(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_action_body_of(`operation`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,`gate`: RustBuffer.ByValue,`effectHint`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1299,21 +1327,21 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_habit_decisions_parse(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_habit_refs_recall(`workflowId`: RustBuffer.ByValue,`traces`: RustBuffer.ByValue,`bodies`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`ledger`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`fillText`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_habit_refs_recall(`workflowId`: RustBuffer.ByValue,`traces`: RustBuffer.ByValue,`bodies`: RustBuffer.ByValue,`offerAtUses`: Int,`ledger`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`fillText`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_replay_catalogue(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`ledger`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_replay_catalogue(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`ledger`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_replay_decide(`ledger`: RustBuffer.ByValue,`formation`: RustBuffer.ByValue,`allowed`: Byte,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_replay_eligible_habits(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`controlledPassesToConsolidate`: Int,`ledger`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_replay_eligible_habits(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,`ledger`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_replay_generalize(`runs`: RustBuffer.ByValue,`minRuns`: Int,`minSkeletonShare`: Double,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_replay_invoke_refs(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_replay_ledger_apply(`ledger`: RustBuffer.ByValue,`op`: RustBuffer.ByValue,`formation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_action_body_fields(`source`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_caution_candidates(`text`: RustBuffer.ByValue,`cues`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_caution_recognize(`text`: RustBuffer.ByValue,`cues`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_habit_values_aggregate(`members`: RustBuffer.ByValue,`operation`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1625,19 +1653,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_build_render_frame() and 0xFFFF) != 727) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_habit_descriptions() and 0xFFFF) != 57514) {
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_descriptions() and 0xFFFF) != 49840) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_habit_offer_text() and 0xFFFF) != 37317) {
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_offer_text() and 0xFFFF) != 35751) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_habit_sequences_form() and 0xFFFF) != 18815) {
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_sequences_form() and 0xFFFF) != 58448) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_habit_slotted_sequences_form() and 0xFFFF) != 38445) {
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_slotted_sequences_form() and 0xFFFF) != 25971) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_habits_form() and 0xFFFF) != 42445) {
+    if ((lib.uniffi_aive_ffi_checksum_func_habits_form() and 0xFFFF) != 54346) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_action_body_of() and 0xFFFF) != 37941) {
@@ -1664,31 +1692,31 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_event_words() and 0xFFFF) != 39336) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_habit_decisions_parse() and 0xFFFF) != 60417) {
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_decisions_parse() and 0xFFFF) != 40901) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_habit_refs_recall() and 0xFFFF) != 15468) {
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_refs_recall() and 0xFFFF) != 56189) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_replay_catalogue() and 0xFFFF) != 53376) {
+    if ((lib.uniffi_aive_ffi_checksum_func_replay_catalogue() and 0xFFFF) != 16291) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_replay_decide() and 0xFFFF) != 6540) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_aive_ffi_checksum_func_replay_eligible_habits() and 0xFFFF) != 845) {
+    if ((lib.uniffi_aive_ffi_checksum_func_replay_eligible_habits() and 0xFFFF) != 25731) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_replay_generalize() and 0xFFFF) != 17194) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_replay_invoke_refs() and 0xFFFF) != 62096) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_aive_ffi_checksum_func_replay_ledger_apply() and 0xFFFF) != 22116) {
+    if ((lib.uniffi_aive_ffi_checksum_func_replay_invoke_refs() and 0xFFFF) != 34389) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_action_body_fields() and 0xFFFF) != 24204) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_caution_candidates() and 0xFFFF) != 30899) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_caution_recognize() and 0xFFFF) != 42524) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_habit_values_aggregate() and 0xFFFF) != 1393) {
@@ -1697,13 +1725,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_habit_values_cues_of() and 0xFFFF) != 56611) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_eligible() and 0xFFFF) != 14427) {
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_eligible() and 0xFFFF) != 33867) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_select() and 0xFFFF) != 7397) {
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_select() and 0xFFFF) != 31460) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_select_sequences() and 0xFFFF) != 43232) {
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_values_select_sequences() and 0xFFFF) != 51749) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_habit_values_sequence_operations() and 0xFFFF) != 35427) {
@@ -1928,7 +1956,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_method_habitrefproposer_proposable() and 0xFFFF) != 30061) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_method_nativehabitobservers_observe_event() and 0xFFFF) != 33277) {
+    if ((lib.uniffi_aive_ffi_checksum_method_nativehabitobservers_observe_event() and 0xFFFF) != 15066) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativeprocedurestore_add_missing() and 0xFFFF) != 60678) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_nativeprocedurestore_artifact() and 0xFFFF) != 15700) {
@@ -1944,6 +1975,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_nativeprocedurestore_traces_for() and 0xFFFF) != 22730) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativereplayledger_apply() and 0xFFFF) != 3278) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativereplayledger_decide() and 0xFFFF) != 26722) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativereplayledger_state() and 0xFFFF) != 13443) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativereplayledger_versions() and 0xFFFF) != 58476) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_nativeliveswarm_step() and 0xFFFF) != 55062) {
@@ -1965,6 +2008,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_constructor_nativeprocedurestore_open() and 0xFFFF) != 28275) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_constructor_nativereplayledger_open() and 0xFFFF) != 2982) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_constructor_nativeliveswarm_open() and 0xFFFF) != 53409) {
@@ -4356,12 +4402,10 @@ public interface NativeHabitObserversInterface {
     /**
      * One workflow event through all four observers, in order (verification, decision, flag, replay).
      *
-     * `ledger` is the replay ledger's stored text (`None` when there is none, which turns replay learning off, as a host
-     * with no ledger does) and `replay_allowed` whether the host's opt-in lets it learn; `formation` is the keeper's setting
-     * for how a text habit forms (the defaults when `None`). The ledger's new text comes back in
-     * [`HabitObservation::ledger`] when the event changed it, for the host to persist.
+     * `ledger` is the open replay ledger (`None` turns replay learning off) and `replay_allowed` whether the host's opt-in lets it learn; `formation` is the keeper's setting
+     * for how a text habit forms (the defaults when `None`). `proposer` is asked while the ledger is locked, so it must not call it.
      */
-    fun `observeEvent`(`event`: ObservedEvent, `ledger`: kotlin.String?, `replayAllowed`: kotlin.Boolean, `formation`: ObservedFormation?, `proposer`: HabitRefProposer): HabitObservation
+    fun `observeEvent`(`event`: ObservedEvent, `ledger`: NativeReplayLedger?, `replayAllowed`: kotlin.Boolean, `formation`: ObservedFormation?, `proposer`: HabitRefProposer): HabitObservation
     
     companion object
 }
@@ -4490,12 +4534,10 @@ open class NativeHabitObservers: Disposable, AutoCloseable, NativeHabitObservers
     /**
      * One workflow event through all four observers, in order (verification, decision, flag, replay).
      *
-     * `ledger` is the replay ledger's stored text (`None` when there is none, which turns replay learning off, as a host
-     * with no ledger does) and `replay_allowed` whether the host's opt-in lets it learn; `formation` is the keeper's setting
-     * for how a text habit forms (the defaults when `None`). The ledger's new text comes back in
-     * [`HabitObservation::ledger`] when the event changed it, for the host to persist.
+     * `ledger` is the open replay ledger (`None` turns replay learning off) and `replay_allowed` whether the host's opt-in lets it learn; `formation` is the keeper's setting
+     * for how a text habit forms (the defaults when `None`). `proposer` is asked while the ledger is locked, so it must not call it.
      */
-    @Throws(FfiException::class)override fun `observeEvent`(`event`: ObservedEvent, `ledger`: kotlin.String?, `replayAllowed`: kotlin.Boolean, `formation`: ObservedFormation?, `proposer`: HabitRefProposer): HabitObservation {
+    @Throws(FfiException::class)override fun `observeEvent`(`event`: ObservedEvent, `ledger`: NativeReplayLedger?, `replayAllowed`: kotlin.Boolean, `formation`: ObservedFormation?, `proposer`: HabitRefProposer): HabitObservation {
             return FfiConverterTypeHabitObservation.lift(
     callWithHandle {
     uniffiRustCallWithError(FfiException) { _status ->
@@ -4503,7 +4545,7 @@ open class NativeHabitObservers: Disposable, AutoCloseable, NativeHabitObservers
         it,
         
         FfiConverterTypeObservedEvent.lower(`event`),
-        FfiConverterOptionalString.lower(`ledger`),
+        FfiConverterOptionalTypeNativeReplayLedger.lower(`ledger`),
         FfiConverterBoolean.lower(`replayAllowed`),
         FfiConverterOptionalTypeObservedFormation.lower(`formation`),
         FfiConverterTypeHabitRefProposer.lower(`proposer`),_status)
@@ -4940,6 +4982,12 @@ public object FfiConverterTypeNativeLiveSwarm: FfiConverter<NativeLiveSwarm, Lon
 public interface NativeProcedureStoreInterface {
     
     /**
+     * Adds the receipts and artifacts of `mutation` the bank does not hold yet, looked up by key without reading the bank. `false`
+     * when it held them all. An invalid or cross-bank write is [`FfiError::ProcedureInvalid`] and changes nothing.
+     */
+    fun `addMissing`(`mutation`: ProcedureMutationRecord): kotlin.Boolean
+    
+    /**
      * The artifact with `digest` (its source, checked against its own content), if the bank holds it.
      */
     fun `artifact`(`digest`: kotlin.String): kotlin.String?
@@ -5075,6 +5123,25 @@ open class NativeProcedureStore: Disposable, AutoCloseable, NativeProcedureStore
             }
         }
     }
+
+    
+    /**
+     * Adds the receipts and artifacts of `mutation` the bank does not hold yet, looked up by key without reading the bank. `false`
+     * when it held them all. An invalid or cross-bank write is [`FfiError::ProcedureInvalid`] and changes nothing.
+     */
+    @Throws(FfiException::class)override fun `addMissing`(`mutation`: ProcedureMutationRecord): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativeprocedurestore_add_missing(
+        it,
+        
+        FfiConverterTypeProcedureMutationRecord.lower(`mutation`),_status)
+}
+    }
+    )
+    }
+    
 
     
     /**
@@ -5215,6 +5282,368 @@ public object FfiConverterTypeNativeProcedureStore: FfiConverter<NativeProcedure
     override fun allocationSize(value: NativeProcedureStore) = 8UL
 
     override fun write(value: NativeProcedureStore, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * The replay ledger, open (`aive_memory::habits::ledger`).
+ */
+public interface NativeReplayLedgerInterface {
+    
+    /**
+     * Applies one edit. False when it changed nothing: bounds that would widen, a rollback to a version there is not, a habit or a run
+     * the ledger does not hold or holds already. An edit that cannot be written is an error and changes nothing.
+     */
+    fun `apply`(`op`: ReplayLedgerOp, `formation`: ReplayFormationRecord): kotlin.Boolean
+    
+    /**
+     * Whether a task may be answered by replay: Kotlin `HabitReplayPlanner.decide`. Asks for no approval.
+     */
+    fun `decide`(`formation`: ReplayFormationRecord, `allowed`: kotlin.Boolean, `query`: ReplayQueryRecord): ReplayDecisionRecord
+    
+    /**
+     * What a decision reads of the ledger (Kotlin `ReplayLedgerState`), as one JSON text.
+     */
+    fun `state`(): kotlin.String
+    
+    /**
+     * The earlier versions of the habit `id`, oldest first (Kotlin `ReplayVersionRecord` bodies).
+     */
+    fun `versions`(`id`: kotlin.String): List<kotlin.String>
+    
+    companion object
+}
+
+/**
+ * The replay ledger, open (`aive_memory::habits::ledger`).
+ */
+open class NativeReplayLedger: Disposable, AutoCloseable, NativeReplayLedgerInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aive_ffi_fn_free_nativereplayledger(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aive_ffi_fn_clone_nativereplayledger(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * Applies one edit. False when it changed nothing: bounds that would widen, a rollback to a version there is not, a habit or a run
+     * the ledger does not hold or holds already. An edit that cannot be written is an error and changes nothing.
+     */
+    @Throws(FfiException::class)override fun `apply`(`op`: ReplayLedgerOp, `formation`: ReplayFormationRecord): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativereplayledger_apply(
+        it,
+        
+        FfiConverterTypeReplayLedgerOp.lower(`op`),
+        FfiConverterTypeReplayFormationRecord.lower(`formation`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Whether a task may be answered by replay: Kotlin `HabitReplayPlanner.decide`. Asks for no approval.
+     */
+    @Throws(FfiException::class)override fun `decide`(`formation`: ReplayFormationRecord, `allowed`: kotlin.Boolean, `query`: ReplayQueryRecord): ReplayDecisionRecord {
+            return FfiConverterTypeReplayDecisionRecord.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativereplayledger_decide(
+        it,
+        
+        FfiConverterTypeReplayFormationRecord.lower(`formation`),
+        FfiConverterBoolean.lower(`allowed`),
+        FfiConverterTypeReplayQueryRecord.lower(`query`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * What a decision reads of the ledger (Kotlin `ReplayLedgerState`), as one JSON text.
+     */
+    @Throws(FfiException::class)override fun `state`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativereplayledger_state(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The earlier versions of the habit `id`, oldest first (Kotlin `ReplayVersionRecord` bodies).
+     */
+    @Throws(FfiException::class)override fun `versions`(`id`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativereplayledger_versions(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * Opens (creating it if need be) the ledger in the SQLite file at `path`, or one in memory that nothing persists when there is no
+     * path. A file that cannot be read is an error and is left as it is.
+     */
+    @Throws(FfiException::class) fun `open`(`path`: kotlin.String?): NativeReplayLedger {
+            return FfiConverterTypeNativeReplayLedger.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_constructor_nativereplayledger_open(
+    
+        
+        FfiConverterOptionalString.lower(`path`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNativeReplayLedger: FfiConverter<NativeReplayLedger, Long> {
+    override fun lower(value: NativeReplayLedger): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): NativeReplayLedger {
+        return NativeReplayLedger(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): NativeReplayLedger {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: NativeReplayLedger) = 8UL
+
+    override fun write(value: NativeReplayLedger, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -7695,10 +8124,6 @@ data class FormedHabitRecord (
     , 
     var `flags`: HabitFlagsRecord
     , 
-    var `version`: kotlin.Int
-    , 
-    var `earlierUses`: kotlin.Int
-    , 
     var `openContrasts`: List<HabitContrastRecord>
     , 
     var `contrastsBeforeDecline`: List<HabitContrastRecord>
@@ -7746,8 +8171,6 @@ public object FfiConverterTypeFormedHabitRecord: FfiConverterRustBuffer<FormedHa
             FfiConverterInt.read(buf),
             FfiConverterInt.read(buf),
             FfiConverterTypeHabitFlagsRecord.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
             FfiConverterSequenceTypeHabitContrastRecord.read(buf),
             FfiConverterSequenceTypeHabitContrastRecord.read(buf),
             FfiConverterOptionalString.read(buf),
@@ -7775,8 +8198,6 @@ public object FfiConverterTypeFormedHabitRecord: FfiConverterRustBuffer<FormedHa
             FfiConverterInt.allocationSize(value.`recentUses`) +
             FfiConverterInt.allocationSize(value.`recentFailedUses`) +
             FfiConverterTypeHabitFlagsRecord.allocationSize(value.`flags`) +
-            FfiConverterInt.allocationSize(value.`version`) +
-            FfiConverterInt.allocationSize(value.`earlierUses`) +
             FfiConverterSequenceTypeHabitContrastRecord.allocationSize(value.`openContrasts`) +
             FfiConverterSequenceTypeHabitContrastRecord.allocationSize(value.`contrastsBeforeDecline`) +
             FfiConverterOptionalString.allocationSize(value.`lastDeliberation`) +
@@ -7803,8 +8224,6 @@ public object FfiConverterTypeFormedHabitRecord: FfiConverterRustBuffer<FormedHa
             FfiConverterInt.write(value.`recentUses`, buf)
             FfiConverterInt.write(value.`recentFailedUses`, buf)
             FfiConverterTypeHabitFlagsRecord.write(value.`flags`, buf)
-            FfiConverterInt.write(value.`version`, buf)
-            FfiConverterInt.write(value.`earlierUses`, buf)
             FfiConverterSequenceTypeHabitContrastRecord.write(value.`openContrasts`, buf)
             FfiConverterSequenceTypeHabitContrastRecord.write(value.`contrastsBeforeDecline`, buf)
             FfiConverterOptionalString.write(value.`lastDeliberation`, buf)
@@ -8736,14 +9155,10 @@ data class HabitObservation (
     var `choices`: List<ObservedHabitChoice>
     , 
     /**
-     * The ledger's text after the event, when it changed (the host persists it).
+     * Why the ledger could not be read or written, when it could not: the replay observer then kept nothing of this event, and reads
+     * the run again at its next one.
      */
-    var `ledger`: kotlin.String?
-    , 
-    /**
-     * The ledger's text when it could not be read: kept by the host, never overwritten unseen.
-     */
-    var `unreadableLedger`: kotlin.String?
+    var `ledgerError`: kotlin.String?
     
 ){
     
@@ -8767,7 +9182,6 @@ public object FfiConverterTypeHabitObservation: FfiConverterRustBuffer<HabitObse
             FfiConverterSequenceTypeObservedPolicyNote.read(buf),
             FfiConverterSequenceTypeObservedHabitChoice.read(buf),
             FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -8778,8 +9192,7 @@ public object FfiConverterTypeHabitObservation: FfiConverterRustBuffer<HabitObse
             FfiConverterSequenceString.allocationSize(value.`replay`) +
             FfiConverterSequenceTypeObservedPolicyNote.allocationSize(value.`notes`) +
             FfiConverterSequenceTypeObservedHabitChoice.allocationSize(value.`choices`) +
-            FfiConverterOptionalString.allocationSize(value.`ledger`) +
-            FfiConverterOptionalString.allocationSize(value.`unreadableLedger`)
+            FfiConverterOptionalString.allocationSize(value.`ledgerError`)
     )
 
     override fun write(value: HabitObservation, buf: ByteBuffer) {
@@ -8789,8 +9202,7 @@ public object FfiConverterTypeHabitObservation: FfiConverterRustBuffer<HabitObse
             FfiConverterSequenceString.write(value.`replay`, buf)
             FfiConverterSequenceTypeObservedPolicyNote.write(value.`notes`, buf)
             FfiConverterSequenceTypeObservedHabitChoice.write(value.`choices`, buf)
-            FfiConverterOptionalString.write(value.`ledger`, buf)
-            FfiConverterOptionalString.write(value.`unreadableLedger`, buf)
+            FfiConverterOptionalString.write(value.`ledgerError`, buf)
     }
 }
 
@@ -8855,7 +9267,10 @@ data class HabitOverrideRecord (
     , 
     var `alternativeUses`: kotlin.Int?
     , 
-    var `retired`: kotlin.Boolean
+    /**
+     * How many of those uses completed.
+     */
+    var `alternativeCompletedUses`: kotlin.Int?
     
 ){
     
@@ -8879,7 +9294,7 @@ public object FfiConverterTypeHabitOverrideRecord: FfiConverterRustBuffer<HabitO
             FfiConverterLong.read(buf),
             FfiConverterInt.read(buf),
             FfiConverterOptionalInt.read(buf),
-            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalInt.read(buf),
         )
     }
 
@@ -8891,7 +9306,7 @@ public object FfiConverterTypeHabitOverrideRecord: FfiConverterRustBuffer<HabitO
             FfiConverterLong.allocationSize(value.`atEpochMillis`) +
             FfiConverterInt.allocationSize(value.`usesSince`) +
             FfiConverterOptionalInt.allocationSize(value.`alternativeUses`) +
-            FfiConverterBoolean.allocationSize(value.`retired`)
+            FfiConverterOptionalInt.allocationSize(value.`alternativeCompletedUses`)
     )
 
     override fun write(value: HabitOverrideRecord, buf: ByteBuffer) {
@@ -8902,7 +9317,7 @@ public object FfiConverterTypeHabitOverrideRecord: FfiConverterRustBuffer<HabitO
             FfiConverterLong.write(value.`atEpochMillis`, buf)
             FfiConverterInt.write(value.`usesSince`, buf)
             FfiConverterOptionalInt.write(value.`alternativeUses`, buf)
-            FfiConverterBoolean.write(value.`retired`, buf)
+            FfiConverterOptionalInt.write(value.`alternativeCompletedUses`, buf)
     }
 }
 
@@ -8910,7 +9325,8 @@ public object FfiConverterTypeHabitOverrideRecord: FfiConverterRustBuffer<HabitO
 
 /**
  * What `habit_refs_for` answers: the references an event recalls, and the calls it filled, each as the sidecar artifact (`digest`,
- * `source`) Kotlin writes to the workflow's own sidecar if it is not there (content-addressed, so the same call is kept once).
+ * `source`) of the workflow's own sidecar. Kotlin writes one there only when a task is made from it: an event that only recalls a
+ * habit stores nothing.
  */
 data class HabitRefsRecord (
     var `refs`: List<kotlin.String>
@@ -9072,9 +9488,10 @@ data class HabitStatsRecord (
     , 
     var `openContrastsUnanswered`: kotlin.Int
     , 
-    var `activeOverrides`: kotlin.Int
-    , 
-    var `superseded`: kotlin.Int
+    /**
+     * Habits with an override written about them.
+     */
+    var `overrides`: kotlin.Int
     , 
     var `sequences`: kotlin.Int
     
@@ -9103,7 +9520,6 @@ public object FfiConverterTypeHabitStatsRecord: FfiConverterRustBuffer<HabitStat
             FfiConverterInt.read(buf),
             FfiConverterInt.read(buf),
             FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
         )
     }
 
@@ -9116,8 +9532,7 @@ public object FfiConverterTypeHabitStatsRecord: FfiConverterRustBuffer<HabitStat
             FfiConverterInt.allocationSize(value.`flagsHandled`) +
             FfiConverterInt.allocationSize(value.`flagsKeeper`) +
             FfiConverterInt.allocationSize(value.`openContrastsUnanswered`) +
-            FfiConverterInt.allocationSize(value.`activeOverrides`) +
-            FfiConverterInt.allocationSize(value.`superseded`) +
+            FfiConverterInt.allocationSize(value.`overrides`) +
             FfiConverterInt.allocationSize(value.`sequences`)
     )
 
@@ -9130,8 +9545,7 @@ public object FfiConverterTypeHabitStatsRecord: FfiConverterRustBuffer<HabitStat
             FfiConverterInt.write(value.`flagsHandled`, buf)
             FfiConverterInt.write(value.`flagsKeeper`, buf)
             FfiConverterInt.write(value.`openContrastsUnanswered`, buf)
-            FfiConverterInt.write(value.`activeOverrides`, buf)
-            FfiConverterInt.write(value.`superseded`, buf)
+            FfiConverterInt.write(value.`overrides`, buf)
             FfiConverterInt.write(value.`sequences`, buf)
     }
 }
@@ -11950,61 +12364,6 @@ public object FfiConverterTypeReplayGeneralizationRecord: FfiConverterRustBuffer
             FfiConverterOptionalString.write(value.`template`, buf)
             FfiConverterOptionalString.write(value.`reason`, buf)
             FfiConverterString.write(value.`detail`, buf)
-    }
-}
-
-
-
-/**
- * What an edit did to the ledger.
- */
-data class ReplayLedgerUpdate (
-    /**
-     * The ledger's new text, when the edit changed it.
-     */
-    var `ledger`: kotlin.String?
-    , 
-    /**
-     * The text of a ledger that could not be read: kept by the host, never overwritten unseen.
-     */
-    var `unreadable`: kotlin.String?
-    , 
-    /**
-     * False only for a rollback to a version not in history, or bounds that would widen: nothing changed then.
-     */
-    var `accepted`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeReplayLedgerUpdate: FfiConverterRustBuffer<ReplayLedgerUpdate> {
-    override fun read(buf: ByteBuffer): ReplayLedgerUpdate {
-        return ReplayLedgerUpdate(
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ReplayLedgerUpdate) = (
-            FfiConverterOptionalString.allocationSize(value.`ledger`) +
-            FfiConverterOptionalString.allocationSize(value.`unreadable`) +
-            FfiConverterBoolean.allocationSize(value.`accepted`)
-    )
-
-    override fun write(value: ReplayLedgerUpdate, buf: ByteBuffer) {
-            FfiConverterOptionalString.write(value.`ledger`, buf)
-            FfiConverterOptionalString.write(value.`unreadable`, buf)
-            FfiConverterBoolean.write(value.`accepted`, buf)
     }
 }
 
@@ -16393,19 +16752,10 @@ public object FfiConverterTypeRecallResolution: FfiConverterRustBuffer<RecallRes
 
 
 /**
- * One edit of the replay ledger (the `HabitReplayLedger` methods of Kotlin). Bodies are JSON: a `ReplaySourceRun`, or a
+ * One edit of the replay ledger. Bodies are JSON: a `ReplaySourceRun`, or a
  * `ReplayPermissions`.
  */
 sealed class ReplayLedgerOp {
-    
-    data class MarkSeen(
-        val `key`: kotlin.String) : ReplayLedgerOp()
-        
-    {
-        
-
-        companion object
-    }
     
     data class RecordSource(
         val `run`: kotlin.String) : ReplayLedgerOp()
@@ -16529,46 +16879,43 @@ sealed class ReplayLedgerOp {
 public object FfiConverterTypeReplayLedgerOp : FfiConverterRustBuffer<ReplayLedgerOp>{
     override fun read(buf: ByteBuffer): ReplayLedgerOp {
         return when(buf.getInt()) {
-            1 -> ReplayLedgerOp.MarkSeen(
+            1 -> ReplayLedgerOp.RecordSource(
                 FfiConverterString.read(buf),
                 )
-            2 -> ReplayLedgerOp.RecordSource(
+            2 -> ReplayLedgerOp.Revoke(
                 FfiConverterString.read(buf),
                 )
-            3 -> ReplayLedgerOp.Revoke(
+            3 -> ReplayLedgerOp.Reinstate(
                 FfiConverterString.read(buf),
                 )
-            4 -> ReplayLedgerOp.Reinstate(
-                FfiConverterString.read(buf),
-                )
-            5 -> ReplayLedgerOp.Rollback(
+            4 -> ReplayLedgerOp.Rollback(
                 FfiConverterString.read(buf),
                 FfiConverterInt.read(buf),
                 FfiConverterLong.read(buf),
                 )
-            6 -> ReplayLedgerOp.Decline(
+            5 -> ReplayLedgerOp.Decline(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterLong.read(buf),
                 )
-            7 -> ReplayLedgerOp.Bound(
+            6 -> ReplayLedgerOp.Bound(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
-            8 -> ReplayLedgerOp.RecordReplay(
+            7 -> ReplayLedgerOp.RecordReplay(
                 FfiConverterString.read(buf),
                 FfiConverterLong.read(buf),
                 )
-            9 -> ReplayLedgerOp.RecordMiss(
+            8 -> ReplayLedgerOp.RecordMiss(
                 FfiConverterString.read(buf),
                 )
-            10 -> ReplayLedgerOp.ApproveContinuedUse(
+            9 -> ReplayLedgerOp.ApproveContinuedUse(
                 FfiConverterString.read(buf),
                 )
-            11 -> ReplayLedgerOp.RevokeContinuedUse(
+            10 -> ReplayLedgerOp.RevokeContinuedUse(
                 FfiConverterString.read(buf),
                 )
-            12 -> ReplayLedgerOp.BoundOperation(
+            11 -> ReplayLedgerOp.BoundOperation(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
@@ -16577,13 +16924,6 @@ public object FfiConverterTypeReplayLedgerOp : FfiConverterRustBuffer<ReplayLedg
     }
 
     override fun allocationSize(value: ReplayLedgerOp): ULong = when(value) {
-        is ReplayLedgerOp.MarkSeen -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterString.allocationSize(value.`key`)
-            )
-        }
         is ReplayLedgerOp.RecordSource -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
@@ -16672,69 +17012,64 @@ public object FfiConverterTypeReplayLedgerOp : FfiConverterRustBuffer<ReplayLedg
 
     override fun write(value: ReplayLedgerOp, buf: ByteBuffer) {
         when(value) {
-            is ReplayLedgerOp.MarkSeen -> {
-                buf.putInt(1)
-                FfiConverterString.write(value.`key`, buf)
-                Unit
-            }
             is ReplayLedgerOp.RecordSource -> {
-                buf.putInt(2)
+                buf.putInt(1)
                 FfiConverterString.write(value.`run`, buf)
                 Unit
             }
             is ReplayLedgerOp.Revoke -> {
-                buf.putInt(3)
+                buf.putInt(2)
                 FfiConverterString.write(value.`id`, buf)
                 Unit
             }
             is ReplayLedgerOp.Reinstate -> {
-                buf.putInt(4)
+                buf.putInt(3)
                 FfiConverterString.write(value.`id`, buf)
                 Unit
             }
             is ReplayLedgerOp.Rollback -> {
-                buf.putInt(5)
+                buf.putInt(4)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterInt.write(value.`toVersion`, buf)
                 FfiConverterLong.write(value.`atEpochMillis`, buf)
                 Unit
             }
             is ReplayLedgerOp.Decline -> {
-                buf.putInt(6)
+                buf.putInt(5)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterString.write(value.`reason`, buf)
                 FfiConverterLong.write(value.`atEpochMillis`, buf)
                 Unit
             }
             is ReplayLedgerOp.Bound -> {
-                buf.putInt(7)
+                buf.putInt(6)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterString.write(value.`bounds`, buf)
                 Unit
             }
             is ReplayLedgerOp.RecordReplay -> {
-                buf.putInt(8)
+                buf.putInt(7)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterLong.write(value.`tokensAvoided`, buf)
                 Unit
             }
             is ReplayLedgerOp.RecordMiss -> {
-                buf.putInt(9)
+                buf.putInt(8)
                 FfiConverterString.write(value.`reference`, buf)
                 Unit
             }
             is ReplayLedgerOp.ApproveContinuedUse -> {
-                buf.putInt(10)
+                buf.putInt(9)
                 FfiConverterString.write(value.`operation`, buf)
                 Unit
             }
             is ReplayLedgerOp.RevokeContinuedUse -> {
-                buf.putInt(11)
+                buf.putInt(10)
                 FfiConverterString.write(value.`operation`, buf)
                 Unit
             }
             is ReplayLedgerOp.BoundOperation -> {
-                buf.putInt(12)
+                buf.putInt(11)
                 FfiConverterString.write(value.`operation`, buf)
                 FfiConverterString.write(value.`bounds`, buf)
                 Unit
@@ -18738,6 +19073,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeNativeReplayLedger: FfiConverterRustBuffer<NativeReplayLedger?> {
+    override fun read(buf: ByteBuffer): NativeReplayLedger? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeNativeReplayLedger.read(buf)
+    }
+
+    override fun allocationSize(value: NativeReplayLedger?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeNativeReplayLedger.allocationSize(value)
+        }
+    }
+
+    override fun write(value: NativeReplayLedger?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeNativeReplayLedger.write(value, buf)
         }
     }
 }
@@ -22600,7 +22967,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         /**
          * Each formed habit as the facts its offer states, in `habits_form`'s order: Kotlin `HabitOffers.describe`.
          */
-    @Throws(FfiException::class) fun `habitDescriptions`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int, `nowEpochMillis`: kotlin.Long): List<kotlin.String> {
+    @Throws(FfiException::class) fun `habitDescriptions`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `nowEpochMillis`: kotlin.Long): List<kotlin.String> {
             return FfiConverterSequenceString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_habit_descriptions(
@@ -22608,7 +22975,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterSequenceString.lower(`traces`),
         FfiConverterInt.lower(`offerAtUses`),
-        FfiConverterInt.lower(`controlledPassesToConsolidate`),
         FfiConverterLong.lower(`nowEpochMillis`),_status)
 }
     )
@@ -22620,7 +22986,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
          * or `None` when there is nothing to offer. Kotlin `HabitOffers.offerText` over `HabitFormation.form` and `HabitSequences.form`
          * of the same receipts. The text states facts and never tells the reader what to do.
          */
-    @Throws(FfiException::class) fun `habitOfferText`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int, `objective`: kotlin.String, `nowEpochMillis`: kotlin.Long): kotlin.String? {
+    @Throws(FfiException::class) fun `habitOfferText`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `objective`: kotlin.String, `nowEpochMillis`: kotlin.Long): kotlin.String? {
             return FfiConverterOptionalString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_habit_offer_text(
@@ -22628,7 +22994,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterSequenceString.lower(`traces`),
         FfiConverterInt.lower(`offerAtUses`),
-        FfiConverterInt.lower(`controlledPassesToConsolidate`),
         FfiConverterString.lower(`objective`),
         FfiConverterLong.lower(`nowEpochMillis`),_status)
 }
@@ -22639,25 +23004,24 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         /**
          * The sequences `traces` repeat in, Kotlin `HabitSequences.form`.
          */
-    @Throws(FfiException::class) fun `habitSequencesForm`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int): List<FormedSequenceRecord> {
+    @Throws(FfiException::class) fun `habitSequencesForm`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int): List<FormedSequenceRecord> {
             return FfiConverterSequenceTypeFormedSequenceRecord.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_habit_sequences_form(
     
         
         FfiConverterSequenceString.lower(`traces`),
-        FfiConverterInt.lower(`offerAtUses`),
-        FfiConverterInt.lower(`controlledPassesToConsolidate`),_status)
+        FfiConverterInt.lower(`offerAtUses`),_status)
 }
     )
     }
     
 
         /**
-         * The slotted sequences `traces` repeat in, given the frame of each action operation (`habit_sequences_form`'s receipts, the same thresholds).
+         * The slotted sequences `traces` repeat in, given the frame of each action operation (`habit_sequences_form`'s receipts, the same threshold).
          * No Kotlin counterpart exists: this is new capability, tested in Rust and by `NativeCoreParityTest` against the plain sequence rule.
          */
-    @Throws(FfiException::class) fun `habitSlottedSequencesForm`(`traces`: List<kotlin.String>, `frames`: List<OperationFrame>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int): List<SlottedSequenceRecord> {
+    @Throws(FfiException::class) fun `habitSlottedSequencesForm`(`traces`: List<kotlin.String>, `frames`: List<OperationFrame>, `offerAtUses`: kotlin.Int): List<SlottedSequenceRecord> {
             return FfiConverterSequenceTypeSlottedSequenceRecord.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_habit_slotted_sequences_form(
@@ -22665,8 +23029,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterSequenceString.lower(`traces`),
         FfiConverterSequenceTypeOperationFrame.lower(`frames`),
-        FfiConverterInt.lower(`offerAtUses`),
-        FfiConverterInt.lower(`controlledPassesToConsolidate`),_status)
+        FfiConverterInt.lower(`offerAtUses`),_status)
 }
     )
     }
@@ -22677,15 +23040,14 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
          * A decline restarts the count; see the module doc. A body that is not a receipt, or a threshold under 1, is
          * `FfiError::ProcedureInvalid`.
          */
-    @Throws(FfiException::class) fun `habitsForm`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int): List<FormedHabitRecord> {
+    @Throws(FfiException::class) fun `habitsForm`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int): List<FormedHabitRecord> {
             return FfiConverterSequenceTypeFormedHabitRecord.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_habits_form(
     
         
         FfiConverterSequenceString.lower(`traces`),
-        FfiConverterInt.lower(`offerAtUses`),
-        FfiConverterInt.lower(`controlledPassesToConsolidate`),_status)
+        FfiConverterInt.lower(`offerAtUses`),_status)
 }
     )
     }
@@ -22818,7 +23180,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * The decisions in `text`, at most three; a line that does not parse is ignored, never guessed at: Kotlin `HabitDecisions.parse`.
+         * The decisions in `text`; a line that does not parse is ignored, never guessed at: Kotlin `HabitDecisions.parse`.
          */ fun `habitDecisionsParse`(`text`: kotlin.String): List<HabitDecisionRecord> {
             return FfiConverterSequenceTypeHabitDecisionRecord.lift(
     uniffiRustCall() { _status ->
@@ -22834,12 +23196,12 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         /**
          * The references an event recalls for `workflow_id`: `aive_memory::habits::macros::habit_refs_for` over the receipts (`traces`, the
          * JSON bodies a procedure bank stores), the action bodies the sidecar holds (`bodies`, each body's JSON text; one whose text is not
-         * its canonical form is read at its canonical address, so it never answers for another), and the replay ledger text (`None`: replay is
-         * off and nothing is answered). Kotlin `MemoryLayerController.habitRefsFor` is the oracle for the single-step and exact-chain answers.
+         * its canonical form is read at its canonical address, so it never answers for another), and the replay ledger's state (`None`: replay is
+         * off and nothing is answered; one that cannot be read is an error). Kotlin `MemoryLayerController.habitRefsFor` is the oracle for the single-step and exact-chain answers.
          * Rulings: nothing here runs a call; a text habit replays with no approval, an effect habit is added behind its approval task until the
          * keeper approves its continued use (the gate that adds it, not this answer), and a decline restarts the count the ledger reads.
          */
-    @Throws(FfiException::class) fun `habitRefsRecall`(`workflowId`: kotlin.String, `traces`: List<kotlin.String>, `bodies`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int, `ledger`: kotlin.String?, `text`: kotlin.String, `fillText`: kotlin.String): HabitRefsRecord {
+    @Throws(FfiException::class) fun `habitRefsRecall`(`workflowId`: kotlin.String, `traces`: List<kotlin.String>, `bodies`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `ledger`: kotlin.String?, `text`: kotlin.String, `fillText`: kotlin.String): HabitRefsRecord {
             return FfiConverterTypeHabitRefsRecord.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_habit_refs_recall(
@@ -22849,7 +23211,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterSequenceString.lower(`traces`),
         FfiConverterSequenceString.lower(`bodies`),
         FfiConverterInt.lower(`offerAtUses`),
-        FfiConverterInt.lower(`controlledPassesToConsolidate`),
         FfiConverterOptionalString.lower(`ledger`),
         FfiConverterString.lower(`text`),
         FfiConverterString.lower(`fillText`),_status)
@@ -22862,7 +23223,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
          * The compact catalogue of approved habits an agent is shown, or none: Kotlin `HabitCatalogue.render` over the ledger and the
          * executor habits `traces` form.
          */
-    @Throws(FfiException::class) fun `replayCatalogue`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int, `ledger`: kotlin.String?): kotlin.String? {
+    @Throws(FfiException::class) fun `replayCatalogue`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `ledger`: kotlin.String?): kotlin.String? {
             return FfiConverterOptionalString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_replay_catalogue(
@@ -22870,26 +23231,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterSequenceString.lower(`traces`),
         FfiConverterInt.lower(`offerAtUses`),
-        FfiConverterInt.lower(`controlledPassesToConsolidate`),
         FfiConverterOptionalString.lower(`ledger`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Whether a task may be answered by replay: Kotlin `HabitReplayPlanner.decide` over the ledger text. Asks for no approval.
-         */
-    @Throws(FfiException::class) fun `replayDecide`(`ledger`: kotlin.String?, `formation`: ReplayFormationRecord, `allowed`: kotlin.Boolean, `query`: ReplayQueryRecord): ReplayDecisionRecord {
-            return FfiConverterTypeReplayDecisionRecord.lift(
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_replay_decide(
-    
-        
-        FfiConverterOptionalString.lower(`ledger`),
-        FfiConverterTypeReplayFormationRecord.lower(`formation`),
-        FfiConverterBoolean.lower(`allowed`),
-        FfiConverterTypeReplayQueryRecord.lower(`query`),_status)
 }
     )
     }
@@ -22899,7 +23241,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
          * The executor habits `traces` form that the ledger lets a task propose, as `proc:<operation>@<version>` references, in the
          * order the habits form: Kotlin `HabitStepReplay.eligible` over `HabitFormation.form`. A decline restarts the count it reads.
          */
-    @Throws(FfiException::class) fun `replayEligibleHabits`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `controlledPassesToConsolidate`: kotlin.Int, `ledger`: kotlin.String?): List<kotlin.String> {
+    @Throws(FfiException::class) fun `replayEligibleHabits`(`traces`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `ledger`: kotlin.String?): List<kotlin.String> {
             return FfiConverterSequenceString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_replay_eligible_habits(
@@ -22907,7 +23249,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterSequenceString.lower(`traces`),
         FfiConverterInt.lower(`offerAtUses`),
-        FfiConverterInt.lower(`controlledPassesToConsolidate`),
         FfiConverterOptionalString.lower(`ledger`),_status)
 }
     )
@@ -22932,7 +23273,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * The distinct `/habit proc:<ref>` commands on a line of their own, at most three: Kotlin `HabitInvokeCommand.refsIn`.
+         * The distinct `/habit proc:<ref>` commands on a line of their own: Kotlin `HabitInvokeCommand.refsIn`.
          */ fun `replayInvokeRefs`(`text`: kotlin.String): List<kotlin.String> {
             return FfiConverterSequenceString.lift(
     uniffiRustCall() { _status ->
@@ -22940,23 +23281,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterString.lower(`text`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Applies one edit to the ledger text and returns the new text. The text is Kotlin's to persist.
-         */
-    @Throws(FfiException::class) fun `replayLedgerApply`(`ledger`: kotlin.String?, `op`: ReplayLedgerOp, `formation`: ReplayFormationRecord): ReplayLedgerUpdate {
-            return FfiConverterTypeReplayLedgerUpdate.lift(
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_replay_ledger_apply(
-    
-        
-        FfiConverterOptionalString.lower(`ledger`),
-        FfiConverterTypeReplayLedgerOp.lower(`op`),
-        FfiConverterTypeReplayFormationRecord.lower(`formation`),_status)
 }
     )
     }
@@ -22971,6 +23295,36 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterString.lower(`source`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The sentences about that work [`caution_recognize`] did not keep: what a clerk may be asked about.
+         */ fun `cautionCandidates`(`text`: kotlin.String, `cues`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_caution_candidates(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterSequenceString.lower(`cues`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The sentences of `text` that warn about the work the words `cues` name, word for word.
+         */ fun `cautionRecognize`(`text`: kotlin.String, `cues`: List<kotlin.String>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_caution_recognize(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterSequenceString.lower(`cues`),_status)
 }
     )
     }
@@ -23008,8 +23362,9 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
 
         /**
          * For each habit, whether the ledger lets a task propose it as a step (Kotlin `HabitStepReplay.eligible`): offered, enough approved uses
-         * since the last decline, no recent failure, no open contrast, no standing override, not placed on another node, and the keeper's bounds
-         * permit it. `ledger` is the stored text (none: nothing bounded or approved).
+         * since the last decline, no recent failure, no open contrast, not placed on another node, and the keeper's bounds
+         * permit it. `ledger` is the ledger's state
+         * (`NativeReplayLedger::state`; none: nothing bounded or approved). A state that cannot be read is an error, never "no bounds".
          */
     @Throws(FfiException::class) fun `habitValuesEligible`(`habits`: List<FormedHabitRecord>, `ledger`: kotlin.String?): List<kotlin.Boolean> {
             return FfiConverterSequenceBoolean.lift(
@@ -23025,7 +23380,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * The offered habits whose cue appears in `objective`, most matched first then most used, at most three (Kotlin `HabitOffers.select`).
+         * The offered habits whose cue appears in `objective`, most matched first then most used (Kotlin `HabitOffers.select`).
          */
     @Throws(FfiException::class) fun `habitValuesSelect`(`habits`: List<FormedHabitRecord>, `objective`: kotlin.String): List<HabitOfferRecord> {
             return FfiConverterSequenceTypeHabitOfferRecord.lift(
@@ -23041,7 +23396,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * The positions (in `sequences`) of the sequences whose first step the objective names, at most two (Kotlin `HabitOffers.selectSequences`).
+         * The positions (in `sequences`) of the sequences whose first step the objective names (Kotlin `HabitOffers.selectSequences`).
          */ fun `habitValuesSelectSequences`(`sequences`: List<FormedSequenceRecord>, `objective`: kotlin.String): List<kotlin.Int> {
             return FfiConverterSequenceInt.lift(
     uniffiRustCall() { _status ->

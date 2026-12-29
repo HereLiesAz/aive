@@ -11,3 +11,6 @@ object WorkflowPersistenceFactory {
 }
 
 internal expect fun openDurableWorkflowPersistence(): DurableWorkflowPersistence
+
+/** The file the app's replay ledger is kept in, its folder ready ([com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger]). */
+internal expect fun habitReplayLedgerPath(): String
