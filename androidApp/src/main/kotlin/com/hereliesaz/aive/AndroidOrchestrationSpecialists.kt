@@ -12,6 +12,7 @@ import com.hereliesaz.geministrator.inference.LocalModelArtifactKind
 import com.hereliesaz.geministrator.inference.LocalModelLoadPlan
 import com.hereliesaz.geministrator.inference.LocalModelRuntimeCapabilities
 import com.hereliesaz.geministrator.memory.AndroidOrtMemorySessionManager
+import com.hereliesaz.geministrator.memory.EmbeddingBatch
 import com.hereliesaz.geministrator.memory.MemoryMicroAgentModelSpec
 import com.hereliesaz.geministrator.memory.OrtLoraAdapter
 import com.hereliesaz.geministrator.orchestration.AppIntegrationInstallState
@@ -26,6 +27,7 @@ import com.hereliesaz.geministrator.orchestration.OrchestrationSpecialistCatalog
 import com.hereliesaz.geministrator.orchestration.OrchestrationQuestion
 import com.hereliesaz.geministrator.orchestration.OrchestrationSpecialistPrompts
 import com.hereliesaz.geministrator.orchestration.OrchestrationUtilityRole
+import com.hereliesaz.geministrator.providers.requirePromptFits
 import io.ktor.client.HttpClient
 import java.io.File
 import java.nio.FloatBuffer
@@ -37,6 +39,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 internal object AndroidOrchestrationSpecialists {
@@ -304,7 +307,7 @@ internal class AndroidLocalOrchestrationModelExecutor(
                 ),
             )
         }
-        return HuggingFaceTokenizer.newInstance(root.toPath()).use { tokenizer ->
+        return openPromptTokenizer(root).use { tokenizer ->
             generator.generate(
                 session = prepared.session,
                 tokenizer = tokenizer,
@@ -327,6 +330,13 @@ internal class AndroidLocalOrchestrationModelExecutor(
     }
 }
 
+/**
+ * The tokenizer of the model installed at [root], told not to cut or pad: left alone, DJL keeps the first 512 tokens
+ * of a prompt and drops the rest without an error.
+ */
+internal fun openPromptTokenizer(root: File): HuggingFaceTokenizer =
+    HuggingFaceTokenizer.newInstance(root.toPath(), EmbeddingBatch.TOKENIZER_OPTIONS)
+
 /** Greedy decoding for a Qwen-layout ONNX export; also runs small tasks on the device (AndroidOnDeviceTextGenerator). */
 internal class AndroidOrchestrationCausalGenerator(
     private val environment: OrtEnvironment = OrtEnvironment.getEnvironment(),
@@ -345,6 +355,7 @@ internal class AndroidOrchestrationCausalGenerator(
         val config = loadModelConfig(modelRoot)
         val promptIds = tokenizer.encode(prompt).ids
         require(promptIds.isNotEmpty()) { "Tokenizer returned no prompt tokens" }
+        requirePromptFits((heldHead?.length ?: 0) + promptIds.size, maxNewTokens, config.contextTokens)
         val stopIds = listOf("<|im_end|>", "<|endoftext|>")
             .mapNotNull { token -> tokenizer.encode(token).ids.singleOrNull() }
             .toSet()
@@ -353,17 +364,9 @@ internal class AndroidOrchestrationCausalGenerator(
         var activeResult: OrtSession.Result? = null
         var stopped = false
         try {
-            activeResult = if (heldHead == null) {
-                val owned = mutableListOf<OnnxTensor>()
-                try {
-                    session.run(buildInputs(session, promptIds, totalLength, null, config, owned, extraInputs))
-                } finally {
-                    owned.forEach(OnnxTensor::close)
-                }
-            } else {
-                // [prompt] is only the tail: it runs on the head's `present.*` tensors, which [heldHead] keeps.
-                runChunks(session, promptIds, heldHead.length, heldHead.result, config, extraInputs, logitsOnLast = true)
-            }
+            // In chunks, whatever the length: the graph emits logits for every token it is given, so a long prompt run
+            // whole would copy gigabytes. With a held head, [prompt] is only the tail and runs on its `present.*` tensors.
+            activeResult = runChunks(session, promptIds, heldHead?.length ?: 0, heldHead?.result, config, extraInputs, logitsOnLast = true)
             repeat(maxNewTokens) {
                 if (stopped) return@repeat
                 val current = requireNotNull(activeResult)
@@ -403,6 +406,7 @@ internal class AndroidOrchestrationCausalGenerator(
         val config = loadModelConfig(modelRoot)
         val headIds = tokenizer.encode(headPrompt).ids
         require(headIds.isNotEmpty()) { "Tokenizer returned no head tokens" }
+        requirePromptFits(headIds.size, 0, config.contextTokens)
         val result = runChunks(session, headIds, 0, null, config, extraInputs, logitsOnLast = false)
         return AndroidOrtHeldHead(result, headIds.size)
     }
@@ -538,16 +542,25 @@ internal class AndroidOrchestrationCausalGenerator(
         val hidden = obj.requiredInt("hidden_size")
         val heads = obj.requiredInt("num_attention_heads")
         require(hidden % heads == 0) { "Invalid attention geometry" }
-        return ModelConfig(obj.requiredInt("num_key_value_heads"), hidden / heads)
+        return ModelConfig(
+            numKeyValueHeads = obj.requiredInt("num_key_value_heads"),
+            headDim = hidden / heads,
+            contextTokens = obj["max_position_embeddings"]?.jsonPrimitive?.intOrNull,
+        )
     }
 
     private fun JsonObject.requiredInt(name: String): Int =
         this[name]?.jsonPrimitive?.int ?: error("Model config is missing field")
 
-    private data class ModelConfig(val numKeyValueHeads: Int, val headDim: Int)
+    private data class ModelConfig(
+        val numKeyValueHeads: Int,
+        val headDim: Int,
+        /** The most tokens the model reads and writes in one run; null when its config does not say. */
+        val contextTokens: Int?,
+    )
 
     private companion object {
-        /** Tokens run at once when a head or tail is read on top of an existing cache. */
+        /** Tokens of a prompt, head or tail run at once. */
         const val PREFILL_CHUNK_TOKENS = 32
     }
 }
