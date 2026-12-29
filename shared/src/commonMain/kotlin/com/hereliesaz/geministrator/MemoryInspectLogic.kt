@@ -26,7 +26,7 @@ internal data class MemoryInspected(
 )
 
 /** Memories to pick from, newest first. */
-internal fun inspectableMemories(snapshot: MemorySnapshot, limit: Int = 24): List<MemoryNode> = MemoryInspection.inspectable(snapshot, limit)
+internal fun inspectableMemories(snapshot: MemorySnapshot): List<MemoryNode> = MemoryInspection.inspectable(snapshot)
 
 /** [node] read against [snapshot], with [history] the controller returned for it. */
 internal fun inspect(snapshot: MemorySnapshot, node: MemoryNode, history: List<MemoryNode>): MemoryInspected {

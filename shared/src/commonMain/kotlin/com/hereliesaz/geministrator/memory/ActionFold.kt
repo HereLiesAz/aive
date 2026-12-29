@@ -24,7 +24,8 @@ import kotlinx.serialization.json.JsonElement
  * - **Contrast** between actions is only the same operation with the same values and the same names, ok against error: same question,
  *   different answer ([contrast]). Different values are variation (a slot); different results of one call are not a contrast.
  *
- * It reads a folded memory only when the engine wrote it (an `action:` id and the `action-fold` source), never from text alone.
+ * It reads a folded memory only when the engine wrote it (the `action-fold` source), never from text alone. Its id is not asked: an import
+ * gives every record a new one.
  */
 internal object ActionFold {
     const val SOURCE: String = "action-fold"
@@ -154,7 +155,7 @@ internal object ActionFold {
         for (node in snapshot.nodes) {
             if (node.kind != MemoryNodeKind.Context) continue
             val step = when {
-                node.id.value.startsWith(ID_PREFIX) && node.metadata["semanticSource"] == SOURCE -> readFolded(node.text)
+                node.metadata["semanticSource"] == SOURCE -> readFolded(node.text)
                 derivedFromAction(node, sections) -> ActionFrameText.parse(node.text)?.let(::raw)
                 else -> null
             }

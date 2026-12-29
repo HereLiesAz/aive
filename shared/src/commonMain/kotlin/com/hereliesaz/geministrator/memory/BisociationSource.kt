@@ -25,46 +25,41 @@ data class BisociationPair(
 )
 
 object BisociationSource {
-    /** The most memories read into one graph (highest salience first), so a large memory cannot make planning slow. */
-    const val MAX_CONCEPTS = 400
     const val DEFAULT_PAIRS = 3
-    private const val LINE_CHARS = 110
 
     private val conceptKinds = setOf(MemoryNodeKind.Summary, MemoryNodeKind.Phrase)
 
     private class Built(val graph: BisociativeGraph, val nodes: Map<String, MemoryNode>)
 
-    private fun build(snapshot: MemorySnapshot, embed: ((String) -> List<Double>?)?): Built {
-        val covered = snapshot.edges.filter { it.relation == MemoryRelationKind.Supersedes }.map { it.to.value }.toSet()
-        val concepts = snapshot.nodes
-            .filter { it.kind in conceptKinds && it.id.value !in covered }
-            .sortedWith(compareByDescending<MemoryNode> { it.salience }.thenBy { it.id.value })
-            .take(MAX_CONCEPTS)
-        val byId = snapshot.nodes.associateBy { it.id.value }
-        val graph = BisociativeGraph()
-        val kept = LinkedHashMap<String, MemoryNode>()
-        for (node in concepts) {
-            val domain = node.sourceEpisodeIds.minOfOrNull { it.value }
-            val vector = embed?.invoke(node.text)?.takeIf { v -> v.isNotEmpty() && v.all { it.isFinite() } }
-            graph.addNode(ConceptNode(node.id.value, NodeRole.CONCEPT, domain, vector))
-            kept[node.id.value] = node
-        }
+    /** The graph around [seed]: it and every memory that shares a hub with it. Nothing else can pair with it, so nothing else is read in. */
+    private fun build(snapshot: MemorySnapshot, seed: String, embed: ((String) -> List<Double>?)?): Built {
+        val concepts = snapshot.nodes.filter { it.kind in conceptKinds }.associateBy { it.id.value }
+        val categories = snapshot.nodes.filter { it.kind == MemoryNodeKind.Category }.associateBy { it.id.value }
         val categoryOf = mutableMapOf<String, MutableSet<String>>()
         for (edge in snapshot.edges) {
-            if (edge.relation == MemoryRelationKind.Categorizes && byId[edge.from.value]?.kind == MemoryNodeKind.Category && edge.to.value in kept) {
+            if (edge.relation == MemoryRelationKind.Categorizes && edge.from.value in categories && edge.to.value in concepts) {
                 categoryOf.getOrPut(edge.to.value) { linkedSetOf() }.add(edge.from.value)
             }
         }
         // A phrase hangs from the categories of the summaries that summarise it.
         for (edge in snapshot.edges) {
-            if (edge.relation == MemoryRelationKind.Summarizes && edge.from.value in kept && edge.to.value in kept) {
+            if (edge.relation == MemoryRelationKind.Summarizes && edge.from.value in concepts && edge.to.value in concepts) {
                 categoryOf[edge.from.value]?.let { categoryOf.getOrPut(edge.to.value) { linkedSetOf() }.addAll(it) }
             }
         }
-        for ((conceptId, categories) in categoryOf) for (categoryId in categories) {
-            val category = byId.getValue(categoryId)
+        val hubs = categoryOf[seed].orEmpty()
+        val graph = BisociativeGraph()
+        val kept = LinkedHashMap<String, MemoryNode>()
+        for ((id, node) in concepts) {
+            if (id != seed && categoryOf[id].orEmpty().none { it in hubs }) continue
+            val domain = node.sourceEpisodeIds.minOfOrNull { it.value }
+            val vector = embed?.invoke(node.text)?.takeIf { v -> v.isNotEmpty() && v.all { it.isFinite() } }
+            graph.addNode(ConceptNode(id, NodeRole.CONCEPT, domain, vector))
+            kept[id] = node
+        }
+        for (conceptId in kept.keys.toList()) for (categoryId in categoryOf[conceptId].orEmpty()) {
             graph.addNode(ConceptNode(categoryId, NodeRole.MECHANISM_BRIDGE))
-            if (categoryId !in kept) kept[categoryId] = category
+            kept[categoryId] = categories.getValue(categoryId)
             graph.linkMechanism(conceptId, categoryId)
         }
         // Anything the memory already links is observed, so it is never offered as a gap.
@@ -87,7 +82,7 @@ object BisociationSource {
         topK: Int = DEFAULT_PAIRS,
         embed: ((String) -> List<Double>?)? = null,
     ): List<BisociationPair> {
-        val built = build(snapshot, embed)
+        val built = build(snapshot, seed.value, embed)
         val anchor = built.nodes[seed.value]?.takeIf { it.kind in conceptKinds } ?: return emptyList()
         return built.graph.findStructuralGaps(seed.value, topK = topK).mapNotNull { gap ->
             val remote = built.nodes[gap.nodeB.id] ?: return@mapNotNull null
@@ -107,22 +102,22 @@ object BisociationSource {
     }
 
     /**
-     * Pairs for [goal], as one plain line each for a planner: `anchor × remote via hub`. Memory text is data, so it is stripped of
-     * markup and control characters and cut short. Empty when the goal matches no memory or no pair exists.
+     * Pairs for [goal], as one line each for a planner: `anchor × remote via hub`, each memory in its own whole words with its line
+     * breaks as spaces. Empty when the goal matches no memory or no pair exists.
      */
     fun candidatesFor(snapshot: MemorySnapshot, goal: String, topK: Int = DEFAULT_PAIRS, embed: ((String) -> List<Double>?)? = null): List<String> {
         val seed = seedFor(snapshot, goal) ?: return emptyList()
         return pairsFor(snapshot, seed.id, topK, embed).map { pair ->
-            val via = pair.bridges.firstOrNull()?.let { " via " + clean(it.text) }.orEmpty()
-            clean(pair.anchor.text) + " × " + clean(pair.remote.text) + via
+            val via = pair.bridges.firstOrNull()?.let { " via " + oneLine(it.text) }.orEmpty()
+            oneLine(pair.anchor.text) + " × " + oneLine(pair.remote.text) + via
         }
     }
 
     private fun words(text: String): Set<String> =
         text.lowercase().split(BISOCIATION_WORD_BREAK).filter { it.length > 3 }.toSet()
 
-    private fun clean(text: String): String =
-        text.filter { !it.isISOControl() && it !in "`*_#<>[]|" }.replace(BISOCIATION_WHITESPACE, " ").trim().take(LINE_CHARS)
+    private fun oneLine(text: String): String =
+        text.map { if (it.isISOControl()) ' ' else it }.joinToString("").replace(BISOCIATION_WHITESPACE, " ").trim()
 }
 
 /** Compiled once: these are called for every memory and every word of a large bank, and a regex built per call was most of the time. */

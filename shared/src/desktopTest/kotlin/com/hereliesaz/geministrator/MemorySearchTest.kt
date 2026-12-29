@@ -24,9 +24,9 @@ class MemorySearchTest {
     }
 
     @Test
-    fun aBlankQueryFindsNothingAndTheLimitHolds() {
+    fun aBlankQueryFindsNothingAndEveryMatchIsFound() {
         assertEquals(emptyList(), memoryMatches(notes, "  "))
-        assertEquals(1, memoryMatches(notes, "goal", limit = 1).size)
+        assertEquals(50, memoryMatches((1..50).map { note("n$it", "Goal $it", "") }, "goal").size)
         assertEquals(emptyList(), memoryMatches(notes, "zebra"))
     }
 }

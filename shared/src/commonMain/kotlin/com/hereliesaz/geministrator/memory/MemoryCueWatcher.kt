@@ -9,16 +9,15 @@ package com.hereliesaz.geministrator.memory
  *  - Echo: using a just-offered tag's word within [MemoryAttentionPolicy.echoWindowTokens].
  *  - Doubling: using a word twice within [MemoryAttentionPolicy.doublingWindowTokens].
  *
- * Echo and doubling are implicit, so a word found in too many memories ("build", "test") cannot
- * fire them: the frequency filter ([MemoryAttentionPolicy.commonWordShare]) decides what is common.
- * Explicit tags and the phrase are deliberate and never filtered.
+ * How many memories a word is found in never stops it. Doubling is implicit, so what it recalls still
+ * passes the dial; grammar words ("that", "with") name no topic and are not read as one.
  */
 
 internal sealed interface MemoryRecallTrigger {
     /** The tag or topic to recall. */
     val subject: String
 
-    /** Asked for on purpose: not filtered for frequency, not held back by the dial. */
+    /** Asked for on purpose: not held back by the dial. */
     val deliberate: Boolean
 
     data class Explicit(override val subject: String) : MemoryRecallTrigger {
@@ -54,9 +53,9 @@ internal class MemoryCueWatcher(private val policy: MemoryAttentionPolicy = Memo
 
     /**
      * Reads one chunk of thinking or output and returns its triggers, deliberate ones first, one per
-     * subject. [isCommon] answers the frequency filter for a single word.
+     * subject. No word is held back for being common: [isCommon] is not asked.
      */
-    suspend fun read(text: String, isCommon: suspend (String) -> Boolean): List<MemoryRecallTrigger> {
+    fun read(text: String, @Suppress("UNUSED_PARAMETER") isCommon: suspend (String) -> Boolean = { false }): List<MemoryRecallTrigger> {
         val triggers = LinkedHashMap<String, MemoryRecallTrigger>()
         HASHTAG.findAll(text).forEach { match ->
             val tag = normalizeTag(match.groupValues[1])
@@ -76,7 +75,7 @@ internal class MemoryCueWatcher(private val policy: MemoryAttentionPolicy = Memo
             val window = words.take(reach)
             val single = ' ' !in tag
             val hit = if (single) window.any { stem(it) == stem(tag) } else window.joinToString(" ").contains(tag)
-            if (hit && tag !in triggers && (!single || !isCommon(tag))) triggers[tag] = MemoryRecallTrigger.Echo(tag)
+            if (hit && tag !in triggers) triggers[tag] = MemoryRecallTrigger.Echo(tag)
         }
         // Doubling: a content word used twice within the window (this chunk or the recent ones).
         words.forEachIndexed { i, word ->
@@ -88,7 +87,6 @@ internal class MemoryCueWatcher(private val policy: MemoryAttentionPolicy = Memo
             if (earlier == null || key in triggers) return@forEachIndexed
             val fired = lastDoubled[key]
             if (fired != null && at - fired < policy.doublingWindowTokens * REFIRE_WINDOWS) return@forEachIndexed
-            if (isCommon(key)) return@forEachIndexed
             lastDoubled[key] = at
             triggers[key] = MemoryRecallTrigger.Doubled(key)
         }

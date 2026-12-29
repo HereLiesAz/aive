@@ -46,7 +46,7 @@ class MemoryInspectionTest {
         val snapshot = MemorySnapshot(
             nodes = listOf(
                 node("a", "Gradle cache moved."), node("b", "CI restores the cache."), node("c", "Release signing."),
-                node("pair:ab", "A: cache moved\nB: CI restores it", MemoryNodeKind.PairSummary, mapOf(PAIR_OF to "ab")),
+                node("pair:ab", "cache moved\nCI restores it", MemoryNodeKind.PairSummary, mapOf(PAIR_OF to "ab")),
             ),
             edges = listOf(
                 edge("ab", "a", "b", MemoryRelationKind.AssociatedWith),
@@ -55,9 +55,20 @@ class MemoryInspectionTest {
         )
         val pairs = MemoryInspection.pairs(snapshot, MemoryNodeId("a")).associateBy { it.edge.id.value }
         assertEquals("CI restores the cache.", pairs.getValue("ab").partner?.text)
-        assertEquals("A: cache moved\nB: CI restores it", pairs.getValue("ab").summary?.text)
+        assertEquals("cache moved\nCI restores it", pairs.getValue("ab").summary?.text)
         assertNull(pairs.getValue("ac").summary, "a covered link without a summary yet is listed as pending")
         assertEquals(listOf("a", "b", "c"), MemoryInspection.inspectable(snapshot).map { it.id.value }.sorted(), "pair summaries are not listed as memories")
+    }
+
+    @Test
+    fun everyMemoryAndEveryOutlineRowIsListed() {
+        val leaves = (1..500).map { outline("0.$it", "Leaf $it", true) }
+        val snapshot = MemorySnapshot(
+            nodes = listOf(outline("0", "Root", false)) + leaves + (1..100).map { node("m$it", "Memory $it") },
+            edges = (1..500).map { edge("o$it", "outline:e1:0", "outline:e1:0.$it", MemoryRelationKind.Outlines) },
+        )
+        assertEquals(501, MemoryInspection.outline(snapshot, episode).size)
+        assertEquals(100, MemoryInspection.inspectable(snapshot).size)
     }
 
     @Test

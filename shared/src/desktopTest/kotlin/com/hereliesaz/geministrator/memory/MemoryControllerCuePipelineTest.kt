@@ -136,7 +136,7 @@ class MemoryControllerCuePipelineTest {
     }
 
     @Test
-    fun structuredDirectOutputsAreAttributedNotesNotExecutablePlansOrPromptCopies() = runBlocking {
+    fun plannersAndReviewersAreBankedInTheirOwnWordsAndTheirPromptsAreNot() = runBlocking {
         val run = "structured-run"
         val store = rustMemoryStore()
         val settings = MapSettings()
@@ -155,18 +155,22 @@ class MemoryControllerCuePipelineTest {
         val result = OrchestrationPlan(
             listOf(com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep(
                 "check", "Check result", "Compare two outputs", "reviewer",
-                templateId = "example", templateInputs = mapOf("payload" to "Not retained input payload"),
+                templateId = "example", templateInputs = mapOf("payload" to "The two outputs"),
             )), hiveSigns = listOf("artifact:check"), blockers = listOf("Missing sample"),
         )
         val planner = memory.planner(object : OrchestrationAgentRuntime {
             override val lastSourceId = "source-a"
-            override suspend fun plan(packet: OrchestrationPacket) = result
+            override suspend fun plan(packet: OrchestrationPacket) = result.also { com.hereliesaz.geministrator.orchestration.reportModelReply("Here is my plan: compare them.") }
+            // This one does not say what it answered with, so what it returned is banked whole.
             override suspend fun repair(packet: OrchestrationPacket) = result
         }, "planner")
         assertEquals(result, planner.plan(packet))
         assertEquals(result, planner.repair(packet))
         val opinion = PlanVerdict.Reject("No independent sample", answeredBy = "source-b")
-        val reviewer = memory.reviewer(PlanReviewer { opinion }, "reviewer")
+        val reviewer = memory.reviewer(PlanReviewer {
+            com.hereliesaz.geministrator.orchestration.reportModelReply("VERDICT: REJECT\nNo independent sample. I looked twice.")
+            opinion
+        }, "reviewer")
         assertEquals(opinion, reviewer.review(PlanReviewRequest(packet, result, "Reviewer", "Review.", null)))
         assertTrue(store.read().episodes.isEmpty())
         assertEquals(3, SettingsMemoryCaptureJournal(settings).pending().size)
@@ -176,12 +180,11 @@ class MemoryControllerCuePipelineTest {
         assertTrue(notes.all { it.chunks.single().kind == MemorySourceKind.AgentNote && it.workflowRunId == run })
         val plans = notes.filter { it.roleId == "planner" }.map { it.chunks.single() }
         assertEquals(2, plans.size)
-        assertTrue(plans.all { "Compare two outputs" in it.text && "artifact:check" in it.text && "Missing sample" in it.text })
-        assertTrue(plans.any { "Returned initial plan" in it.text })
-        assertTrue(plans.any { "Returned repair plan" in it.text })
+        assertTrue(plans.any { it.text == "Here is my plan: compare them." && "source-a" in it.label })
+        assertTrue(plans.any { "Compare two outputs" in it.text && "The two outputs" in it.text && "artifact:check" in it.text && "Missing sample" in it.text })
         val review = notes.single { it.roleId == "reviewer" }.chunks.single()
-        assertTrue("No independent sample" in review.text && "not user approval" in review.text)
-        assertTrue(notes.all { "Host-only" !in it.chunks.single().text && "Not retained input payload" !in it.chunks.single().text })
+        assertEquals("VERDICT: REJECT\nNo independent sample. I looked twice.", review.text)
+        assertTrue(notes.all { "Host-only" !in it.chunks.single().text })
     }
 
     @Test
@@ -567,7 +570,7 @@ class MemoryControllerCuePipelineTest {
         val blocks = controller.promptContextProvider.recallFor(request, MemoryQueryPlan(emptyList(), enoughEvidence = false)).blocks
 
         // Lessons are ordinary associations, not a special role-specific prompt block.
-        assertTrue(blocks.none { it.label == "Role lessons" || lesson in it.content })
+        assertTrue(blocks.none { lesson in it.content })
         // It arrives with the unrelated role's cue cloud: the shared tag, then its key phrase.
         val cloud = blocks.single { it.label == "Memory" }.content.lines()
         assertEquals("$MEMORY_MESSAGE_MARKER #filing", cloud.first(), "$blocks")
@@ -584,7 +587,7 @@ class MemoryControllerCuePipelineTest {
 
         // Later prompts do not repeat the pointer.
         val later = controller.promptContextProvider.recallFor(request, MemoryQueryPlan(emptyList(), enoughEvidence = false)).blocks
-        assertTrue(later.none { it.label == "Role lessons" }, "$later")
+        assertTrue(later.none { "#filing" in it.content || "check the filing year first" in it.content }, "$later")
     }
 
     /** The owner's ruling (2026-12-25): recall before a prompt stops at heredity; an explicit search still reads every bank. */
@@ -994,10 +997,13 @@ class MemoryControllerCuePipelineTest {
         memory.voice(model, "planner", "another-conversation", "primary").answer(question)
         assertTrue(prompts.last().contains("#keystore"))
 
-        now += 7 * 24 * 60 * 60 * 1000L
-        val expired = recreate()
-        DirectChatMemory(listOf("wf-keys"), expired.promptContextProvider)
+        now += 365L * 24 * 60 * 60 * 1000L
+        repeat(80) { n ->
+            DirectChatMemory(listOf("wf-keys"), recreate().promptContextProvider)
+                .voice(model, "planner", "other-conversation-$n", "primary").answer(question)
+        }
+        DirectChatMemory(listOf("wf-keys"), recreate().promptContextProvider)
             .voice(model, "planner", "wording:wf-keys", "primary").answer(question)
-        assertTrue(prompts.last().contains("#keystore"))
+        assertEquals(question, prompts.last(), "neither time nor other conversations make it forget what it was shown")
     }
 }

@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 
-/** Archive source kinds, normal queue ingestion, idempotent retry and collective recall. */
+/** Archive source kinds, normal queue ingestion, a repeated import added again, and collective recall. */
 class ChatArchiveTest {
     @Test
     fun providerFormatsPreserveTextSpeakerAndTime() {

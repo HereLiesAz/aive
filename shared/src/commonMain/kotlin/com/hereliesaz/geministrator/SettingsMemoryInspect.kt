@@ -55,7 +55,7 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
     // What is open belongs to the swarm it was read from: another swarm starts at its own list.
     var looking by remember(selected) { mutableStateOf<MemoryInspected?>(null) }
     var failed by remember(selected) { mutableStateOf(false) }
-    val memories = inspectableMemories(snapshot)
+    val memories = remember(snapshot) { inspectableMemories(snapshot) }
     val place = LocalWorldPlace.current
 
     fun look(node: MemoryNode) {
@@ -78,37 +78,38 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
         if (open == null) {
             Text(stringResource(Res.string.mempanel_inspect_lead), style = deviceDim)
             if (memories.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_none), style = deviceDim)
-            memories.forEach { node ->
+            StepThrough(memories, step = 24, tag = "memory-inspect-more") { node ->
                 TapItem({ look(node) }, stringResource(Res.string.mempanel_inspect_pick, memoryTitle(node)), tag = "memory-inspect-${node.id.value}") {
                     Text(memoryTitle(node), style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
                 }
             }
         } else {
             PageHeader(stringResource(Res.string.meminspect_one), tag = "memory-inspect-back") { looking = null }
-            Text(memoryTitle(open.node, max = 200), style = deviceDim)
+            Text(open.node.text, style = deviceDim)
             HudAction(stringResource(Res.string.bisociate_from_here), { BisociateSeed.offer(open.node.text); place?.openMemory(SettingsSection.MemoryWrite) }, tag = "memory-inspect-bisociate")
 
             Text(stringResource(Res.string.mempanel_inspect_history), style = inspectTitle)
             if (open.history.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_history_none), style = deviceDim)
-            open.history.forEach { SectionItem { Text(memoryTitle(it, max = 200), style = deviceDim) } }
+            open.history.forEach { SectionItem { Text(it.text, style = deviceDim) } }
 
             Text(stringResource(Res.string.mempanel_inspect_links), style = inspectTitle)
             if (open.links.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_links_none), style = deviceDim)
-            open.links.forEach { row ->
+            StepThrough(open.links, step = 24, tag = "memory-inspect-links-more") { row ->
                 val partner = row.partner?.let { memoryTitle(it) }.orEmpty()
-                val summary = row.summary?.let { memoryTitle(it, max = 200) }
+                // Whole: one line of a pair summary is one side of the pair.
+                val summary = row.summary?.text
                 SectionItem { Text(if (summary == null) partner else stringResource(Res.string.mempanel_inspect_link_pair, partner, summary), style = deviceDim) }
             }
 
             Text(stringResource(Res.string.mempanel_inspect_levels), style = inspectTitle)
             if (open.levels.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_levels_none), style = deviceDim)
-            open.levels.forEach { SectionItem { Text(memoryTitle(it, max = 200), style = deviceDim) } }
+            open.levels.forEach { SectionItem { Text(it.text, style = deviceDim) } }
 
             Text(stringResource(Res.string.mempanel_inspect_outline), style = inspectTitle)
             if (open.outline.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_outline_none), style = deviceDim)
-            open.outline.forEach { row ->
+            StepThrough(open.outline, step = 100, tag = "memory-inspect-outline-more") { row ->
                 // Depth is shown by indenting with spaces, not by words.
-                SectionItem { Text("  ".repeat(row.level.coerceIn(0, 8)) + memoryTitle(row.node, max = 160), style = deviceDim) }
+                SectionItem { Text("  ".repeat(row.level.coerceIn(0, 8)) + row.node.text, style = deviceDim) }
             }
         }
         if (failed) Text(stringResource(Res.string.mempanel_inspect_failed), style = deviceDim)

@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.log.AppLog
 import com.hereliesaz.geministrator.persistence.ChunkedStringSettings
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.sync.Mutex
@@ -9,42 +10,53 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 /** A mechanism a new note may express, offered to the Keeper. It is never a link: nothing in memory changes until the Keeper accepts. */
-@Serializable
 data class MechanismProposal(val id: String, val note: String, val mechanism: String, val matched: List<String>, val atEpochMillis: Long)
 
-/** A small bounded list of open [MechanismProposal]s, kept on the device (docs/Bisociation.md). The oldest goes first when it is full. */
+/** Every open [MechanismProposal], kept on the device until the Keeper answers it (docs/Bisociation.md). */
 class MechanismProposalStore(backing: Settings?) {
-    // A full list is close to the desktop Preferences per-entry limit, so a long value is stored in pieces.
+    // The list can pass the desktop Preferences per-entry limit, so a long value is stored in pieces.
     private val settings: Settings? = backing?.let(ChunkedStringSettings::unbounded)
     private val mutex = Mutex()
-    private val json = Json
-    private val serializer = ListSerializer(MechanismProposal.serializer())
+    private val serializer = ListSerializer(NoteProposals.serializer())
 
-    private fun read(): List<MechanismProposal> =
-        settings?.getStringOrNull(KEY)?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
+    /** One note and what is open for it (mechanism to the words that matched), so a note with several mechanisms is stored once. */
+    @Serializable
+    private data class NoteProposals(val note: String, val atEpochMillis: Long, val open: Map<String, List<String>>)
 
-    suspend fun list(): List<MechanismProposal> = mutex.withLock { read() }
+    /** Throws when what is stored cannot be read, so that no caller takes it for an empty list and writes over it. */
+    private fun read(): List<NoteProposals> = try {
+        settings?.getStringOrNull(KEY)?.let { Json.decodeFromString(serializer, it) }.orEmpty()
+    } catch (failure: Exception) {
+        AppLog.record("memory", "The open mechanism proposals could not be read and are left as they are: ${failure.message ?: failure::class.simpleName}")
+        throw failure
+    }
+
+    private fun idOf(held: NoteProposals, mechanism: String) = "${held.atEpochMillis}:$mechanism"
+
+    suspend fun list(): List<MechanismProposal> = mutex.withLock {
+        read().flatMap { held -> held.open.map { (mechanism, matched) -> MechanismProposal(idOf(held, mechanism), held.note, mechanism, matched, held.atEpochMillis) } }
+    }
 
     /** Adds one per mechanism the note does not already have open; returns how many were added (none when saving failed). */
     suspend fun add(note: String, suggestions: List<com.hereliesaz.otherwise.MechanismSuggestion>, atEpochMillis: Long): Int = mutex.withLock {
-        val now = read()
-        val excerpt = note.filter { !it.isISOControl() }.replace(Regex("\\s+"), " ").trim().take(EXCERPT_CHARS)
-        val fresh = suggestions.filter { s -> now.none { it.note == excerpt && it.mechanism == s.mechanism } }
-            .map { MechanismProposal("$atEpochMillis:${it.mechanism}", excerpt, it.mechanism, it.matched, atEpochMillis) }
-        if (fresh.isEmpty()) return@withLock 0
-        val saved = runCatching { settings?.putString(KEY, json.encodeToString(serializer, (now + fresh).takeLast(MAX_OPEN))) }
-        if (saved.isFailure) 0 else fresh.size
+        runCatching {
+            val now = read()
+            val open = now.filter { it.note == note }.flatMapTo(HashSet()) { it.open.keys }
+            val fresh = suggestions.filter { it.mechanism !in open }.associate { it.mechanism to it.matched }
+            if (fresh.isNotEmpty()) settings?.putString(KEY, Json.encodeToString(serializer, now + NoteProposals(note, atEpochMillis, fresh)))
+            fresh.size
+        }.getOrDefault(0)
     }
 
-    suspend fun remove(id: String) = mutex.withLock {
-        runCatching { settings?.putString(KEY, json.encodeToString(serializer, read().filterNot { it.id == id })) }
-        Unit
+    suspend fun remove(id: String): Unit = mutex.withLock {
+        runCatching {
+            val left = read().map { held -> held.copy(open = held.open.filterKeys { idOf(held, it) != id }) }.filter { it.open.isNotEmpty() }
+            settings?.putString(KEY, Json.encodeToString(serializer, left))
+        }
     }
 
     companion object {
-        const val KEY = "aive.bisociation.mechanism-proposals.v1"
-        const val MAX_OPEN = 24
-        const val EXCERPT_CHARS = 160
+        const val KEY = "aive.bisociation.mechanism-proposals.v2"
         val device: MechanismProposalStore by lazy { MechanismProposalStore(runCatching { Settings() }.getOrNull()) }
     }
 }

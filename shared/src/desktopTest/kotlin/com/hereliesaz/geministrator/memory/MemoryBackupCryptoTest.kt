@@ -136,6 +136,7 @@ class MemoryBackupCryptoTest {
         assertEquals("My memory.aive-memory", "My memory".asMemoryBackupFileName())
         assertEquals("My memory.aive-memory", "My memory.aive-memory".asMemoryBackupFileName())
         assertEquals("a-b-c.aive-memory", "a/b:c".asMemoryBackupFileName())
+        assertEquals("a-b.aive-memory", "a\\b".asMemoryBackupFileName())
         assertEquals("The Aive memory.aive-memory", "  ".asMemoryBackupFileName())
     }
 }

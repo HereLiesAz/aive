@@ -172,7 +172,7 @@ Memory watches an agent's own output and plans (and its reasoning, from provider
   - an echo: a just-offered cue's word used within `echoWindowTokens` (40),
   - doubling: a word used twice within `doublingWindowTokens` (60).
   Explicit tags, the phrase and echoes are deliberate and bypass the dial; doubling is gated by it.
-- **Frequency filter.** A word found in more than `commonWordShare` (5%) of memories, and more than `commonWordMinimumMemories` (20) of them, cannot fire doubling or an echo, nor seed a cue cloud ("build", "test" in a codebase that says them everywhere). Explicit tags and the phrase are never filtered.
+- **Frequency filter.** A word found in more than `commonWordShare` (5%) of memories, and more than `commonWordMinimumMemories` (20) of them, cannot seed a cue cloud ("build", "test" in a codebase that says them everywhere). Doubling, an echo, explicit tags and the phrase are never filtered.
 - **Delivery.** Through the session gateway's message channel, mid-thought where the provider accepts messages; otherwise the recall waits and arrives with the agent's next turn as "Recalled on request".
 
 ### Which providers think out loud

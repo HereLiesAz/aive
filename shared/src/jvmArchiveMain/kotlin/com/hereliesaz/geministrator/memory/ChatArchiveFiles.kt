@@ -1,12 +1,13 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.log.AppLog
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.zip.ZipInputStream
 
 /**
  * Reads selected text or ZIP history without extracting files. Bound decompressed bytes of
- * every member, including ignored attachments. Only transcript files are returned from ZIPs;
+ * every member, including ignored attachments. Only transcript files are returned from ZIPs, and the names of the others go to the app log;
  * selecting a standalone text file imports that file regardless of its basename.
  */
 fun readChatArchive(name: String, input: InputStream): List<ChatArchiveDocument> {
@@ -29,6 +30,7 @@ fun readChatArchive(name: String, input: InputStream): List<ChatArchiveDocument>
         return listOf(ChatArchiveDocument(name, readBounded(input, true)))
     }
     val documents = mutableListOf<ChatArchiveDocument>()
+    val left = mutableListOf<String>()
     ZipInputStream(input).use { zip ->
         var entries = 0
         while (true) {
@@ -43,10 +45,11 @@ fun readChatArchive(name: String, input: InputStream): List<ChatArchiveDocument>
             if (keep) {
                 require(documents.size < 256) { "Archive has too many transcript files." }
                 documents += ChatArchiveDocument(leaf, text)
-            }
+            } else if (!entry.isDirectory) left += leaf
             zip.closeEntry()
         }
     }
     require(documents.isNotEmpty()) { "No named history files found. Extract and select the transcript directly." }
+    if (left.isNotEmpty()) AppLog.record("memory", "Not read from $name, not named as chat history (${left.size}): ${left.joinToString(", ")}")
     return documents
 }
