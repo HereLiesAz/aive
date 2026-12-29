@@ -1,3 +1,29 @@
+# Memory layer: bounded size (2026-12-29, awaiting the owner's check; nothing built)
+
+The owner's rules:
+- Size is RAM and storage. At most the longest (perhaps several longest) chats, plus the vector graph and weights.
+- Below a critical mass it need not pay; past it, it must.
+- Nothing is deleted, hidden or marked. No "superseded", and no label in its place. No relevance trimming.
+- Memories are grouped by the graph and vectors alone, and condensed by similarity.
+- Tags are literal keywords; gists and summaries are literal chat text; linking is by vector.
+
+Today: a session's text is stored three times (episode, sections, context memories); a bank loads whole into RAM;
+`Supersedes` links are written, and recall and later passes skip their targets.
+
+## Steps
+- [ ] Text once: sections, context, gists and summaries are ranges into the episode's text
+- [ ] Vectors saved int8 (`encode_vector_int8` exists; the store writes float32)
+- [ ] Remove `Supersedes`: writer, recall mask, BM25 masking, `validUntil`, pass exclusions
+- [ ] RAM holds representatives and their vectors; members are read from disk when a representative matches
+- [ ] Keyword index on disk still reaches a member its representative does not resemble
+- [ ] Measure: stored bytes and resident bytes per 1,000 chat bytes, at 1, 10, 100 sessions
+- [ ] Tests: no record leaves the store; no memory is excluded from recall; the text is stored once
+- [ ] Docs: `Memory-layer.md`, `BOUNDED_MEMORY.md`, `MEMORY_GIT_BANKS.md`, `CHANGELOG.md`
+
+## For the owner
+- Condensation refuses a cluster whose members differ in a number, quote or negation
+  (`condensation_would_adjudicate`). That is a judgment beyond similarity. Remove it?
+
 # Menu audit (2026-12-26): three PRs, each merged when its checks pass
 
 ## A. Broken, and the leftovers from #1996
