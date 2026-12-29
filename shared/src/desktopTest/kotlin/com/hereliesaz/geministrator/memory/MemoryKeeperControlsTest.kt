@@ -94,30 +94,27 @@ class MemoryKeeperControlsTest {
     }
 
     @Test
-    fun anImportedGraphKeepsItsLinksBetweenItsOwnNewRecords() = runBlocking {
+    fun anImportedMemoryIsNewAndItsTagIsTheOneTheBankHas() = runBlocking {
         val f = fixture()
         f.controller.drainHeld = true
         val episode = MemoryEpisode(MemoryEpisodeId("e1"), "s1", workflowRunId = "wf-a", userPrompt = "Cache moved", chunks = emptyList(), createdAtEpochMillis = 7L)
         val section = MemorySection(MemorySectionId("sec1"), episode.id, emptySet(), 0, "Cache moved")
         val n1 = MemoryNode(MemoryNodeId("n1"), MemoryNodeKind.Context, "The cache moved.", sourceEpisodeIds = setOf(episode.id), sourceSectionIds = setOf(section.id), createdAtEpochMillis = 7L)
-        val n2 = MemoryNode(MemoryNodeId("n2"), MemoryNodeKind.NounTag, "cache", sourceEpisodeIds = setOf(episode.id), createdAtEpochMillis = 7L)
-        val edge = MemoryEdge(MemoryEdgeId("e-n2-n1"), n2.id, n1.id, MemoryRelationKind.Indexes, createdAtEpochMillis = 7L)
+        val n2 = MemoryNode(memoryTagId("cache"), MemoryNodeKind.NounTag, "cache", sourceEpisodeIds = setOf(episode.id), createdAtEpochMillis = 7L)
+        val tagged = MemoryTagged(n2.id, mapOf(n1.id.value to 1f))
         val payload = MemoryBackupPayloadJson.encodePayload(
-            MemoryBackupPayload(banks = mapOf("wf-a" to MemorySnapshot(episodes = listOf(episode), sections = listOf(section), nodes = listOf(n1, n2), edges = listOf(edge)))),
+            MemoryBackupPayload(banks = mapOf("wf-a" to MemorySnapshot(episodes = listOf(episode), sections = listOf(section), nodes = listOf(n1, n2), tagged = listOf(tagged)))),
         )
         f.controller.restoreEverythingJson(payload)
         f.controller.restoreEverythingJson(payload)
         val held = f.a.read()
         assertEquals(2, held.episodes.size)
-        assertEquals(4, held.nodes.size)
-        assertEquals(2, held.edges.size)
-        // Each copy points at its own new records, not at the other copy's.
-        held.edges.forEach { link ->
-            val from = held.nodes.first { it.id == link.from }
-            val to = held.nodes.first { it.id == link.to }
-            assertEquals(from.sourceEpisodeIds, to.sourceEpisodeIds)
-        }
-        assertEquals(2, held.nodes.map { it.sourceEpisodeIds.single() }.distinct().size)
+        val copies = held.nodes.filter { it.kind == MemoryNodeKind.Context }
+        assertEquals(2, copies.size)
+        assertEquals(2, copies.map { it.sourceEpisodeIds.single() }.distinct().size)
+        // One tag, however often it is brought in, and it finds both copies.
+        assertEquals(n2.id, held.nodes.single { it.kind == MemoryNodeKind.NounTag }.id)
+        assertEquals(copies.map { it.id.value }.toSet(), held.tagged.single().memories.keys)
     }
 
     @Test

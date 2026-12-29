@@ -442,6 +442,14 @@ pub fn graph(source: &WebSource<'_>, limit: Option<usize>) -> WebGraph {
                 .map(|s| pair_display(s)),
         });
     }
+    // A tag to each memory that holds it.
+    for t in &snap.tagged {
+        let end = |at: u32| format!("node:{}", snap.nodes[at as usize].id.value);
+        let (tag, memory) = (end(t.tag), end(t.memory));
+        if wanted(&tag) && wanted(&memory) {
+            edges.push(edge(&tag, &memory, MemoryRelationKind::Indexes.name(), 1.0));
+        }
+    }
     let edge_by_id: HashMap<&str, &crate::bank::model::MemoryEdge> = snap
         .edges
         .iter()

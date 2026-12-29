@@ -32,8 +32,8 @@ pub struct BankRecall {
     pub group_edges_by_key: HashMap<String, Vec<usize>>,
     outline_leaf_by_section: HashMap<MemorySectionId, usize>,
     tags_by_word: HashMap<String, Vec<MemoryNodeId>>,
-    /// What each tag indexes (`Indexes` links, from the tag to the memory).
-    pub indexed_by: HashMap<MemoryNodeId, Vec<MemoryNodeId>>,
+    /// The places in the snapshot's `tagged` in the order of the memories: what each memory holds.
+    held_by_memory: Vec<u32>,
 }
 
 /// The bank indexes in use, by the bank's identity: every lineage that reads a bank reads the same index of it. It keeps none alive:
@@ -131,17 +131,10 @@ impl BankRecall {
             .map(|(i, e)| (e.id.clone(), i))
             .collect();
         let mut edges_at: HashMap<MemoryNodeId, Vec<usize>> = HashMap::new();
-        let mut indexed_by: HashMap<MemoryNodeId, Vec<MemoryNodeId>> = HashMap::new();
         let mut group_edges = Vec::new();
         for (i, e) in snapshot.edges.iter().enumerate() {
             edges_at.entry(e.from.clone()).or_default().push(i);
             edges_at.entry(e.to.clone()).or_default().push(i);
-            if e.relation == MemoryRelationKind::Indexes {
-                indexed_by
-                    .entry(e.from.clone())
-                    .or_default()
-                    .push(e.to.clone());
-            }
             if e.relation.is_recall_traversable()
                 && e.metadata
                     .get(EDGE_GROUP)
@@ -184,6 +177,8 @@ impl BankRecall {
                 outline_leaf_by_section.entry(s.clone()).or_insert(i);
             }
         }
+        let mut held_by_memory: Vec<u32> = (0..snapshot.tagged.len() as u32).collect();
+        held_by_memory.sort_by_key(|i| snapshot.tagged[*i as usize].memory);
         Self {
             snapshot,
             identity: identity.to_string(),
@@ -196,7 +191,7 @@ impl BankRecall {
             group_edges_by_key,
             outline_leaf_by_section,
             tags_by_word,
-            indexed_by,
+            held_by_memory,
         }
     }
 
@@ -241,6 +236,33 @@ impl BankRecall {
             .into_iter()
             .flatten()
             .map(|i| &self.snapshot.edges[*i])
+    }
+
+    /// The memories that hold the tag `id`, with how strongly; none when it is no tag.
+    pub fn holders_of(&self, id: &MemoryNodeId) -> impl Iterator<Item = (&Arc<MemoryNode>, f32)> {
+        let tagged = &self.snapshot.tagged;
+        let range = self.nodes_at.get(id).map_or(0..0, |at| {
+            let at = *at as u32;
+            tagged.partition_point(|t| t.tag < at)..tagged.partition_point(|t| t.tag <= at)
+        });
+        tagged[range]
+            .iter()
+            .map(|t| (&self.snapshot.nodes[t.memory as usize], t.weight))
+    }
+
+    /// The tags the memory `id` holds, with how strongly.
+    pub fn tags_of(&self, id: &MemoryNodeId) -> impl Iterator<Item = (&Arc<MemoryNode>, f32)> {
+        let tagged = &self.snapshot.tagged;
+        let held = &self.held_by_memory;
+        let range = self.nodes_at.get(id).map_or(0..0, |at| {
+            let at = *at as u32;
+            held.partition_point(|i| tagged[*i as usize].memory < at)
+                ..held.partition_point(|i| tagged[*i as usize].memory <= at)
+        });
+        held[range]
+            .iter()
+            .map(|i| &tagged[*i as usize])
+            .map(|t| (&self.snapshot.nodes[t.tag as usize], t.weight))
     }
 
     pub fn outline_leaf(&self, section: &MemorySectionId) -> Option<&Arc<MemoryNode>> {

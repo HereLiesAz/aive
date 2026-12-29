@@ -7,7 +7,7 @@ import kotlin.time.TimeSource
  * The top-down summary tree of one banked episode.
  *
  * The units are the episode's paragraphs: the Sectioner's sections in order, each split into its
- * paragraph-level typed blocks (MemorySectioning.kt). The root summarizes the whole episode; a range
+ * paragraph-level typed blocks. The root summarizes the whole episode; a range
  * of units is split at its largest natural boundaries and each part is summarized and split again,
  * down to leaves of one paragraph (one claim or action), which keep the paragraph verbatim.
  *
@@ -22,8 +22,7 @@ import kotlin.time.TimeSource
  * so the recursion ends.
  *
  * Every node is an [MemoryNodeKind.Outline] memory node with `Outlines` edges parent → child, its
- * level (root 0), path, cues (top TF-IDF terms) and `Indexes` edges from the episode's existing noun
- * and verb tags it mentions; the producing-workflow tag is stamped by the lineage store as on every
+ * level (root 0), path and cues (top TF-IDF terms); the producing-workflow tag is stamped by the lineage store as on every
  * memory. An interior node is a summary of its children under the existing size rules: its children
  * are the contributors of a combined rewrite (MemoryRewrite.kt), so its limit is
  * `memoryRewriteLimit(children)` and it records the folded original size and life position. No
@@ -54,7 +53,6 @@ internal object MemorySummaryTree {
         }
         val dense = chain.embeddings(texts)?.map { v -> v.withIndex().associate { (d, x) -> d.toString() to x.toDouble() } }
         val vectors = dense ?: memoryTfIdf(texts)
-        val tags = snapshot.nodes.filter { episodeId in it.sourceEpisodeIds && (it.kind == MemoryNodeKind.NounTag || it.kind == MemoryNodeKind.VerbTag) }
 
         val nodes = mutableListOf<MemoryNode>()
         val edges = mutableListOf<MemoryEdge>()
@@ -119,16 +117,6 @@ internal object MemorySummaryTree {
         }
 
         build(units.indices, "0", 0)
-        // Cues at every level: the episode's existing noun/verb tags each node mentions.
-        nodes.forEach { node ->
-            val lower = node.text.lowercase()
-            tags.filter { tag -> tag.text.isNotBlank() && Regex("\\b${Regex.escape(tag.text.lowercase())}\\b").containsMatchIn(lower) }.forEach { tag ->
-                edges += MemoryEdge(
-                    MemoryEdgeId("outline-cue:${tag.id.value}|${node.id.value}"), tag.id, node.id, MemoryRelationKind.Indexes,
-                    createdAtEpochMillis = nowEpochMillis, metadata = mapOf("basis" to "outline-cue", "deterministic" to "true"),
-                )
-            }
-        }
         chain.metrics.treeNodes += nodes.size
         val cost = mapOf(
             TREE_NODES to nodes.size.toString(),
@@ -154,7 +142,7 @@ internal object MemorySummaryTree {
     }
 
     private fun blocks(text: String): List<Pair<String, Boolean>> =
-        text.typedBlocks().map { it.text.trim() to (it.type == MemoryBlockType.Heading || it.text.trimStart().startsWith("#")) }
+        textBlocksNatively(text).map { it.text.trim() to (it.heading || it.text.trimStart().startsWith("#")) }
             .filter { it.first.isNotBlank() }
             .ifEmpty { listOfNotNull(text.trim().takeIf(String::isNotBlank)?.let { it to false }) }
 

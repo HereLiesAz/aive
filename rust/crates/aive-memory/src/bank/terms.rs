@@ -10,19 +10,11 @@ use super::model::{MemoryNode, Metadata};
 use std::collections::{BTreeSet, HashMap};
 use unicode_general_category::{get_general_category, GeneralCategory as Gc};
 
-/// Metadata key of a tag's words in lower case.
-pub const TAG_KEY: &str = "conceptKey";
-
 /// Bookkeeping metadata whose values are ids, provenance or scores, not content (`UNINDEXED_METADATA`).
 pub const UNINDEXED_METADATA: &[&str] = &[
     "microAgentRole",
     "semanticSource",
     "salienceFeatures",
-    TAG_KEY,
-    // What a verb's tag records of the pairs it is said in: the phrases made from them are memories of their own.
-    "objectKeys",
-    "objectPhrases",
-    "objectSections",
     "sourceEpisodeIds",
     "sourceSectionIds",
     "representative",

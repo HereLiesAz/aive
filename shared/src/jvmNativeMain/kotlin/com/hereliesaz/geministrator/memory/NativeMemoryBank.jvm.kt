@@ -99,6 +99,7 @@ internal class RustMemoryBank(private val path: String, private val bank: Native
                 sections = mutation.sectionsToAdd.map { bodies.encodeToString(MemorySection.serializer(), it) },
                 nodes = mutation.nodesToAdd.map { bodies.encodeToString(MemoryNode.serializer(), it) },
                 edges = mutation.edgesToAdd.map { bodies.encodeToString(MemoryEdge.serializer(), it) },
+                tagged = mutation.taggedToAdd.map { bodies.encodeToString(MemoryTagged.serializer(), it) },
                 queueUpserts = mutation.queueUpserts.map { bodies.encodeToString(MemoryQueueEntry.serializer(), it) },
             ),
         )

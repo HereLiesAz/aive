@@ -126,7 +126,7 @@ fn groups<'a>(
         .nodes
         .iter()
         .filter(|n| {
-            n.kind.is_clerk_memory()
+            n.kind.is_consolidated()
                 && !consolidated.contains(n.id.as_str())
                 && !n.source_episode_ids.is_empty()
                 && n.source_episode_ids.iter().all(|e| {

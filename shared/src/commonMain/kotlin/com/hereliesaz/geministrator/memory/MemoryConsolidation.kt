@@ -470,13 +470,10 @@ class MemoryConsolidator(
                 .filter { it.episodeId == entry.episodeId }
                 .sortedBy(MemorySection::ordinal)
                 .map(MemorySection::asWorkItem)
-            MemoryConsolidationStage.Tags -> store.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Context))
-                .map(MemoryNode::asWorkItem)
-            MemoryConsolidationStage.Phrases -> store.episodeNodes(
-                entry.episodeId,
-                setOf(MemoryNodeKind.NounTag, MemoryNodeKind.VerbTag),
-            ).map(MemoryNode::asWorkItem)
-            MemoryConsolidationStage.Summaries -> store.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Context))
+            MemoryConsolidationStage.Tags,
+            MemoryConsolidationStage.Phrases,
+            MemoryConsolidationStage.Summaries,
+            -> store.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Context))
                 .map(MemoryNode::asWorkItem)
             MemoryConsolidationStage.Categories -> store.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Summary))
                 .map(MemoryNode::asWorkItem)
@@ -485,10 +482,6 @@ class MemoryConsolidator(
             -> emptyList()
         }
 
-        // Phrases pair a verb with its object. A stage too large for one packet must not be cut between the two.
-        if (entry.stage == MemoryConsolidationStage.Phrases && !(entry.cursor == 0 && fits(entry, allItems))) {
-            return pairedPacket(entry, allItems)
-        }
         if (entry.cursor >= allItems.size) return null
         val candidate = allItems.boundedSlice(entry.cursor, policy.maxPacketItems, policy.maxPacketChars)
         if (candidate.isEmpty()) return null
@@ -576,8 +569,8 @@ class MemoryConsolidator(
             )
             MemoryConsolidationStage.Phrases -> validateSemanticStage(
                 batch,
-                setOf(MemoryNodeKind.Phrase),
-                setOf(MemoryRelationKind.Composes),
+                setOf(MemoryNodeKind.Phrase, MemoryNodeKind.NounTag, MemoryNodeKind.VerbTag),
+                setOf(MemoryRelationKind.Indexes),
             )
             MemoryConsolidationStage.Summaries -> validateSemanticStage(
                 batch,
@@ -611,74 +604,6 @@ class MemoryConsolidator(
         items = items,
         instruction = instructionFor(entry.stage),
     )
-
-    /**
-     * The next Phrases packet of a stage that does not fit one: as many whole units ([verbObjectUnits]) as the clerk accepts, each tag once. The
-     * queue cursor counts units here.
-     */
-    private fun pairedPacket(entry: MemoryQueueEntry, tags: List<MemoryWorkItem>): PacketPlan? {
-        val units = verbObjectUnits(entry, tags)
-        if (entry.cursor >= units.size) return null
-        var selected = units[entry.cursor]
-        var used = 1
-        while (entry.cursor + used < units.size) {
-            val next = (selected + units[entry.cursor + used]).distinctBy(MemoryWorkItem::id)
-            if (!fits(entry, next)) break
-            selected = next
-            used += 1
-        }
-        var packetKey = "${entry.stage.name.lowercase()}-${entry.cursor}"
-        var partCount = 1
-        // Only a lone tag can be over budget here: a pair that does not fit was never made one unit.
-        if (!fits(entry, selected)) {
-            val parts = splitToFit(entry, selected.single())
-            partCount = parts.size
-            require(entry.part < partCount) {
-                "Memory work item ${selected.single().id} has ${parts.size} parts; queue cursor points at part ${entry.part}"
-            }
-            selected = listOf(parts[entry.part])
-            packetKey += "-part${entry.part}"
-        }
-        val lastPart = entry.part >= partCount - 1
-        return PacketPlan(
-            packet = MemoryWorkPacket(
-                queueId = entry.id,
-                episodeId = entry.episodeId,
-                stage = entry.stage,
-                packetKey = packetKey,
-                items = selected,
-                instruction = instructionFor(entry.stage),
-            ),
-            consumed = if (partCount > 1) (if (lastPart) 1 else 0) else used,
-            hasMore = !lastPart || entry.cursor + used < units.size,
-            nextPart = if (lastPart) 0 else entry.part + 1,
-        )
-    }
-
-    /**
-     * [tags] as the pieces a packet may not divide: each thing a verb's tag is said of ([TAG_OBJECTS]) with that verb, when the two fit a
-     * packet, and alone every tag that is in no such pair, so each tag is still sent. The tag of a thing is the one from the same section,
-     * or any with the same words when it is named in an earlier one, as the clerk finds it.
-     */
-    private fun verbObjectUnits(entry: MemoryQueueEntry, tags: List<MemoryWorkItem>): List<List<MemoryWorkItem>> {
-        val nouns = tags.filter { it.kind == "node:${MemoryNodeKind.NounTag.name}" }
-            .mapNotNull { noun -> noun.metadata[TAG_KEY]?.let { it to noun } }
-            .groupBy({ it.first }, { it.second })
-        fun sections(tag: MemoryWorkItem) = tag.metadata["sourceSectionIds"].orEmpty().split(',')
-        fun list(tag: MemoryWorkItem, key: String) = tag.metadata[key]?.split(TAG_LIST_SEPARATOR).orEmpty()
-        val pairs = tags.filter { it.kind == "node:${MemoryNodeKind.VerbTag.name}" }.flatMap { verb ->
-            val own = sections(verb)
-            val places = list(verb, TAG_PLACES)
-            list(verb, TAG_OBJECTS).mapIndexedNotNull { at, key ->
-                val section = places.getOrNull(at)?.toIntOrNull()?.let(own::getOrNull)
-                val named = nouns[key].orEmpty()
-                val noun = named.firstOrNull { section in sections(it) } ?: named.firstOrNull() ?: return@mapIndexedNotNull null
-                listOf(noun, verb).takeIf { fits(entry, it) }
-            }
-        }
-        val paired = pairs.flatten().mapTo(HashSet()) { it.id }
-        return pairs + tags.filter { it.id !in paired }.map(::listOf)
-    }
 
     private fun fits(entry: MemoryQueueEntry, items: List<MemoryWorkItem>): Boolean =
         items.size <= policy.maxPacketItems &&
@@ -929,7 +854,7 @@ private fun instructionFor(stage: MemoryConsolidationStage): String = when (stag
     MemoryConsolidationStage.Tags ->
         "Tag these memories with the names, things and actions their text mentions, in the text's own words, and link each tag to the memories that say it."
     MemoryConsolidationStage.Phrases ->
-        "Pair each action with what the text says it of, as a short phrase in the text's own words, linked to its tags."
+        "Pair each action with what the text says it of, as a short Phrase in the text's own words. Tag the phrase with the action (VerbTag) and with the thing (NounTag), with an Indexes link from each tag to the phrase."
     MemoryConsolidationStage.Summaries ->
         "Make summaries out of the text of these memories: each uses text from every memory it summarizes, and every memory is summarized. The words are theirs; they may be trimmed, reworded and put in another order. Add nothing of your own."
     MemoryConsolidationStage.Categories ->

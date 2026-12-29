@@ -153,7 +153,8 @@ private fun MicroAgentProposal.toMutationBatch(
     }
 
     val nodeIdsByKey = nodes.mapIndexed { index, draft ->
-        draft.key to MemoryNodeId("$namespace:node:$index:${draft.key.microSafeIdPart()}")
+        val tag = draft.kind == MemoryNodeKind.NounTag.name || draft.kind == MemoryNodeKind.VerbTag.name
+        draft.key to if (tag) memoryTagId(draft.text) else MemoryNodeId("$namespace:node:$index:${draft.key.microSafeIdPart()}")
     }.toMap()
 
     val builtNodes = nodes.map { draft ->
@@ -180,13 +181,9 @@ private fun MicroAgentProposal.toMutationBatch(
             salience = draft.salience.coerceIn(0f, 1f),
             confidence = draft.confidence.coerceIn(0f, 1f),
             createdAtEpochMillis = nowEpochMillis,
-            metadata = buildMap {
-                put("microAgentRole", role.name)
-                // What the phrase clerk finds a tag by.
-                if (kind == MemoryNodeKind.NounTag || kind == MemoryNodeKind.VerbTag) put(TAG_KEY, draft.text.memorySemanticKey())
-            },
+            metadata = mapOf("microAgentRole" to role.name),
         )
-    }
+    }.distinctBy { it.id }
 
     val knownNodeIds = workItems.values
         .filter { it.kind.startsWith("node:") }

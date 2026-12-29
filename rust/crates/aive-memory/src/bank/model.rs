@@ -5,6 +5,7 @@
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -598,6 +599,23 @@ pub struct MemoryQueueEntry {
     pub created_at_epoch_millis: i64,
 }
 
+/// The memories that hold one tag, each with how many memories that say it were folded into it (`MemoryTagged`): how a bank's export and an
+/// import carry them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MemoryTagged {
+    pub tag: MemoryNodeId,
+    /// By the memory's id.
+    pub memories: BTreeMap<String, f32>,
+}
+
+/// A memory's hold on a tag, in a snapshot: where the tag's record and the memory are in [`MemorySnapshot::nodes`], and the weight.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tagged {
+    pub tag: u32,
+    pub memory: u32,
+    pub weight: f32,
+}
+
 /// `MemorySnapshot`: a whole bank at one revision, rows in insertion (rowid) order. The big tables hold
 /// `Arc`s so a later snapshot of the same bank shares every record the earlier one decoded.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -607,16 +625,64 @@ pub struct MemorySnapshot {
     pub sections: Vec<Arc<MemorySection>>,
     pub nodes: Vec<Arc<MemoryNode>>,
     pub edges: Vec<Arc<MemoryEdge>>,
+    /// Who holds which tag, by tag and then by memory.
+    pub tagged: Vec<Tagged>,
     pub queue: Vec<MemoryQueueEntry>,
 }
 
-/// `MemoryStoreMutation`: the rows one commit adds.
+impl MemorySnapshot {
+    /// `parts` as one bank: each record from the first part that has it, and the revision and the queue of the first part.
+    pub fn merged<'a>(parts: impl IntoIterator<Item = &'a MemorySnapshot>) -> Self {
+        let mut out = Self::default();
+        let (mut e, mut s, mut l) = (HashSet::new(), HashSet::new(), HashSet::new());
+        let mut place: HashMap<&'a MemoryNodeId, u32> = HashMap::new();
+        for (i, part) in parts.into_iter().enumerate() {
+            if i == 0 {
+                out.revision = part.revision;
+                out.queue.clone_from(&part.queue);
+            }
+            let episodes = part.episodes.iter().filter(|x| e.insert(&x.id));
+            out.episodes.extend(episodes.cloned());
+            let sections = part.sections.iter().filter(|x| s.insert(&x.id));
+            out.sections.extend(sections.cloned());
+            let edges = part.edges.iter().filter(|x| l.insert(&x.id));
+            out.edges.extend(edges.cloned());
+            let places: Vec<u32> = part
+                .nodes
+                .iter()
+                .map(|x| {
+                    *place.entry(&x.id).or_insert_with(|| {
+                        out.nodes.push(x.clone());
+                        out.nodes.len() as u32 - 1
+                    })
+                })
+                .collect();
+            out.tagged.extend(part.tagged.iter().map(|t| Tagged {
+                tag: places[t.tag as usize],
+                memory: places[t.memory as usize],
+                weight: t.weight,
+            }));
+        }
+        // Of two parts that both say it, the heavier.
+        out.tagged.sort_by(|a, b| {
+            (a.tag, a.memory)
+                .cmp(&(b.tag, b.memory))
+                .then(b.weight.total_cmp(&a.weight))
+        });
+        out.tagged.dedup_by_key(|t| (t.tag, t.memory));
+        out
+    }
+}
+
+/// `MemoryStoreMutation`: the rows one commit adds. An `Indexes` link from a tag to a memory says the memory holds the tag; `tagged_to_add` says
+/// the same with the weight, for rows that come from another bank.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MemoryStoreMutation {
     pub episodes_to_add: Vec<MemoryEpisode>,
     pub sections_to_add: Vec<MemorySection>,
     pub nodes_to_add: Vec<MemoryNode>,
     pub edges_to_add: Vec<MemoryEdge>,
+    pub tagged_to_add: Vec<MemoryTagged>,
     pub queue_upserts: Vec<MemoryQueueEntry>,
 }
 

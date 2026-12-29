@@ -793,6 +793,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_similar(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_text_blocks(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_build_agent_mesh(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_build_marker_mesh(
@@ -1269,6 +1271,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_similar(`path`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`policy`: RustBuffer.ByValue,`now`: Long,`byVectors`: Byte,`texts`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_text_blocks(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_agent_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`seed`: Int,`blurScale`: Float,`hasGenome`: Byte,`bodySeed`: Int,`arborSeed`: Int,`tailSeed`: Int,`pigment`: Int,`accent`: Int,`cinematic`: Byte,`keepEvery`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_build_marker_mesh(`x`: Float,`y`: Float,`z`: Float,`radius`: Float,`blurScale`: Float,`keepEvery`: Int,uniffi_out_err: Pointer, 
@@ -1590,13 +1594,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_clerk() and 0xFFFF) != 18917) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_contrast() and 0xFFFF) != 53997) {
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_contrast() and 0xFFFF) != 42698) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_merge_contrast() and 0xFFFF) != 60262) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_similar() and 0xFFFF) != 63774) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_text_blocks() and 0xFFFF) != 46894) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_agent_mesh() and 0xFFFF) != 47212) {
@@ -6317,6 +6324,11 @@ data class BankMutation (
     var `edges`: List<kotlin.String>
     , 
     /**
+     * `MemoryTagged` bodies: who holds which tag, from another bank. What a clerk tags is `Indexes` links in `edges`.
+     */
+    var `tagged`: List<kotlin.String>
+    , 
+    /**
      * `MemoryQueueEntry` bodies: each is added, or replaces the entry with its id.
      */
     var `queueUpserts`: List<kotlin.String>
@@ -6341,6 +6353,7 @@ public object FfiConverterTypeBankMutation: FfiConverterRustBuffer<BankMutation>
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
         )
     }
 
@@ -6349,6 +6362,7 @@ public object FfiConverterTypeBankMutation: FfiConverterRustBuffer<BankMutation>
             FfiConverterSequenceString.allocationSize(value.`sections`) +
             FfiConverterSequenceString.allocationSize(value.`nodes`) +
             FfiConverterSequenceString.allocationSize(value.`edges`) +
+            FfiConverterSequenceString.allocationSize(value.`tagged`) +
             FfiConverterSequenceString.allocationSize(value.`queueUpserts`)
     )
 
@@ -6357,6 +6371,7 @@ public object FfiConverterTypeBankMutation: FfiConverterRustBuffer<BankMutation>
             FfiConverterSequenceString.write(value.`sections`, buf)
             FfiConverterSequenceString.write(value.`nodes`, buf)
             FfiConverterSequenceString.write(value.`edges`, buf)
+            FfiConverterSequenceString.write(value.`tagged`, buf)
             FfiConverterSequenceString.write(value.`queueUpserts`, buf)
     }
 }
@@ -6507,6 +6522,11 @@ data class BankRows (
     var `edges`: List<kotlin.String>
     , 
     /**
+     * Every `MemoryTagged` body (a tag's list grows in place, so they always come whole).
+     */
+    var `tagged`: List<kotlin.String>
+    , 
+    /**
      * Every `MemoryQueueEntry` body, in sequence order (the queue changes in place, so it always comes whole).
      */
     var `queue`: List<kotlin.String>
@@ -6534,6 +6554,7 @@ public object FfiConverterTypeBankRows: FfiConverterRustBuffer<BankRows> {
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
         )
     }
 
@@ -6545,6 +6566,7 @@ public object FfiConverterTypeBankRows: FfiConverterRustBuffer<BankRows> {
             FfiConverterSequenceString.allocationSize(value.`sections`) +
             FfiConverterSequenceString.allocationSize(value.`nodes`) +
             FfiConverterSequenceString.allocationSize(value.`edges`) +
+            FfiConverterSequenceString.allocationSize(value.`tagged`) +
             FfiConverterSequenceString.allocationSize(value.`queue`)
     )
 
@@ -6556,6 +6578,7 @@ public object FfiConverterTypeBankRows: FfiConverterRustBuffer<BankRows> {
             FfiConverterSequenceString.write(value.`sections`, buf)
             FfiConverterSequenceString.write(value.`nodes`, buf)
             FfiConverterSequenceString.write(value.`edges`, buf)
+            FfiConverterSequenceString.write(value.`tagged`, buf)
             FfiConverterSequenceString.write(value.`queue`, buf)
     }
 }
@@ -14512,6 +14535,53 @@ public object FfiConverterTypeTaskStatusFact: FfiConverterRustBuffer<TaskStatusF
 
 
 /**
+ * **Contrast and variants**: the divergence markers and the variant register for the memories of the finished episode
+ * `episode_id` (`MemoryVariantRegister.mutationFor`). Writing it twice is a no-op, since every id derives from content, so
+ * a lost race costs nothing.
+ * One paragraph-level block of a text, as the text writes it.
+ */
+data class TextBlock (
+    /**
+     * A heading with nothing under it; any other heading is in the block it is over.
+     */
+    var `heading`: kotlin.Boolean
+    , 
+    var `text`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTextBlock: FfiConverterRustBuffer<TextBlock> {
+    override fun read(buf: ByteBuffer): TextBlock {
+        return TextBlock(
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TextBlock) = (
+            FfiConverterBoolean.allocationSize(value.`heading`) +
+            FfiConverterString.allocationSize(value.`text`)
+    )
+
+    override fun write(value: TextBlock, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`heading`, buf)
+            FfiConverterString.write(value.`text`, buf)
+    }
+}
+
+
+
+/**
  * What a text names, in its own words.
  */
 data class TextNames (
@@ -21690,6 +21760,34 @@ public object FfiConverterSequenceTypeTaskStatusFact: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeTextBlock: FfiConverterRustBuffer<List<TextBlock>> {
+    override fun read(buf: ByteBuffer): List<TextBlock> {
+        val len = buf.getInt()
+        return List<TextBlock>(len) {
+            FfiConverterTypeTextBlock.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TextBlock>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTextBlock.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TextBlock>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTextBlock.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeUiRecordView: FfiConverterRustBuffer<List<UiRecordView>> {
     override fun read(buf: ByteBuffer): List<UiRecordView> {
         val len = buf.getInt()
@@ -22439,11 +22537,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     }
     
 
-        /**
-         * **Contrast and variants**: the divergence markers and the variant register for the memories of the finished episode
-         * `episode_id` (`MemoryVariantRegister.mutationFor`). Writing it twice is a no-op, since every id derives from content, so
-         * a lost race costs nothing.
-         */
     @Throws(FfiException::class) fun `consolidateContrast`(`path`: kotlin.String, `episodeId`: kotlin.String, `now`: kotlin.Long): ConsolidationBatch {
             return FfiConverterTypeConsolidationBatch.lift(
     uniffiRustCallWithError(FfiException) { _status ->
@@ -22498,6 +22591,20 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterBoolean.lower(`byVectors`),
         FfiConverterSequenceString.lower(`texts`),
         FfiConverterSequenceSequenceFloat.lower(`vectors`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The blocks of `text`, in order: what the sectioner cuts between.
+         */ fun `textBlocks`(`text`: kotlin.String): List<TextBlock> {
+            return FfiConverterSequenceTypeTextBlock.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_text_blocks(
+    
+        
+        FfiConverterString.lower(`text`),_status)
 }
     )
     }

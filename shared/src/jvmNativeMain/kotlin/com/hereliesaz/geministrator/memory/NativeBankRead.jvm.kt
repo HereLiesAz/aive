@@ -15,6 +15,7 @@ internal fun BankRows.toKotlin() = NativeBankRows(
     sections = sections,
     nodes = nodes,
     edges = edges,
+    tagged = tagged,
     queue = queue,
 )
 

@@ -64,9 +64,7 @@ internal fun MemoryTagQuery.asMemoryQuery(): MemoryQuery = MemoryQuery(
 
 /** Bookkeeping metadata whose values are ids, provenance or scores, not content. */
 private val UNINDEXED_METADATA = setOf(
-    "microAgentRole", "semanticSource", "salienceFeatures", TAG_KEY,
-    // What a verb's tag records of the pairs it is said in: the phrases made from them are memories of their own.
-    TAG_OBJECTS, TAG_PHRASES, TAG_PLACES,
+    "microAgentRole", "semanticSource", "salienceFeatures",
     "sourceEpisodeIds", "sourceSectionIds", "representative", "appendedFrom", "salience",
     "confidence", "collapsedRepeatedLines", "nearDuplicatesDropped", "summaryMethod", "taxonomy",
 )

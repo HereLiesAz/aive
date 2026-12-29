@@ -51,23 +51,11 @@ private class BuiltInClerk(
         val READS_LANGUAGE = setOf(
             MemoryMicroAgentRole.NounTagger,
             MemoryMicroAgentRole.VerbTagger,
+            MemoryMicroAgentRole.PhraseSynthesizer,
             MemoryMicroAgentRole.CategoryClassifier,
         )
     }
 }
-
-/** Tag metadata: the words two tags must share to be the same tag. */
-internal const val TAG_KEY = "conceptKey"
-
-/** On a verb's tag: the [TAG_KEY] of what each pair says the verb of, joined by [TAG_LIST_SEPARATOR]. */
-internal const val TAG_OBJECTS = "objectKeys"
-
-/** On a verb's tag: the words of each pair, in the order of [TAG_OBJECTS]. */
-internal const val TAG_PHRASES = "objectPhrases"
-
-/** On a verb's tag: which of its source sections each pair is from, in the order of [TAG_OBJECTS]. */
-internal const val TAG_PLACES = "objectSections"
-internal const val TAG_LIST_SEPARATOR = " | "
 
 @OptIn(ExperimentalTime::class)
 internal fun programmaticNowEpochMillis(): Long = Clock.System.now().toEpochMilliseconds()

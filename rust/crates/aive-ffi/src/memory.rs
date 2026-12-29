@@ -1249,7 +1249,7 @@ mod tests {
         let hits = recall_lineage(paths, query("running"), with).unwrap();
         assert_eq!(
             hits.iter().map(|h| h.node_id.as_str()).collect::<Vec<_>>(),
-            ["tag"]
+            ["tag:run"]
         );
     }
 }

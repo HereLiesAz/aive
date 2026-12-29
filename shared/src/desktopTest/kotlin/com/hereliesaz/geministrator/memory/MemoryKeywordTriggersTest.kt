@@ -11,53 +11,42 @@ import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class MemoryKeywordTriggersTest {
-    private val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() }
-    private val wordNet = WordNetLexicon.parse(
-        MemoryLanguageResources.gunzip(File(root, "shared/src/commonMain/composeResources/files/aive-wordnet-v1.txt.gz").readBytes()),
+    private fun tag(text: String) = MemoryNode(memoryTagId(text), MemoryNodeKind.NounTag, text, createdAtEpochMillis = 0)
+
+    private fun snapshot(vararg tags: String) = MemorySnapshot(
+        nodes = tags.flatMap { text ->
+            listOf(tag(text), MemoryNode(MemoryNodeId("m-$text"), MemoryNodeKind.Context, "Something about $text", createdAtEpochMillis = 0))
+        },
+        tagged = tags.map { MemoryTagged(memoryTagId(it), mapOf("m-$it" to 1f)) },
     )
 
-    private fun tag(id: String, text: String) = MemoryTagKeywords.withKeywords(
-        listOf(MemoryNode(MemoryNodeId(id), MemoryNodeKind.NounTag, text, createdAtEpochMillis = 0)),
-        wordNet,
-    ).single()
-
-    private fun snapshot(vararg tags: Pair<String, String>): MemorySnapshot {
-        val nodes = tags.flatMap { (id, text) ->
-            listOf(tag(id, text), MemoryNode(MemoryNodeId("m-$id"), MemoryNodeKind.Context, "Something about $text", createdAtEpochMillis = 0))
-        }
-        val edges = tags.map { (id, _) -> MemoryEdge(MemoryEdgeId("$id-m"), MemoryNodeId(id), MemoryNodeId("m-$id"), MemoryRelationKind.Indexes, 1f, 0) }
-        return MemorySnapshot(nodes = nodes, edges = edges)
-    }
-
     @Test
-    fun theTableIsBuiltFromStoredKeywordsAndUpdatedOnCommit() = runBlocking {
+    fun theTableIsBuiltFromTheTagsAndUpdatedOnCommit() = runBlocking {
         val triggers = MemoryKeywordTriggers()
-        val store = KeywordTriggeringStore(rustMemoryStore(snapshot("tag-automobile" to "automobile")), triggers)
-        triggers.ensureCurrent(store.read())
-        assertEquals(1.0f, triggers.match(listOf("car")).getValue(MemoryNodeId("tag-automobile")).weight)
-        assertTrue("automobile" in triggers.keywords(), "the tag's own text is a keyword")
-        assertTrue(triggers.keywords().any { ' ' in it }, "multi-word lemmas are phrase keys")
-        assertTrue(triggers.match(listOf("motorcar")).isNotEmpty())
+        val store = KeywordTriggeringStore(rustMemoryStore(snapshot("release build")), triggers)
+        triggers.ensureCurrent(store)
+        val id = memoryTagId("release build")
+        assertTrue(id in triggers.match(listOf("release")), "a word of the tag finds it")
+        assertTrue(id in triggers.match(listOf("release build")), "and its whole text")
+        assertEquals(emptyMap(), triggers.match(listOf("deployment")), "nothing else does")
 
         // A committed tag is in the table at once, without a rebuild.
-        val before = store.read().revision
-        assertTrue(store.commit(before, MemoryStoreMutation(nodesToAdd = listOf(tag("tag-ice-cream", "ice cream")))))
-        assertTrue(triggers.match(listOf("ice cream")).containsKey(MemoryNodeId("tag-ice-cream")), "phrase keys match")
-        triggers.ensureCurrent(store.read())
-        assertTrue(triggers.match(listOf("ice cream")).containsKey(MemoryNodeId("tag-ice-cream")))
+        assertTrue(store.commit(store.revision(), MemoryStoreMutation(nodesToAdd = listOf(tag("ice cream")))))
+        assertTrue(memoryTagId("ice cream") in triggers.match(listOf("ice cream")), "phrase keys match")
+        triggers.ensureCurrent(store)
+        assertTrue(memoryTagId("ice cream") in triggers.match(listOf("ice cream")))
 
         val keys = MemoryKeywordTriggers.keys("I bought an ice cream cone") { it == "an" }
         assertTrue("ice cream" in keys && "ice cream cone" in keys && "an ice cream" in keys && "an" !in keys, "$keys")
     }
 
-    private suspend fun cue(message: String, level: Float, vararg tags: Pair<String, String>): String {
+    private suspend fun cue(message: String, level: Float, vararg tags: String): String {
         val controller = MemoryLayerController(
             banks = rustMemoryBanks(mapOf("wf-kw" to rustMemoryStore(snapshot(*tags)))),
             settingsStore = MemoryLayerSettingsStore(MapSettings()),
@@ -75,23 +64,14 @@ class MemoryKeywordTriggersTest {
     }
 
     @Test
-    fun aKeywordFiresItsTagWithoutTheTagSearch() = runBlocking {
+    fun aShortWordOfATagFiresItWithoutTheTagSearch() = runBlocking {
         // "car" is too short to be a searched cue word, so only the trigger table can fire the tag.
-        val annotated = cue("Where is the car?", 0.5f, "tag-automobile" to "automobile")
-        assertTrue(annotated.endsWith("$MEMORY_MESSAGE_MARKER #automobile"), annotated)
-        assertFalse("#car" in annotated, "the tag is delivered, never the keyword: $annotated")
+        val annotated = cue("Where is the car?", 0.5f, "car park")
+        assertTrue(annotated.contains("$MEMORY_MESSAGE_MARKER #car-park"), annotated)
     }
 
     @Test
-    fun aSiblingKeywordIsGatedByTheDial() = runBlocking {
-        assertTrue("#red" in cue("Paint it blue", 1f, "tag-red" to "red"), "a sibling passes an intrusive dial")
-        assertFalse("#red" in cue("Paint it blue", 0.5f, "tag-red" to "red"), "a sibling does not pass the middle dial")
-    }
-
-    @Test
-    fun explicitTagQueriesDoNotReadKeywords() = runBlocking {
-        val tool = NativeBackedMemoryTool(rustMemoryStore(snapshot("tag-automobile" to "automobile")))
-        assertTrue(tool.grip(MemoryTagQuery(tags = listOf("car"))).hits.none { it.node.id.value == "tag-automobile" })
-        assertTrue(tool.grip(MemoryTagQuery(tags = listOf("automobile"))).hits.any { it.node.id.value == "tag-automobile" })
+    fun aWordThatIsNotInATagDoesNotFireIt() = runBlocking {
+        assertFalse("#automobile" in cue("Where is the car?", 1f, "automobile"))
     }
 }

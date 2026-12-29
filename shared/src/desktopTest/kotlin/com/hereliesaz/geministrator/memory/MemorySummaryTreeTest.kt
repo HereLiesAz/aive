@@ -100,7 +100,7 @@ class MemorySummaryTreeTest {
             val kids = children[node.id].orEmpty()
             if (node.metadata[OUTLINE_LEAF] == "true") {
                 assertTrue(kids.isEmpty())
-                assertEquals(1, node.text.typedBlocks().size, "a leaf is one paragraph: ${node.text}")
+                assertEquals(1, textBlocksNatively(node.text).size, "a leaf is one paragraph: ${node.text}")
             } else {
                 assertTrue(kids.size >= 2)
                 kids.forEach { assertEquals(node.metadata[OUTLINE_LEVEL]!!.toInt() + 1, it.metadata[OUTLINE_LEVEL]!!.toInt()) }
@@ -116,7 +116,6 @@ class MemorySummaryTreeTest {
             .sortedBy { it.metadata[OUTLINE_PATH]!!.split('.').joinToString(".") { n -> n.padStart(4, '0') } }
         assertEquals(paragraphs, leaves.map { it.text }.filter { it in paragraphs })
         assertTrue(root.metadata[OUTLINE_CUES].orEmpty().isNotBlank())
-        assertTrue(snapshot.edges.any { it.relation == MemoryRelationKind.Indexes && byId.containsKey(it.to) }, "tags cue tree nodes")
 
         // Written through a workflow's lineage store, every tree node carries the producing workflow.
         val bank = LineageMemoryStore("wf", rustMemoryStore()) { emptyList() }

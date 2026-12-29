@@ -509,11 +509,11 @@ class MemoryControllerCuePipelineTest {
 
     @Test
     fun keyPhrasesRideAfterTheTagsUnderTheCapAndAreNotRepeated() = runBlocking {
-        val tag = MemoryNode(MemoryNodeId("tag-keystore"), MemoryNodeKind.NounTag, "keystore", createdAtEpochMillis = 0)
+        val tag = MemoryNode(memoryTagId("keystore"), MemoryNodeKind.NounTag, "keystore", createdAtEpochMillis = 0)
         val phrases = (1..4).map { MemoryNode(MemoryNodeId("phrase-$it"), MemoryNodeKind.Phrase, "keystore rotation rule number $it", createdAtEpochMillis = 0) }
         val snapshot = MemorySnapshot(
             nodes = listOf(tag) + phrases,
-            edges = phrases.map { MemoryEdge(MemoryEdgeId("e-${it.id.value}"), tag.id, it.id, MemoryRelationKind.Indexes, 1f, 0) },
+            tagged = listOf(MemoryTagged(tag.id, phrases.associate { it.id.value to 1f })),
         )
         val controller = MemoryLayerController(
             banks = rustMemoryBanks(mapOf("wf-ph" to rustMemoryStore(snapshot))),
@@ -540,7 +540,7 @@ class MemoryControllerCuePipelineTest {
     @Test
     fun lessonsOfTheSameHeredityArriveByAssociationAndNotAsAVerbatimBlock() = runBlocking {
         val lesson = "Check the filing year first (source: IRS, fetched 2026-01-02)"
-        val tag = MemoryNode(MemoryNodeId("tag-filing"), MemoryNodeKind.NounTag, "filing", createdAtEpochMillis = 0)
+        val tag = MemoryNode(memoryTagId("filing"), MemoryNodeKind.NounTag, "filing", createdAtEpochMillis = 0)
         val phrase = MemoryNode(MemoryNodeId("phrase-filing"), MemoryNodeKind.Phrase, "check the filing year first", createdAtEpochMillis = 0)
         val episode = MemoryEpisode(
             id = MemoryEpisodeId("e1"), sourceSessionId = "role:reviewer-tax", userPrompt = lesson, createdAtEpochMillis = 1,
@@ -550,7 +550,7 @@ class MemoryControllerCuePipelineTest {
         val roleBank = MemorySnapshot(
             episodes = listOf(episode),
             nodes = listOf(tag, phrase),
-            edges = listOf(MemoryEdge(MemoryEdgeId("e-phrase"), tag.id, phrase.id, MemoryRelationKind.Indexes, 1f, 0)),
+            tagged = listOf(MemoryTagged(tag.id, mapOf(phrase.id.value to 1f))),
         )
         val controller = MemoryLayerController(
             banks = rustMemoryBanks(mapOf("wf-role" to rustMemoryStore(), "role:reviewer-tax" to rustMemoryStore(roleBank))),
@@ -594,7 +594,7 @@ class MemoryControllerCuePipelineTest {
     @Test
     fun recallBeforeAPromptStopsAtHeredityAndAnExplicitSearchReadsEveryBank() = runBlocking {
         fun tagged(word: String) = rustMemoryStore(MemorySnapshot(nodes = listOf(
-            MemoryNode(MemoryNodeId("tag-$word"), MemoryNodeKind.NounTag, word, createdAtEpochMillis = 0),
+            MemoryNode(memoryTagId(word), MemoryNodeKind.NounTag, word, createdAtEpochMillis = 0),
         )))
         val older = tagged("capacitor")
         val privateBank = tagged("zirconium")
@@ -637,7 +637,7 @@ class MemoryControllerCuePipelineTest {
         val otherProject = provider.recallFor(prompt("reader-2", "zirconium"), plan).blocks
         assertTrue(otherProject.none { "#zirconium" in it.content }, "$otherProject")
         val searched = controller.recallFor("reader", "zirconium", MemoryResolution.Tag)
-        assertTrue(searched.any { it.node.id.value == "tag-zirconium" }, "$searched")
+        assertTrue(searched.any { it.node.id == memoryTagId("zirconium") }, "$searched")
         assertEquals(before, older.read(), "Recall must not write to a shared source")
     }
 

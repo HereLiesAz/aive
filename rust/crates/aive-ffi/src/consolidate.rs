@@ -219,7 +219,7 @@ pub fn consolidate_clerk(
         ClerkRole::SalienceFilter => salience_filter(&packet, now),
         ClerkRole::NounTagger => reading(&|a| tag_packet(&packet, Role::NounTagger, now, a))?,
         ClerkRole::VerbTagger => reading(&|a| tag_packet(&packet, Role::VerbTagger, now, a))?,
-        ClerkRole::PhraseSynthesizer => clerk(synthesize_phrases(&packet, now))?,
+        ClerkRole::PhraseSynthesizer => reading(&|a| synthesize_phrases(&packet, now, a))?,
         ClerkRole::SummarySynthesizer => clerk(summarize_packet(&packet, now))?,
         ClerkRole::CategoryClassifier => reading(&|a| classify_packet(&packet, now, a))?,
     };
@@ -229,6 +229,27 @@ pub fn consolidate_clerk(
 /// **Contrast and variants**: the divergence markers and the variant register for the memories of the finished episode
 /// `episode_id` (`MemoryVariantRegister.mutationFor`). Writing it twice is a no-op, since every id derives from content, so
 /// a lost race costs nothing.
+/// One paragraph-level block of a text, as the text writes it.
+#[derive(uniffi::Record, Debug, Clone, PartialEq)]
+pub struct TextBlock {
+    /// A heading with nothing under it; any other heading is in the block it is over.
+    pub heading: bool,
+    pub text: String,
+}
+
+/// The blocks of `text`, in order: what the sectioner cuts between.
+#[uniffi::export]
+pub fn text_blocks(text: String) -> Vec<TextBlock> {
+    let blocks = aive_memory::consolidate::section::typed_blocks(&text);
+    blocks
+        .into_iter()
+        .map(|b| TextBlock {
+            heading: b.kind == aive_memory::consolidate::section::BlockType::Heading,
+            text: b.text,
+        })
+        .collect()
+}
+
 #[uniffi::export]
 pub fn consolidate_contrast(
     path: String,

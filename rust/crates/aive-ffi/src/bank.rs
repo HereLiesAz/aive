@@ -8,7 +8,7 @@
 //! the rows returned. Nothing is written and nothing is created: a missing file is an error.
 //!
 //! Slice 4 adds [`NativeBank`]: the Rust-owned store. Rust holds the one connection to the bank file; Kotlin holds only the object, and does not
-//! open the file itself. The file is in the Rust-native layout (schema 3: typed columns, binary `postcard` bodies, WAL; docs/RUST-DE-JAVA.md,
+//! open the file itself. The file is in the Rust-native layout (schema 4: typed columns, binary `postcard` bodies, WAL; docs/RUST-DE-JAVA.md,
 //! "Rust-native bank layout"); a bank in the retired Kotlin layout is refused with a re-import message, nothing is migrated. The records still
 //! cross this boundary as JSON, which Rust re-encodes from the binary bodies on a whole-bank read.
 
@@ -62,6 +62,8 @@ pub struct BankRows {
     pub nodes: Vec<String>,
     /// `MemoryEdge` bodies.
     pub edges: Vec<String>,
+    /// Every `MemoryTagged` body (a tag's list grows in place, so they always come whole).
+    pub tagged: Vec<String>,
     /// Every `MemoryQueueEntry` body, in sequence order (the queue changes in place, so it always comes whole).
     pub queue: Vec<String>,
 }
@@ -122,6 +124,8 @@ pub struct BankMutation {
     pub nodes: Vec<String>,
     /// `MemoryEdge` bodies.
     pub edges: Vec<String>,
+    /// `MemoryTagged` bodies: who holds which tag, from another bank. What a clerk tags is `Indexes` links in `edges`.
+    pub tagged: Vec<String>,
     /// `MemoryQueueEntry` bodies: each is added, or replaces the entry with its id.
     pub queue_upserts: Vec<String>,
 }
@@ -225,6 +229,7 @@ impl NativeBank {
             sections_to_add: decode_all(&mutation.sections)?,
             nodes_to_add: decode_all(&mutation.nodes)?,
             edges_to_add: decode_all(&mutation.edges)?,
+            tagged_to_add: decode_all(&mutation.tagged)?,
             queue_upserts: decode_all(&mutation.queue_upserts)?,
         };
         self.store
@@ -520,6 +525,7 @@ fn rows_of(rows: aive_memory::bank::store::RawRows) -> Result<BankRows, FfiError
         sections: rows.sections,
         nodes: rows.nodes,
         edges: rows.edges,
+        tagged: rows.tagged,
         queue: rows.queue,
     })
 }
@@ -745,7 +751,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("owned.db");
         let path = file.to_string_lossy().into_owned();
-        // A directory that does not exist yet is made; the bank is created in the Rust-native layout (user_version 3).
+        // A directory that does not exist yet is made; the bank is created in the Rust-native layout (user_version 4).
         let nested = dir.path().join("banks/deeper/new.db");
         let created = NativeBank::open(nested.to_string_lossy().into_owned(), false).unwrap();
         assert_eq!(created.revision().unwrap(), 0);
@@ -771,8 +777,9 @@ mod tests {
         );
         let tag = text_node("t", MemoryNodeKind::NounTag, "gradle", 3);
         let link = MemoryEdge::new("e1", "t", "a", MemoryRelationKind::Indexes, 4).unwrap();
+        let cites = MemoryEdge::new("e0", "b", "a", MemoryRelationKind::Recalled, 4).unwrap();
         assert!(bank
-            .commit(0, mutation(vec![a, b, tag], vec![link]))
+            .commit(0, mutation(vec![a, b, tag], vec![link, cites]))
             .unwrap());
         assert_eq!(bank.revision().unwrap(), 1);
         // A stale revision is `false`, not an error, and writes nothing.
@@ -809,7 +816,10 @@ mod tests {
         // Another connection to the same file (the reads of slices 1 to 3 still open their own) sees what was committed.
         let seen = bank_read(path.clone()).unwrap();
         assert_eq!(seen.revision, 2);
-        assert_eq!(node_ids(&seen), ["a", "b", "t", "c0"]);
+        assert_eq!(node_ids(&seen), ["a", "b", "tag:gradle", "c0"]);
+        // That a memory holds a tag is in the tag's list, not among the links.
+        assert_eq!((seen.edges.len(), seen.tagged.len()), (1, 1));
+        assert!(seen.tagged[0].contains("\"a\":1.0"), "{}", seen.tagged[0]);
         let owned = bank.read().unwrap();
         assert_eq!(owned, seen);
         // And the file is the bank the store wrote: read back typed.
@@ -855,12 +865,14 @@ mod tests {
         assert_eq!(bank.first_node_id().unwrap().as_deref(), Some("a"));
         assert_eq!(decode_node(bank.recent_clerk_nodes(2, 0).unwrap()).len(), 2);
         assert_eq!(
-            bank.edges_of_relation("Indexes".into(), 0.0).unwrap().len(),
+            bank.edges_of_relation("Recalled".into(), 0.0)
+                .unwrap()
+                .len(),
             1
         );
         assert!(bank.edges_of_relation("Nonsense".into(), 0.0).is_err());
         assert_eq!(
-            bank.edges_of_relation_touching("Indexes".into(), vec!["a".into()])
+            bank.edges_of_relation_touching("Recalled".into(), vec!["a".into()])
                 .unwrap()
                 .len(),
             1

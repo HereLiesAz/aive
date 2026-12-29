@@ -53,5 +53,5 @@ fn a_loaded_wordnet_finds_a_tag_by_the_base_form_of_a_query_word() {
         recall(false).is_empty(),
         "no lexicon: the word as written only"
     );
-    assert_eq!(recall(true), vec!["tag".to_string()]);
+    assert_eq!(recall(true), vec!["tag:run".to_string()]);
 }

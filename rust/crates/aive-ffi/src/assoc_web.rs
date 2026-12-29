@@ -17,7 +17,6 @@ use aive_memory::bridge;
 use aive_memory::pin;
 use aive_memory::web::{self, WebHabit, WebProcedure, WebSequence, WebSource};
 use aive_memory::web_layout;
-use std::collections::HashSet;
 use std::path::Path;
 
 fn refused(e: impl std::fmt::Display) -> FfiError {
@@ -106,43 +105,11 @@ impl WebInputs {
         sequences: Vec<WebSequenceRecord>,
         procedures: Vec<WebProcedureRecord>,
     ) -> Result<Self, FfiError> {
-        let mut merged = MemorySnapshot::default();
-        let (mut e, mut s, mut n, mut l) = (
-            HashSet::new(),
-            HashSet::new(),
-            HashSet::new(),
-            HashSet::new(),
-        );
-        for (i, path) in paths.iter().enumerate() {
-            let part = snapshot_of(path)?;
-            if i == 0 {
-                merged.revision = part.revision;
-            }
-            merged.episodes.extend(
-                part.episodes
-                    .iter()
-                    .filter(|x| e.insert(x.id.clone()))
-                    .cloned(),
-            );
-            merged.sections.extend(
-                part.sections
-                    .iter()
-                    .filter(|x| s.insert(x.id.clone()))
-                    .cloned(),
-            );
-            merged.nodes.extend(
-                part.nodes
-                    .iter()
-                    .filter(|x| n.insert(x.id.clone()))
-                    .cloned(),
-            );
-            merged.edges.extend(
-                part.edges
-                    .iter()
-                    .filter(|x| l.insert(x.id.clone()))
-                    .cloned(),
-            );
-        }
+        let parts = paths
+            .iter()
+            .map(|path| snapshot_of(path))
+            .collect::<Result<Vec<_>, _>>()?;
+        let merged = MemorySnapshot::merged(&parts);
         Ok(Self {
             snapshot: merged,
             habits: habits
@@ -603,6 +570,7 @@ mod tests {
     use aive_memory::bank::model::{
         MemoryEpisode, MemoryEpisodeId, MemoryNode, MemoryNodeKind, MemoryStoreMutation,
     };
+    use std::collections::HashSet;
 
     #[test]
     fn layout_places_every_node_and_is_deterministic() {

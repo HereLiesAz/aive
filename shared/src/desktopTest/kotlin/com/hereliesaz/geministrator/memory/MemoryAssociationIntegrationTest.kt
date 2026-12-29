@@ -26,7 +26,7 @@ class MemoryAssociationIntegrationTest {
             chunks = emptyList(),
             createdAtEpochMillis = 1L,
         )
-        val seed = node("temporal-seed", MemoryNodeKind.NounTag, "temporal seed", episode.id)
+        val seed = node("temporal-seed", MemoryNodeKind.Phrase, "temporal seed", episode.id)
         val target = node("temporal-target", MemoryNodeKind.Summary, "temporal target", episode.id)
 
         fun temporalEdge(id: String, basis: String, weight: Float, createdAt: Long) = MemoryEdge(

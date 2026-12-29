@@ -36,3 +36,9 @@ internal expect fun consolidateSimilarNatively(
     nowEpochMillis: Long,
     vectors: Map<String, FloatArray>?,
 ): SimilarConsolidated?
+
+/** One paragraph-level block of a text, as the text writes it; [heading] is one with nothing under it. */
+internal class MemoryBlock(val heading: Boolean, val text: String)
+
+/** The blocks of [text], in order (`aive_memory::consolidate::section`): what the sectioner cuts between. */
+internal expect fun textBlocksNatively(text: String): List<MemoryBlock>

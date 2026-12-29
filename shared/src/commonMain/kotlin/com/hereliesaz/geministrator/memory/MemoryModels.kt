@@ -165,10 +165,10 @@ data class MemoryNode(
 
 @Serializable
 enum class MemoryRelationKind {
-    /** Noun/verb index -> retained context. */
+    /** Tag -> memory: how a clerk says the memory holds the tag. The bank keeps it in the tag's list ([MemoryTagged]), not as a link. */
     Indexes,
 
-    /** Phrase -> noun/verb tags. */
+    /** Read from older banks; nothing makes one. A phrase holds its tags as any memory does. */
     Composes,
 
     /** Summary -> the contexts it is made of. */
@@ -214,7 +214,6 @@ enum class MemoryRelationKind {
 /** Relations a model-backed clerk may write; the others are the engine's. */
 val MODEL_WRITABLE_RELATIONS: Set<MemoryRelationKind> = setOf(
     MemoryRelationKind.Indexes,
-    MemoryRelationKind.Composes,
     MemoryRelationKind.Summarizes,
     MemoryRelationKind.Categorizes,
 )
@@ -285,6 +284,37 @@ data class MemoryQueueEntry(
     val createdAtEpochMillis: Long,
 )
 
+/** What the id of every tag's record begins with. */
+private const val TAG_ID = "tag:"
+
+/** The id of the one record of the tag [text] names, in every bank (`aive_memory::bank::tags::tag_id`). */
+internal fun memoryTagId(text: String) = MemoryNodeId(TAG_ID + text.trim().lowercase())
+
+/** Whether this is the id of a tag's record. */
+internal val MemoryNodeId.isTag: Boolean get() = value.startsWith(TAG_ID)
+
+/**
+ * The memories that hold one tag, by id, each with how many memories that say it were folded into it. A tag is one record however often it is
+ * said, and which memories hold it is no link of the graph. A clerk says a memory holds a tag with an `Indexes` link, which the bank keeps here.
+ */
+@Serializable
+data class MemoryTagged(
+    val tag: MemoryNodeId,
+    val memories: Map<String, Float>,
+)
+
+/** The tags of several banks as those of one: of two that both say a memory holds a tag, the heavier. */
+internal fun mergedTags(parts: List<List<MemoryTagged>>): List<MemoryTagged> {
+    val merged = LinkedHashMap<MemoryNodeId, LinkedHashMap<String, Float>>()
+    parts.forEach { part ->
+        part.forEach { tagged ->
+            val memories = merged.getOrPut(tagged.tag) { LinkedHashMap() }
+            tagged.memories.forEach { (id, weight) -> memories[id] = maxOf(weight, memories[id] ?: 0f) }
+        }
+    }
+    return merged.map { (tag, memories) -> MemoryTagged(tag, memories) }
+}
+
 @Serializable
 data class MemorySnapshot(
     val revision: Long = 0,
@@ -292,6 +322,7 @@ data class MemorySnapshot(
     val sections: List<MemorySection> = emptyList(),
     val nodes: List<MemoryNode> = emptyList(),
     val edges: List<MemoryEdge> = emptyList(),
+    val tagged: List<MemoryTagged> = emptyList(),
     val queue: List<MemoryQueueEntry> = emptyList(),
 )
 
@@ -301,6 +332,8 @@ data class MemoryStoreMutation(
     val sectionsToAdd: List<MemorySection> = emptyList(),
     val nodesToAdd: List<MemoryNode> = emptyList(),
     val edgesToAdd: List<MemoryEdge> = emptyList(),
+    /** Who holds which tag, for records that come from another bank. */
+    val taggedToAdd: List<MemoryTagged> = emptyList(),
     val queueUpserts: List<MemoryQueueEntry> = emptyList(),
 )
 

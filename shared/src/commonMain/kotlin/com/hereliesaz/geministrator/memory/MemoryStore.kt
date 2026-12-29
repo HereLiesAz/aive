@@ -236,6 +236,9 @@ internal fun MemorySnapshot.requireConsistentGraph(external: MemoryIdIndex? = nu
     edges.forEach { edge ->
         require(nodeKnown(edge.from) && nodeKnown(edge.to)) { "Memory edge ${edge.id.value} references a missing node" }
     }
+    tagged.forEach { tag ->
+        require(nodeKnown(tag.tag) && tag.memories.keys.all { nodeKnown(MemoryNodeId(it)) }) { "${tag.tag.value} references a missing node" }
+    }
     queue.forEach { entry ->
         require(entry.episodeId in episodeIds) {
             "Memory queue entry ${entry.id.value} references missing episode ${entry.episodeId.value}"

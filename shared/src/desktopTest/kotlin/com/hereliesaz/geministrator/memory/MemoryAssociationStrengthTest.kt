@@ -28,7 +28,7 @@ class MemoryAssociationStrengthTest {
     @Test
     fun gripTraversalPreservesWeakAndStrongEdgeWeights() = runBlocking {
         val episode = episode("weighted", "project")
-        val seed = node("seed", MemoryNodeKind.NounTag, "router", episode.id)
+        val seed = node("seed", MemoryNodeKind.Phrase, "router", episode.id)
         val strong = node("strong", MemoryNodeKind.Summary, "strong relationship", episode.id)
         val weak = node("weak", MemoryNodeKind.Summary, "weak relationship", episode.id)
         val store = rustMemoryStore(
@@ -53,7 +53,7 @@ class MemoryAssociationStrengthTest {
     @Test
     fun parallelAssociationsAccumulateBeforeTraversal() = runBlocking {
         val episode = episode("parallel", "project")
-        val seed = node("seed", MemoryNodeKind.NounTag, "wasm", episode.id)
+        val seed = node("seed", MemoryNodeKind.Phrase, "wasm", episode.id)
         val target = node("target", MemoryNodeKind.Summary, "verification result", episode.id)
         val store = rustMemoryStore(
             MemorySnapshot(

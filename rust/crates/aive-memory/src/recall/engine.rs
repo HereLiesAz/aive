@@ -611,19 +611,35 @@ impl GraphRecall {
         let mut items: Vec<Item<'_>> = Vec::new();
         let mut links: Vec<Link<'_>> = Vec::new();
         for part in &index.parts {
-            let nodes = part.snapshot.nodes.iter();
-            items.extend(nodes.filter(|n| n.kind.is_clerk_memory()).map(|n| {
-                Item {
-                    id: &n.id.value,
-                    kind: adapter::node_kind(n.kind),
-                    text: &n.text,
-                    sections: n
-                        .source_section_ids
-                        .iter()
-                        .map(|s| s.value.as_str())
-                        .collect(),
-                }
-            }));
+            let snapshot = &part.snapshot;
+            let mut sections: Vec<Vec<&str>> = snapshot
+                .nodes
+                .iter()
+                .map(|n| n.source_section_ids.iter().map(|s| s.value.as_str()))
+                .map(Iterator::collect)
+                .collect();
+            // A tag is said where the memories that hold it are.
+            for t in &snapshot.tagged {
+                let (tag, memory) = (t.tag as usize, t.memory as usize);
+                let said = snapshot.nodes[memory].source_section_ids.iter();
+                sections[tag].extend(said.map(|s| s.value.as_str()));
+                links.push(Link {
+                    from: &snapshot.nodes[tag].id.value,
+                    to: &snapshot.nodes[memory].id.value,
+                    made_of: false,
+                });
+            }
+            let nodes = snapshot.nodes.iter().zip(sections);
+            items.extend(
+                nodes
+                    .filter(|(n, _)| n.kind.is_clerk_memory())
+                    .map(|(n, sections)| Item {
+                        id: &n.id.value,
+                        kind: adapter::node_kind(n.kind),
+                        text: &n.text,
+                        sections,
+                    }),
+            );
             links.extend(part.snapshot.edges.iter().map(|e| Link {
                 from: &e.from.value,
                 to: &e.to.value,
@@ -799,12 +815,11 @@ impl GraphRecall {
         let scoped: Vec<Arc<MemoryNode>> = all
             .into_iter()
             .filter(|n| {
-                !n.source_episode_ids.is_empty()
-                    && n.source_episode_ids.iter().any(|e| {
-                        index
-                            .episode(e)
-                            .is_some_and(|ep| query.matches_hard_scope(&ep))
-                    })
+                index.episodes_of(n).iter().any(|e| {
+                    index
+                        .episode(e)
+                        .is_some_and(|ep| query.matches_hard_scope(&ep))
+                })
             })
             .collect();
         let ids = scoped.iter().map(|n| n.id.clone()).collect();
@@ -1122,8 +1137,8 @@ fn scope_affinity(query: &MemoryQuery, node: &MemoryNode, index: &RecallIndex) -
     }
     let s = &query.scope;
     let mut best: Option<f32> = None;
-    for ep in node
-        .source_episode_ids
+    for ep in index
+        .episodes_of(node)
         .iter()
         .filter_map(|e| index.episode(e))
         .filter(|e| query.matches_hard_scope(e))

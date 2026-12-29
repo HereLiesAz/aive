@@ -47,8 +47,8 @@ class MemoryInspectionTest {
             edges = listOf(
                 edge("ab", "a", "b", MemoryRelationKind.ConsolidatedFrom),
                 edge("ca", "c", "a", MemoryRelationKind.Diverges),
-                edge("ta", "t", "a", MemoryRelationKind.Indexes),
             ),
+            tagged = listOf(MemoryTagged(MemoryNodeId("t"), mapOf("a" to 1f))),
         )
         assertEquals(
             listOf("ab" to "b", "ca" to "c"),

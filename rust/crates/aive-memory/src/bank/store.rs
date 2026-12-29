@@ -1,4 +1,4 @@
-//! [`SqlMemoryStore`]: a bank in SQLite in the Rust-native layout (schema 3).
+//! [`SqlMemoryStore`]: a bank in SQLite in the Rust-native layout (schema 4).
 //!
 //! Text is stored once ([`super::text`]): an id, a word or a stretch of a chat is the number of a row of `memory_text` wherever it is said. A
 //! record's body is its `postcard` encoding (compact binary, not JSON) with those numbers in it ([`super::rows`]), and everything a query
@@ -11,7 +11,7 @@
 //! connection, and the junction tables (`memory_term`, `memory_node_episode`, `memory_vector`) are `WITHOUT ROWID`, keyed the way they are read.
 //! A bank in the retired Kotlin layout (`user_version` 1) is not migrated (pre-1.0): a writer sets the file aside and starts an empty
 //! bank, and a read-only open is refused with an error asking for a re-import.
-//! A schema 2 bank is brought to schema 3 in place when it is opened ([`upgrade_from_2`]): every memory stays.
+//! A bank of schema 2 or 3 is brought to schema 4 in place when it is opened ([`upgrade`]): every memory stays.
 //! JSON is only the export format: `read_raw` writes the rows as the JSON bodies Kotlin decodes.
 
 use super::codec::{decode_vector, encode_vector_int8, java_string_hash};
@@ -57,9 +57,10 @@ pub const SCHEMA: &[&str] = &[
     "CREATE TABLE memory_node_episode (\n    episode_id INTEGER NOT NULL,\n    node_id INTEGER NOT NULL,\n    PRIMARY KEY (episode_id, node_id)\n) WITHOUT ROWID",
 ];
 
-/// The schema version in `PRAGMA user_version`: 3 is the Rust-native layout; 2 repeated every id and text wherever it was said, and also held
+/// The schema version in `PRAGMA user_version`: 4 keeps one record for each tag. 3 kept one, and a link, for each time a tag was said, and links and
+/// summaries made of pairs of memories; 2 repeated every id and text wherever it was said, and also held
 /// links that hid the memory they pointed at, and declined groups. Version 1 is the retired Kotlin (SQLDelight) layout, refused.
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 /// Pragmas of a writable connection: WAL, one sync per checkpoint rather than per commit, temp tables in memory, a 16 MiB page cache.
 const PRAGMAS: &str = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -16384";
@@ -95,6 +96,8 @@ pub struct RawRows {
     pub sections: Vec<String>,
     pub nodes: Vec<String>,
     pub edges: Vec<String>,
+    /// Every tag's list of the memories that hold it ([`MemoryTagged`]): a list grows in place, so they always come whole.
+    pub tagged: Vec<String>,
     pub queue: Vec<String>,
 }
 
@@ -172,19 +175,8 @@ struct EdgeOf2 {
 /// The position of schema 2's relation that hid the memory it pointed at.
 const HIDING_RELATION_OF_2: u32 = 6;
 
-/// Brings a schema 2 bank to schema 3, in one transaction: every record is written again in its order, its text and ids once; the links that
-/// hid a memory go, so it is recalled again, and so does the table of declined groups. Any other version is left as it is.
-fn upgrade_from_2(conn: &Connection) -> Result<()> {
-    let version =
-        |c: &Connection| c.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0));
-    if version(conn)? != 2 {
-        return Ok(());
-    }
-    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-    // Another opener may have done it while this one waited for the lock.
-    if version(&tx)? != 2 {
-        return Ok(());
-    }
+/// The records of a schema 2 bank, but for the links that hid a memory: without them it is recalled again.
+fn records_of_2(tx: &Connection) -> Result<MemoryStoreMutation> {
     fn rows_of_2<T>(
         tx: &Connection,
         sql: &str,
@@ -198,19 +190,11 @@ fn upgrade_from_2(conn: &Connection) -> Result<()> {
         }
         Ok(out)
     }
-    let all = MemoryStoreMutation {
-        episodes_to_add: rows_of_2(
-            &tx,
-            "SELECT body FROM memory_episode ORDER BY rowid",
-            decode,
-        )?,
-        sections_to_add: rows_of_2(
-            &tx,
-            "SELECT body FROM memory_section ORDER BY rowid",
-            decode,
-        )?,
-        nodes_to_add: rows_of_2(&tx, "SELECT body FROM memory_node ORDER BY rowid", decode)?,
-        edges_to_add: rows_of_2(&tx, "SELECT body FROM memory_edge ORDER BY rowid", |body| {
+    Ok(MemoryStoreMutation {
+        episodes_to_add: rows_of_2(tx, "SELECT body FROM memory_episode ORDER BY rowid", decode)?,
+        sections_to_add: rows_of_2(tx, "SELECT body FROM memory_section ORDER BY rowid", decode)?,
+        nodes_to_add: rows_of_2(tx, "SELECT body FROM memory_node ORDER BY rowid", decode)?,
+        edges_to_add: rows_of_2(tx, "SELECT body FROM memory_edge ORDER BY rowid", |body| {
             let mut edge: EdgeOf2 = decode(body)?;
             if edge.relation == HIDING_RELATION_OF_2 {
                 return Ok(None);
@@ -223,12 +207,118 @@ fn upgrade_from_2(conn: &Connection) -> Result<()> {
         .into_iter()
         .flatten()
         .collect(),
+        tagged_to_add: Vec::new(),
         queue_upserts: rows_of_2(
-            &tx,
+            tx,
             "SELECT body FROM memory_queue ORDER BY sequence",
             decode,
         )?,
+    })
+}
+
+/// The records of a schema 3 bank, and its graph of tags when it had one.
+fn records_of_3(texts: &Texts<'_>) -> Result<(MemoryStoreMutation, super::tags::Graph)> {
+    texts.hold_all()?;
+    let has_graph = texts
+        .conn
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'memory_tag_link'")?
+        .exists([])?;
+    let (tagged, graph) = if has_graph {
+        (super::tags::lists(texts)?, super::tags::Graph::read(texts)?)
+    } else {
+        Default::default()
     };
+    let all = MemoryStoreMutation {
+        episodes_to_add: SqlMemoryStore::bodies(
+            texts,
+            "SELECT body FROM memory_episode ORDER BY rowid",
+            &[],
+        )?,
+        sections_to_add: SqlMemoryStore::bodies(
+            texts,
+            "SELECT body FROM memory_section ORDER BY rowid",
+            &[],
+        )?,
+        nodes_to_add: SqlMemoryStore::bodies(
+            texts,
+            "SELECT body FROM memory_node ORDER BY rowid",
+            &[],
+        )?,
+        edges_to_add: SqlMemoryStore::bodies(
+            texts,
+            "SELECT body FROM memory_edge ORDER BY rowid",
+            &[],
+        )?,
+        tagged_to_add: tagged,
+        queue_upserts: SqlMemoryStore::bodies(
+            texts,
+            "SELECT body FROM memory_queue ORDER BY sequence",
+            &[],
+        )?,
+    };
+    Ok((all, graph))
+}
+
+/// What a link made by the app's keeper by hand has its id begin with.
+const KEEPER_LINK: &str = "bridge:";
+
+/// Takes out what was only worked out from the memories: links between two that are alike or were recalled together, and their summaries. The
+/// graph of tags says it now. A phrase that was made of tags (`Composes`) holds them.
+fn without_derived(all: &mut MemoryStoreMutation) {
+    let tags: HashSet<String> = all
+        .nodes_to_add
+        .iter()
+        .filter(|n| matches!(n.kind, MemoryNodeKind::NounTag | MemoryNodeKind::VerbTag))
+        .map(|n| n.id.value.clone())
+        .collect();
+    for edge in &mut all.edges_to_add {
+        let of_tag = tags.contains(&edge.from.value) || tags.contains(&edge.to.value);
+        if edge.relation == MemoryRelationKind::Composes && of_tag {
+            edge.relation = MemoryRelationKind::Indexes;
+            if !tags.contains(&edge.from.value) {
+                std::mem::swap(&mut edge.from, &mut edge.to);
+            }
+        }
+    }
+    let mut gone: HashSet<String> = HashSet::new();
+    all.nodes_to_add.retain(|n| {
+        let keep = n.kind != MemoryNodeKind::PairSummary;
+        if !keep {
+            gone.insert(n.id.value.clone());
+        }
+        keep
+    });
+    all.edges_to_add.retain(|e| {
+        let derived = match e.relation {
+            MemoryRelationKind::SimilarTo | MemoryRelationKind::Recalled => true,
+            MemoryRelationKind::AssociatedWith => !e.id.value.starts_with(KEEPER_LINK),
+            _ => false,
+        };
+        !derived && !gone.contains(&e.from.value) && !gone.contains(&e.to.value)
+    });
+}
+
+/// Brings a bank of schema 2 or 3 to schema 4, in one transaction: every record is written again in its order, its text and ids once, each tag
+/// once ([`super::tags`]), without what was only worked out from the memories ([`without_derived`]). Any other version is left as it is.
+fn upgrade(conn: &Connection) -> Result<()> {
+    let version =
+        |c: &Connection| c.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0));
+    if !OLDER_VERSIONS.contains(&version(conn)?) {
+        return Ok(());
+    }
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    // Another opener may have done it while this one waited for the lock.
+    let from = version(&tx)?;
+    if !OLDER_VERSIONS.contains(&from) {
+        return Ok(());
+    }
+    let old = Texts::new(&tx);
+    let (mut all, graph) = if from == 2 {
+        (records_of_2(&tx)?, Default::default())
+    } else {
+        records_of_3(&old)?
+    };
+    without_derived(&mut all);
     let mut vectors: BTreeMap<String, Vec<StoredVector>> = BTreeMap::new();
     {
         let mut stmt = tx.prepare("SELECT space, node_id, text_hash, bytes FROM memory_vector")?;
@@ -236,14 +326,22 @@ fn upgrade_from_2(conn: &Connection) -> Result<()> {
         while let Some(row) = rows.next()? {
             // One that cannot be decoded is made again.
             if let Ok(vector) = decode_vector(row.get_ref(3)?.as_blob()?) {
-                vectors.entry(row.get(0)?).or_default().push(StoredVector {
-                    node_id: row.get(1)?,
+                let named = |at: usize| -> Result<String> {
+                    if from == 2 {
+                        Ok(row.get(at)?)
+                    } else {
+                        old.string(row.get(at)?)
+                    }
+                };
+                vectors.entry(named(0)?).or_default().push(StoredVector {
+                    node_id: named(1)?,
                     text_hash: row.get::<_, i64>(2)? as i32,
                     vector,
                 });
             }
         }
     }
+    drop(old);
     let revision = SqlMemoryStore::revision_of(&tx)?;
     let tables: Vec<String> = tx
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'memory\\_%' ESCAPE '\\'")?
@@ -255,9 +353,27 @@ fn upgrade_from_2(conn: &Connection) -> Result<()> {
     for ddl in SCHEMA.iter().chain(&super::tags::TABLES) {
         tx.execute_batch(ddl)?;
     }
-    write_mutation(&tx, &all)?;
-    for (space, of_space) in &vectors {
-        write_vectors(&Texts::new(&tx), space, of_space)?;
+    {
+        let texts = Texts::new(&tx);
+        let all = super::tags::canonical(&texts, &all)?;
+        write_mutation(&texts, &all)?;
+        graph.write(&texts)?;
+        // The saved vector of a memory's text, whichever of a tag's records it was made for.
+        let hashes: HashMap<&str, i32> = all
+            .mutation
+            .nodes_to_add
+            .iter()
+            .map(|n| (n.id.value.as_str(), text_hash(&n.text)))
+            .collect();
+        for (space, of_space) in &mut vectors {
+            of_space.retain_mut(|v| {
+                if let Some(id) = all.renamed.get(&v.node_id) {
+                    v.node_id.clone_from(id);
+                }
+                hashes.get(v.node_id.as_str()) == Some(&v.text_hash)
+            });
+            write_vectors(&texts, space, of_space)?;
+        }
     }
     write_revision(&tx, revision)?;
     tx.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))?;
@@ -266,6 +382,9 @@ fn upgrade_from_2(conn: &Connection) -> Result<()> {
     let _ = conn.execute_batch("VACUUM");
     Ok(())
 }
+
+/// The schemas [`upgrade`] reads.
+const OLDER_VERSIONS: [i64; 2] = [2, 3];
 
 /// A stored body as the JSON the export format carries (what Kotlin decodes).
 fn to_json<T: Row + Serialize>(body: &[u8], texts: &Texts<'_>) -> Result<String> {
@@ -294,12 +413,12 @@ impl SqlMemoryStore {
         conn.execute_batch(PRAGMAS)?;
         // Readers of the same file (recall, whole-bank reads) hold a read lock for a moment: wait for it rather than fail the commit.
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        upgrade_from_2(&conn)?;
+        upgrade(&conn)?;
         Self::from_connection(conn, allow_external_references)
     }
 
     /// Opens an existing bank read-only: a missing file is an error, nothing is created, and no write can happen
-    /// through the store (a commit fails). For readers that share the file with another writer. Only a schema 2 bank is first upgraded.
+    /// through the store (a commit fails). For readers that share the file with another writer. Only a bank of an older schema is first upgraded.
     pub fn open_read_only(path: &Path, allow_external_references: bool) -> Result<Self> {
         let conn = Connection::open_with_flags(
             path,
@@ -307,11 +426,12 @@ impl SqlMemoryStore {
         )?;
         // Kotlin writes the same file: wait for its lock rather than fail the recall.
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        if conn.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0))? == 2 {
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if OLDER_VERSIONS.contains(&version) {
             let writer =
                 Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
             writer.busy_timeout(std::time::Duration::from_secs(5))?;
-            upgrade_from_2(&writer)?;
+            upgrade(&writer)?;
         }
         Self::from_connection(conn, allow_external_references)
     }
@@ -355,9 +475,6 @@ impl SqlMemoryStore {
             )));
         }
         let writable = !conn.is_readonly("main")?;
-        if writable {
-            super::tags::ensure(&conn)?;
-        }
         Ok(Self {
             conn: Mutex::new(conn),
             writable,
@@ -502,6 +619,7 @@ impl SqlMemoryStore {
                 .into_iter()
                 .map(Arc::new)
                 .collect(),
+                tagged: super::tags::snapshot(texts)?,
                 queue: Self::bodies(
                     texts,
                     "SELECT body FROM memory_queue ORDER BY sequence",
@@ -589,6 +707,7 @@ impl SqlMemoryStore {
             sections: previous.sections.clone(),
             nodes: previous.nodes.clone(),
             edges: previous.edges.clone(),
+            tagged: super::tags::snapshot(texts)?,
             queue: Self::bodies(
                 texts,
                 "SELECT body FROM memory_queue ORDER BY sequence",
@@ -630,7 +749,7 @@ impl SqlMemoryStore {
     /// ([`RowPosition`]), only the rows added since. Everything is read in one transaction, so the revision names exactly the rows returned
     /// even while another connection commits. The add-only tables are the same bank at the same revision (`unchanged`), a prefix of it
     /// (only the new rows, `whole` false) or, when the earlier read is no longer a prefix (a restore replaced the bank) or is ahead of
-    /// it, the whole bank again. The queue changes in place and always comes whole.
+    /// it, the whole bank again. The queue and the tags' lists change in place and always come whole.
     pub fn read_raw(&self, previous: Option<&RowPosition>) -> Result<RawRows> {
         let conn = self.lock();
         let tx = conn.unchecked_transaction()?;
@@ -693,6 +812,10 @@ impl SqlMemoryStore {
             sections: rows("memory_section", s)?,
             nodes: rows("memory_node", n)?,
             edges: rows("memory_edge", d)?,
+            tagged: super::tags::lists(texts)?
+                .iter()
+                .map(|t| serde_json::to_string(t).map_err(|e| MemoryError::Invalid(e.to_string())))
+                .collect::<Result<_>>()?,
             queue: Self::json_bodies::<MemoryQueueEntry>(
                 texts,
                 "SELECT body FROM memory_queue ORDER BY sequence",
@@ -1142,8 +1265,12 @@ impl SqlMemoryStore {
         if revision != expected_revision {
             return Ok(false);
         }
-        self.validate(&tx, mutation)?;
-        write_mutation(&tx, mutation)?;
+        {
+            let texts = Texts::new(&tx);
+            let mutation = super::tags::canonical(&texts, mutation)?;
+            self.validate(&tx, &mutation)?;
+            write_mutation(&texts, &mutation)?;
+        }
         write_revision(&tx, revision + 1)?;
         tx.commit()?;
         Ok(true)
@@ -1166,7 +1293,9 @@ impl SqlMemoryStore {
     }
 
     /// `applyMutation`'s checks against the rows the mutation names.
-    fn validate(&self, conn: &Connection, m: &MemoryStoreMutation) -> Result<()> {
+    fn validate(&self, conn: &Connection, m: &super::tags::Canonical<'_>) -> Result<()> {
+        let holds = &m.holds;
+        let m = &*m.mutation;
         let invalid = |s: String| Err(MemoryError::Invalid(s));
         let ext = self.allow_external_references;
 
@@ -1200,6 +1329,13 @@ impl SqlMemoryStore {
                 m.edges_to_add
                     .iter()
                     .flat_map(|e| [e.from.value.clone(), e.to.value.clone()]),
+            )
+            .chain(holds.iter().flat_map(|(t, n, _)| [t.clone(), n.clone()]))
+            .chain(m.tagged_to_add.iter().map(|t| t.tag.value.clone()))
+            .chain(
+                m.tagged_to_add
+                    .iter()
+                    .flat_map(|t| t.memories.keys().cloned()),
             )
             .collect();
         let edge_keys: Vec<i64> = m
@@ -1262,12 +1398,24 @@ impl SqlMemoryStore {
                 ));
             }
         }
+        let known = |id: &str| nodes.contains(id) || new_nodes.contains(id);
+        let held = holds.iter().map(|(t, n, _)| (t, n)).chain(
+            m.tagged_to_add
+                .iter()
+                .flat_map(|t| t.memories.keys().map(|n| (&t.tag.value, n))),
+        );
+        for (tag, memory) in held {
+            if !(ext || (known(tag) && known(memory))) {
+                return invalid(format!(
+                    "Memory {memory} and tag {tag}: one of them is missing"
+                ));
+            }
+        }
         let mut new_edges = HashSet::new();
         for e in &m.edges_to_add {
             if edges.contains(&e.id.value) || !new_edges.insert(e.id.value.clone()) {
                 return invalid(format!("Memory edge {} already exists", e.id.value));
             }
-            let known = |id: &str| nodes.contains(id) || new_nodes.contains(id);
             if !(ext || (known(&e.from.value) && known(&e.to.value))) {
                 return invalid(format!(
                     "Memory edge {} references a missing node",
@@ -1346,8 +1494,9 @@ fn write_vectors(texts: &Texts<'_>, space: &str, vectors: &[StoredVector]) -> Re
     Ok(())
 }
 
-fn write_mutation(tx: &Connection, m: &MemoryStoreMutation) -> Result<()> {
-    let texts = &Texts::new(tx);
+fn write_mutation(texts: &Texts<'_>, canonical: &super::tags::Canonical<'_>) -> Result<()> {
+    let tx = texts.conn;
+    let m = &*canonical.mutation;
     // The chats first: what is made from them points into them.
     for e in &m.episodes_to_add {
         let body = e.pack(texts)?;
@@ -1406,7 +1555,7 @@ fn write_mutation(tx: &Connection, m: &MemoryStoreMutation) -> Result<()> {
             body
         ])?;
     }
-    super::tags::write(texts, &m.nodes_to_add, &m.edges_to_add)?;
+    super::tags::write(texts, canonical)?;
     for q in &m.queue_upserts {
         tx.prepare_cached(
             "INSERT OR REPLACE INTO memory_queue(id, sequence, status, body) VALUES (?, ?, ?, ?)",

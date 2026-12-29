@@ -1,5 +1,6 @@
 //! `tests/fixtures/rust-bank/memory.db` is a bank this crate wrote in schema 2, with a link that hid a memory and a declined group in
-//! it. Opening it brings it to the current schema: everything else in it is there, in order, and the hidden memory is a memory again.
+//! it. Opening it brings it to the current schema: everything else in it is there, in order, but a link between two memories that are
+//! alike, and the hidden memory is a memory again.
 //! The Kotlin test `RustBankFixtureTest` opens the same file.
 
 use aive_memory::bank::store::SqlMemoryStore;
@@ -24,7 +25,7 @@ fn decode_all<T: serde::de::DeserializeOwned>(c: &rusqlite::Connection, table: &
     s.query_map([], |r| r.get::<_, String>(0))
         .unwrap()
         .map(|b| serde_json::from_str::<serde_json::Value>(&b.unwrap()).unwrap())
-        .filter(|body| body["relation"] != "Supersedes")
+        .filter(|body| body["relation"] != "Supersedes" && body["relation"] != "SimilarTo")
         .map(|body| serde_json::from_value(body).unwrap())
         .collect()
 }
@@ -42,6 +43,7 @@ fn build(store: &SqlMemoryStore) {
         nodes_to_add: nodes,
         edges_to_add: edges,
         queue_upserts: queue,
+        ..Default::default()
     };
     assert!(store.commit(0, &one).unwrap());
     // Two more commits so the revision is 3, as the Kotlin test expects.
@@ -97,10 +99,10 @@ fn a_schema_2_bank_opens_with_every_memory_in_it() {
         // The relation column says what the bodies say.
         assert_eq!(
             store
-                .edges_of_relation(MemoryRelationKind::Indexes, 0.0)
+                .edges_of_relation(MemoryRelationKind::Summarizes, 0.0)
                 .unwrap(),
             fresh
-                .edges_of_relation(MemoryRelationKind::Indexes, 0.0)
+                .edges_of_relation(MemoryRelationKind::Summarizes, 0.0)
                 .unwrap()
         );
         drop(store);

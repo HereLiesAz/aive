@@ -170,7 +170,8 @@ impl RecallIndex {
         let mut out = Vec::new();
         for part in &self.parts {
             for node in &part.snapshot.nodes {
-                if seen.insert(node.id.clone()) && node.valid_from_epoch_millis <= at {
+                // A tag is one record in every bank, and may be said first in an ancestor's.
+                if node.valid_from_epoch_millis <= at && seen.insert(node.id.clone()) {
                     out.push(node.clone());
                 }
             }
@@ -404,11 +405,23 @@ impl RecallIndex {
 
     // ---- tags by their words --------------------------------------------------------------------------------
 
+    /// The memories that hold the tag `tag`, from every bank.
     fn indexed_from(&self, tag: &MemoryNodeId) -> Vec<MemoryNodeId> {
         self.parts
             .iter()
-            .flat_map(|p| p.indexed_by.get(tag).into_iter().flatten())
+            .flat_map(|p| p.holders_of(tag))
+            .map(|(n, _)| n.id.clone())
             .filter(|id| self.is_active(id))
+            .collect()
+    }
+
+    /// The episodes a memory came from; for a tag, those of every memory that holds it.
+    pub fn episodes_of(&self, node: &MemoryNode) -> HashSet<MemoryEpisodeId> {
+        self.parts
+            .iter()
+            .flat_map(|p| p.holders_of(&node.id))
+            .flat_map(|(n, _)| &n.source_episode_ids)
+            .chain(&node.source_episode_ids)
             .cloned()
             .collect()
     }
@@ -571,7 +584,7 @@ impl RecallIndex {
         })
     }
 
-    /// Traversal adjacency of `id`. Pairwise links between the same pair are accumulated only when they are
+    /// Traversal adjacency of `id`: a tag is next to the memories that hold it. Pairwise links between the same pair are accumulated only when they are
     /// independent evidence; links that record a feature `group` are membership of that group's hub instead.
     pub fn adjacent_of(&self, id: &MemoryNodeId) -> Adjacent {
         let mut evidence: IndexMap<MemoryNodeId, Vec<Arc<MemoryEdge>>> = IndexMap::new();
@@ -596,16 +609,23 @@ impl RecallIndex {
                 .or_default()
                 .push(edge);
         }
-        let direct = evidence
-            .into_iter()
-            .filter_map(|(target, edges)| {
+        let mut held: IndexMap<MemoryNodeId, f32> = IndexMap::new();
+        for part in &self.parts {
+            for (other, weight) in part.holders_of(id).chain(part.tags_of(id)) {
+                let strength = held.entry(other.id.clone()).or_default();
+                *strength = strength.max(weight.min(1.0));
+            }
+        }
+        let held = held.into_iter().map(|(id, weight)| Neighbor { id, weight });
+        let direct = held
+            .chain(evidence.into_iter().filter_map(|(target, edges)| {
                 let refs: Vec<&MemoryEdge> = edges.iter().map(|e| &**e).collect();
                 let strength = accumulate_association_evidence(&refs);
                 (strength > 0.0).then_some(Neighbor {
                     id: target,
                     weight: strength,
                 })
-            })
+            }))
             .collect();
         let rank = self.group_rank();
         let mut ordered: Vec<&String> = keys.iter().collect();
@@ -628,45 +648,7 @@ impl RecallIndex {
 
     /// The whole lineage as one snapshot (distinct by id, own bank first).
     pub fn merged_snapshot(&self) -> MemorySnapshot {
-        let mut out = MemorySnapshot {
-            revision: self.parts[0].revision(),
-            queue: self.parts[0].snapshot.queue.clone(),
-            ..Default::default()
-        };
-        let (mut e, mut s, mut n, mut l) = (
-            HashSet::new(),
-            HashSet::new(),
-            HashSet::new(),
-            HashSet::new(),
-        );
-        for part in &self.parts {
-            let snap = &part.snapshot;
-            out.episodes.extend(
-                snap.episodes
-                    .iter()
-                    .filter(|x| e.insert(x.id.clone()))
-                    .cloned(),
-            );
-            out.sections.extend(
-                snap.sections
-                    .iter()
-                    .filter(|x| s.insert(x.id.clone()))
-                    .cloned(),
-            );
-            out.nodes.extend(
-                snap.nodes
-                    .iter()
-                    .filter(|x| n.insert(x.id.clone()))
-                    .cloned(),
-            );
-            out.edges.extend(
-                snap.edges
-                    .iter()
-                    .filter(|x| l.insert(x.id.clone()))
-                    .cloned(),
-            );
-        }
-        out
+        MemorySnapshot::merged(self.parts.iter().map(|p| &*p.snapshot))
     }
 }
 

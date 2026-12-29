@@ -85,6 +85,7 @@ class BankSnapshotBudget(
             snapshot.episodes.sumOf { e -> e.userPrompt.length.toLong() + e.chunks.sumOf { it.text.length.toLong() } } +
                 snapshot.sections.sumOf { it.text.length.toLong() } +
                 snapshot.nodes.sumOf { it.text.length.toLong() } +
+                snapshot.tagged.sumOf { tag -> RECORD_SIZE + tag.memories.keys.sumOf { it.length.toLong() } } +
                 RECORD_SIZE * (snapshot.episodes.size + snapshot.sections.size + snapshot.nodes.size + snapshot.edges.size)
     }
 }

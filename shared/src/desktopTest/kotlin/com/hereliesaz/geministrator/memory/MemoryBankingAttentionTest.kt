@@ -80,14 +80,14 @@ class MemoryBankingAttentionTest {
             createdAtEpochMillis = 1L,
         )
         val wasmTag = MemoryNode(
-            id = MemoryNodeId("wasm-tag"),
+            id = memoryTagId("Web Wasm"),
             kind = MemoryNodeKind.NounTag,
             text = "Web Wasm",
             sourceEpisodeIds = setOf(episode.id),
             createdAtEpochMillis = 2L,
         )
         val testTag = MemoryNode(
-            id = MemoryNodeId("test-tag"),
+            id = memoryTagId("test"),
             kind = MemoryNodeKind.VerbTag,
             text = "test",
             sourceEpisodeIds = setOf(episode.id),

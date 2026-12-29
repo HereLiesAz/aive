@@ -12,6 +12,7 @@ import uniffi.aive_ffi.consolidateClerk
 import uniffi.aive_ffi.consolidateContrast
 import uniffi.aive_ffi.consolidateMergeContrast
 import uniffi.aive_ffi.consolidateSimilar
+import uniffi.aive_ffi.textBlocks
 
 /** The bank's own JSON codec: the one the SQLite rows are written in, which Rust's record bodies are proved equal to (`bank_parity.rs`). */
 private val bodies get() = MemoryPersistence.defaultJson
@@ -56,6 +57,10 @@ internal actual fun consolidateClerkNatively(role: MemoryMicroAgentRole, packet:
         ),
         nowEpochMillis,
     ).toKotlin()
+}
+
+internal actual fun textBlocksNatively(text: String): List<MemoryBlock> = refusing {
+    textBlocks(text).map { MemoryBlock(it.heading, it.text) }
 }
 
 internal actual fun consolidateContrastNatively(bankPath: String, episodeId: MemoryEpisodeId, nowEpochMillis: Long): MemoryMutationBatch? = refusing {

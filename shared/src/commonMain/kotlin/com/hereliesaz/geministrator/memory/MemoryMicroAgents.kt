@@ -266,8 +266,8 @@ class MemoryMicroAgentRouter(
 
             MemoryMicroAgentRole.PhraseSynthesizer -> validateSemanticRole(
                 batch,
-                setOf(MemoryNodeKind.Phrase),
-                setOf(MemoryRelationKind.Composes),
+                setOf(MemoryNodeKind.Phrase, MemoryNodeKind.NounTag, MemoryNodeKind.VerbTag),
+                setOf(MemoryRelationKind.Indexes),
             )
 
             MemoryMicroAgentRole.SummarySynthesizer -> validateSemanticRole(
@@ -299,13 +299,24 @@ class MemoryMicroAgentRouter(
     private fun mergeBatches(batches: List<MemoryMutationBatch>): MemoryMutationBatch {
         val merged = MemoryMutationBatch(
             sectionsToAdd = batches.flatMap(MemoryMutationBatch::sectionsToAdd),
-            nodesToAdd = batches.flatMap(MemoryMutationBatch::nodesToAdd),
+            nodesToAdd = oneOfEachTag(batches.flatMap(MemoryMutationBatch::nodesToAdd)),
             edgesToAdd = batches.flatMap(MemoryMutationBatch::edgesToAdd),
         )
         require(merged.sectionsToAdd.map { it.id }.distinct().size == merged.sectionsToAdd.size)
         require(merged.nodesToAdd.map { it.id }.distinct().size == merged.nodesToAdd.size)
         require(merged.edgesToAdd.map { it.id }.distinct().size == merged.edgesToAdd.size)
         return merged
+    }
+
+    /** [nodes] with a tag two clerks both found (a word that is a noun and a verb) once, from what either found it in. */
+    private fun oneOfEachTag(nodes: List<MemoryNode>): List<MemoryNode> {
+        val (tags, others) = nodes.partition { it.id.isTag }
+        return others + tags.groupBy { it.id }.values.map { same ->
+            same.first().copy(
+                sourceEpisodeIds = same.flatMapTo(linkedSetOf()) { it.sourceEpisodeIds },
+                sourceSectionIds = same.flatMapTo(linkedSetOf()) { it.sourceSectionIds },
+            )
+        }
     }
 
     private fun MemoryWorkPacket.withRoleInstruction(role: MemoryMicroAgentRole): MemoryWorkPacket = copy(

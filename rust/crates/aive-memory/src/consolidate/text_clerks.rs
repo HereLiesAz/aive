@@ -7,23 +7,17 @@ use std::collections::{BTreeMap, HashMap};
 use indexmap::IndexMap;
 use unicode_general_category::{get_general_category, GeneralCategory};
 
-use super::analyzer::{Analyzer, Concept, ConceptKind, VerbObject};
+use super::analyzer::{Analyzer, ConceptKind, VerbObject};
 use super::clerks::{ClerkError, MutationBatch, Role, Section, WorkItem, WorkPacket};
 use super::kt::{is_blank, is_not_blank, trim, units};
 use super::model::{Edge, Node, NodeKind, Relation};
 use super::salience::{idf, score, terms, Score};
 use super::section::sections;
-use super::similarity::{TAG_KEY, TAG_LIST_SEPARATOR};
 use super::synthesis::memory_semantic_key;
+use crate::bank::tags::tag_id;
 
 const MAX_SECTION_CHARS: usize = 1_200;
 const SECTION_ORDINAL_STRIDE: i32 = 1_000;
-/// On a verb's tag: the keys of the entities it is said of, one per pair.
-pub const TAG_OBJECTS: &str = "objectKeys";
-/// On a verb's tag: the words of each pair, in the order of [`TAG_OBJECTS`].
-pub const TAG_PHRASES: &str = "objectPhrases";
-/// On a verb's tag: which of its source sections each pair is from, in the order of [`TAG_OBJECTS`].
-pub const TAG_PLACES: &str = "objectSections";
 
 fn metadata(role: &str, extra: &[(&str, String)]) -> BTreeMap<String, String> {
     let mut m = BTreeMap::new();
@@ -272,15 +266,41 @@ fn extend_set(into: &mut Vec<String>, more: impl IntoIterator<Item = String>) {
     }
 }
 
-/// A tag being gathered: the concept, the items it occurs in, and for a verb each thing it is said of with the item that says so.
-struct Gathered<'a> {
-    concept: Concept,
-    items: Vec<&'a WorkItem>,
-    pairs: Vec<(VerbObject, usize)>,
+/// The record of the tag `text` names, said by `items`, and the links that say each of `memories` holds it. The bank keeps one record for a tag
+/// however many clerks propose it, and the links as places in the memories' lists ([`crate::bank::tags`]).
+#[allow(clippy::too_many_arguments)]
+fn tag_of_items(
+    packet: &WorkPacket,
+    role: Role,
+    kind: NodeKind,
+    text: &str,
+    items: &[&WorkItem],
+    memories: &[&str],
+    link: &str,
+    now: i64,
+) -> Result<(Node, Vec<Edge>), ClerkError> {
+    let id = tag_id(text);
+    let salience = items.iter().map(|i| i.salience()).fold(0.0, f32::max);
+    let mut node = checked_node(id.clone(), kind, trim(text), salience, 1.0, now)?;
+    node.source_episode_ids = vec![packet.episode_id.clone()];
+    for item in items {
+        extend_set(&mut node.source_episode_ids, item.source_episode_ids());
+        extend_set(&mut node.source_section_ids, item.source_section_ids());
+    }
+    node.metadata = metadata(role.name(), &[]);
+    let links = memories
+        .iter()
+        .enumerate()
+        .map(|(part, memory)| {
+            let id_of_link = format!("{}:edge:{link}:{part}", namespace(packet, role));
+            checked_edge(id_of_link, &id, memory, Relation::Indexes, 1.0, now)
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((node, links))
 }
 
 /// The noun clerk (`role` is `NounTagger`) or the verb clerk (`VerbTagger`): one tag for each entity or action the packet's texts name, in
-/// their words, indexing every text that names it.
+/// their words, and that every text that names it holds it.
 pub fn tag_packet(
     packet: &WorkPacket,
     role: Role,
@@ -292,180 +312,113 @@ pub fn tag_packet(
     } else {
         (NodeKind::VerbTag, ConceptKind::Action)
     };
-    let mut tags: IndexMap<String, Gathered<'_>> = IndexMap::new();
+    let mut tags: IndexMap<String, (String, Vec<&WorkItem>)> = IndexMap::new();
     for item in &packet.items {
-        let analysis = analyzer.analyze(&item.text);
-        for concept in analysis.concepts {
+        for concept in analyzer.analyze(&item.text).concepts {
             if concept.kind != concept_kind {
                 continue;
             }
-            tags.entry(concept.key.clone())
-                .or_insert_with(|| Gathered {
-                    concept,
-                    items: Vec::new(),
-                    pairs: Vec::new(),
-                })
-                .items
-                .push(item);
-        }
-        for pair in analysis.verb_objects {
-            if let Some(tag) = tags.get_mut(&pair.action_key) {
-                tag.pairs.push((pair, tag.items.len() - 1));
+            let (_, items) = tags
+                .entry(tag_id(&concept.text))
+                .or_insert_with(|| (concept.text, Vec::new()));
+            if items.last().is_none_or(|last| last.id != item.id) {
+                items.push(item);
             }
         }
     }
-    let ns = namespace(packet, role);
-    let mut nodes: Vec<Node> = Vec::new();
-    let mut edges: Vec<Edge> = Vec::new();
-    for (index, (key, tag)) in tags.into_iter().enumerate() {
-        let node_id = format!("{ns}:node:{index}:{}", id_part(&key));
-        let mut episodes = vec![packet.episode_id.clone()];
-        let mut sections: Vec<String> = Vec::new();
-        for item in &tag.items {
-            extend_set(&mut episodes, item.source_episode_ids());
-            extend_set(&mut sections, item.source_section_ids());
-        }
-        let salience = tag.items.iter().map(|i| i.salience()).fold(0.0, f32::max);
-        let mut extra = vec![(TAG_KEY, key)];
-        if !tag.pairs.is_empty() {
-            let join = |f: &dyn Fn(&(VerbObject, usize)) -> String| {
-                tag.pairs
-                    .iter()
-                    .map(|p| f(p).replace(TAG_LIST_SEPARATOR, " "))
-                    .collect::<Vec<_>>()
-                    .join(TAG_LIST_SEPARATOR)
-            };
-            // A pair's place is among the tag's own sections, so that no id is written twice.
-            let place = |at: usize| {
-                let section = tag.items[at].source_section_ids().into_iter().next();
-                section
-                    .and_then(|s| sections.iter().position(|x| *x == s))
-                    .map_or(String::new(), |p| p.to_string())
-            };
-            extra.push((TAG_OBJECTS, join(&|(p, _)| p.entity_key.clone())));
-            extra.push((TAG_PHRASES, join(&|(p, _)| p.text.clone())));
-            extra.push((TAG_PLACES, join(&|(_, at)| place(*at))));
-        }
-        let mut node = checked_node(
-            node_id.clone(),
-            node_kind,
-            tag.concept.text,
-            salience,
-            1.0,
-            now,
+    let mut batch = MutationBatch::default();
+    for (index, (text, items)) in tags.into_values().enumerate() {
+        let memories: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+        let link = index.to_string();
+        let (node, links) = tag_of_items(
+            packet, role, node_kind, &text, &items, &memories, &link, now,
         )?;
-        node.source_episode_ids = episodes;
-        node.source_section_ids = sections;
-        node.metadata = metadata(role.name(), &extra);
-        nodes.push(node);
-        for (part, item) in tag.items.iter().enumerate() {
-            let mut e = checked_edge(
-                format!("{ns}:edge:{index}:{part}"),
-                &node_id,
-                &item.id,
-                Relation::Indexes,
-                1.0,
-                now,
-            )?;
-            e.metadata = metadata(role.name(), &[]);
-            edges.push(e);
-        }
+        batch.nodes_to_add.push(node);
+        batch.edges_to_add.extend(links);
     }
-    Ok(MutationBatch {
-        nodes_to_add: nodes,
-        edges_to_add: edges,
-        ..MutationBatch::default()
-    })
+    Ok(batch)
 }
 
 // ---------------------------------------------------------------------------------------------
 // Phrases: a verb and what the chat says it of.
 // ---------------------------------------------------------------------------------------------
 
-/// One phrase for each thing a verb's tag says it is said of, in the chat's words, composed of the two tags. A pair said in several
-/// sections is one phrase of them all. A verb tag that records no pair (a model wrote it) makes none: nothing says what it was said of.
-pub fn synthesize_phrases(packet: &WorkPacket, now: i64) -> Result<MutationBatch, ClerkError> {
+/// One phrase for each thing the packet's memories say a verb of, in their words, which holds the tags of the two. A pair said in several
+/// memories is one phrase of them all.
+pub fn synthesize_phrases(
+    packet: &WorkPacket,
+    now: i64,
+    analyzer: &Analyzer<'_>,
+) -> Result<MutationBatch, ClerkError> {
+    struct Said<'a> {
+        text: String,
+        verb: String,
+        object: String,
+        items: Vec<&'a WorkItem>,
+    }
     let role = Role::PhraseSynthesizer;
-    let nouns: Vec<(&str, &WorkItem, Vec<String>)> = packet
-        .items
-        .iter()
-        .filter(|i| i.kind == "node:NounTag")
-        .filter_map(|i| Some((i.metadata.get(TAG_KEY)?.as_str(), i, i.source_section_ids())))
-        .collect();
-    let mut phrases: IndexMap<(&str, &str, String), (&WorkItem, &WorkItem, String, Vec<String>)> =
-        IndexMap::new();
-    for verb in packet.items.iter().filter(|i| i.kind == "node:VerbTag") {
-        let list = |key: &str| -> Vec<&str> {
-            verb.metadata
-                .get(key)
-                .map(|v| v.split(TAG_LIST_SEPARATOR).collect())
-                .unwrap_or_default()
+    let mut phrases: IndexMap<(String, String, String), Said<'_>> = IndexMap::new();
+    for item in &packet.items {
+        let analysis = analyzer.analyze(&item.text);
+        // The words of a tag, as the text writes them.
+        let words = |key: &str| {
+            let named = analysis.concepts.iter().find(|c| c.key == key);
+            named.map(|c| c.text.clone())
         };
-        let own = verb.source_section_ids();
-        let places = list(TAG_PLACES);
-        for (at, (object, text)) in list(TAG_OBJECTS)
-            .into_iter()
-            .zip(list(TAG_PHRASES))
-            .enumerate()
+        for VerbObject {
+            action_key,
+            entity_key,
+            text,
+        } in &analysis.verb_objects
         {
-            let section = places
-                .get(at)
-                .and_then(|p| p.parse::<usize>().ok())
-                .and_then(|p| own.get(p));
-            // The tag of this section, or any with the same words when the pair's object is named in an earlier one.
-            let same = || nouns.iter().filter(|(key, _, _)| *key == object);
-            let noun = same()
-                .find(|(_, _, sections)| section.is_some_and(|s| sections.contains(s)))
-                .or_else(|| same().next());
-            let Some((_, noun, _)) = noun else {
+            let (Some(verb), Some(object)) = (words(action_key), words(entity_key)) else {
                 continue;
             };
             if is_blank(text) {
                 continue;
             }
-            let key = (
-                verb.id.as_str(),
-                noun.id.as_str(),
-                memory_semantic_key(text),
-            );
-            let phrase = phrases
-                .entry(key)
-                .or_insert_with(|| (verb, noun, trim(text), Vec::new()));
-            extend_set(&mut phrase.3, section.cloned());
+            let key = (tag_id(&verb), tag_id(&object), memory_semantic_key(text));
+            let said = phrases.entry(key).or_insert_with(|| Said {
+                text: trim(text),
+                verb,
+                object,
+                items: Vec::new(),
+            });
+            if said.items.last().is_none_or(|last| last.id != item.id) {
+                said.items.push(item);
+            }
         }
     }
     let ns = namespace(packet, role);
-    let mut nodes: Vec<Node> = Vec::new();
-    let mut edges: Vec<Edge> = Vec::new();
-    for (index, (verb, noun, text, sections)) in phrases.into_values().enumerate() {
-        let id = format!("{ns}:node:{index}:{}", id_part(&text));
-        let mut episodes = vec![packet.episode_id.clone()];
-        extend_set(&mut episodes, verb.source_episode_ids());
-        extend_set(&mut episodes, noun.source_episode_ids());
-        let salience = (verb.salience() + noun.salience()) / 2.0;
-        let mut node = checked_node(id.clone(), NodeKind::Phrase, text, salience, 1.0, now)?;
-        node.source_episode_ids = episodes;
-        node.source_section_ids = sections;
-        node.metadata = metadata(role.name(), &[]);
-        nodes.push(node);
-        for (part, tag) in [verb, noun].into_iter().enumerate() {
-            let mut e = checked_edge(
-                format!("{ns}:edge:{index}:{part}"),
-                &id,
-                &tag.id,
-                Relation::Composes,
-                1.0,
-                now,
-            )?;
-            e.metadata = metadata(role.name(), &[]);
-            edges.push(e);
+    let mut batch = MutationBatch::default();
+    let mut tags: IndexMap<String, Node> = IndexMap::new();
+    for (index, said) in phrases.into_values().enumerate() {
+        let id = format!("{ns}:node:{index}:{}", id_part(&said.text));
+        let of = [
+            (NodeKind::VerbTag, &said.verb),
+            (NodeKind::NounTag, &said.object),
+        ];
+        for (part, (kind, text)) in of.into_iter().enumerate() {
+            let link = format!("{index}:{part}");
+            let (node, links) =
+                tag_of_items(packet, role, kind, text, &said.items, &[&id], &link, now)?;
+            batch.edges_to_add.extend(links);
+            let known = tags.entry(node.id.clone()).or_insert_with(|| node.clone());
+            extend_set(&mut known.source_episode_ids, node.source_episode_ids);
+            extend_set(&mut known.source_section_ids, node.source_section_ids);
         }
+        let salience = said.items.iter().map(|i| i.salience()).fold(0.0, f32::max);
+        let mut node = checked_node(id, NodeKind::Phrase, said.text, salience, 1.0, now)?;
+        node.source_episode_ids = vec![packet.episode_id.clone()];
+        for item in &said.items {
+            extend_set(&mut node.source_episode_ids, item.source_episode_ids());
+            extend_set(&mut node.source_section_ids, item.source_section_ids());
+        }
+        node.metadata = metadata(role.name(), &[]);
+        batch.nodes_to_add.push(node);
     }
-    Ok(MutationBatch {
-        nodes_to_add: nodes,
-        edges_to_add: edges,
-        ..MutationBatch::default()
-    })
+    batch.nodes_to_add.extend(tags.into_values());
+    Ok(batch)
 }
 
 #[cfg(test)]
@@ -484,14 +437,6 @@ mod tests {
             neighborhood: Vec::new(),
             instruction: String::new(),
         }
-    }
-
-    fn shown(node: &Node) -> WorkItem {
-        let mut item = WorkItem::new(&node.id, &format!("node:{:?}", node.kind), &node.text);
-        item.metadata = node.metadata.clone();
-        item.metadata
-            .insert("sourceSectionIds".into(), node.source_section_ids.join(","));
-        item
     }
 
     fn section(id: &str, text: &str) -> WorkItem {
@@ -545,20 +490,13 @@ mod tests {
                 "{name}"
             );
         }
-        let tags = nouns
-            .nodes_to_add
-            .iter()
-            .chain(&verbs.nodes_to_add)
-            .map(shown)
-            .collect();
-        let phrases = synthesize_phrases(
-            &WorkPacket {
-                items: tags,
-                ..packet
-            },
-            1,
-        )
-        .unwrap();
+        let mut phrases = synthesize_phrases(&packet, 1, &analyzer()).unwrap();
+        phrases.nodes_to_add.retain(|n| n.kind == NodeKind::Phrase);
+        assert!(!verbs.nodes_to_add.is_empty());
+        for phrase in &phrases.nodes_to_add {
+            let tags = phrases.edges_to_add.iter().filter(|e| e.to == phrase.id);
+            assert_eq!(tags.count(), 2, "{}", phrase.text);
+        }
         assert!(phrases.nodes_to_add.len() >= 301);
         for phrase in &phrases.nodes_to_add {
             assert!(

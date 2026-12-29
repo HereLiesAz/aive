@@ -434,6 +434,7 @@ class LineageMemoryStore(
             sections = parts.flatMap { it.sections }.distinctBy { it.id },
             nodes = parts.flatMap { it.nodes }.distinctBy { it.id },
             edges = parts.flatMap { it.edges }.distinctBy { it.id },
+            tagged = mergedTags(parts.map { it.tagged }),
             queue = ownPart.queue,
         )
     }

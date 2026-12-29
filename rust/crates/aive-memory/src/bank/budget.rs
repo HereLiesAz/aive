@@ -31,7 +31,8 @@ pub fn snapshot_size(snapshot: &MemorySnapshot) -> u64 {
         + snapshot.sections.len()
         + snapshot.nodes.len()
         + snapshot.edges.len();
-    texts as u64 + records as u64 * RECORD_SIZE
+    let tagged = std::mem::size_of_val(snapshot.tagged.as_slice());
+    texts as u64 + records as u64 * RECORD_SIZE + tagged as u64
 }
 
 #[derive(Default)]

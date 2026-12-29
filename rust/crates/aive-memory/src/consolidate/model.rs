@@ -66,6 +66,12 @@ impl NodeKind {
         )
     }
 
+    /// Clerk-made kinds that are merged with one another when they are alike. A tag is not: it is one record already, and its likeness to
+    /// another is their link in the graph of tags.
+    pub fn is_consolidated(self) -> bool {
+        self.is_clerk_memory() && !matches!(self, NodeKind::NounTag | NodeKind::VerbTag)
+    }
+
     /// `MemoryVariantRegister.CLAIM_KINDS`: kinds that carry statements.
     pub fn is_claim(self) -> bool {
         matches!(

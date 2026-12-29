@@ -48,7 +48,7 @@ pub fn alike(store: &SqlMemoryStore, bank: &Bank) -> Result<Vec<Edge>> {
     let kinds: HashMap<&str, NodeKind> = bank
         .nodes
         .iter()
-        .filter(|n| n.kind.is_clerk_memory() && !merged.contains(n.id.as_str()))
+        .filter(|n| n.kind.is_consolidated() && !merged.contains(n.id.as_str()))
         .map(|n| (n.id.as_str(), n.kind))
         .collect();
     let spaces = store.vector_spaces()?;
