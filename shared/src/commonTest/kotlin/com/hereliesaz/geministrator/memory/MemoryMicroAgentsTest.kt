@@ -95,7 +95,6 @@ class MemoryMicroAgentsTest {
                     modelId = "model-$role",
                     maxInputItems = if (index == 0) 5 else 12,
                     maxInputChars = if (index == 1) 2_048 else 8_000,
-                    maxMutations = if (index == 2) 7 else 48,
                 ),
             )
         }
@@ -103,13 +102,11 @@ class MemoryMicroAgentsTest {
             MemoryConsolidationPolicy(
                 maxPacketItems = 24,
                 maxPacketChars = 12_000,
-                maxMutationsPerPacket = 96,
             ),
         )
 
         assertEquals(5, constrained.maxPacketItems)
         assertEquals(1_024, constrained.maxPacketChars)
-        assertEquals(7, constrained.maxMutationsPerPacket)
     }
 
     private class RecordingMicroAgent(
@@ -130,12 +127,10 @@ class MemoryMicroAgentsTest {
             modelId: String,
             maxInputItems: Int = 24,
             maxInputChars: Int = 12_000,
-            maxMutations: Int = 96,
         ): MemoryMicroAgentModelSpec = MemoryMicroAgentModelSpec(
             modelId = modelId,
             maxInputItems = maxInputItems,
             maxInputChars = maxInputChars,
-            maxMutations = maxMutations,
             requirements = if (role == MemoryMicroAgentRole.AssociationLinker) {
                 MemoryModelRequirements.embeddings()
             } else {

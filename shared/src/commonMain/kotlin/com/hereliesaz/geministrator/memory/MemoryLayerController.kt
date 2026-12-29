@@ -937,10 +937,9 @@ class MemoryLayerController(
             if (held.agents === agents) { readOnlyTools[key] = held; return@withLock held }
         }
         val store = readOnlyBank(banks.store(bank))
-        val summarizer = MemorySummarizerChain()
         val embedder = if (withEmbedder) AgentMemoryLayer.embedderFor(agents) else null
         // Rust reads the bank's file (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7).
-        val tool: MemoryTool = NativeBackedMemoryTool(store, MemoryConsolidationQueue(store), summarizer, embedder = embedder)
+        val tool: MemoryTool = NativeBackedMemoryTool(store, MemoryConsolidationQueue(store), embedder = embedder)
         val recall = ReadOnlyRecall(agents, tool)
         readOnlyTools[key] = recall
         // The tools are light (Rust holds the indexes). Only the number of tool objects is capped.
