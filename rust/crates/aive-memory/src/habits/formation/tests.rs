@@ -1,5 +1,5 @@
 //! Ported from `HabitFormationTest`, `HabitDeclineRestartsCountTest`, `HabitDeliberationTest` and
-//! `HabitOverrideTest` (the Kotlin tests stay the parity oracle).
+//! `HabitOverrideTest`.
 
 use super::*;
 use crate::habits::offers;

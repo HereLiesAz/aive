@@ -1,4 +1,4 @@
-//! The procedure store (`ProcedureStore.kt`, `SqlProcedureStore.kt`, `Procedure.sq`): a workflow-owned,
+//! The procedure store (Kotlin reads it through `ProcedureStore.kt`): a workflow-owned,
 //! add-only catalogue of receipts, procedure definitions, evidence and sidecar artifacts, in SQLite with the
 //! schema Kotlin's SQLDelight file defines. Every mutation validates the same invariants inside one
 //! transaction; the revision is read from SQLite on every operation, never cached; a stored row that is

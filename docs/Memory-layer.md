@@ -91,18 +91,18 @@ not similar, they are a contrast, and memory keeps both. The implementation is a
 
 ### Contrast, variant register, divergence marker
 
-All of this is deterministic code in the engine (`MemoryContrast.kt`, `MemoryVariantRegister.kt`),
+All of this is deterministic code in the engine (`aive_memory::consolidate::{contrast, variant}`),
 the same for every clerk engine, and none of it judges which memory is right.
 
-- **Contrast** (`MemoryContrast.between`): tokenize both texts, fold entity aliases
-  (`MemoryAliases`, a small explicit alias table: "Postgres", "PostgreSQL", "psql" are one name), and
+- **Contrast** (`contrast::between`): tokenize both texts, fold entity aliases
+  (a small explicit alias table: "Postgres", "PostgreSQL", "psql" are one name), and
   align them by longest common subsequence. The shared tokens are the frame; each gap is a slot. A pair
   contrasts when the shared part holds at least half the content words of the shorter text and some
   slot either holds different content words on both sides, at least one of which looks like a filler
   (a number or identifier, a capitalized name, a quoted string, or a value word such as
   `enabled`/`disabled`, `tabs`/`spaces`), or carries negation on one side only. A repeat, an aliased
   spelling or an added word ("…today") is not a contrast. When WordNet is loaded
-  (`MemoryContrastLexicon`, most frequent senses only, nouns and verbs): a slot whose words pair up
+  (`ContrastLexicon`, most frequent senses only, nouns and verbs): a slot whose words pair up
   as synonyms (a shared synset among each word's three most frequent senses: "begin"/"start",
   "car"/"automobile") is the same filler said two ways, not a contrast; and a slot holding two
   different concepts under one parent (most frequent senses in the same lexicographer file sharing a
@@ -117,15 +117,14 @@ the same for every clerk engine, and none of it judges which memory is right.
   ancestors'; never another workflow's read-only bank) and links every contrasting pair, writing the
   marker into the workflow's own bank. When a merge marries lineages, the engine compares the
   memories of the married sides and marks their contrasts in the merging workflow's bank
-  (`MemoryVariantRegister.mergeMutationFor`). The marker is structural and advisory: it says the two
+  (`variant::merge_mutation_for`). The marker is structural and advisory: it says the two
   differ, nothing more. A consolidated memory takes over its members' markers and attestations.
 - **Variant register**: for each frame, a `Frame` node and one `Variant` node per filler
   (`VariantOf`), and an `Attests` edge from every memory that states that filler. Each attestation
   records age (the memory's record time, its episode times and, when the text states an ISO date, that
   event date), context (sessions, project, workflow run, task run, role), subject (the frame's words
   before the first slot) and source episodes; a variant's occurrence count is its distinct source
-  episodes. It is add-only and keyed by content, so writing it twice is a no-op. Its edges are `VariantOf` and `Attests`
-  (`MemoryVariantRegister`). Nothing in it is ranked as correct.
+  episodes. It is add-only and keyed by content, so writing it twice is a no-op. Its edges are `VariantOf` and `Attests`. Nothing in it is ranked as correct.
 - **Recall unit**: every recall result with an unresolved divergence carries its divergent partners
   (`MemoryRecallHit.conflicts`, from `Diverges`) and, in banks an older release wrote, any deliberation
   records about them, including partners out of the query's scope or did not match. Ranking, the result budget, the
@@ -162,7 +161,8 @@ the same for every clerk engine, and none of it judges which memory is right.
   the session as a recollection (`MemorySessionObserver.noteRecollection`, a part labelled `Recollection`
   that names the memories it recalled). Nothing is written at the moment of surfacing.
 - **Gist rendering** (`MemoryGist.kt`). Injected recall shows the time range and lineage, a short
-  one-line summary (240 characters, 400 at the detail level), and notes for divergence; no numeric scores, no node ids, no full stored text. Storage is unchanged.
+  one-line summary (240 characters; at the detail level the text cut to its size × its weight, between 400 and
+  1,500 characters), and what diverges from it; no numeric scores, no node ids, no full stored text. Storage is unchanged.
 
 ### Why not a self-edited knowledge wiki
 
@@ -189,7 +189,7 @@ The one place run history can change how an agent is instructed is outside this 
 deterministic heuristics over failures, fixes and the keeper's corrections propose an edit of a role's
 instructions, with its evidence, and applied only when the keeper approves it ([Procedural memory
 §10](architecture/PROCEDURAL_MEMORY.md)). The proposals are recorded (`RoleInstructionProposalLedger`),
-but no panel in the world shows them yet, so none can be approved today (planned).
+and shown for approval under Evolve.
 Memories themselves are never rewritten.
 
 ## Workflow banks and lineage
@@ -351,9 +351,7 @@ history is held (`rawUsage`: characters and episodes), nothing more.
 ### Hardening of the memory layer (F9)
 
 - **The store has no replace, clear or delete.** `MemoryStore` offers reads and `commit` (a compare-and-set
-  append of a `MemoryStoreMutation`); the earlier `replace` and `replaceIfRevision`, which only forgetting,
-  raw-retention purging and whole-bank import used, are gone, and so is the SQL store's delete-everything
-  helper. `MemoryNeverDeletesTest` keeps the public API of the controller, the stores and the lineage free
+  append of a `MemoryStoreMutation`). `MemoryNeverDeletesTest` keeps the public API of the controller, the stores and the lineage free
   of any method that removes or replaces.
 - **Import and restore only add.** `importJson` (one swarm's export), `restoreEverythingJson` (a backup),
   `importChatArchives` and `importProceduresJson` deposit what they bring as new records beside what is held
@@ -445,7 +443,7 @@ memories are consolidated), the engine builds a top-down summary tree
   weight from its salience (`w = confidence × (1 − (1 − salience)(1 − strength))`, strength 0 for a
   new node), and it records the folded `originalSize` and `rewritePass`. No separate, tighter budget
   is set toward the root: folding children already makes each level shorter and further along the curve.
-- **Cost**: the root records `treeNodes`, `treeModelCalls`, `treeEmbeddingCalls` and `treeMillis`;
+- **Cost**: the root records `treeNodes`, `treeEmbeddingCalls` and `treeMillis`;
   every interior node records its `summarizer` and `summaryMillis`.
 
 Tree nodes are views of an episode, not ranked recall results: recall walks no edge into them, and a
@@ -475,7 +473,7 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
   (`SPATIAL_MAX_SPORES`) and 3,000 links (`SPATIAL_MAX_ASSOCIATIONS`), with small clerks
   collecting a finished creature's spores or patrolling the strands. A tapped note opens in a floating
   note panel with its links and backlinks. See [Memory-Web.md](Memory-Web.md).
-- **Settings › Memory** (`SettingsMemory.kt`) has no on/off switch: the layer and habit learning are always on (the old `enabled` and `proceduralTraceCaptureEnabled` settings were removed). It has the keeper's controls over what
+- **Settings › Memory** (`SettingsMemory.kt`) has no on/off switch: the layer and habit learning are always on. It has the keeper's controls over what
   is held: **Export as notes** (`MemoryWebExport`) and **Export as one
   file** (JSON), and a passphrase-sealed **Back up** and **Restore from a
   file** (`MemoryBackup`; a restore adds the file's memory to what is held). There is no forget, no wipe of the whole memory
@@ -586,8 +584,6 @@ Not covered: the orchestration specialists and the memory clerks use the same An
 
 **Showing it.** `OnDeviceTextGenerator.prefixStats()` (null by default) and `OnDeviceTextRuntimeSource.activePrefixStats()` carry the active runtime's hits, misses, fallbacks and off-switch into `OnDeviceSmallTaskSetting.promptReuse` (desktop `Main.kt`, `MainActivity.kt`). The This device section does not draw that field today: it shows the runtime label and the adapter note on the Small tasks switch only.
 
-The browser ONNX runtime (`BrowserOrt.wasmJs.kt`, `aive-ort.js`) was removed with the web build (2026-12-20). Its platform-free half, `OrtWeb.kt` and `OrtWebTest`, was removed too (2026-12-21).
-
 Hardware selection is a runtime concern, not an artifact-family label. An ONNX model is not a CUDA, CoreML, QNN, or WebGPU model merely because one of those providers may execute it.
 
 ## Hardware execution policy
@@ -643,4 +639,4 @@ Contradiction awareness belongs to the ordinary agent, not to the memory clerks.
 
 ### Import external chat history
 
-The chat-history import (`MemoryLayerController.importChatArchives`) is reached from Settings > Memory (**Import chat history**, `SettingsMemoryWrite.kt`), which reports messages imported and the failure cases. It appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. All imported text joins the collective memory, is redacted before storage, and is processed by the normal clerks, without a separate trust category or access grant. Importing the archive is sufficient authorization to include it. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. Every import adds all of its messages, each under its own import run, so the same document imported again is held again and weighs again. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; importing again adds the document again. No existing graph is replaced.
+The chat-history import (`MemoryLayerController.importChatArchives`) is reached from Settings > Memory (**Import chat history**, `SettingsMemoryWrite.kt`), which reports messages imported and the failure cases. It appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. All imported text is stored as it is in the file, nothing scrubbed or cut, in a bank of its own, and is processed by the normal clerks, without a separate trust category or access grant. Importing the archive is sufficient authorization to include it. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. Every import adds all of its messages, each under its own import run, so the same document imported again is held again and weighs again. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; importing again adds the document again. No existing graph is replaced.

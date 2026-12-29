@@ -1,7 +1,7 @@
 package com.hereliesaz.geministrator.memory.procedural
 
 /*
- * Slice 6 of docs/RUST-MEMORY-SWITCHOVER.md, fifth step: the habit logic that reads formed values rather than receipts
+ * Slice 6 of docs/archive/RUST-MEMORY-SWITCHOVER.md, fifth step: the habit logic that reads formed values rather than receipts
  * (rust/crates/aive-ffi/src/habits_values.rs, ABI 44). Every call is pure. On Android and the desktop a library that is missing or from
  * another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback.
  */

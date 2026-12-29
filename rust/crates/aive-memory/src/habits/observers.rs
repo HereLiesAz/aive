@@ -1,6 +1,5 @@
-//! The workflow observers that turn a run into habit receipts (`workflow/ProcedureVerification.kt`,
-//! `ProcedureVerificationObserver.kt`, `HabitDecisionObserver.kt`, `HabitFlagObserver.kt` and
-//! `HabitReplayObserver.kt`). Each reads a run and its definition, runs nothing and never affects the run.
+//! The workflow observers that turn a run into habit receipts: reviews, decisions, flags and
+//! replays. Each reads a run and its definition, runs nothing and never affects the run.
 //!
 //! Kotlin's `Project`, `WorkflowDefinition` and `WorkflowRun` are objects the host owns; what these read
 //! of them is the plain data in [`model`]. Task statuses are `aive_core::workflow::readiness::RunStatus`;

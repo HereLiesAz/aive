@@ -1,4 +1,4 @@
-//! Decisions and the macro maker's pure pieces across the boundary, slice 6 of `docs/RUST-MEMORY-SWITCHOVER.md` (fourth step):
+//! Decisions and the macro maker's pure pieces across the boundary, slice 6 of `docs/archive/RUST-MEMORY-SWITCHOVER.md` (fourth step):
 //! the `HABIT-DECISION` lines a model writes, the replayable body of an action and its sidecar address, the fold of several
 //! calls into one slotted body an event can fill, and the cues that recall a body from an event.
 //!

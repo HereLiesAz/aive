@@ -1,4 +1,4 @@
-//! The engine's deterministic contrast step and the variant register it fills (`MemoryVariantRegister.kt`).
+//! The engine's deterministic contrast step and the variant register it fills.
 //!
 //! For each memory of a finished episode, nearby memories of the same kind that share a content word are compared with
 //! [`contrast::between`]. Each contrast adds, append-only: a **divergence marker** (`Diverges`) between the two memories (structural and
@@ -6,8 +6,7 @@
 //! the frame), and an `Attests` edge from each memory to the variant it states, carrying age and context. Nothing here ranks a filler
 //! as correct, removes, edits or hides a memory; writing the register twice is a no-op, since every id derives from content.
 //!
-//! Repeated actions of one frame fold into slots (the action fold, [`super::action`]); between actions the only contrast is the same
-//! call with the same values that ran and failed. [`ActionIndex`] is the contrast step's view of the bank's actions.
+//! Between actions the only contrast is the same call with the same values that ran and failed ([`super::action`]). [`ActionIndex`] is the contrast step's view of the bank's actions.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -24,7 +23,7 @@ pub const RECORDED_AT: &str = "recordedAt";
 pub const EPISODE_AT: &str = "episodeAt";
 pub const EVENT_AT: &str = "eventAt";
 
-/// `ActionFold.derivedFromAction`: every section the memory comes from is an action's.
+/// Whether every section the memory comes from is an action's.
 pub fn derived_from_action(node: &Node, sections: &HashSet<String>) -> bool {
     !sections.is_empty()
         && !node.source_section_ids.is_empty()
@@ -62,7 +61,7 @@ fn stated_date(text: &str) -> Option<String> {
     })
 }
 
-/// `MemoryVariantRegister.attestation`: age (record time, episode times, the date the text states), context (sessions, project, run, task,
+/// An attestation's metadata: age (record time, episode times, the date the text states), context (sessions, project, run, task,
 /// role), subject and source episodes. Empty values are left out.
 pub fn attestation(
     memory: &Node,
@@ -143,7 +142,7 @@ fn claims_of(bank: &Bank) -> Vec<&Node> {
     bank.nodes.iter().filter(|n| n.kind.is_claim()).collect()
 }
 
-/// `MemoryVariantRegister.mutationFor`: the contrast step for the memories of one finished episode.
+/// The contrast step for the memories of one finished episode.
 pub fn mutation_for(
     bank: &Bank,
     episode_id: &str,

@@ -1,4 +1,4 @@
-//! Habit formation and the offer across the boundary, slice 6 of `docs/RUST-MEMORY-SWITCHOVER.md` (second step): the habits a
+//! Habit formation and the offer across the boundary, slice 6 of `docs/archive/RUST-MEMORY-SWITCHOVER.md` (second step): the habits a
 //! workflow's receipts add up to, the sequences they repeat in, and the `Habits` block an offer puts in front of a model.
 //!
 //! Every call is **pure**: the receipts go in as the JSON bodies a procedure bank stores (`NativeProcedureStore::read`'s

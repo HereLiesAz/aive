@@ -1,6 +1,8 @@
 # Memory layer in Rust: the cost-benefit analysis
 
-Status: **design / analysis**, written 2026-12-20. Nothing here was compiled or run; the numbers are those measured for [`HEADLESS_MEMORY_ENGINE.md`](HEADLESS_MEMORY_ENGINE.md) and counts taken from the source tree. It is the analysis the owner asked for after the headless JVM engine, and it **supersedes the recommendation** of [`RUST_MEMORY_LAYER_DECISION.md`](RUST_MEMORY_LAYER_DECISION.md); that paper's facts stand.
+> **Archive.** The analysis that recommended staying in Kotlin. The owner ruled for Rust, for the app too, on the same day (2026-12-20). Kept as history; it is not maintained and names much that is gone.
+
+Status: **design / analysis**, written 2026-12-20. Nothing here was compiled or run; the numbers are those measured for [`HEADLESS_MEMORY_ENGINE.md`](../architecture/HEADLESS_MEMORY_ENGINE.md) and counts taken from the source tree. It is the analysis the owner asked for after the headless JVM engine, and it **supersedes the recommendation** of [`RUST_MEMORY_LAYER_DECISION.md`](RUST_MEMORY_LAYER_DECISION.md); that paper's facts stand.
 
 **Scope (the owner, 2026-12-20).** Git banks, installable workflows, the shared key, the standalone engine and any Rust port are for the **LLM plugin only**. The app keeps its in-process Kotlin layer. App and plugin share one **bank format**, nothing more. "Staying in Kotlin is an acceptable outcome."
 

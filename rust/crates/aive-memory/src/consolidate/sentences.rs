@@ -1,4 +1,4 @@
-//! `memorySentences` (`MemorySectioning.kt`): a sentence split that never breaks inside URLs, paths, versions, decimals, dotted
+//! A sentence split that never breaks inside URLs, paths, versions, decimals, dotted
 //! identifiers or after common abbreviations. Breaks at `.`/`!`/`?` runs followed by whitespace, and at blank lines.
 //!
 //! The protected-span pattern is the Kotlin one with `java.util.regex` (Java 21) classes written out: `\w`, `\d`, `\s` and `\b` are

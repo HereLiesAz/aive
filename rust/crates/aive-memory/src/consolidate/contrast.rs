@@ -1,4 +1,4 @@
-//! Deterministic, non-judging contrast detection (`MemoryContrast.kt`).
+//! Deterministic, non-judging contrast detection.
 //!
 //! A memory's **frame** is what it is about; its **filler** is what it says in that slot. Two memories with the same
 //! frame and different fillers are a contrast: not similar, neither ranked as right. Detecting one is a text diff:
@@ -6,7 +6,7 @@
 //! content and an aligned slot holds different content words on both sides, at least one of which looks like a filler.
 //!
 //! WordNet refines a slot when it is loaded ([`ContrastLexicon`]); with `None` the detector runs as it does before the
-//! lexicon has loaded, which is what the parity fixtures pin.
+//! lexicon has loaded, which is what the frozen fixtures pin.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -28,7 +28,7 @@ pub struct Slot {
     pub right: Vec<String>,
 }
 
-/// `MemoryContrast.Contrast`.
+/// Two memories that differ in a filler, and where.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Contrast {
     /// Normalized frame: the shared tokens with `_` where a slot differs.
@@ -44,7 +44,7 @@ pub struct Contrast {
     pub right_filler_text: String,
 }
 
-/// `MemoryContrast.Token`.
+/// One word of a memory, as written and as compared.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Token {
     pub raw: String,
@@ -230,7 +230,7 @@ fn trim_quotes(s: &str) -> &str {
     s.trim_matches(['\'', '"', '`'])
 }
 
-/// `MemoryContrast.tokens`.
+/// The words of a memory.
 pub fn tokens(text: &str) -> Vec<Token> {
     let chars: Vec<char> = text.chars().collect();
     let mut result = Vec::new();
@@ -340,7 +340,7 @@ pub fn may_share_a_frame(
     in_common > 0 && in_common * 2 >= said(left).min(said(right))
 }
 
-/// `MemoryContrast.between`: the contrast between `left` and `right`, or `None` when they share no frame or differ in no filler.
+/// The contrast between `left` and `right`, or `None` when they share no frame or differ in no filler.
 pub fn between(left: &str, right: &str, lexicon: Option<&dyn ContrastLexicon>) -> Option<Contrast> {
     let mut a = tokens(left);
     let mut b = tokens(right);
@@ -445,7 +445,7 @@ pub fn between(left: &str, right: &str, lexicon: Option<&dyn ContrastLexicon>) -
     })
 }
 
-/// `MemoryContrast.contrasts`.
+/// Whether two memories contrast.
 pub fn contrasts(left: &str, right: &str, lexicon: Option<&dyn ContrastLexicon>) -> bool {
     between(left, right, lexicon).is_some()
 }

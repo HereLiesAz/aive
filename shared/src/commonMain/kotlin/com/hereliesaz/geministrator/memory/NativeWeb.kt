@@ -6,7 +6,7 @@ import com.hereliesaz.geministrator.memory.procedural.FormedSequence
 import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
 
 /*
- * The Memory Web across the boundary (rust/crates/aive-ffi/src/assoc_web.rs; docs/RUST-MEMORY-SWITCHOVER.md, "the web"). Each call is pure: the web
+ * The Memory Web across the boundary (rust/crates/aive-ffi/src/assoc_web.rs; docs/archive/RUST-MEMORY-SWITCHOVER.md, "the web"). Each call is pure: the web
  * reads the lineage's files, the layout reads a graph's ids, sizes and links. On Android and the desktop a library that is missing or from another
  * API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable], and so does a bank Rust cannot read: there is no fallback. It is Rust's
  * whole: the top-K graph sleep lays out, the hive's whole graph with its notes and the graph the world draws, and the Obsidian export's markdown

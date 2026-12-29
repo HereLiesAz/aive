@@ -958,7 +958,7 @@ class MemoryLayerController(
         val store = readOnlyBank(banks.store(bank))
         val summarizer = MemorySummarizerChain()
         val embedder = if (withEmbedder) AgentMemoryLayer.embedderFor(agents) else null
-        // Rust reads the bank's file (docs/RUST-MEMORY-SWITCHOVER.md, slice 7).
+        // Rust reads the bank's file (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7).
         val tool: MemoryTool = NativeBackedMemoryTool(store, MemoryConsolidationQueue(store), summarizer, embedder = embedder)
         val recall = ReadOnlyRecall(agents, tool)
         readOnlyTools[key] = recall

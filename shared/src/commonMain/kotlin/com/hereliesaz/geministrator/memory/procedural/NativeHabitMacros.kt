@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /*
- * Slice 6 of docs/RUST-MEMORY-SWITCHOVER.md, fourth step: decisions and the macro maker's pure pieces (rust/crates/aive-ffi/src/habits_macros.rs):
+ * Slice 6 of docs/archive/RUST-MEMORY-SWITCHOVER.md, fourth step: decisions and the macro maker's pure pieces (rust/crates/aive-ffi/src/habits_macros.rs):
  * the HABIT-DECISION lines, an action's replayable body and its sidecar address, the fold of several calls into one slotted body an event
  * fills, and the cues that recall a body from an event. Every call is pure. Executable bodies stay in the sidecar and only the address is in
  * memory: these calls parse, canonicalize and address a body and never store one. On Android and the desktop a library that is missing or

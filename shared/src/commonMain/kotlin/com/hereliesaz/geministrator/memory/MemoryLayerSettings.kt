@@ -10,7 +10,7 @@ import kotlinx.serialization.json.Json
 /** What performs one memory stage. */
 @Serializable
 enum class MemoryEngineKind {
-    /** Deterministic Kotlin ([ProgrammaticMemoryClerks]); nothing to download. */
+    /** The built-in algorithms ([ProgrammaticMemoryClerks]); nothing to download. */
     Programmatic,
 
     /** An installed on-device model. */

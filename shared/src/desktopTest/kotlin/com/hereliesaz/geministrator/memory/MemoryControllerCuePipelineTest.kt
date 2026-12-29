@@ -798,7 +798,7 @@ class MemoryControllerCuePipelineTest {
     }
 
     @Test
-    fun directModelsReceiveCollectiveTagsNotPassagesAnd() = runBlocking {
+    fun directModelsReceiveCollectiveTagsAndNotPassages() = runBlocking {
         val (controller, _) = keystoreController()
         val provider = controller.promptContextProvider
         val memory = DirectChatMemory(listOf("wf-keys"), provider)

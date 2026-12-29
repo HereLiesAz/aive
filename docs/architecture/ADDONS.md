@@ -103,7 +103,7 @@ kotlinx.serialization serializers, Ktor, and the `azphalt` models that release b
 
 The following internal platform capabilities MUST NEVER be exposed to the add-on layer:
 
-- The Memory layer (`MemoryMicroAgents`, `MemoryMicroAgentDeployment`, embeddings, etc.)
+- The Memory layer (`MemoryMicroAgent`, `MemoryMicroAgentDeploymentManifest`, embeddings, etc.)
 - Provider credentials and platform credentials
 - Raw filesystem paths
 - Internal persistence implementations

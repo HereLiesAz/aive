@@ -283,6 +283,7 @@ class MemoryLineageBanksTest {
         contrastingPair(w)
         val hit = w.memory.recallFor("wf", "Postgres").single { it.node.id.value == "c1" }
         assertEquals(listOf("c2"), hit.conflicts.map { it.id.value })
+        assertEquals("\n  I chose MySQL for the database.", hit.gistNotes(), "the other memory's own words and nothing about them")
 
         val handle = ManagedSessionHandle(TaskRunId("agent-d"), AgentProviderId("p"), ProviderRunId("r"))
         w.memory.observer.onSessionStarted(

@@ -3687,7 +3687,7 @@ class ApplicationRuntime private constructor(
             /** Whether habit learning is on; replay learns and replays only while it is. */
             habitLearningOn: () -> Boolean = { true },
             /**
-             * Reads every persisted run through the native habit observers (docs/RUST-MEMORY-SWITCHOVER.md, slice 6) instead of the Kotlin ones; the
+             * Reads every persisted run through the native habit observers (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 6) instead of the Kotlin ones; the
              * app sets it. The native core missing or from another API version throws [NativeCoreUnavailable] when the runtime is built.
              */
             nativeHabitObservers: Boolean = false,

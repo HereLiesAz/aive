@@ -1,4 +1,4 @@
-//! Whole-bank reads across the boundary, slice 3 of `docs/RUST-MEMORY-SWITCHOVER.md`: what the Memory Web, the inspection screens and the
+//! Whole-bank reads across the boundary, slice 3 of `docs/archive/RUST-MEMORY-SWITCHOVER.md`: what the Memory Web, the inspection screens and the
 //! exports read when they read a bank whole (`MemoryStore.read` and `readSince`).
 //!
 //! Kotlin passes the path of the bank file it still writes, and, for an incremental read, where its last read stopped. Rust opens its own

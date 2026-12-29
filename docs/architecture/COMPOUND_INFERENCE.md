@@ -252,7 +252,7 @@ shared local base model
     +-- Phrase adapter
     +-- Summary adapter
     +-- Category adapter
-    +-- Condensation adapter
+    +-- Consolidation adapter
 ~~~
 
 The same library contract is intended to serve future orchestration utilities:

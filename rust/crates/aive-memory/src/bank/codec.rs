@@ -132,7 +132,7 @@ pub fn normalized(vector: &[f32]) -> Vec<f32> {
     vector.iter().map(|v| v * scale).collect()
 }
 
-/// `MemoryVariantRegister.stableHash`: 64-bit FNV-1a over UTF-16 code units, as lowercase unsigned hex.
+/// 64-bit FNV-1a over UTF-16 code units, as lowercase unsigned hex.
 pub fn stable_hash(text: &str) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for unit in text.encode_utf16() {
@@ -146,7 +146,7 @@ pub fn stable_hash(text: &str) -> String {
 mod tests {
     use super::*;
 
-    // Expected values computed by the JVM (`String.hashCode`) and by the FNV loop of `MemoryVariantRegister.stableHash` run in Java.
+    // Expected values computed by the JVM (`String.hashCode`) and by the same FNV loop run in Java.
     #[test]
     fn hashes_match_the_jvm() {
         assert_eq!(java_string_hash(""), 0);

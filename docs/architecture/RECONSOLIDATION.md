@@ -1,6 +1,6 @@
 # Remembering is part of the memory
 
-**Status: design.** This is the owner's model of recall, written down before it is built. It replaces the passages that say surfacing writes nothing to a stored memory (`Memory-layer.md`, "What an agent sees in its chat"; `GRIP.md`), which describe a retreat from this model, not the model. Where this document and those passages disagree, this one is the intent.
+**Status: built, but for the open points at the end.** This is the owner's model of recall.
 
 ## The principle
 
@@ -45,11 +45,11 @@ It is not in the owner's model. `archive/Memory-model-gap.md` (the 2026-12-02 au
 
 ## How much of a recall is shown and saved again
 
-The owner's rule: it follows the **size and importance of the memory**. The docs do not give a formula, so this is the proposal, built from measures that already exist:
+The owner's rule: it follows the **size and importance of the memory**. The docs do not give a formula, so this one is built from measures that already exist (`recallChars`):
 
 - **Size** is the length of the memory's text.
 - **Importance** is the contributor weight `w = confidence × (1 − (1 − salience)(1 − strength))`.
-- How much of a recalled memory is shown, and so saved again, is its current text cut to `size × importance` (never below the gist line, never above the text), at the deepest level reached. The flat gist length (240, 400 at the deepest level) and the 6,000-character block cap become a ceiling and a floor, not the rule.
+- How much of a recalled memory is shown, and so saved again, is its current text cut to `size × importance` (never below the gist line, never above the text), at the deepest level reached. The gist line (240 characters, 400 at the deepest level) is the floor; 1,500 characters a memory and 6,000 a block are the ceilings.
 
 ## Open points
 

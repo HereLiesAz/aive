@@ -11,7 +11,7 @@ The Memory Web used to be a screen: a 2D mind map with pan, zoom, Fit and a filt
 
 ## What is in it
 
-Everything the layer holds, none held back. The note panel names the family:
+The bank's notes; the world draws the strongest and the export writes every one. The note panel names the family:
 
 | Family | What it is |
 | --- | --- |
@@ -50,4 +50,4 @@ While a pointer or finger is down on a bridge card, focus is anywhere in it, or 
 
 ## Code
 
-`memory/MemoryWeb.kt` (the model's types; Rust builds it: `web_graph` for sleep's bounded graph, `web_hive` for the hive's whole graph, bounded graph and notes in one call, `web_note_files` for the export, see `memory/NativeAssociation.kt`), `memory/MemoryWebLayout.kt` (the layout's result types; the deterministic force layout with grid-based repulsion is Rust's, `web_layout`), `SpatialHiveScene.kt` (`projectSpatialMemory`) and `SpatialHiveField.kt` (reads `MemoryLayerController.hiveWebForRun`, draws the Memory place and the note panel), `MemoryWebViewLogic.kt` (`NotePanel`, the family colours), `MemoryWebExport.kt`.
+`memory/MemoryWeb.kt` (the model's types; Rust builds it: `web_graph` for sleep's bounded graph, `web_hive` for the hive's whole graph, bounded graph and notes in one call, `web_note_files` for the export), `memory/MemoryWebLayout.kt` (the layout's result types; the deterministic force layout with grid-based repulsion is Rust's, `web_layout`), `SpatialHiveScene.kt` (`projectSpatialMemory`) and `SpatialHiveField.kt` (reads `MemoryLayerController.hiveWebForRun`, draws the Memory place and the note panel), `MemoryWebViewLogic.kt` (`NotePanel`, the family colours), `MemoryWebExport.kt`.

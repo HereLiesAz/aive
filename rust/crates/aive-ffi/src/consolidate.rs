@@ -1,4 +1,4 @@
-//! The consolidation passes across the boundary, slice 5 of `docs/RUST-MEMORY-SWITCHOVER.md`: one entry point per pass family.
+//! The consolidation passes across the boundary, slice 5 of `docs/archive/RUST-MEMORY-SWITCHOVER.md`: one entry point per pass family.
 //!
 //! Each is a pure function. The bank is read through a **read-only connection opened for the call** (the same rule slice 1's
 //! recall follows until slice 4 gives Rust the connection), the pass runs over that snapshot, and the add-only result comes
@@ -227,7 +227,7 @@ pub fn consolidate_clerk(
 }
 
 /// **Contrast and variants**: the divergence markers and the variant register for the memories of the finished episode
-/// `episode_id` (`MemoryVariantRegister.mutationFor`). Writing it twice is a no-op, since every id derives from content, so
+/// `episode_id`. Writing it twice is a no-op, since every id derives from content, so
 /// a lost race costs nothing.
 /// One paragraph-level block of a text, as the text writes it.
 #[derive(uniffi::Record, Debug, Clone, PartialEq)]

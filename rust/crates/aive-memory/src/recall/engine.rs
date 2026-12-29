@@ -1,4 +1,4 @@
-//! [`GraphRecall`]: `GraphMemoryTool`'s `grip(MemoryQuery)`, `grip(MemoryTagQuery)`, `expand` and `termFrequency`, over a lineage of banks.
+//! [`GraphRecall`]: recall by question, recall by tags, expanding a memory and counting a term, over a lineage of banks.
 //!
 //! Every question is answered from the banks' files ([`super::index`]). Between questions a recall holds the contexts of the lineage, one bit a
 //! number, and the vectors of memories it could not save; nothing else of a bank is in RAM.

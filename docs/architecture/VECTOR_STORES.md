@@ -22,7 +22,7 @@ These indexes live in memory, and memory recall uses none of them. The vectors m
 Two embedders feed the indexes:
 
 - **Built-in (always available).** Pure Kotlin, deterministic, no download: hashed word and character n-gram features, expanded through the shipped WordNet synonym groups, projected to a fixed dimension. Closer to concept-aware keyword matching than to a neural model, but it works on every platform from first launch.
-- **MiniLM (optional).** The AssociationLinker's int8 sentence-embedding ONNX model, installed as a SHA-verified release asset through `MemoryLocalModelManager`. Settings → Memory → On-device models installs and removes it (`MemoryModelsPanel.kt`); installing sets the AssociationLinker stage to the local model, so the neural space is used. It is run through the desktop and Android ONNX runtimes, which tokenize with its `tokenizer.json` and mean-pool. `AgentMemoryLayer.createWithMicroAgents` wraps it as `ModelTextEmbedder` (`memory/ModelTextEmbedder.kt`) for recall and associations. There is no browser adapter yet, so the web keeps the built-in space.
+- **MiniLM (optional).** The AssociationLinker's int8 sentence-embedding ONNX model, installed as a SHA-verified release asset through `MemoryLocalModelManager`. Settings → Memory → On-device models installs and removes it (`MemoryModelsPanel.kt`); installing sets the AssociationLinker stage to the local model, so the neural space is used. It is run through the desktop and Android ONNX runtimes, which tokenize with its `tokenizer.json` and mean-pool. `AgentMemoryLayer.createWithMicroAgents` wraps it as `ModelTextEmbedder` (`memory/ModelTextEmbedder.kt`) for recall, consolidation and the links between tags.
 
 Each embedder is its own vector space, named by `TextEmbedder.space` (id, version, dimension). `ModelTextEmbedder` reports the model's space while the model answers and the built-in space when it cannot (not installed, removed, runtime failure), retrying the model every five minutes so one installed mid-session is picked up. A bank's vectors are saved and read by space, so spaces never mix.
 
@@ -32,19 +32,20 @@ The model is in RAM only while something is being embedded: `embed` loads it and
 
 | Use | Seam | Change |
 |---|---|---|
-| Memory recall | Rust recall (`aive-memory::recall`; `GraphMemoryTool.grip` / `fusedOrder` were removed 2026-12-21) | Union semantic nearest neighbours into the seed set and add a semantic signal to the reciprocal-rank fusion beside relevance, scope, salience, confidence, recency and keywords. |
-| Memory associations | `MemoryConsolidator.semanticNeighbours` → `relatedNeighborhood` (`memory/MemoryConsolidation.kt`) | Done: with an embedder (on by default via `AgentMemoryLayer.create`), the association packet's neighbourhood adds memories from anywhere in the bank at cosine ≥ 0.45, fused with shared-word overlap by reciprocal rank; same-kind still first. The index is persistent per consolidator (each node embedded once), HNSW past 5,000 memories. |
+| Memory recall | Rust recall (`aive-memory::recall`) | Union semantic nearest neighbours into the seed set and add a semantic signal to the reciprocal-rank fusion beside relevance, scope, salience, confidence, recency and keywords. |
+| Consolidation | `aive_memory::consolidate::alike` | Done: pairs memories by a one-bit shortlist, re-scored from the saved vectors. |
+| Links between tags | `MemoryReembedder`, `linkTags` | Done: [The graph of tags](GRAPH_OF_TAGS.md). |
 | Agent retrieval | `ProviderBackedManagedSessionGateway.withRecalledMemory`, `retrieval/` | Done: `SimilarityContextRetriever` ranks chunks (`chunkText`: paragraphs packed to 1,200 chars) by similarity to the task's objective and acceptance criteria. Sources: `ArtifactChunkSource` (upstream artifacts' text, always) and `GitHubRepositoryChunkSource` (with a linked GitHub account: the tree, refreshed every 5 minutes; up to 24 text files whose paths share words with the task, plus READMEs; chunks cached by blob SHA; build, vendor and generated paths skipped). The best 8 at cosine ≥ 0.2 go to the Context Packer as `ContextEvidence` below memory, within their own 1,500-token budget; text already in the prompt is never repeated. Also `GitLabRepositoryChunkSource` (with a linked GitLab account, gitlab.com only: up to 50 tree pages, the same file choice and limits; a file over 48,000 bytes is dropped when read, as the tree gives no sizes). Runs even when memory recalls nothing. |
 | Agent routing | `routeAgent` / `routeTool` (`orchestration/LocalOrchestrationUtilities.kt`, `bySimilarityTo` in `OrchestrationBaselineSupport.kt`) | Done: `AgentRoutingInput.taskText` / `AgentRouteCandidate.description` and `ToolRoutingInput.taskText` / `ToolCapability.description`. Similarity (built-in embedder; routing is synchronous) breaks ties after preference rank and cost per reliability, before the id; it never overrides the capability filter or an explicit rank. Today's callers rank every candidate distinctly, so they route as before until they pass equal ranks and descriptions. |
 
 ## Storage
 
-Recall's vectors are saved per bank as described under Indexes (`SqlMemoryStore.vectors`; an in-memory store keeps none unless given one, and a read-only shared bank is never written). The consolidator holds its association index in memory and rebuilds it each start from the vectors saved in the same table (a model's vectors; the built-in hashing embedder's are made again, as recall does), embedding only memories with none saved for their current text. Repository and artifact chunk vectors are cached in memory by the retriever (bounded); the trees and files they come from are re-read from GitHub as needed.
+Recall's vectors are saved per bank as described under Indexes (`MemoryStore.vectors`; an in-memory store keeps none unless given one, and a read-only shared bank is never written). Consolidation reads the same saved vectors when it runs. Repository and artifact chunk vectors are cached in memory by the retriever (bounded); the trees and files they come from are re-read from GitHub as needed.
 
 ## Order of work
 
 1. Indexes and codec.
-2. Built-in embedder; semantic recall signal (done); a vector table in memory banks (built: recall's and the consolidator's vectors; the index itself is rebuilt, not saved).
+2. Built-in embedder; semantic recall signal (done); a vector table in memory banks (built).
 3. ~~Whole-bank neighbours for associations.~~ Done.
 4. ~~MiniLM adapter and Settings install.~~ Done.
 5. ~~Routing tie-breaks.~~ Done.

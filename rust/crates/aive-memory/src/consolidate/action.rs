@@ -41,7 +41,7 @@ fn sorted(mut args: Vec<(String, Jv)>) -> Vec<(String, Jv)> {
     args
 }
 
-/// `ActionFold.raw`: a banked action as a step.
+/// A banked action as a step.
 pub fn raw(action: &Parsed) -> Step {
     Step {
         operation: action.operation.clone(),
@@ -67,7 +67,7 @@ pub struct Section {
     pub metadata: BTreeMap<String, String>,
 }
 
-/// `ActionFold.actionSections`: the sections whose source kind is `Action`: only a part banked from an action event has one.
+/// The sections whose source kind is `Action`: only a part banked from an action event has one.
 pub fn action_sections(sections: &[Section]) -> HashSet<String> {
     sections
         .iter()
@@ -76,7 +76,7 @@ pub fn action_sections(sections: &[Section]) -> HashSet<String> {
         .collect()
 }
 
-/// `ActionFold.stepsOf`: the step of each Context memory that states an action: a memory made from an action's own section whose text
+/// The step of each Context memory that states an action: a memory made from an action's own section whose text
 /// is the canonical action. A message that types the same words makes neither.
 pub fn steps_of(bank: &Bank, sections: &HashSet<String>) -> HashMap<String, Step> {
     let mut steps = HashMap::new();
@@ -96,7 +96,7 @@ pub fn steps_of(bank: &Bank, sections: &HashSet<String>) -> HashMap<String, Step
     steps
 }
 
-/// `ActionFold.contrast`: the contrast between two actions: the same operation, the same argument names and values, ok against error.
+/// The contrast between two actions: the same operation, the same argument names and values, ok against error.
 /// `None` for anything else (different values or a different result of one call are not a contrast).
 pub fn contrast(left: &Step, right: &Step) -> Option<Contrast> {
     if left.operation != right.operation
@@ -130,7 +130,7 @@ pub fn contrast(left: &Step, right: &Step) -> Option<Contrast> {
     })
 }
 
-/// What the contrast step asks of the action fold: the action sections of the bank and the step of each memory that states an action.
+/// What the contrast step asks of the actions: the action sections of the bank and the step of each memory that states an action.
 #[derive(Debug, Default)]
 pub struct ActionIndex {
     sections: HashSet<String>,
@@ -143,7 +143,7 @@ impl ActionIndex {
         Self::default()
     }
 
-    /// The contrast step's view of `bank`: with no action sections there are no steps, as `MemoryVariantRegister` reads them.
+    /// The contrast step's view of `bank`: with no action sections there are no steps.
     pub fn of(bank: &Bank, sections: HashSet<String>) -> Self {
         let steps = if sections.is_empty() {
             HashMap::new()

@@ -14615,7 +14615,7 @@ public object FfiConverterTypeTaskStatusFact: FfiConverterRustBuffer<TaskStatusF
 
 /**
  * **Contrast and variants**: the divergence markers and the variant register for the memories of the finished episode
- * `episode_id` (`MemoryVariantRegister.mutationFor`). Writing it twice is a no-op, since every id derives from content, so
+ * `episode_id`. Writing it twice is a no-op, since every id derives from content, so
  * a lost race costs nothing.
  * One paragraph-level block of a text, as the text writes it.
  */

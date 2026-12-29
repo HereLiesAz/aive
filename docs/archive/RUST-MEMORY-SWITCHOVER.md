@@ -1,10 +1,12 @@
 # Switching the memory layer over to Rust
 
+> **Archive.** The plan and log of moving the memory layer and the habits from Kotlin to Rust, which is done. What crosses the boundary now is in [NATIVE-LIBRARIES.md](../NATIVE-LIBRARIES.md). Kept as history; it is not maintained and names much that is gone.
+
 **Status: design, slices 1, 2, 3, 4 (the store), 5 and 6 built, and the app handed the consolidation contrast and fit, the procedure store and the workflow observers (slice 7, second pass).** Slice 1 (read-only recall over a bank file), slice 3 (whole-bank reads: `bank_read`, `bank_read_since`), slice 2 (recall in the app: lineages, tags, expand, term frequency, the hashing embedder, WordNet, a model's query vector; the layer is handed the native tool on Android and the desktop), slice 5 (the consolidation entry points, below) and slice 6 (the native procedure store and the observer call, below) are built; the rest is a plan: of slice 4 the store is built, the lineage and the bank registry are not (see slice 4 below). Every default below is stated so the owner can overrule it; none needs an answer to proceed.
 
 ## The ruling this follows
 
-The owner (2026-12-20): the memory layer, the habits and the macro maker are being ported to Rust because Gradle-tested Kotlin is too slow to work in. Kotlin stays as the **parity oracle** until Rust replaces it. There is no backwards compatibility (pre-1.0, no users): a Kotlin class is deleted when it is **superseded and replaced**, never because nothing calls it. The earlier ruling that the app keeps its in-process Kotlin memory layer, and the cost-benefit paper's answer to stay in Kotlin ([`architecture/RUST_MEMORY_COST_BENEFIT.md`](architecture/RUST_MEMORY_COST_BENEFIT.md)), are superseded by it.
+The owner (2026-12-20): the memory layer, the habits and the macro maker are being ported to Rust because Gradle-tested Kotlin is too slow to work in. Kotlin stays as the **parity oracle** until Rust replaces it. There is no backwards compatibility (pre-1.0, no users): a Kotlin class is deleted when it is **superseded and replaced**, never because nothing calls it. The earlier ruling that the app keeps its in-process Kotlin memory layer, and the cost-benefit paper's answer to stay in Kotlin ([`architecture/RUST_MEMORY_COST_BENEFIT.md`](RUST_MEMORY_COST_BENEFIT.md)), are superseded by it.
 
 The app memory rulings are untouched and the Rust layer must keep them: nothing is deleted or forgotten, no deduplication, the whole chat is banked unscrubbed, memory is not a tool, sleep is not a memory state, no new UI for the layer.
 

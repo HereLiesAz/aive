@@ -31,7 +31,7 @@ class EventCuesTest {
         val text = EventCues.nativeCueTextOf(failed)
         assertTrue("task failed" in text, text)
         assertTrue("flaky test in LoginSpec" in text, text)
-        assertFalse("5" == text.trim())
+        assertFalse("5" in text, text)
         assertEquals("build", EventCues.stringOf(failed, "taskDefinitionId"))
     }
 

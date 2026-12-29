@@ -2,7 +2,7 @@ package com.hereliesaz.geministrator.memory
 
 /**
  * One memory the Rust recall returned (rust/crates/aive-ffi `RecallHit`): the fields a caller reads, by id. The rest of the node is read
- * from the store by id while Kotlin still has one (docs/RUST-MEMORY-SWITCHOVER.md, "Data ownership").
+ * from the store by id while Kotlin still has one (docs/archive/RUST-MEMORY-SWITCHOVER.md, "Data ownership").
  */
 internal data class NativeRecallHit(
     val nodeId: String,
@@ -36,7 +36,7 @@ internal class NativeRecallOptions(
 )
 
 /**
- * Slice 2 of docs/RUST-MEMORY-SWITCHOVER.md: recall over a lineage of bank files, read-only, in one call into Rust (`aive_memory::recall`,
+ * Slice 2 of docs/archive/RUST-MEMORY-SWITCHOVER.md: recall over a lineage of bank files, read-only, in one call into Rust (`aive_memory::recall`,
  * through rust/crates/aive-ffi). [bankPaths] are the banks' SQLite files, the workflow's own first. Kotlin keeps writing the files; Rust opens its
  * own read-only connection on each. On Android and the desktop a library that is missing or from another API version throws
  * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback; a bank Rust cannot read does too. A store with no

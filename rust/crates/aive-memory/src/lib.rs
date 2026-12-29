@@ -1,4 +1,4 @@
-//! The Aive memory layer, ported from Kotlin (the parity oracle).
+//! The Aive memory layer, ported from Kotlin.
 //!
 //! Modules are owned by separate slices; each fills only its own file.
 pub mod bank;

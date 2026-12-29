@@ -6,7 +6,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The habit logic over formed values, answered by the native core (slice 6 of docs/RUST-MEMORY-SWITCHOVER.md, fifth step). */
+/** The habit logic over formed values, answered by the native core (slice 6 of docs/archive/RUST-MEMORY-SWITCHOVER.md, fifth step). */
 class NativeHabitValuesTest {
     private fun habit(operation: String, uses: Int, verified: Int) = FormedHabit(
         executorKind = "GitHubAction", operation = operation, uses = uses, completedUses = uses, failedUses = 0, verifiedUses = verified,

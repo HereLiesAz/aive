@@ -1,7 +1,7 @@
 package com.hereliesaz.geministrator.memory.procedural
 
 /*
- * Slice 6 of docs/RUST-MEMORY-SWITCHOVER.md, third step: replay templates, the replay ledger's edits, the planner's decision and
+ * Slice 6 of docs/archive/RUST-MEMORY-SWITCHOVER.md, third step: replay templates, the replay ledger's edits, the planner's decision and
  * ledger-driven eligibility (rust/crates/aive-ffi/src/habits_replay.rs). The ledger is a SQLite file Rust owns ([openReplayLedgerNatively]);
  * the other calls are pure and read its [ReplayLedgerState]. On Android and the desktop a library that is missing or
  * from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback. The Kotlin ledger edits, generalizer, planner decision, catalogue and `/habit` reader were deleted with their oracle

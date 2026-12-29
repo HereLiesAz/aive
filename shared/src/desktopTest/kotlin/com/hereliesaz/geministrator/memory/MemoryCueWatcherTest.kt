@@ -131,7 +131,7 @@ class MemoryCueWatcherTest {
         val handle = ManagedSessionHandle(TaskRunId("agent-1"), AgentProviderId("p"), ProviderRunId("r"))
         controller.observer.onSessionStarted(handle, AgentTaskRequest(TaskRunId("agent-1"), "Continue", "", emptyList()))
         val sent = mutableListOf<String>()
-        // Four follows of the same tag: gist, key phrases, finer summaries, then what they were condensed from.
+        // Four follows of the same tag: gist, key phrases, finer summaries, then what they were made from.
         repeat(4) {
             controller.observer.onSessionEvent(handle, AgentEvent.Thinking(ProviderRunId("r"), "Back to #SettingsMemoryStore and its storage.")) {
                 sent += it

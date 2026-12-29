@@ -40,7 +40,7 @@ The Salience clerk makes a memory of every section, in its own words, and leaves
 
 `MemorySummaryTree.kt` and `MemorySummaryChain.kt`. Everything below is deterministic; the embedder's numbers are so per model.
 
-**Tree.** Units are the episode's paragraphs (each section's `typedBlocks`, in section order; chunks when unsectioned). `build(range)`: a single unit is a leaf (verbatim, `rewritePass` 0); otherwise `segment(range)` and recurse into each part, then summarize the range's paragraphs with limit `memoryRewriteLimit(children's states)` (children in order; weight `memoryContributorWeight(salience, 1, 0)`). `segment` uses the first level that has a boundary inside the range: (1) every change of source part (the `<part>` of `…:chunk:<part>:<piece>`); (2) section boundaries: with the sections as groups and s_k the cosine between the mean vectors of groups k−1 and k, cut where s_k < mean(s) − sd(s)/2 (needs ≥ 3 groups and sd > 0), else at every section boundary; (3) within one section, the same rule over single paragraphs, else every paragraph boundary. Vectors are MiniLM embeddings when the embedder answers, else TF-IDF (term count × the salience features' smoothed BM25 IDF over the episode's paragraphs). Every split has at least two parts, so depth is bounded by the paragraph count. Ids are path-based (`outline:<episode>:0.1.2`), so a rebuild is idempotent.
+**Tree.** Units are the episode's paragraphs (each section's typed blocks, in section order; chunks when unsectioned). `build(range)`: a single unit is a leaf (verbatim, `rewritePass` 0); otherwise `segment(range)` and recurse into each part, then summarize the range's paragraphs with limit `memoryRewriteLimit(children's states)` (children in order; weight `memoryContributorWeight(salience, 1, 0)`). `segment` uses the first level that has a boundary inside the range: (1) every change of source part (the `<part>` of `…:chunk:<part>:<piece>`); (2) section boundaries: with the sections as groups and s_k the cosine between the mean vectors of groups k−1 and k, cut where s_k < mean(s) − sd(s)/2 (needs ≥ 3 groups and sd > 0), else at every section boundary; (3) within one section, the same rule over single paragraphs, else every paragraph boundary. Vectors are MiniLM embeddings when the embedder answers, else TF-IDF (term count × the salience features' smoothed BM25 IDF over the episode's paragraphs). Every split has at least two parts, so depth is bounded by the paragraph count. Ids are path-based (`outline:<episode>:0.1.2`), so a rebuild is idempotent.
 
 **Salience** of a unit is the existing SalienceFilter score (`MemorySalienceFeatures.score`) with the episode's prompt terms, IDF over its paragraphs and its position; an interior node's is the same score of its summary.
 
@@ -54,9 +54,9 @@ A paragraph's weight is wᵢ = 1 − (1 − eᵢ)(1 − salienceᵢ). The summar
 
 ## Contrast: frame and filler
 
-`MemoryContrast.kt` is the deterministic test that keeps similarity from swallowing a difference. A statement's **frame** is what it is about (its subject and the question or predicate it answers); its **filler** is what it says in that slot. Two statements with one frame and different fillers are a **contrast** ("I chose Postgres for the database" / "I chose MySQL for the database"), not a near-duplicate.
+`aive_memory::consolidate::contrast` is the deterministic test that keeps similarity from swallowing a difference. A statement's **frame** is what it is about (its subject and the question or predicate it answers); its **filler** is what it says in that slot. Two statements with one frame and different fillers are a **contrast** ("I chose Postgres for the database" / "I chose MySQL for the database"), not a near-duplicate.
 
-- Tokens: words, identifiers (`config_a.yaml`, `node.js`), numbers, quoted strings. Spellings of one name fold through `MemoryAliases`, a small explicit entity alias table (`postgres`/`postgresql`/`psql`, `js`/`javascript`, `k8s`/`kubernetes`, …); folding is exact, so it never merges two different names.
+- Tokens: words, identifiers (`config_a.yaml`, `node.js`), numbers, quoted strings. Spellings of one name fold through a small explicit alias table (`postgres`/`postgresql`/`psql`, `js`/`javascript`, `k8s`/`kubernetes`, …); folding is exact, so it never merges two different names.
 - Alignment: longest common subsequence over the folded tokens. Shared tokens form the frame (`frameKey`, with `_` per slot); each gap is a slot.
 - Contrast: the shared part holds at least half the content words of the shorter text, and some slot has different content words on both sides with at least one filler-like word (number or identifier, a capitalized name that is not an ordinary sentence opener, a quoted string, an alias-folded name, or a value word such as `enabled`, `tabs`, a weekday), or has negation on one side only.
 - Not a contrast: a repeat, an aliased spelling, a slot filled on one side only ("…today"), or two texts sharing too little.
@@ -68,7 +68,7 @@ It is a heuristic over surface text, not a parser or lexicon: it can miss a cont
 The default (programmatic) Noun and Verb clerks read text with `aive_memory::consolidate::analyzer`, which runs on two shipped static resources and no model:
 
 - **WordNet 3.1** (`composeResources/files/aive-wordnet-v1.txt.gz`, ~2.3 MB): noun and verb synsets with hypernyms, cross-part-of-speech derivations and topic domains, in WordNet's sense order; adjective/adverb membership; irregular forms. Built by `tools/memory_lexicon/build_wordnet_lexicon.py`.
-- **A part-of-speech tagger** (`aive-pos-tagger-v1.txt.gz`, ~1.1 MB): a greedy averaged perceptron (Penn Treebank tags) trained by `tools/memory_lexicon/train_pos_tagger.py` on Universal Dependencies English-EWT, with WordNet's allowed parts of speech for each word as features. 94.4% on the EWT test set. `pos_tagger_golden.tsv` pins the Kotlin port to the training script.
+- **A part-of-speech tagger** (`aive-pos-tagger-v1.txt.gz`, ~1.1 MB): a greedy averaged perceptron (Penn Treebank tags) trained by `tools/memory_lexicon/train_pos_tagger.py` on Universal Dependencies English-EWT, with WordNet's allowed parts of speech for each word as features. 94.4% on the EWT test set. `pos_tagger_golden.tsv` pins the Rust tagger to the training script.
 
 Both load once, on first use, into compact hashed tables (about 19 MB of JVM heap together).
 
@@ -85,7 +85,7 @@ None of this judges truth or compares memories: it records what the text says, n
 
 ## GRIP
 
-`LexicalMemoryTool` decorates `NativeBackedMemoryTool` (Rust recall; `GraphMemoryTool` was removed on 2026-12-21).
+`LexicalMemoryTool` decorates `NativeBackedMemoryTool` (Rust recall).
 
 Before free-text or tag-addressed GRIP, it adds normalized lexical cues. For example, a query containing `writes` can additionally address a stored `write` action cue.
 

@@ -1,4 +1,4 @@
-//! The habit logic that reads formed values rather than receipts, across the boundary (slice 6 of `docs/RUST-MEMORY-SWITCHOVER.md`, fifth
+//! The habit logic that reads formed values rather than receipts, across the boundary (slice 6 of `docs/archive/RUST-MEMORY-SWITCHOVER.md`, fifth
 //! step): whether a habit is eligible to be proposed as a step, the stand-in habit of a slotted fold, which habits and sequences an
 //! objective names, the counts the Habits panel shows, the `seq:` reference format, a body's frame, and an action body read back as its
 //! fields. Every call is pure: values in (the flat records `habits_formation` hands out), answers out.

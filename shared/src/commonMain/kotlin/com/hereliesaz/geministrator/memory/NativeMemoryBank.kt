@@ -1,7 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
 /*
- * Slice 4 of docs/RUST-MEMORY-SWITCHOVER.md: the Rust-owned store. On Android and the desktop Rust holds the one connection to a bank's SQLite file
+ * Slice 4 of docs/archive/RUST-MEMORY-SWITCHOVER.md: the Rust-owned store. On Android and the desktop Rust holds the one connection to a bank's SQLite file
  * (`aive_memory::bank::store::SqlMemoryStore`, through rust/crates/aive-ffi `NativeBank`) and Kotlin holds only the object: the bank's Kotlin driver
  * is not opened. The file is unchanged (the schema of Memory.sq, the JSON record bodies, the vector codec), so there is nothing to migrate: the file the
  * old Kotlin store wrote is the file this opens. A library that is missing or from another API version throws

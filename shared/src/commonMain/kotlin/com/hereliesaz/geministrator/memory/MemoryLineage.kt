@@ -22,7 +22,7 @@ import kotlinx.serialization.Serializable
  * - A **repository** collective is the set of projects linked to the same repository (an append-only
  *   record, [memoryRepositoryKey]). It is a view over its runs' banks: nothing is copied into it.
  * - Recall walks run (its lineage), then project, then repository: the banks of workflows outside a
- *   workflow's lineage are read, read-only and labelled.
+ *   workflow's lineage are read, read-only.
  *
  * This graph is add-only: workflows, parent links, project expansions and repository links are appended
  * and never removed, and never cut to a limit: it holds ids, not memories. Which memory is right is never decided here.

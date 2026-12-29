@@ -5,7 +5,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 
 /*
- * Slice 6 of docs/RUST-MEMORY-SWITCHOVER.md: the native procedure store and one call per workflow observer event
+ * Slice 6 of docs/archive/RUST-MEMORY-SWITCHOVER.md: the native procedure store and one call per workflow observer event
  * (rust/crates/aive-ffi/src/habits.rs). On Android and the desktop a library that is missing or from another API version throws
  * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback. The Kotlin SQL store and the Kotlin verification, decision and
  * replay observers are gone; [InMemoryProcedureStore] is the store of tests with no file.

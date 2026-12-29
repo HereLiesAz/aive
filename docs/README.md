@@ -42,12 +42,9 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 ## Architecture
 
 - [`RUST-CENTRIC-BLUEPRINT.md`](RUST-CENTRIC-BLUEPRINT.md) (**design**): the Rust-first architecture (`rust/` workspace, `aive-core` arena, `RenderSnapshot`, replay format); built in part, see [`../rust/README.md`](../rust/README.md).
-- [`RUST-MEMORY-SWITCHOVER.md`](RUST-MEMORY-SWITCHOVER.md) (**design**): how the memory layer, habits and macro maker move from Kotlin to Rust: the seam, the FFI surface, who owns the bank file, the slice order, what stays Kotlin. Slices 1 (read-only recall over a bank file), 2 (recall in the app), 3 (whole-bank reads), 4 (the Rust-owned store; not the lineage and bank registry), 5 (the consolidation entry points) and 6 (the native procedure store and the observer call) are built.
 - [`RUST-ENGINE-RUNLOOP.md`](RUST-ENGINE-RUNLOOP.md) (**design**): moving the workflow run loop into Rust (roadmap item 7(f)): crossings per run counted from the call sites, the Kotlin loop as it is, the target state machine (inputs, events, deltas, effects as data), data ownership, the nine slices with a Kotlin oracle parity harness, what stays Kotlin, and measurable criteria. Nothing built.
 - [`FULL-UI-CLI.md`](FULL-UI-CLI.md) (**design**): `aive-ascii` edge detection and terminal notes.
 - [`RUST-RUNTIME-DESIGN.md`](RUST-RUNTIME-DESIGN.md) (**design**): what the Kotlin side does for process supervision, MCP and streaming today, and the tokio task-tree design for `aive-runtime`.
-- [`architecture/RUST_MEMORY_LAYER_DECISION.md`](architecture/RUST_MEMORY_LAYER_DECISION.md) (**design**): should the memory layer move to Rust? What the Rust plan says (nothing about memory), the case for and against, three options and a recommendation (staged: specify now, port the standalone process, move the app last). A decision paper for the owner; its recommendation is superseded by the cost-benefit analysis below.
-- [`architecture/RUST_MEMORY_COST_BENEFIT.md`](architecture/RUST_MEMORY_COST_BENEFIT.md) (**design**): the measured cost-benefit analysis of moving the memory layer to Rust, for the LLM plugin only. What the layer is made of, what a port must reproduce to share banks with the app, four options, and a recommendation (stay in Kotlin for now; the deciding question is whether the plugin may require or bundle a Java 21 runtime). Nothing was compiled or run.
 - [`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md) (**design**): how the Queen and the app are to be scored and learn from it; the open question of how far recall reaches.
 - [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md) (**current**): `aive-ffi`, the UniFFI boundary Kotlin calls into: what crosses (Echo advancement, the memory selection, the memory network's mesh), the build for Android (cargo-ndk, arm64-v8a and x86_64) and the desktop JVM, the committed bindings, the `-Paive.native` rule, and why there is no fallback.
 - [`RUST-FLOAT-PARITY.md`](RUST-FLOAT-PARITY.md) (**current**): how far Rust's `sin`/`cos` and `substrateNoise` may sit from the JVM's (measured), and the tolerance rule the Rust-against-Kotlin parity tests follow.
@@ -79,12 +76,12 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`architecture/GRAPH_OF_TAGS.md`](architecture/GRAPH_OF_TAGS.md) (**current**): what memory is linked by: each tag once, linked to the tags nearest it in meaning, and the memories that hold it.
 - [`architecture/MEMORY_BANKING_AND_ATTENTION.md`](architecture/MEMORY_BANKING_AND_ATTENTION.md) (**design**, normative), [`architecture/GRIP.md`](architecture/GRIP.md), [`architecture/MEMORY_DETERMINISTIC_SEMANTICS.md`](architecture/MEMORY_DETERMINISTIC_SEMANTICS.md), [`architecture/MEMORY_LOCAL_INFERENCE.md`](architecture/MEMORY_LOCAL_INFERENCE.md), [`architecture/TEMPORAL_MEMORY_AND_PROGRAMMATIC_ASSOCIATIONS.md`](architecture/TEMPORAL_MEMORY_AND_PROGRAMMATIC_ASSOCIATIONS.md) (**design**); [`architecture/VECTOR_STORES.md`](architecture/VECTOR_STORES.md) (**current**: vector indexes are held in memory, not stored in SQLite).
 - [`architecture/RECONSOLIDATION.md`](architecture/RECONSOLIDATION.md) (**design**): the owner's model of recall: remembering is part of the memory, strengthens it, and can lose specificity as an effect, not a rule. Replaces the passages that say surfacing writes nothing.
-- [`architecture/BOUNDED_MEMORY.md`](architecture/BOUNDED_MEMORY.md) (**current** at the top, then the design record): what bounds the memory layer's RAM, and why no memory pass may read the whole bank.
+- [`architecture/BOUNDED_MEMORY.md`](architecture/BOUNDED_MEMORY.md) (**current**): what bounds the memory layer's RAM, and why no memory pass may read the whole bank.
 - [`architecture/SLEEP.md`](architecture/SLEEP.md) (**design**): short-term memory while the app is open, heavy consolidation while it sleeps (a background job on a charging, idle device); the owner's proposal, not built.
 - [`architecture/COMPUTE_RELAY_E2E.md`](architecture/COMPUTE_RELAY_E2E.md) (**current**): how computeRelay leases, progress and results are sealed, device pairing, and what the relay still sees.
 - [`architecture/ADAPTIVE_RESOURCES.md`](architecture/ADAPTIVE_RESOURCES.md) (**design**, partly built): the app turns its heavy options down and back up by what the device needs (battery, heat, memory); the keeper's settings are the most it ever uses.
 - [`architecture/SCHEDULING.md`](architecture/SCHEDULING.md) (**design**, built for the memory layer): the most urgent small unit of work runs next across every bank; whole-bank upkeep waits for a quiet queue and stops between chunks.
-- Procedural memory (reflexes and habits; partly built, no world surface) (**design**): [`architecture/PROCEDURAL_MEMORY.md`](architecture/PROCEDURAL_MEMORY.md), [`architecture/PROCEDURAL_MEMORY_IMPLEMENTATION_PLAN.md`](architecture/PROCEDURAL_MEMORY_IMPLEMENTATION_PLAN.md), [`architecture/HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md).
+- Procedural memory (reflexes and habits; partly built, no world surface) (**design**): [`architecture/PROCEDURAL_MEMORY.md`](architecture/PROCEDURAL_MEMORY.md), [`architecture/HABITS_AS_MEMORY.md`](architecture/HABITS_AS_MEMORY.md).
 - [`Orchestration_layer.md`](Orchestration_layer.md) (**design**): the orchestration model family: the original training specification, then what shipped.
 
 ## Integrations and interfaces
@@ -104,7 +101,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`BUILDING.md`](BUILDING.md) (**current**): the repository map, building and testing, release signing, updating H2G2.
 - [`RELEASE-CHECKLIST.md`](RELEASE-CHECKLIST.md) (**current**): the owner-only steps to ship Android 1.0 on Google Play, in order, and the open store-policy risks. The store text, Data safety, content rating and permission audit are in [`../store-assets/google-play/`](../store-assets/google-play).
 - [`DEPENDENCY-AUDIT.md`](DEPENDENCY-AUDIT.md) (**current**): every Gradle-resolved version against the latest stable release, what moved, what stayed and why (including the JGit / Android API 26 evidence).
-- [`CI.md`](CI.md) (**current**): run concurrency on the default branch, the informational Kotlin parity-oracle test step, installer legs.
+- [`CI.md`](CI.md) (**current**): run concurrency on the default branch, installer legs.
 - [`VERSIONING.md`](VERSIONING.md) (**current**): build identity, tags, grouped releases, Google Play version codes.
 
 ## Open work
@@ -127,6 +124,9 @@ History and background, in [`archive/`](archive). None of it is maintained.
 - [`archive/PUPPET_RIG_FORMAT.md`](archive/PUPPET_RIG_FORMAT.md): the puppet-rig file format (the editor was removed).
 - [`archive/model-research.md`](archive/model-research.md): the study of small models for trained memory clerks (the clerks were deleted).
 - [`archive/Memory-model-gap.md`](archive/Memory-model-gap.md): the audit of the memory model against the code, as of 2026-12-02.
+- [`archive/RUST_MEMORY_LAYER_DECISION.md`](archive/RUST_MEMORY_LAYER_DECISION.md), [`archive/RUST_MEMORY_COST_BENEFIT.md`](archive/RUST_MEMORY_COST_BENEFIT.md) and [`archive/RUST-MEMORY-SWITCHOVER.md`](archive/RUST-MEMORY-SWITCHOVER.md): whether the memory layer should move to Rust, and the log of moving it (done).
+- [`archive/BOUNDED_MEMORY-history.md`](archive/BOUNDED_MEMORY-history.md): how the Kotlin memory layer was bounded, with its measurements.
+- [`archive/PROCEDURAL_MEMORY_IMPLEMENTATION_PLAN.md`](archive/PROCEDURAL_MEMORY_IMPLEMENTATION_PLAN.md): the plan for a separate store of verified procedures (retired).
 - [`archive/Agentic Memory System Research.md`](<archive/Agentic Memory System Research.md>), [`archive/Composite Frontier Model Architectures.md`](<archive/Composite Frontier Model Architectures.md>) and [`archive/Agent Models in Collective Cognition.md`](<archive/Agent Models in Collective Cognition.md>): background research reports. They are not product specifications.
 
 ## Naming

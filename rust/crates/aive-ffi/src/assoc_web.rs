@@ -1,4 +1,4 @@
-//! The Memory Web across the boundary (`docs/RUST-MEMORY-SWITCHOVER.md`, the web). Each bank is read through a **read-only connection opened for
+//! The Memory Web across the boundary (`docs/archive/RUST-MEMORY-SWITCHOVER.md`, the web). Each bank is read through a **read-only connection opened for
 //! the call**.
 //!
 //! The Memory Web is [`web_graph`] (the lineage's banks merged as Kotlin's `LineageMemoryStore.read` merges them, the habits, sequences

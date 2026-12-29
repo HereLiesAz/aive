@@ -4,10 +4,11 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Memory use must not grow with the size of a bank: a phone's heap is capped at 512 MB and a long-lived bank
+ * Recall must not hold a bank: a phone's heap is capped at 512 MB and a long-lived bank
  * filled it (see the CHANGELOG entries on recall indexes).
  *
  * This runs recall over a synthetic bank, in a fresh store opened from its file (as the
@@ -18,8 +19,7 @@ import kotlin.test.assertTrue
  * sizes and the heap from measurement, not guesswork.
  *
  * Sizes come from `AIVE_BOUNDED_NODES` (default [DEFAULT_NODES]) and `AIVE_BOUNDED_LINKS_PER_NODE` (default 4).
- * The bank is written through the store itself, so the generator is bounded by the same design as the code under
- * test; once the store reads through queries, the generator should insert rows directly and the sizes can rise.
+ * The bank is written through the store itself and is never read whole here.
  */
 class BoundedMemoryTest {
     @Test
@@ -32,13 +32,12 @@ class BoundedMemoryTest {
         val sampler = PeakHeapSampler().also { it.start() }
         val store = desktopMemoryBank(file)
         try {
-            val snapshot = store.read()
             val tool = NativeBackedMemoryTool(store, MemoryConsolidationQueue(store))
             val hits = tool.grip(MemoryQuery(text = "alpha delta", maxResults = 12)).hits
             val peak = sampler.stop()
             val max = Runtime.getRuntime().maxMemory()
-            // What the work leaves held: the snapshot and the tool are still referenced here, so a design that keeps the bank
-            // in memory shows up as a growing figure, whatever the collector has not yet cleared.
+            // What the work leaves held: the bank and the tool are still referenced here, so a recall that kept the bank in memory
+            // shows up, whatever the collector has not yet cleared.
             repeat(2) { System.gc(); Thread.sleep(50) }
             val retained = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
             println(
@@ -50,7 +49,7 @@ class BoundedMemoryTest {
                 retained <= (max * RETAINED_SHARE).toLong(),
                 "${retained shr 20} MB is still held after the work, over ${(RETAINED_SHARE * 100).toInt()}% of the ${max shr 20} MB limit",
             )
-            check(snapshot.nodes.size == nodes)
+            assertEquals(12, hits.size, "recall answered from the bank")
         } finally {
             sampler.stop()
             store.close()

@@ -95,7 +95,7 @@ pub fn lowercase(s: &str) -> String {
     s.to_lowercase()
 }
 
-/// `MemoryVariantRegister.stableHash`: FNV-1a 64 over the UTF-16 units, lowercase hex without padding.
+/// FNV-1a 64 over the UTF-16 units, lowercase hex without padding.
 pub fn stable_hash(text: &str) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for unit in text.encode_utf16() {

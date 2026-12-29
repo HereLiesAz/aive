@@ -90,7 +90,7 @@ class AgentMemoryLayer private constructor(
             )
             // Waiting embedding requests are embedded together, the most urgent first; a model takes its own processor lane when it runs.
             val laneEmbedder = embedder?.let { com.hereliesaz.geministrator.scheduling.BatchingTextEmbedder(it) }
-            // Recall is Rust's over the banks' files (docs/RUST-MEMORY-SWITCHOVER.md, slice 7); a store with no file is recalled through a Rust-owned mirror.
+            // Recall is Rust's over the banks' files (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7); a store with no file is recalled through a Rust-owned mirror.
             val recallTool: MemoryTool = NativeBackedMemoryTool(recallStore, queue, embedder = laneEmbedder, secondEmbedder = secondEmbedder)
             return AgentMemoryLayer(
                 store = store,

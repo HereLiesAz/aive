@@ -1,4 +1,4 @@
-//! The rule-based lexicon's text helpers across the boundary (`docs/RUST-MEMORY-SWITCHOVER.md`): the lexical terms recall expands a query
+//! The rule-based lexicon's text helpers across the boundary (`docs/archive/RUST-MEMORY-SWITCHOVER.md`): the lexical terms recall expands a query
 //! with, what a text names, a verb's synonyms for a query, and the strongest lexical evidence between two texts (what keeps the embedding linker from re-deriving a relation). Each is pure.
 
 use crate::memory::{language, loaded_word_net};

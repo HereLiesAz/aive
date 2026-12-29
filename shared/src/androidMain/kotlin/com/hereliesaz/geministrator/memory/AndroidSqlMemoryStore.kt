@@ -3,7 +3,7 @@ package com.hereliesaz.geministrator.memory
 import android.content.Context
 
 /**
- * One workflow's memory bank on Android, owned by Rust (docs/RUST-MEMORY-SWITCHOVER.md, slice 4): Rust holds the one connection to the database
+ * One workflow's memory bank on Android, owned by Rust (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 4): Rust holds the one connection to the database
  * file [name] in the app's database directory and Kotlin's driver for it is not opened. The file keeps the bank schema Rust writes. A library that is missing or from another API version throws
  * [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback.
  */

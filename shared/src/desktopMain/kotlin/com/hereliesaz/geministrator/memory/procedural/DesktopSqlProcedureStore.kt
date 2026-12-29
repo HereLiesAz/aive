@@ -5,7 +5,7 @@ import com.hereliesaz.geministrator.memory.memoryBankFileStem
 import java.io.File
 
 /**
- * One workflow's procedure bank on desktop, owned by Rust (docs/RUST-MEMORY-SWITCHOVER.md, slice 6): Rust holds the one connection to the
+ * One workflow's procedure bank on desktop, owned by Rust (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 6): Rust holds the one connection to the
  * workflow's file under [directory], and Kotlin's driver for it is not opened. A library that is missing or from another API version throws
  * [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback.
  */

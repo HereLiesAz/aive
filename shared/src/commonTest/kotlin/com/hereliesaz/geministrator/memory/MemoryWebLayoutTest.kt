@@ -40,7 +40,7 @@ class MemoryWebLayoutTest {
     }
 
     @Test
-    fun aBigWebIsLaidOutInReasonableTime() {
+    fun everyNodeOfABigWebIsPlaced() {
         val nodes = (0 until 3000).map { node("n$it", size = 0.1f + (it % 9) * 0.1f) }
         val edges = (1 until 3000).map { WebEdge("n${it / 3}", "n$it", "r", 0.5f) }
         val layout = webLayoutNatively(WebGraph(nodes, edges), iterations = 60)

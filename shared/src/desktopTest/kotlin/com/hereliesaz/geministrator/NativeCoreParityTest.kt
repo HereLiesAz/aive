@@ -1284,7 +1284,7 @@ class NativeCoreParityTest {
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------
-    // Slice 6 of docs/RUST-MEMORY-SWITCHOVER.md: the native procedure store and one call per workflow observer event.
+    // Slice 6 of docs/archive/RUST-MEMORY-SWITCHOVER.md: the native procedure store and one call per workflow observer event.
     // ---------------------------------------------------------------------------------------------------------------------------------
 
     private fun procedureReceipt(workflow: String, run: String, at: Long) = ProcedureTrace(

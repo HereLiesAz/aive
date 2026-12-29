@@ -11,16 +11,16 @@ The owner's model (see [`RECONSOLIDATION.md`](RECONSOLIDATION.md)): consolidatio
 
 ## Why this fits what we found
 
-On the phone, the memory layer's own consolidation (`MemoryLayerController.drainBank` looping `consolidateOne` while the app is open) is what filled the heap and froze the screen. Whole-bank passes ran beside the keeper's work. Moving them out of the foreground removes the contention rather than tuning it.
+On the phone, the memory layer's own consolidation (`MemoryLayerController`'s drain looping `consolidateOne` while the app is open) is what filled the heap and froze the screen. Whole-bank passes ran beside the keeper's work. Moving them out of the foreground removes the contention rather than tuning it.
 
 ## Short-term is the workflow's own bank; long-term is read, not loaded
 
 The owner's refinement (2026-12-15): consolidation while the app runs concerns only what happened during that time, and may *read* the long-term bank without loading it. This is the structure the memory layer already has on paper ([`Memory-layer.md`](../Memory-layer.md#workflow-banks-and-lineage)): a workflow writes only its own bank (short-term), and reads its ancestors' banks through (long-term), never writing into them.
 
-What does not match yet is the implementation. `LineageMemoryStore.read()` merges every ancestor's lists into one snapshot, and the awake consolidators are handed that merged snapshot, so the whole long-term history sits in RAM whenever a run is working. The change this asks for:
+So:
 
 - Awake consolidators take the workflow's **own** bank as their snapshot (small, bounded by what this run did).
-- Whatever they need from long-term they ask for by key: `MemoryStore.nodesByIds`, `edgesTouching`, `tagsByWords`, and the vector index (`MemoryVectorStore.fetch`). The reads that exist for this are [`BOUNDED_MEMORY.md`](BOUNDED_MEMORY.md) steps 4 and 5.
+- Whatever they need from long-term they ask for by key: `MemoryStore.nodesByIds`, `edgesTouching`, `tagsByWords`, and the vector index (`MemoryVectorStore.fetch`). See [`BOUNDED_MEMORY.md`](BOUNDED_MEMORY.md).
 - What they need from long-term is narrow: which old memories say the same thing as this one, and does it diverge from one.
 - Writes stay in the workflow's own bank, as now.
 
@@ -55,7 +55,7 @@ Memory is add-only; clerks add and never judge truth; a memory never grows; ever
 
 ## The second embedding stage
 
-`MemoryReembedder` gives memories a second vector from a better embedder (MiniLM) in that embedder's own space. The drain runs it when idle, one batch of 32 per step on the first bank with memories left, and `MemoryLayerController`'s `secondEmbedder` supplies the embedder (by default the installed MiniLM, taken from the platform's `AssociationLinker` role through `SecondModelEmbedder`, which returns nothing until the model can answer, so nothing runs without it). A waiting packet stops it between batches. Recall re-ranks its top seeds with the second vectors where they exist (`GraphMemoryTool.secondEmbedder`: a seed with a second vector gains a quarter of its similarity to the query; one without keeps its score). Each batch's memories are also linked (`MemorySemanticAssociator`): the nearest few saved vectors above 0.75 similarity become `AssociatedWith` edges marked `semantic-model` evidence, one edge per pair.
+`MemoryReembedder` gives memories a second vector from a better embedder (MiniLM) in that embedder's own space. The drain runs it when idle, one batch of 32 per step on the first bank with memories left, and `MemoryLayerController`'s `secondEmbedder` supplies the embedder (by default the installed MiniLM, taken from the platform's `AssociationLinker` role through `SecondModelEmbedder`, which returns nothing until the model can answer, so nothing runs without it). A waiting packet stops it between batches. Recall re-ranks its top seeds with the second vectors where they exist (a seed with a second vector gains a quarter of its similarity to the query; one without keeps its score). Tags get theirs in the same step and are linked by them ([The graph of tags](GRAPH_OF_TAGS.md)); memories are not linked.
 
 ## Three kinds of sleep (the owner, 2026-12-15)
 
@@ -73,7 +73,7 @@ While the swarm performs a run the app is **awake**, and the layer works only th
 
 **Built.** The state; the app's feed of it (`MemoryLayerController.setSwarm`, polled every 5 s from `App.kt`, and `setAppRunning` for the background processes; a swarm that stops working starts the drain); and the gates in the drain (backlog beyond `Next` packets waits for the swarm to stop; heavy upkeep needs sleeping or deep REM, short before long; the second stage and the mycelial layout need that too and run only when the drain has nothing else). `MemoryLayerController.pendingSleepWork()` reports what is left (queued packets, banks waiting for short or long upkeep, memories the second stage has not vectored to 1,000 a bank, banks with no mycelial layout), and `PendingSleepWork.schedule()` says whether the background process must be scheduled when the app closes, and that long heavy work waits for charging and idle.
 
-**Not built.** The long-term passes that deep REM alone may run (`SleepState.allowsLongTerm` is defined and nothing reads it yet).
+**Deep REM's own pass** (`SleepState.allowsLongTerm`, `runLongTermWhileDeepRem`) runs each bank's upkeep once. **Not built:** consolidation across the banks of a lineage.
 
 ### Settled by the owner's definitions (code against them)
 
@@ -82,7 +82,7 @@ Each of these was once written as a question. The owner's own words answer them.
 1. **A swarm paused for the keeper.** The owner first said sleep is determined by "the app while running but the swarm not performing a run" (sleeping) and "the app while running and the swarm is paused" (napping), then refined it: "there's really two states of that. Napping is where the app allows the backlog of processes to catch up ... if the backlog of processes completes, then napping turns into sleeping." Both readings agree: a paused swarm is a swarm that is not performing a run, so the layer naps while a backlog is left and sleeps when it is done. That is what `setSwarm` and `SleepState.of(appRunning, swarmWorking, backlogPending)` do.
 2. **Short before long.** The owner's rule is "Heavy and long processes are allowed, too, but only after all the heavy but shorter processes have completed first." The state allows both from sleeping on and the drain enforces the order, which is where the owner's rule says it applies.
 3. **The second embedding stage runs from sleeping on.** "From napping on" was an assignment of work to state written for the owner to correct, and the owner's definition replaced it: heavy and long work, which the second stage is, waits for sleeping and for the short heavy work to finish.
-4. **What the long-term passes are.** The owner: "Part of the long, heavy work needs to be the generation of the 3d mycelial network", and the design above ("Short-term is the workflow's own bank; long-term is read, not loaded") says sleep is the pass that opens the long-term banks across the lineage: consolidation across old and new. They are specified, not unsettled. They are **not built**: `SleepState.allowsLongTerm` is defined and nothing reads it yet.
+4. **What the long-term passes are.** The owner: "Part of the long, heavy work needs to be the generation of the 3d mycelial network", and the design above ("Short-term is the workflow's own bank; long-term is read, not loaded") says sleep is the pass that opens the long-term banks across the lineage: consolidation across old and new. The layout is built; consolidation across banks is specified and **not built**.
 5. **The desktop background process.** The owner: "A tray process is fine, unless an OS scheduler is better." A tray process started when the window closes with work left is the decision; nothing more is asked.
 
 **Deep REM on Android (built, 2026-12-15).** `MainActivity.onStop` asks `AndroidMemoryLayerRuntime.scheduleDeepRemIfNeeded()`; if `pendingSleepWork().schedule()` says work is left it enqueues one WorkManager job (`DeepRemScheduler`, unique, battery-not-low; long heavy work also needs charging and idle), otherwise it cancels any. `DeepRemWorker` builds the memory layer with no screen, calls `setAppRunning(false)` (state: deep REM) and drains. The job is not scheduled if the process is killed before `onStop` runs.

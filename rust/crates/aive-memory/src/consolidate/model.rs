@@ -80,7 +80,7 @@ impl NodeKind {
         self.is_clerk_memory() && !matches!(self, NodeKind::NounTag | NodeKind::VerbTag)
     }
 
-    /// `MemoryVariantRegister.CLAIM_KINDS`: kinds that carry statements.
+    /// Kinds that carry statements.
     pub fn is_claim(self) -> bool {
         matches!(
             self,

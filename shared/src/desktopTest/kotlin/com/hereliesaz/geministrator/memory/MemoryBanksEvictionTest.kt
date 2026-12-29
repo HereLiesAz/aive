@@ -30,8 +30,9 @@ class MemoryBanksEvictionTest {
     fun aBankWithNoConnectionIsNeverDropped() = runBlocking {
         val banks = MemoryBanks({ rustMemoryStore(allowExternalReferences = true) }, maxOpen = 1)
         val a = banks.store("a")
+        assertTrue(a.commit(0L, MemoryStoreMutation(nodesToAdd = listOf(MemoryNode(MemoryNodeId("kept"), MemoryNodeKind.Context, "kept", createdAtEpochMillis = 1L)))))
         banks.store("b").read()
         banks.store("c").read()
-        assertEquals(0L, a.read().revision)
+        assertEquals(listOf("kept"), a.read().nodes.map { it.text }, "a new empty bank in its place would have nothing")
     }
 }

@@ -1,4 +1,4 @@
-//! The habits across the boundary, slice 6 of `docs/RUST-MEMORY-SWITCHOVER.md`: a native `ProcedureStore` and one call per
+//! The habits across the boundary, slice 6 of `docs/archive/RUST-MEMORY-SWITCHOVER.md`: a native `ProcedureStore` and one call per
 //! workflow observer event.
 //!
 //! **The procedure store.** [`NativeProcedureStore`] is `aive_memory::habits::store::SqlProcedureStore` behind a handle: one
