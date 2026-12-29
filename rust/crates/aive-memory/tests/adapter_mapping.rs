@@ -194,11 +194,9 @@ fn what_the_clerks_write_commits_to_a_real_store_and_reads_back_as_written() {
     let mutation = mutation_of(&linked).unwrap();
     assert!(store.commit(1, &mutation).unwrap());
 
-    let mut policy = Policy::default();
-    policy.minimum_similarity_weight = 0.0;
-    for (_, most) in policy.max_similar_per_kind.iter_mut() {
-        *most = 1;
-    }
+    let policy = Policy {
+        minimum_similarity_weight: 0.0,
+    };
     let made = consolidate(
         &bank_of(&store.read().unwrap()),
         &policy,

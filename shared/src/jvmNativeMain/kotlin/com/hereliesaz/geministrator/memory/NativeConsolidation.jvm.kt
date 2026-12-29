@@ -96,7 +96,6 @@ internal actual fun consolidateSimilarNatively(
 ): MemoryMutationBatch? = refusing {
     val native = ConsolidationPolicy(
         policy.minimumSimilarityWeight,
-        policy.maxSimilarPerKind.map { (kind, most) -> kind.name to most.toUInt() }.toMap(),
     )
     consolidateSimilar(bankPath, protectedEpisodeIds.map { it.value }, projectId, native, nowEpochMillis).toKotlin()
 }

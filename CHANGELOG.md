@@ -7,7 +7,7 @@ All notable changes to **The Aive** are documented here from the current product
 - **Removed both attempts at trained memory clerks**: the epoch-8 models and the per-clerk adapters after them, with their engines, corpus, notebooks and settings. The memory layer keeps one on-device model, its vector model; every summary is made of the chat's own words.
 - **Fixed** opening memory starting a model download: the vector model is only fetched when you install it.
 - The vector model is used as soon as it is installed.
-- **Similar memories are consolidated into one text made from all of them**, a little shorter than they are together. What several say is said once; numbers and words like "not" are never left out. No memory is picked over another, hidden or marked.
+- **Overlapping memories are merged into one**: two sentences become one sentence that says what both said, using only their words. No memory is picked over another, hidden or marked, and two are enough: the old group-size limits are gone.
 - **A chat is stored once.** Its sections, the memories in its own words and its prompt point into it, ids are not repeated, long text is compressed, and a vector takes a quarter of the room. Existing banks are rewritten this way when opened.
 - What recall keeps in memory is bounded by its size, not by a count of memories, and runs that share a bank share one index of it.
 - A weak match comes last instead of being left out, and every recalled memory gets a share of the prompt.

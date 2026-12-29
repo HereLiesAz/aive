@@ -209,7 +209,6 @@ class MemoryBackendHardeningTest {
             maxPacketItems = 4,
             maxPacketChars = 4_000,
             condensationBatchSize = 2,
-            maxSimilarPerKind = mapOf(MemoryNodeKind.Context to 2),
         )
 
         val result = MemoryConsolidator(store, manager, policy).processNext(60L)

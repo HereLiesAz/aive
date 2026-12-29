@@ -1617,7 +1617,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_pair_summaries() and 0xFFFF) != 1188) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_similar() and 0xFFFF) != 8084) {
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_similar() and 0xFFFF) != 29962) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_pair_summary_texts() and 0xFFFF) != 42862) {
@@ -7183,11 +7183,6 @@ data class ConsolidationPolicy (
      * The weakest `SimilarTo` link that joins two memories.
      */
     var `minimumSimilarityWeight`: kotlin.Float
-    , 
-    /**
-     * By `MemoryNodeKind` name: a group of more than this many similar memories is consolidated. A kind not named never is.
-     */
-    var `maxSimilarPerKind`: Map<kotlin.String, kotlin.UInt>
     
 ){
     
@@ -7205,18 +7200,15 @@ public object FfiConverterTypeConsolidationPolicy: FfiConverterRustBuffer<Consol
     override fun read(buf: ByteBuffer): ConsolidationPolicy {
         return ConsolidationPolicy(
             FfiConverterFloat.read(buf),
-            FfiConverterMapStringUInt.read(buf),
         )
     }
 
     override fun allocationSize(value: ConsolidationPolicy) = (
-            FfiConverterFloat.allocationSize(value.`minimumSimilarityWeight`) +
-            FfiConverterMapStringUInt.allocationSize(value.`maxSimilarPerKind`)
+            FfiConverterFloat.allocationSize(value.`minimumSimilarityWeight`)
     )
 
     override fun write(value: ConsolidationPolicy, buf: ByteBuffer) {
             FfiConverterFloat.write(value.`minimumSimilarityWeight`, buf)
-            FfiConverterMapStringUInt.write(value.`maxSimilarPerKind`, buf)
     }
 }
 
@@ -22231,45 +22223,6 @@ public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<Li
 /**
  * @suppress
  */
-public object FfiConverterMapStringUInt: FfiConverterRustBuffer<Map<kotlin.String, kotlin.UInt>> {
-    override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.UInt> {
-        val len = buf.getInt()
-        return buildMap<kotlin.String, kotlin.UInt>(len) {
-            repeat(len) {
-                val k = FfiConverterString.read(buf)
-                val v = FfiConverterUInt.read(buf)
-                this[k] = v
-            }
-        }
-    }
-
-    override fun allocationSize(value: Map<kotlin.String, kotlin.UInt>): ULong {
-        val spaceForMapSize = 4UL
-        val spaceForChildren = value.map { (k, v) ->
-            FfiConverterString.allocationSize(k) +
-            FfiConverterUInt.allocationSize(v)
-        }.sum()
-        return spaceForMapSize + spaceForChildren
-    }
-
-    override fun write(value: Map<kotlin.String, kotlin.UInt>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        // The parens on `(k, v)` here ensure we're calling the right method,
-        // which is important for compatibility with older android devices.
-        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
-        value.forEach { (k, v) ->
-            FfiConverterString.write(k, buf)
-            FfiConverterUInt.write(v, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.String, kotlin.String>> {
     override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.String> {
         val len = buf.getInt()
@@ -22697,7 +22650,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * **Consolidation**: every group of similar memories becomes one memory made from all their texts, in their place in the graph; the members
+         * **Consolidation**: similar memories whose texts overlap become one that says what they all said, in their place in the graph; the members
          * stay as they are, linked from it ([`consolidation`]). `protected_episode_ids` are the other unfinished entries' episodes (their
          * memories are left alone); `project_id` scopes the pass.
          */

@@ -22,7 +22,7 @@ use aive_memory::consolidate::clerks::{
 };
 use aive_memory::consolidate::consolidation;
 use aive_memory::consolidate::contrast::ContrastLexicon;
-use aive_memory::consolidate::model::{Bank, Batch, NodeKind, Policy};
+use aive_memory::consolidate::model::{Bank, Batch, Policy};
 use aive_memory::consolidate::pair_summary;
 use aive_memory::consolidate::summary_chain::SummarizerChain;
 use aive_memory::consolidate::text_clerks::{
@@ -410,31 +410,9 @@ pub fn pair_summary_texts(path: String, now: i64, limit: u32) -> Result<Vec<Stri
 pub struct ConsolidationPolicy {
     /// The weakest `SimilarTo` link that joins two memories.
     pub minimum_similarity_weight: f32,
-    /// By `MemoryNodeKind` name: a group of more than this many similar memories is consolidated. A kind not named never is.
-    pub max_similar_per_kind: HashMap<String, u32>,
 }
 
-impl ConsolidationPolicy {
-    fn to_policy(&self) -> Result<Policy, FfiError> {
-        let max_similar_per_kind = self
-            .max_similar_per_kind
-            .iter()
-            .map(|(name, &most)| {
-                NodeKind::ALL
-                    .into_iter()
-                    .find(|kind| kind.name() == name)
-                    .map(|kind| (kind, most as usize))
-                    .ok_or_else(|| refused(format!("unknown memory kind {name}")))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(Policy {
-            minimum_similarity_weight: self.minimum_similarity_weight,
-            max_similar_per_kind,
-        })
-    }
-}
-
-/// **Consolidation**: every group of similar memories becomes one memory made from all their texts, in their place in the graph; the members
+/// **Consolidation**: similar memories whose texts overlap become one that says what they all said, in their place in the graph; the members
 /// stay as they are, linked from it ([`consolidation`]). `protected_episode_ids` are the other unfinished entries' episodes (their
 /// memories are left alone); `project_id` scopes the pass.
 #[uniffi::export]
@@ -449,7 +427,9 @@ pub fn consolidate_similar(
     let protected: HashSet<String> = protected_episode_ids.into_iter().collect();
     batch_of_fold(&consolidation::consolidate(
         &bank_of(&snapshot),
-        &policy.to_policy()?,
+        &Policy {
+            minimum_similarity_weight: policy.minimum_similarity_weight,
+        },
         &protected,
         project_id.as_deref(),
         now,
@@ -509,7 +489,6 @@ mod tests {
                 "e2",
             ),
         ];
-        // More similar memories than a cluster of Context memories is allowed before it is offered (the policy's 8).
         let builds: Vec<(String, String, &str)> = (3..=11)
             .map(|i| {
                 (
@@ -810,14 +789,8 @@ mod tests {
     }
 
     fn default_policy() -> ConsolidationPolicy {
-        let policy = Policy::default();
         ConsolidationPolicy {
-            minimum_similarity_weight: policy.minimum_similarity_weight,
-            max_similar_per_kind: policy
-                .max_similar_per_kind
-                .iter()
-                .map(|(kind, most)| (kind.name().to_string(), *most as u32))
-                .collect(),
+            minimum_similarity_weight: Policy::default().minimum_similarity_weight,
         }
     }
 
@@ -856,9 +829,6 @@ mod tests {
             of(vec!["e1".into(), "e2".into()], Some("p".into())),
             ConsolidationBatch::default()
         );
-        let mut unknown = default_policy();
-        unknown.max_similar_per_kind.insert("Nonsense".into(), 1);
-        assert!(consolidate_similar(path, vec![], None, unknown, 1).is_err());
     }
 
     #[test]

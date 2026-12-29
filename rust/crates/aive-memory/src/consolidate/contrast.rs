@@ -60,13 +60,13 @@ type SlotPair<'a> = (&'a [Token], &'a [Token]);
 const MAX_ALIGNED_TOKENS: usize = 512;
 const SLOT_SEPARATOR: &str = " | ";
 
-const NEGATIONS: &[&str] = &[
+pub(super) const NEGATIONS: &[&str] = &[
     "not", "never", "no", "none", "cannot", "can't", "don't", "doesn't", "isn't", "won't",
     "without", "nor",
 ];
 
 /// Words that carry structure, not content: they can be shared but never make a slot a contrast.
-const FUNCTION_WORDS: &[&str] = &[
+pub(super) const FUNCTION_WORDS: &[&str] = &[
     "a", "an", "the", "of", "to", "in", "on", "at", "for", "with", "and", "or", "is", "are", "was",
     "were", "be", "been", "being", "by", "as", "it", "its", "that", "this", "these", "those",
     "from", "into", "than", "then", "so", "do", "does", "did", "has", "have", "had", "will",

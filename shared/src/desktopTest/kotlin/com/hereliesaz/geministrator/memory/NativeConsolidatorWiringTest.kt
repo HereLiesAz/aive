@@ -48,7 +48,7 @@ class NativeConsolidatorWiringTest {
     private suspend fun consolidate(store: MemoryStore): MemorySnapshot {
         val specs = listOf(Spec("a", orders, 1L), Spec("b", orders.replace("Postgres", "MySQL"), 2L), Spec("m", bridge, 5L))
         assertTrue(store.commit(store.read().revision, mutation(specs)))
-        val consolidator = MemoryConsolidator(store, NoClerk, MemoryConsolidationPolicy(maxSimilarPerKind = MemoryConsolidationPolicy().maxSimilarPerKind + (MemoryNodeKind.Context to 2)))
+        val consolidator = MemoryConsolidator(store, NoClerk, MemoryConsolidationPolicy())
         repeat(80) {
             val result = consolidator.processNext(10L)
             if (result is MemoryConsolidationResult.Idle) return store.read()

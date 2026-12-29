@@ -11,7 +11,6 @@ import kotlin.test.assertTrue
 class MemoryValidTimeTest {
     private val policy = MemoryConsolidationPolicy(
         maxAttempts = 3,
-        maxSimilarPerKind = MemoryConsolidationPolicy().maxSimilarPerKind + (MemoryNodeKind.Context to 2),
     )
 
     @Test

@@ -14,7 +14,7 @@ class IncrementalAssociationTest {
     fun cachedRefreshReachesTheSameFixedPointAsFullRecomputation() = runBlocking {
         val store = rustMemoryStore()
         // Low thresholds so clusters condense and the edge-reading overlap rule actually runs.
-        val policy = MemoryConsolidationPolicy(maxSimilarPerKind = MemoryNodeKind.entries.associateWith { 2 })
+        val policy = MemoryConsolidationPolicy()
         val layer = AgentMemoryLayer.createWithMicroAgents(store, ProgrammaticMemoryClerks.all { 1L }, policy)
         val subjects = listOf("SettingsMemoryStore", "GraphMemoryTool", "the gradle build", "the queue")
         val details = listOf("commits re-encode the snapshot", "recall scans every node", "Max connections: 50.", "Max connections: 50.")

@@ -192,31 +192,12 @@ pub struct Batch {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Policy {
     pub minimum_similarity_weight: f32,
-    pub max_similar_per_kind: Vec<(NodeKind, usize)>,
 }
 
 impl Default for Policy {
     fn default() -> Self {
         Policy {
             minimum_similarity_weight: 0.82,
-            max_similar_per_kind: vec![
-                (NodeKind::Context, 8),
-                (NodeKind::NounTag, 12),
-                (NodeKind::VerbTag, 12),
-                (NodeKind::Phrase, 8),
-                (NodeKind::Summary, 6),
-                (NodeKind::Category, 8),
-            ],
         }
-    }
-}
-
-impl Policy {
-    /// `maxSimilarPerKind[kind] ?: Int.MAX_VALUE`.
-    pub fn threshold(&self, kind: NodeKind) -> usize {
-        self.max_similar_per_kind
-            .iter()
-            .find(|(k, _)| *k == kind)
-            .map_or(usize::MAX, |(_, n)| *n)
     }
 }

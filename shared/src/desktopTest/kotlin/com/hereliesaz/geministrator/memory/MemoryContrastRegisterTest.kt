@@ -204,9 +204,7 @@ class MemoryContrastRegisterTest {
 
     // ---- helpers -------------------------------------------------------------------------------
 
-    private val policy = MemoryConsolidationPolicy(
-        maxSimilarPerKind = MemoryConsolidationPolicy().maxSimilarPerKind + (MemoryNodeKind.Context to 2),
-    )
+    private val policy = MemoryConsolidationPolicy()
 
     /** One Context node per pair, each from its own episode in one project, chained by SimilarTo; queued at Condensation. */
     private suspend fun store(vararg texts: Pair<String, String>, queueAll: Boolean = true): MemoryStore {

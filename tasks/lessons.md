@@ -453,5 +453,7 @@ Every push cancels the running CI. Stacked pushes hid a broken Android file for 
 
 "If two sentences are being summarized, it should use text from both." "It would be no longer than a little less than the two of them." (2026-12-29)
 
-- Similar memories become one text with the words of all. Never pick one, and never cap it at the length of one: a cap at the longest drops half of what was said.
+- "Overlapping memories which are just text are merged together using the words found in both. So it's two sentences being merged into one. The new sentence must say what both of them said using only the words found in those two sentences."
+- Never pick one, drop a word that says something, or add a word.
+- Build what was said and nothing beside it. A number, limit or exception Az did not give is an unsolicited rule: ask, or leave it out.
 - The word is consolidation, in code, docs and chat.

@@ -4,7 +4,7 @@ The owner's rules:
 - Size is RAM and storage. At most the longest (perhaps several longest) chats, plus the vector graph and weights.
 - Below a critical mass it need not pay; past it, it must.
 - Nothing is deleted, hidden or marked. No "superseded", and no label in its place. No relevance trimming.
-- Memories are grouped by the graph and vectors alone, and similar ones are consolidated: one text with the words of all, a little shorter than they are together.
+- Memories are grouped by the graph and vectors alone, and similar ones are consolidated: two sentences become one that says what both said, in their words only.
 - Tags are literal keywords; gists and summaries are made of the chat's text; linking is by vector.
 
 Today: a session's text is stored three times (episode, sections, context memories); a bank loads whole into RAM;
@@ -13,7 +13,7 @@ Today: a session's text is stored three times (episode, sections, context memori
 ## Steps
 - [x] Text once: every string is one row; a section, a memory or a prompt in the chat's own words is a stretch of it
 - [x] Vectors saved one byte a dimension
-- [x] Consolidation of sentences: both kept, a little shorter than the two
+- [x] Consolidation of sentences: two overlapping sentences become one, in their words only
 - [x] Remove `Supersedes`: writer, recall mask, BM25 masking, `validUntil`, pass exclusions
 - [ ] RAM holds representatives and their vectors; members are read from disk when a representative matches
 - [ ] Keyword index on disk still reaches a member its representative does not resemble

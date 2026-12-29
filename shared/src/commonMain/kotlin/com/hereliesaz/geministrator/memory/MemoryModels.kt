@@ -384,21 +384,12 @@ data class MemoryConsolidationPolicy(
      * kept in `lastError`).
      */
     val maxAttempts: Int = 3,
-    val maxSimilarPerKind: Map<MemoryNodeKind, Int> = mapOf(
-        MemoryNodeKind.Context to 8,
-        MemoryNodeKind.NounTag to 12,
-        MemoryNodeKind.VerbTag to 12,
-        MemoryNodeKind.Phrase to 8,
-        MemoryNodeKind.Summary to 6,
-        MemoryNodeKind.Category to 8,
-    ),
 ) {
     init {
         require(maxPacketItems > 0)
         require(maxPacketChars > 0)
         require(minimumSimilarityWeight in 0f..1f)
         require(maxAttempts > 0)
-        require(maxSimilarPerKind.values.all { it >= 2 })
     }
 }
 

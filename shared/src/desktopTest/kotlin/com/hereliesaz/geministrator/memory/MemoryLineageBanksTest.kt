@@ -255,7 +255,7 @@ class MemoryLineageBanksTest {
                 ),
             ),
         )
-        val policy = MemoryConsolidationPolicy(maxSimilarPerKind = MemoryConsolidationPolicy().maxSimilarPerKind + (MemoryNodeKind.Context to 2))
+        val policy = MemoryConsolidationPolicy()
         val consolidator = MemoryConsolidator(view, condenser(), policy)
         repeat(20) { if (consolidator.processNext(10L) is MemoryConsolidationResult.Idle) return@repeat }
 
@@ -334,7 +334,7 @@ class MemoryLineageBanksTest {
         }
         val consolidator = MemoryConsolidator(
             view, noClerk,
-            MemoryConsolidationPolicy(maxSimilarPerKind = MemoryConsolidationPolicy().maxSimilarPerKind + (MemoryNodeKind.Context to 2)),
+            MemoryConsolidationPolicy(),
         )
         // The contrast step marks c1 and c2 as it reaches them; the bridge is c3's own entry.
         var passes = 0
