@@ -143,8 +143,7 @@ class HabitReviewRevocationTest {
                 ReplaySourceRun("w$i", "t$i", 1, "writer", ReplayInputs("Write the status update for $n", listOf("Keep it under 40 words")),
                     "Research", "Status update for $n - all checks passed and the team approved the rollout plan for this release.", 100, 40, i.toLong())
             }
-            var stored: String? = null
-            HabitReplayLedger({ stored }, { stored = it }).also { l -> runs.forEach(l::recordSource) }
+            HabitReplayLedger().also { l -> runs.forEach(l::recordSource) }
         }
         val id = made.state.value.habits.single().id
         assertEquals(emptyList(), HabitReview.flagged(made.state.value))

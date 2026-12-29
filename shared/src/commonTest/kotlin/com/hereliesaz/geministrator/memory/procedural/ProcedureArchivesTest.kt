@@ -97,6 +97,9 @@ class ProcedureArchivesTest {
         }
         // A source is addressed by the digest of its bytes: identical bytes are one source.
         assertEquals(listOf(source), held.artifacts)
+        // The runs an evidence record names are the ones this import brought in, never another record's of the same name.
+        assertEquals(held.traces.map { it.taskRunId }.toSet(), held.evidence.map { it.taskRunId }.toSet())
+        assertEquals(2, held.evidence.map { it.taskRunId }.distinct().size)
         // An empty file adds nothing.
         assertEquals(ProcedureMutation(), ProcedureSnapshot().addedWith("ic.", held))
     }

@@ -1,6 +1,8 @@
 //! The ledger on disk: it keeps everything, writes only what changed, and never opens unreadable.
 
-use super::super::replay::{ProcedureSideEffect, ReplayInputs};
+use super::super::replay::{
+    decide, ProcedureSideEffect, ReplayDecision, ReplayInputs, ReplayQuery,
+};
 use super::*;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -148,6 +150,31 @@ fn a_ledger_that_cannot_be_read_does_not_open_and_is_left_as_it_is() {
         assert!(open(&path).is_err(), "{damage}");
         assert!(open(&path).is_err(), "opening it again repaired nothing");
     }
+}
+
+#[test]
+fn a_template_altered_on_disk_does_not_replay() {
+    let path = file();
+    let (l, _) = learned(&path);
+    let changed = l
+        .conn
+        .execute(
+            "UPDATE replay_habit SET body = replace(body, 'approved it', 'rejected it')",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    drop(l);
+    let query = ReplayQuery {
+        role_id: "writer".into(),
+        inputs: run("writer", 9).inputs,
+        required_artifact_kinds: Default::default(),
+        constrained: false,
+    };
+    let ReplayDecision::NotApplicable(reason) = decide(&open(&path).unwrap(), true, &query) else {
+        panic!("an altered template replayed")
+    };
+    assert_eq!(reason, "the version digest does not match");
 }
 
 #[test]

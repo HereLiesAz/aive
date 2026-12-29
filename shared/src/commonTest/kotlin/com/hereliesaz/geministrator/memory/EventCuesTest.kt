@@ -104,6 +104,25 @@ class EventCuesTest {
     }
 
     @Test
+    fun everyHabitAnEventRecallsWaitsAndTheWholeMessageIsRead(): Unit = runBlocking {
+        val refs = (1..40).map { "proc:github-action:job-$it.yml@1" }
+        val read = mutableListOf<String>()
+        val cues = EventHabitCues(read = { { _ -> refs } }, readText = { { _, text -> read += text; refs } })
+        cues.onEvent(failed)
+        val choices = cues.take()
+        assertEquals(refs, choices.map { it.ref })
+        choices.forEach { cues.requeue(it) }
+        assertEquals(refs, cues.take().map { it.ref })
+        val message = "x".repeat(5_000) + " flaky test"
+        cues.onKeeperMessage(run, message, 1L)
+        assertEquals(listOf(message), read)
+        val launches = cues.takeLaunches()
+        assertEquals(refs, launches.map { it.ref })
+        launches.forEach { cues.requeueLaunch(it) }
+        assertEquals(refs, cues.takeLaunches().map { it.ref })
+    }
+
+    @Test
     fun aChoiceWhoseTaskHasNotFinishedCanBePutBackAndIsKept(): Unit = runBlocking {
         val cues = EventHabitCues(read = { { _ -> listOf(ref) } })
         cues.onEvent(failed)

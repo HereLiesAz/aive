@@ -65,8 +65,7 @@ class MemoryLayerControllerTest {
 
     @Test
     fun habitApprovalsAndTemplatesSurviveChangesToSettings() = runBlocking {
-        var stored: String? = null
-        val ledger = com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger({ stored }, { stored = it })
+        val ledger = com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger()
         ledger.approveContinuedUse("deployment:staging")
         ledger.recordSource(
             com.hereliesaz.geministrator.memory.procedural.ReplaySourceRun(

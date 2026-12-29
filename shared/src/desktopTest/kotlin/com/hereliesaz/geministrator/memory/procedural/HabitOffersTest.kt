@@ -59,7 +59,7 @@ class HabitOffersTest {
     }
 
     @Test
-    fun theBestMatchesComeFirstAndOnlyAFewAreOffered() {
+    fun theBestMatchesComeFirstAndEveryMatchIsOffered() {
         val habits = listOf(
             habit("repository:merge", uses = 9),
             habit("repository:rebase", uses = 4),
@@ -67,14 +67,13 @@ class HabitOffersTest {
             habit("repository:merge-queue", uses = 3),
         )
         val offers = HabitOffers.select(habits, "merge the queue then rebase and squash")
-        assertEquals(HabitOffers.MAX_OFFERS, offers.size)
         // merge-queue matches two words, so it leads; the rest follow by use.
         assertEquals("repository:merge-queue", offers.first().habit.operation)
-        assertEquals(listOf("repository:merge-queue", "repository:merge", "repository:squash"), offers.map { it.habit.operation })
+        assertEquals(listOf("repository:merge-queue", "repository:merge", "repository:squash", "repository:rebase"), offers.map { it.habit.operation })
     }
 
     @Test
-    fun theControllerOffersHabitsOnlyWhileCaptureIsOn() = runBlocking {
+    fun theControllerOffersNothingUntilReceiptsFormTheHabit() = runBlocking {
         val lineage = MemoryLineage()
         val procedures = ProcedureBankCatalog(lineage)
         val controller = MemoryLayerController(

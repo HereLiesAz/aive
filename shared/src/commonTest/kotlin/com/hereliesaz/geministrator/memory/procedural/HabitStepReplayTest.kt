@@ -7,10 +7,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class HabitStepReplayTest {
-    private fun habit(operation: String = "github-action:ci.yml", verified: Int = 3, rejected: Int = 0, version: Int = 1) = FormedHabit(
+    private fun habit(operation: String = "github-action:ci.yml", verified: Int = 3, rejected: Int = 0) = FormedHabit(
         executorKind = "GitHubAction", operation = operation, uses = 3, completedUses = 3, failedUses = 0,
         verifiedUses = verified, rejectedUses = rejected, slots = emptyList(), firstUsedAtEpochMillis = 1, lastUsedAtEpochMillis = 2,
-        strength = HabitStrength.Low, version = version,
+        strength = HabitStrength.Low,
     )
 
     @Test
@@ -30,8 +30,9 @@ class HabitStepReplayTest {
         assertTrue(plan(habit(verified = 2)).isEmpty())
         // A rejection alone no longer disqualifies: the count restarts (see HabitDeclineRestartsCountTest).
         assertEquals(1, plan(habit(rejected = 1)).size)
-        // A new version is proposed like any other; the approval of continued use is per operation.
-        assertEquals(1, plan(habit(version = 2)).size)
+        // The keeper narrowed the operation to no kind of executor: nothing is allowed, so nothing is proposed.
+        val none = ReplayLedgerState(operationBounds = mapOf("github-action:ci.yml" to ReplayPermissions(ProcedureSideEffect.Privileged, emptySet())))
+        assertTrue(plan(habit(), none).isEmpty())
         assertTrue(plan(habit().copy(executorKind = "Distributed")).isEmpty())
         assertTrue(plan(habit().copy(strength = HabitStrength.Forming)).isEmpty())
     }
@@ -51,7 +52,7 @@ class HabitStepReplayTest {
 
     @Test
     fun continuedUseIsPerOperationAndSurvivesRevocationAsNoDeletion() {
-        val l = HabitReplayLedger({ null }, {})
+        val l = HabitReplayLedger()
         assertEquals(false, l.isContinuedUseApproved("deployment:staging"))
         l.approveContinuedUse("deployment:staging")
         assertEquals(true, l.isContinuedUseApproved("deployment:staging"))

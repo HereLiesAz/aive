@@ -90,8 +90,8 @@ class HabitEnvironmentTest {
         assertEquals(4, stats.uses)
         assertEquals(1, stats.failedUses)
         assertEquals(1, stats.openContrastsUnanswered)
-        assertEquals(0, stats.activeOverrides)
-        assertEquals(HabitOffers.Stats(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), HabitOffers.stats(emptyList()))
+        assertEquals(0, stats.overrides)
+        assertEquals(HabitOffers.Stats(0, 0, 0, 0, 0, 0, 0, 0, 0, 0), HabitOffers.stats(emptyList()))
     }
 
     @Test

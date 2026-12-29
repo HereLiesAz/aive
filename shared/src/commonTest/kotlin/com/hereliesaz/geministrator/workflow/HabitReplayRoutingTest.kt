@@ -53,9 +53,8 @@ class HabitReplayRoutingTest {
         "Research", "Status update for $name $tail", 100, 40, i.toLong(),
     )
 
-    private fun learnedLedger(approve: Boolean = true): HabitReplayLedger {
-        var stored: String? = null
-        val ledger = HabitReplayLedger({ stored }, { stored = it })
+    private fun learnedLedger(): HabitReplayLedger {
+        val ledger = HabitReplayLedger()
         listOf("Falcon v1.4.2", "Osprey v2.0.1", "Heron v0.9.7").forEachIndexed { i, n -> ledger.recordSource(source(i, n)) }
         return ledger
     }
@@ -113,7 +112,7 @@ class HabitReplayRoutingTest {
 
     @Test
     fun aTaskThatCannotBeReplayedFailsItsOwnSessionOnlyAndNeverCompletes(): Unit = runBlocking {
-        val provider = HabitReplayAgentProvider(HabitReplayPlanner(HabitReplayLedger({ null }, {})))
+        val provider = HabitReplayAgentProvider(HabitReplayPlanner(HabitReplayLedger()))
         val events = provider.observe(provider.start(request()).providerRunId).toList()
         assertTrue(events.single() is AgentEvent.Failed)
         assertTrue(events.none { it is AgentEvent.Completed || it is AgentEvent.ArtifactProduced })
@@ -152,7 +151,7 @@ class HabitReplayRoutingTest {
 
     @Test
     fun anUnapprovedTextHabitReplaysEvenWithUntrustedContentAndANonResearchCapability(): Unit = runBlocking {
-        val ledger = learnedLedger(approve = false)
+        val ledger = learnedLedger()
         val provider = HabitReplayAgentProvider(HabitReplayPlanner(ledger))
         val request = requestWith(untrusted = true, capabilities = setOf(com.hereliesaz.geministrator.domain.AgentCapability.RepositoryWrite))
         val events = provider.observe(provider.start(request).providerRunId).toList()

@@ -137,6 +137,4 @@ data class ProcedureEvidence(
 data class ProcedureCandidate(
     val definition: ProcedureDefinition,
     val inherited: Boolean,
-) {
-    val executable: Boolean get() = false
-}
+)

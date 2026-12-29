@@ -178,26 +178,7 @@ public class gen_jvm_habits_fixture {
         return String.join("\u0002", out);
     }
 
-    // ---- CautionRecognizer / HabitDecisions ------------------------------------------------------------------
-    static final Pattern STRONG = Pattern.compile("(?i)\\b(unexpected(ly)?|failed|fails|failing|failure|error|errors|warning|careful|caution|assum(e|es|ed|ing)|had to|needed to|have to|workaround|flaky|broken|missing|not working|(does(n't| not)|did(n't| not)) work|unfortunately|watch out|beware|timed out|timeout|retried|reran|re-ran|stale|only works)\\b");
-    static final Pattern WEAK = Pattern.compile("(?i)\\b(but|however|turned out|although|except)\\b");
-    static final Pattern CALM = Pattern.compile("(?i)\\b(no (errors?|failures?|problems?|issues?|warnings?)|without (any )?(errors?|issues?|problems?|warnings?)|all (green|passed|tests passed)|passed|succeeded|successful(ly)?)\\b");
-    static final Pattern REFERENT = Pattern.compile("(?i)\\b(build|builds|run|runs|job|jobs|deploy|deployment|workflow|test|tests|step|steps|pipeline|check|checks|merge|release|action|script|command|result|results|output)\\b");
-    static final Pattern SENTENCE_BREAK = Pattern.compile("(?<=[.!?])\\s+|\\n+");
-    static final Pattern NONALNUM = Pattern.compile("[^A-Za-z0-9]+");
-    static String recognize(String text, Set<String> cueWords) {
-        List<String> out = new ArrayList<>();
-        for (String s0 : ksplit(SENTENCE_BREAK, text)) {
-            String s = ktrim(s0);
-            if (s.length() < 12 || s.length() > 200) continue;
-            String body = CALM.matcher(s).replaceAll(" ");
-            boolean about = REFERENT.matcher(s).find();
-            if (!about) for (String w : ksplit(NONALNUM, s.toLowerCase())) if (cueWords.contains(w)) about = true;
-            if (about && (STRONG.matcher(body).find() || WEAK.matcher(body).find())) { String r = scrub(s); if (!out.contains(r)) out.add(r); }
-            if (out.size() >= 3) break;
-        }
-        return String.join("\u0002", out);
-    }
+    // ---- HabitDecisions -------------------------------------------------------------------------------------
     static final Pattern DECISION_LINE = Pattern.compile("^\\W*habit[-_ ]?decision\\s*:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
     static final Pattern OPERATION = Pattern.compile("[a-z][a-z-]*:[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}");
     static String decisions(String text) {
@@ -208,18 +189,17 @@ public class gen_jvm_habits_fixture {
             String[] f = m.group(1).split("\\|", -1); for (int i = 0; i < f.length; i++) f[i] = ktrim(f[i]);
             if (f.length < 3 || !OPERATION.matcher(f[0]).matches()) continue;
             String o = f[1].toLowerCase(); String outcome;
-            if (o.equals("stands") || o.equals("stand")) outcome = "Stands"; else if (o.equals("supersedes") || o.equals("supersede") || o.equals("superseded")) outcome = "Superseded"; else if (o.equals("overrides") || o.equals("override") || o.equals("overridden")) outcome = "Overrides"; else continue;
-            String reason = f[2].length() > 400 ? f[2].substring(0, 400) : f[2];
+            if (o.equals("stands") || o.equals("stand")) outcome = "Stands"; else if (o.equals("overrides") || o.equals("override") || o.equals("overridden")) outcome = "Overrides"; else continue;
+            String reason = f[2];
             if (ktrim(reason).isEmpty()) continue;
             if (!outcome.equals("Overrides")) { if (f.length == 3) out.add(f[0] + "|" + outcome + "|" + reason + "||"); continue; }
             if (f.length < 4) continue;
-            String instead = f[3].length() > 400 ? f[3].substring(0, 400) : f[3];
+            String instead = f[3];
             if (ktrim(instead).isEmpty()) continue;
             String named = f.length > 4 && !ktrim(f[4]).isEmpty() ? f[4] : null;
             if (f.length > 5) continue;
             if (named != null && !OPERATION.matcher(named).matches()) continue;
             out.add(f[0] + "|" + outcome + "|" + reason + "|" + instead + "|" + (named == null ? "" : named));
-            if (out.size() >= 3) break;
         }
         return String.join("\u0002", out);
     }
@@ -427,7 +407,6 @@ public class gen_jvm_habits_fixture {
     public static void main(String[] args) throws Exception {
         List<String> inputs = new ArrayList<>(Arrays.asList(TRICKY));
         for (int i = 0; i < 900; i++) inputs.add(random());
-        Set<String> cues = new HashSet<>(Arrays.asList("ci", "build"));
         for (String in : inputs) {
             line("S", in, scrub(in));
             String[] p = shapeParse(in); line("P", in, p[0] + "\u0001" + p[1]);
@@ -436,7 +415,7 @@ public class gen_jvm_habits_fixture {
             line("K2", "Under 5 words\u0002no more than 3 words\u0002" + in + "\u0003" + in, criteriaCheck(Arrays.asList("Under 5 words", "no more than 3 words", in), in));
             line("T", in, inferred(Arrays.asList(in))); line("T2", in + "\u0002" + in + "1", inferred(Arrays.asList(in, in + "1")));
             line("W", in, wordsOf(in)); line("I", in, String.valueOf(looksLikeIdentifier(in))); line("TK", in, tokens(in));
-            line("R", in, recognize(in, cues)); line("D", in, decisions(in));
+            line("D", in, decisions(in));
             line("H", in, Integer.toString(in.hashCode()));
             line("C", in + "\u0002" + in.toUpperCase() + "42", criteriaShape(Arrays.asList(in, in.toUpperCase() + "42")));
             line("L", in, classId("writer", in, Arrays.asList("Keep it under 40 words", in)));

@@ -76,7 +76,6 @@ class HabitDeliberationTest {
         val answered = formHabitsNatively(before + decision(4, ProcedureDeliberationOutcome.Stands)).single()
         assertTrue(answered.openContrasts.isEmpty())
         assertEquals(3, answered.uses)
-        assertEquals(1, answered.version)
 
         val reopened = formHabitsNatively(
             before + decision(4, ProcedureDeliberationOutcome.Stands) + use("d", 5, failed = true),
@@ -85,22 +84,15 @@ class HabitDeliberationTest {
     }
 
     @Test
-    fun aSupersedingDecisionClosesTheVersionAndTheNewOneStartsFromWhatIsDoneAfter() {
-        val old = use("a", 1) + use("b", 2) + use("c", 3, failed = true)
-        val superseded = formHabitsNatively(old + decision(10, ProcedureDeliberationOutcome.Superseded, "Use the new job.")).single()
-        assertEquals(2, superseded.version)
-        assertEquals(3, superseded.earlierUses)
-        assertEquals(0, superseded.uses)
-        assertFalse(superseded.offered)
-        assertTrue(superseded.openContrasts.isEmpty())
-        assertEquals("Use the new job.", superseded.lastDeliberation?.text)
-
-        // The alternative is just a new habit: offered again after three uses.
-        val again = formHabitsNatively(old + decision(10, ProcedureDeliberationOutcome.Superseded) + use("d", 11) + use("e", 12) + use("f", 13)).single()
-        assertEquals(3, again.uses)
-        assertTrue(again.offered)
-        assertEquals(3, again.earlierUses)
-        assertEquals(2, again.version)
+    fun noDecisionRetiresAUse() {
+        val old = use("a", 1) + use("b", 2) + use("c", 3)
+        assertEquals(listOf("Stands", "Overrides"), ProcedureDeliberationOutcome.entries.map { it.name })
+        assertTrue(parseHabitDecisionsNatively("HABIT-DECISION: $ci | supersedes | Use the new job.").isEmpty())
+        val overridden = ProcedureTraceDeliberation(ProcedureDeliberationOutcome.Overrides, "keeper", "Wrong stage.", "Use the new job.")
+        val habit = formHabitsNatively(old + decision(10, ProcedureDeliberationOutcome.Stands).copy(deliberation = overridden) + use("d", 11)).single()
+        assertEquals(4, habit.uses)
+        assertTrue(habit.offered)
+        assertEquals("Use the new job.", habit.habitOverride?.alternative)
     }
 
     @Test

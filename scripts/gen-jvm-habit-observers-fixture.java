@@ -1,14 +1,13 @@
-// Regenerates rust/crates/aive-memory/tests/data/jvm_habit_observers_fixture.txt: the five workflow observers of the Kotlin habits layer
-// (shared/src/commonMain/.../workflow/ProcedureVerification.kt, ProcedureVerificationObserver.kt, HabitDecisionObserver.kt, HabitFlagObserver.kt,
-// HabitReplayObserver.kt) with the pieces they read (ArtifactVerdicts, WorkflowDefinition.releasedDependencies, taintInputs, ArtifactRef.isUntrustedContext,
-// TaskExecutor.isSystemExecutor, ProcedureTraceRedactor.operationOf/kindOf/environmentOf, HabitOffers.cuesOf, CautionRecognizer, HabitDecisions,
-// HabitInvokeCommand.refsIn) transcribed into Java over the same collections (insertion-ordered task lists, `taskRuns[taskId]` lookups, the `reported` and
-// `done` sets, the habit ledger as a recording fake). The regexes are the Kotlin patterns verbatim; Kotlin/JVM's `Regex` is java.util.regex. What it does not
-// transcribe: the ledger's own bookkeeping (`HabitReplayLedger`, covered by the replay tests), ProcedureTraceRedactor.slotsOf (a GitHub Action with no
-// inputs here, so no slots), and the sinks (the effects are the calls made on them). Run:
+// Regenerates rust/crates/aive-memory/tests/data/jvm_habit_observers_fixture.txt: the verification, decision and replay observers of the habits layer
+// with the pieces they read (verdicts, released dependencies, tainted inputs, untrusted artifacts, system executors, the redactor's operation, kind and
+// environment, HABIT-DECISION lines and /habit references) transcribed into Java from the Kotlin code the Rust `aive_memory::habits::observers` replaced,
+// over the same collections (insertion-ordered task lists, `taskRuns[taskId]` lookups, the `reported` and `done` sets, the habit ledger as a recording
+// fake). The Kotlin code cut what it read and had a decision that replaced a habit; neither is here, as neither is in Rust. The regexes are the Kotlin
+// patterns verbatim. What it does not transcribe: the ledger's own bookkeeping and the flag observer (each has its own Rust tests),
+// ProcedureTraceRedactor.slotsOf (a GitHub Action with no inputs here, so no slots), and the sinks (the effects are the calls made on them). Run:
 //   java scripts/gen-jvm-habit-observers-fixture.java > rust/crates/aive-memory/tests/data/jvm_habit_observers_fixture.txt
 // Inputs come from SplitMix64, seed 41. A case is a scenario (lines P R D T U A for the project, run, definition, tasks, task runs and artifacts, with
-// L for the ledger and K for the clerk) followed by X lines, the effects the observers made, in order, each as
+// L for the ledger) followed by X lines, the effects the observers made, in order, each as
 //   X <observer> <round> <hex of the effect, fields separated by U+0001>
 // Free text is UTF-8 hex; "-" is none. The observers run twice over the unchanged run (round 1, round 2) so what they remember is checked too.
 import java.nio.charset.StandardCharsets;
@@ -39,7 +38,6 @@ public class gen_jvm_habit_observers_fixture {
     static boolean kws(char c) { return Character.isWhitespace(c) || Character.isSpaceChar(c); }
     static String ktrim(String s) { int a = 0, b = s.length(); while (a < b && kws(s.charAt(a))) a++; while (b > a && kws(s.charAt(b - 1))) b--; return s.substring(a, b); }
     static boolean kblank(String s) { for (int i = 0; i < s.length(); i++) if (!kws(s.charAt(i))) return false; return true; }
-    static String take(String s, int n) { return s.length() <= n ? s : s.substring(0, n); }
     static List<String> ksplit(Pattern p, String s) {
         List<String> out = new ArrayList<>(); Matcher m = p.matcher(s); int last = 0;
         while (m.find()) { out.add(s.substring(last, m.start())); last = m.end(); }
@@ -76,47 +74,7 @@ public class gen_jvm_habit_observers_fixture {
         return out;
     }
 
-    // ---- CautionRecognizer / HabitDecisions / HabitInvokeCommand / HabitOffers.cuesOf ----------------------------------------
-    static final Pattern STRONG = Pattern.compile("(?i)\\b(unexpected(ly)?|failed|fails|failing|failure|error|errors|warning|careful|caution|assum(e|es|ed|ing)|had to|needed to|have to|workaround|flaky|broken|missing|not working|(does(n't| not)|did(n't| not)) work|unfortunately|watch out|beware|timed out|timeout|retried|reran|re-ran|stale|only works)\\b");
-    static final Pattern WEAK = Pattern.compile("(?i)\\b(but|however|turned out|although|except)\\b");
-    static final Pattern CALM = Pattern.compile("(?i)\\b(no (errors?|failures?|problems?|issues?|warnings?)|without (any )?(errors?|issues?|problems?|warnings?)|all (green|passed|tests passed)|passed|succeeded|successful(ly)?)\\b");
-    static final Pattern REFERENT = Pattern.compile("(?i)\\b(build|builds|run|runs|job|jobs|deploy|deployment|workflow|test|tests|step|steps|pipeline|check|checks|merge|release|action|script|command|result|results|output)\\b");
-    static final Pattern SENTENCE_BREAK = Pattern.compile("(?<=[.!?])\\s+|\\n+");
-    static final Pattern NONALNUM = Pattern.compile("[^A-Za-z0-9]+");
-    static boolean about(String s, Set<String> cueWords) {
-        if (REFERENT.matcher(s).find()) return true;
-        for (String w : ksplit(NONALNUM, s.toLowerCase())) if (cueWords.contains(w)) return true;
-        return false;
-    }
-    static List<String> sentences(String text) {
-        List<String> out = new ArrayList<>();
-        for (String s0 : ksplit(SENTENCE_BREAK, text)) { String s = ktrim(s0); if (s.length() >= 12 && s.length() <= 200) out.add(s); }
-        return out;
-    }
-    static List<String> distinct(List<String> in) { List<String> out = new ArrayList<>(); for (String s : in) if (!out.contains(s)) out.add(s); return out; }
-    static List<String> recognize(String text, Set<String> cueWords) {
-        List<String> kept = new ArrayList<>();
-        for (String s : sentences(text)) {
-            String body = CALM.matcher(s).replaceAll(" ");
-            if (about(s, cueWords) && (STRONG.matcher(body).find() || WEAK.matcher(body).find())) kept.add(scrub(s));
-        }
-        List<String> d = distinct(kept); return d.size() > 3 ? d.subList(0, 3) : d;
-    }
-    static List<String> candidates(String text, Set<String> cueWords) {
-        Set<String> kept = new HashSet<>(recognize(text, cueWords)); List<String> found = new ArrayList<>();
-        for (String s : sentences(text)) {
-            if (!about(s, cueWords)) continue;
-            if (kblank(CALM.matcher(s).replaceAll(" ")) || CALM.matcher(s).find()) continue;
-            String r = scrub(s); if (!kept.contains(r)) found.add(r);
-        }
-        List<String> d = distinct(found); return d.size() > 6 ? d.subList(0, 6) : d;
-    }
-    static final Set<String> GENERIC = new HashSet<>(Arrays.asList("github", "action", "deployment", "repository", "service", "nested", "workflow", "yml", "yaml", "script", "test", "runner"));
-    static Set<String> cuesOf(String operation) {
-        Set<String> out = new LinkedHashSet<>();
-        for (String w : ksplit(NONALNUM, operation.toLowerCase())) if (w.length() >= 2 && !GENERIC.contains(w) && !w.chars().allMatch(Character::isDigit)) out.add(w);
-        return out;
-    }
+    // ---- HabitDecisions / HabitInvokeCommand ----------------------------------------
     static final Pattern DECISION_LINE = Pattern.compile("^\\W*habit[-_ ]?decision\\s*:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
     static final Pattern OPERATION = Pattern.compile("[a-z][a-z-]*:[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}");
     static final Pattern ENVIRONMENT = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}");
@@ -129,18 +87,17 @@ public class gen_jvm_habit_observers_fixture {
             String[] f = m.group(1).split("\\|", -1); for (int i = 0; i < f.length; i++) f[i] = ktrim(f[i]);
             if (f.length < 3 || !OPERATION.matcher(f[0]).matches()) continue;
             String o = f[1].toLowerCase(); String outcome;
-            if (o.equals("stands") || o.equals("stand")) outcome = "Stands"; else if (o.equals("supersedes") || o.equals("supersede") || o.equals("superseded")) outcome = "Superseded"; else if (o.equals("overrides") || o.equals("override") || o.equals("overridden")) outcome = "Overrides"; else continue;
-            String reason = take(f[2], 400);
+            if (o.equals("stands") || o.equals("stand")) outcome = "Stands"; else if (o.equals("overrides") || o.equals("override") || o.equals("overridden")) outcome = "Overrides"; else continue;
+            String reason = f[2];
             if (kblank(reason)) continue;
-            if (!outcome.equals("Overrides")) { if (f.length == 3) out.add(new String[]{f[0], outcome, reason, null, null}); if (out.size() >= 3) break; continue; }
+            if (!outcome.equals("Overrides")) { if (f.length == 3) out.add(new String[]{f[0], outcome, reason, null, null}); continue; }
             if (f.length < 4) continue;
-            String instead = take(f[3], 400);
+            String instead = f[3];
             if (kblank(instead)) continue;
             String named = f.length > 4 && !kblank(f[4]) ? f[4] : null;
             if (f.length > 5) continue;
             if (named != null && !Pattern.compile("[a-z][a-z-]*:[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}").matcher(named).matches()) continue;
             out.add(new String[]{f[0], outcome, reason, instead, named});
-            if (out.size() >= 3) break;
         }
         return out;
     }
@@ -163,7 +120,7 @@ public class gen_jvm_habit_observers_fixture {
     static Map<String, Boolean> textHabits = new LinkedHashMap<>(); // ref -> active
     static Set<String> proposable = new HashSet<>();
     static Set<String> ledgerSeen = new LinkedHashSet<>();
-    static boolean enabled, haveClerk;
+    static boolean enabled;
 
     static TaskRun runOf(String taskId) { for (TaskRun r : runs) if (r.taskId.equals(taskId)) return r; return null; }
     static Task taskOf(String id) { for (Task t : tasks) if (t.id.equals(id)) return t; return null; }
@@ -255,11 +212,11 @@ public class gen_jvm_habit_observers_fixture {
 
     static String windowOf(TaskRun r) {
         List<String> parts = new ArrayList<>(); for (Artifact a : r.artifacts) if (a.text != null) parts.add(a.text);
-        return take(String.join("\n", parts), 4000);
+        return String.join("\n", parts);
     }
     static String author(TaskRun r, Task t) { return r.assignedRole != null ? r.assignedRole : t.roleId != null ? t.roleId : "agent"; }
 
-    static Set<String> verificationReported = new HashSet<>(), decisionReported = new HashSet<>(), flagReported = new HashSet<>(), replayDone = new HashSet<>();
+    static Set<String> verificationReported = new HashSet<>(), decisionReported = new HashSet<>(), replayDone = new HashSet<>();
     static Map<String, String> replayed = new LinkedHashMap<>();
     static List<String[]> queued = new ArrayList<>();
 
@@ -290,56 +247,6 @@ public class gen_jvm_habit_observers_fixture {
                 String key = runId + ":" + tr.id + ":" + tr.attempt + ":" + d[0];
                 if (!decisionReported.add(key)) continue;
                 out("decision", round, trace("Deliberation", runId, projectId, tr.id, task.id, tr.attempt, "Deliberation", "Running", updatedAt, d[0], "Unknown", null, null, j(d[1], author, d[2], n(d[3]), n(d[4]))));
-            }
-        }
-    }
-
-    static boolean clerk(String sentence) {
-        int hc = sentence.hashCode(); int r = Math.floorMod(hc, 7);
-        if (r == 1) throw new RuntimeException("clerk failed");
-        return r % 2 == 0;
-    }
-
-    static void flagRecord(int round, Task agent, TaskRun agentRun, String executor, String window, String source) {
-        String operation = operationOf(executor); if (operation == null) return;
-        Set<String> cues = cuesOf(operation);
-        List<String> cautions = recognize(window, cues);
-        if (cautions.isEmpty() && haveClerk) {
-            List<String> kept = new ArrayList<>();
-            for (String s : candidates(window, cues)) { boolean yes; try { yes = clerk(s); } catch (RuntimeException e) { yes = false; } if (yes) kept.add(s); }
-            cautions = kept.size() > 3 ? kept.subList(0, 3) : kept;
-        }
-        if (cautions.isEmpty()) return;
-        String key = source + ":" + runId + ":" + agentRun.id + ":" + agentRun.attempt + ":" + operation;
-        if (!flagReported.add(key)) return;
-        boolean tainted = taintUntrusted(agent);
-        String flag = j(source, author(agentRun, agent), take(String.join(" ", cautions), 400), "" + tainted);
-        out("flag", round, trace("Flag", runId, projectId, agentRun.id, agent.id, agentRun.attempt, kindOf(executor), "Running", updatedAt, operation, "Unknown", environment(), flag, null));
-    }
-    static String finishedSystem(String id) {
-        TaskRun sr = runOf(id); if (sr == null || !sr.status.equals("Completed")) return null;
-        Task st = taskOf(id); if (st == null) return null;
-        String ex = exec(sr, st); if (ex == null || !isSystem(ex)) return null; return ex;
-    }
-    static boolean finishedAgent(Task t, TaskRun r) { return r.status.equals("Completed") && isAgent(exec(r, t)); }
-    static void observeFlag(int round) {
-        for (Task handler : tasks) {
-            TaskRun hr = runOf(handler.id); if (hr == null) continue;
-            if (!finishedAgent(handler, hr)) continue;
-            String window = take(windowOf(hr), 4000); if (kblank(window)) continue;
-            for (String sourceId : released(handler)) {
-                String ex = finishedSystem(sourceId); if (ex == null) continue;
-                flagRecord(round, handler, hr, ex, window, "Handled");
-            }
-        }
-        for (Task task : tasks) {
-            String ex = finishedSystem(task.id); if (ex == null) continue;
-            for (String userId : released(task)) {
-                Task user = taskOf(userId); if (user == null) continue;
-                TaskRun ur = runOf(userId); if (ur == null) continue;
-                if (!finishedAgent(user, ur)) continue;
-                String window = windowOf(ur); if (kblank(window)) continue;
-                flagRecord(round, user, ur, ex, window, "Used");
             }
         }
     }
@@ -392,7 +299,7 @@ public class gen_jvm_habit_observers_fixture {
                 if (approved && th != null) {
                     out("replay", round, j("N", runId, task.id, "false", "habit-not-eligible", roleId, ref, "Habit " + ref + " was not applied: the task that chose it had already finished with its own answer, and a replay can only answer a task before it starts. The answer stands.", "" + updatedAt));
                 } else if (approved) {
-                    if (queued.size() < 16) queued.add(new String[]{runId, task.id, roleId, ref});
+                    queued.add(new String[]{runId, task.id, roleId, ref});
                 }
             }
             if (byProvider) continue;
@@ -414,14 +321,14 @@ public class gen_jvm_habit_observers_fixture {
         if (tr.artifacts.size() != 1) return null;
         Artifact art = tr.artifacts.get(0);
         if (art.text == null || kblank(art.text)) return null;
-        String output = take(art.text, 8000);
+        String output = art.text;
         List<String> ctx = new ArrayList<>(); long ctxChars = 0;
         for (String d : released(task)) {
             TaskRun dr = runOf(d); if (dr == null) continue;
             for (Artifact a : dr.artifacts) {
                 if (excludedKinds.contains(a.kind)) continue;
                 if (a.text == null) continue;
-                String t = take(a.text, 2000); ctx.add(a.label + "\u0003" + t); ctxChars += t.length() + a.label.length();
+                String t = a.text; ctx.add(a.label + "\u0003" + t); ctxChars += t.length() + a.label.length();
             }
         }
         long criteriaChars = 0; for (String c : task.criteria) criteriaChars += c.length();
@@ -512,7 +419,7 @@ public class gen_jvm_habit_observers_fixture {
         textHabits = new LinkedHashMap<>(); textHabits.put("proc:aaa@1", true); textHabits.put("proc:bbb@2", false);
         proposable = new HashSet<>(); if (chance(70)) proposable.add("proc:ccc@1"); if (chance(30)) proposable.add("proc:eee@4");
         ledgerSeen = new LinkedHashSet<>(); if (chance(20) && !runs.isEmpty()) ledgerSeen.add(runs.get(0).id + ":" + runs.get(0).attempt);
-        enabled = chance(90); haveClerk = chance(50);
+        enabled = chance(90); next(); // one draw no case uses: without it every later scenario would be another one
     }
 
     static void print() {
@@ -533,7 +440,6 @@ public class gen_jvm_habit_observers_fixture {
         }
         List<String> th = new ArrayList<>(); for (Map.Entry<String, Boolean> e : textHabits.entrySet()) th.add(e.getKey() + "=" + (e.getValue() ? "A" : "R"));
         System.out.println(String.join("\t", "L", enabled ? "1" : "0", String.join(",", th), proposable.isEmpty() ? "-" : String.join(",", new TreeSet<>(proposable)), ledgerSeen.isEmpty() ? "-" : String.join(",", ledgerSeen)));
-        System.out.println("K\t" + (haveClerk ? "1" : "0"));
     }
 
     public static void main(String[] args) {
@@ -541,9 +447,9 @@ public class gen_jvm_habit_observers_fixture {
         for (int c = 0; c < cases; c++) {
             scenario(); print();
             effects = new ArrayList<>();
-            verificationReported.clear(); decisionReported.clear(); flagReported.clear(); replayDone.clear(); replayed.clear(); queued.clear();
+            verificationReported.clear(); decisionReported.clear(); replayDone.clear(); replayed.clear(); queued.clear();
             Set<String> seenAtStart = new LinkedHashSet<>(ledgerSeen);
-            for (int round = 1; round <= 2; round++) { observeVerification(round); observeDecision(round); observeFlag(round); observeReplay(round); }
+            for (int round = 1; round <= 2; round++) { observeVerification(round); observeDecision(round); observeReplay(round); }
             for (String e : effects) System.out.println(e);
         }
     }

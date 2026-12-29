@@ -7,8 +7,8 @@
 //! The Rust observers must make the same effects in the same order.
 //!
 //! The Kotlin code cut what it read at 4,000 characters and three decisions, and had a decision that replaced a habit.
-//! The Rust code has none of these, so the runs where they showed are not in the fixture. The flag observer has its own
-//! tests in `habits::observers`.
+//! The Rust code has none of these, and neither has the generator. The flag observer has its own tests in
+//! `habits::observers`.
 
 use aive_core::workflow::readiness::RunStatus;
 use aive_memory::habits::observers::model::*;
@@ -424,7 +424,7 @@ fn run_case(case: &Case) -> Vec<String> {
 #[test]
 fn the_observers_make_the_effects_the_kotlin_observers_make() {
     let cases = cases();
-    assert!(cases.len() >= 200, "the fixture is missing");
+    assert!(cases.len() >= 300, "the fixture is missing");
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for (n, case) in cases.iter().enumerate() {
         let got = run_case(case);
