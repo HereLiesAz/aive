@@ -1,5 +1,5 @@
 //! The words a memory is found by. This is `memoryIndexTerms` and the tokenizers of `MemoryTool.kt`:
-//! the bank's `memory_term` table is written with them and recall's BM25 postings are built from them,
+//! the bank's `memory_term` table is written with them and recall counts the words of a memory with them,
 //! so both sides must split text the same way.
 //!
 //! Kotlin walks UTF-16 code units: a unit is part of a word when `Char.isLetterOrDigit()` (a letter

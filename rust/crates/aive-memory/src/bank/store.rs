@@ -1002,6 +1002,28 @@ impl SqlMemoryStore {
         Ok(n as usize)
     }
 
+    /// For each of `terms`, the clerk-made memories that hold it among their indexed words (see `memory_index_terms`), in no
+    /// particular order.
+    pub fn memories_with_terms(&self, terms: &[String]) -> Result<Vec<Vec<MemoryNodeId>>> {
+        let conn = self.lock();
+        // One for all the terms: a memory that holds several is looked up once.
+        let texts = Texts::new(&conn);
+        terms
+            .iter()
+            .map(|term| match texts.find(term)? {
+                Some(name) => Ok(Self::strings(
+                    &texts,
+                    "SELECT node_id FROM memory_term WHERE term = ?",
+                    &[&name],
+                )?
+                .into_iter()
+                .map(MemoryNodeId::new)
+                .collect()),
+                None => Ok(Vec::new()),
+            })
+            .collect()
+    }
+
     /// A page of clerk-made memories, newest first (`limit` from `offset`). `+kind` keeps the planner off the kind index so
     /// the `created_at` index walks newest first and stops at the page.
     pub fn recent_clerk_nodes(&self, limit: usize, offset: usize) -> Result<Vec<MemoryNode>> {

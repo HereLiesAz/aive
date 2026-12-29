@@ -1,13 +1,12 @@
 //! BM25F over a bank's clerk-made memories (Robertson & Zaragoza): fields text (weight 1, b 0.75),
 //! and its metadata (0.3, b 0.5); k1 1.2. Scores are normalized by the
 //! query's best possible score, so 1.0 means every query term saturated. Arithmetic is in doubles, in the
-//! order Kotlin does it; the result is a single-precision float.
+//! order Kotlin does it; the result is a single-precision float. Which memories hold a word is read from the bank's own word table on disk;
+//! how often one holds it is counted from its text when it is scored, so no index of words is kept in RAM.
 
-use crate::bank::model::{MemoryNode, MemoryNodeId};
+use crate::bank::model::MemoryNode;
 use crate::bank::terms::{indexed_metadata_text, term_counts};
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::collections::HashMap;
 
 const K1: f64 = 1.2;
 
@@ -21,7 +20,7 @@ pub struct Fields {
 }
 
 impl Fields {
-    fn of(node: &MemoryNode) -> Self {
+    pub fn of(node: &MemoryNode) -> Self {
         let text = term_counts(&node.text);
         let meta = term_counts(&indexed_metadata_text(&node.metadata));
         let sum = |m: &HashMap<String, u32>| m.values().map(|v| *v as i64).sum();
@@ -32,67 +31,79 @@ impl Fields {
             meta,
         }
     }
-
-    /// Whether the memory holds `term` in any field (the postings list it under that term).
-    pub fn contains(&self, term: &str) -> bool {
-        self.text.contains_key(term) || self.meta.contains_key(term)
-    }
 }
 
-/// The statistics a BM25 score is measured against: how many memories the index covers, the average
-/// length of each field, and, per word, how many memories hold it. One index's own, or a lineage's banks'
-/// summed (less what is masked), so the same arithmetic scores both.
-pub struct Bm25Scoring<'a> {
-    pub documents: usize,
-    pub average_text: f64,
-    pub average_meta: f64,
-    document_frequency: Box<dyn Fn(&str) -> usize + 'a>,
-    idfs: RefCell<HashMap<String, f64>>,
+/// How long the memories of one bank are together, by field: what their average lengths are taken from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Lengths {
+    pub documents: i64,
+    pub text: i64,
+    pub meta: i64,
 }
 
-impl std::fmt::Debug for Bm25Scoring<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Bm25Scoring")
-            .field("documents", &self.documents)
-            .finish()
-    }
-}
-
-impl<'a> Bm25Scoring<'a> {
-    pub fn new(
-        documents: usize,
-        average_text: f64,
-        average_meta: f64,
-        document_frequency: impl Fn(&str) -> usize + 'a,
-    ) -> Self {
+impl Lengths {
+    /// These, with `node` among them.
+    pub fn with(self, node: &MemoryNode) -> Self {
+        let fields = Fields::of(node);
         Self {
-            documents,
-            average_text,
-            average_meta,
-            document_frequency: Box::new(document_frequency),
-            idfs: RefCell::new(HashMap::new()),
+            documents: self.documents + 1,
+            text: self.text + fields.text_tokens,
+            meta: self.meta + fields.meta_tokens,
         }
     }
 
-    pub fn idf(&self, term: &str) -> f64 {
-        if let Some(v) = self.idfs.borrow().get(term) {
-            return *v;
+    pub fn plus(self, other: Self) -> Self {
+        Self {
+            documents: self.documents + other.documents,
+            text: self.text + other.text,
+            meta: self.meta + other.meta,
         }
-        let df = (self.document_frequency)(term) as f64;
-        let v = (1.0 + (self.documents as f64 - df + 0.5) / (df + 0.5)).ln();
-        self.idfs.borrow_mut().insert(term.to_string(), v);
-        v
+    }
+
+    pub fn less(self, other: Self) -> Self {
+        Self {
+            documents: self.documents - other.documents,
+            text: self.text - other.text,
+            meta: self.meta - other.meta,
+        }
+    }
+}
+
+/// The statistics a BM25 score is measured against: the average length of each field over the memories that can be recalled, and what
+/// each word of the query is worth by how many of them hold it.
+#[derive(Debug)]
+pub struct Bm25Scoring {
+    average_text: f64,
+    average_meta: f64,
+    idf: HashMap<String, f64>,
+}
+
+impl Bm25Scoring {
+    /// `holders` is how many of the memories hold each word that will be scored.
+    pub fn new(lengths: Lengths, holders: impl IntoIterator<Item = (String, usize)>) -> Self {
+        let documents = lengths.documents.max(1) as f64;
+        Self {
+            average_text: (lengths.text as f64 / documents).max(1.0),
+            average_meta: (lengths.meta as f64 / documents).max(1.0),
+            idf: holders
+                .into_iter()
+                .map(|(term, held)| {
+                    let held = held as f64;
+                    (term, (1.0 + (documents - held + 0.5) / (held + 0.5)).ln())
+                })
+                .collect(),
+        }
     }
 }
 
 /// One memory's BM25F score against `scoring`'s statistics. `weights` is in query order.
-pub fn score(node: &Fields, weights: &[(String, f64)], scoring: &Bm25Scoring<'_>) -> f32 {
+pub fn score(node: &Fields, weights: &[(String, f64)], scoring: &Bm25Scoring) -> f32 {
     let mut score = 0.0f64;
     let mut best = 0.0f64;
     let text_length = node.text_tokens as f64;
     let meta_length = node.meta_tokens as f64;
     for (term, weight) in weights {
-        let idf = scoring.idf(term);
+        let idf = scoring.idf[term.as_str()];
         best += weight * idf * (K1 + 1.0);
         let tf = 1.0 * (*node.text.get(term).unwrap_or(&0) as f64)
             / (1.0 - 0.75 + 0.75 * text_length / scoring.average_text)
@@ -109,118 +120,28 @@ pub fn score(node: &Fields, weights: &[(String, f64)], scoring: &Bm25Scoring<'_>
     }
 }
 
-/// The inverted index of one bank's clerk-made memories.
-#[derive(Clone, Debug, Default)]
-pub struct Bm25Index {
-    fields: HashMap<MemoryNodeId, Arc<Fields>>,
-    postings: HashMap<String, Arc<Vec<MemoryNodeId>>>,
-    pub text_total: i64,
-    pub meta_total: i64,
-}
-
-impl Bm25Index {
-    /// The index over `nodes` (clerk-made memories, in bank order).
-    pub fn build<'a>(nodes: impl IntoIterator<Item = &'a Arc<MemoryNode>>) -> Self {
-        let mut index = Bm25Index::default();
-        index.add_all(nodes);
-        index
-    }
-
-    fn add_all<'a>(&mut self, nodes: impl IntoIterator<Item = &'a Arc<MemoryNode>>) {
-        for node in nodes {
-            let fields = Fields::of(node);
-            self.text_total += fields.text_tokens;
-            self.meta_total += fields.meta_tokens;
-            let mut seen: HashSet<&String> = HashSet::new();
-            for term in fields.text.keys().chain(fields.meta.keys()) {
-                seen.insert(term);
-            }
-            for term in seen {
-                Arc::make_mut(self.postings.entry(term.clone()).or_default()).push(node.id.clone());
-            }
-            self.fields.insert(node.id.clone(), Arc::new(fields));
-        }
-    }
-
-    /// This index plus `added` (memories new since it was built; ids it does not hold): only the new
-    /// memories are tokenized, the rest is shared, so the result equals `build(old + added)`.
-    pub fn advanced_by<'a>(&self, added: impl IntoIterator<Item = &'a Arc<MemoryNode>>) -> Self {
-        let mut next = self.clone();
-        next.add_all(added);
-        next
-    }
-
-    /// How many memories this index covers.
-    pub fn document_count(&self) -> usize {
-        self.fields.len()
-    }
-
-    pub fn fields(&self, id: &MemoryNodeId) -> Option<&Arc<Fields>> {
-        self.fields.get(id)
-    }
-
-    /// How many memories hold `term`.
-    pub fn posting_count(&self, term: &str) -> usize {
-        self.postings.get(term).map_or(0, |p| p.len())
-    }
-
-    pub fn posting_ids(&self, term: &str) -> &[MemoryNodeId] {
-        self.postings.get(term).map_or(&[], |p| p.as_slice())
-    }
-
-    /// The scoring statistics of this index alone.
-    pub fn scoring(&self) -> Bm25Scoring<'_> {
-        let documents = self.fields.len().max(1);
-        Bm25Scoring::new(
-            documents,
-            (self.text_total as f64 / documents as f64).max(1.0),
-            (self.meta_total as f64 / documents as f64).max(1.0),
-            move |t| self.posting_count(t),
-        )
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::bank::model::MemoryNodeKind;
 
-    fn node(id: &str, text: &str) -> Arc<MemoryNode> {
-        Arc::new(MemoryNode::new(id, MemoryNodeKind::Context, text, 1).unwrap())
-    }
-
     #[test]
     fn rarer_words_score_higher_and_a_full_match_saturates_below_one() {
-        let nodes = vec![
-            node("a", "gradle build daemon"),
-            node("b", "build the thing"),
-            node("c", "other words entirely"),
-        ];
-        let index = Bm25Index::build(&nodes);
-        let scoring = index.scoring();
+        let nodes = [
+            "gradle build daemon",
+            "build the thing",
+            "other words entirely",
+        ]
+        .map(|text| MemoryNode::new("n", MemoryNodeKind::Context, text, 1).unwrap());
+        let lengths = nodes.iter().fold(Lengths::default(), Lengths::with);
+        assert_eq!((lengths.documents, lengths.text), (3, 9));
+        let scoring = Bm25Scoring::new(
+            lengths,
+            [("gradle".to_string(), 1), ("build".to_string(), 2)],
+        );
         let w = vec![("gradle".to_string(), 1.0), ("build".to_string(), 1.0)];
-        let a = score(index.fields(&nodes[0].id).unwrap(), &w, &scoring);
-        let b = score(index.fields(&nodes[1].id).unwrap(), &w, &scoring);
-        let c = score(index.fields(&nodes[2].id).unwrap(), &w, &scoring);
+        let [a, b, c] = nodes.map(|n| score(&Fields::of(&n), &w, &scoring));
         assert!(a > b && b > c && c == 0.0, "{a} {b} {c}");
         assert!(a <= 1.0);
-    }
-
-    #[test]
-    fn advanced_equals_a_fresh_build() {
-        let all = vec![
-            node("a", "alpha beta"),
-            node("b", "beta gamma"),
-            node("c", "gamma delta alpha"),
-        ];
-        let fresh = Bm25Index::build(&all);
-        let advanced = Bm25Index::build(&all[..2]).advanced_by(&all[2..]);
-        assert_eq!(
-            (fresh.text_total, fresh.document_count()),
-            (advanced.text_total, advanced.document_count())
-        );
-        for t in ["alpha", "beta", "gamma", "delta"] {
-            assert_eq!(fresh.posting_ids(t), advanced.posting_ids(t));
-        }
     }
 }

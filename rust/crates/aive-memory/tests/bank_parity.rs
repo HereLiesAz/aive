@@ -380,6 +380,10 @@ fn keyed_reads() {
     );
     assert_eq!(store.memory_count().unwrap(), 6);
     assert_eq!(store.term_memory_count("build").unwrap(), 4);
+    let held = store
+        .memories_with_terms(&["build".into(), "nowhere".into()])
+        .unwrap();
+    assert_eq!((held[0].len(), held[1].len()), (4, 0));
     let top = store
         .candidates_by_terms(&["gradle".into(), "daemon".into(), "build".into()], 3)
         .unwrap();

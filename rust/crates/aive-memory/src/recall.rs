@@ -1,7 +1,7 @@
 //! Recall: BM25, tag and vector recall composed per bank, with supersession, as `GraphMemoryTool` does.
 //!
 //! * [`assoc`]: association strength, hop attenuation and fan damping.
-//! * [`bm25`]: BM25F over one bank, and the statistics a lineage's banks share.
+//! * [`bm25`]: BM25F, and the statistics a lineage's banks share.
 //! * [`bank_recall`]: what recall derives from one physical bank at one revision.
 //! * [`index`]: the lineage view over several banks (supersession, BM25 totals, links, hubs, valid time).
 //! * [`vectors`]: the flat, int8 and sign-bit similarity indexes, and the exact re-score.

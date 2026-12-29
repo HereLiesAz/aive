@@ -8,6 +8,7 @@
 
 use super::assoc::{fan_damping, weighted_traversal_score};
 use super::bank_recall::{BankRecall, SharedBankRecalls};
+use super::bm25::{self, Bm25Scoring, Fields};
 use super::index::{keyword_forms, RecallIndex};
 use super::vectors::{new_index, rescore_exact, TextEmbedder, VectorIndex, BINARY_RERANK_FACTOR};
 use crate::bank::budget::{snapshot_size, BankBudget};
@@ -369,6 +370,11 @@ impl GraphRecall {
         *self.semantic.lock().unwrap_or_else(|p| p.into_inner()) = SemanticState::default();
         let index = self.index(None)?;
         self.refresh_semantic(&index)
+    }
+
+    /// The banks' stores, in the order of the view's parts.
+    fn stores(&self) -> impl Iterator<Item = &SqlMemoryStore> {
+        self.banks.iter().map(|b| &*b.store)
     }
 
     fn own(&self) -> &SqlMemoryStore {
@@ -834,8 +840,12 @@ impl GraphRecall {
     pub fn term_frequency(&self, term: &str) -> Result<(usize, usize)> {
         let index = self.index(None)?;
         let lower = term.to_lowercase();
-        let (memories, total) = index.bm25_frequency(&lower);
-        Ok((memories.max(index.keyword_memory_count(&lower)), total))
+        let holders = index.holders(self.stores(), std::slice::from_ref(&lower))?;
+        let memories = holders[&lower].len();
+        Ok((
+            memories.max(index.keyword_memory_count(&lower)),
+            index.active_count(),
+        ))
     }
 
     /// Free-text GRIP.
@@ -850,10 +860,11 @@ impl GraphRecall {
         }
         let query_lower = query.text.trim().to_lowercase();
         let weights = query_term_weights(query);
-        // Only nodes sharing a term (BM25F postings), plus exact-phrase matches, are scored.
+        // Only nodes sharing a term, plus exact-phrase matches, are scored.
         let terms: Vec<String> = weights.iter().map(|w| w.0.clone()).collect();
-        let candidates = index.bm25_candidates(&terms);
-        let scoring = index.bm25_scoring();
+        let holders = index.holders(self.stores(), &terms)?;
+        let candidates: HashSet<&MemoryNodeId> = holders.values().flatten().collect();
+        let scoring = index.bm25_scoring(&holders);
         let long_enough = query_lower.chars().nth(2).is_some();
         let mut scored: Vec<Seed> = Vec::new();
         for node in &active.nodes {
@@ -1087,9 +1098,9 @@ fn lexical_score(
     query_lower: &str,
     node: &MemoryNode,
     index: &RecallIndex,
-    scoring: &super::bm25::Bm25Scoring<'_>,
+    scoring: &Bm25Scoring,
 ) -> f32 {
-    let bm25 = index.bm25_score(scoring, &node.id, weights);
+    let bm25 = bm25::score(&Fields::of(node), weights, scoring);
     let exact = if !query_lower.is_empty() && index.lower_text(node).contains(query_lower) {
         0.2f32
     } else {

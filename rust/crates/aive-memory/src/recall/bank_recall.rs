@@ -3,7 +3,7 @@
 //! (links across banks, BM25 statistics over the lineage) is composed at query
 //! time by [`super::index::RecallIndex`], never stored here.
 
-use super::bm25::Bm25Index;
+use super::bm25::Lengths;
 use crate::bank::codec::cmp_utf16;
 use crate::bank::model::*;
 use crate::bank::terms::tag_words;
@@ -23,7 +23,8 @@ pub struct BankRecall {
     pub identity: String,
     nodes_at: HashMap<MemoryNodeId, usize>,
     episodes_at: HashMap<MemoryEpisodeId, usize>,
-    pub bm25: Bm25Index,
+    /// How long its clerk-made memories are together.
+    pub lengths: Lengths,
     /// Every link by each of its two ends, in the bank's link order (a link to itself is listed twice).
     edges_at: HashMap<MemoryNodeId, Vec<usize>>,
     pub edge_ids: HashSet<MemoryEdgeId>,
@@ -68,23 +69,21 @@ pub fn group_key_of(edge: &MemoryEdge) -> String {
     )
 }
 
-fn clerk(snapshot: &MemorySnapshot, range: std::ops::Range<usize>) -> Vec<Arc<MemoryNode>> {
-    snapshot.nodes[range]
-        .iter()
-        .filter(|n| n.kind.is_clerk_memory())
-        .cloned()
-        .collect()
+/// `before` with the clerk-made memories of `nodes`.
+fn lengths_of(before: Lengths, nodes: &[Arc<MemoryNode>]) -> Lengths {
+    let clerks = nodes.iter().filter(|n| n.kind.is_clerk_memory());
+    clerks.fold(before, |sum, n| sum.with(n))
 }
 
 impl BankRecall {
     /// Indexes a bank whole.
     pub fn build(snapshot: Arc<MemorySnapshot>, identity: &str) -> Self {
-        let bm25 = Bm25Index::build(&clerk(&snapshot, 0..snapshot.nodes.len()));
-        Self::from_parts(snapshot, identity, bm25)
+        let lengths = lengths_of(Lengths::default(), &snapshot.nodes);
+        Self::from_parts(snapshot, identity, lengths)
     }
 
-    /// This bank's index at `next`, a later read of the same bank, without tokenizing what is already
-    /// indexed. `None` when `next` is not this bank's snapshot plus rows (a restore replaced it): build it whole.
+    /// This bank's index at `next`, a later read of the same bank, without reading again what is already
+    /// counted. `None` when `next` is not this bank's snapshot plus rows (a restore replaced it): build it whole.
     pub fn advanced(&self, next: Arc<MemorySnapshot>) -> Option<Self> {
         let old = &self.snapshot;
         if Arc::ptr_eq(old, &next) {
@@ -111,13 +110,11 @@ impl BankRecall {
         {
             return None;
         }
-        let bm25 = self
-            .bm25
-            .advanced_by(&clerk(&next, old.nodes.len()..next.nodes.len()));
-        Some(Self::from_parts(next, &self.identity, bm25))
+        let lengths = lengths_of(self.lengths, &next.nodes[old.nodes.len()..]);
+        Some(Self::from_parts(next, &self.identity, lengths))
     }
 
-    fn from_parts(snapshot: Arc<MemorySnapshot>, identity: &str, bm25: Bm25Index) -> Self {
+    fn from_parts(snapshot: Arc<MemorySnapshot>, identity: &str, lengths: Lengths) -> Self {
         let nodes_at: HashMap<_, _> = snapshot
             .nodes
             .iter()
@@ -184,7 +181,7 @@ impl BankRecall {
             identity: identity.to_string(),
             nodes_at,
             episodes_at,
-            bm25,
+            lengths,
             edges_at,
             edge_ids,
             group_edges,

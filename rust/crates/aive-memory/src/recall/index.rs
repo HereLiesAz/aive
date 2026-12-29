@@ -7,9 +7,10 @@
 
 use super::assoc::{accumulate_association_evidence, accumulate_association_strength, fan_damping};
 use super::bank_recall::{group_key_of, BankRecall, EDGE_GROUP};
-use super::bm25::{self, Bm25Scoring, Fields};
+use super::bm25::{Bm25Scoring, Lengths};
 use crate::bank::codec::cmp_utf16;
 use crate::bank::model::*;
+use crate::bank::store::SqlMemoryStore;
 use crate::bank::terms::{memory_terms, query_tokens};
 use crate::consolidate::language::{Pos, WordNetLexicon};
 use indexmap::{IndexMap, IndexSet};
@@ -45,14 +46,6 @@ pub struct Adjacent {
     pub hubs: Vec<Arc<Hub>>,
 }
 
-#[derive(Debug)]
-struct Bm25Totals {
-    active_count: usize,
-    text_total: i64,
-    meta_total: i64,
-    masked: Vec<Arc<Fields>>,
-}
-
 /// The lineage view.
 #[derive(Debug)]
 pub struct RecallIndex {
@@ -62,7 +55,7 @@ pub struct RecallIndex {
     shadowed_edges: Vec<HashSet<MemoryEdgeId>>,
     as_of_nodes: Option<Vec<Arc<MemoryNode>>>,
     as_of_ids: Option<HashSet<MemoryNodeId>>,
-    totals: OnceLock<Bm25Totals>,
+    lengths: OnceLock<Lengths>,
     group_rank: OnceLock<HashMap<String, usize>>,
     hubs: Mutex<HashMap<String, Option<Arc<Hub>>>>,
 }
@@ -117,7 +110,7 @@ impl RecallIndex {
             shadowed_edges,
             as_of_nodes: None,
             as_of_ids: None,
-            totals: OnceLock::new(),
+            lengths: OnceLock::new(),
             group_rank: OnceLock::new(),
             hubs: Mutex::new(HashMap::new()),
         };
@@ -131,14 +124,6 @@ impl RecallIndex {
             index.as_of_nodes = Some(nodes);
         }
         index
-    }
-
-    /// A lineage of one bank.
-    pub fn of_snapshot(snapshot: Arc<MemorySnapshot>) -> Self {
-        Self::new(
-            vec![Arc::new(BankRecall::build(snapshot, "snapshot"))],
-            None,
-        )
     }
 
     /// Whether this view reads exactly these banks at exactly these revisions.
@@ -207,92 +192,56 @@ impl RecallIndex {
         out
     }
 
-    // ---- BM25 over the lineage's recallable memories, from the banks' own postings ---------------------------
+    // ---- BM25 over the lineage's recallable memories, from the banks' own word tables ------------------------
 
-    fn totals(&self) -> &Bm25Totals {
-        self.totals.get_or_init(|| {
-            let (mut documents, mut text, mut meta) = (0i64, 0i64, 0i64);
-            let mut masked = Vec::new();
+    /// How long the recallable memories are together: the banks' own counts less the memories masked.
+    fn lengths(&self) -> Lengths {
+        *self.lengths.get_or_init(|| {
+            let mut all = Lengths::default();
             for (j, part) in self.parts.iter().enumerate() {
-                let index = &part.bm25;
-                documents += index.document_count() as i64;
-                text += index.text_total;
-                meta += index.meta_total;
-                for node in &part.snapshot.nodes {
-                    if !node.kind.is_clerk_memory() || self.is_active_in(j, &node.id) {
-                        continue;
-                    }
-                    if let Some(f) = index.fields(&node.id) {
-                        masked.push(f.clone());
-                        documents -= 1;
-                        text -= f.text_tokens;
-                        meta -= f.meta_tokens;
-                    }
-                }
+                let masked = part
+                    .snapshot
+                    .nodes
+                    .iter()
+                    .filter(|n| n.kind.is_clerk_memory() && !self.is_active_in(j, &n.id))
+                    .fold(Lengths::default(), |sum, n| sum.with(n));
+                all = all.plus(part.lengths.less(masked));
             }
-            Bm25Totals {
-                active_count: documents.max(0) as usize,
-                text_total: text,
-                meta_total: meta,
-                masked,
-            }
+            all
         })
     }
 
-    fn document_frequency(&self, term: &str) -> usize {
-        let df: usize = self.parts.iter().map(|p| p.bm25.posting_count(term)).sum();
-        df - self
-            .totals()
-            .masked
-            .iter()
-            .filter(|f| f.contains(term))
-            .count()
+    /// How many memories can be recalled.
+    pub fn active_count(&self) -> usize {
+        self.lengths().documents.max(0) as usize
     }
 
-    /// The statistics a score is measured against: the recallable memories of the whole lineage.
-    pub fn bm25_scoring(&self) -> Bm25Scoring<'_> {
-        let t = self.totals();
-        let documents = t.active_count.max(1);
-        Bm25Scoring::new(
-            documents,
-            (t.text_total as f64 / documents as f64).max(1.0),
-            (t.meta_total as f64 / documents as f64).max(1.0),
-            move |term| self.document_frequency(term),
-        )
-    }
-
-    /// How many recallable memories hold `term`, out of how many.
-    pub fn bm25_frequency(&self, term: &str) -> (usize, usize) {
-        (self.document_frequency(term), self.totals().active_count)
-    }
-
-    /// The recallable memories that hold any of `terms`.
-    pub fn bm25_candidates(&self, terms: &[String]) -> HashSet<MemoryNodeId> {
-        let mut out = HashSet::new();
-        for (j, part) in self.parts.iter().enumerate() {
-            for term in terms {
-                for id in part.bm25.posting_ids(term) {
-                    if self.is_active_in(j, id) {
-                        out.insert(id.clone());
-                    }
-                }
-            }
-        }
-        out
-    }
-
-    pub fn bm25_score(
+    /// The recallable memories that hold each of `terms`. `stores` are the banks of [`Self::parts`], in the same order: they keep the
+    /// words on disk. A store may be ahead of what this view read, and what it has since is left out.
+    pub fn holders<'s>(
         &self,
-        scoring: &Bm25Scoring<'_>,
-        id: &MemoryNodeId,
-        weights: &[(String, f64)],
-    ) -> f32 {
-        for part in &self.parts {
-            if let Some(f) = part.bm25.fields(id) {
-                return bm25::score(f, weights, scoring);
+        stores: impl IntoIterator<Item = &'s SqlMemoryStore>,
+        terms: &[String],
+    ) -> Result<HashMap<String, HashSet<MemoryNodeId>>> {
+        let mut out: HashMap<String, HashSet<MemoryNodeId>> =
+            terms.iter().map(|t| (t.clone(), HashSet::new())).collect();
+        for (j, store) in stores.into_iter().enumerate() {
+            for (term, held) in terms.iter().zip(store.memories_with_terms(terms)?) {
+                let held = held
+                    .into_iter()
+                    .filter(|id| self.parts[j].has_node(id) && self.is_active_in(j, id));
+                out.entry(term.clone()).or_default().extend(held);
             }
         }
-        0.0
+        Ok(out)
+    }
+
+    /// What a score of the words in `holders` is measured against: the recallable memories of the whole lineage.
+    pub fn bm25_scoring(&self, holders: &HashMap<String, HashSet<MemoryNodeId>>) -> Bm25Scoring {
+        Bm25Scoring::new(
+            self.lengths(),
+            holders.iter().map(|(t, held)| (t.clone(), held.len())),
+        )
     }
 
     // ---- links, read from every bank that touches a memory, in lineage order -----------------------------------
