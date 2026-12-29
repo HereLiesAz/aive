@@ -457,3 +457,7 @@ Every push cancels the running CI. Stacked pushes hid a broken Android file for 
 - Never pick one, drop a word that says something, or add a word.
 - Build what was said and nothing beside it. A number, limit or exception Az did not give is an unsolicited rule: ask, or leave it out.
 - The word is consolidation, in code, docs and chat.
+
+## Measure a rule before shipping it (2026-12-29)
+- "Names with the same company are the same thing" was pushed unmeasured and was wrong (0 of 60). Measure first, then write the rule.
+- When real code scores lower than the experiment, suspect the experiment: a hidden cue (both halves equally long) had raised it from 29% to 37%.

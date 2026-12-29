@@ -276,15 +276,15 @@ mod tests {
     const CRASHES: &str = "The server crashes every night around midnight.";
     const GOES_DOWN: &str = "Our backend keeps going down once the late backup job starts.";
 
-    fn said(a: &str, b: &str, graph: &[&[&str]]) -> Vec<String> {
-        let bank = names::graph(graph);
+    fn said(a: &str, b: &str, apart: &[&str]) -> Vec<String> {
+        let bank = names::alternatives(apart);
         candidates(a, b, &Tags, &Names::of(&bank, &names::Dictionary))
     }
 
     #[test]
     fn one_act_of_one_thing_is_said_once_with_all_else_both_say() {
         assert_eq!(
-            said(CRASHES, GOES_DOWN, names::SERVER_IS_BACKEND),
+            said(CRASHES, GOES_DOWN, &[]),
             [
                 "The backend server crashes every night around midnight, once the late backup job starts.",
                 "Our server backend keeps going down once the late backup job starts, every night around midnight.",
@@ -293,17 +293,17 @@ mod tests {
     }
 
     #[test]
-    fn things_the_graph_does_not_connect_are_never_made_one() {
+    fn things_the_graph_holds_apart_are_never_made_one() {
         assert_eq!(
-            said(CRASHES, GOES_DOWN, &[])[0],
+            said(CRASHES, GOES_DOWN, &["server", "backend"])[0],
             "The server crashes every night around midnight, our backend once the late backup job starts."
         );
     }
 
     #[test]
     fn two_memories_say_the_same_when_a_sentence_of_each_does() {
-        let same = |graph: &[&[&str]]| {
-            let bank = names::graph(graph);
+        let same = |apart: &[&str]| {
+            let bank = names::alternatives(apart);
             let a = ["The rack was moved.".to_string(), CRASHES.to_string()];
             say_the_same(
                 &a,
@@ -312,15 +312,15 @@ mod tests {
                 &Names::of(&bank, &names::Dictionary),
             )
         };
-        assert!(same(names::SERVER_IS_BACKEND));
-        assert!(!same(&[]));
+        assert!(same(&[]));
+        assert!(!same(&["server", "backend"]));
     }
 
     #[test]
     fn a_verb_that_says_more_is_never_dropped() {
         for more in ["might", "rarely"] {
             let b = format!("Our backend {more} crashes on launch.");
-            for one in said(CRASHES, &b, names::SERVER_IS_BACKEND) {
+            for one in said(CRASHES, &b, &[]) {
                 assert!(one.contains(more), "{one}");
             }
         }

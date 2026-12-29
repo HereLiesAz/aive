@@ -1,11 +1,10 @@
 //! What the graphs say of two names, and of two acts: whether they are the same.
 //!
-//! Two graphs answer. The dictionary knows words that share a meaning ("crash", "go down"). The memory graph knows what each name is spoken
-//! of with: "server" and "backend" are one thing when each is the other's nearest in the company they keep, and most of it is shared.
-//! Names the graph holds as alternatives (`Variant`s of one frame: "Postgres" or "MySQL") are never one thing. What neither graph
-//! connects stays two things.
+//! The dictionary's graph knows words that share a meaning ("crash", "go down"). The memory graph knows names it holds as alternatives
+//! (`Variant`s of one frame: "Postgres" or "MySQL"), which are never one thing. Names that keep the same company are related and not the
+//! same (measured: of 60 names hidden under a second name, company found none, and paired "telegram" with "bots"), so company does not
+//! decide it; it is what [`super::context`] looks up. What no graph connects stays two things.
 
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use super::language::{Pos, PosTagger, WordNetLexicon};
@@ -25,21 +24,16 @@ impl std::fmt::Debug for Reading<'_> {
     }
 }
 
-/// The names of a bank and what each is spoken of with.
+/// What a bank's graph and the dictionary say of names.
 pub struct Names<'a> {
     word_net: &'a dyn WordNetLexicon,
-    /// A name, and the other names and acts that stand in a section with it.
-    company: HashMap<String, HashSet<usize>>,
-    /// The number each name or act goes by in `company`.
-    numbers: HashMap<String, usize>,
     alternatives: HashSet<(String, String)>,
-    nearest: RefCell<HashMap<String, Option<String>>>,
 }
 
 impl std::fmt::Debug for Names<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Names")
-            .field("names", &self.company.len())
+            .field("alternatives", &self.alternatives.len())
             .finish_non_exhaustive()
     }
 }
@@ -54,36 +48,6 @@ fn pair(a: &str, b: &str) -> (String, String) {
 
 impl<'a> Names<'a> {
     pub fn of(bank: &Bank, word_net: &'a dyn WordNetLexicon) -> Self {
-        let mut numbers: HashMap<String, usize> = HashMap::new();
-        let mut in_section: HashMap<&str, HashSet<usize>> = HashMap::new();
-        let mut sections_of: HashMap<String, HashSet<&str>> = HashMap::new();
-        for node in &bank.nodes {
-            if !matches!(node.kind, NodeKind::NounTag | NodeKind::VerbTag) {
-                continue;
-            }
-            let name = node.text.trim().to_lowercase();
-            let next = numbers.len();
-            let number = *numbers.entry(name.clone()).or_insert(next);
-            for section in &node.source_section_ids {
-                in_section.entry(section).or_default().insert(number);
-                if node.kind == NodeKind::NounTag {
-                    sections_of.entry(name.clone()).or_default().insert(section);
-                }
-            }
-        }
-        let company = sections_of
-            .into_iter()
-            .map(|(name, sections)| {
-                let own = numbers[&name];
-                let with = sections
-                    .iter()
-                    .flat_map(|s| in_section[s].iter().copied())
-                    .filter(|n| *n != own)
-                    .collect();
-                (name, with)
-            })
-            .collect();
-
         let fillers: HashMap<&str, String> = bank
             .nodes
             .iter()
@@ -111,10 +75,7 @@ impl<'a> Names<'a> {
         }
         Self {
             word_net,
-            company,
-            numbers,
             alternatives,
-            nearest: RefCell::default(),
         }
     }
 
@@ -126,7 +87,7 @@ impl<'a> Names<'a> {
         if self.alternatives.contains(&pair(a, b)) {
             return false;
         }
-        self.share_a_meaning(a, b, Pos::Noun) || self.keep_the_same_company(a, b)
+        self.share_a_meaning(a, b, Pos::Noun)
     }
 
     /// Whether `a` and `b`, each a verb with its particle if it has one ("going down"), are one act.
@@ -155,51 +116,6 @@ impl<'a> Names<'a> {
         };
         !meanings(a).is_disjoint(&meanings(b))
     }
-
-    fn keep_the_same_company(&self, a: &str, b: &str) -> bool {
-        let (Some(with_a), Some(with_b)) = (self.company.get(a), self.company.get(b)) else {
-            return false;
-        };
-        let shared = with_a.intersection(with_b).count();
-        shared * 2 > with_a.len().max(with_b.len())
-            && self.nearest(a).as_deref() == Some(b)
-            && self.nearest(b).as_deref() == Some(a)
-    }
-
-    /// The name whose company is most like this one's; none when two are equally near, for then the graph does not tell.
-    fn nearest(&self, name: &str) -> Option<String> {
-        if let Some(found) = self.nearest.borrow().get(name) {
-            return found.clone();
-        }
-        let own = &self.company[name];
-        let number = self.numbers[name];
-        let mut best: Option<&String> = None;
-        let (mut top, mut tied) = (0.0f64, false);
-        for (other, with) in &self.company {
-            if other == name {
-                continue;
-            }
-            let shared = own.intersection(with).count();
-            // Each may stand in the other's company; that is no difference between them.
-            let either = own.union(with).count()
-                - usize::from(with.contains(&number))
-                - usize::from(own.contains(&self.numbers[other]));
-            if shared == 0 || either == 0 {
-                continue;
-            }
-            let alike = shared as f64 / either as f64;
-            if alike > top {
-                (best, top, tied) = (Some(other), alike, false);
-            } else if alike == top {
-                tied = true;
-            }
-        }
-        let found = best.filter(|_| !tied).cloned();
-        self.nearest
-            .borrow_mut()
-            .insert(name.to_string(), found.clone());
-        found
-    }
 }
 
 #[cfg(test)]
@@ -208,7 +124,7 @@ pub(super) mod tests {
     use super::super::model::{Edge, Node};
     use super::*;
 
-    /// A dictionary of one meaning: to crash is to go down.
+    /// A dictionary of two meanings: to crash is to go down, and here a server is a backend.
     pub(crate) struct Dictionary;
 
     impl WordNet for Dictionary {
@@ -221,6 +137,7 @@ pub(super) mod tests {
         fn senses(&self, lemma: &str, pos: Pos) -> Vec<i32> {
             match (lemma, pos) {
                 ("crash" | "go down", Pos::Verb) => vec![7],
+                ("server" | "backend", Pos::Noun) => vec![8],
                 _ => Vec::new(),
             }
         }
@@ -251,42 +168,12 @@ pub(super) mod tests {
         }
     }
 
-    /// Sections, each with the names it holds.
-    pub(crate) fn graph(sections: &[&[&str]]) -> Bank {
+    /// A bank that holds these names as alternatives.
+    pub(crate) fn alternatives(of: &[&str]) -> Bank {
         let mut bank = Bank::default();
-        for (s, names) in sections.iter().enumerate() {
-            for name in *names {
-                let id = format!("tag:{s}:{name}");
-                let mut node = Node::new(&id, NodeKind::NounTag, name, 0);
-                node.source_section_ids = vec![format!("s{s}")];
-                bank.nodes.push(node);
-            }
-        }
-        bank
-    }
-
-    pub(crate) const SERVER_IS_BACKEND: &[&[&str]] = &[
-        &["server", "deploy", "logs", "rack"],
-        &["backend", "deploy", "logs", "rack"],
-        &["phone", "battery", "screen"],
-        &["logs", "disk", "screen"],
-    ];
-
-    #[test]
-    fn names_that_keep_the_same_company_are_one_thing() {
-        let bank = graph(SERVER_IS_BACKEND);
-        let names = Names::of(&bank, &Dictionary);
-        assert!(names.same_thing("server", "backend"));
-        assert!(!names.same_thing("server", "phone"));
-        assert!(!names.same_thing("server", "never named"));
-    }
-
-    #[test]
-    fn names_the_graph_holds_as_alternatives_are_two_things() {
-        let mut bank = graph(SERVER_IS_BACKEND);
-        for name in ["server", "backend"] {
+        for name in of {
             let mut node = Node::new(&format!("v:{name}"), NodeKind::Variant, name, 0);
-            node.metadata.insert(FILLER_KEY.into(), name.into());
+            node.metadata.insert(FILLER_KEY.into(), (*name).into());
             bank.nodes.push(node);
             bank.edges.push(Edge::new(
                 &format!("of:{name}"),
@@ -297,16 +184,20 @@ pub(super) mod tests {
                 0,
             ));
         }
-        assert!(!Names::of(&bank, &Dictionary).same_thing("server", "backend"));
+        bank
     }
 
     #[test]
-    fn a_graph_that_cannot_tell_which_is_nearest_says_nothing() {
-        let bank = graph(&[
-            &["server", "logs"],
-            &["backend", "logs"],
-            &["phone", "logs"],
-        ]);
+    fn names_that_share_a_meaning_are_one_thing() {
+        let bank = Bank::default();
+        let names = Names::of(&bank, &Dictionary);
+        assert!(names.same_thing("server", "backend"));
+        assert!(!names.same_thing("server", "phone"));
+    }
+
+    #[test]
+    fn names_the_graph_holds_as_alternatives_are_two_things() {
+        let bank = alternatives(&["server", "backend"]);
         assert!(!Names::of(&bank, &Dictionary).same_thing("server", "backend"));
     }
 

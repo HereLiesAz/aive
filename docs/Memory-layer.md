@@ -78,10 +78,15 @@ The engine enforces the boundary; it does not trust a clerk to keep it. Whatever
   it keeps failing.
 - **Consolidation makes one memory of two that overlap; storage stays add-only.** Two sentences become one that says what both
   said, in their words only, and is shorter than the two. The graphs and the vectors say which memories belong together. The graphs
-  say what is one thing: two names that keep the same company in the memory graph (each the other's nearest, with more than half of
-  it shared), or two words that share a meaning in WordNet; names held as alternatives never are. From the ways that leaves of saying
+  say what is one thing: two words that share a meaning in WordNet; names the memory graph holds as alternatives never are. From the ways that leaves of saying
   both, the vectors choose the closest to both. The new memory is linked to its members (`ConsolidatedFrom`); they are not hidden,
   marked or removed. Code: `aive_memory::consolidate::{consolidation, names, writer}`.
+- **The graph of vectors finds what nothing connects.** Each name, act, phrase and category is where the memories that speak of it
+  are, in the vector model's space; a memory's context is where its things are as every other memory speaks of them. Two memories that
+  share no word are near when their surroundings are alike. Made from the saved vectors, read one at a time; one bit a number, 48 bytes
+  each. Measured on 1,400 memories from these docs, each half of a paragraph with no word in common: the other half is in the nearest
+  ten for 29% by context and 26% by the memories' own vectors, 46% by either (chance 0.7%). Lookup only; recall does not use it yet.
+  Code: `aive_memory::consolidate::context`, `ContextIndex`.
 - There is no forgetting. No episode, memory, link or register entry is ever removed; what changes is how
   memories are weighted and blended with new context, never whether they exist.
 
