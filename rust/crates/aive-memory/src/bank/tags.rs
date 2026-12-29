@@ -614,7 +614,7 @@ mod tests {
                     MemoryEdge::new(
                         format!("{id}<{x}").as_str(),
                         id,
-                        *x,
+                        x,
                         MemoryRelationKind::ConsolidatedFrom,
                         2,
                     )

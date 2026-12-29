@@ -517,7 +517,7 @@ impl<'r, 'c> Lineage<'r, 'c> {
                 }
                 for section in sections {
                     let earlier = match out.get(&section) {
-                        Some(held) => cmp_utf16(&*self.id(leaf)?, &*self.id(*held)?).is_lt(),
+                        Some(held) => cmp_utf16(&self.id(leaf)?, &self.id(*held)?).is_lt(),
                         None => true,
                     };
                     if earlier {

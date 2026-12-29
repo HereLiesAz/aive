@@ -788,7 +788,7 @@ fn the_sidecar_is_found_by_digest_across_the_banks_in_reach_and_only_when_it_mat
 fn an_unreadable_bank_is_an_error_and_never_no_habits() {
     let (_, file) = dir();
     let mut bank = sql("root", &file);
-    let receipts = (1..=3).map(|i| receipt_in_root(i)).collect();
+    let receipts = (1..=3).map(receipt_in_root).collect();
     assert!(bank.commit(0, &trs(receipts)).unwrap());
     let reach = HabitReach { banks: vec![&bank] };
     assert_eq!(

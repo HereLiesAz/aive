@@ -140,7 +140,7 @@ mod tests {
         let mutation = MemoryStoreMutation {
             nodes_to_add: told
                 .iter()
-                .map(|(id, kind, _)| MemoryNode::new(*id, *kind, *id, 1).unwrap())
+                .map(|(id, kind, _)| MemoryNode::new(id, *kind, id, 1).unwrap())
                 .collect(),
             ..Default::default()
         };

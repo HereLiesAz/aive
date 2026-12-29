@@ -465,7 +465,7 @@ impl Row for MemoryEdge {
         let edge = MemoryEdge {
             id: MemoryEdgeId::new(match row.id {
                 EdgeName::Whole(name) => texts.string(name)?,
-                EdgeName::Around(pattern) => around(&*texts.get(pattern)?, &from, &to),
+                EdgeName::Around(pattern) => around(&texts.get(pattern)?, &from, &to),
             }),
             from: MemoryNodeId::new(from),
             to: MemoryNodeId::new(to),
