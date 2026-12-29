@@ -21,7 +21,7 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
 /** What [MemoryLexicalAssociator] would add to the bank at [bankPath], at most [limit] edges, in Kotlin's order. */
 internal expect fun associateLexicallyNatively(bankPath: String, nowEpochMillis: Long, limit: Int): List<MemoryEdge>
 
-/** What [MemoryProgrammaticAssociator] would add to the bank at [bankPath] ([overlapOnly]: the condensation-overlap rule alone). */
+/** What [MemoryProgrammaticAssociator] would add to the bank at [bankPath] ([overlapOnly]: the consolidation-overlap rule alone). */
 internal expect fun associateProgrammaticallyNatively(bankPath: String, nowEpochMillis: Long, limit: Int, overlapOnly: Boolean): List<MemoryEdge>
 
 /**

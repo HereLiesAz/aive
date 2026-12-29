@@ -164,7 +164,7 @@ class MemorySummarizerChain(
     private fun extract(request: MemorySummaryRequest, weights: List<Double>): Triple<String, List<Int>, Boolean>? {
         val (text, used) = MemoryBlend.blend(request.paragraphs, weights, request.limit, request.separator) { paragraph, room ->
             val idf = MemorySalienceFeatures.idf(memorySentences(paragraph))
-            MemoryBlend.condense(paragraph, room) { sentence ->
+            MemoryBlend.shorten(paragraph, room) { sentence ->
                 MemorySalienceFeatures.score(sentence, null, emptySet(), idf, duplicates = 0).score.toDouble()
             }.first
         }

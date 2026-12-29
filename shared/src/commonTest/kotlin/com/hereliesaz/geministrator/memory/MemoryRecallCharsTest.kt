@@ -40,7 +40,7 @@ class MemoryRecallCharsTest {
         val edges = listOf(
             edge("a", MemoryRelationKind.SimilarTo),
             edge("b", MemoryRelationKind.AssociatedWith),
-            edge("c", MemoryRelationKind.CondensedFrom),
+            edge("c", MemoryRelationKind.ConsolidatedFrom),
             MemoryEdge(MemoryEdgeId("d"), MemoryNodeId("x"), MemoryNodeId("y"), MemoryRelationKind.SimilarTo, .5f, 1L),
         )
         val strength = associativeStrength(id, edges)

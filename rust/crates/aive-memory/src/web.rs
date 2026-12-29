@@ -274,7 +274,7 @@ pub fn graph(source: &WebSource<'_>, limit: Option<usize>) -> WebGraph {
     let generalized: HashSet<&str> = snap
         .edges
         .iter()
-        .filter(|e| e.relation == MemoryRelationKind::CondensedFrom)
+        .filter(|e| e.relation == MemoryRelationKind::ConsolidatedFrom)
         .map(|e| e.from.value.as_str())
         .collect();
     let mut pair_summary_by_edge: HashMap<&str, &str> = HashMap::new();

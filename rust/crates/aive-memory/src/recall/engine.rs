@@ -8,10 +8,10 @@
 //! summarizer (`GraphRecall::with_summarizer`); without one the link is listed with `summary: None`.
 
 use super::assoc::{fan_damping, weighted_traversal_score};
-use super::bank_recall::BankRecall;
+use super::bank_recall::{BankRecall, SharedBankRecalls};
 use super::index::RecallIndex;
 use super::vectors::{new_index, rescore_exact, TextEmbedder, VectorIndex, BINARY_RERANK_FACTOR};
-use crate::bank::budget::BankBudget;
+use crate::bank::budget::{snapshot_size, BankBudget};
 use crate::bank::codec::{cmp_utf16, java_string_hash, normalized};
 use crate::bank::model::*;
 use crate::bank::store::SqlMemoryStore;
@@ -32,8 +32,6 @@ const FUSION_CONFIDENCE: f64 = 0.1;
 const FUSION_RECENCY: f64 = 0.15;
 const FUSION_KEYWORDS: f64 = 0.5;
 const FUSION_SEMANTIC: f64 = 1.0;
-/// Below this cosine similarity a memory is not offered as a meaning match.
-pub const SEMANTIC_MIN_SIMILARITY: f32 = 0.45;
 /// A meaning-only seed's relevance is its similarity times this.
 const SEMANTIC_RELEVANCE: f32 = 0.5;
 /// A seed with a second vector gains this times its similarity to the query.
@@ -250,6 +248,7 @@ pub struct GraphRecall {
     second_embedder: Option<Arc<dyn TextEmbedder>>,
     word_net: Option<Arc<dyn WordNetLexicon + Send + Sync>>,
     summarizer: Option<Arc<SummarizerChain>>,
+    parts: Arc<SharedBankRecalls>,
     view: Mutex<Option<Arc<RecallIndex>>>,
     semantic: Mutex<SemanticState>,
 }
@@ -300,6 +299,7 @@ impl GraphRecall {
             second_embedder: None,
             word_net: None,
             summarizer: None,
+            parts: Arc::default(),
             view: Mutex::new(None),
             semantic: Mutex::new(SemanticState::default()),
         }
@@ -311,13 +311,28 @@ impl GraphRecall {
         self
     }
 
-    /// The second stage's embedder: re-ranks the top seeds with the vectors saved for them.
+    /// Shares the index of each bank with every other recall given `parts`.
+    pub fn with_shared_parts(mut self, parts: Arc<SharedBankRecalls>) -> Self {
+        self.parts = parts;
+        self
+    }
+
+    /// The banks whose indexes this recall holds, each with its size ([`snapshot_size`]).
+    pub fn held_sizes(&self) -> Vec<(String, u64)> {
+        let view = self.view.lock().unwrap_or_else(|p| p.into_inner());
+        view.iter()
+            .flat_map(|v| &v.parts)
+            .map(|p| (p.identity.clone(), snapshot_size(&p.snapshot)))
+            .collect()
+    }
+
     /// A loaded WordNet: keyword matching also tries each single word in its base forms (`keywordForms`).
     pub fn with_word_net(mut self, word_net: Arc<dyn WordNetLexicon + Send + Sync>) -> Self {
         self.word_net = Some(word_net);
         self
     }
 
+    /// The second stage's embedder: re-ranks the top seeds with the vectors saved for them.
     pub fn with_second_embedder(mut self, embedder: Arc<dyn TextEmbedder>) -> Self {
         self.second_embedder = Some(embedder);
         self
@@ -487,6 +502,17 @@ impl GraphRecall {
                 .as_ref()
                 .and_then(|v| v.parts.iter().find(|p| p.identity == bank.identity))
                 .cloned();
+            // Another lineage may have the bank's index as it is now, or a later one than this lineage's.
+            let held = match self.parts.held(&bank.identity) {
+                Some(shared)
+                    if held.as_ref().is_none_or(|h| {
+                        shared.revision() == *revision || h.revision() < shared.revision()
+                    }) =>
+                {
+                    Some(shared)
+                }
+                _ => held,
+            };
             if let Some(h) = &held {
                 if h.revision() == *revision {
                     parts.push(h.clone());
@@ -498,7 +524,9 @@ impl GraphRecall {
                 .as_ref()
                 .and_then(|h| h.advanced(snapshot.clone()))
                 .unwrap_or_else(|| BankRecall::build(snapshot, &bank.identity));
-            parts.push(Arc::new(part));
+            let part = Arc::new(part);
+            self.parts.share(&part);
+            parts.push(part);
         }
         let index = Arc::new(RecallIndex::new(parts, valid_at));
         if valid_at.is_none() {
@@ -596,14 +624,21 @@ impl GraphRecall {
                         vector: vector.clone(),
                     });
                 }
-                // A failure only costs the next start the work.
-                let _ = self.own().save_vectors(&space, &saved);
+                // Each bank keeps the vectors of its own memories. A bank opened read-only takes none: its vectors are made again next time.
+                if self.own().is_writable() {
+                    saved.retain(|v| {
+                        index.parts[0]
+                            .node(&MemoryNodeId::new(v.node_id.as_str()))
+                            .is_some()
+                    });
+                    self.own().save_vectors(&space, &saved)?;
+                }
             }
         }
         Ok(())
     }
 
-    /// Active memories at least [`SEMANTIC_MIN_SIMILARITY`] similar to the query, by similarity.
+    /// The active memories nearest the query, by similarity. None is left out for being less alike: one hardly alike only comes later.
     fn semantic_matches(
         &self,
         query: &MemoryQuery,
@@ -644,7 +679,7 @@ impl GraphRecall {
         };
         Ok(hits
             .into_iter()
-            .filter(|h| h.score >= SEMANTIC_MIN_SIMILARITY)
+            .filter(|h| h.score > 0.0)
             .map(|h| (MemoryNodeId::new(h.id), h.score))
             .collect())
     }

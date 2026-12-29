@@ -1,8 +1,8 @@
 //! The memory layer across the boundary, slice 2 of `docs/RUST-MEMORY-SWITCHOVER.md`: read-only recall over a lineage of bank files.
 //!
-//! Kotlin passes the paths of the banks (`Memory.sq`'s SQLite files, which it still writes), own bank first, and a query record; Rust
-//! opens its own read-only connection on each file, runs `aive_memory::recall::GraphRecall` and returns flat hit records. Nothing is
-//! written and nothing is created: a missing file is an error. Kotlin's oracle is `GraphMemoryTool`; `NativeCoreParityTest` keeps them equal.
+//! Kotlin passes the paths of the banks (`aive_memory::bank::store`'s SQLite files), own bank first, and a query record; recall opens its
+//! own read-only connection on each file, runs `aive_memory::recall::GraphRecall` and returns flat hit records. Nothing is written and
+//! nothing is created: a missing file is an error.
 //!
 //! A [`GraphRecall`] is kept per lineage, embedder choice and WordNet choice (a small process-wide cache, least recently used dropped), so
 //! its index is built once and a commit by Kotlin is seen by the next call (the banks' revisions say so). Embedders: none, the built-in
@@ -17,11 +17,13 @@ use aive_memory::bank::{MemoryError, MemoryNode};
 use aive_memory::consolidate::language::{Pos, WordNetLexicon};
 use aive_memory::consolidate::pos_tagger::PerceptronTagger;
 use aive_memory::consolidate::wordnet::PackedWordNet;
+use aive_memory::recall::bank_recall::SharedBankRecalls;
 use aive_memory::recall::embedder::BuiltInTextEmbedder;
 use aive_memory::recall::vectors::TextEmbedder;
 use aive_memory::recall::{
     GraphRecall, MemoryQuery, MemoryRecallHit, MemoryResolution, MemoryTagQuery, RecallBank,
 };
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -184,7 +186,8 @@ pub struct RecallTermFrequency {
 /// The most hits one call returns.
 pub const MAX_RESULTS: u32 = 10_000;
 
-/// The most lineages whose recall index is kept (each holds its banks' derived indexes; the snapshots are under [`budget`]).
+/// The most lineages whose recall index is kept. They share the index of a bank they have in common ([`shared_parts`]), and past the
+/// budget's size the least recently used go, whatever their number.
 const MAX_LINEAGES: usize = 16;
 
 fn refused(e: MemoryError) -> FfiError {
@@ -249,6 +252,12 @@ fn apply_scope(scope: RecallScope, into: &mut aive_memory::recall::MemoryBankSco
 /// Capped: recall multiplies the limit, which overflows a 32-bit usize (armv7 Android) for a huge request.
 fn capped(max_results: u32) -> usize {
     max_results.min(MAX_RESULTS) as usize
+}
+
+/// The bank indexes every lineage of this process shares.
+fn shared_parts() -> Arc<SharedBankRecalls> {
+    static PARTS: OnceLock<Arc<SharedBankRecalls>> = OnceLock::new();
+    PARTS.get_or_init(Arc::default).clone()
 }
 
 // ---- the process-wide state ---------------------------------------------------------------------------------------------------
@@ -459,7 +468,7 @@ fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Li
             store: s.clone(),
         })
         .collect();
-    let mut recall = GraphRecall::new(banks, budget());
+    let mut recall = GraphRecall::new(banks, budget()).with_shared_parts(shared_parts());
     let mut query = None;
     match &o.embedder {
         RecallEmbedder::None => {}
@@ -512,6 +521,8 @@ struct Held {
     key: String,
     stamps: Vec<(u64, u64)>,
     lineage: Arc<Mutex<Lineage>>,
+    /// The banks its recall holds and their sizes, as of its last call.
+    sizes: Vec<(String, u64)>,
 }
 
 fn held() -> &'static Mutex<Vec<Held>> {
@@ -541,6 +552,7 @@ fn with_lineage<T>(
                 lineage: Arc::new(Mutex::new(open(paths, &stamps, o)?)),
                 key,
                 stamps,
+                sizes: Vec::new(),
             },
         };
         let entry = current.lineage.clone();
@@ -574,7 +586,26 @@ fn with_lineage<T>(
             lineage.seen = Some(now);
         }
     }
-    f(&lineage.recall).map_err(refused)
+    let answer = f(&lineage.recall).map_err(refused);
+    let sizes = lineage.recall.held_sizes();
+    drop(lineage);
+    let mut held = held().lock().unwrap_or_else(|p| p.into_inner());
+    if let Some(h) = held.iter_mut().find(|h| Arc::ptr_eq(&h.lineage, &entry)) {
+        h.sizes = sizes;
+    }
+    // A bank several lineages hold is one index: it counts once. The last used stays, however large.
+    while held.len() > 1 && held_size(&held) > budget().max_size() {
+        held.remove(0);
+    }
+    answer
+}
+
+fn held_size(held: &[Held]) -> u64 {
+    held.iter()
+        .flat_map(|h| h.sizes.iter().map(|(bank, size)| (bank.as_str(), *size)))
+        .collect::<HashMap<_, _>>()
+        .into_values()
+        .sum()
 }
 
 // ---- the exports --------------------------------------------------------------------------------------------------------------
@@ -935,8 +966,14 @@ mod tests {
     fn a_lineage_of_two_banks_recalls_as_one_merged_bank_does_with_a_consolidated_member_in_it() {
         let dir = tempfile::tempdir().unwrap();
         let newer = node("m7", "gradle daemon reuse", 500);
-        let from =
-            MemoryEdge::new("from", "m7", "m0", MemoryRelationKind::CondensedFrom, 900).unwrap();
+        let from = MemoryEdge::new(
+            "from",
+            "m7",
+            "m0",
+            MemoryRelationKind::ConsolidatedFrom,
+            900,
+        )
+        .unwrap();
         let merged = dir.path().join("merged.db");
         let mut all = corpus();
         all.push(newer.clone());

@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::blend::condense_text;
+use super::blend::shorten_text;
 use super::kt::{cmp_utf16, len16, lowercase, memory_join, trim};
 use super::model::{Bank, Edge, Node, Relation};
 use super::salience;
@@ -264,6 +264,6 @@ pub fn compress(text: &str, limit: i32, weight: &dyn Fn(&str) -> f64) -> Compres
             dropped: Vec::new(),
         };
     }
-    let (text, dropped) = condense_text(text, limit, weight);
+    let (text, dropped) = shorten_text(text, limit, weight);
     Compression { text, dropped }
 }

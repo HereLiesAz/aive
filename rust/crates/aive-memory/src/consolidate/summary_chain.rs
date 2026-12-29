@@ -14,7 +14,7 @@ use std::sync::Mutex;
 
 use indexmap::IndexMap;
 
-use super::blend::{blend, condense_text};
+use super::blend::{blend, shorten_text};
 use super::kt::{cmp_f64, is_blank, is_not_blank, lowercase, memory_join, take, trim};
 use super::salience;
 use super::sentences::memory_sentences;
@@ -320,7 +320,7 @@ pub fn centroid_weights(vectors: &[Vec<f32>]) -> Vec<f64> {
 fn extract(request: &SummaryRequest, weights: &[f64]) -> Option<(String, Vec<usize>, bool)> {
     let say = |paragraph: &str, room: usize| {
         let idf = salience::idf(&memory_sentences(paragraph));
-        condense_text(paragraph, room, &|sentence| {
+        shorten_text(paragraph, room, &|sentence| {
             salience::score(sentence, None, &[], &idf, 0, 0.0).score as f64
         })
         .0

@@ -5,7 +5,7 @@ package com.hereliesaz.geministrator.memory
  */
 fun MemorySnapshot.historyOf(nodeId: MemoryNodeId): List<MemoryNode> {
     val nodesById = nodes.associateBy(MemoryNode::id)
-    val older = edges.filter { it.relation == MemoryRelationKind.CondensedFrom }
+    val older = edges.filter { it.relation == MemoryRelationKind.ConsolidatedFrom }
         .groupBy({ it.from }, { it.to })
     val seen = linkedSetOf<MemoryNodeId>()
     val queue = ArrayDeque(listOf(nodeId))

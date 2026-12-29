@@ -8,7 +8,7 @@ use crate::bank::codec::cmp_utf16;
 use crate::bank::model::*;
 use crate::bank::terms::tag_words;
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, Weak};
 
 /// Edge metadata naming the shared feature whose members the edge links (read as a hub).
 pub const EDGE_GROUP: &str = "group";
@@ -37,6 +37,29 @@ pub struct BankRecall {
     tags_by_word: HashMap<String, Vec<MemoryNodeId>>,
     /// What each tag indexes (`Indexes` links, from the tag to the memory).
     pub indexed_by: HashMap<MemoryNodeId, Vec<MemoryNodeId>>,
+}
+
+/// The bank indexes in use, by the bank's identity: every lineage that reads a bank reads the same index of it. It keeps none alive:
+/// an index goes when the last lineage that reads it does.
+#[derive(Debug, Default)]
+pub struct SharedBankRecalls(Mutex<HashMap<String, Weak<BankRecall>>>);
+
+impl SharedBankRecalls {
+    /// The index of `identity` some lineage holds, at whatever revision it was made.
+    pub fn held(&self, identity: &str) -> Option<Arc<BankRecall>> {
+        self.0
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(identity)?
+            .upgrade()
+    }
+
+    /// Lets other lineages read `part`.
+    pub fn share(&self, part: &Arc<BankRecall>) {
+        let mut parts = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        parts.retain(|_, held| held.strong_count() > 0);
+        parts.insert(part.identity.clone(), Arc::downgrade(part));
+    }
 }
 
 /// A hub key: the link's basis and its group.

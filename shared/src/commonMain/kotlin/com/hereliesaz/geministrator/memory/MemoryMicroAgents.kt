@@ -172,7 +172,7 @@ class MemoryMicroAgentRouter(
         if (agent is ProgrammaticMemoryMicroAgent) this else withCodeSemanticHints(agent.role)
 
     override fun fitsInput(packet: MemoryWorkPacket): Boolean {
-        if (packet.stage == MemoryConsolidationStage.Condensation || packet.stage == MemoryConsolidationStage.Complete) return true
+        if (packet.stage == MemoryConsolidationStage.Consolidation || packet.stage == MemoryConsolidationStage.Complete) return true
         val primary = packet.copy(neighborhood = emptyList())
         return rolesFor(packet.stage).all { role ->
             val agent = requireNotNull(agentsByRole[role])
@@ -197,7 +197,7 @@ class MemoryMicroAgentRouter(
         MemoryConsolidationStage.Summaries -> listOf(MemoryMicroAgentRole.SummarySynthesizer)
         MemoryConsolidationStage.Categories -> listOf(MemoryMicroAgentRole.CategoryClassifier)
         MemoryConsolidationStage.Associations -> listOf(MemoryMicroAgentRole.AssociationLinker)
-        MemoryConsolidationStage.Condensation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")
+        MemoryConsolidationStage.Consolidation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")
     }
 
     private fun MemoryWorkPacket.fitToModel(model: MemoryMicroAgentModelSpec): MemoryWorkPacket {

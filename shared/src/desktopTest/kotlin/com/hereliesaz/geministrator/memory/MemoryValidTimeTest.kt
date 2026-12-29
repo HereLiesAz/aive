@@ -98,7 +98,7 @@ class MemoryValidTimeTest {
                             id = MemoryQueueId("q-condense"),
                             sequence = 1,
                             episodeId = source.id,
-                            stage = MemoryConsolidationStage.Condensation,
+                            stage = MemoryConsolidationStage.Consolidation,
                             createdAtEpochMillis = 1L,
                         ),
                     ),
@@ -112,7 +112,7 @@ class MemoryValidTimeTest {
                 return MemoryMutationBatch(
                     nodesToAdd = listOf(merged),
                     edgesToAdd = packet.items.map { item ->
-                        MemoryEdge(MemoryEdgeId("merged-from-${item.id}"), merged.id, MemoryNodeId(item.id), MemoryRelationKind.CondensedFrom, createdAtEpochMillis = 10L)
+                        MemoryEdge(MemoryEdgeId("merged-from-${item.id}"), merged.id, MemoryNodeId(item.id), MemoryRelationKind.ConsolidatedFrom, createdAtEpochMillis = 10L)
                     },
                 )
             }

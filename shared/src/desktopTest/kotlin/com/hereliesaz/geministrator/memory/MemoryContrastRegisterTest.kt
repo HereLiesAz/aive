@@ -140,10 +140,6 @@ class MemoryContrastRegisterTest {
         val hit = tool.grip(MemoryQuery("Postgres database", resolution = MemoryResolution.Context)).hits.single { it.node.id.value == "c-1" }
         assertEquals(listOf("c-2"), hit.conflicts.map { it.id.value })
 
-        // Rendering never cuts a unit in two, whatever the budget.
-        val units = listOf("first ${hit.conflicts.joinToString { it.text }}", "second unit that does not fit")
-        val rendered = units.joinWholeUnits(maxChars = units.first().length + 3)
-        assertTrue("MySQL" in rendered && "second" !in rendered)
     }
 
     // ---- consolidation rewrites: sources become history ------------------------------------------
@@ -238,7 +234,7 @@ class MemoryContrastRegisterTest {
                     nodesToAdd = nodes,
                     edgesToAdd = edges,
                     queueUpserts = (if (queueAll) episodes else episodes.take(1)).mapIndexed { index, episode ->
-                        MemoryQueueEntry(MemoryQueueId("q-$index"), index + 1L, episode.id, stage = MemoryConsolidationStage.Condensation, createdAtEpochMillis = 1L)
+                        MemoryQueueEntry(MemoryQueueId("q-$index"), index + 1L, episode.id, stage = MemoryConsolidationStage.Consolidation, createdAtEpochMillis = 1L)
                     },
                 ),
             )
@@ -261,7 +257,7 @@ class MemoryContrastRegisterTest {
                 },
                 createdAtEpochMillis = 10L,
             )
-            val relations = if (alsoSupersede) listOf(MemoryRelationKind.CondensedFrom, MemoryRelationKind.Supersedes) else listOf(MemoryRelationKind.CondensedFrom)
+            val relations = if (alsoSupersede) listOf(MemoryRelationKind.ConsolidatedFrom, MemoryRelationKind.Supersedes) else listOf(MemoryRelationKind.ConsolidatedFrom)
             val edges = packet.items.flatMap { item ->
                 relations.map { MemoryEdge(MemoryEdgeId("${generalized.id.value}-${item.id}-$it"), generalized.id, MemoryNodeId(item.id), it, createdAtEpochMillis = 10L) }
             }

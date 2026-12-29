@@ -116,7 +116,7 @@ fn stage_of(name: &str) -> Result<Stage, FfiError> {
         "Summaries" => Stage::Summaries,
         "Categories" => Stage::Categories,
         "Associations" => Stage::Associations,
-        "Condensation" => Stage::Condensation,
+        "Consolidation" => Stage::Consolidation,
         "Complete" => Stage::Complete,
         other => return Err(refused(format!("no consolidation stage {other:?}"))),
     })
@@ -839,7 +839,7 @@ mod tests {
             .collect();
         let mut members: Vec<String> = edges
             .iter()
-            .filter(|e| e.relation == MemoryRelationKind::CondensedFrom)
+            .filter(|e| e.relation == MemoryRelationKind::ConsolidatedFrom)
             .map(|e| e.to.value.clone())
             .collect();
         members.sort();

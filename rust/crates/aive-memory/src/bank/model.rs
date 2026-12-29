@@ -348,7 +348,7 @@ pub enum MemoryRelationKind {
     Categorizes,
     SimilarTo,
     AssociatedWith,
-    CondensedFrom,
+    ConsolidatedFrom,
     Diverges,
     Attests,
     VariantOf,
@@ -372,7 +372,7 @@ impl MemoryRelationKind {
             MemoryRelationKind::Categorizes => "Categorizes",
             MemoryRelationKind::SimilarTo => "SimilarTo",
             MemoryRelationKind::AssociatedWith => "AssociatedWith",
-            MemoryRelationKind::CondensedFrom => "CondensedFrom",
+            MemoryRelationKind::ConsolidatedFrom => "ConsolidatedFrom",
             MemoryRelationKind::Diverges => "Diverges",
             MemoryRelationKind::Attests => "Attests",
             MemoryRelationKind::VariantOf => "VariantOf",
@@ -392,7 +392,7 @@ impl MemoryRelationKind {
                 | MemoryRelationKind::Categorizes
                 | MemoryRelationKind::SimilarTo
                 | MemoryRelationKind::AssociatedWith
-                | MemoryRelationKind::CondensedFrom
+                | MemoryRelationKind::ConsolidatedFrom
         )
     }
 }
@@ -502,7 +502,7 @@ pub enum MemoryConsolidationStage {
     Summaries,
     Categories,
     Associations,
-    Condensation,
+    Consolidation,
     Complete,
 }
 
@@ -522,7 +522,7 @@ impl MemoryConsolidationStage {
             MemoryConsolidationStage::Summaries => "Summaries",
             MemoryConsolidationStage::Categories => "Categories",
             MemoryConsolidationStage::Associations => "Associations",
-            MemoryConsolidationStage::Condensation => "Condensation",
+            MemoryConsolidationStage::Consolidation => "Consolidation",
             MemoryConsolidationStage::Complete => "Complete",
         }
     }

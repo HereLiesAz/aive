@@ -105,7 +105,7 @@ class MemoryConsolidationRecoveryTest {
         assertTrue("mutations" in failure.message.orEmpty())
 
         val declined = agent(MemoryMicroAgentRole.CondensationRewriter, "DO_NOT_CONDENSE")
-            .process(packet.copy(stage = MemoryConsolidationStage.Condensation))
+            .process(packet.copy(stage = MemoryConsolidationStage.Consolidation))
         assertEquals(0, declined.size)
     }
 
@@ -139,7 +139,7 @@ class MemoryConsolidationRecoveryTest {
                     createdAtEpochMillis = 10L,
                 )
                 val edges = packet.items.flatMap { item ->
-                    listOf(MemoryRelationKind.CondensedFrom, MemoryRelationKind.Supersedes).map { relation ->
+                    listOf(MemoryRelationKind.ConsolidatedFrom, MemoryRelationKind.Supersedes).map { relation ->
                         MemoryEdge(MemoryEdgeId("${item.id}-$relation"), merged.id, MemoryNodeId(item.id), relation, createdAtEpochMillis = 10L)
                     }
                 }
@@ -172,7 +172,7 @@ class MemoryConsolidationRecoveryTest {
                     createdAtEpochMillis = 10L,
                 )
                 val edges = packet.items.map { item ->
-                    MemoryEdge(MemoryEdgeId("${item.id}-from"), merged.id, MemoryNodeId(item.id), MemoryRelationKind.CondensedFrom, createdAtEpochMillis = 10L)
+                    MemoryEdge(MemoryEdgeId("${item.id}-from"), merged.id, MemoryNodeId(item.id), MemoryRelationKind.ConsolidatedFrom, createdAtEpochMillis = 10L)
                 }
                 return MemoryMutationBatch(nodesToAdd = listOf(merged), edgesToAdd = edges)
             }
@@ -337,7 +337,7 @@ class MemoryConsolidationRecoveryTest {
                     nodesToAdd = nodes,
                     edgesToAdd = edges,
                     queueUpserts = listOf(
-                        queued("q-condense", 1, source.id).copy(stage = MemoryConsolidationStage.Condensation),
+                        queued("q-condense", 1, source.id).copy(stage = MemoryConsolidationStage.Consolidation),
                     ),
                 ),
             )

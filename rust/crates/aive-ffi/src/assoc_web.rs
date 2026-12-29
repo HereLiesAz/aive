@@ -84,7 +84,7 @@ fn scope_of(episode: &MemoryEpisode) -> EpisodeScope {
     }
 }
 
-/// The edges the programmatic associator would add to the bank at `path`, at most `limit` (`overlap_only` is the condensation-overlap rule
+/// The edges the programmatic associator would add to the bank at `path`, at most `limit` (`overlap_only` is the consolidation-overlap rule
 /// alone, which the pass's own edges can feed), as `MemoryEdge` bodies in Kotlin's order. Nothing is written.
 #[uniffi::export]
 pub fn associate_programmatic(

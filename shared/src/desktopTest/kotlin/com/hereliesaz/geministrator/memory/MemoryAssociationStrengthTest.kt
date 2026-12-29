@@ -90,14 +90,14 @@ class MemoryAssociationStrengthTest {
                     id = MemoryEdgeId("condensed-a"),
                     from = generalized.id,
                     to = sourceA.id,
-                    relation = MemoryRelationKind.CondensedFrom,
+                    relation = MemoryRelationKind.ConsolidatedFrom,
                     createdAtEpochMillis = 10L,
                 ),
                 MemoryEdge(
                     id = MemoryEdgeId("condensed-b"),
                     from = generalized.id,
                     to = sourceB.id,
-                    relation = MemoryRelationKind.CondensedFrom,
+                    relation = MemoryRelationKind.ConsolidatedFrom,
                     createdAtEpochMillis = 10L,
                 ),
                 MemoryEdge(

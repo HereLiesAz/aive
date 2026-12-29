@@ -35,7 +35,7 @@ class NativeConsolidatorWiringTest {
             nodesToAdd = nodes,
             edgesToAdd = edges,
             queueUpserts = episodes.mapIndexed { index, episode ->
-                MemoryQueueEntry(MemoryQueueId("q-${index + 1}"), index + 1L, episode.id, stage = MemoryConsolidationStage.Condensation, createdAtEpochMillis = 1L)
+                MemoryQueueEntry(MemoryQueueId("q-${index + 1}"), index + 1L, episode.id, stage = MemoryConsolidationStage.Consolidation, createdAtEpochMillis = 1L)
             },
         )
     }

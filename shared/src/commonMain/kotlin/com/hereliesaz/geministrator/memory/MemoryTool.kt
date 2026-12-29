@@ -42,9 +42,6 @@ interface MemoryTool {
 /** [memories] of [total] active memories contain a term. */
 data class MemoryTermFrequency(val memories: Int, val total: Int)
 
-/** Below this cosine similarity a memory is not offered as a meaning match. */
-internal const val SEMANTIC_MIN_SIMILARITY = 0.45f
-
 /** Above this many active memories the semantic index is HNSW rather than exact. */
 internal const val HNSW_THRESHOLD = 5_000
 

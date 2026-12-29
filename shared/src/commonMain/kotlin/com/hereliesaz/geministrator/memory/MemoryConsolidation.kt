@@ -261,7 +261,7 @@ class MemoryConsolidator(
 
             // Deterministic contrast step, once the episode's memories are associated and before similar memories are
             // consolidated: divergence markers and the variant register, written by code for every engine.
-            if (entry.stage == MemoryConsolidationStage.Condensation && entry.episodeId !in registeredEpisodes) {
+            if (entry.stage == MemoryConsolidationStage.Consolidation && entry.episodeId !in registeredEpisodes) {
                 val register = contrastStep(entry.episodeId, nowEpochMillis)
                 if (register.nodesToAdd.isEmpty() && register.edgesToAdd.isEmpty()) {
                     registeredEpisodes += entry.episodeId
@@ -273,7 +273,7 @@ class MemoryConsolidator(
 
             // The episode's top-down summary tree, once, after the contrast step.
             // Deterministic apart from an optional model clerk.
-            if (entry.stage == MemoryConsolidationStage.Condensation && entry.episodeId !in outlinedEpisodes) {
+            if (entry.stage == MemoryConsolidationStage.Consolidation && entry.episodeId !in outlinedEpisodes) {
                 val tree = MemorySummaryTree.mutationFor(snapshot, entry.episodeId, nowEpochMillis, summarizer)
                 if (tree.nodesToAdd.isEmpty() || store.commit(snapshot.revision, tree)) outlinedEpisodes += entry.episodeId
                 continue
@@ -281,7 +281,7 @@ class MemoryConsolidator(
 
             // Consolidation: each group of similar memories becomes one text made from all of them. It needs no clerk and leaves
             // nothing half done, so the entry finishes with it.
-            if (entry.stage == MemoryConsolidationStage.Condensation) {
+            if (entry.stage == MemoryConsolidationStage.Consolidation) {
                 val similar = consolidateSimilar(snapshot, entry, nowEpochMillis)
                 val completed = entry.copy(
                     stage = MemoryConsolidationStage.Complete,
@@ -478,7 +478,7 @@ class MemoryConsolidator(
                 entry.episodeId,
                 MemoryNodeKind.CLERK_MEMORY_KINDS,
             ).map(MemoryNode::asWorkItem)
-            MemoryConsolidationStage.Condensation,
+            MemoryConsolidationStage.Consolidation,
             MemoryConsolidationStage.Complete,
             -> emptyList()
         }
@@ -544,8 +544,7 @@ class MemoryConsolidator(
     }
 
     /**
-     * Memories across the whole bank at least [SEMANTIC_MIN_SIMILARITY] similar to the packet's
-     * items, by similarity. New memories are embedded into the persistent index as they appear;
+     * The memories across the whole bank nearest the packet's items, by similarity; none is left out for being less alike. New memories are embedded into the persistent index as they appear;
      * past [HNSW_THRESHOLD] the index is rebuilt as HNSW.
      */
     private suspend fun semanticNeighbours(
@@ -565,7 +564,7 @@ class MemoryConsolidator(
         }
         // Over-fetch: the neighbourhood filters out the packet's own episode.
         return index.search(query, maxItems * 4 + needles.size)
-            .filter { it.score >= SEMANTIC_MIN_SIMILARITY }
+            .filter { it.score > 0f }
             .associate { MemoryNodeId(it.id) to it.score }
     }
 
@@ -701,7 +700,7 @@ class MemoryConsolidator(
                         it.relation == MemoryRelationKind.AssociatedWith
                 }) { "Association clerks may create only neutral similarity/association edges" }
             }
-            MemoryConsolidationStage.Condensation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")
+            MemoryConsolidationStage.Consolidation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")
         }
     }
 
@@ -840,8 +839,8 @@ private fun MemoryConsolidationStage.next(): MemoryConsolidationStage = when (th
     MemoryConsolidationStage.Phrases -> MemoryConsolidationStage.Summaries
     MemoryConsolidationStage.Summaries -> MemoryConsolidationStage.Categories
     MemoryConsolidationStage.Categories -> MemoryConsolidationStage.Associations
-    MemoryConsolidationStage.Associations -> MemoryConsolidationStage.Condensation
-    MemoryConsolidationStage.Condensation -> MemoryConsolidationStage.Complete
+    MemoryConsolidationStage.Associations -> MemoryConsolidationStage.Consolidation
+    MemoryConsolidationStage.Consolidation -> MemoryConsolidationStage.Complete
     MemoryConsolidationStage.Complete -> MemoryConsolidationStage.Complete
 }
 
@@ -1107,7 +1106,7 @@ private fun instructionFor(stage: MemoryConsolidationStage): String = when (stag
         "Group these summaries by the words they share. A category's text is such a word."
     MemoryConsolidationStage.Associations ->
         "Link memories that are alike. Do not infer contradiction, truth, falsity or preference."
-    MemoryConsolidationStage.Condensation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")
+    MemoryConsolidationStage.Consolidation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")
 }
 
 private fun String.memoryTerms(): List<String> {

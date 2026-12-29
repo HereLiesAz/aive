@@ -48,7 +48,7 @@ pub fn covers(edge: &Edge, nodes: &HashMap<&str, &Node>) -> bool {
         Relation::SimilarTo
             | Relation::AssociatedWith
             | Relation::Diverges
-            | Relation::CondensedFrom
+            | Relation::ConsolidatedFrom
     ) {
         return false;
     }

@@ -5,7 +5,7 @@ package com.hereliesaz.geministrator.memory
  *
  * No model is involved. These relationships are deliberately limited to exact identifiers,
  * orchestration scope, provenance, sequence, derived temporal buckets, and mechanical propagation
- * of associations shared by memories that were condensed together. Fuzzy semantic similarity
+ * of associations shared by memories that were consolidated together. Fuzzy semantic similarity
  * remains the job of the semantic association model.
  *
  * The MemoryStore itself defines the association universe. projectId is useful context, but is not
@@ -28,7 +28,7 @@ class MemoryProgrammaticAssociator(
 
     /**
      * Adds every currently derivable edge, committed [maxEdgesPerRefresh] at a time, and returns how
-     * many were added. One full pass, then only the condensation-overlap rule reruns: it is the only
+     * many were added. One full pass, then only the consolidation-overlap rule reruns: it is the only
      * rule that reads association edges, so it is the only one the pass's own edges can feed.
      */
     suspend fun refresh(nowEpochMillis: Long, shouldYield: () -> Boolean = { false }): Int {

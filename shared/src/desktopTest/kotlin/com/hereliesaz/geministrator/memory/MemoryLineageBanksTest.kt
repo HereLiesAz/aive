@@ -251,7 +251,7 @@ class MemoryLineageBanksTest {
                     edgesToAdd = listOf("a1" to "b1", "a1" to "m1", "b1" to "m1").map { (x, y) ->
                         MemoryEdge(MemoryEdgeId("sim-$x-$y"), MemoryNodeId(x), MemoryNodeId(y), MemoryRelationKind.SimilarTo, 0.95f, 5L)
                     },
-                    queueUpserts = listOf(MemoryQueueEntry(MemoryQueueId("q"), 1L, em.id, stage = MemoryConsolidationStage.Condensation, createdAtEpochMillis = 1L)),
+                    queueUpserts = listOf(MemoryQueueEntry(MemoryQueueId("q"), 1L, em.id, stage = MemoryConsolidationStage.Consolidation, createdAtEpochMillis = 1L)),
                 ),
             ),
         )
@@ -262,7 +262,7 @@ class MemoryLineageBanksTest {
         val after = view.read()
         val generalized = after.nodes.single { it.id.value.startsWith("g-") }
         assertEquals("m", generalized.metadata[PRODUCED_BY_WORKFLOW])
-        val sources = after.edges.filter { it.relation == MemoryRelationKind.CondensedFrom && it.from == generalized.id }.map { it.to }
+        val sources = after.edges.filter { it.relation == MemoryRelationKind.ConsolidatedFrom && it.from == generalized.id }.map { it.to }
         val sourceWorkflows = sources.mapNotNull { id -> after.nodes.single { it.id == id }.metadata[PRODUCED_BY_WORKFLOW] }.toSet()
         assertEquals(setOf("a", "b", "m"), sourceWorkflows)
         // The lineage is derived from the DAG, not stored on the memory.
@@ -324,7 +324,7 @@ class MemoryLineageBanksTest {
                 banked.revision,
                 MemoryStoreMutation(
                     queueUpserts = listOf("c1", "c2", "c3").mapIndexed { index, id ->
-                        MemoryQueueEntry(MemoryQueueId("q-$id"), index + 1L, MemoryEpisodeId("e-$id"), stage = MemoryConsolidationStage.Condensation, createdAtEpochMillis = 1L)
+                        MemoryQueueEntry(MemoryQueueId("q-$id"), index + 1L, MemoryEpisodeId("e-$id"), stage = MemoryConsolidationStage.Consolidation, createdAtEpochMillis = 1L)
                     },
                 ),
             ),
@@ -473,7 +473,7 @@ class MemoryLineageBanksTest {
             )
             return MemoryMutationBatch(
                 nodesToAdd = listOf(generalized),
-                edgesToAdd = packet.items.map { MemoryEdge(MemoryEdgeId("${generalized.id.value}-${it.id}"), generalized.id, MemoryNodeId(it.id), MemoryRelationKind.CondensedFrom, createdAtEpochMillis = 10L) },
+                edgesToAdd = packet.items.map { MemoryEdge(MemoryEdgeId("${generalized.id.value}-${it.id}"), generalized.id, MemoryNodeId(it.id), MemoryRelationKind.ConsolidatedFrom, createdAtEpochMillis = 10L) },
             )
         }
     }

@@ -105,7 +105,7 @@ public class gen_jvm_memory_web_fixture {
         for (int i = 0, m = rnd(big ? 150 : 25); i < m; i++) {
             String a = nodes.get(rnd(nn)).getId().getValue(), b = nodes.get(rnd(nn)).getId().getValue();
             if (a.equals(b)) continue;
-            MemoryRelationKind rel = chance(20) ? MemoryRelationKind.Recalled : chance(15) ? MemoryRelationKind.CondensedFrom : rels[rnd(rels.length)];
+            MemoryRelationKind rel = chance(20) ? MemoryRelationKind.Recalled : chance(15) ? MemoryRelationKind.ConsolidatedFrom : rels[rnd(rels.length)];
             float w = pick(new Float[] { 0.3f, 0.5f, 0.8f, 1f, 0.62f, 0f });
             int ei = edges.size(); edges.add(new MemoryEdge(new MemoryEdgeId("ed" + ei), new MemoryNodeId(a), new MemoryNodeId(b), rel, w, 1L, Map.of()));
             edenc.add(String.join(";", h("ed" + ei), h(a), h(b), rel.name(), fbits(w)));

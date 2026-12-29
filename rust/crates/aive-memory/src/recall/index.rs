@@ -334,7 +334,7 @@ impl RecallIndex {
         use MemoryRelationKind::*;
         if !matches!(
             edge.relation,
-            SimilarTo | AssociatedWith | Diverges | CondensedFrom
+            SimilarTo | AssociatedWith | Diverges | ConsolidatedFrom
         ) {
             return false;
         }

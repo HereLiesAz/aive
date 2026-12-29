@@ -184,7 +184,7 @@ public class gen_jvm_memory_condense_fixture {
     // ---------------------------------------------------------------- condensationClustersFrom
     static List<List<N>> clusters(Bank bank, Set<String> protectedEps, String projectId, boolean newestSettles) {
         Set<String> superseded = bank.edges.stream().filter(e -> e.rel.equals("Supersedes")).map(e -> e.to).collect(Collectors.toCollection(HashSet::new));
-        Set<String> folded = bank.edges.stream().filter(e -> e.rel.equals("CondensedFrom")).map(e -> e.to).collect(Collectors.toCollection(HashSet::new));
+        Set<String> folded = bank.edges.stream().filter(e -> e.rel.equals("ConsolidatedFrom")).map(e -> e.to).collect(Collectors.toCollection(HashSet::new));
         Map<String, Set<String>> divergent = new HashMap<>();
         for (E e : bank.edges) if (e.rel.equals("Diverges")) { divergent.computeIfAbsent(e.from, k -> new HashSet<>()).add(e.to); divergent.computeIfAbsent(e.to, k -> new HashSet<>()).add(e.from); }
         Map<String, Ep> episodesById = new HashMap<>(); for (Ep e : bank.episodes) episodesById.put(e.id, e);
@@ -261,7 +261,7 @@ public class gen_jvm_memory_condense_fixture {
         List<N> bridgeable = bank.nodes.stream().filter(n -> n.eps.contains(episodeId) && CLAIM.contains(n.kind)).toList();
         if (bridgeable.isEmpty()) return List.of();
         Set<String> superseded = bank.edges.stream().filter(e -> e.rel.equals("Supersedes")).map(e -> e.to).collect(Collectors.toSet());
-        Set<String> folded = bank.edges.stream().filter(e -> e.rel.equals("CondensedFrom")).map(e -> e.to).collect(Collectors.toSet());
+        Set<String> folded = bank.edges.stream().filter(e -> e.rel.equals("ConsolidatedFrom")).map(e -> e.to).collect(Collectors.toSet());
         java.util.function.Predicate<N> current = n -> CLAIM.contains(n.kind) && !superseded.contains(n.id) && !folded.contains(n.id) && !n.eps.isEmpty()
             && n.eps.stream().noneMatch(protectedEps::contains) && n.eps.stream().allMatch(s -> { Ep e = eps.get(s); return e != null && Objects.equals(e.project, projectId); });
         List<N> candidates = new ArrayList<>(bridgeable.stream().filter(current).toList()); candidates.sort(Comparator.comparing(n -> n.id));
@@ -400,7 +400,7 @@ public class gen_jvm_memory_condense_fixture {
                 N a = pick(bank.nodes), b = pick(bank.nodes); if (a.id.equals(b.id)) continue;
                 E e = new E(); e.id = "e" + (edgeNo++); e.from = a.id; e.to = b.id; e.rel = "SimilarTo"; e.weight = wset[rnd(wset.length)]; e.created = i;
                 int r = rnd(dense ? 30 : 14);
-                if (r == 0) e.rel = "Supersedes"; else if (r == 1) e.rel = "CondensedFrom";
+                if (r == 0) e.rel = "Supersedes"; else if (r == 1) e.rel = "ConsolidatedFrom";
                 bank.edges.add(e);
             }
             // divergence markers as the contrast step writes them

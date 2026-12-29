@@ -84,7 +84,7 @@ pub enum Relation {
     Categorizes,
     SimilarTo,
     AssociatedWith,
-    CondensedFrom,
+    ConsolidatedFrom,
     Diverges,
     Attests,
     VariantOf,

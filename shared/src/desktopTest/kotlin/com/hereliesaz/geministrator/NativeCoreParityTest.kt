@@ -1440,7 +1440,7 @@ class NativeCoreParityTest {
                 texts.mapIndexed { i, t -> workItem("ctx-$i", "node:Context", t) },
             ),
             MemoryMicroAgentRole.CondensationRewriter to workPacket(
-                MemoryConsolidationStage.Condensation,
+                MemoryConsolidationStage.Consolidation,
                 listOf(
                     workItem("ctx-a", "node:Context", "The build failed after the latest commit on the CI runner."),
                     workItem("ctx-b", "node:Context", "The build failed after the latest commit on the CI runner."),

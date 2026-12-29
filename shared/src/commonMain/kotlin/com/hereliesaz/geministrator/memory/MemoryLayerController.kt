@@ -120,7 +120,7 @@ class MemoryLayerController(
     private val secondStage: Boolean = true,
     /**
      * The budget for the decoded copies of banks the layer's Kotlin readers hold. A derived cache, so dropping one deletes nothing;
-     * [BankSnapshotBudget.DEFAULT_MAX_MEMORIES] by default, [Long.MAX_VALUE] for none (docs/architecture/BOUNDED_MEMORY.md). Recall holds none: it is Rust's.
+     * [BankSnapshotBudget.DEFAULT_MAX_SIZE] by default, [Long.MAX_VALUE] for none (docs/architecture/BOUNDED_MEMORY.md). Recall holds none: it is Rust's.
      */
     internal val snapshotBudget: BankSnapshotBudget = BankSnapshotBudget(),
 ) {
@@ -2964,13 +2964,11 @@ class MemoryLayerController(
                 blockAddresses += nodes
             }
             fun hitBlock(label: String, hits: List<MemoryRecallHit>) {
-                val lines = hits.map { it.recallLine() }
-                val content = lines.joinWholeUnits(MAX_RECALL_CHARS)
-                val kept = lines.wholeUnitIndices(MAX_RECALL_CHARS)
-                carriedByBlock += content to kept.mapNotNull { memoriesByHit[hits[it].node.id] }
+                val content = relevantMemoryText(hits)
+                carriedByBlock += content to hits.mapNotNull { memoriesByHit[it.node.id] }
                 put(
                     PromptContextBlock(label, content),
-                    kept.mapTo(linkedSetOf()) { "memory-node:${hits[it].node.id.value}" },
+                    hits.mapTo(linkedSetOf()) { "memory-node:${it.node.id.value}" },
                 )
             }
             if (firstPrompt) put(PromptContextBlock(MEMORY_PROTOCOL_PROMPT_LABEL, MEMORY_PROTOCOL))
@@ -2982,7 +2980,7 @@ class MemoryLayerController(
             }
             if (pending.isNotEmpty()) {
                 val texts = pending.map { it.text.removePrefix(MEMORY_MESSAGE_MARKER).trim() }
-                val content = texts.joinToString("\n\n").take(MAX_RECALL_CHARS)
+                val content = texts.joinInShares(MAX_RECALL_CHARS)
                 // A held recall that the length cut left out entirely was not delivered.
                 var start = 0
                 carriedByBlock += content to pending.zip(texts).flatMap { (held, text) ->
@@ -3301,9 +3299,9 @@ class MemoryLayerController(
         val store: MemoryStore = if (physicalOnly) banks.store(workflow) else lineageStore(workflow)
         return hits.filter { it.provenance?.readOnlyFromWorkflow == (if (physicalOnly) workflow else null) }
             .flatMap { hit ->
-                // A memory that was rewritten from others points at them (CondensedFrom); an ordinary summary points at its phrases.
+                // A memory that was rewritten from others points at them (ConsolidatedFrom); an ordinary summary points at its phrases.
                 val outgoing = store.edgesTouching(hit.node.id, Int.MAX_VALUE).filter { it.from == hit.node.id }
-                val chosen = outgoing.filter { it.relation == MemoryRelationKind.CondensedFrom }
+                val chosen = outgoing.filter { it.relation == MemoryRelationKind.ConsolidatedFrom }
                     .ifEmpty { outgoing.filter { it.relation == MemoryRelationKind.Summarizes } }
                 val byId = store.nodesByIds(chosen.map { it.to }).associateBy { it.id }
                 chosen.mapNotNull { edge -> byId[edge.to] }
@@ -3519,31 +3517,20 @@ internal fun MemorySnapshot.workable(policy: MemoryConsolidationPolicy): List<Me
 fun MemorySnapshot.parked(policy: MemoryConsolidationPolicy): List<MemoryQueueEntry> =
     queue.filter { it.status == MemoryQueueStatus.Failed && it.attempt >= policy.maxAttempts }
 
-/** The positions [joinWholeUnits] keeps for the same arguments, so a caller can say which units reached the text. */
-internal fun List<String>.wholeUnitIndices(maxChars: Int, separator: String = "\n\n"): List<Int> {
-    val kept = mutableListOf<Int>()
-    val text = StringBuilder()
-    forEachIndexed { index, unit ->
-        val extra = if (text.isEmpty()) unit.length else separator.length + unit.length
-        if (text.isNotEmpty() && text.length + extra > maxChars) return@forEachIndexed
-        if (text.isNotEmpty()) text.append(separator)
-        text.append(unit)
-        kept += index
-    }
-    return kept
-}
-
 /**
- * Joins recall units whole, in order, while they fit [maxChars]: a unit (a hit with its divergent
- * partners) is never cut in two. The first unit is always kept whole.
+ * Joins recall units (a hit with what diverges from it) in order, within [maxChars]. When they do not all fit whole, each is given an equal
+ * share of the room, what a short one leaves goes to the others, and one longer than its share is cut at a word: none is left out.
  */
-internal fun List<String>.joinWholeUnits(maxChars: Int, separator: String = "\n\n"): String = buildString {
-    this@joinWholeUnits.forEach { unit ->
-        val extra = if (isEmpty()) unit.length else separator.length + unit.length
-        if (isNotEmpty() && length + extra > maxChars) return@forEach
-        if (isNotEmpty()) append(separator)
-        append(unit)
-    }
+internal fun List<String>.joinInShares(maxChars: Int, separator: String = "\n\n"): String {
+    if (sumOf(String::length) + separator.length * (size - 1) <= maxChars) return joinToString(separator)
+    val shares = MemoryBlend.shares(map(String::length), List(size) { 1.0 }, maxChars, separator.length)
+    return mapIndexedNotNull { i, unit ->
+        when {
+            shares[i] == 0 -> null
+            unit.length <= shares[i] -> unit
+            else -> unit.take(shares[i]).let { cut -> cut.substringBeforeLast(' ', cut) }
+        }
+    }.joinToString(separator)
 }
 
 private const val UNREADABLE_BANK_COOLDOWN_MILLIS = 60_000L

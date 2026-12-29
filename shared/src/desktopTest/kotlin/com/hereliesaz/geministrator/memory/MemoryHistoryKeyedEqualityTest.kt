@@ -23,7 +23,7 @@ class MemoryHistoryKeyedEqualityTest {
                 targets.map { target ->
                     MemoryEdge(
                         MemoryEdgeId("${version.id.value}>${target.id.value}"), version.id, target.id,
-                        if (random.nextBoolean()) MemoryRelationKind.Supersedes else MemoryRelationKind.CondensedFrom, createdAtEpochMillis = 200L,
+                        if (random.nextBoolean()) MemoryRelationKind.Supersedes else MemoryRelationKind.ConsolidatedFrom, createdAtEpochMillis = 200L,
                     )
                 }
             }

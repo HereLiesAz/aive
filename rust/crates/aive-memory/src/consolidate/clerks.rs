@@ -61,7 +61,7 @@ pub enum Stage {
     Summaries,
     Categories,
     Associations,
-    Condensation,
+    Consolidation,
     Complete,
 }
 
@@ -76,7 +76,7 @@ impl Stage {
             Stage::Summaries => "Summaries",
             Stage::Categories => "Categories",
             Stage::Associations => "Associations",
-            Stage::Condensation => "Condensation",
+            Stage::Consolidation => "Consolidation",
             Stage::Complete => "Complete",
         }
     }

@@ -1,6 +1,6 @@
 //! The programmatic associator (`MemoryProgrammaticAssociations.kt`) against the real Kotlin jar driven from Java
 //! (`scripts/gen-jvm-memory-programmatic-fixture.java`): 300 generated banks (shared sessions, runs, definitions, roles and projects; ingest and valid
-//! times that fill the temporal rollup caps and open events; exact cues, identifiers, sections and categories; condensations whose sources share
+//! times that fill the temporal rollup caps and open events; exact cues, identifiers, sections and categories; consolidated memories whose sources share
 //! associations; superseded memories; edges that already exist; limits; the overlap-only rerun); every edge's id, direction, weight (within 2e-5),
 //! creation time, metadata and the order. Then the bounded form: a focus gets exactly the oracle's edges that touch it, and a per-memory bound is
 //! never exceeded.
@@ -54,7 +54,7 @@ fn kind(name: &str) -> NodeKind {
 
 fn relation(name: &str) -> Relation {
     match name {
-        "CondensedFrom" => Relation::CondensedFrom,
+        "ConsolidatedFrom" => Relation::ConsolidatedFrom,
         "SimilarTo" => Relation::SimilarTo,
         "AssociatedWith" => Relation::AssociatedWith,
         other => panic!("relation {other}"),
@@ -320,7 +320,7 @@ fn a_focus_gets_the_oracles_edges_that_touch_it() {
         }
         let focus: HashSet<String> = active.iter().skip(active.len() * 2 / 3).cloned().collect();
         let view = EdgeView {
-            condensed: &c.edges,
+            consolidated: &c.edges,
             evidence: &c.edges,
             existing: c.edges.iter().map(|e| e.id.clone()).collect(),
         };

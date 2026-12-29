@@ -64,9 +64,9 @@ internal val MEMORY_PROTOCOL = "Lines starting $MEMORY_MESSAGE_MARKER are your m
 /** One recall hit as a line of the `Relevant memory` and `Memory timeline` blocks (source, kind, gist, notes). */
 internal fun MemoryRecallHit.recallLine(): String = "${sourceLabel()}${node.kind.name}: ${gistOf(node.text)}${gistNotes()}"
 
-/** The `Relevant memory` block text for [hits] in the order given. */
+/** The `Relevant memory` block text for [hits] in the order given: something of every one of them. */
 internal fun relevantMemoryText(hits: List<MemoryRecallHit>): String =
-    hits.map { it.recallLine() }.joinWholeUnits(MAX_RECALL_CHARS)
+    hits.map { it.recallLine() }.joinInShares(MAX_RECALL_CHARS)
 
 /** The cue cloud: the marker and #tags, then key phrases as "- " lines. */
 internal fun cueCloudText(cues: List<String>, phrases: List<String>): String {

@@ -182,7 +182,7 @@ enum class MemoryRelationKind {
     AssociatedWith,
 
     /** A memory consolidation made -> each memory whose text it was made from. They stay as they are. */
-    CondensedFrom,
+    ConsolidatedFrom,
 
     /**
      * Divergence marker: two memories share a frame and differ in filler (a contrast). Structural and
@@ -245,7 +245,7 @@ enum class MemoryConsolidationStage {
     Summaries,
     Categories,
     Associations,
-    Condensation,
+    Consolidation,
     Complete,
 }
 
@@ -507,7 +507,7 @@ data class MemoryPairSummary(
 /**
  * A recall hit's provenance. [producedByWorkflow] is the workflow whose bank the memory was written
  * to (for a derived memory, the workflow that derived it; its sources keep their own tags, reachable
- * through `CondensedFrom`). The lineage is derived from the workflow DAG at read time, never stored.
+ * through `ConsolidatedFrom`). The lineage is derived from the workflow DAG at read time, never stored.
  */
 @Serializable
 data class MemoryHitProvenance(

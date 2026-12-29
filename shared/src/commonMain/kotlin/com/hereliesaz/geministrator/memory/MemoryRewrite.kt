@@ -5,54 +5,27 @@ import kotlin.math.exp
 import kotlin.math.floor
 
 /**
- * A memory never grows, and it fades along an S-curve.
+ * How long a summary may be: the outline tree's summaries ([MemorySummaryTree]) and pair summaries ([MemoryPairSummaries]).
+ * What consolidation writes is no longer than its longest member; that is the native core's.
  *
- * Each current version records its memory's original size (characters of text) and its life
- * position: how many rewrites (condensation, a bridge fold, any clerk's rewrite) it
- * has gone through, possibly fractional after a combination. The size budget at life position n is
- * a logistic curve from the original size down to a floor:
+ * A text records its original size and its life position n, how many summaries deep it is. Its room is a logistic curve from the original
+ * size down to a floor:
  *
  *     f(n)      = (σ((n − m)/s) − σ(−m/s)) / (1 − σ(−m/s))      so f(0) = 0
  *     floor     = φ × original
  *     budget(n) = floor + (original − floor) × (1 − f(n))
  *
  * with σ the logistic function, L = [MEMORY_LIFESPAN_PASSES], m = [MEMORY_MIDPOINT_FRACTION] × L,
- * s = [MEMORY_STEEPNESS_PASSES] and φ = [MEMORY_FLOOR_FRACTION]. Little is lost early and near the
- * floor; the steepest loss is just past the middle of the memory's life.
+ * s = [MEMORY_STEEPNESS_PASSES] and φ = [MEMORY_FLOOR_FRACTION].
  *
- * **One memory rewritten** continues down its own curve: the new version is at most
- * budget(n + 1), strictly smaller than the previous version (at least one character) until the floor,
- * and never larger than it.
+ * Several texts summarized together are folded pairwise in order of arrival, each by its weight w:
  *
- * **Memories combined** (a condensation of several, a bridge fold, new information folded
- * in) re-base the curve. Contributors are folded in pairwise in order of arrival (record time): the
- * first is the current summary, each next one the new memory meeting it. With weights w (below):
+ *     original' = (w_a × size_a + w_b × size_b) / (w_a + w_b)
+ *     n'        = (w_a × n_a + w_b × n_b) / (w_a + w_b)
+ *     limit     = max(floor', min(budget'(n' + 1), size_largest − 1))
  *
- *     original' = (w_summary × size_summary + w_new × size_new) / (w_summary + w_new)
- *     n'        = (w_summary × n_summary + w_new × n_new) / (w_summary + w_new)
- *     w'        = w_summary + w_new          (carried to the next fold, with size original')
- *     floor'    = φ × original'
- *     limit     = max(floor', min(budget'(n' + 1), size_previous − 1))   (size_previous ≤ floor': size_previous)
- *
- * where size_previous is the largest contributor's size (it stands for the previous current version),
- * so a rewrite is never as big as what it replaces, even when the weighted ceiling is above it. One
- * exception: folding exact repeats (every contributor has the version's text) rewrites nothing and
- * keeps the text.
- *
- * A contributor's weight w combines existing measures only: `w = confidence × (1 − (1 − salience) ×
- * (1 − strength))`, where `strength` is its associative strength (accumulateAssociationEvidence over
- * its SimilarTo/AssociatedWith edges, Hebbian co-recall links included; TEMPORAL_MEMORY_AND_
- * PROGRAMMATIC_ASSOCIATIONS.md), `salience` its stored SalienceFilter score and `confidence` its
- * derivation fidelity (Memory-layer.md); salience joins strength by the same complementary rule.
- *
- * Worked example: an old summary of 600 characters (w = 0.75, life position 4) meets a new memory of
- * 200 (w = 0.25, position 0): original' = (0.75·600 + 0.25·200)/1 = 500, floor' = 100, n' = 3, and
- * the rewrite may be at most min(budget'(4), 599) characters.
- *
- * The Rust store refuses any rewrite over its limit (`requireRewritesShrink`), whichever clerk
- * wrote it. Fitting drops detail by weight ([MemoryRewrite.compress]); the predecessors stay as
- * history, and the engine's rewrites put dropped sentences in a separate new memory linked to the
- * version ([MemoryRewrite.spillFor]).
+ * A text's weight is `w = confidence × (1 − (1 − salience) × (1 − strength))`, `strength` being its associative strength
+ * (accumulateAssociationEvidence over its SimilarTo and AssociatedWith edges). It sets how large a text's share is, never whether it has one.
  */
 const val MEMORY_LIFESPAN_PASSES: Int = 10
 
@@ -65,10 +38,10 @@ const val MEMORY_STEEPNESS_PASSES: Double = 1.0
 /** The floor (recognisable gist) as a fraction of the original size. */
 const val MEMORY_FLOOR_FRACTION: Double = 0.2
 
-/** Version metadata: the memory's (effective) original size in characters. */
+/** Metadata of a summary: its (effective) original size in characters. */
 const val MEMORY_ORIGINAL_SIZE: String = "originalSize"
 
-/** Version metadata: the version's life position (0: never rewritten). */
+/** Metadata of a summary: its life position (0: the text itself). */
 const val MEMORY_REWRITE_PASS: String = "rewritePass"
 
 /** A memory's place on its curve: current size, original size, life position. */
@@ -177,11 +150,7 @@ internal object MemoryRewrite {
     /** [text] in [limit] characters with something of every sentence in it ([MemoryBlend]), and the sentences there was no room for. */
     fun compress(text: String, limit: Int, weight: (String) -> Double): MemoryCompression {
         if (text.length <= limit) return MemoryCompression(text, emptyList())
-        val (said, dropped) = MemoryBlend.condense(text, limit, weight)
+        val (said, dropped) = MemoryBlend.shorten(text, limit, weight)
         return MemoryCompression(said, dropped)
     }
-
-    private fun contentWords(text: String) = WORD.findAll(text.lowercase()).map { it.value }.filter { it.length > 3 }.toSet()
-
-    private val WORD = Regex("[a-z0-9_]+")
 }

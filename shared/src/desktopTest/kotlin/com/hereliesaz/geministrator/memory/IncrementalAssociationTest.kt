@@ -40,7 +40,7 @@ class IncrementalAssociationTest {
             val snapshot = store.read()
             assertEquals(emptyList(), snapshot.programmaticAssociationCandidates(now, Int.MAX_VALUE).map { it.id.value }, "session $index")
             assertEquals(emptyList(), snapshot.lexicalAssociationCandidates(now, limit = Int.MAX_VALUE).map { it.id.value }, "session $index")
-            condensed = snapshot.edges.count { it.relation == MemoryRelationKind.CondensedFrom }
+            condensed = snapshot.edges.count { it.relation == MemoryRelationKind.ConsolidatedFrom }
             overlap = snapshot.edges.count { it.metadata["basis"] == "condensation:overlap" }
         }
         assertTrue(condensed > 0 && overlap > 0, "the scenario should exercise condensation overlap ($condensed, $overlap)")

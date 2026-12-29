@@ -67,7 +67,7 @@ internal object MemoryBlend {
     }
 
     /** [text] in at most [limit] characters, with something of every sentence in it; with the sentences there was no room for. */
-    fun condense(text: String, limit: Int, weight: (String) -> Double): Pair<String, List<String>> {
+    fun shorten(text: String, limit: Int, weight: (String) -> Double): Pair<String, List<String>> {
         val sentences = memorySentences(text).map(String::trim).filter(String::isNotEmpty)
         if (text.length <= limit || sentences.isEmpty()) return shorten(text, limit) to emptyList()
         val (said, used) = blend(sentences, sentences.map(weight), limit, " ", ::shorten)

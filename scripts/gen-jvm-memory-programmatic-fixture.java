@@ -98,7 +98,7 @@ public class gen_jvm_memory_programmatic_fixture {
             String gen = nodes.get(rnd(nn)).getId().getValue();
             List<String> srcs = new ArrayList<>();
             for (int j = 0, m = 2 + rnd(3); j < m; j++) { String s = nodes.get(rnd(nn)).getId().getValue(); if (!s.equals(gen) && !srcs.contains(s)) srcs.add(s); }
-            for (String s : srcs) addEdge.accept(new MemoryEdge(new MemoryEdgeId("cf:" + q + ":" + s), new MemoryNodeId(gen), new MemoryNodeId(s), MemoryRelationKind.CondensedFrom, 1f, 1L, Map.of()), "CondensedFrom");
+            for (String s : srcs) addEdge.accept(new MemoryEdge(new MemoryEdgeId("cf:" + q + ":" + s), new MemoryNodeId(gen), new MemoryNodeId(s), MemoryRelationKind.ConsolidatedFrom, 1f, 1L, Map.of()), "ConsolidatedFrom");
             for (int j = 0, m = 3 + rnd(8); j < m; j++) {
                 String s = pick(srcs.toArray(new String[0])), t = nodes.get(rnd(nn)).getId().getValue();
                 if (s.equals(t)) continue;

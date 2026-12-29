@@ -106,7 +106,7 @@ pub fn blend(
 }
 
 /// `text` in at most `limit` characters, with something of every sentence in it.
-pub fn condense_text(
+pub fn shorten_text(
     text: &str,
     limit: usize,
     weight: &dyn Fn(&str) -> f64,
@@ -138,7 +138,7 @@ mod tests {
     fn two_sentences_summarized_together_both_appear() {
         let text = "The build failed because the runner ran out of disk space during the night. The deploy was then moved to the staging server by hand.";
         for heavy in ["build", "deploy"] {
-            let (said, left_out) = condense_text(text, 70, &|s| {
+            let (said, left_out) = shorten_text(text, 70, &|s| {
                 if s.contains(heavy) {
                     1.0
                 } else {

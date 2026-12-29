@@ -1,6 +1,6 @@
 //! The programmatic associator (`MemoryProgrammaticAssociations.kt`): `AssociatedWith` edges that bookkeeping alone proves (an exact cue or
 //! identifier, shared provenance, a shared run, session or definition, time adjacency, temporal buckets, a shared category, and the support a
-//! condensed memory inherits from its sources).
+//! consolidated memory inherits from its sources).
 //!
 //! Kotlin regroups the whole bank on every revision change. This port keeps a [`ProgrammaticIndex`]: one light record per active memory (its
 //! cue key, identifiers, sections, categories and episodes, never its text) grouped by key, one anchor per episode kept as memories come
@@ -527,11 +527,11 @@ fn adjacency_decay(left: &EpisodeScope, right: &EpisodeScope) -> f32 {
 /// A target of overlapping support: its id and, per source, the evidence edges.
 type Target<'a> = (String, Vec<(String, Vec<&'a Edge>)>);
 
-/// The edges the rules read beyond the index: the `CondensedFrom` edges out of the memories in play and the associative-evidence edges that
+/// The edges the rules read beyond the index: the `ConsolidatedFrom` edges out of the memories in play and the associative-evidence edges that
 /// touch their sources, both in the bank's own edge order, and every edge id the bank has.
 #[derive(Debug, Default)]
 pub struct EdgeView<'a> {
-    pub condensed: &'a [Edge],
+    pub consolidated: &'a [Edge],
     pub evidence: &'a [Edge],
     pub existing: HashSet<String>,
 }
@@ -594,9 +594,9 @@ impl ProgrammaticIndex {
         // generalized -> distinct sources, in first-seen order.
         let mut sources: Vec<(String, Vec<String>)> = Vec::new();
         for e in edges
-            .condensed
+            .consolidated
             .iter()
-            .filter(|e| e.relation == Relation::CondensedFrom && self.recs.contains_key(&e.from))
+            .filter(|e| e.relation == Relation::ConsolidatedFrom && self.recs.contains_key(&e.from))
         {
             match sources.iter_mut().find(|(g, _)| *g == e.from) {
                 Some((_, list)) => {
@@ -711,9 +711,9 @@ impl ProgrammaticIndex {
             c.add(
                 Some(o.generalized),
                 Some(&o.target),
-                "condensation:overlap",
+                "consolidation:overlap",
                 o.strength,
-                Some(&format!("shared by {} condensed sources", o.support)),
+                Some(&format!("shared by {} consolidated sources", o.support)),
                 Some(&o.source),
                 &[
                     ("supportSourceId", o.source.clone()),
@@ -721,7 +721,7 @@ impl ProgrammaticIndex {
                     ("combinedStrength", java_f32_string(o.combined)),
                     (
                         "evidenceFamily",
-                        format!("condensation-overlap:{}", o.source),
+                        format!("consolidation-overlap:{}", o.source),
                     ),
                     ("evidencePolicy", "latest".into()),
                 ],
@@ -1072,7 +1072,7 @@ pub fn programmatic_association_candidates(
     }
     let focus: HashSet<String> = index.recs.keys().cloned().collect();
     let view = EdgeView {
-        condensed: edges,
+        consolidated: edges,
         evidence: edges,
         existing: edges.iter().map(|e| e.id.clone()).collect(),
     };

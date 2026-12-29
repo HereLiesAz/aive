@@ -7,15 +7,15 @@ import kotlinx.coroutines.sync.withLock
  * One budget for the decoded copies of banks the Kotlin readers hold (docs/architecture/BOUNDED_MEMORY.md). It holds the latest snapshot read of
  * each physical bank ([bankSnapshot]): the one decoded copy of a bank that the consolidators' reads and the screen share, advanced by the rows
  * added since ([MemoryStore.readSince]); a store holds no copy of its own. A held snapshot is a derived cache, not memory: dropping one deletes
- * nothing, the next read decodes the bank again. Past [maxMemories] the least recently used snapshots are dropped, never the one just read.
+ * nothing, the next read decodes the bank again. Past [maxSize] the least recently used snapshots are dropped, never the one just read.
  *
  * Recall holds nothing here: it is Rust's, over the banks' files, with its own process-wide index budget.
  */
 class BankSnapshotBudget(
-    /** How many memories the held snapshots may cover in all; [Long.MAX_VALUE] holds everything. */
-    val maxMemories: Long = DEFAULT_MAX_MEMORIES,
+    /** How much the held snapshots may come to in all ([snapshotSize]); [Long.MAX_VALUE] holds everything. */
+    val maxSize: Long = DEFAULT_MAX_SIZE,
 ) {
-    init { require(maxMemories > 0) { "A bank snapshot budget must allow at least one memory" } }
+    init { require(maxSize > 0) { "A bank snapshot budget must allow something to be held" } }
 
     private val mutex = Mutex()
 
@@ -50,12 +50,13 @@ class BankSnapshotBudget(
 
     /** Drops the least recently used bank snapshots until they fit; never [keep]'s. */
     private fun trimSnapshots(keep: Any?) {
-        var total = snapshots.values.sumOf { it.nodes.size.toLong() }
+        val sizes = snapshots.mapValues { (_, snapshot) -> snapshotSize(snapshot) }
+        var total = sizes.values.sum()
         val iterator = snapshots.entries.iterator()
-        while (total > maxMemories && iterator.hasNext()) {
+        while (total > maxSize && iterator.hasNext()) {
             val entry = iterator.next()
             if (entry.key == keep) continue
-            total -= entry.value.nodes.size
+            total -= sizes.getValue(entry.key)
             iterator.remove()
             evictions++
         }
@@ -73,10 +74,17 @@ class BankSnapshotBudget(
     suspend fun heldSnapshotCount(): Int = mutex.withLock { snapshots.size }
 
     companion object {
-        /**
-         * The default: roughly forty banks of 1,500 memories. Large enough that an ordinary fan-out never rebuilds, small enough to bound the heap.
-         * The app can raise it, or pass [Long.MAX_VALUE] for none.
-         */
-        const val DEFAULT_MAX_MEMORIES: Long = 60_000L
+        /** The default: several of the longest chats and their links. The app can raise it, or pass [Long.MAX_VALUE] for none. */
+        const val DEFAULT_MAX_SIZE: Long = 16L * 1024 * 1024
+
+        /** What a record costs besides its text (its ids and links). */
+        private const val RECORD_SIZE = 256L
+
+        /** About what [snapshot] comes to: the characters of every episode, section and memory, and a fixed cost for each record. */
+        internal fun snapshotSize(snapshot: MemorySnapshot): Long =
+            snapshot.episodes.sumOf { e -> e.userPrompt.length.toLong() + e.chunks.sumOf { it.text.length.toLong() } } +
+                snapshot.sections.sumOf { it.text.length.toLong() } +
+                snapshot.nodes.sumOf { it.text.length.toLong() } +
+                RECORD_SIZE * (snapshot.episodes.size + snapshot.sections.size + snapshot.nodes.size + snapshot.edges.size)
     }
 }

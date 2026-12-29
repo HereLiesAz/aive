@@ -1,8 +1,8 @@
 package com.hereliesaz.geministrator.memory
 
 /**
- * How deep an injection goes down the condensation, shallowest first: the keyword cloud and a
- * gist, then key phrases, then finer summaries, then the detail the memories were condensed from.
+ * How deep an injection goes, shallowest first: the keyword cloud and a
+ * gist, then key phrases, then finer summaries, then the detail the memories were made from.
  */
 internal enum class MemoryDepth { Gist, Phrases, Summaries, Detail }
 

@@ -10,7 +10,7 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedureDefinition
  * These are the web's types; Rust builds it (aive-memory `web`, across the boundary in NativeAssociation.kt): what the layer holds in, a
  * [WebGraph] out, read only. The mind map, the notes view and the Obsidian export all read this one model, so they cannot disagree about what
  * a memory is called or what it links to. Everything the layer keeps is in it: the contexts, keywords and tags, phrases, summaries (and the
- * summary trees and pair summaries under them), categories, generalizations and what they were condensed from, the contrasts and
+ * summary trees and pair summaries under them), categories, generalizations and what they were made from, the contrasts and
  * deliberations, the episodes and sections everything came from, the keeper's own memories, the habits and sequences the keeper's swarms
  * formed, and the procedures. Nothing here writes to the bank; a keeper's own memory goes in through
  * [MemoryLayerController.bankKeeperMemory] like every other memory.
@@ -35,7 +35,7 @@ enum class WebGroup {
     /** Category and subject tags. */
     Category,
 
-    /** A memory condensed from others (a generalization, a compression). */
+    /** A memory consolidation made from others. */
     Generalization,
 
     /** Frames, variants and deliberations: where memories disagree, and what was concluded. */

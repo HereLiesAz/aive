@@ -1,9 +1,10 @@
 //! Recall over a lineage of banks, vectors and the bounded-RAM rules, on records built here.
 
-use aive_memory::bank::budget::BankBudget;
+use aive_memory::bank::budget::{snapshot_size, BankBudget};
 use aive_memory::bank::codec::java_string_hash;
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::*;
+use aive_memory::recall::bank_recall::SharedBankRecalls;
 use aive_memory::recall::vectors::TextEmbedder;
 use aive_memory::recall::*;
 use std::collections::BTreeMap;
@@ -69,8 +70,14 @@ fn corpus() -> Vec<MemoryNode> {
 #[test]
 fn a_lineage_scores_as_one_merged_bank_does_and_a_consolidated_member_is_recalled() {
     let all = corpus();
-    let from =
-        vec![MemoryEdge::new("from", "m7", "m0", MemoryRelationKind::CondensedFrom, 900).unwrap()];
+    let from = vec![MemoryEdge::new(
+        "from",
+        "m7",
+        "m0",
+        MemoryRelationKind::ConsolidatedFrom,
+        900,
+    )
+    .unwrap()];
     let newer = node("m7", MemoryNodeKind::Context, "gradle daemon reuse", 500);
 
     // One bank holding everything.
@@ -156,21 +163,22 @@ fn a_bank_is_held_once_however_many_views_read_it() {
 
 #[test]
 fn the_budget_drops_the_least_recently_used_bank_and_deletes_nothing() {
-    let small = BankBudget::new(10);
     let b1 = bank(corpus(), vec![]);
+    let one_bank = snapshot_size(&b1.read().unwrap());
+    let small = BankBudget::new(one_bank * 3 / 2);
     let b2 = bank(corpus(), vec![]);
     small.snapshot("one", &b1).unwrap();
     small.snapshot("two", &b2).unwrap();
     assert_eq!(
         small.held_banks(),
         1,
-        "7 + 7 memories exceed 10: the older bank is dropped"
+        "two banks exceed the room for one and a half: the older is dropped"
     );
     assert_eq!(small.evictions(), 1);
     // Dropped is not lost: recall over both banks still reads every memory of both.
     let r = lineage(
         &[("one", &b1), ("two", &b2)],
-        &Arc::new(BankBudget::new(10)),
+        &Arc::new(BankBudget::new(one_bank * 3 / 2)),
     );
     let mut q = MemoryQuery::new("gradle daemon").unwrap();
     q.resolution = MemoryResolution::Context;
@@ -266,6 +274,67 @@ fn vectors_are_saved_in_the_own_bank_and_not_made_again() {
     .with_embedder(embedder.clone());
     third.grip(&q).unwrap();
     assert_eq!(embedder.0.load(Ordering::SeqCst), 7 + 1 + 1 + 1 + 1);
+}
+
+#[test]
+fn the_budget_counts_the_text_of_a_chat_nothing_was_made_of_yet() {
+    let store = bank(vec![], vec![]);
+    let empty = snapshot_size(&store.read().unwrap());
+    let mut snapshot = store.read().unwrap();
+    snapshot.episodes.push(Arc::new(MemoryEpisode {
+        id: MemoryEpisodeId::new("long"),
+        source_session_id: "session".into(),
+        project_id: None,
+        workflow_run_id: None,
+        workflow_definition_id: None,
+        task_run_id: None,
+        task_definition_id: None,
+        role_id: None,
+        user_prompt: "x".repeat(50_000),
+        chunks: vec![],
+        created_at_epoch_millis: 1,
+        occurred_at_epoch_millis: None,
+    }));
+    assert!(snapshot_size(&snapshot) >= empty + 50_000);
+}
+
+#[test]
+fn two_lineages_with_a_bank_in_common_read_one_index_of_it() {
+    let store = bank(corpus(), vec![]);
+    let own = bank(
+        vec![node("own", MemoryNodeKind::Context, "gradle of its own", 5)],
+        vec![],
+    );
+    let budget = Arc::new(BankBudget::default());
+    let shared = Arc::new(SharedBankRecalls::default());
+    let a = lineage(&[("b", &store)], &budget).with_shared_parts(shared.clone());
+    let c = lineage(&[("own", &own), ("b", &store)], &budget).with_shared_parts(shared.clone());
+    let q = MemoryQuery::new("gradle").unwrap();
+    a.grip(&q).unwrap();
+    let index = shared.held("b").unwrap();
+    c.grip(&q).unwrap();
+    assert!(Arc::ptr_eq(&index, &shared.held("b").unwrap()));
+    assert_eq!(
+        Arc::strong_count(&index),
+        3,
+        "both lineages and this test hold the one index"
+    );
+    drop((a, c, index));
+    assert!(
+        shared.held("b").is_none(),
+        "it goes with the last lineage that reads it"
+    );
+}
+
+#[test]
+fn a_memory_hardly_like_the_query_comes_last_but_is_not_left_out() {
+    let store = bank(corpus(), vec![]);
+    let r = lineage(&[("b", &store)], &Arc::new(BankBudget::default()))
+        .with_embedder(Arc::new(Counting(AtomicUsize::new(0))));
+    let mut q = MemoryQuery::new("zzz").unwrap();
+    q.resolution = MemoryResolution::Context;
+    q.max_results = 50;
+    assert_eq!(r.grip(&q).unwrap().hits.len(), 7);
 }
 
 #[test]

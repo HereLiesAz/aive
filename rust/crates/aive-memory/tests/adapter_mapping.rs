@@ -38,7 +38,7 @@ const RELATIONS: [MemoryRelationKind; 13] = [
     MemoryRelationKind::Categorizes,
     MemoryRelationKind::SimilarTo,
     MemoryRelationKind::AssociatedWith,
-    MemoryRelationKind::CondensedFrom,
+    MemoryRelationKind::ConsolidatedFrom,
     MemoryRelationKind::Diverges,
     MemoryRelationKind::Attests,
     MemoryRelationKind::VariantOf,
@@ -234,7 +234,7 @@ fn what_the_clerks_write_commits_to_a_real_store_and_reads_back_as_written() {
     assert_eq!(
         read.edges
             .iter()
-            .filter(|e| e.relation == MemoryRelationKind::CondensedFrom)
+            .filter(|e| e.relation == MemoryRelationKind::ConsolidatedFrom)
             .count(),
         2
     );

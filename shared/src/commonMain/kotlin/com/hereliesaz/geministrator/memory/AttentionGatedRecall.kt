@@ -118,7 +118,7 @@ internal class AttentionGatedRecall(
     }
 
     /**
-     * [depth] is how far down the condensation what is shown goes (0 = gist). The novelty window is
+     * [depth] is how deep what is shown goes (0 = gist). The novelty window is
      * kept per memory and depth: a repeat at the same depth is held back, going deeper is not.
      */
     suspend fun select(rankedHits: List<MemoryRecallHit>, ignoreInterval: Boolean = false, depth: Int = 0): List<MemoryRecallHit> = mutex.withLock {

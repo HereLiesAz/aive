@@ -65,12 +65,13 @@ class MemoryBankSnapshotHeldOnceTest {
     fun aBudgetKeepsTheNewestReadsAndDropsTheRestWithoutChangingWhatIsRead() = runTest {
         val stores = listOf("a", "b", "c").associateWith { rustMemoryStore(MemorySnapshot(nodes = nodes("$it-", 4)), allowExternalReferences = true) }
         val banks = rustMemoryBanks(stores)
-        val budget = BankSnapshotBudget(5)
+        val oneBank = BankSnapshotBudget.snapshotSize(stores.getValue("a").read())
+        val budget = BankSnapshotBudget(oneBank * 3 / 2)
         banks.snapshotBudget = budget
         for (id in listOf("a", "b", "c", "a")) {
             val read = banks.store(id).read()
             assertEquals(stores.getValue(id).read(), read)
-            assertEquals(1, budget.heldSnapshotCount(), "past the budget only the bank just read is held (4 memories each, budget 5)")
+            assertEquals(1, budget.heldSnapshotCount(), "past the budget only the bank just read is held (room for one and a half)")
             assertEquals(4L, budget.heldSnapshotMemories())
         }
     }

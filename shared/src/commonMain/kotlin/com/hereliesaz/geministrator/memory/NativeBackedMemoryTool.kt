@@ -18,8 +18,8 @@ import kotlin.time.ExperimentalTime
  * ([NativeBankMirror]), brought up to date before each call. A library that is missing or from another API version throws
  * [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback for that.
  *
- * Defaults (overrulable, docs/RUST-MEMORY-SWITCHOVER.md): the hashing embedder is Rust's; a model's vector for the query is made here and the
- * memories' vectors are made and saved here (Rust makes none); the recall budget is Rust's own, process-wide.
+ * Defaults (overrulable, docs/RUST-MEMORY-SWITCHOVER.md): the hashing embedder is Rust's; a model's vector for the query is made here, and the
+ * memories' vectors are made and saved here; the recall budget is Rust's own, process-wide.
  */
 @OptIn(ExperimentalTime::class)
 internal class NativeBackedMemoryTool(
@@ -93,10 +93,11 @@ internal class NativeBackedMemoryTool(
         val embedder = embedder
         if (embedder != null && text != null && text.isNotBlank()) {
             val vector = embedder.embed(listOf(text)).single()
+            // Recall opens the banks read-only: a vector it makes itself (the hashing embedder's) would be made again at every start.
+            saveMissingVectors(banks, embedder)
             kind = if (embedder.id.startsWith(HASHING_ID)) {
                 NativeRecallEmbedder.Hashing(embedder.dimension, wordNetConcepts = embedder.id == HASHING_WORDNET_ID)
             } else {
-                saveMissingVectors(banks, embedder)
                 NativeRecallEmbedder.QueryVector(embedder.space, vector)
             }
             second = runCatchingCancellable { secondEmbedder() }.getOrNull()?.let { s ->
@@ -107,8 +108,8 @@ internal class NativeBackedMemoryTool(
     }
 
     /**
-     * Rust cannot run the model, so the vector of every memory without one in the model's space is made and saved here before the recall (a bank
-     * with nowhere to save them, a shared bank, has none and recalls by words). Stops when the model fails over to another space.
+     * The vector of every memory without one in the embedder's space is made and saved here before the recall, in the memory's own bank (a bank
+     * with nowhere to save them, a shared bank, is left as it is: by a model it recalls by words). Stops when the model fails over to another space.
      * On a strained device ([ResourceLevers.embedBatch] below full) one recall embeds no more than that many, over all the banks; the rest
      * recall by words until a later recall reaches them.
      */

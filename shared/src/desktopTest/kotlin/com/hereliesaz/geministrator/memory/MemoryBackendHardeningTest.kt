@@ -161,7 +161,7 @@ class MemoryBackendHardeningTest {
             id = MemoryQueueId("queue-priority"),
             sequence = 2L,
             episodeId = priorityEpisode.id,
-            stage = MemoryConsolidationStage.Condensation,
+            stage = MemoryConsolidationStage.Consolidation,
             status = MemoryQueueStatus.Pending,
             priority = MemoryQueuePriority.Next,
             createdAtEpochMillis = 20L,
@@ -192,13 +192,13 @@ class MemoryBackendHardeningTest {
                 )
                 return MemoryMutationBatch(
                     nodesToAdd = listOf(generalized),
-                    // CondensedFrom only: Supersedes is written by the engine, never a clerk.
+                    // ConsolidatedFrom only: Supersedes is written by the engine, never a clerk.
                     edgesToAdd = packet.items.mapIndexed { index, item ->
                         MemoryEdge(
                             id = MemoryEdgeId("condensed-$index"),
                             from = generalized.id,
                             to = MemoryNodeId(item.id),
-                            relation = MemoryRelationKind.CondensedFrom,
+                            relation = MemoryRelationKind.ConsolidatedFrom,
                             createdAtEpochMillis = 50L,
                         )
                     },
@@ -217,7 +217,7 @@ class MemoryBackendHardeningTest {
         assertEquals(priorityEntry.id, result.queueId)
 
         val condensed = store.read().edges
-            .filter { it.relation == MemoryRelationKind.CondensedFrom || it.relation == MemoryRelationKind.Supersedes }
+            .filter { it.relation == MemoryRelationKind.ConsolidatedFrom || it.relation == MemoryRelationKind.Supersedes }
             .mapTo(hashSetOf()) { it.to }
         assertTrue(priorityNodes.any { it.id in condensed })
         assertFalse(pausedNodes.any { it.id in condensed })

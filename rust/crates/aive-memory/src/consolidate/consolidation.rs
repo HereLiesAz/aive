@@ -3,11 +3,11 @@
 //! Memories are grouped by the graph and the vectors alone: a `SimilarTo` link at the policy's weight joins two memories of one kind, and
 //! a connected group larger than the kind's limit is consolidated. Every member's text goes into the new memory ([`super::blend`]), which
 //! is no longer than its longest member. Nothing is chosen between, marked or removed: the members stay as they are, linked from the new
-//! memory (`CondensedFrom`), and the new memory takes over their links to the rest of the bank, so it can be consolidated again later.
+//! memory (`ConsolidatedFrom`), and the new memory takes over their links to the rest of the bank, so it can be consolidated again later.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use super::blend::{blend, condense_text, MIN_SHARE};
+use super::blend::{blend, shorten_text, MIN_SHARE};
 use super::kt::{cmp_f32, cmp_utf16, len16, stable_hash};
 use super::model::{Bank, Batch, Edge, Node, Policy, Relation};
 use super::rewrite::{normalize, weigher};
@@ -28,7 +28,7 @@ pub fn groups<'a>(
     let consolidated: HashSet<&str> = bank
         .edges
         .iter()
-        .filter(|e| e.relation == Relation::CondensedFrom)
+        .filter(|e| e.relation == Relation::ConsolidatedFrom)
         .map(|e| e.to.as_str())
         .collect();
     let projects: HashMap<&str, Option<&str>> = bank
@@ -151,7 +151,7 @@ pub fn text_of(members: &[&Node], weight: &dyn Fn(&str) -> f64) -> String {
     }
     let limit = members.iter().map(|n| len16(&n.text)).max().unwrap_or(0);
     blend(&parts, &weights, limit, SEPARATOR, &|part, room| {
-        condense_text(part, room, weight).0
+        shorten_text(part, room, weight).0
     })
     .0
 }
@@ -177,7 +177,7 @@ pub fn consolidate(
                 &format!("{}:from:{}", node.id, member.id),
                 &node.id,
                 &member.id,
-                Relation::CondensedFrom,
+                Relation::ConsolidatedFrom,
                 1.0,
                 now,
             ));
@@ -327,7 +327,7 @@ mod tests {
         let members: Vec<&str> = batch
             .edges
             .iter()
-            .filter(|e| e.relation == Relation::CondensedFrom)
+            .filter(|e| e.relation == Relation::ConsolidatedFrom)
             .map(|e| e.to.as_str())
             .collect();
         assert_eq!(members, ["n0", "n1"]);
@@ -387,7 +387,7 @@ mod tests {
         for edge in batch
             .edges
             .iter()
-            .filter(|e| e.relation == Relation::CondensedFrom)
+            .filter(|e| e.relation == Relation::ConsolidatedFrom)
         {
             let made = batch.nodes.iter().find(|n| n.id == edge.from).unwrap();
             assert!(

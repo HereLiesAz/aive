@@ -71,7 +71,7 @@ fn batch(from: usize, to: usize) -> MemoryStoreMutation {
                     &format!("edge-{i:06}"),
                     &format!("node-{i:06}"),
                     &format!("node-{:06}", i - 1),
-                    MemoryRelationKind::CondensedFrom,
+                    MemoryRelationKind::ConsolidatedFrom,
                     1_700_000_000_000,
                 )
                 .unwrap(),

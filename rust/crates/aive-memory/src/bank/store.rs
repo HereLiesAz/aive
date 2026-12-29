@@ -324,6 +324,11 @@ impl SqlMemoryStore {
         })
     }
 
+    /// Whether this store can write a bank's file.
+    pub fn is_writable(&self) -> bool {
+        self.writable
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|p| p.into_inner())
     }

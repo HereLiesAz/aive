@@ -186,7 +186,7 @@ data class ProcedureTrace(
             }
 
     /**
-     * The text banked as the receipt's episode. Memory condenses episodes whose frame matches and
+     * The text banked as the receipt's episode. Memory consolidates episodes whose frame matches and
      * whose fillers differ or agree, so the operation is the frame and the slot values are the
      * fillers. A receipt with neither reads exactly as it always did.
      */
