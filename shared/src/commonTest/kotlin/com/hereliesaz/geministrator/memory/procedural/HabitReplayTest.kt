@@ -1,7 +1,5 @@
 package com.hereliesaz.geministrator.memory.procedural
 
-import com.hereliesaz.geministrator.domain.AgentCapability
-import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -27,11 +25,6 @@ class HabitReplayTest {
     private fun rejected(runs: List<ReplaySourceRun>): ReplayGeneralization.Rejected =
         assertIs<ReplayGeneralization.Rejected>(generalizeReplayNatively(runs))
 
-    private fun ledger(initial: String? = null): HabitReplayLedger {
-        var stored = initial
-        return HabitReplayLedger({ stored }, { stored = it })
-    }
-
     private fun query(
         objective: String = "Write the status update for Heron2 v3.0.0",
         crit: List<String> = criteria,
@@ -39,7 +32,7 @@ class HabitReplayTest {
         kinds: Set<String> = emptySet(),
     ) = ReplayQuery("writer", ReplayInputs(objective, crit), kinds, constrained)
 
-    private fun learned(): HabitReplayLedger = ledger().also { l -> runs().forEach(l::recordSource) }
+    private fun learned(): HabitReplayLedger = HabitReplayLedger().also { l -> runs().forEach(l::recordSource) }
 
     // ---- generalisation ----------------------------------------------------------------------------------
 
@@ -141,18 +134,6 @@ class HabitReplayTest {
     }
 
     @Test
-    fun aTamperedTemplateFailsItsDigest() {
-        val l = learned()
-        val habit = l.state.value.habits.single()
-        val tampered = habit.copy(
-            template = habit.template.copy(parts = habit.template.parts.map { it + " extra" }),
-        )
-        val json = Json.encodeToString(ReplayLedgerState.serializer(), l.state.value.copy(habits = listOf(tampered)))
-        val loaded = ledger(json)
-        assertIs<ReplayDecision.NotApplicable>(HabitReplayPlanner(loaded).decide(query()))
-    }
-
-    @Test
     fun aDeclineStopsReplayUntilNewEvidenceArrivesAndNeverIsUndoneForGood() {
         val l = learned()
         val id = l.state.value.habits.single().id
@@ -186,20 +167,14 @@ class HabitReplayTest {
     }
 
     @Test
-    fun nothingIsErasedAndApprovalsSurviveAReload() {
-        var stored: String? = null
-        val l = HabitReplayLedger({ stored }, { stored = it })
-        runs().forEach(l::recordSource)
+    fun revokingAnApprovalReturnsItToAskingAndWipesNothing() {
+        val l = learned()
         l.approveContinuedUse("github-action:ci.yml")
-        val reloaded = HabitReplayLedger({ stored }, {})
-        assertEquals(1, reloaded.state.value.habits.size)
-        assertEquals(3, reloaded.state.value.sources.size)
-        assertTrue(reloaded.isContinuedUseApproved("github-action:ci.yml"))
-        assertIs<ReplayDecision.Replay>(HabitReplayPlanner(reloaded).decide(query()))
-        // Revoking returns it to asking; it is not a wipe.
-        reloaded.revokeContinuedUse("github-action:ci.yml")
-        assertFalse(reloaded.isContinuedUseApproved("github-action:ci.yml"))
-        assertEquals(1, reloaded.state.value.habits.size)
+        assertTrue(l.isContinuedUseApproved("github-action:ci.yml"))
+        l.revokeContinuedUse("github-action:ci.yml")
+        assertFalse(l.isContinuedUseApproved("github-action:ci.yml"))
+        assertEquals(1, l.state.value.habits.size)
+        assertIs<ReplayDecision.Replay>(HabitReplayPlanner(l).decide(query()))
     }
 
     @Test
@@ -227,10 +202,10 @@ class HabitReplayTest {
     fun theCatalogueListsActiveHabitsAndNotOnesTheKeeperSwitchedOff() {
         val l = learned()
         val habit = l.state.value.habits.single()
-        val text = habitCatalogueNatively(emptyList(), l.storedText())!!
+        val text = habitCatalogueNatively(emptyList(), l.state.value)!!
         assertTrue(text.contains(habit.ref))
         assertTrue(text.contains("/habit"))
         l.revoke(habit.id)
-        assertNull(habitCatalogueNatively(emptyList(), l.storedText()))
+        assertNull(habitCatalogueNatively(emptyList(), l.state.value))
     }
 }

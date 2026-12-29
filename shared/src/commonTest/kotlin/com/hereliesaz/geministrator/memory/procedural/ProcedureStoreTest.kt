@@ -60,13 +60,12 @@ class ProcedureStoreTest {
     )
 
     @Test
-    fun candidateDefinitionsRemainNonExecutableEvenWithClaimedVerification() = runTest {
+    fun evidenceIsRecordedBesideItsDefinition() = runTest {
         val store = InMemoryProcedureStore("root")
         val def = definition()
         assertTrue(store.commit(0L, ProcedureMutation(definitionsToAdd = listOf(def))))
         assertTrue(store.commit(1L, ProcedureMutation(evidenceToAdd = listOf(evidence(def.ref)))))
-        val candidate = ProcedureCandidate(store.read().definitions.single(), inherited = false)
-        assertFalse(candidate.executable)
+        assertEquals(def.ref, store.read().definitions.single().ref)
         assertEquals(ProcedureEvidenceOutcome.Verified, store.read().evidence.single().outcome)
         assertEquals(2L, store.read().revision)
     }
@@ -207,6 +206,5 @@ class ProcedureStoreTest {
         val decoded = Json.decodeFromString(ProcedureSnapshot.serializer(), json)
         val reopened = InMemoryProcedureStore("root", decoded)
         assertEquals(store.read(), reopened.read())
-        assertFalse(ProcedureCandidate(reopened.read().definitions.single(), false).executable)
     }
 }

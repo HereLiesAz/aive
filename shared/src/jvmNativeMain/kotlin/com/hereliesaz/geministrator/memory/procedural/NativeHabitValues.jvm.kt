@@ -12,6 +12,8 @@ import uniffi.aive_ffi.HabitOverrideRecord
 import uniffi.aive_ffi.HabitSlotRecord
 import uniffi.aive_ffi.HabitSlotValueRecord
 import uniffi.aive_ffi.actionBodyFields
+import uniffi.aive_ffi.cautionCandidates
+import uniffi.aive_ffi.cautionRecognize
 import uniffi.aive_ffi.habitValuesAggregate
 import uniffi.aive_ffi.habitValuesCuesOf
 import uniffi.aive_ffi.habitValuesEligible
@@ -58,8 +60,6 @@ internal fun FormedHabit.record() = FormedHabitRecord(
         keeper = flags.keeper,
         newest = flags.newest.map { valueBodies.encodeToString(ProcedureTraceFlag.serializer(), it) },
     ),
-    version = version,
-    earlierUses = earlierUses,
     openContrasts = openContrasts.map { it.record() },
     contrastsBeforeDecline = contrastsBeforeDecline.map { it.record() },
     lastDeliberation = lastDeliberation?.let { valueBodies.encodeToString(ProcedureTraceDeliberation.serializer(), it) },
@@ -72,7 +72,7 @@ internal fun FormedHabit.record() = FormedHabitRecord(
             atEpochMillis = it.atEpochMillis,
             usesSince = it.usesSince,
             alternativeUses = it.alternativeUses,
-            retired = it.retired,
+            alternativeCompletedUses = it.alternativeCompletedUses,
         )
     },
     environments = environments.map { HabitEnvironmentRecord(name = it.name, uses = it.uses) },
@@ -90,8 +90,8 @@ private fun FormedSequence.record() = FormedSequenceRecord(
     offered = offered,
 )
 
-internal actual fun habitValuesEligibleNatively(habits: List<FormedHabit>, ledger: String?): List<Boolean> = native {
-    habitValuesEligible(habits.map { it.record() }, ledger)
+internal actual fun habitValuesEligibleNatively(habits: List<FormedHabit>, ledger: ReplayLedgerState): List<Boolean> = native {
+    habitValuesEligible(habits.map { it.record() }, ledger.body())
 }
 
 internal actual fun habitValuesAggregateNatively(members: List<FormedHabit>, operation: String): FormedHabit = native {
@@ -113,9 +113,13 @@ internal actual fun habitStatsNatively(habits: List<FormedHabit>, sequences: Lis
     HabitOffers.Stats(
         habits = s.habits, offered = s.offered, uses = s.uses, failedUses = s.failedUses, flagsUsed = s.flagsUsed,
         flagsHandled = s.flagsHandled, flagsKeeper = s.flagsKeeper, openContrastsUnanswered = s.openContrastsUnanswered,
-        activeOverrides = s.activeOverrides, superseded = s.superseded, sequences = s.sequences,
+        overrides = s.overrides, sequences = s.sequences,
     )
 }
+
+internal actual fun recognizeCautionsNatively(text: String, cues: List<String>): List<String> = native { cautionRecognize(text, cues) }
+
+internal actual fun cautionCandidatesNatively(text: String, cues: List<String>): List<String> = native { cautionCandidates(text, cues) }
 
 internal actual fun sequenceRefNatively(operations: List<String>): String = native { habitValuesSequenceRef(operations) }
 

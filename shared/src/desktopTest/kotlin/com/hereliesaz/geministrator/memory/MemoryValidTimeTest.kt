@@ -3,22 +3,15 @@ package com.hereliesaz.geministrator.memory
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Valid time is kept apart from ingest time, ended only by deterministic coverage supersession. */
+/** Valid time is kept apart from ingest time and has no end. */
 class MemoryValidTimeTest {
-    private val policy = MemoryConsolidationPolicy(
-        maxAttempts = 3,
-        maxSimilarPerKind = MemoryConsolidationPolicy().maxSimilarPerKind + (MemoryNodeKind.Context to 2),
-    )
-
     @Test
     fun validFromDefaultsToCreatedAt() {
         val node = MemoryNode(MemoryNodeId("n"), MemoryNodeKind.Context, "The pool is shared.", createdAtEpochMillis = 42L)
         assertEquals(42L, node.validFromEpochMillis)
-        assertNull(MemorySnapshot(nodes = listOf(node)).validUntilOf(node.id))
         val dated = node.copy(validFromEpochMillis = 7L)
         assertEquals(7L, dated.validFromEpochMillis)
         assertEquals(42L, dated.createdAtEpochMillis)
@@ -38,14 +31,6 @@ class MemoryValidTimeTest {
             """{"id":{"value":"e"},"sourceSessionId":"s","userPrompt":"p","chunks":[],"createdAtEpochMillis":5}""",
         )
         assertNull(episode.occurredAtEpochMillis)
-        val edge = json.decodeFromString(
-            MemoryEdge.serializer(),
-            """{"id":{"value":"x"},"from":{"value":"v"},"to":{"value":"legacy"},"relation":"Supersedes","createdAtEpochMillis":9}""",
-        )
-        // A legacy coverage edge (no basis, no recorded end) ends validity at its version's valid-from.
-        val version = MemoryNode(MemoryNodeId("v"), MemoryNodeKind.Context, "The pool is shared.", createdAtEpochMillis = 2000L)
-        assertEquals(2000L, MemorySnapshot(nodes = listOf(node, version), edges = listOf(edge)).validUntilOf(node.id))
-
         val dated = node.copy(validFromEpochMillis = 99L)
         assertEquals(dated, json.decodeFromString(MemoryNode.serializer(), json.encodeToString(MemoryNode.serializer(), dated)))
     }
@@ -68,7 +53,7 @@ class MemoryValidTimeTest {
 
         val snapshot = MemorySnapshot(episodes = listOf(dated, undated))
         val stamped = MemoryValidTime.stampExtracted(
-            snapshot,
+            rustMemoryStore(snapshot),
             listOf(context("from-dated", "Gradle 9 builds it.", dated.id, 1000L), context("from-undated", "Something else.", undated.id, 1000L)),
         ).associateBy { it.id.value }
 
@@ -78,71 +63,20 @@ class MemoryValidTimeTest {
     }
 
     @Test
-    fun condensationSupersessionSetsValidUntilAndAsOfRecallFollowsIt() = runBlocking {
+    fun aMemoryIsRecalledAsOfAnyTimeFromWhenItBecameTrueAndALaterOneDoesNotEndIt() = runBlocking {
         val source = episode("source", createdAt = 1L)
-        val text = "The connection pool is shared."
-        val nodes = listOf(100L, 200L, 300L).mapIndexed { offset, validFrom ->
-            context("c-${offset + 1}", text, source.id, createdAt = offset + 1L, validFrom = validFrom)
+        val nodes = listOf(100L, 200L).mapIndexed { offset, validFrom ->
+            context("c-${offset + 1}", "The connection pool is shared.", source.id, createdAt = offset + 1L, validFrom = validFrom)
         }
-        val store = rustMemoryStore().apply {
-            commit(
-                0,
-                MemoryStoreMutation(
-                    episodesToAdd = listOf(source),
-                    nodesToAdd = nodes,
-                    edgesToAdd = nodes.zipWithNext().mapIndexed { index, (from, to) ->
-                        MemoryEdge(MemoryEdgeId("similar-$index"), from.id, to.id, MemoryRelationKind.SimilarTo, 1f, createdAtEpochMillis = 5L)
-                    },
-                    queueUpserts = listOf(
-                        MemoryQueueEntry(
-                            id = MemoryQueueId("q-condense"),
-                            sequence = 1,
-                            episodeId = source.id,
-                            stage = MemoryConsolidationStage.Condensation,
-                            createdAtEpochMillis = 1L,
-                        ),
-                    ),
-                ),
-            )
-        }
-        val manager = object : MemoryManagerAgent {
-            override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch {
-                // The clerk sets no valid time; the engine does.
-                val merged = MemoryNode(MemoryNodeId("merged"), MemoryNodeKind.Context, text, sourceEpisodeIds = setOf(source.id), createdAtEpochMillis = 10L)
-                return MemoryMutationBatch(
-                    nodesToAdd = listOf(merged),
-                    edgesToAdd = packet.items.map { item ->
-                        MemoryEdge(MemoryEdgeId("merged-from-${item.id}"), merged.id, MemoryNodeId(item.id), MemoryRelationKind.CondensedFrom, createdAtEpochMillis = 10L)
-                    },
-                )
-            }
-        }
-
-        assertIs<MemoryConsolidationResult.Applied>(MemoryConsolidator(store, manager, policy).processNext(10L))
-
-        val snapshot = store.read()
-        val merged = snapshot.nodes.single { it.id.value == "merged" }
-        val supersedes = snapshot.edges.filter { it.relation == MemoryRelationKind.Supersedes && it.from == merged.id }
-        assertEquals(setOf("c-1", "c-2", "c-3"), supersedes.map { it.to.value }.toSet())
-        // The version holds once every source does; each source stops then.
-        assertEquals(300L, merged.validFromEpochMillis)
-        assertEquals(10L, merged.createdAtEpochMillis)
-        supersedes.forEach { assertEquals("300", it.metadata[MEMORY_VALID_UNTIL]) }
-        assertEquals(300L, snapshot.validUntilOf(MemoryNodeId("c-1")))
-        assertNull(snapshot.validUntilOf(merged.id))
-
-        val tool = NativeBackedMemoryTool(store)
+        val tool = NativeBackedMemoryTool(rustMemoryStore(MemorySnapshot(episodes = listOf(source), nodes = nodes)))
         suspend fun recalled(at: Long?) = tool
             .grip(MemoryQuery("connection pool", MemoryResolution.Context, validAtEpochMillis = at))
             .hits.map { it.node.id.value }.toSet()
 
-        assertEquals(setOf("merged"), recalled(null))
         assertEquals(emptySet<String>(), recalled(50L), "nothing was true yet")
         assertEquals(setOf("c-1"), recalled(150L), "c-2 was not yet true")
-        assertEquals(setOf("c-1", "c-2"), recalled(250L))
-        assertEquals(setOf("merged"), recalled(400L), "the sources were superseded at 300")
-        val past = tool.grip(MemoryQuery("connection pool", MemoryResolution.Context, validAtEpochMillis = 150L)).hits.single()
-        assertEquals(300L, past.validUntilEpochMillis)
+        assertEquals(setOf("c-1", "c-2"), recalled(400L))
+        assertEquals(setOf("c-1", "c-2"), recalled(null))
     }
 
     @Test

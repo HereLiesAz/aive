@@ -28,12 +28,16 @@ class RustBankFixtureTest {
         assertEquals(3L, snapshot.revision)
         assertEquals(2, snapshot.episodes.size)
         assertEquals(1, snapshot.sections.size)
-        assertEquals(listOf("ctx-1", "noun-gradle", "verb-build", "sum-1", "sum-2", "ctx-2", "ctx-3", "ctx-4"), snapshot.nodes.map { it.id.value })
-        assertEquals(5, snapshot.edges.size)
+        assertEquals(listOf("ctx-1", "tag:gradle", "tag:build", "sum-1", "sum-2", "ctx-2", "ctx-3", "ctx-4"), snapshot.nodes.map { it.id.value })
+        // It was written in an older schema: what it linked a tag to is now the tag's list, and a link of likeness is gone.
+        assertEquals(listOf(MemoryRelationKind.Summarizes), snapshot.edges.map { it.relation })
+        assertEquals(
+            mapOf("tag:gradle" to setOf("ctx-1"), "tag:build" to setOf("ctx-1")),
+            snapshot.tagged.associate { it.tag.value to it.memories.keys },
+        )
         assertEquals(MemoryQueueStatus.Failed, snapshot.queue.single().status)
         assertEquals("model said no", snapshot.queue.single().lastError)
-        assertEquals(listOf("noun-gradle|verb-build"), snapshot.declinedCondensations)
-        val tag = snapshot.nodes.first { it.id.value == "noun-gradle" }
+        val tag = snapshot.nodes.first { it.id == memoryTagId("Gradle") }
         assertEquals("gradlew build-tool", tag.metadata["aliases"])
         assertEquals(0.7f, tag.salience)
         assertTrue(snapshot.episodes.first().chunks.any { it.text.contains("Café 😀") })
@@ -45,7 +49,6 @@ class RustBankFixtureTest {
         val store = openCopy()
         assertEquals(8, store.memoryCount())
         assertEquals("ctx-1", store.firstNodeId()?.value)
-        assertEquals(setOf("sum-1"), store.supersededAmong(listOf(MemoryNodeId("sum-1"), MemoryNodeId("sum-2"))).map { it.value }.toSet())
         assertTrue(store.candidatesByTerms(listOf("gradle", "daemon"), 5).map { it.value }.contains("ctx-1"))
         val vector = assertNotNull(store.vectors!!.fetch("hash:test:4", listOf("ctx-1"))["ctx-1"])
         assertEquals(listOf(1f, 0f, 0.5f, -0.25f), vector.toList())

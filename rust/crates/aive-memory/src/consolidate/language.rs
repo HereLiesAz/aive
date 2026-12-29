@@ -1,7 +1,6 @@
-//! The language resources the programmatic clerks read, as traits. The Kotlin ones are WordNet 3.1 and a perceptron tagger loaded from gzip'd
-//! text resources (`MemoryLanguageResources`); the Rust port does not load them, and every clerk runs in the state Kotlin is in before they
-//! load (`MemoryLanguageResources.loadedOrNull() == null`): the salience clerk skips its dictionary check, the taggers use the earlier
-//! keyphrase and verb-list rules. A loaded lexicon is one `impl` of these traits away.
+//! The language resources the built-in clerks and the contrast step read, as traits: WordNet ([`super::wordnet::PackedWordNet`]) and a
+//! part-of-speech tagger ([`super::pos_tagger::PerceptronTagger`]). Without them every clerk still runs: the salience clerk skips its
+//! dictionary check and the taggers use the keyphrase and verb-list rules.
 
 /// `WordNetLexicon.Pos`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -20,7 +20,7 @@ for any model answer that is malformed or less conservative than the baseline.
 | `notebooks/<role>.ipynb` | The all-roles notebook set to one role: train, gate and publish its adapter |
 | `notebooks/base.ipynb` | Exports and publishes the shared INT8 base every role's adapter runs on |
 | `aive_orchestration_specialists.ipynb` | All roles in one run (multitask and/or adapters on the shared base); the central training workflow runs the root copy |
-| `make_notebook.py` | Source of every notebook here and in `tools/memory_training/notebooks`; edit this, then regenerate |
+| `make_notebook.py` | Source of every notebook here; edit this, then regenerate |
 | `register_catalog.py` | Registers a released `catalog.json` in the app |
 
 The app-integration adapter notebook (`tools/app_integration_training/`) reuses this pipeline's LoRA shape and shared ONNX base; see its README, section "Kaggle".

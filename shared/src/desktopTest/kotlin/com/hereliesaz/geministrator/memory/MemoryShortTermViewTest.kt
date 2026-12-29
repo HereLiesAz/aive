@@ -33,6 +33,17 @@ class MemoryShortTermViewTest {
     }
 
     @Test
+    fun itsKeyedReadsAreTheOwnBanksAndOnlyMemoriesAndLinksReachAnAncestor() = runTest {
+        val (store, _) = lineage()
+        val view = ShortTermView(store)
+        assertEquals(listOf("new-e"), view.episodeIds().map { it.value })
+        assertEquals(listOf("new-e"), view.episodesByIds(listOf(MemoryEpisodeId("new-e"), MemoryEpisodeId("old-e"))).map { it.id.value })
+        assertEquals(emptyList(), view.nodesInEpisode(MemoryEpisodeId("old-e"), setOf(MemoryNodeKind.Phrase)))
+        assertEquals(setOf("new", "old"), view.nodesByIds(listOf(MemoryNodeId("new"), MemoryNodeId("old"))).mapTo(hashSetOf()) { it.id.value })
+        assertEquals(2, store.episodeIds().size)
+    }
+
+    @Test
     fun anEdgeMayCiteAnAncestorsMemoryAfterItIsLookedUpByKey() = runTest {
         val (store, own) = lineage()
         val view = ShortTermView(store)

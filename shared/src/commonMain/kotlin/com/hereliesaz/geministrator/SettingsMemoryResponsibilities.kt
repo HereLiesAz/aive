@@ -6,10 +6,8 @@ import com.hereliesaz.geministrator.resources.memresp_sleeping
 import com.hereliesaz.geministrator.resources.memresp_closed
 import com.hereliesaz.geministrator.resources.memresp_minutes_ago
 import com.hereliesaz.geministrator.resources.memresp_name_habits
-import com.hereliesaz.geministrator.resources.memresp_name_recollection
 import com.hereliesaz.geministrator.resources.memresp_name_sort
 import com.hereliesaz.geministrator.resources.memresp_name_procedures
-import com.hereliesaz.geministrator.resources.memresp_name_meaning
 import com.hereliesaz.geministrator.memory.SleepState
 import com.hereliesaz.geministrator.memory.MemoryResponsibilityDefaults
 import org.jetbrains.compose.resources.StringResource
@@ -69,9 +67,7 @@ private fun sleepWords(state: SleepState): StringResource = when (state) {
 /** A responsibility's name in plain words; null for one this screen has no words for. */
 private fun responsibilityName(id: String): StringResource? = when (id) {
     MemoryResponsibilityDefaults.HABIT_REVIEW -> Res.string.memresp_name_habits
-    MemoryResponsibilityDefaults.RECOLLECTION_LINK -> Res.string.memresp_name_recollection
     MemoryResponsibilityDefaults.MEMORY_SORT -> Res.string.memresp_name_sort
     MemoryResponsibilityDefaults.PROCEDURE_REVIEW -> Res.string.memresp_name_procedures
-    MemoryResponsibilityDefaults.SEMANTIC_ASSOCIATOR -> Res.string.memresp_name_meaning
     else -> null
 }

@@ -188,10 +188,10 @@ class MemorySessionObserverTest {
         val runId = handle.providerRunId.value
 
         journaling.onSessionStarted(handle, request())
-        assertEquals(listOf("Fix the build", "Implement the change."), fakeJournal.entries.getValue(runId).parts.map { it.text })
+        assertEquals(listOf("Implement the change."), fakeJournal.entries.getValue(runId).parts.map { it.text })
         journaling.onSessionEvent(handle, AgentEvent.Message(handle.providerRunId, "alpha finding with Authorization: Bearer $key"))
         val held = fakeJournal.entries.getValue(runId)
-        assertEquals(3, held.parts.size)
+        assertEquals(2, held.parts.size)
         assertTrue("alpha finding" in held.parts.last().text)
         assertTrue("Bearer $key" in held.parts.last().text, "the journal holds the text as supplied")
         assertEquals(0, held.sequence)
@@ -282,7 +282,7 @@ class MemorySessionObserverTest {
         assertEquals(pieces[2], shardTexts[1].first())
         assertEquals(pieces[1], shardTexts[0].last())
         assertEquals(listOf(pieces[4]), tailTexts)
-        assertEquals(listOf("Fix the build", "Implement the change.") + pieces, shardTexts.flatten() + tailTexts)
+        assertEquals(listOf("Implement the change.") + pieces, shardTexts.flatten() + tailTexts)
 
         observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
         val episodes = store.read().episodes
@@ -298,5 +298,74 @@ class MemorySessionObserverTest {
         observer.onSessionEvent(handle, AgentEvent.Message(handle.providerRunId, "a finding before the provider dropped"))
         observer.onSessionFinished(handle, ManagedSessionStatus.Unknown)
         assertTrue("a finding before the provider dropped" in bankedText(store))
+    }
+
+    @Test
+    fun promptTextTheRequestRepeatsIsBankedOnce() = runBlocking {
+        val (store, observer, handle) = fixture()
+        val repeated = AgentTaskRequest(
+            taskRunId = TaskRunId("task"),
+            objective = "Fix the build",
+            roleInstructions = "Work with the swarm.\n\nImplement the change.",
+            acceptanceCriteria = emptyList(),
+            promptContext = PromptContext(
+                stablePrefix = listOf(
+                    PromptContextBlock("Workflow objective", "Ship the release"),
+                    PromptContextBlock("Assigned role", "Implement the change."),
+                ),
+                dynamicContext = listOf(PromptContextBlock("Task", "Fix the build"), PromptContextBlock("Attempt", "1")),
+            ),
+        )
+        observer.onSessionStarted(handle, repeated)
+        observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
+        val chunks = store.read().episodes.single().chunks.map { it.text }
+        listOf("Ship the release", "Fix the build", "Implement the change.").forEach { said ->
+            assertEquals(1, chunks.count { said in it }, "$said in $chunks")
+        }
+        assertTrue("1" in chunks)
+    }
+
+    @Test
+    fun aReconnectedSessionDoesNotBankItsPromptAgain() = runBlocking {
+        val (store, observer, handle) = fixture()
+        observer.onSessionReconnected(handle, request())
+        observer.onSessionEvent(handle, AgentEvent.Message(handle.providerRunId, "after the restart"))
+        observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
+        assertEquals(listOf("after the restart", "Completed"), store.read().episodes.single().chunks.map { it.text })
+    }
+
+    @Test
+    fun aSessionThatHasOnlyItsPromptIsJournaled() = runBlocking {
+        val (_, observer, handle) = fixture()
+        val held = FakeJournal()
+        observer.journal = held
+        observer.onSessionStarted(handle, request(instructions = ""))
+        assertEquals("Fix the build", held.entries.getValue("run").userPrompt)
+    }
+
+    @Test
+    fun aJournalThatCannotBeReadAtTheEndLosesNoShard() = runBlocking {
+        val store = rustMemoryStore()
+        val handle = ManagedSessionHandle(TaskRunId("task"), AgentProviderId("p"), ProviderRunId("run"))
+        val entries = FakeJournal()
+        var broken = false
+        val flaky = object : MemoryCaptureJournal by entries {
+            override suspend fun get(key: String): MemorySessionEnvelope? =
+                if (broken) throw IllegalStateException("settings are busy") else entries.get(key)
+        }
+        val observer = QueuedMemorySessionObserver(MemoryConsolidationQueue(store), nowEpochMillis = { 5L }, journalIntervalMillis = 0L)
+        observer.journal = flaky
+        observer.onSessionStarted(handle, request())
+        observer.onSessionEvent(handle, AgentEvent.Message(handle.providerRunId, "z".repeat(SESSION_SHARD_THRESHOLD_CHARS)))
+        observer.onSessionEvent(handle, AgentEvent.Message(handle.providerRunId, "the tail"))
+        broken = true
+        assertTrue(runCatching { observer.onSessionFinished(handle, ManagedSessionStatus.Completed) }.isFailure)
+        assertTrue(store.read().episodes.isEmpty(), "a chat with a hole in it is not sent")
+        assertEquals(setOf(shardKey("run", 0), "run"), entries.entries.keys, "both are there for the next start")
+
+        broken = false
+        observer.onSessionFinished(handle, ManagedSessionStatus.Completed)
+        assertTrue("the tail" in bankedText(store) && "zzz" in bankedText(store))
+        assertTrue(entries.entries.isEmpty())
     }
 }

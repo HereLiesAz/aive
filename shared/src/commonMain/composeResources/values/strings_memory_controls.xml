@@ -22,7 +22,6 @@
     <string name="memctl_export_notes">Export as notes</string>
     <string name="memctl_export_json">Export as one file</string>
     <string name="memctl_export_no_folder">Choose a folder to export into first.</string>
-    <string name="memctl_export_choose">Choose a folder</string>
     <string name="memctl_export_notes_done">Wrote %1$d notes into %2$s.</string>
     <string name="memctl_export_notes_partial">Wrote %1$d notes into %2$s; %3$d could not be written.</string>
     <string name="memctl_export_json_done">Wrote one file into %1$s.</string>
@@ -53,7 +52,6 @@
     <string name="setup_memory_hosted_allow">Bring it in</string>
     <string name="setup_memory_hosted_decline">Do not bring it in</string>
     <string name="setup_memory_hosted_declined">Nothing was brought in.</string>
-    <string name="habitoffers_title">Habits offered as steps</string>
     <string name="habitoffers_lead">A habit your swarms formed can become a step in a hive, with an approval in front of it. Adopt it to add the step, or dismiss it.</string>
     <string name="habitoffers_adopted">Adopted</string>
     <string name="memshown_swarm">Swarm: %1$s</string>

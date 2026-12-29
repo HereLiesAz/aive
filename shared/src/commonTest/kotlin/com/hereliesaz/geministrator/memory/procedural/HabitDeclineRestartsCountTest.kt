@@ -189,9 +189,12 @@ class HabitDeclineRestartsCountTest {
 
     @Test
     fun noQuarantineWithholdsAHabit() {
-        val traces = (1..3).flatMap { approvedUse("r$it", it * 10L) } + turnedBackUse("r4", 40)
-        assertEquals(1, habit(traces).rejectedUses)
-        // Quarantine does not exist: nothing withholds an eligible habit for good.
-        assertTrue(eligible(habit((1..3).flatMap { approvedUse("r$it", it * 10L) })))
+        // Turned back again and again, it is still offered, and three approved uses after the last one make it eligible.
+        val turnedBack = (1..9).flatMap { turnedBackUse("t$it", it * 10L) }
+        assertFalse(eligible(habit(turnedBack)))
+        assertTrue(habit(turnedBack).offered)
+        val earnedAgain = habit(turnedBack + (10..12).flatMap { approvedUse("r$it", it * 10L) })
+        assertEquals(9, earnedAgain.rejectedUses)
+        assertTrue(eligible(earnedAgain))
     }
 }

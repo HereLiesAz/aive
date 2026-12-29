@@ -16,14 +16,14 @@ How to build The Aive, where things live in the repository, and how a release is
 - `site/` — the GitHub Pages site: the intro page, the apps page (`apps/`), `legal_pages.py` (builds `/privacy/` and `/terms/` from `docs/PRIVACY.md` and `docs/TERMS_OF_SERVICE.md`) and `stage.sh`, which stages them all for `deploy-pages`
 - `buildSrc/` — Gradle build logic for generating and verifying brand assets
 - `native/` — Rust native code: `bitcos/` (BITCOS ternary-weight runtime) and `djl-tokenizer/` (16 KB-aligned Android build of DJL's tokenizer JNI library)
-- `tools/` — offline tooling: Azphalt package builder (`azp/`), BitNet benchmark, the memory, orchestration, decision and refinement training pipelines, creature-genome tools, the navigation check (`navigation/`), Google Play asset generator
+- `tools/` — offline tooling: Azphalt package builder (`azp/`), BitNet benchmark, the orchestration, decision and refinement training pipelines, creature-genome tools, the navigation check (`navigation/`), Google Play asset generator
 - `store-assets/` — Google Play listing assets and the data-safety answers
 - H2G2 and its Conveyance dependencies resolve from public JitPack without package credentials. The H2G2 version is in `gradle/libs.versions.toml`; Conveyance is its transitive dependency.
 - `docs/` — product documentation, indexed in [`README.md`](README.md), the [roadmap](roadmap.md), the privacy policy and the terms
 - `docs/azphalt-packages/` — source for the Azphalt swarm/role packages packed by `tools/azp`
 - `docs/swarm-terrarium/` — terrarium node-creature design brief, character art and manifests
 - `tasks/` — `lessons.md`, the working agreement's lessons, and `breed-names-proposal.md`
-- `memory_and_orchestration_layers.ipynb` — Colab/Kaggle notebook for training the memory-clerk specialist models
+- `orchestration_layer_epoch8.ipynb` — the Kaggle notebook that trained and exported the `orchestration-layer-epoch8` release (the desktop planner)
 - `branding/` — locked source brand and icon assets
 
 ## Building and testing

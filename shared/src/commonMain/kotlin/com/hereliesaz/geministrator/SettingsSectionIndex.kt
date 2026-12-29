@@ -27,11 +27,10 @@ internal sealed interface SectionLine {
     data class Held(val episodes: Int) : SectionLine
 }
 
-/** The Models row: none where there is no model manager, else how many of the releasable models are installed (unreleased ones are not counted). */
+/** The Models row: none where there is no model manager, else how many of the models are installed. */
 internal fun modelsLine(hasManager: Boolean, rows: List<MemoryModelRow>): SectionLine {
     if (!hasManager) return SectionLine.ModelsUnavailable
-    val releasable = rows.filter { it.state != MemoryModelState.NotReleased }
-    return SectionLine.ModelsInstalled(releasable.count { it.state == MemoryModelState.Installed }, releasable.size)
+    return SectionLine.ModelsInstalled(rows.count { it.state == MemoryModelState.Installed }, rows.size)
 }
 
 /** The Engines row: how many stages use a model. */

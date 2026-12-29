@@ -37,7 +37,6 @@ fn node(i: usize) -> MemoryNode {
     )
     .unwrap();
     n.source_episode_ids = vec![MemoryEpisodeId::new(format!("ep-{:04}", i / 10))];
-    n.metadata.insert("microAgentRole".into(), "bench".into());
     n
 }
 
@@ -71,7 +70,7 @@ fn batch(from: usize, to: usize) -> MemoryStoreMutation {
                     &format!("edge-{i:06}"),
                     &format!("node-{i:06}"),
                     &format!("node-{:06}", i - 1),
-                    MemoryRelationKind::Supersedes,
+                    MemoryRelationKind::ConsolidatedFrom,
                     1_700_000_000_000,
                 )
                 .unwrap(),
@@ -248,26 +247,4 @@ fn main() {
         "",
     );
     row("read() whole bank", time(5, || store.read().unwrap()), "");
-
-    // read_since: a bank at 9,500 nodes, the last 500 added since.
-    let since_path = dir.path().join("since.db");
-    let s = SqlMemoryStore::open(&since_path, false).unwrap();
-    fill(&s, NODES - BATCH);
-    let mut samples = Vec::new();
-    let mut base = std::sync::Arc::new(s.read().unwrap());
-    let mut next = NODES - BATCH;
-    for _ in 0..5 {
-        let rev = s.revision().unwrap();
-        assert!(s.commit(rev, &batch(next, next + BATCH)).unwrap());
-        next += BATCH;
-        let t = Instant::now();
-        let after = s.read_since(&base).unwrap();
-        samples.push(t.elapsed().as_nanos() as f64);
-        base = after;
-    }
-    row(
-        "read_since (+500 nodes on a ~10k snapshot)",
-        median(samples),
-        "",
-    );
 }

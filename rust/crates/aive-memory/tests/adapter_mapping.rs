@@ -1,6 +1,6 @@
 //! The adapter between the bank's types and the consolidation passes' plain structs (`consolidate::adapter`): every node kind and relation
 //! maps both ways, a node, edge and episode survive the trip, Kotlin's `init` refusals come back as the same errors, and what the clerks
-//! write lands in a real `SqlMemoryStore` (with the rewrite guard installed) and reads back as written.
+//! write lands in a real `SqlMemoryStore` and reads back as written.
 
 use aive_memory::bank::model::{
     MemoryChunkId, MemoryEdge, MemoryEpisode, MemoryEpisodeId, MemoryError, MemoryNode,
@@ -8,13 +8,12 @@ use aive_memory::bank::model::{
 };
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::consolidate::adapter::{
-    bank_edge, bank_node, bank_node_kind, bank_of, bank_relation, edge_of, mutation_of, node_kind,
-    node_of, relation, rewrites_shrink_guard,
+    bank_edge, bank_node, bank_node_kind, bank_of, bank_relation, edge_of, node_kind, node_of,
+    relation,
 };
-use aive_memory::consolidate::clerks::{
-    condense_packet, link_packet, summarize_packet, Stage, WorkItem, WorkPacket,
-};
-use aive_memory::consolidate::model::{Edge, Node, NodeKind, Relation};
+use aive_memory::consolidate::clerks::{summarize_packet, Stage, WorkItem, WorkPacket};
+use aive_memory::consolidate::consolidation::consolidate;
+use aive_memory::consolidate::model::{Edge, Node, NodeKind, Policy, Relation};
 
 const KINDS: [MemoryNodeKind; 11] = [
     MemoryNodeKind::Context,
@@ -30,15 +29,14 @@ const KINDS: [MemoryNodeKind; 11] = [
     MemoryNodeKind::PairSummary,
 ];
 
-const RELATIONS: [MemoryRelationKind; 14] = [
+const RELATIONS: [MemoryRelationKind; 13] = [
     MemoryRelationKind::Indexes,
     MemoryRelationKind::Composes,
     MemoryRelationKind::Summarizes,
     MemoryRelationKind::Categorizes,
     MemoryRelationKind::SimilarTo,
     MemoryRelationKind::AssociatedWith,
-    MemoryRelationKind::Supersedes,
-    MemoryRelationKind::CondensedFrom,
+    MemoryRelationKind::ConsolidatedFrom,
     MemoryRelationKind::Diverges,
     MemoryRelationKind::Attests,
     MemoryRelationKind::VariantOf,
@@ -164,9 +162,7 @@ fn packet(stage: Stage, items: Vec<WorkItem>) -> WorkPacket {
 
 #[test]
 fn what_the_clerks_write_commits_to_a_real_store_and_reads_back_as_written() {
-    let store = SqlMemoryStore::in_memory(false)
-        .unwrap()
-        .with_guard(rewrites_shrink_guard());
+    let store = SqlMemoryStore::in_memory(false).unwrap();
     let text_a = "The build failed after the latest commit on the CI runner.";
     let text_b = text_a;
     let seed: Vec<MemoryNode> = [("a", text_a), ("b", text_b)]
@@ -182,41 +178,59 @@ fn what_the_clerks_write_commits_to_a_real_store_and_reads_back_as_written() {
             }
         )
         .unwrap());
-    let items = vec![
-        WorkItem::new("a", "node:Context", text_a),
-        WorkItem::new("b", "node:Context", text_b),
-    ];
-
-    let linked = link_packet(&packet(Stage::Associations, items.clone()), 10).unwrap();
-    assert_eq!(
-        linked.edges_to_add.len(),
-        1,
-        "the two similar memories link"
-    );
-    let mutation = mutation_of(&linked).unwrap();
+    let mut linked =
+        MemoryEdge::new("l", "a", "b", MemoryRelationKind::AssociatedWith, 10).unwrap();
+    linked.weight = 0.9;
+    linked
+        .metadata
+        .insert("evidenceClass".into(), "semantic-model".into());
+    let mutation = MemoryStoreMutation {
+        edges_to_add: vec![linked.clone()],
+        ..Default::default()
+    };
     assert!(store.commit(1, &mutation).unwrap());
 
-    let condensed = condense_packet(&packet(Stage::Condensation, items), 11, None).unwrap();
-    assert_eq!(condensed.nodes_to_add.len(), 1);
-    assert!(store.commit(2, &mutation_of(&condensed).unwrap()).unwrap());
+    let policy = Policy {
+        minimum_similarity_weight: 0.0,
+    };
+    let made = consolidate(
+        &bank_of(&store.read().unwrap()),
+        &policy,
+        &Default::default(),
+        None,
+        11,
+        None,
+        &Default::default(),
+    );
+    assert_eq!(made.nodes.len(), 1);
+    assert!(store
+        .commit(
+            2,
+            &MemoryStoreMutation {
+                nodes_to_add: made.nodes.iter().map(|n| bank_node(n).unwrap()).collect(),
+                edges_to_add: made.edges.iter().map(|e| bank_edge(e).unwrap()).collect(),
+                ..Default::default()
+            }
+        )
+        .unwrap());
 
     let read = store.read().unwrap();
     let stored_edge = read
         .edges
         .iter()
-        .find(|e| e.relation == MemoryRelationKind::SimilarTo)
+        .find(|e| e.relation == MemoryRelationKind::AssociatedWith)
         .expect("the link was stored");
-    assert_eq!(edge_of(stored_edge), linked.edges_to_add[0]);
+    assert_eq!(edge_of(stored_edge), edge_of(&linked));
     let stored_node = read
         .nodes
         .iter()
-        .find(|n| n.id.value == condensed.nodes_to_add[0].id)
-        .expect("the condensed memory was stored");
-    assert_eq!(node_of(stored_node), condensed.nodes_to_add[0]);
+        .find(|n| n.id.value == made.nodes[0].id)
+        .expect("the consolidated memory was stored");
+    assert_eq!(node_of(stored_node), made.nodes[0]);
     assert_eq!(
         read.edges
             .iter()
-            .filter(|e| e.relation == MemoryRelationKind::CondensedFrom)
+            .filter(|e| e.relation == MemoryRelationKind::ConsolidatedFrom)
             .count(),
         2
     );

@@ -49,12 +49,12 @@ class EventHabitCues(
         if (refs.isEmpty()) return
         val identity = "${event::class.simpleName}:${event.workflowRunId.value}:${taskId.orEmpty()}:${event.occurredAtEpochMillis}"
         lock.withLock {
-            for (ref in refs.distinct().take(MAX_REFS)) {
+            for (ref in refs.distinct()) {
                 if (!seen.add("$identity|$ref")) continue
                 while (seen.size > MAX_SEEN) seen.remove(seen.first())
                 if (taskId == null) {
-                    if (launches.size < MAX_QUEUED) launches += HabitLaunch(event.workflowRunId, "event:${event::class.simpleName}", ref, event.occurredAtEpochMillis)
-                } else if (queued.size < MAX_QUEUED) {
+                    launches += HabitLaunch(event.workflowRunId, "event:${event::class.simpleName}", ref, event.occurredAtEpochMillis)
+                } else {
                     queued += HabitChoice(event.workflowRunId, TaskDefinitionId(taskId), "event:${event::class.simpleName}", ref)
                 }
             }
@@ -69,7 +69,7 @@ class EventHabitCues(
         val sink = readText() ?: return
         if (text.isBlank()) return
         val refs = try {
-            sink(runId.value, text.take(EventCues.MAX_CHARS))
+            sink(runId.value, text)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -78,21 +78,21 @@ class EventHabitCues(
         if (refs.isEmpty()) return
         val identity = "keeper:${runId.value}:${text.hashCode()}:$atEpochMillis"
         lock.withLock {
-            for (ref in refs.distinct().take(MAX_REFS)) {
+            for (ref in refs.distinct()) {
                 if (!seen.add("$identity|$ref")) continue
                 while (seen.size > MAX_SEEN) seen.remove(seen.first())
-                if (launches.size < MAX_QUEUED) launches += HabitLaunch(runId, "keeper", ref, atEpochMillis)
+                launches += HabitLaunch(runId, "keeper", ref, atEpochMillis)
             }
         }
     }
 
     /** Turns a choice that has nothing to follow (its run finished) into a launch of its own, once. */
     suspend fun launchInstead(choice: HabitChoice, atEpochMillis: Long) = lock.withLock {
-        if (launches.size < MAX_QUEUED) launches += HabitLaunch(choice.runId, choice.roleId, choice.ref, atEpochMillis)
+        launches += HabitLaunch(choice.runId, choice.roleId, choice.ref, atEpochMillis)
     }
 
     /** Puts back a launch that must wait for the run on screen to finish. */
-    suspend fun requeueLaunch(launch: HabitLaunch) = lock.withLock { if (launches.size < MAX_QUEUED) launches += launch }
+    suspend fun requeueLaunch(launch: HabitLaunch) = lock.withLock { launches += launch }
 
     /** The launches events made that nobody has acted on yet; each is returned once. */
     suspend fun takeLaunches(): List<HabitLaunch> = lock.withLock { launches.toList().also { launches.clear() } }
@@ -101,7 +101,7 @@ class EventHabitCues(
      * Puts back a choice whose task has not finished yet: the event (an artifact, a failure) can come while the task still runs,
      * and a choice is acted on only once its task is complete. Kept until then, never dropped by one cycle.
      */
-    suspend fun requeue(choice: HabitChoice) = lock.withLock { if (queued.size < MAX_QUEUED) queued += choice }
+    suspend fun requeue(choice: HabitChoice) = lock.withLock { queued += choice }
 
     /** The choices events made that nobody has acted on yet; each is returned once. */
     suspend fun take(): List<HabitChoice> = lock.withLock { queued.toList().also { queued.clear() } }
@@ -116,8 +116,8 @@ class EventHabitCues(
 
         /** The id prefix of every task a habit adds to a run ([HabitLiveFiring], [HabitLaunching]). */
         const val HABIT_TASK_PREFIX = "habit-"
-        private const val MAX_REFS = 3
-        private const val MAX_QUEUED = 16
+
+        /** Cues remembered; the oldest is forgotten first. */
         private const val MAX_SEEN = 1_000
 
         /** The one the app's event sink feeds. */

@@ -7,9 +7,8 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.events.TaskCompleted
 import com.hereliesaz.geministrator.events.WorkflowEvent
-import com.hereliesaz.geministrator.memory.MemoryEpisode
-import com.hereliesaz.geministrator.memory.MemorySnapshot
-import com.hereliesaz.geministrator.memory.WebNode
+import com.hereliesaz.geministrator.memory.HiveEpisode
+import com.hereliesaz.geministrator.memory.WebHead
 
 /*
  * What the spatial hive's light says, and what it is read from (docs/archive/hive-redesign.md, "Keeper ruling"). Every signal
@@ -82,18 +81,15 @@ internal enum class ContextParse {
     Parsed,
 }
 
-/** The episodes a memory snapshot still has queued for consolidation: `MemorySnapshot.queue`'s episode ids. */
-internal fun queuedEpisodeIds(snapshot: MemorySnapshot): Set<String> = snapshot.queue.mapTo(mutableSetOf()) { it.episodeId.value }
-
 /**
  * Whether all of [taskRun]'s context has been parsed into memory: its own episodes (linked by the episode's task run)
- * exist and none is still in [queuedEpisodes]. A task with no banked episode is [ContextParse.Unbanked], so a creature
+ * exist and none is still queued. A task with no banked episode is [ContextParse.Unbanked], so a creature
  * whose memory is not yet banked does not pulse waiting for nothing.
  */
-internal fun contextParse(taskRun: TaskRun, episodes: List<MemoryEpisode>, queuedEpisodes: Set<String>): ContextParse {
+internal fun contextParse(taskRun: TaskRun, episodes: List<HiveEpisode>): ContextParse {
     val own = episodes.filter { it.taskRunId == taskRun.id.value }
     if (own.isEmpty()) return ContextParse.Unbanked
-    return if (own.any { it.id.value in queuedEpisodes }) ContextParse.Parsing else ContextParse.Parsed
+    return if (own.any { it.queued }) ContextParse.Parsing else ContextParse.Parsed
 }
 
 // ---- completion: the light bursts and the spores are released ----------------------------------------------------
@@ -105,8 +101,8 @@ internal data class CompletionBurst(val task: TaskDefinitionId, val atEpochMilli
  * The spores a task releases: memories whose recorded sources include one of its own episodes, and those episodes'
  * nodes. Linked through the episode's task run, never by time or proximity. No episodes means none released.
  */
-internal fun releasedSpores(taskRun: TaskRun, episodes: List<MemoryEpisode>, nodes: List<WebNode>): Set<String> {
-    val own = episodes.filter { it.taskRunId == taskRun.id.value }.mapTo(mutableSetOf()) { it.id.value }
+internal fun releasedSpores(taskRun: TaskRun, episodes: List<HiveEpisode>, nodes: List<WebHead>): Set<String> {
+    val own = episodes.filter { it.taskRunId == taskRun.id.value }.mapTo(mutableSetOf()) { it.id }
     if (own.isEmpty()) return emptySet()
     return nodes.filter { node -> node.id.removePrefix("episode:").let { it != node.id && it in own } ||
         // A node lists each source as "<episode id> (<session id>)" when the episode is known, else the bare id.
@@ -115,17 +111,16 @@ internal fun releasedSpores(taskRun: TaskRun, episodes: List<MemoryEpisode>, nod
 
 /**
  * One burst per completed task, once all its context has been parsed, so the spores released are all of them and the
- * count is right. A task whose episodes are still queued ([queuedEpisodes]) has no burst yet and keeps pulsing
+ * count is right. A task whose episodes are still queued has no burst yet and keeps pulsing
  * (`aive_core::live::pulse_rate_hz`). The burst is at the later of the journal's completion time and the moment the last of its spores
  * was recorded (the memory layer's ingest time), so it never precedes its spores. A task with no banked episode bursts
  * at completion with none. A task with no completion event has no burst.
  */
 internal fun completionBursts(
-    run: WorkflowRun, events: List<WorkflowEvent>, episodes: List<MemoryEpisode>, nodes: List<WebNode>,
-    queuedEpisodes: Set<String> = emptySet(),
+    run: WorkflowRun, events: List<WorkflowEvent>, episodes: List<HiveEpisode>, nodes: List<WebHead>,
 ): List<CompletionBurst> = events.filterIsInstance<TaskCompleted>().filter { it.workflowRunId == run.id }.mapNotNull { event ->
     val task = run.taskRuns[event.taskDefinitionId]?.takeIf { it.status == TaskRunStatus.Completed } ?: return@mapNotNull null
-    if (contextParse(task, episodes, queuedEpisodes) == ContextParse.Parsing) return@mapNotNull null
+    if (contextParse(task, episodes) == ContextParse.Parsing) return@mapNotNull null
     val released = releasedSpores(task, episodes, nodes)
     val parsedAt = nodes.filter { it.id in released }.maxOfOrNull { it.createdAtEpochMillis } ?: 0L
     CompletionBurst(event.taskDefinitionId, maxOf(event.occurredAtEpochMillis, parsedAt), released)

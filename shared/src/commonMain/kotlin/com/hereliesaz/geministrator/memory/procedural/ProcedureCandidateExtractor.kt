@@ -56,7 +56,7 @@ object ProcedureCandidateExtractor {
                 it.outcome == ProcedureTraceOutcome.Failed || it.outcome == ProcedureTraceOutcome.Threw
             }
             if (failed) {
-                failures[key] = (failures[key] ?: 0) + 1
+                failures[key] = (failures[key] ?: 0) + recorded.maxOf { it.uses }
                 continue
             }
             val completed = recorded.filter { it.outcome == ProcedureTraceOutcome.Completed }
@@ -68,7 +68,7 @@ object ProcedureCandidateExtractor {
                     it.projectId == observation.projectId &&
                         it.taskRunId == observation.taskRunId &&
                         it.taskDefinitionId == observation.taskDefinitionId &&
-                        it.userPrompt == "Execution receipt ${observation.receiptKey}: ${observation.contextualSummary()}"
+                        it.userPrompt == "Execution receipt ${observation.receiptKey}: ${observation.asWritten().contextualSummary()}"
                 } ?: continue
             valid += observation to source
         }
@@ -86,7 +86,7 @@ object ProcedureCandidateExtractor {
                         receipts = examples.map { it.first.receiptKey }.sorted(),
                         sourceEpisodeIds = examples.mapTo(linkedSetOf()) { it.second.id },
                     )),
-                    reportedCompletions = examples.size,
+                    reportedCompletions = examples.sumOf { it.first.uses },
                     conflictingOrFailedAttempts = failures[key] ?: 0,
                     observedOrderOnly = false,
                 )
@@ -96,6 +96,7 @@ object ProcedureCandidateExtractor {
         // separately supply and validate any proposed habit's dependencies.
         val chronological = valid.sortedWith(compareBy({ it.first.recordedAtEpochMillis }, { it.first.receiptKey }))
         val habit = if (chronological.size in 2..MAX_HABIT_STEPS &&
+            chronological.all { it.first.uses == 1 } &&
             chronological.map { it.first.recordedAtEpochMillis }.distinct().size == chronological.size &&
             chronological.map { it.first.taskDefinitionId }.distinct().size == chronological.size
         ) {

@@ -62,7 +62,6 @@ class MemoryPacketBudgetTest {
             MemoryConsolidationStage.Tags,
             MemoryConsolidationStage.Phrases,
             MemoryConsolidationStage.Summaries,
-            MemoryConsolidationStage.Associations,
         ).forEach { stage -> assertTrue((stages[stage] ?: 0) > 1, "$stage was not split: $stages") }
         listOf(MemoryConsolidationStage.Sectioning, MemoryConsolidationStage.Salience)
             .forEach { stage -> assertTrue((stages[stage] ?: 0) >= 1, "$stage never ran: $stages") }

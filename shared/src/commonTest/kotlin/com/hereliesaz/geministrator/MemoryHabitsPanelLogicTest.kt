@@ -61,8 +61,7 @@ class MemoryHabitsPanelLogicTest {
     }
 
     private fun learnedLedger(): com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger {
-        var stored: String? = null
-        val ledger = com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger({ stored }, { stored = it })
+        val ledger = com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger()
         listOf("Falcon v1.4.2", "Osprey v2.0.1", "Heron v0.9.7").forEachIndexed { i, n ->
             ledger.recordSource(com.hereliesaz.geministrator.memory.procedural.ReplaySourceRun(
                 workflowRunId = "w$i", taskRunId = "t$i", attempt = 1, roleId = "writer",
@@ -75,9 +74,10 @@ class MemoryHabitsPanelLogicTest {
     }
 
     @Test
-    fun noRungOrLadderIsPresentedForATextHabit() {
-        val habit = learnedLedger().state.value.habits.single()
-        assertEquals(0, habit.history.size)
+    fun aTextHabitJustLearnedHasNoEarlierVersionAndNoDecline() {
+        val ledger = learnedLedger()
+        val habit = ledger.state.value.habits.single()
+        assertEquals(0, ledger.versions(habit.id).size)
         assertEquals(null, habit.lastDeclineAtEpochMillis)
     }
 }

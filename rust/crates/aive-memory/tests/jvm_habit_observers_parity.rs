@@ -1,11 +1,14 @@
 //! Parity of the workflow habit observers with the Kotlin code, on scenarios the JVM ran.
 //!
 //! `tests/data/jvm_habit_observers_fixture.txt` is made by `scripts/gen-jvm-habit-observers-fixture.java`: the
-//! Kotlin `ProcedureVerifications`, `ProcedureVerificationObserver`, `HabitDecisionObserver`,
-//! `HabitFlagObserver` and `HabitReplayObserver` (with the dependency, taint and verdict rules they read)
-//! transcribed into Java and run over random runs. A case is the scenario (lines `P R D T U A L K`) then the
+//! Kotlin `ProcedureVerifications`, `ProcedureVerificationObserver`, `HabitDecisionObserver` and `HabitReplayObserver` (with the dependency, taint and verdict rules they read)
+//! transcribed into Java and run over random runs. A case is the scenario (lines `P R D T U A L`) then the
 //! effects the observers made (`X <observer> <round> <hex>`), each observer run twice over the unchanged run.
 //! The Rust observers must make the same effects in the same order.
+//!
+//! The Kotlin code cut what it read at 4,000 characters and three decisions, and had a decision that replaced a habit.
+//! The Rust code has none of these, and neither has the generator. The flag observer has its own tests in
+//! `habits::observers`.
 
 use aive_core::workflow::readiness::RunStatus;
 use aive_memory::habits::observers::model::*;
@@ -119,7 +122,6 @@ struct Case {
     proposable: BTreeSet<String>,
     seen: Vec<String>,
     enabled: bool,
-    clerk: bool,
     expected: Vec<String>,
 }
 
@@ -146,7 +148,6 @@ fn cases() -> Vec<Case> {
                     proposable: BTreeSet::new(),
                     seen: Vec::new(),
                     enabled: true,
-                    clerk: false,
                     expected: Vec::new(),
                 });
             }
@@ -242,7 +243,6 @@ fn cases() -> Vec<Case> {
                 c.proposable = list(f[3]).into_iter().collect();
                 c.seen = list(f[4]);
             }
-            "K" => out.last_mut().unwrap().clerk = f[1] == "1",
             "X" => out.last_mut().unwrap().expected.push(format!(
                 "{}\t{}\t{}",
                 f[1],
@@ -350,12 +350,16 @@ impl ReplayHost for Recorder<'_> {
     fn enabled(&self) -> bool {
         self.case.enabled
     }
-    fn has_seen(&self, key: &str) -> bool {
-        self.seen.iter().any(|s| s == key)
-    }
-    fn mark_seen(&mut self, key: &str) {
+    fn first_time(&mut self, key: &str) -> bool {
+        if self.seen.iter().any(|s| s == key) {
+            return false;
+        }
         self.seen.push(key.into());
-        self.log.push(["L", "seen", key].join(SEP));
+        // The Kotlin ledger kept only the task runs it had read; the outcomes read (`g:`, `d:`, `q:`) are remembered since.
+        if !["g:", "d:", "q:"].iter().any(|p| key.starts_with(p)) {
+            self.log.push(["L", "seen", key].join(SEP));
+        }
+        true
     }
     fn record_source(&mut self, run: ReplaySourceRun) {
         self.log.push(source_line(&run));
@@ -384,20 +388,10 @@ impl ReplayHost for Recorder<'_> {
     }
 }
 
-fn clerk(sentence: &str, _operation: &str) -> Result<bool, ()> {
-    let r = aive_memory::habits::kotlin::string_hash(sentence).rem_euclid(7);
-    if r == 1 {
-        Err(())
-    } else {
-        Ok(r % 2 == 0)
-    }
-}
-
 fn run_case(case: &Case) -> Vec<String> {
     let mut out = Vec::new();
     let mut verification = ProcedureVerificationObserver::new();
     let mut decision = HabitDecisionObserver::new();
-    let mut flag = HabitFlagObserver::new();
     let mut replay = HabitReplayObserver::new();
     let mut host = Recorder {
         case,
@@ -411,10 +405,6 @@ fn run_case(case: &Case) -> Vec<String> {
         }
         for t in decision.observe(p, d, r) {
             out.push(format!("decision\t{round}\t{}", trace_line(&t)));
-        }
-        let clerk_fn: &dyn Fn(&str, &str) -> Result<bool, ()> = &clerk;
-        for t in flag.observe(p, d, r, case.clerk.then_some(clerk_fn)) {
-            out.push(format!("flag\t{round}\t{}", trace_line(&t)));
         }
         host.log.clear();
         replay.observe(&mut host, p, d, r);
@@ -434,7 +424,7 @@ fn run_case(case: &Case) -> Vec<String> {
 #[test]
 fn the_observers_make_the_effects_the_kotlin_observers_make() {
     let cases = cases();
-    assert_eq!(cases.len(), 300);
+    assert!(cases.len() >= 300, "the fixture is missing");
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for (n, case) in cases.iter().enumerate() {
         let got = run_case(case);
@@ -456,7 +446,6 @@ fn the_observers_make_the_effects_the_kotlin_observers_make() {
     for needed in [
         "verification/Verification",
         "decision/Deliberation",
-        "flag/Flag",
         "replay/approve",
         "replay/decline",
         "replay/miss",

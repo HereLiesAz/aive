@@ -41,42 +41,21 @@ fn correlated_family(edge: &MemoryEdge) -> Option<&'static str> {
     None
 }
 
-/// Graph evidence without mistaking a newer representation of the same evidence for independent
-/// reinforcement: correlated families count their strongest edge once; an `evidenceFamily` with
-/// `evidencePolicy=latest` counts only its newest edge.
+/// How strongly parallel links join two memories: every link counts, whatever its age, except that links which are one observation
+/// read several ways ([`correlated_family`]) count once, at their strongest.
 pub fn accumulate_association_evidence(edges: &[&MemoryEdge]) -> f32 {
     let mut independent: Vec<f32> = Vec::new();
-    let mut latest: IndexMap<String, &MemoryEdge> = IndexMap::new();
-    let mut strongest: IndexMap<String, f32> = IndexMap::new();
+    let mut strongest: IndexMap<&'static str, f32> = IndexMap::new();
     for edge in edges {
-        if let Some(family) = correlated_family(edge) {
-            let current = strongest.get(family).copied().unwrap_or(0.0);
-            strongest.insert(family.to_string(), current.max(edge.weight));
-            continue;
-        }
-        let explicit = edge
-            .metadata
-            .get("evidenceFamily")
-            .filter(|s| !s.trim().is_empty());
-        let is_latest = edge.metadata.get("evidencePolicy").map(String::as_str) == Some("latest");
-        match (explicit, is_latest) {
-            (Some(family), true) => {
-                let replace = latest
-                    .get(family)
-                    .is_none_or(|cur| edge.created_at_epoch_millis >= cur.created_at_epoch_millis);
-                if replace {
-                    latest.insert(family.clone(), edge);
-                }
+        match correlated_family(edge) {
+            Some(family) => {
+                let current = strongest.entry(family).or_default();
+                *current = current.max(edge.weight);
             }
-            _ => independent.push(edge.weight),
+            None => independent.push(edge.weight),
         }
     }
-    accumulate_association_strength(
-        independent
-            .into_iter()
-            .chain(latest.values().map(|e| e.weight))
-            .chain(strongest.values().copied()),
-    )
+    accumulate_association_strength(independent.into_iter().chain(strongest.values().copied()))
 }
 
 /// `weightedTraversalScore`: strength attenuated by `1 / (1 + depth × 0.35)`.

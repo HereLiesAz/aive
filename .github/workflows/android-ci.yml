@@ -25,7 +25,7 @@ jobs:
   unit-tests:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    # The shared suite alone takes a long time; BoundedMemoryTest and the parity oracle run after it.
+    # The shared suite alone takes a long time; BoundedMemoryTest runs after it.
     timeout-minutes: 90
     permissions:
       contents: read
@@ -101,19 +101,6 @@ jobs:
           # The Kotlin Multiplatform modules have no `test` task, so their tests are named here.
           ./gradlew test :shared:desktopTest :providers:llm:desktopTest :providers:llm:testAndroidHostTest --continue --build-cache --no-daemon --stacktrace
 
-      # Informational, never gating: the Kotlin tests listed in .github/parity-oracle-tests.txt are the parity oracle for the Rust port and
-      # stay red on purpose until each is superseded and deleted with its Kotlin code (docs/CI.md). They run and report here, not in the gate.
-      - name: Kotlin parity-oracle tests (informational)
-        id: parity
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: ./gradlew :shared:desktopParityOracleTest --no-daemon --build-cache
-
-      - name: Summarize the parity-oracle tests
-        if: ${{ !cancelled() }}
-        run: |
-          echo "Kotlin parity-oracle tests (informational, not gating): ${{ steps.parity.outcome }}" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -135,8 +122,6 @@ jobs:
       - name: Report CI
         if: always()
         uses: HereLiesAz/workflows/.github/actions/ci-report@main
-        with:
-          summary: "Kotlin parity-oracle tests (informational): ${{ steps.parity.outcome }}"
 
 
   # The provider-neutral live runtime acceptance (docs/architecture/LIVE_RUNTIME_ACCEPTANCE.md) on an Android emulator, with the keyless

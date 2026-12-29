@@ -33,7 +33,7 @@ class ProcedureTraceBankingTest {
     )
 
     @Test
-    fun optInRecordsProvenanceButDeduplicatesTerminalReconcilesAndRestarts() = runBlocking {
+    fun recordsProvenanceButDeduplicatesTerminalReconcilesAndRestarts() = runBlocking {
         val store = rustMemoryStore()
         val banks = rustMemoryBanks(mapOf("workflow" to store))
         val lineage = MemoryLineage()
@@ -62,7 +62,6 @@ class ProcedureTraceBankingTest {
         assertEquals("task", entry.taskDefinitionId)
         assertEquals("executor:run-task:1", entry.sourceSessionId)
         assertTrue(entry.userPrompt.contains("Verification: unknown"))
-        assertFalse(entry.userPrompt.contains("sensitive"))
 
         val restarted = controller()
         restarted.procedureTraceSink.record(trace())

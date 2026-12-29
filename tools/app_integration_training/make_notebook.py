@@ -44,7 +44,7 @@ md("""
 
 Trains **one LoRA adapter** on **Qwen2.5-0.5B-Instruct** so the model works inside The Aive: it follows
 the app's prompt layout, obeys acceptance criteria, uses the memory layer's interface (recall gists,
-divergence, resolved contrasts, `/remindme`), treats habits as information only, never claims an action
+divergence, resolved contrasts, `/remindme`), invents no routine of its own, never claims an action
 it cannot take, keeps the stable-prefix/dynamic layout that context caching relies on, and answers
 `NOT_IN_TEXT` when the text lacks the answer.
 
@@ -75,7 +75,7 @@ answers and the runtime accepted a model answer only when it matched or was stri
 a 0.5B model could add nothing but a download. This adapter is only worth shipping if it does something the
 prompt alone does not: so it is scored by declarative **checks** per family (not by copying a baseline),
 on held-out and adversarial rows, with high bars for the families where a failure is a lie or a corrupted
-prompt (F3, F4e, F6c >= 0.95; F7 layout and prefix checks 100%). Passing these gates proves the model
+prompt (F3, F4e >= 0.95; F7 layout and prefix checks 100%). Passing these gates proves the model
 follows the corpus's contract. It does not prove the app benefits on a device.
 
 ## Environment & Pipeline Linkage (Local to Cloud to App)

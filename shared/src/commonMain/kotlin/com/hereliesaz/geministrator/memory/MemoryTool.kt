@@ -42,12 +42,6 @@ interface MemoryTool {
 /** [memories] of [total] active memories contain a term. */
 data class MemoryTermFrequency(val memories: Int, val total: Int)
 
-/** Below this cosine similarity a memory is not offered as a meaning match. */
-internal const val SEMANTIC_MIN_SIMILARITY = 0.45f
-
-/** Above this many active memories the semantic index is HNSW rather than exact. */
-internal const val HNSW_THRESHOLD = 5_000
-
 /** Edge metadata naming the shared feature whose members the edge links (read as a hub). */
 internal const val EDGE_GROUP = "group"
 
@@ -65,20 +59,18 @@ internal fun MemoryTagQuery.asMemoryQuery(): MemoryQuery = MemoryQuery(
     validAtEpochMillis = validAtEpochMillis,
 )
 
-/** Bookkeeping metadata whose values are ids, provenance or scores, not content. */
+/** Bookkeeping metadata whose values are ids, times, counts or scores, not words anyone said (the same list as Rust's `bank/terms.rs`). */
 private val UNINDEXED_METADATA = setOf(
-    "microAgentRole", "semanticSource", "salienceFeatures", TAG_KEY, TAG_SENSE, TAG_IMPLIED_BY, TAG_OBJECTS,
-    TAG_ALIASES, TAG_KEYWORDS, "sourceEpisodeIds", "sourceSectionIds", "representative", "appendedFrom", "salience",
-    "confidence", "collapsedRepeatedLines", "nearDuplicatesDropped", "summaryMethod", "taxonomy",
+    "sourceEpisodeIds", "sourceSectionIds", "salience", "confidence", "timeFrom", "timeTo",
+    "occurrences", "recordedAt", "episodeAt", "sessions", "projectId", "workflowRunId",
+    "taskRunId", "roleId", "outlineLevel", "outlinePath", "outlineLeaf", "originalSize",
+    "rewritePass",
 )
 
-/** The words a memory is found by: its text, its tag aliases and its indexed metadata. */
+/** The words a memory is found by: its text and its indexed metadata. */
 internal fun memoryIndexTerms(node: MemoryNode): Set<String> =
     node.text.memoryTermCounts().keys +
-        node.metadata[TAG_ALIASES].orEmpty().memoryTermCounts().keys +
-        node.metadata.filterKeys { it !in UNINDEXED_METADATA }.values.joinToString(" ").memoryTermCounts().keys +
-        // A tag is also found by its stored keywords (the lexicon's related words), as the keyword index finds it.
-        MemoryTagKeywords.decode(node.metadata[TAG_KEYWORDS]).joinToString(" ") { it.first }.memoryTermCounts().keys
+        node.metadata.filterKeys { it !in UNINDEXED_METADATA }.values.joinToString(" ").memoryTermCounts().keys
 
 /** The words of a query, as an index of [memoryIndexTerms] holds them. */
 internal fun memoryQueryTerms(text: String): Set<String> = text.memoryTermCounts().keys

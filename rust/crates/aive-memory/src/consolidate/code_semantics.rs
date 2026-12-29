@@ -20,8 +20,6 @@ pub struct Hints {
     pub verb_candidates: Vec<String>,
 }
 
-const MAX_HINTS: usize = 64;
-
 fn re(pattern: String) -> Regex {
     Regex::new(&pattern).expect("the code-semantics pattern compiles")
 }
@@ -44,7 +42,7 @@ static PATH: LazyLock<Regex> = LazyLock::new(|| {
 static URL: LazyLock<Regex> = LazyLock::new(|| re(format!(r#"https?://[^{WS})'"]+"#)));
 static HTTP: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){AWB}(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)[{WS}]+([^{WS}]+)?"
+        r"{AWB}(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)[{WS}]+(/[^{WS}]*|https?://[^{WS}]+)"
     ))
 });
 static SHELL_ACTION: LazyLock<Regex> = LazyLock::new(|| {
@@ -68,7 +66,7 @@ const CONTROL_WORDS: &[&str] = &[
     "if", "for", "while", "when", "switch", "catch", "return", "super", "this",
 ];
 
-/// `normalizeAction`.
+/// The plain form of an action word: the same verb, never another one that means much the same.
 pub fn normalize_action(value: &str) -> String {
     let lower = lowercase(value);
     match lower.as_str() {
@@ -76,29 +74,33 @@ pub fn normalize_action(value: &str) -> String {
         "reads" | "reading" => "read",
         "writes" | "wrote" | "writing" => "write",
         "updates" | "updated" | "updating" => "update",
-        "deletes" | "deleted" | "deleting" | "remove" | "removes" | "removed" => "delete",
-        "fetches" | "fetched" | "fetching" | "gets" | "getting" => "fetch",
+        "deletes" | "deleted" | "deleting" => "delete",
+        "removes" | "removed" => "remove",
+        "fetches" | "fetched" | "fetching" => "fetch",
+        "gets" | "getting" => "get",
         "parses" | "parsed" | "parsing" => "parse",
         "validates" | "validated" | "validating" => "validate",
-        "serializes" | "serialized" | "serializing" | "encode" | "encodes" | "encoded" => {
-            "serialize"
-        }
-        "deserializes" | "deserialized" | "deserializing" | "decode" | "decodes" | "decoded" => {
-            "deserialize"
-        }
+        "serializes" | "serialized" | "serializing" => "serialize",
+        "encodes" | "encoded" => "encode",
+        "deserializes" | "deserialized" | "deserializing" => "deserialize",
+        "decodes" | "decoded" => "decode",
         "merges" | "merged" | "merging" => "merge",
-        "compiles" | "compiled" | "compiling" | "build" | "builds" | "building" | "assemble"
-        | "assembles" => "build",
-        "tests" | "tested" | "testing" | "verify" | "verifies" | "verified" | "verifying" => "test",
-        "deploys" | "deployed" | "deploying" | "release" | "releases" | "released" => "deploy",
+        "compiles" | "compiled" | "compiling" => "compile",
+        "builds" | "building" => "build",
+        "assembles" => "assemble",
+        "tests" | "tested" | "testing" => "test",
+        "verifies" | "verified" | "verifying" => "verify",
+        "deploys" | "deployed" | "deploying" => "deploy",
+        "releases" | "released" => "release",
         "commits" | "committed" | "committing" => "commit",
         "maps" | "mapped" | "mapping" => "map",
         "filters" | "filtered" | "filtering" => "filter",
         "sorts" | "sorted" | "sorting" => "sort",
         "loads" | "loaded" | "loading" => "load",
-        "saves" | "saved" | "saving" | "persist" | "persists" | "persisted" => "persist",
-        "send" | "sends" | "sent" => "send",
-        "receive" | "receives" | "received" => "receive",
+        "saves" | "saved" | "saving" => "save",
+        "persists" | "persisted" => "persist",
+        "sends" | "sent" => "send",
+        "receives" | "received" => "receive",
         _ => return lower,
     }
     .to_string()
@@ -174,9 +176,7 @@ pub fn extract_code_semantic_hints(text: &str) -> Hints {
     }
     for m in HTTP.captures_iter(text) {
         verbs.insert(lowercase(&m[1]));
-        if let Some(target) = m.get(2) {
-            add(&mut nouns, target.as_str());
-        }
+        add(&mut nouns, &m[2]);
     }
     for m in SHELL_ACTION.captures_iter(text) {
         let action = normalize_action(&m[1]);
@@ -199,10 +199,7 @@ pub fn extract_code_semantic_hints(text: &str) -> Hints {
         }
     }
     let keep = |set: IndexSet<String>| -> Vec<String> {
-        set.into_iter()
-            .filter(|s| !is_blank(s))
-            .take(MAX_HINTS)
-            .collect()
+        set.into_iter().filter(|s| !is_blank(s)).collect()
     };
     Hints {
         noun_candidates: keep(nouns),
@@ -225,5 +222,25 @@ mod tests {
             .contains(&"fooBar.createUser".to_string()));
         assert!(hints.verb_candidates.contains(&"create".to_string()));
         assert!(hints.verb_candidates.contains(&"get".to_string()));
+        assert!(hints.noun_candidates.contains(&"/api/items.".to_string()));
+        let prose = extract_code_semantic_hints("We get the report and put it away");
+        assert!(prose.noun_candidates.is_empty(), "{prose:?}");
+    }
+
+    #[test]
+    fn an_action_keeps_its_own_verb() {
+        for (word, verb) in [
+            ("saved", "save"),
+            ("persisted", "persist"),
+            ("removed", "remove"),
+            ("gets", "get"),
+            ("verified", "verify"),
+            ("encoded", "encode"),
+            ("compiled", "compile"),
+            ("releases", "release"),
+        ] {
+            assert_eq!(normalize_action(word), verb);
+            assert_eq!(normalize_action(verb), verb);
+        }
     }
 }

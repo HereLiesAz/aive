@@ -8,26 +8,24 @@ data class HabitOffer(
 )
 
 /**
- * Picks the few formed habits worth putting in front of a model. The offer text is the native core's
+ * Picks the formed habits a task names, to put in front of a model. The offer text is the native core's
  * ([habitOfferTextNatively], [describeHabitsNatively]). It does not score a habit as good or bad: a habit is
  * something the model may use or not.
  */
 object HabitOffers {
-    const val MAX_OFFERS = 3
-
     /** A habit's cue: the plain words of its operation, which are what a task would name (the native core's). */
     fun cuesOf(habit: FormedHabit): List<String> = cuesOf(habit.operation)
 
     fun cuesOf(operation: String): List<String> = habitCuesOfNatively(operation)
 
     /**
-     * The offered habits whose cue appears in [objective], most matched first, then most used. At
-     * most [MAX_OFFERS]. A habit still forming is never offered; an active override is shown wherever its cue
+     * The offered habits whose cue appears in [objective], most matched first, then most used, however many
+     * there are. A habit still forming is never offered; an override is shown wherever its cue
      * appears, even before the habit is offered (the native core's rule, [habitValuesSelectNatively]).
      */
     fun select(habits: List<FormedHabit>, objective: String): List<HabitOffer> = habitValuesSelectNatively(habits, objective)
 
-    /** The sequences whose first step a task names, at most two (the native core's). */
+    /** The sequences whose first step a task names (the native core's). */
     fun selectSequences(sequences: List<FormedSequence>, objective: String): List<FormedSequence> =
         habitValuesSelectSequencesNatively(sequences, objective)
 
@@ -44,8 +42,7 @@ object HabitOffers {
         val flagsHandled: Int,
         val flagsKeeper: Int,
         val openContrastsUnanswered: Int,
-        val activeOverrides: Int,
-        val superseded: Int,
+        val overrides: Int,
         val sequences: Int,
     )
 

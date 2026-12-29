@@ -1,4 +1,5 @@
-//! The ledger a habit is computed from, in plain words (`HabitLog.kt`): one line per receipt, newest first.
+//! The ledger a habit is computed from, in plain words (`HabitLog.kt`): one line per receipt, newest first,
+//! and one for the runs that were folded into the habit.
 //! Nothing here is a summary or a score; it is what was recorded.
 
 use super::kotlin::{cmp_utf16, squash_spaces};
@@ -156,6 +157,25 @@ fn entry_of(trace: &ProcedureTrace) -> HabitLogEntry {
             t.push_str(&format!(" ({op})"));
         }
         (LogKind::Decision, t)
+    } else if let Some(folded) = &trace.folded {
+        let times = match folded.uses {
+            1 => "once".to_string(),
+            n => format!("{n} times"),
+        };
+        let reviewed = match trace.verification {
+            ProcedureTraceVerification::Unknown => "",
+            ProcedureTraceVerification::Verified => ", approved by a reviewer",
+            ProcedureTraceVerification::Rejected => ", turned back by a reviewer",
+        };
+        (
+            LogKind::Finished,
+            format!(
+                "{} {times}{place}{values}{reviewed}, first at {} UTC, run {}",
+                trace.outcome.name().to_lowercase(),
+                minute_text(folded.first_at_epoch_millis),
+                trace.workflow_id
+            ),
+        )
     } else if trace.phase == ProcedureTracePhase::Verification {
         let t = if trace.executor_kind == super::formation::KEEPER_DECLINE_KIND {
             format!("you declined its approval task{place}")

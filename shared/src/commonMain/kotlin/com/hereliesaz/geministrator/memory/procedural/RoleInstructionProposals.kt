@@ -73,7 +73,7 @@ data class RoleInstructionChange(
 )
 
 @Serializable
-enum class RoleInstructionProposalStatus { Pending, Approved, Dismissed, Superseded }
+enum class RoleInstructionProposalStatus { Pending, Approved, Dismissed }
 
 /** A reviewable edit of one role's instructions: [baseInstructions] -> [proposedInstructions]. */
 @Serializable
@@ -85,7 +85,7 @@ data class RoleInstructionProposal(
     val changes: List<RoleInstructionChange>,
     val createdAtEpochMillis: Long,
     val status: RoleInstructionProposalStatus = RoleInstructionProposalStatus.Pending,
-    /** When it stopped being pending (approved, dismissed or superseded); null while pending and for proposals saved before it was kept. */
+    /** When it stopped being pending (approved or dismissed); null while pending. */
     val decidedAtEpochMillis: Long? = null,
 ) {
     /** A unified-style diff of the instructions, for review and copying. */
@@ -183,7 +183,6 @@ object RoleInstructionProposer {
     const val FAILURES_BEFORE_FIX_THRESHOLD: Int = 2
     /** This many corrective keeper messages to one role make a standing correction. */
     const val KEEPER_CORRECTION_THRESHOLD: Int = 2
-    private const val MAX_LINES_PER_KIND: Int = 5
 
     private val correctionCue = Regex(
         "\\b(don't|don’t|dont|do not|never|always|instead|stop|wrong|should|must|remember)\\b",
@@ -202,7 +201,6 @@ object RoleInstructionProposer {
             .filter { (normalized, group) -> normalized.isNotBlank() && group.size >= REPEATED_FAILURE_THRESHOLD }
             .entries
             .sortedWith(compareByDescending<Map.Entry<String, List<RoleObservation>>> { it.value.size }.thenBy { it.key })
-            .take(MAX_LINES_PER_KIND)
         val repeatedReasons = repeated.mapTo(hashSetOf()) { it.key }
         val changes = mutableListOf<RoleInstructionChange>()
         repeated.forEach { (_, group) ->
@@ -231,13 +229,12 @@ object RoleInstructionProposer {
                     evidence = before + fix,
                 )
             }
-            .take(MAX_LINES_PER_KIND)
             .forEach { changes += it }
         val corrections = mine
             .filter { it.kind == RoleObservationKind.KeeperMessage && isCorrection(it.detail) }
             .sortedBy { it.atEpochMillis }
         if (corrections.size >= KEEPER_CORRECTION_THRESHOLD) {
-            corrections.distinctBy { it.detail.trim().lowercase() }.takeLast(MAX_LINES_PER_KIND).forEach { correction ->
+            corrections.distinctBy { it.detail.trim().lowercase() }.forEach { correction ->
                 changes += RoleInstructionChange(
                     line = "The user has corrected this before: \"${quoted(correction.detail)}\".",
                     kind = RoleInstructionEvidenceKind.KeeperCorrection,
@@ -318,19 +315,28 @@ data class RoleInstructionProposalState(
 /**
  * The queue of proposed role-instruction edits. It never writes a role: [approve] only returns the
  * edited collection after an explicit keeper decision, and a proposal whose role changed since it
- * was drafted is superseded rather than applied. [load]/[save] persist the bounded state as JSON.
+ * was drafted is drafted again against the role as it is now rather than applied. [load]/[save]
+ * persist the state as JSON, every observation and decision kept. A stored state that cannot be
+ * read is [unreadable]: it is left as it is, and nothing is observed or decided over it.
  * Not thread-safe; call it from one thread (the UI's).
  */
 class RoleInstructionProposalLedger(
-    private val load: () -> String? = { null },
+    load: () -> String? = { null },
     private val save: (String) -> Unit = {},
-    private val maxObservations: Int = 500,
-    private val maxHistory: Int = 200,
     /** The time a decision is stamped with, in epoch milliseconds. */
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
-    private val mutableState = MutableStateFlow(decode(load()))
+    private val mutableState = MutableStateFlow(RoleInstructionProposalState())
     val state: StateFlow<RoleInstructionProposalState> = mutableState.asStateFlow()
+
+    /** True when a state is stored that cannot be read. */
+    val unreadable: Boolean
+
+    init {
+        val stored = load()?.let { text -> runCatching { json.decodeFromString(RoleInstructionProposalState.serializer(), text) } }
+        stored?.getOrNull()?.let { mutableState.value = it }
+        unreadable = stored?.isFailure == true
+    }
 
     fun pendingFor(roleId: RoleDefinitionId): List<RoleInstructionProposal> = mutableState.value.pendingFor(roleId)
 
@@ -343,8 +349,7 @@ class RoleInstructionProposalLedger(
         val current = mutableState.value
         val known = current.observations.mapTo(hashSetOf()) { it.key }
         val added = observations.filter { known.add(it.key) }
-        val merged = (current.observations + added).takeLast(maxObservations)
-        commit(redraft(current.copy(observations = merged), roles, nowEpochMillis))
+        commit(redraft(current.copy(observations = current.observations + added), roles, nowEpochMillis))
     }
 
     /**
@@ -357,7 +362,8 @@ class RoleInstructionProposalLedger(
     /**
      * What [approve] would do, without marking the proposal approved: for a caller that saves the role itself and
      * marks it with [markApproved] only once the save has succeeded, so a save that fails leaves the proposal
-     * pending instead of decided and its lines never proposed again. A role that has changed still supersedes it.
+     * pending instead of decided and its lines never proposed again. For a role that has changed, the proposal is
+     * drafted again against its present text, under the same id, for the keeper to read before deciding.
      */
     fun evaluate(proposalId: String, roles: List<RoleDefinition>): RoleInstructionApproval {
         val current = mutableState.value
@@ -366,7 +372,7 @@ class RoleInstructionProposalLedger(
         } ?: return RoleInstructionApproval.NotFound
         val role = roles.firstOrNull { it.id == proposal.roleId }
         if (role == null || role.instructions != proposal.baseInstructions) {
-            commit(current.withStatus(proposalId, RoleInstructionProposalStatus.Superseded, clock()))
+            commit(redraft(current, roles, clock()))
             return RoleInstructionApproval.Stale
         }
         val updated = role.copy(instructions = proposal.proposedInstructions)
@@ -416,22 +422,18 @@ class RoleInstructionProposalLedger(
             val unchanged = pending != null &&
                 pending.baseInstructions == role.instructions &&
                 pending.changes.map { it.line } == changes.map { it.line }
-            if (unchanged) return@forEach
-            if (pending != null) {
-                proposals = proposals.map {
-                    if (it.id == pending.id) it.copy(status = RoleInstructionProposalStatus.Superseded, decidedAtEpochMillis = now) else it
-                }
-            }
-            if (changes.isNotEmpty()) {
-                proposals = proposals + RoleInstructionProposal(
-                    id = "rip-${nextId++}",
-                    roleId = role.id,
-                    baseInstructions = role.instructions,
-                    proposedInstructions = RoleInstructionProposer.applyLines(role.instructions, changes.map { it.line }),
-                    changes = changes,
-                    createdAtEpochMillis = now,
-                )
-            }
+            // With no line left to add, a draft already waiting stays as it is for the keeper to dismiss.
+            if (unchanged || changes.isEmpty()) return@forEach
+            val draft = RoleInstructionProposal(
+                id = pending?.id ?: "rip-${nextId++}",
+                roleId = role.id,
+                baseInstructions = role.instructions,
+                proposedInstructions = RoleInstructionProposer.applyLines(role.instructions, changes.map { it.line }),
+                changes = changes,
+                createdAtEpochMillis = now,
+            )
+            // A draft is worked out from the observations, which are all kept, so the waiting one is brought up to date in place.
+            proposals = if (pending == null) proposals + draft else proposals.map { if (it.id == draft.id) draft else it }
         }
         return state.copy(proposals = proposals, nextId = nextId)
     }
@@ -444,22 +446,13 @@ class RoleInstructionProposalLedger(
         copy(proposals = proposals.map { if (it.id == id) it.copy(status = status, decidedAtEpochMillis = at) else it })
 
     private fun commit(next: RoleInstructionProposalState) {
-        val pending = next.proposals.filter { it.status == RoleInstructionProposalStatus.Pending }
-        val history = next.proposals.filter { it.status != RoleInstructionProposalStatus.Pending }.takeLast(maxHistory)
-        val bounded = next.copy(
-            proposals = next.proposals.filter { it in pending || it in history },
-            dismissed = next.dismissed.takeLast(maxHistory * 4),
-        )
-        mutableState.value = bounded
-        runCatching { save(json.encodeToString(RoleInstructionProposalState.serializer(), bounded)) }
+        if (unreadable) return
+        mutableState.value = next
+        runCatching { save(json.encodeToString(RoleInstructionProposalState.serializer(), next)) }
     }
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-
-        fun decode(encoded: String?): RoleInstructionProposalState = encoded
-            ?.let { runCatching { json.decodeFromString(RoleInstructionProposalState.serializer(), it) }.getOrNull() }
-            ?: RoleInstructionProposalState()
     }
 }
 

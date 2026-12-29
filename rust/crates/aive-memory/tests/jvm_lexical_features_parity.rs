@@ -1,10 +1,7 @@
-//! The lexical analyzer against the real Kotlin jar driven from Java (`scripts/gen-jvm-memory-lexical-features-fixture.java`): 600 texts'
-//! features (kind, value, confidence within 2e-5, order), their terms (`memoryLexicalTerms`), and 1,500 pairs' strongest evidence
-//! (`strongestMemoryLexicalPairEvidence`). Break tests: a changed text changes the evidence, and unrelated texts share none.
+//! 600 texts' features (kind, value, confidence within 2e-5, order) and their terms. The answers were the Kotlin analyzer's, which is gone;
+//! 111 of them were changed on 2026-12-29, when "saved", "removes", "got" and "verify" stopped being answered with another verb.
 
-use aive_memory::consolidate::lexical::{
-    lexical_features, lexical_terms, strongest_pair_evidence, FeatureKind, RuleBased,
-};
+use aive_memory::consolidate::lexical::{lexical_features, lexical_terms};
 
 const TOLERANCE: f32 = 2e-5;
 const FIXTURE: &str = include_str!("data/jvm_memory_lexical_features_fixture.txt");
@@ -25,8 +22,8 @@ fn bits(s: &str) -> f32 {
 }
 
 #[test]
-fn texts_features_terms_and_pair_evidence_match_kotlin() {
-    let (mut texts, mut pairs, mut some) = (0, 0, 0);
+fn texts_features_and_terms_are_as_recorded() {
+    let mut texts = 0;
     for line in FIXTURE.lines() {
         let f: Vec<&str> = line.split(' ').collect();
         match f[0] {
@@ -57,42 +54,8 @@ fn texts_features_terms_and_pair_evidence_match_kotlin() {
                 assert_eq!(lexical_terms(&text), terms, "{text:?}");
                 texts += 1;
             }
-            "P" => {
-                let (l, r) = (dec(f[1]), dec(f[2]));
-                let got = strongest_pair_evidence(&l, &r, &RuleBased);
-                if f[3] == "-" {
-                    assert!(got.is_none(), "{l:?} / {r:?}: {got:?}");
-                } else {
-                    let p: Vec<&str> = f[3].split(':').collect();
-                    let g = got.unwrap_or_else(|| panic!("{l:?} / {r:?}: expected evidence"));
-                    assert_eq!(format!("{:?}", g.kind), p[0]);
-                    assert_eq!(g.value, dec(p[1]));
-                    assert!((g.weight - bits(p[2])).abs() <= TOLERANCE);
-                    some += 1;
-                }
-                pairs += 1;
-            }
             other => panic!("unknown line {other}"),
         }
     }
-    assert_eq!((texts, pairs), (600, 1500));
-    assert!(some > 100, "the fixture should exercise evidence ({some})");
-}
-
-#[test]
-fn a_changed_text_changes_the_evidence() {
-    let shared = strongest_pair_evidence(
-        "the parser deploys the report",
-        "a parser deploys the report",
-        &RuleBased,
-    )
-    .unwrap();
-    assert_eq!(shared.kind, FeatureKind::SubjectVerbObject);
-    assert!(strongest_pair_evidence(
-        "the parser deploys the report",
-        "the cache is warm",
-        &RuleBased
-    )
-    .is_none());
-    assert!(strongest_pair_evidence("", "", &RuleBased).is_none());
+    assert_eq!(texts, 600);
 }

@@ -30,16 +30,15 @@ class BisociationReachStore(private val settings: Settings?) {
  * search or the prompt is written here; pair text is memory text.
  */
 object BisociateAction {
-    fun pairLines(snapshot: MemorySnapshot, text: String, reach: BisociationReach, embed: ((String) -> List<Double>?)? = null): List<String> =
-        BisociationSource.candidatesFor(snapshot, text, reach.pairs, embed)
+    suspend fun pairLines(store: MemoryStore, text: String, reach: BisociationReach, embed: ((String) -> List<Double>?)? = null): List<String> =
+        BisociationSource.candidatesFor(store, text, reach.pairs, embed)
 
     /**
-     * The pairs the planner is given for a goal, from [sources] (the banks within the plan's heredity), reading one at a time
-     * ([snapshotOf]) so no more than one snapshot is held. As many as the keeper's [reach] allows.
+     * The pairs the planner is given for a goal, from [sources] (the banks within the plan's heredity, each opened with [storeOf]). As many as the keeper's [reach] allows.
      */
-    suspend fun plannerPairsOf(sources: List<String>, goal: String, reach: BisociationReach, snapshotOf: suspend (String) -> MemorySnapshot): List<String> {
+    suspend fun plannerPairsOf(sources: List<String>, goal: String, reach: BisociationReach, storeOf: suspend (String) -> MemoryStore): List<String> {
         val found = LinkedHashSet<String>()
-        for (source in sources) found += BisociationSource.candidatesFor(snapshotOf(source), goal, reach.pairs)
+        for (source in sources) found += BisociationSource.candidatesFor(storeOf(source), goal, reach.pairs)
         return found.toList().take(reach.pairs)
     }
 
@@ -50,11 +49,11 @@ object BisociateAction {
             else -> synthesisInstruction(mode) + "\nPair: " + line
         }
 
-    fun prompts(
-        snapshot: MemorySnapshot,
+    suspend fun prompts(
+        store: MemoryStore,
         text: String,
         reach: BisociationReach,
         mode: SynthesisMode = SynthesisMode.CREATIVE_WRITING,
         embed: ((String) -> List<Double>?)? = null,
-    ): List<String> = pairLines(snapshot, text, reach, embed).map { promptFor(it, mode) }
+    ): List<String> = pairLines(store, text, reach, embed).map { promptFor(it, mode) }
 }

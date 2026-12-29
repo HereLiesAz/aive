@@ -57,11 +57,11 @@ class MemoryLayerSettingsTest {
     @Test
     fun unavailableEnginesFallBackWithAReason() {
         val settings = MemoryLayerSettings()
-            .withEngine(MemoryMicroAgentRole.SummarySynthesizer, MemoryStageEngine(MemoryEngineKind.LocalModel))
+            .withEngine(MemoryMicroAgentRole.AssociationLinker, MemoryStageEngine(MemoryEngineKind.LocalModel))
             .withEngine(MemoryMicroAgentRole.Sectioner, MemoryStageEngine(MemoryEngineKind.HostedModel, providerId = "llm7"))
         val assembly = settings.assembleAgents(object : MemoryEngineProvider {})
-        assertEquals(MemoryEngineKind.Programmatic, assembly.resolved.getValue(MemoryMicroAgentRole.SummarySynthesizer))
-        assertEquals(setOf(MemoryMicroAgentRole.SummarySynthesizer, MemoryMicroAgentRole.Sectioner), assembly.fallbacks.keys)
+        assertEquals(MemoryEngineKind.Programmatic, assembly.resolved.getValue(MemoryMicroAgentRole.AssociationLinker))
+        assertEquals(setOf(MemoryMicroAgentRole.AssociationLinker, MemoryMicroAgentRole.Sectioner), assembly.fallbacks.keys)
     }
 
     @Test
@@ -100,13 +100,20 @@ class MemoryLayerSettingsTest {
     }
 
     @Test
+    fun onlyAssociationHasALocalModel() {
+        assertFailsWith<IllegalArgumentException> {
+            MemoryLayerSettings().withEngine(MemoryMicroAgentRole.SummarySynthesizer, MemoryStageEngine(MemoryEngineKind.LocalModel))
+        }
+    }
+
+    @Test
     fun storePersistsAndPublishes() {
         val settings = MapSettings()
         val store = MemoryLayerSettingsStore(settings)
-        store.update { it.copy(creaturesSortMemory = true).withEngine(MemoryMicroAgentRole.CategoryClassifier, MemoryStageEngine(MemoryEngineKind.LocalModel)) }
+        store.update { it.copy(creaturesSortMemory = true).withEngine(MemoryMicroAgentRole.AssociationLinker, MemoryStageEngine(MemoryEngineKind.LocalModel)) }
         assertTrue(store.state.value.creaturesSortMemory)
         val reopened = MemoryLayerSettingsStore(settings).state.value
-        assertEquals(MemoryEngineKind.LocalModel, reopened.engineFor(MemoryMicroAgentRole.CategoryClassifier).kind)
+        assertEquals(MemoryEngineKind.LocalModel, reopened.engineFor(MemoryMicroAgentRole.AssociationLinker).kind)
         assertTrue(reopened.creaturesSortMemory)
     }
 

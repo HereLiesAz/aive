@@ -1,7 +1,7 @@
-//! A bench, not a check: the median time of the habit scanners that read text with regular expressions (redaction, caution
+//! A bench: the median time of the habit scanners that read text with regular expressions (redaction, caution
 //! sentences, cue words, the replay guards, criteria). Run with
-//! `cargo test --release -p aive-memory --test regex_bench -- --ignored --nocapture`; it prints median ns per call and MB/s, and
-//! asserts only the outputs it can name, so a faster scanner that changes a result fails here first.
+//! `cargo test --release -p aive-memory --test regex_bench -- --ignored --nocapture`; it prints median ns per call and MB/s.
+//! What the scanners say of the same inputs is checked in every run ([`the_scanners_still_find_what_they_found`]).
 
 use aive_memory::consolidate::{code_semantics, salience, sentences};
 use aive_memory::habits::cues::{matches, words_of};
@@ -43,9 +43,16 @@ fn report(name: &str, bytes: usize, ns: f64) {
     );
 }
 
-#[test]
-#[ignore = "a bench; run it with --ignored --nocapture"]
-fn habit_scanners() {
+struct Inputs {
+    text: String,
+    clean: String,
+    cues: Vec<String>,
+    cue_words: HashSet<String>,
+    command_text: String,
+    task_criteria: Vec<String>,
+}
+
+fn inputs() -> Inputs {
     let text = prose();
     let clean = "a normal sentence about a build and its output. ".repeat(64);
     let cues = vec!["build".to_string(), "workflow".to_string()];
@@ -55,7 +62,27 @@ fn habit_scanners() {
         "at most 40 words".to_string(),
         "must not include \"foo\"".to_string(),
     ];
+    Inputs {
+        text,
+        clean,
+        cues,
+        cue_words,
+        command_text,
+        task_criteria,
+    }
+}
 
+/// What the scanners must still say of the bench's inputs, whatever their speed.
+#[test]
+fn the_scanners_still_find_what_they_found() {
+    let Inputs {
+        text,
+        clean,
+        cues,
+        cue_words,
+        command_text,
+        ..
+    } = inputs();
     let scrubbed = scrub(&text);
     assert!(scrubbed.contains("Bearer [redacted]") && scrubbed.contains("password=[redacted]"));
     assert!(!scrubbed.contains("hunter22") && !scrubbed.contains("sk-abcdefghijklmnop1234"));
@@ -63,7 +90,19 @@ fn habit_scanners() {
     assert!(!aive_memory::habits::caution::recognize(&text, &cues).is_empty());
     assert!(guards::violation(&command_text, "").is_some());
     assert!(matches("rerun the build workflow now", &cue_words));
+}
 
+#[test]
+#[ignore = "a bench; run it with --ignored --nocapture"]
+fn habit_scanners() {
+    let Inputs {
+        text,
+        clean,
+        cues,
+        cue_words,
+        command_text,
+        task_criteria,
+    } = inputs();
     let mut sink = 0usize;
     report(
         "redact.scrub(secrets)",

@@ -25,9 +25,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * docs/RUST-MEMORY-SWITCHOVER.md, slice 7. [NativeWorkflowHabitObservers], the app's observers, reads a keeper declining and then approving a habit's
+ * docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7. [NativeWorkflowHabitObservers], the app's observers, reads a keeper declining and then approving a habit's
  * approval task: the decline is one receipt in the sink and read once, the approval reaches the ledger the
- * keeper's screens read. Not yet run: Gradle is not run for this change.
+ * keeper's screens read.
  */
 class NativeWorkflowHabitObserversTest {
     @Test
@@ -45,8 +45,7 @@ class NativeWorkflowHabitObserversTest {
             createdAtEpochMillis = 1L, updatedAtEpochMillis = 5_000L,
         )
         val received = mutableListOf<ProcedureTrace>()
-        var stored: String? = "{}"
-        val ledger = HabitReplayLedger({ stored }, { stored = it })
+        val ledger = HabitReplayLedger()
         val events = object : WorkflowEventSink {
             override suspend fun append(event: WorkflowEvent) = Unit
         }
@@ -60,5 +59,10 @@ class NativeWorkflowHabitObserversTest {
         observers.observe(project, definition, run(TaskRunStatus.Completed))
         assertTrue("github-action:ci.yml" in ledger.state.value.continuedUseOperations)
         assertTrue(observers.takeChoices().isEmpty())
+
+        // The keeper's revoke is an edit of the same ledger: reading the run again does not write the approval back over it.
+        ledger.revokeContinuedUse("github-action:ci.yml")
+        observers.observe(project, definition, run(TaskRunStatus.Completed))
+        assertTrue(ledger.state.value.continuedUseOperations.isEmpty())
     }
 }

@@ -1,3 +1,4 @@
+// FROZEN: the Kotlin this drove, or the jar it was driven from (`memoryServer`), is gone, so it cannot be run again. It is kept to say how the fixture was made.
 // Regenerates rust/crates/aive-memory/tests/data/jvm_memory_action_fixture.txt: the Kotlin action fold, ActionFrameText.kt and ActionFold.kt
 // (parse, render, readFolded, fold, plan, stepsOf, contrast, register), `actionFolds` and the action `BridgeFold.batch` of MemoryConsolidation.kt,
 // and the contrast step with real action steps (MemoryVariantRegister.contrastMutation), transcribed into Java. The JSON elements are the REAL
@@ -388,7 +389,7 @@ public class gen_jvm_memory_action_fixture {
         Map<String, Step> steps = stepsOf(b, sections); if (steps.isEmpty()) return List.of();
         Map<String, Ep> eps = new HashMap<>(); for (Ep e : b.episodes) eps.put(e.id, e);
         Set<String> superseded = b.edges.stream().filter(e -> e.rel.equals("Supersedes")).map(e -> e.to).collect(Collectors.toSet());
-        Set<String> folded = b.edges.stream().filter(e -> e.rel.equals("CondensedFrom")).map(e -> e.to).collect(Collectors.toSet());
+        Set<String> folded = b.edges.stream().filter(e -> e.rel.equals("ConsolidatedFrom")).map(e -> e.to).collect(Collectors.toSet());
         List<N> current = b.nodes.stream().filter(n -> steps.containsKey(n.id) && !superseded.contains(n.id) && !folded.contains(n.id) && !n.eps.isEmpty() && n.eps.stream().noneMatch(protectedEps::contains)
             && n.eps.stream().allMatch(e -> Objects.equals(eps.get(e) == null ? null : eps.get(e).project, projectId))).toList();
         java.util.function.ToLongFunction<N> latest = n -> n.eps.stream().map(eps::get).filter(Objects::nonNull).mapToLong(e -> e.created).max().orElse(Long.MAX_VALUE);
@@ -412,7 +413,7 @@ public class gen_jvm_memory_action_fixture {
     }
     static List<E> actionVersionEdges(N version, Plan p, long now) {
         List<E> edges = new ArrayList<>();
-        for (N m : p.nodes) { E e = new E(); e.id = version.id + ":condensedfrom:" + m.id; e.from = version.id; e.to = m.id; e.rel = "CondensedFrom"; e.created = now; edges.add(e); }
+        for (N m : p.nodes) { E e = new E(); e.id = version.id + ":condensedfrom:" + m.id; e.from = version.id; e.to = m.id; e.rel = "ConsolidatedFrom"; e.created = now; edges.add(e); }
         return edges;
     }
 
@@ -538,7 +539,7 @@ public class gen_jvm_memory_action_fixture {
             }
             if (rnd(2) == 0) { N n = new N(); n.id = "action:decoy"; n.kind = "Context"; n.text = b.nodes.get(0).text; n.eps.add("ep0"); n.created = 5; n.meta.put("semanticSource", "action-fold"); b.nodes.add(n); }
             if (rnd(2) == 0) { N n = new N(); n.id = "typed"; n.kind = "Context"; n.text = b.nodes.get(0).text; n.eps.add("ep1"); n.secs.add("msg"); n.created = 6; b.nodes.add(n); }
-            int nEdges = rnd(4); for (int i = 0; i < nEdges; i++) { E e = new E(); e.id = "e" + i; e.from = pick(b.nodes).id; e.to = pick(b.nodes).id; if (e.from.equals(e.to)) continue; e.rel = pick(new String[]{"Supersedes", "CondensedFrom", "Attests"}); e.created = i; b.edges.add(e); }
+            int nEdges = rnd(4); for (int i = 0; i < nEdges; i++) { E e = new E(); e.id = "e" + i; e.from = pick(b.nodes).id; e.to = pick(b.nodes).id; if (e.from.equals(e.to)) continue; e.rel = pick(new String[]{"Supersedes", "ConsolidatedFrom", "Attests"}); e.created = i; b.edges.add(e); }
             int policyBatch = 2 + rnd(4); String project = rnd(3) == 0 ? null : "p" + rnd(2); Set<String> prot = new LinkedHashSet<>(); if (rnd(3) == 0) prot.add("ep" + rnd(nEps));
             out.append("AB ").append(nEps).append(' ').append(b.nodes.size()).append(' ').append(b.edges.size()).append(' ').append(list(sections)).append(' ').append(policyBatch).append(' ').append(opt(project)).append(' ').append(list(prot)).append('\n');
             for (Ep e : b.episodes) out.append("EP ").append(h(e.id)).append(' ').append(opt(e.project)).append(' ').append(e.created).append(' ').append(h(e.session)).append(' ').append(opt(e.workflow)).append(' ').append(opt(e.task)).append(' ').append(opt(e.role)).append('\n');

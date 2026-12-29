@@ -1,4 +1,4 @@
-//! The habit logic that reads formed values rather than receipts, across the boundary (slice 6 of `docs/RUST-MEMORY-SWITCHOVER.md`, fifth
+//! The habit logic that reads formed values rather than receipts, across the boundary (slice 6 of `docs/archive/RUST-MEMORY-SWITCHOVER.md`, fifth
 //! step): whether a habit is eligible to be proposed as a step, the stand-in habit of a slotted fold, which habits and sequences an
 //! objective names, the counts the Habits panel shows, the `seq:` reference format, a body's frame, and an action body read back as its
 //! fields. Every call is pure: values in (the flat records `habits_formation` hands out), answers out.
@@ -12,6 +12,7 @@ use crate::habits_formation::{
 };
 use crate::FfiError;
 use aive_memory::habits::action::{action_habits, frame_of, ActionBody};
+use aive_memory::habits::caution;
 use aive_memory::habits::formation::{
     FormedHabit, HabitContrast, HabitEnvironment, HabitFlags, HabitOverride, HabitSlot,
     HabitSlotValue, HabitStrength,
@@ -70,7 +71,7 @@ fn override_of(o: &HabitOverrideRecord) -> HabitOverride {
         at_epoch_millis: o.at_epoch_millis,
         uses_since: size(o.uses_since),
         alternative_uses: o.alternative_uses.map(size),
-        retired: o.retired,
+        alternative_completed_uses: o.alternative_completed_uses.map(size),
     }
 }
 
@@ -112,8 +113,6 @@ pub(crate) fn habit_of(r: &FormedHabitRecord) -> Result<FormedHabit, FfiError> {
                 .map(|n| serde_json::from_str(n).map_err(invalid))
                 .collect::<Result<_, _>>()?,
         },
-        version: size(r.version),
-        earlier_uses: size(r.earlier_uses),
         open_contrasts: r.open_contrasts.iter().map(contrast_of).collect(),
         contrasts_before_decline: r.contrasts_before_decline.iter().map(contrast_of).collect(),
         last_deliberation: r
@@ -144,18 +143,24 @@ fn habits_of(records: &[FormedHabitRecord]) -> Result<Vec<FormedHabit>, FfiError
     records.iter().map(habit_of).collect()
 }
 
+/// The ledger state a caller hands in. What cannot be read is an error, never an empty ledger: the keeper's bounds are in it.
+pub(crate) fn ledger_state(state: Option<&str>) -> Result<ReplayLedgerState, FfiError> {
+    state.map_or_else(
+        || Ok(ReplayLedgerState::default()),
+        |t| serde_json::from_str(t).map_err(invalid),
+    )
+}
+
 /// For each habit, whether the ledger lets a task propose it as a step (Kotlin `HabitStepReplay.eligible`): offered, enough approved uses
-/// since the last decline, no recent failure, no open contrast, no standing override, not placed on another node, and the keeper's bounds
-/// permit it. `ledger` is the stored text (none: nothing bounded or approved).
+/// since the last decline, no recent failure, no open contrast, not placed on another node, and the keeper's bounds
+/// permit it. `ledger` is the ledger's state
+/// (`NativeReplayLedger::state`; none: nothing bounded or approved). A state that cannot be read is an error, never "no bounds".
 #[uniffi::export]
 pub fn habit_values_eligible(
     habits: Vec<FormedHabitRecord>,
     ledger: Option<String>,
 ) -> Result<Vec<bool>, FfiError> {
-    let state: ReplayLedgerState = ledger
-        .as_deref()
-        .and_then(|t| serde_json::from_str(t).ok())
-        .unwrap_or_default();
+    let state = ledger_state(ledger.as_deref())?;
     Ok(habits_of(&habits)?
         .iter()
         .map(|h| eligible(h, &state))
@@ -178,7 +183,7 @@ pub struct HabitOfferRecord {
     pub matched_cues: Vec<String>,
 }
 
-/// The offered habits whose cue appears in `objective`, most matched first then most used, at most three (Kotlin `HabitOffers.select`).
+/// The offered habits whose cue appears in `objective`, most matched first then most used (Kotlin `HabitOffers.select`).
 #[uniffi::export]
 pub fn habit_values_select(
     habits: Vec<FormedHabitRecord>,
@@ -197,7 +202,7 @@ pub fn habit_values_select(
         .collect())
 }
 
-/// The positions (in `sequences`) of the sequences whose first step the objective names, at most two (Kotlin `HabitOffers.selectSequences`).
+/// The positions (in `sequences`) of the sequences whose first step the objective names (Kotlin `HabitOffers.selectSequences`).
 #[uniffi::export]
 pub fn habit_values_select_sequences(
     sequences: Vec<FormedSequenceRecord>,
@@ -232,8 +237,8 @@ pub struct HabitStatsRecord {
     pub flags_handled: i32,
     pub flags_keeper: i32,
     pub open_contrasts_unanswered: i32,
-    pub active_overrides: i32,
-    pub superseded: i32,
+    /// Habits with an override written about them.
+    pub overrides: i32,
     pub sequences: i32,
 }
 
@@ -257,8 +262,7 @@ pub fn habit_values_stats(
         flags_handled: n(s.flags_handled),
         flags_keeper: n(s.flags_keeper),
         open_contrasts_unanswered: n(s.open_contrasts_unanswered),
-        active_overrides: n(s.active_overrides),
-        superseded: n(s.superseded),
+        overrides: n(s.overrides),
         sequences: n(s.sequences),
     })
 }
@@ -310,6 +314,18 @@ pub fn action_body_fields(source: String) -> Option<ActionBodyFieldsRecord> {
     })
 }
 
+/// The sentences of `text` that warn about the work the words `cues` name, word for word.
+#[uniffi::export]
+pub fn caution_recognize(text: String, cues: Vec<String>) -> Vec<String> {
+    caution::recognize(&text, &cues)
+}
+
+/// The sentences about that work [`caution_recognize`] did not keep: what a clerk may be asked about.
+#[uniffi::export]
+pub fn caution_candidates(text: String, cues: Vec<String>) -> Vec<String> {
+    caution::candidates(&text, &cues)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,8 +356,6 @@ mod tests {
                 keeper: 0,
                 newest: Vec::new(),
             },
-            version: 1,
-            earlier_uses: 0,
             open_contrasts: Vec::new(),
             contrasts_before_decline: Vec::new(),
             last_deliberation: None,
@@ -371,13 +385,31 @@ mod tests {
             habit_values_eligible(habits.clone(), None).unwrap(),
             vec![true, false, false]
         );
-        let bounded = r#"{"operationBounds":{"github-action:ci.yml":{"maxSideEffect":"Reversible","allowedExecutors":[]}}}"#;
-        assert_eq!(
-            habit_values_eligible(habits[..1].to_vec(), Some(bounded.into()))
-                .unwrap()
-                .len(),
-            1
-        );
+        let bounded = |bounds: &str| {
+            let state = format!(r#"{{"operationBounds":{{"github-action:ci.yml":{bounds}}}}}"#);
+            habit_values_eligible(habits[..1].to_vec(), Some(state))
+        };
+        // A bound that forbids the step's side effect, or its executor, or every executor, keeps the habit off.
+        for forbids in [
+            r#"{"maxSideEffect":"Reversible"}"#,
+            r#"{"allowedExecutorKinds":["Deployment"]}"#,
+            r#"{"allowedExecutorKinds":[]}"#,
+        ] {
+            assert_eq!(bounded(forbids).unwrap(), vec![false], "{forbids}");
+        }
+        for permits in [
+            r#"{"maxSideEffect":"Privileged"}"#,
+            r#"{"allowedExecutorKinds":["GitHubAction"]}"#,
+        ] {
+            assert_eq!(bounded(permits).unwrap(), vec![true], "{permits}");
+        }
+        // A ledger that cannot be read does not mean there are no bounds.
+        for unreadable in ["{", r#"{"operationBound":{}}"#] {
+            assert!(matches!(
+                habit_values_eligible(habits[..1].to_vec(), Some(unreadable.into())),
+                Err(FfiError::ProcedureInvalid { .. })
+            ));
+        }
     }
 
     #[test]

@@ -12,10 +12,11 @@ internal object MemoryWebExport {
     /** The key the Memory Web's folder is kept under in [ArtifactFolderSettings] (it belongs to no project). */
     const val FOLDER_KEY = "memory-web"
 
-    /** [epochMillis] as "2026-11-20 18-05" (UTC): the part of an export's folder name that tells one export from the next. */
+    /** [epochMillis] as "2026-11-20 18-05-09-123" (UTC, to the millisecond): the part of an export's folder name that tells one export from the next. */
     fun stampOf(epochMillis: Long): String {
         val days = kotlin.math.floor(epochMillis / 86_400_000.0).toLong()
-        val minutes = (epochMillis - days * 86_400_000L) / 60_000L
+        val ofDay = epochMillis - days * 86_400_000L
+        val minutes = ofDay / 60_000L
         // Civil date from a day count (Howard Hinnant's algorithm), so no date library is needed.
         val z = days + 719_468L
         val era = kotlin.math.floor(z / 146_097.0).toLong()
@@ -27,10 +28,10 @@ internal object MemoryWebExport {
         val month = if (mp < 10L) mp + 3L else mp - 9L
         val year = yoe + era * 400L + if (month <= 2L) 1L else 0L
         fun two(n: Long) = n.toString().padStart(2, '0')
-        return "$year-${two(month)}-${two(day)} ${two(minutes / 60L)}-${two(minutes % 60L)}"
+        return "$year-${two(month)}-${two(day)} ${two(minutes / 60L)}-${two(minutes % 60L)}-${two(ofDay / 1_000L % 60L)}-${(ofDay % 1_000L).toString().padStart(3, '0')}"
     }
 
-    /** "Memory Web 2026-11-20 18-05": the subfolder of one export. */
+    /** "Memory Web 2026-11-20 18-05-09-123": the subfolder of one export. */
     fun subfolderFor(stamp: String): String = ArtifactFilePlanner.safeName("Memory Web $stamp", "Memory Web")
 
     /** Writes every note of [notes] (Rust makes them: `webNoteFilesForRun`) as `<title>.md` in [subfolder] of the chosen folder; says how many were and were not written. */

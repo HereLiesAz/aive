@@ -393,10 +393,10 @@ fn an_invalid_trace_is_not_recorded_and_does_not_bump_the_revision() {
 }
 
 #[test]
-fn every_receipt_is_kept_forever_past_any_former_cap() {
+fn receipts_that_name_no_operation_are_kept_whole_past_any_former_cap() {
     let (_, file) = dir();
     let mut store = sql("root", &file);
-    let receipt_n = |n: i64| with(trace_of("root", &format!("run-{n}"), n), |_| {});
+    let receipt_n = |n: i64| trace_of("root", &format!("run-{n}"), n);
     assert!(store
         .commit(0, &trs((1..=5_000).map(receipt_n).collect()))
         .unwrap());
@@ -408,6 +408,199 @@ fn every_receipt_is_kept_forever_past_any_former_cap() {
     assert_eq!(
         (all[0].task_run_id.as_str(), all[5_002].task_run_id.as_str()),
         ("run-1", "run-5003")
+    );
+}
+
+/// The bank's folded records, and how many whole receipts it holds beside them.
+fn folded(store: &SqlProcedureStore) -> (Vec<ProcedureTrace>, usize) {
+    let (folds, whole): (Vec<_>, Vec<_>) = store
+        .read()
+        .unwrap()
+        .traces
+        .into_iter()
+        .partition(|t| t.folded.is_some());
+    (folds, whole.len())
+}
+
+fn uses(t: &ProcedureTrace) -> u32 {
+    t.folded.as_ref().unwrap().uses
+}
+
+#[test]
+fn the_runs_of_one_action_become_one_record_however_many_there_are() {
+    let mut bank = SqlProcedureStore::open_in_memory("root").unwrap();
+    for i in 1..=500 {
+        assert!(bank.add_missing(&trs(vec![receipt_in_root(i)])).unwrap());
+    }
+    let (folds, whole) = folded(&bank);
+    assert_eq!((folds.len(), whole), (1, fold::WHOLE));
+    assert_eq!(uses(&folds[0]) as usize, 500 - fold::WHOLE);
+    // It is the newest folded run's own receipt.
+    assert_eq!(folds[0].task_run_id, format!("tr-{}", 500 - fold::WHOLE));
+    let habit = &HabitReach { banks: vec![&bank] }
+        .formed_habits(HabitSettings::default())
+        .unwrap()[0];
+    assert_eq!((habit.uses, habit.completed_uses), (500, 500));
+    assert_eq!(habit.first_used_at_epoch_millis, 1);
+}
+
+#[test]
+fn different_values_and_endings_are_never_added_together() {
+    let mut bank = SqlProcedureStore::open_in_memory("root").unwrap();
+    for i in 0..60 {
+        let t = with(receipt_in_root(i + 1), |t| {
+            t.slots = vec![slot("stage", if i % 2 == 0 { "dev" } else { "prod" })];
+            if i % 3 == 0 {
+                t.outcome = ProcedureTraceOutcome::Failed;
+            }
+        });
+        assert!(bank.add_missing(&trs(vec![t])).unwrap());
+    }
+    let (folds, whole) = folded(&bank);
+    assert_eq!((folds.len(), whole), (4, fold::WHOLE));
+    assert_eq!(folds.iter().map(uses).sum::<u32>() as usize + whole, 60);
+}
+
+#[test]
+fn a_folded_run_reported_again_is_not_counted_again() {
+    let (_, file) = dir();
+    let mut bank = sql("root", &file);
+    let receipts: Vec<ProcedureTrace> = (1..=20)
+        .flat_map(|i| {
+            let run = receipt_in_root(i);
+            let review = with(run.clone(), |t| {
+                t.phase = ProcedureTracePhase::Verification;
+                t.verification = if i == 3 {
+                    ProcedureTraceVerification::Rejected
+                } else {
+                    ProcedureTraceVerification::Verified
+                };
+            });
+            [run, review]
+        })
+        .collect();
+    for t in &receipts {
+        assert!(bank.add_missing(&trs(vec![t.clone()])).unwrap());
+    }
+    let before = bank.read().unwrap();
+    let mut reopened = sql("root", &file);
+    for t in &receipts {
+        assert!(!reopened.add_missing(&trs(vec![t.clone()])).unwrap());
+        assert!(reopened
+            .commit(before.revision, &trs(vec![t.clone()]))
+            .is_err());
+    }
+    assert_eq!(reopened.read().unwrap(), before);
+}
+
+#[test]
+fn a_review_that_comes_after_its_run_was_folded_is_counted_once() {
+    let mut bank = SqlProcedureStore::open_in_memory("root").unwrap();
+    let mut all: Vec<ProcedureTrace> = (1..=30).map(receipt_in_root).collect();
+    assert!(bank.commit(0, &trs(all.clone())).unwrap());
+    use ProcedureTraceVerification::{Rejected, Verified};
+    // The fourth is approved and then turned back; the last folded one is the record's own receipt.
+    for (run, verdict) in [(3, Verified), (4, Verified), (4, Rejected), (24, Verified)] {
+        let review = with(receipt_in_root(run), |t| {
+            t.phase = ProcedureTracePhase::Verification;
+            t.verification = verdict;
+            t.recorded_at_epoch_millis = 100 + run;
+        });
+        assert!(bank.add_missing(&trs(vec![review.clone()])).unwrap());
+        assert!(!bank.add_missing(&trs(vec![review.clone()])).unwrap());
+        all.push(review);
+    }
+    let reach = HabitReach { banks: vec![&bank] };
+    let kept = &reach.formed_habits(HabitSettings::default()).unwrap()[0];
+    let whole = &formation::form(&all, HabitSettings::default())[0];
+    let counts = |h: &FormedHabit| {
+        (
+            h.uses,
+            h.verified_uses,
+            h.rejected_uses,
+            h.uses_since_decline,
+            h.last_decline_at_epoch_millis,
+        )
+    };
+    assert_eq!(counts(kept), counts(whole));
+    assert_eq!((kept.uses, kept.rejected_uses), (30, 1));
+}
+
+#[test]
+fn counts_since_a_decline_and_the_order_of_steps_survive_folding() {
+    let mut bank = SqlProcedureStore::open_in_memory("root").unwrap();
+    let mut all = Vec::new();
+    for i in 1..=60i64 {
+        let op = [
+            "github-action:ci.yml",
+            "repository:merge",
+            "deployment:production",
+        ][(i % 3) as usize];
+        let run = with(receipt("root", i * 10, op), |t| {
+            t.task_run_id = format!("tr-{i}")
+        });
+        all.push(run.clone());
+        assert!(bank.add_missing(&trs(vec![run.clone()])).unwrap());
+        if i == 31 {
+            let declined = with(run, |t| {
+                t.phase = ProcedureTracePhase::Verification;
+                t.verification = ProcedureTraceVerification::Rejected;
+                t.recorded_at_epoch_millis += 1;
+            });
+            all.push(declined.clone());
+            assert!(bank.add_missing(&trs(vec![declined])).unwrap());
+        }
+    }
+    let reach = HabitReach { banks: vec![&bank] };
+    let settings = HabitSettings::default();
+    assert_eq!(
+        reach.formed_habits(settings).unwrap(),
+        formation::form(&all, settings)
+    );
+    assert_eq!(
+        crate::habits::sequences::form_slotted(
+            &reach.executions().unwrap(),
+            &|op: &str| op.split(':').next().map(String::from),
+            settings
+        ),
+        crate::habits::sequences::form_slotted(
+            &formation::executions(&all),
+            &|op: &str| op.split(':').next().map(String::from),
+            settings
+        )
+    );
+}
+
+#[test]
+fn what_is_said_about_a_habit_stays_whole() {
+    let mut bank = SqlProcedureStore::open_in_memory("root").unwrap();
+    let said = with(
+        decision(5, CI, ProcedureDeliberationOutcome::Stands, None, None),
+        |t| t.workflow_id = "root".into(),
+    );
+    assert!(bank.add_missing(&trs(vec![said.clone()])).unwrap());
+    assert!(bank
+        .commit(1, &trs((1..=40).map(receipt_in_root).collect()))
+        .unwrap());
+    let (folds, whole) = folded(&bank);
+    // The runs before the decision and those after it are counted apart.
+    assert_eq!((folds.len(), whole), (2, fold::WHOLE + 1));
+    assert!(bank.traces_for(CI).unwrap().contains(&said));
+}
+
+#[test]
+fn a_folded_bank_brought_in_again_adds_its_weight() {
+    let mut bank = SqlProcedureStore::open_in_memory("root").unwrap();
+    assert!(bank
+        .commit(0, &trs((1..=40).map(receipt_in_root).collect()))
+        .unwrap());
+    let held = bank.read().unwrap();
+    let again = crate::habits::archives::added_with(&held, "again", &held);
+    assert!(bank.commit(1, &again).unwrap());
+    let reach = HabitReach { banks: vec![&bank] };
+    assert_eq!(
+        reach.formed_habits(HabitSettings::default()).unwrap()[0].uses,
+        80
     );
 }
 
@@ -428,25 +621,26 @@ impl Rng {
     }
 }
 
-const OPS: [&str; 4] = [
-    "github-action:ci.yml",
-    "deployment:production",
-    "repository:merge",
-    "service:slack",
-];
+/// More operations than one keyed read of a bank could once take (64).
+fn ops() -> Vec<String> {
+    (0..70)
+        .map(|i| format!("github-action:job{i}.yml"))
+        .collect()
+}
 
 fn random_receipts(rng: &mut Rng, workflow: &str, count: usize, start: i64) -> Vec<ProcedureTrace> {
+    let ops = ops();
     let mut out = Vec::new();
     let mut at = start;
     for i in 0..count {
         at += 1 + rng.below(5) as i64;
-        let op = OPS[rng.below(OPS.len() as u64) as usize];
+        let op = &ops[rng.below(ops.len() as u64) as usize];
         let run = format!("tr-{workflow}-{i}");
         let failed_run = rng.below(4) == 0;
         let base = |phase, outcome, when: i64, run: &str| {
             with(
                 ProcedureTrace::new(workflow, "p", run, "t", phase, "Exec", outcome, when),
-                |t| t.operation = Some(op.into()),
+                |t| t.operation = Some(op.clone()),
             )
         };
         let mut exec = base(
@@ -483,7 +677,7 @@ fn random_receipts(rng: &mut Rng, workflow: &str, count: usize, start: i64) -> V
             out.push(v);
         }
         if rng.below(25) == 0 {
-            let idx = OPS.iter().position(|o| *o == op).unwrap();
+            let idx = ops.iter().position(|o| o == op).unwrap();
             let mut d = base(
                 ProcedureTracePhase::Deliberation,
                 ProcedureTraceOutcome::Completed,
@@ -496,7 +690,7 @@ fn random_receipts(rng: &mut Rng, workflow: &str, count: usize, start: i64) -> V
                     "keeper",
                     "because",
                     Some("use another"),
-                    Some(OPS[(idx + 1) % OPS.len()]),
+                    Some(&ops[(idx + 1) % ops.len()]),
                 )
                 .unwrap(),
             );
@@ -521,22 +715,32 @@ fn keyed_reads_equal_forming_from_every_receipt() {
             banks: vec![&child, &root],
         };
         let named = all.iter().filter(|t| t.operation.is_some()).count();
-        assert_eq!(reach.operations().values().sum::<usize>(), named);
-        let order = |h: &[formation::FormedHabit]| h.to_vec();
+        assert!(reach.operations().unwrap().values().sum::<usize>() < named);
+        // Values used equally often may be listed in another order: folding is not told which was seen first.
+        let by_value = |mut habits: Vec<FormedHabit>| {
+            for s in habits.iter_mut().flat_map(|h| &mut h.slots) {
+                s.values.sort_by(|a, b| a.value.cmp(&b.value));
+            }
+            habits
+        };
+        let formed = by_value(reach.formed_habits(HabitSettings::default()).unwrap());
+        assert_eq!(formed.len(), 70);
         assert_eq!(
-            order(&reach.formed_habits(HabitSettings::default())),
-            formation::form(&all, HabitSettings::default())
+            formed,
+            by_value(formation::form(&all, HabitSettings::default()))
         );
+        let held: Vec<ProcedureTrace> = [&child, &root]
+            .iter()
+            .flat_map(|b| b.read().unwrap().traces)
+            .collect();
+        for operation in [None, Some(ops()[0].as_str())] {
+            assert_eq!(
+                reach.habit_entries(operation, 40).unwrap(),
+                crate::habits::log::entries(&held, operation, 40)
+            );
+        }
         assert_eq!(
-            reach.habit_entries(None, 40),
-            crate::habits::log::entries(&all, None, 40)
-        );
-        assert_eq!(
-            reach.habit_entries(Some(OPS[0]), 15),
-            crate::habits::log::entries(&all, Some(OPS[0]), 15)
-        );
-        assert_eq!(
-            reach.sequences(HabitSettings::default()),
+            reach.sequences(HabitSettings::default()).unwrap(),
             crate::habits::sequences::form(&all, HabitSettings::default())
         );
     }
@@ -574,7 +778,63 @@ fn the_sidecar_is_found_by_digest_across_the_banks_in_reach_and_only_when_it_mat
     let reach = HabitReach {
         banks: vec![&child, &root],
     };
-    assert_eq!(reach.artifact(&artifact.digest), Some(artifact));
-    assert_eq!(reach.artifact(&format!("sha256:{}", "0".repeat(64))), None);
+    assert_eq!(reach.artifact(&artifact.digest).unwrap(), Some(artifact));
+    let unknown = format!("sha256:{}", "0".repeat(64));
+    assert_eq!(reach.artifact(&unknown).unwrap(), None);
     let _ = (CI, receipt("a", 1, CI));
+}
+
+#[test]
+fn an_unreadable_bank_is_an_error_and_never_no_habits() {
+    let (_, file) = dir();
+    let mut bank = sql("root", &file);
+    let receipts = (1..=3).map(|i| receipt_in_root(i)).collect();
+    assert!(bank.commit(0, &trs(receipts)).unwrap());
+    let reach = HabitReach { banks: vec![&bank] };
+    assert_eq!(
+        reach.formed_habits(HabitSettings::default()).unwrap().len(),
+        1
+    );
+    Connection::open(&file)
+        .unwrap()
+        .execute("UPDATE procedure_trace SET body = '{'", [])
+        .unwrap();
+    assert!(reach.formed_habits(HabitSettings::default()).is_err());
+    assert!(reach.habit_entries(None, 40).is_err());
+    assert!(reach.sequences(HabitSettings::default()).is_err());
+}
+
+fn receipt_in_root(i: i64) -> ProcedureTrace {
+    with(receipt("root", i, CI), |t| {
+        t.task_run_id = format!("tr-{i}")
+    })
+}
+
+#[test]
+fn adding_what_is_missing_writes_only_that_and_reads_no_other_row() {
+    let (_, file) = dir();
+    let mut bank = sql("root", &file);
+    let artifact = ProcedureArtifact::from_source("root", "the body").unwrap();
+    let with_body = |i: i64| ProcedureMutation {
+        traces_to_add: vec![receipt_in_root(i)],
+        artifacts_to_add: vec![artifact.clone()],
+        ..Default::default()
+    };
+    assert!(bank.add_missing(&with_body(1)).unwrap());
+    // The body is already held; only the receipt is new.
+    assert!(bank.add_missing(&with_body(2)).unwrap());
+    assert!(!bank.add_missing(&with_body(2)).unwrap());
+    let held = bank.read().unwrap();
+    assert_eq!(
+        (held.traces.len(), held.artifacts.len(), held.revision),
+        (2, 1, 2)
+    );
+    // A bank whose old rows cannot be read still records: a write looks its own keys up and nothing else.
+    Connection::open(&file)
+        .unwrap()
+        .execute("UPDATE procedure_trace SET body = '{'", [])
+        .unwrap();
+    assert!(bank.add_missing(&with_body(3)).unwrap());
+    let foreign = trs(vec![trace_of("other", "task", 1)]);
+    assert!(bank.add_missing(&foreign).is_err());
 }

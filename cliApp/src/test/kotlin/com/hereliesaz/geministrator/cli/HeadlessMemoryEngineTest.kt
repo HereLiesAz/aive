@@ -157,4 +157,15 @@ class HeadlessMemoryEngineTest {
         assertEquals(1, Json.parseToJsonElement(second.out.trim()).jsonObject.getValue("shards").jsonPrimitive.content.toInt(), second.err)
         assertEquals(1, dir.walkTopDown().count { it.isFile && it.parentFile.name == "banked" })
     }
+
+    @Test
+    fun aShardStagedForOneSessionIsNotBankedInAnother() {
+        assertEquals(0, memory("bank", "--bank-dir", dir.path, "--run", "s", "--session", "a", "--stage", stdin = shard2).code)
+        fun shardsOf(session: String): Int {
+            val banked = memory("bank", "--bank-dir", dir.path, "--run", "s", "--session", session, "--no-drain", "--json", stdin = shard1)
+            return Json.parseToJsonElement(banked.out.trim()).jsonObject.getValue("shards").jsonPrimitive.content.toInt()
+        }
+        assertEquals(1, shardsOf("b"))
+        assertEquals(2, shardsOf("a"))
+    }
 }

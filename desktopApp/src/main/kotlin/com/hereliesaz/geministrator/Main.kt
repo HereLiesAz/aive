@@ -18,6 +18,7 @@ import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.distributed.ComputeNodeDescriptor
 import com.hereliesaz.geministrator.distributed.DistributedComputeUiState
 import com.hereliesaz.geministrator.distributed.SettingsDistributedComputeConfigurationStore
+import com.hereliesaz.geministrator.memory.OrtLoraAdapter
 import com.hereliesaz.geministrator.providers.AgentProvider
 import com.hereliesaz.geministrator.providers.onDeviceTextProviderOrNull
 import com.hereliesaz.geministrator.providers.llm.AnthropicMessagesApi
@@ -175,19 +176,14 @@ fun main() {
     val orchestrationSpecialistInstaller = DesktopOrchestrationSpecialistInstaller(httpClient)
     val orchestrationSpecialistExecutor = DesktopLocalOrchestrationModelExecutor(orchestrationSpecialistInstaller)
     val orchestrationDecisionModel = DesktopOrchestrationDecisionModel(orchestrationSpecialistInstaller::decisionModelRoot)
-    // Memory: SQLite under ~/.aive/memory, programmatic stages by default; local (installed epoch-8
-    // clerks) or hosted stages on request. Attached before App builds the runtime, whose session
+    // Memory: SQLite under ~/.aive/memory, programmatic stages by default; the vector model once
+    // installed, hosted stages on request. Attached before App builds the runtime, whose session
     // gateway captures the observer.
     val memoryEngines = HostedMemoryEngineProvider(desktopMemoryPlatform())
     val memoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + loggingExceptionHandler("DesktopMemory"))
-    val memoryModelInstaller = DesktopMemoryModelInstaller(httpClient)
+    val memoryModelInstaller = desktopMemoryModelInstaller(httpClient)
     val memorySessions = DesktopOrtMemorySessionManager()
-    // The Summary Synthesizer runs in Rust: the installed fp16 export on the app's own ONNX Runtime, loaded once.
-    val memorySummaryEngines = com.hereliesaz.geministrator.memory.NativeSummaryEngines(
-        installedDirectory = { memoryModelInstaller.installed(com.hereliesaz.geministrator.memory.MemoryMicroAgentRole.SummarySynthesizer)?.absolutePath },
-        ortLibrary = { DesktopOrtLibrary.path() },
-    )
-    // Small text tasks on the memory clerks' installed instruct model, when the keeper turns it on.
+    // Small text tasks on the device, when the keeper turns it on.
     val liteRtLmInstaller = DesktopLiteRtLmModelInstaller(httpClient, com.hereliesaz.geministrator.inference.LiteRtLmModelCatalog.qwen25Instruct05b)
     val onDeviceResourceProbe = DesktopOnDeviceResourceProbe()
     // The merged app-integration model, pinned from the app-integration-v1 release; it is preferred when installed.
@@ -205,7 +201,7 @@ fun main() {
         resources = onDeviceResourceProbe,
         scope = memoryScope,
     )
-    // LiteRT-LM first, the ONNX instruct model second.
+    // LiteRT-LM first, the ONNX app-integration adapter second.
     val onDeviceTextGenerator = com.hereliesaz.geministrator.providers.SelectingOnDeviceTextGenerator(
         candidates = listOf(
             com.hereliesaz.geministrator.providers.SelectingOnDeviceTextGenerator.Candidate(
@@ -215,14 +211,13 @@ fun main() {
             com.hereliesaz.geministrator.providers.SelectingOnDeviceTextGenerator.Candidate(
                 com.hereliesaz.geministrator.providers.OnDeviceTextRuntime.OnnxRuntime,
                 DesktopOnDeviceTextGenerator(
-                    memoryModelInstaller,
                     memorySessions,
                     appIntegration = com.hereliesaz.geministrator.providers.AppIntegrationAdapterSelector(
                         release = orchestrationSpecialistInstaller::appIntegrationRelease,
                         runtime = DesktopOrchestrationSpecialists.runtimeCapabilities,
                         installedAdapter = orchestrationSpecialistInstaller::installed,
                         installedBase = orchestrationSpecialistInstaller::installed,
-                        load = { file -> DesktopLoraAdapter.load(file) },
+                        load = { file -> OrtLoraAdapter.load(file) },
                         trainedFor = { adapter -> adapter.metadata["base"] },
                     ),
                 ),
@@ -238,9 +233,9 @@ fun main() {
         settingsStore = MemoryLayerSettingsStore.createDefault(),
         lineage = memoryLineage,
         procedureCatalog = com.hereliesaz.geministrator.memory.procedural.desktopSqlProcedureCatalog(memoryLineage),
-        engineProvider = DesktopMemoryEngineProvider(memoryEngines, memoryModelInstaller, memorySessions, memorySummaryEngines),
+        engineProvider = DesktopMemoryEngineProvider(memoryEngines, memoryModelInstaller, memorySessions),
         scope = memoryScope,
-        localModels = DesktopMemoryLocalModels(memoryModelInstaller, liteRtLmInstaller, { liteRtLmGenerator.release() }, memoryScope, memorySummaryEngines, liteRtLmAdapterInstaller),
+        localModels = desktopLocalModels(memoryModelInstaller, listOfNotNull(liteRtLmInstaller, liteRtLmAdapterInstaller), { liteRtLmGenerator.release() }, memoryScope),
     ).also { it.attach() }
     val entireRecorder = EntireRecorder()
     val desktopEntire = DesktopEntire()

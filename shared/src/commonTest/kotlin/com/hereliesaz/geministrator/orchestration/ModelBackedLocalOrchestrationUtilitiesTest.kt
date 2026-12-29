@@ -6,7 +6,7 @@ import com.hereliesaz.geministrator.inference.LocalModelLibrary
 import com.hereliesaz.geministrator.inference.LocalModelLoadPlan
 import com.hereliesaz.geministrator.inference.LocalModelRuntimeCapabilities
 import com.hereliesaz.geministrator.inference.LocalModelSpecialistDescriptor
-import com.hereliesaz.geministrator.memory.MemoryEpoch8LocalModelLibrary
+import com.hereliesaz.geministrator.memory.MemoryEmbeddingModel
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
@@ -111,10 +111,10 @@ class ModelBackedLocalOrchestrationUtilitiesTest {
             ),
         )
 
-        val combined = MemoryEpoch8LocalModelLibrary.library.combinedWith(orchestration)
+        val combined = MemoryEmbeddingModel.library.combinedWith(orchestration)
 
         assertEquals(
-            MemoryEpoch8LocalModelLibrary.library.allSpecialists().size + 1,
+            MemoryEmbeddingModel.library.allSpecialists().size + 1,
             combined.allSpecialists().size,
         )
         assertEquals(specialistId, combined.specialist(specialistId).specialistId)

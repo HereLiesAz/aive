@@ -7,7 +7,7 @@
 //!   the reason printed, when either is absent: the weights are not in the repository. They have been run against the published asset
 //!   (SHA-256 verified) and ONNX Runtime 1.32.0; `fixtures/minilm_reference.json` holds vectors made by the model itself through the
 //!   Python `onnxruntime` and `tokenizers` (`fixtures/generator/GenerateMiniLmReference.py`), the same tokenizer.json, no truncation, mean
-//!   over the attention mask, L2: the contract of `DesktopEpoch8EmbeddingAdapter`.
+//!   over the attention mask, L2: the contract of `DesktopMemoryEmbeddingAdapter`.
 #![cfg(feature = "minilm")]
 
 use aive_memory::recall::embedder::BuiltInTextEmbedder;
@@ -77,6 +77,32 @@ fn a_verified_archive_installs_where_the_kotlin_installer_puts_it() {
 }
 
 #[test]
+fn an_archive_with_an_entry_outside_its_directory_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("models");
+    let path = dir.path().join("escaping.tar.gz");
+    let encoder = flate2::write::GzEncoder::new(
+        std::fs::File::create(&path).unwrap(),
+        flate2::Compression::fast(),
+    );
+    let mut tar = tar::Builder::new(encoder);
+    let mut header = tar::Header::new_gnu();
+    // `append_data` refuses such a name, so it is written into the header as an attacker's archive would have it.
+    let name = b"../../escaped.txt";
+    header.as_mut_bytes()[..name.len()].copy_from_slice(name);
+    header.set_size(1);
+    header.set_mode(0o644);
+    header.set_cksum();
+    tar.append(&header, &b"x"[..]).unwrap();
+    tar.into_inner().unwrap().finish().unwrap().flush().unwrap();
+
+    let refused = install_verified(&path, &root).unwrap_err();
+    assert!(refused.contains("Unsafe archive entry"), "{refused}");
+    assert!(installed(&root).is_none());
+    assert!(!root.join("escaped.txt").exists() && !dir.path().join("escaped.txt").exists());
+}
+
+#[test]
 fn an_archive_without_a_tokenizer_or_a_model_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("models");
@@ -106,24 +132,26 @@ fn a_model_that_is_not_installed_answers_from_the_fallback() {
     );
 }
 
+/// Where the real model is installed; the tests below fail without it and the ONNX Runtime library, rather than pass unrun.
+fn installed_model() -> std::path::PathBuf {
+    let root = default_install_root().expect("no home directory");
+    assert!(
+        installed(&root).is_some(),
+        "MiniLM is not installed under {} (install it from the app, or download {})",
+        root.display(),
+        ASSOCIATION_LINKER.download_url()
+    );
+    assert!(
+        std::env::var_os("ORT_DYLIB_PATH").is_some(),
+        "ORT_DYLIB_PATH names no ONNX Runtime library"
+    );
+    root
+}
+
 #[test]
+#[ignore = "needs MiniLM installed and ORT_DYLIB_PATH; run with --ignored"]
 fn the_real_model_embeds_by_meaning() {
-    let Some(root) = default_install_root() else {
-        eprintln!("SKIPPED: no home directory");
-        return;
-    };
-    if installed(&root).is_none() {
-        eprintln!(
-            "SKIPPED: MiniLM is not installed under {} (download {} and verify its SHA-256, or install it from the app)",
-            root.display(),
-            ASSOCIATION_LINKER.download_url()
-        );
-        return;
-    }
-    if std::env::var_os("ORT_DYLIB_PATH").is_none() {
-        eprintln!("SKIPPED: ORT_DYLIB_PATH names no ONNX Runtime library");
-        return;
-    }
+    let root = installed_model();
     let embedder = model_embedder(Some(&root), Arc::new(BuiltInTextEmbedder::new(384))).unwrap();
     let texts: Vec<String> = [
         "The build failed because the gradle cache was stale.",
@@ -145,15 +173,9 @@ fn the_real_model_embeds_by_meaning() {
 }
 
 #[test]
+#[ignore = "needs MiniLM installed and ORT_DYLIB_PATH; run with --ignored"]
 fn the_real_model_matches_the_reference_vectors() {
-    let Some(root) = default_install_root() else {
-        eprintln!("SKIPPED: no home directory");
-        return;
-    };
-    if installed(&root).is_none() || std::env::var_os("ORT_DYLIB_PATH").is_none() {
-        eprintln!("SKIPPED: MiniLM is not installed or ORT_DYLIB_PATH is unset");
-        return;
-    }
+    let root = installed_model();
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/minilm_reference.json")).unwrap();
     let texts: Vec<String> = fixture["texts"]
@@ -200,42 +222,4 @@ fn two_models_in_one_process_share_the_runtime() {
         let model = aive_memory::recall::minilm_ort::MiniLm::new(&root);
         assert_eq!(model.embed(&["hi".to_string()]).unwrap()[0].len(), 384);
     }
-}
-
-#[test]
-fn the_real_model_drives_the_summary_chains_centroid_engine() {
-    use aive_memory::consolidate::summary_chain::{
-        SummarizerChain, SummaryRequest, ENGINE_CENTROID,
-    };
-    use aive_memory::recall::minilm_ort::MiniLm;
-    let Some(root) = default_install_root() else {
-        return;
-    };
-    if installed(&root).is_none() || std::env::var_os("ORT_DYLIB_PATH").is_none() {
-        eprintln!("SKIPPED: MiniLM is not installed or ORT_DYLIB_PATH is unset");
-        return;
-    }
-    let model = Arc::new(MiniLm::new(&root));
-    let chain = SummarizerChain::new().with_embedder(Box::new(move |texts| model.embed(texts)));
-    // Three paragraphs about one build failure and one about tea. Only two fit, so the engine must choose; the centroid sits among the
-    // build paragraphs, and with equal salience they outrank the stray one.
-    let paragraphs: Vec<String> = [
-        "The gradle build failed on the CI runner because the cache was stale.",
-        "Tea and weather are unrelated words that sit nowhere near the build.",
-        "A stale gradle cache broke the CI build, so the build was rerun.",
-        "After the stale cache was cleared the gradle build on CI passed.",
-    ]
-    .iter()
-    .map(|s| s.to_string())
-    .collect();
-    let limit = paragraphs[0].len() + paragraphs[2].len() + 1;
-    let request = SummaryRequest::new(paragraphs.clone(), limit, vec![0.5; 4], " ");
-    let summary = chain.summarize(&request);
-    assert_eq!(summary.engine, ENGINE_CENTROID, "{summary:?}");
-    assert!(!summary.text.contains("Tea"), "{}", summary.text);
-    let metrics = chain.metrics();
-    assert_eq!(
-        (metrics.embedding_calls, metrics.embedding_failures),
-        (1, 0)
-    );
 }

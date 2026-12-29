@@ -6,7 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** A big bank keeps sign bits in memory and the exact vectors on disk: the shortlist comes from the first, the exact vectors from the second. */
+/** The sign-bit shortlist, and the vector store's fetch by id, each on its own: nothing here puts the two together. */
 class MemoryBinaryShortlistTest {
     private val dim = 16
     private fun vec(seed: Int) = FloatArray(dim) { i -> if ((seed shr (i % 8)) and 1 == 1) 1f + i * 0.01f else -1f - i * 0.01f }

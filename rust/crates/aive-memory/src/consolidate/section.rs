@@ -1,21 +1,21 @@
-//! Structure-first sectioning for the programmatic Sectioner (`MemorySectioning.kt`).
+//! Structure-first sectioning for the Sectioner. Sections are consecutive pieces of the text itself: nothing is rewritten or left out.
 //!
 //! 1. Typed blocks, CommonMark-style: headings, fenced code (an unclosed fence closes at the end), stack traces, unified-diff hunks, log
 //!    runs (3+ timestamped or levelled lines), lists, tables, block quotes, paragraphs. A heading joins the block after it.
-//! 2. Typed blocks stay whole. Oversized logs, traces and diffs split only between lines (diffs between hunks); fences never split.
-//! 3. Prose over the limit: TextTiling (Hearst 1997) proposes topic boundaries when the prose is long enough to measure, then a recursive
-//!    split (paragraphs, lines, sentences, clauses, words) guarantees the limit, and neighbours merge back up to the minimum.
+//! 2. A block over the limit is cut: logs, traces, lists, tables and quotes between lines, diffs between hunks and then lines, prose where the
+//!    topic changes (TextTiling, Hearst 1997, when it is long enough to measure), then between paragraphs, sentences, lines, clauses and
+//!    words. A fence is never cut.
+//! 3. Neighbours that fit one section together share it.
 //!
-//! The Kotlin patterns run on `java.util.regex`: `\s \S \w \d \b` are ASCII there, `.` stops at any line terminator (`\n \r U+0085 U+2028
-//! U+2029`), and `$` also matches before a final one. They are written out that way below. Lengths are UTF-16 units, as Kotlin's are.
+//! The patterns read ASCII classes, `.` stops at any line terminator (`\n \r U+0085 U+2028 U+2029`), and `$` also matches before a final one.
+//! Lengths are UTF-16 units, as Kotlin's are.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
 
 use fancy_regex::Regex;
 
-use super::kt::{is_not_blank, len16, lowercase, trim, trim_end, units};
-use super::salience::kt_lines;
+use super::kt::{is_not_blank, len16, lowercase, trim};
 use super::sentences::{memory_sentences, WS};
 
 /// `MemoryBlockType`.
@@ -101,17 +101,33 @@ const TILING_STOPWORDS: &[&str] = &[
     "also", "just", "only", "very", "about", "after", "before", "because", "been", "being",
 ];
 
-/// Kotlin `String.lines()` of the `\r\n`/`\r`-normalized text.
-fn lines_of(text: &str) -> Vec<String> {
-    kt_lines(&text.replace("\r\n", "\n").replace('\r', "\n"))
-        .into_iter()
-        .map(String::from)
-        .collect()
+/// The lines of `text` without their ends, and where each starts; the text's length closes the list of starts.
+fn lines_of(text: &str) -> (Vec<&str>, Vec<usize>) {
+    let mut lines = Vec::new();
+    let mut starts = Vec::new();
+    let bytes = text.as_bytes();
+    let mut from = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\n' || bytes[i] == b'\r' {
+            lines.push(&text[from..i]);
+            starts.push(from);
+            if bytes[i] == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
+                i += 1;
+            }
+            from = i + 1;
+        }
+        i += 1;
+    }
+    lines.push(&text[from..]);
+    starts.push(from);
+    starts.push(text.len());
+    (lines, starts)
 }
 
-fn run(lines: &[String], from: usize, matches: impl Fn(&str) -> bool) -> usize {
+fn run(lines: &[&str], from: usize, matches: impl Fn(&str) -> bool) -> usize {
     let mut n = 0;
-    while from + n < lines.len() && matches(&lines[from + n]) {
+    while from + n < lines.len() && matches(lines[from + n]) {
         n += 1;
     }
     n
@@ -128,26 +144,27 @@ fn starts_block(line: &str) -> bool {
         || found(&TRACE_LINE, line)
 }
 
-fn starts_with_unit(line: &str, prefix: &str) -> bool {
-    line.starts_with(prefix)
+/// A block and the bytes of the text it covers, from its first line to the end of its last.
+struct Span {
+    kind: BlockType,
+    from: usize,
+    until: usize,
 }
 
-/// `String.typedBlocks`: paragraph-level typed blocks; headings are attached to the block that follows them.
-pub fn typed_blocks(text: &str) -> Vec<Block> {
-    let lines = lines_of(text);
-    let mut raw: Vec<Block> = Vec::new();
-    let take = |raw: &mut Vec<Block>, kind: BlockType, from: usize, until: usize| {
-        let joined = trim_end(&lines[from..until].join("\n"));
-        if is_not_blank(&joined) {
-            raw.push(Block {
-                kind,
-                text: joined.trim_start_matches('\n').to_string(),
-            });
-        }
+/// The paragraph-level blocks of `text`; a heading belongs to the block that follows it.
+fn typed_spans(text: &str) -> Vec<Span> {
+    let (lines, starts) = lines_of(text);
+    let mut raw: Vec<Span> = Vec::new();
+    let take = |raw: &mut Vec<Span>, kind: BlockType, from: usize, until: usize| {
+        raw.push(Span {
+            kind,
+            from: starts[from],
+            until: starts[until - 1] + lines[until - 1].len(),
+        });
     };
     let mut i = 0;
     while i < lines.len() {
-        let line = lines[i].as_str();
+        let line = lines[i];
         let trimmed = trim(line);
         if trimmed.is_empty() {
             i += 1;
@@ -157,7 +174,7 @@ pub fn typed_blocks(text: &str) -> Vec<Block> {
                 .take_while(|&c| c == '`' || c == '~')
                 .collect();
             let mut j = i + 1;
-            while j < lines.len() && !starts_with_unit(&trim(&lines[j]), &marker) {
+            while j < lines.len() && !trim(lines[j]).starts_with(&marker) {
                 j += 1;
             }
             let end = if j < lines.len() { j + 1 } else { lines.len() };
@@ -168,12 +185,12 @@ pub fn typed_blocks(text: &str) -> Vec<Block> {
             i += 1;
         } else if (found(&TRACE_HEADER, line)
             && i + 1 < lines.len()
-            && found(&TRACE_LINE, &lines[i + 1]))
+            && found(&TRACE_LINE, lines[i + 1]))
             || found(&TRACE_LINE, line)
         {
             let mut j = i + 1;
             while j < lines.len()
-                && (found(&TRACE_LINE, &lines[j]) || found(&TRACE_HEADER, &lines[j]))
+                && (found(&TRACE_LINE, lines[j]) || found(&TRACE_HEADER, lines[j]))
             {
                 j += 1;
             }
@@ -181,8 +198,7 @@ pub fn typed_blocks(text: &str) -> Vec<Block> {
             i = j;
         } else if found(&DIFF_START, line) {
             let mut j = i + 1;
-            while j < lines.len() && (found(&DIFF_LINE, &lines[j]) || found(&DIFF_START, &lines[j]))
-            {
+            while j < lines.len() && (found(&DIFF_LINE, lines[j]) || found(&DIFF_START, lines[j])) {
                 j += 1;
             }
             take(&mut raw, BlockType::Diff, i, j);
@@ -210,7 +226,7 @@ pub fn typed_blocks(text: &str) -> Vec<Block> {
             i = j;
         } else {
             let mut j = i + 1;
-            while j < lines.len() && is_not_blank(&lines[j]) && !starts_block(&lines[j]) {
+            while j < lines.len() && is_not_blank(lines[j]) && !starts_block(lines[j]) {
                 j += 1;
             }
             take(&mut raw, BlockType::Paragraph, i, j);
@@ -218,31 +234,34 @@ pub fn typed_blocks(text: &str) -> Vec<Block> {
         }
     }
     // Headings join the block after them (consecutive headings stack).
-    let mut out: Vec<Block> = Vec::new();
-    let mut pending: Option<String> = None;
+    let mut out: Vec<Span> = Vec::new();
+    let mut heading: Option<Span> = None;
     for block in raw {
         if block.kind == BlockType::Heading {
-            pending = Some(match pending {
-                Some(p) => format!("{p}\n{}", block.text),
-                None => block.text,
+            heading = Some(Span {
+                from: heading.map_or(block.from, |h| h.from),
+                ..block
             });
         } else {
-            out.push(match pending.take() {
-                Some(p) => Block {
-                    kind: block.kind,
-                    text: format!("{p}\n{}", block.text),
-                },
-                None => block,
+            out.push(Span {
+                from: heading.take().map_or(block.from, |h| h.from),
+                ..block
             });
         }
     }
-    if let Some(p) = pending {
-        out.push(Block {
-            kind: BlockType::Heading,
-            text: p,
-        });
-    }
+    out.extend(heading);
     out
+}
+
+/// The paragraph-level blocks of `text`, each as the text writes it.
+pub fn typed_blocks(text: &str) -> Vec<Block> {
+    typed_spans(text)
+        .into_iter()
+        .map(|b| Block {
+            kind: b.kind,
+            text: text[b.from..b.until].to_string(),
+        })
+        .collect()
 }
 
 fn is_line_block(kind: BlockType) -> bool {
@@ -256,171 +275,162 @@ fn is_line_block(kind: BlockType) -> bool {
     )
 }
 
-/// `String.sectionBlocks`: blocks of at most `max_chars` (fences excepted), in source order.
-pub fn section_blocks(text: &str, max_chars: usize, min_chars: usize) -> Vec<Block> {
-    let mut out = Vec::new();
-    for block in typed_blocks(text) {
-        let pieces: Vec<String> =
-            if len16(&block.text) <= max_chars || block.kind == BlockType::Fence {
-                vec![block.text.clone()]
-            } else if block.kind == BlockType::Diff {
-                split_lines(&block.text, max_chars, |l| found(&DIFF_HUNK, l))
-            } else if is_line_block(block.kind) {
-                split_lines(&block.text, max_chars, |_| true)
-            } else {
-                split_prose(&block.text, max_chars, min_chars)
-            };
-        out.extend(pieces.into_iter().map(|text| Block {
-            kind: block.kind,
-            text,
-        }));
-    }
-    out
-}
-
-/// `String.structuralBlocks`: the block texts at the default minimum.
-pub fn structural_blocks(text: &str, max_chars: usize) -> Vec<String> {
-    section_blocks(text, max_chars, 160)
-        .into_iter()
-        .map(|b| b.text)
-        .collect()
-}
-
-/// Splits between lines only, preferring lines where `boundary` holds, packing up to `max_chars`.
-fn split_lines(text: &str, max_chars: usize, boundary: impl Fn(&str) -> bool) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut current = String::new();
-    let mut current_len = 0usize;
-    for line in kt_lines(text) {
-        let line = line.to_string();
-        let line_len = len16(&line);
-        if current_len > 0
-            && current_len + line_len + 1 > max_chars
-            && (boundary(&line) || current_len > max_chars * 2)
-        {
-            out.push(std::mem::take(&mut current));
-            current_len = 0;
+/// `text` as consecutive pieces of at most `max_chars` (a fence stays whole, however long): together they are the text, nothing left out
+/// but the blank space around them. Neighbours that fit one section together share it.
+pub fn sections(text: &str, max_chars: usize) -> Vec<&str> {
+    let mut pieces: Vec<(usize, usize)> = Vec::new();
+    for block in typed_spans(text) {
+        let body = &text[block.from..block.until];
+        let mut from = 0;
+        for cut in cuts(body, block.kind, max_chars) {
+            pieces.push((block.from + from, block.from + cut));
+            from = cut;
         }
-        if current_len > 0 {
-            current.push('\n');
-            current_len += 1;
-        }
-        current.push_str(&line);
-        current_len += line_len;
+        pieces.push((block.from + from, block.until));
     }
-    if current_len > 0 {
-        out.push(current);
-    }
-    out
-}
-
-/// `splitProse`: topic boundaries first (when measurable), then a recursive split that guarantees `max_chars`.
-pub fn split_prose(text: &str, max_chars: usize, min_chars: usize) -> Vec<String> {
-    let sentences = memory_sentences(text);
-    let topics = if len16(text) >= TEXTTILING_MIN_CHARS {
-        text_tiling(&sentences)
-    } else {
-        vec![sentences]
-    };
-    let pieces: Vec<String> = topics
-        .iter()
-        .flat_map(|group| recursive_split(&group.join(" "), max_chars, 0))
-        .collect();
-    merge_small(pieces, max_chars, min_chars)
-}
-
-fn split_on(re: &Regex, text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut from = 0;
-    for m in re.find_iter(text).flatten() {
-        out.push(text[from..m.start()].to_string());
-        from = m.end();
-    }
-    out.push(text[from..].to_string());
-    out
-}
-
-/// `text.chunked(maxChars)`: pieces of `max_chars` UTF-16 units.
-fn chunked(text: &str, max_chars: usize) -> Vec<String> {
-    units(text)
-        .chunks(max_chars)
-        .map(String::from_utf16_lossy)
-        .collect()
-}
-
-fn recursive_split(text: &str, max_chars: usize, level: usize) -> Vec<String> {
-    if len16(text) <= max_chars {
-        let t = trim(text);
-        return if t.is_empty() { Vec::new() } else { vec![t] };
-    }
-    if level >= 6 {
-        return chunked(text, max_chars);
-    }
-    let raw = match level {
-        0 => split_on(&SEP_PARAGRAPH, text),
-        1 => split_on(&SEP_LINE, text),
-        2 => memory_sentences(text),
-        3 => split_on(&SEP_SEMICOLON, text),
-        4 => split_on(&SEP_COMMA, text),
-        _ => split_on(&SEP_SPACE, text),
-    };
-    let parts: Vec<String> = raw
-        .iter()
-        .map(|p| trim(p))
-        .filter(|p| !p.is_empty())
-        .collect();
-    if parts.len() <= 1 {
-        return recursive_split(text, max_chars, level + 1);
-    }
-    let joiner = match level {
-        0 => "\n\n",
-        1 => "\n",
-        _ => " ",
-    };
-    let mut out = Vec::new();
-    let mut current = String::new();
-    let mut current_len = 0usize;
-    for part in &parts {
-        let part_len = len16(part);
-        if part_len > max_chars {
-            if current_len > 0 {
-                out.push(std::mem::take(&mut current));
-                current_len = 0;
+    let mut packed: Vec<(usize, usize)> = Vec::new();
+    for (from, until) in pieces {
+        if let Some(last) = packed.last_mut() {
+            if len16(&text[last.0..until]) <= max_chars {
+                last.1 = until;
+                continue;
             }
-            out.extend(recursive_split(part, max_chars, level + 1));
-            continue;
         }
-        if current_len > 0 && current_len + joiner.len() + part_len > max_chars {
-            out.push(std::mem::take(&mut current));
-            current_len = 0;
-        }
-        if current_len > 0 {
-            current.push_str(joiner);
-            current_len += joiner.len();
-        }
-        current.push_str(part);
-        current_len += part_len;
+        packed.push((from, until));
     }
-    if current_len > 0 {
-        out.push(current);
+    packed
+        .into_iter()
+        .map(|(from, until)| text[from..until].trim())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// Where the text may be cut at one level, in order.
+type Level = fn(&str) -> Vec<usize>;
+
+const PROSE: &[Level] = &[
+    topic_starts,
+    |t| after(&SEP_PARAGRAPH, t),
+    sentence_starts,
+    |t| after(&SEP_LINE, t),
+    |t| after(&SEP_SEMICOLON, t),
+    |t| after(&SEP_COMMA, t),
+    |t| after(&SEP_SPACE, t),
+];
+const LINES: &[Level] = &[|t| after(&SEP_LINE, t), |t| after(&SEP_SPACE, t)];
+const DIFF: &[Level] = &[
+    hunk_starts,
+    |t| after(&SEP_LINE, t),
+    |t| after(&SEP_SPACE, t),
+];
+
+fn cuts(body: &str, kind: BlockType, max_chars: usize) -> Vec<usize> {
+    let levels = if kind == BlockType::Fence {
+        return Vec::new();
+    } else if kind == BlockType::Diff {
+        DIFF
+    } else if is_line_block(kind) {
+        LINES
+    } else {
+        PROSE
+    };
+    let mut out = Vec::new();
+    cut_into(body, 0, levels, max_chars, &mut out);
+    out
+}
+
+/// Cuts `text` (which starts at `at`) so that no piece is longer than `max_chars`: at the first level's places, as few of them as will do,
+/// and at the next level's inside a piece that is still too long.
+fn cut_into(text: &str, at: usize, levels: &[Level], max_chars: usize, out: &mut Vec<usize>) {
+    if len16(text) <= max_chars {
+        return;
+    }
+    let Some((level, finer)) = levels.split_first() else {
+        let mut held = 0;
+        for (i, c) in text.char_indices() {
+            if held + c.len_utf16() > max_chars && held > 0 {
+                out.push(at + i);
+                held = 0;
+            }
+            held += c.len_utf16();
+        }
+        return;
+    };
+    let mut places = level(text);
+    places.push(text.len());
+    let mut from = 0;
+    let mut until = 0;
+    for place in places {
+        if until > from && len16(text[from..place].trim_end()) > max_chars {
+            out.push(at + until);
+            from = until;
+        }
+        if len16(text[from..place].trim_end()) > max_chars {
+            cut_into(&text[from..place], at + from, finer, max_chars, out);
+            if place < text.len() {
+                out.push(at + place);
+            }
+            from = place;
+        }
+        until = place;
+    }
+}
+
+/// The places right after each match, inside the text.
+fn after(separator: &Regex, text: &str) -> Vec<usize> {
+    separator
+        .find_iter(text)
+        .flatten()
+        .map(|m| m.end())
+        .filter(|&at| at > 0 && at < text.len())
+        .collect()
+}
+
+fn hunk_starts(text: &str) -> Vec<usize> {
+    let (lines, starts) = lines_of(text);
+    (1..lines.len())
+        .filter(|&i| found(&DIFF_HUNK, lines[i]))
+        .map(|i| starts[i])
+        .collect()
+}
+
+/// Where each sentence but the first starts.
+fn sentence_starts(text: &str) -> Vec<usize> {
+    starts_of(text, &memory_sentences(text))
+}
+
+fn starts_of(text: &str, sentences: &[String]) -> Vec<usize> {
+    let mut from = 0;
+    let mut out = Vec::new();
+    for sentence in sentences {
+        let Some(at) = text[from..].find(sentence.as_str()) else {
+            continue;
+        };
+        if from + at > 0 {
+            out.push(from + at);
+        }
+        from += at + sentence.len();
     }
     out
 }
 
-fn merge_small(pieces: Vec<String>, max_chars: usize, min_chars: usize) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for piece in pieces {
-        let merge = out.last().is_some_and(|last| {
-            (len16(last) < min_chars || len16(&piece) < min_chars)
-                && len16(last) + len16(&piece) < max_chars + 1
-        });
-        if merge {
-            let last = out.last_mut().expect("checked above");
-            last.push(' ');
-            last.push_str(&piece);
-        } else {
-            out.push(piece);
+/// Where each topic but the first starts, when the text is long enough to measure.
+fn topic_starts(text: &str) -> Vec<usize> {
+    if len16(text) < TEXTTILING_MIN_CHARS {
+        return Vec::new();
+    }
+    let sentences = memory_sentences(text);
+    let starts = starts_of(text, &sentences);
+    if starts.len() + 1 != sentences.len() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut n = 0;
+    for topic in text_tiling(&sentences) {
+        if n > 0 {
+            out.push(starts[n - 1]);
         }
+        n += topic.len();
     }
     out
 }
@@ -553,7 +563,7 @@ mod tests {
             vec![
                 Block {
                     kind: BlockType::Paragraph,
-                    text: "# Title\nSome prose here.".into()
+                    text: "# Title\n\nSome prose here.".into()
                 },
                 Block {
                     kind: BlockType::Fence,
@@ -572,9 +582,22 @@ mod tests {
         let log: String = (0..80)
             .map(|i| format!("2026-01-01 10:00:{:02} INFO line {i} of the log\n", i % 60))
             .collect();
-        let blocks = section_blocks(&log, 300, 160);
-        assert!(blocks.len() > 3 && blocks.iter().all(|b| b.kind == BlockType::Log));
-        assert!(blocks.iter().all(|b| len16(&b.text) <= 300));
+        let pieces = sections(&log, 300);
+        assert!(pieces.len() > 3);
+        assert!(pieces
+            .iter()
+            .all(|p| p.starts_with("2026") && len16(p) <= 300));
+    }
+
+    #[test]
+    fn the_sections_are_the_text_with_nothing_left_out() {
+        let prose = "Größe matters 🎉 to\nthe line it is on; every word, too. ".repeat(60);
+        let unbroken = "🎉".repeat(900);
+        let text = format!("# Title\r\n\r\n{prose}\n\n```\nlet a = 1;\n\nlet b = 2;\n```\n- one\n- two\n\n{unbroken}");
+        let pieces = sections(&text, 200);
+        assert!(pieces.iter().all(|p| text.contains(p) && len16(p) <= 200));
+        let solid = |s: &str| s.split_whitespace().collect::<String>();
+        assert_eq!(solid(&pieces.concat()), solid(&text));
     }
 
     #[test]

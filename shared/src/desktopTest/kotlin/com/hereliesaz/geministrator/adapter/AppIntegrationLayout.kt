@@ -4,7 +4,7 @@ import com.hereliesaz.geministrator.providers.OnDeviceTextAgentProvider
 
 /**
  * Prompt layout for context caching. The app orders a prompt as a stable prefix (the role, then the memory protocol when memory is on) and then a
- * dynamic suffix (task, criteria, recall, habits, artifacts). [check] holds every corpus row to that:
+ * dynamic suffix (task, criteria, recall, artifacts). [check] holds every corpus row to that:
  * the stable part comes first and carries nothing volatile. `score.py` carries the same check.
  */
 object AppIntegrationLayout {

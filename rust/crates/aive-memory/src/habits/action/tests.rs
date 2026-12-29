@@ -579,7 +579,6 @@ fn the_fold_stands_as_one_habit_made_of_its_calls_and_is_eligible_on_their_sum_o
         recent_uses: uses,
         recent_failed_uses: recent_failed,
         uses_since_decline: uses,
-        version: 1,
         ..FormedHabit::default()
     };
     let state = ReplayLedgerState::default();

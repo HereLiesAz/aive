@@ -42,41 +42,6 @@ class MemoryLexicalSemanticsTest {
         assertEquals(1, fallback.calls)
     }
 
-    @Test
-    fun lexicalAssociatorKeepsHeuristicEvidenceDistinctFromBookkeeping() = runBlocking {
-        val episode = MemoryEpisodeId("episode")
-        val store = rustMemoryStore(
-            MemorySnapshot(
-                nodes = listOf(
-                    MemoryNode(
-                        id = MemoryNodeId("left"),
-                        kind = MemoryNodeKind.Context,
-                        text = "service writes cache",
-                        sourceEpisodeIds = setOf(episode),
-                        createdAtEpochMillis = 10L,
-                    ),
-                    MemoryNode(
-                        id = MemoryNodeId("right"),
-                        kind = MemoryNodeKind.Context,
-                        text = "worker writes cache",
-                        sourceEpisodeIds = setOf(episode),
-                        createdAtEpochMillis = 20L,
-                    ),
-                ),
-            ),
-        )
-
-        val added = MemoryLexicalAssociator(store).refresh(30L)
-        val lexical = store.read().edges.filter { it.metadata["evidenceClass"] == "lexical-structural" }
-
-        assertTrue(added > 0)
-        assertTrue(lexical.isNotEmpty())
-        assertTrue(lexical.all { it.relation == MemoryRelationKind.AssociatedWith })
-        assertTrue(lexical.all { it.metadata["deterministic"] == "true" })
-        assertTrue(lexical.all { it.metadata["heuristic"] == "true" })
-        assertTrue(lexical.any { it.metadata["featureKind"] == "VerbObject" })
-    }
-
     private fun technicalTagPacket(): MemoryWorkPacket = MemoryWorkPacket(
         queueId = MemoryQueueId("queue"),
         episodeId = MemoryEpisodeId("episode"),
@@ -100,7 +65,7 @@ class MemoryLexicalSemanticsTest {
     private class RecordingTagAgent(
         override val role: MemoryMicroAgentRole,
     ) : MemoryMicroAgent {
-        override val model = MemoryMicroAgentModelSpec(modelId = "epoch8-${role.name.lowercase()}")
+        override val model = MemoryMicroAgentModelSpec(modelId = "test-${role.name.lowercase()}")
         var calls: Int = 0
 
         override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch {

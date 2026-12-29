@@ -4,12 +4,12 @@ The Aive's memory clerks run locally and opportunistically use hardware accelera
 
 ## Clerical boundary
 
-There are nine memory micro-agents, but two inference workloads:
+There are eight memory micro-agents and two inference workloads:
 
-- Eight structured clerks use autoregressive generation: Sectioner, SalienceFilter, NounTagger, VerbTagger, PhraseSynthesizer, SummarySynthesizer, CategoryClassifier, and CondensationRewriter.
-- AssociationLinker uses embedding inference (MiniLM-class models) and cosine similarity.
+- Seven clerks (Sectioner, SalienceFilter, NounTagger, VerbTagger, PhraseSynthesizer, SummarySynthesizer, CategoryClassifier) are algorithms; a stage the keeper hands to a hosted model uses autoregressive generation.
+- The `AssociationLinker` role is the vector model: embedding inference (all-MiniLM-L6-v2) and cosine similarity.
 
-AssociationLinker may emit `SimilarTo`/`AssociatedWith`. It must not infer contradiction, truth, falsity, or conflict resolution. There is no `ConflictResolver` memory clerk. Conscious reconciliation belongs to an ordinary orchestrated agent after recall and later returns to memory through normal session banking.
+It gives vectors to memories and tags and stores no link between memories. It must not infer contradiction, truth, falsity, or conflict resolution. There is no `ConflictResolver` memory clerk. Conscious reconciliation belongs to an ordinary orchestrated agent after recall and later returns to memory through normal session banking.
 
 ## Selection pipeline
 
@@ -69,8 +69,8 @@ Desktop and Android ORT sessions profile the first run and report the providers 
 When trained artifacts land:
 
 1. Give each model a `MemoryMicroAgentDeploymentManifest` and `MemoryModelRequirements`.
-2. Use a generative model adapter for the eight Qwen-style clerks.
-3. Use an embedding model adapter for the MiniLM AssociationLinker.
+2. Use a generative model adapter for a clerk that generates text.
+3. Use an embedding model adapter for the vector model.
 4. Supply platform artifact resolvers with the installed model paths/URIs.
 5. Construct the platform session manager with the user's `MemoryComputePreference` and, where desired, native EP plugin libraries.
 6. Expose `executionReport(modelId)` in diagnostics so UI/debug output reflects observed execution rather than hardware presence.

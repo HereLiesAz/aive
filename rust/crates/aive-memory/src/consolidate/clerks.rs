@@ -1,27 +1,20 @@
-//! The programmatic clerks and the work packet they read (`ProgrammaticMemoryClerks.kt`, part a): the summary synthesizer, the
-//! category classifier and the condensation rewriter, with the packet and batch types every clerk shares.
+//! The work packet the clerks read, the batch they write, and the clerks that read memories rather than text: summaries and
+//! categories. Each only adds. A summary is made of the text it summarizes and a category is a word the summaries share; nothing is ranked
+//! out, replaced or judged.
 //!
-//! Each clerk only reorganizes what its packet supplies. Text is copied or extracted, never generated, so nothing can be invented;
-//! condensation declines any cluster whose members differ in values (numbers, quoted strings, negation) or contrast.
-//!
-//! WordNet is pinned to "not loaded" (see [`super::synthesis`]); the clerk clock is a parameter, as `nowEpochMillis` is in Kotlin.
-//! A Kotlin node or edge that breaks its `init` checks throws `IllegalArgumentException`; here that is a [`ClerkError`].
+//! The clerk clock is a parameter. A node or edge that breaks the bank's own checks is a [`ClerkError`].
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
-use super::kt::{self, is_blank, len16, trim};
-use super::language::WordNetLexicon;
+use super::analyzer::{Analyzer, ConceptKind};
+use super::blend::MIN_SHARE;
+use super::kt::{is_blank, len16, trim};
 use super::model::{Edge, Node, NodeKind, Relation};
-use super::synthesis::{
-    category_order, condensation_would_adjudicate, condense, memory_semantic_key, summarize,
-    text_similarity, CategoryLexicon, CondenseItem, CATEGORY_MIN_SCORE, SUMMARY_MAX_CHARS,
-};
-use super::{minhash, salience, similarity};
+use super::sentences::memory_sentences;
+use super::synthesis::{content_words, summarize, SUMMARY_MAX_CHARS};
 
 /// `ProgrammaticMemoryClerks.MODEL_PREFIX`.
 pub const MODEL_PREFIX: &str = "programmatic/";
-/// The programmatic clerks' `maxMutations` (the `MemoryMicroAgentModelSpec` default).
-pub const MAX_MUTATIONS: usize = 96;
 
 /// `MemoryMicroAgentRole`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,8 +26,6 @@ pub enum Role {
     PhraseSynthesizer,
     SummarySynthesizer,
     CategoryClassifier,
-    AssociationLinker,
-    CondensationRewriter,
 }
 
 impl Role {
@@ -48,8 +39,6 @@ impl Role {
             Role::PhraseSynthesizer => "PhraseSynthesizer",
             Role::SummarySynthesizer => "SummarySynthesizer",
             Role::CategoryClassifier => "CategoryClassifier",
-            Role::AssociationLinker => "AssociationLinker",
-            Role::CondensationRewriter => "CondensationRewriter",
         }
     }
 
@@ -68,8 +57,7 @@ pub enum Stage {
     Phrases,
     Summaries,
     Categories,
-    Associations,
-    Condensation,
+    Consolidation,
     Complete,
 }
 
@@ -83,8 +71,7 @@ impl Stage {
             Stage::Phrases => "Phrases",
             Stage::Summaries => "Summaries",
             Stage::Categories => "Categories",
-            Stage::Associations => "Associations",
-            Stage::Condensation => "Condensation",
+            Stage::Consolidation => "Consolidation",
             Stage::Complete => "Complete",
         }
     }
@@ -310,17 +297,6 @@ fn edge(
     Ok(e)
 }
 
-/// `metadata(extra)`: the role and the semantic source, then `extra`.
-fn metadata(role: Role, extra: &[(&str, String)]) -> BTreeMap<String, String> {
-    let mut m = BTreeMap::new();
-    m.insert("microAgentRole".to_string(), role.name().to_string());
-    m.insert("semanticSource".to_string(), "programmatic".to_string());
-    for (k, v) in extra {
-        m.insert((*k).to_string(), v.clone());
-    }
-    m
-}
-
 /// Appends `more` to `into`, skipping what is already there (a `LinkedHashSet`).
 fn extend_set(into: &mut Vec<String>, more: impl IntoIterator<Item = String>) {
     for m in more {
@@ -334,60 +310,48 @@ fn extend_set(into: &mut Vec<String>, more: impl IntoIterator<Item = String>) {
 // Summaries.
 // ---------------------------------------------------------------------------------------------
 
-/// The metadata key a phrase carries its source sentence in (`PHRASE_SENTENCE`).
-pub const PHRASE_SENTENCE: &str = "sourceSentence";
+/// How much text one summary stands for: about four times what it may hold.
+const SUMMARY_SPAN: usize = SUMMARY_MAX_CHARS * 4;
 
-/// `ProgrammaticSummarySynthesizer.process`: whole source sentences picked by SumBasic, trimmed by deletion only. Phrases without a
-/// source sentence (from a model-backed tagger) are listed instead.
+/// Summaries of the episode's memories, each made of the text it summarizes ([`super::blend`]: something of every sentence). Neighbouring
+/// memories are summarized together until there is enough text for a summary to be worth its room, and a summary is never more than half as
+/// long as what it stands for.
 pub fn summarize_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, ClerkError> {
     let role = Role::SummarySynthesizer;
-    // `groupBy { minBy section id }`, in first-seen order.
-    let mut groups: Vec<(String, Vec<&WorkItem>)> = Vec::new();
-    for item in &packet.items {
-        let key = item
-            .source_section_ids()
-            .into_iter()
-            .reduce(|a, b| if kt::cmp_utf16(&b, &a).is_lt() { b } else { a })
-            .unwrap_or_default();
-        match groups.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, members)) => members.push(item),
-            None => groups.push((key, vec![item])),
+    let mut groups: Vec<(usize, Vec<&WorkItem>)> = Vec::new();
+    for item in packet.items.iter().filter(|i| !is_blank(&i.text)) {
+        let length = len16(&item.text);
+        match groups.last_mut() {
+            Some((held, members)) if *held + length <= SUMMARY_SPAN => {
+                *held += length;
+                members.push(item);
+            }
+            _ => groups.push((length, vec![item])),
         }
     }
-    let mut budget = MAX_MUTATIONS as i64;
     let namespace = packet.namespace(role);
     let mut nodes: Vec<Node> = Vec::new();
     let mut edges: Vec<Edge> = Vec::new();
-    for (_, phrases) in groups {
-        let mut seen: Vec<String> = Vec::new();
-        let mut distinct: Vec<&WorkItem> = Vec::new();
-        for p in phrases {
-            let key = memory_semantic_key(&p.text);
-            if !seen.contains(&key) {
-                seen.push(key);
-                distinct.push(p);
-            }
-        }
-        let Some((text, used, method)) = extractive(&distinct).or_else(|| listed(&distinct)) else {
+    for (length, members) in groups {
+        let sentences: Vec<String> = members
+            .iter()
+            .flat_map(|m| memory_sentences(&m.text))
+            .collect();
+        let room = SUMMARY_MAX_CHARS
+            .max(sentences.len() * (MIN_SHARE + 1))
+            .min((length / 2).max(MIN_SHARE));
+        let Some(text) = summarize(&sentences, room) else {
             continue;
         };
-        if used.is_empty() || budget < 1 + used.len() as i64 {
-            continue;
-        }
-        budget -= 1 + used.len() as i64;
         let index = nodes.len();
         let id = format!("{namespace}:node:{index}");
         let mut episodes = vec![packet.episode_id.clone()];
         let mut sections: Vec<String> = Vec::new();
-        for u in &used {
-            extend_set(&mut episodes, u.source_episode_ids());
-            extend_set(&mut sections, u.source_section_ids());
+        for m in &members {
+            extend_set(&mut episodes, m.source_episode_ids());
+            extend_set(&mut sections, m.source_section_ids());
         }
-        let salience = used
-            .iter()
-            .map(|u| u.salience())
-            .reduce(f32::max)
-            .unwrap_or(0.5);
+        let salience = members.iter().map(|m| m.salience()).fold(0.0, f32::max);
         nodes.push(namespace_node(
             id.clone(),
             NodeKind::Summary,
@@ -395,19 +359,19 @@ pub fn summarize_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, 
             episodes,
             sections,
             salience,
-            0.7,
+            1.0,
             now,
-            metadata(role, &[("summaryMethod", method.to_string())]),
+            BTreeMap::new(),
         )?);
-        for (part, phrase) in used.iter().enumerate() {
+        for (part, member) in members.iter().enumerate() {
             edges.push(edge(
                 format!("{namespace}:edge:{index}:{part}"),
                 &id,
-                &phrase.id,
+                &member.id,
                 Relation::Summarizes,
                 1.0,
                 now,
-                metadata(role, &[]),
+                BTreeMap::new(),
             )?);
         }
     }
@@ -416,156 +380,99 @@ pub fn summarize_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, 
         nodes_to_add: nodes,
         edges_to_add: edges,
     })
-}
-
-/// Source sentences behind the phrases, chosen extractively; the phrases they cover are used.
-fn extractive<'a>(phrases: &[&'a WorkItem]) -> Option<(String, Vec<&'a WorkItem>, &'static str)> {
-    let by_sentence: Vec<(&String, &'a WorkItem)> = phrases
-        .iter()
-        .filter_map(|p| {
-            p.metadata
-                .get(PHRASE_SENTENCE)
-                .filter(|s| !is_blank(s))
-                .map(|s| (s, *p))
-        })
-        .collect();
-    if by_sentence.is_empty() {
-        return None;
-    }
-    let mut support: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-    for (s, _) in &by_sentence {
-        *support.entry((*s).clone()).or_insert(0) += 1;
-    }
-    let mut sentences: Vec<String> = Vec::new();
-    for (s, _) in &by_sentence {
-        if !sentences.contains(s) {
-            sentences.push((*s).clone());
-        }
-    }
-    let extract = summarize(&sentences, &support, SUMMARY_MAX_CHARS)?;
-    let mut used: Vec<&'a WorkItem> = Vec::new();
-    for (sentence, phrase) in &by_sentence {
-        if extract.sentences.contains(*sentence) && !used.iter().any(|u| u.id == phrase.id) {
-            used.push(*phrase);
-        }
-    }
-    Some((extract.text, used, "extractive"))
-}
-
-/// The phrases of one section, listed: the fallback when no source sentence is known.
-fn listed<'a>(phrases: &[&'a WorkItem]) -> Option<(String, Vec<&'a WorkItem>, &'static str)> {
-    let mut text = String::new();
-    let mut used: Vec<&'a WorkItem> = Vec::new();
-    for phrase in phrases {
-        let next = if text.is_empty() {
-            trim(&phrase.text)
-        } else {
-            format!("{text}; {}", trim(&phrase.text))
-        };
-        if len16(&next) <= SUMMARY_MAX_CHARS || used.is_empty() {
-            text = next;
-            used.push(phrase);
-        }
-    }
-    if used.is_empty() {
-        return None;
-    }
-    Some((format!("{}.", uppercase_first(&text)), used, "phrases"))
-}
-
-/// `replaceFirstChar(Char::uppercaseChar)`: `Character.toUpperCase` on the first UTF-16 unit, which keeps a character whose
-/// uppercase is more than one (`ß`).
-fn uppercase_first(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => {
-            let mut up = first.to_uppercase();
-            let mapped = match (up.next(), up.next()) {
-                (Some(one), None) => one,
-                _ => first,
-            };
-            format!("{mapped}{}", chars.as_str())
-        }
-        None => String::new(),
-    }
 }
 
 // ---------------------------------------------------------------------------------------------
 // Categories.
 // ---------------------------------------------------------------------------------------------
 
-/// A summary, the score of a category for it and the terms that earned it.
-type Hit<'a> = (&'a WorkItem, f64, Vec<String>);
-
-/// `ProgrammaticCategoryClassifier.process`: a fixed, inspectable taxonomy scored by a weighted lexicon; every label records the terms
-/// that earned it.
+/// Groups the summaries by the words they share: each belongs to the category of the name it has in common with the most others (its
+/// own most repeated one when it shares none), and the category is called by that name as the chat writes it. There is no list of
+/// categories to fit into.
 pub fn classify_packet(
     packet: &WorkPacket,
     now: i64,
-    word_net: Option<&dyn WordNetLexicon>,
+    analyzer: &Analyzer<'_>,
 ) -> Result<MutationBatch, ClerkError> {
     let role = Role::CategoryClassifier;
-    let lexicon = CategoryLexicon::new(word_net);
-    let mut members: Vec<(&'static str, Vec<Hit<'_>>)> = Vec::new();
-    for summary in &packet.items {
-        for hit in lexicon.classify(&summary.text) {
-            let entry = (summary, hit.score, hit.evidence);
-            match members.iter_mut().find(|(c, _)| *c == hit.category) {
-                Some((_, list)) => list.push(entry),
-                None => members.push((hit.category, vec![entry])),
+    // Each summary's names in the order it says them: a key, the word as written, how often it is said.
+    let names: Vec<Vec<(String, String, usize)>> = packet
+        .items
+        .iter()
+        .map(|item| {
+            let lower = item.text.to_lowercase();
+            let entities = analyzer.analyze(&item.text).concepts;
+            let mut found: Vec<(String, String)> = entities
+                .into_iter()
+                .filter(|c| c.kind == ConceptKind::Entity)
+                .map(|c| (c.text.to_lowercase(), c.text))
+                .collect();
+            if found.is_empty() {
+                found = content_words(&item.text)
+                    .into_iter()
+                    .map(|w| (w.clone(), w))
+                    .collect();
             }
+            found
+                .into_iter()
+                .map(|(key, text)| {
+                    let said = lower.matches(key.as_str()).count();
+                    (key, text, said)
+                })
+                .collect()
+        })
+        .collect();
+    let mut shared: HashMap<&str, usize> = HashMap::new();
+    for (key, _, _) in names.iter().flatten() {
+        *shared.entry(key).or_insert(0) += 1;
+    }
+    let mut categories: Vec<(&str, &str, Vec<&WorkItem>)> = Vec::new();
+    for (item, own) in packet.items.iter().zip(&names) {
+        // The first of equals: `max_by_key` over the reversed list.
+        let Some((key, text, _)) = own
+            .iter()
+            .rev()
+            .max_by_key(|(key, _, said)| (shared[key.as_str()], *said))
+        else {
+            continue;
+        };
+        match categories.iter_mut().find(|(k, _, _)| k == key) {
+            Some((_, _, members)) => members.push(item),
+            None => categories.push((key, text, vec![item])),
         }
     }
-    let order = category_order();
-    members.sort_by_key(|(c, _)| order.iter().position(|o| o == c));
-    let mut budget = MAX_MUTATIONS as i64;
     let namespace = packet.namespace(role);
     let mut nodes: Vec<Node> = Vec::new();
     let mut edges: Vec<Edge> = Vec::new();
-    for (category, hits) in members {
-        if budget < 1 + hits.len() as i64 {
-            continue;
-        }
-        budget -= 1 + hits.len() as i64;
-        let id = format!("{namespace}:node:{category}");
+    for (index, (_, text, members)) in categories.into_iter().enumerate() {
+        let id = format!("{namespace}:node:{index}");
         let mut episodes = vec![packet.episode_id.clone()];
         let mut sections: Vec<String> = Vec::new();
-        for (summary, _, _) in &hits {
+        for summary in &members {
             extend_set(&mut episodes, summary.source_episode_ids());
             extend_set(&mut sections, summary.source_section_ids());
         }
-        let salience = hits
-            .iter()
-            .map(|(s, _, _)| s.salience())
-            .reduce(f32::max)
-            .unwrap_or(0.5);
+        let salience = members.iter().map(|s| s.salience()).fold(0.0, f32::max);
         nodes.push(namespace_node(
             id.clone(),
             NodeKind::Category,
-            category.to_string(),
+            text.to_string(),
             episodes,
             sections,
             salience,
-            0.8,
+            1.0,
             now,
-            metadata(role, &[("taxonomy", "builtin".to_string())]),
+            BTreeMap::new(),
         )?);
-        for (part, (summary, score, evidence)) in hits.iter().enumerate() {
-            let weight = (1.0f64).min(score / (CATEGORY_MIN_SCORE * 3.0)) as f32;
+        for (part, summary) in members.iter().enumerate() {
             edges.push(edge(
-                format!("{namespace}:edge:{category}:{part}"),
+                format!("{namespace}:edge:{index}:{part}"),
                 &id,
                 &summary.id,
                 Relation::Categorizes,
-                weight,
+                1.0,
                 now,
-                metadata(
-                    role,
-                    &[
-                        ("score", super::rewrite::kt_double_to_string(*score)),
-                        ("evidence", evidence.join(", ")),
-                    ],
-                ),
+                BTreeMap::new(),
             )?);
         }
     }
@@ -577,224 +484,80 @@ pub fn classify_packet(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Condensation.
+// Links.
 // ---------------------------------------------------------------------------------------------
-
-fn node_kind_named(name: &str) -> Option<NodeKind> {
-    [
-        NodeKind::Context,
-        NodeKind::NounTag,
-        NodeKind::VerbTag,
-        NodeKind::Phrase,
-        NodeKind::Summary,
-        NodeKind::Category,
-        NodeKind::Frame,
-        NodeKind::Variant,
-        NodeKind::Deliberation,
-        NodeKind::Outline,
-        NodeKind::PairSummary,
-    ]
-    .into_iter()
-    .find(|k| k.name() == name)
-}
-
-/// `ProgrammaticCondensationRewriter.process`: the most representative member plus the sentences only other members contain, declined
-/// when the members differ in values or contrast. `CondensedFrom` edges only: whether a source is covered is the engine's call.
-pub fn condense_packet(
-    packet: &WorkPacket,
-    now: i64,
-    lexicon: Option<&dyn super::contrast::ContrastLexicon>,
-) -> Result<MutationBatch, ClerkError> {
-    let role = Role::CondensationRewriter;
-    let items = &packet.items;
-    let texts: Vec<&str> = items.iter().map(|i| i.text.as_str()).collect();
-    if items.len() < 2 || condensation_would_adjudicate(&texts, lexicon) {
-        return Ok(MutationBatch::default());
-    }
-    let Some(kind) = node_kind_named(
-        items[0]
-            .kind
-            .strip_prefix("node:")
-            .unwrap_or(&items[0].kind),
-    ) else {
-        return Ok(MutationBatch::default());
-    };
-    let condensed = condense(
-        &items
-            .iter()
-            .map(|i| CondenseItem {
-                kind: &i.kind,
-                text: &i.text,
-            })
-            .collect::<Vec<_>>(),
-    );
-    let namespace = packet.namespace(role);
-    let id = format!("{namespace}:node:condensed");
-    let mut episodes: Vec<String> = Vec::new();
-    let mut sections: Vec<String> = Vec::new();
-    for item in items {
-        extend_set(&mut episodes, item.source_episode_ids());
-        extend_set(&mut sections, item.source_section_ids());
-    }
-    let confidence = items
-        .iter()
-        .map(|i| {
-            i.metadata
-                .get("confidence")
-                .and_then(|v| kt_to_float_or_null(v))
-                .unwrap_or(1.0)
-        })
-        .reduce(f32::min)
-        .unwrap_or(1.0);
-    let salience = items
-        .iter()
-        .map(WorkItem::salience)
-        .reduce(f32::max)
-        .unwrap_or(0.5);
-    let mut extra = vec![("representative", items[condensed.representative].id.clone())];
-    if !condensed.appended_from.is_empty() {
-        extra.push((
-            "appendedFrom",
-            condensed
-                .appended_from
-                .iter()
-                .map(|&i| items[i].id.as_str())
-                .collect::<Vec<_>>()
-                .join(","),
-        ));
-    }
-    let node = namespace_node(
-        id.clone(),
-        kind,
-        condensed.text,
-        episodes,
-        sections,
-        salience,
-        confidence,
-        now,
-        metadata(role, &extra),
-    )?;
-    let mut edges = Vec::new();
-    for (index, item) in items.iter().enumerate() {
-        edges.push(edge(
-            format!("{namespace}:edge:{index}:CondensedFrom"),
-            &id,
-            &item.id,
-            Relation::CondensedFrom,
-            1.0,
-            now,
-            metadata(role, &[]),
-        )?);
-    }
-    Ok(MutationBatch {
-        sections_to_add: Vec::new(),
-        nodes_to_add: vec![node],
-        edges_to_add: edges,
-    })
-}
-
-/// `ProgrammaticAssociationLinker.TAG_KINDS`: the kinds a tag clerk writes, compared by sense, synonym or spelling.
-const TAG_KINDS: [&str; 2] = ["node:NounTag", "node:VerbTag"];
-const TAG_THRESHOLD: f32 = 0.75;
-const TAG_LINKS: usize = 4;
-const TEXT_THRESHOLD: f32 = 0.8;
-const TEXT_LINKS: usize = 6;
-
-/// `ProgrammaticAssociationLinker.process`: `SimilarTo` edges between members of one kind. Tags link by shared sense, synonym or spelling
-/// (`MemorySimilarity.tags`); longer text by tf-idf and character trigrams (`MemorySimilarity.text`), with MinHash/LSH choosing the pairs
-/// of a large neighbourhood. Each pair is written once, from the smaller id to the larger, up to the clerk's mutation budget.
-pub fn link_packet(packet: &WorkPacket, now: i64) -> Result<MutationBatch, ClerkError> {
-    let role = Role::AssociationLinker;
-    let mut visible: Vec<&WorkItem> = Vec::new();
-    for item in packet.items.iter().chain(&packet.neighborhood) {
-        if !visible.iter().any(|v| v.id == item.id) {
-            visible.push(item);
-        }
-    }
-    if visible.len() < 2 {
-        return Ok(MutationBatch::default());
-    }
-    let idf = salience::idf(&visible.iter().map(|v| v.text.clone()).collect::<Vec<_>>());
-    let is_tag = |item: &WorkItem| TAG_KINDS.contains(&item.kind.as_str());
-    let text_items: Vec<(String, String)> = visible
-        .iter()
-        .filter(|v| !is_tag(v))
-        .map(|v| (v.id.clone(), v.text.clone()))
-        .collect();
-    let text_candidates =
-        (text_items.len() > minhash::ALL_PAIRS_UP_TO).then(|| minhash::candidates(&text_items));
-    let mut emitted: HashSet<(String, String)> = HashSet::new();
-    let mut edges: Vec<Edge> = Vec::new();
-    for source in &packet.items {
-        let tag = is_tag(source);
-        let (threshold, limit) = if tag {
-            (TAG_THRESHOLD, TAG_LINKS)
-        } else {
-            (TEXT_THRESHOLD, TEXT_LINKS)
-        };
-        let mut scored: Vec<(&WorkItem, f32)> = visible
-            .iter()
-            .filter(|t| t.id != source.id && t.kind == source.kind)
-            .filter(|t| {
-                tag || text_candidates
-                    .as_ref()
-                    .is_none_or(|c| c.get(&source.id).is_some_and(|s| s.contains(&t.id)))
-            })
-            .map(|t| {
-                let similarity = if tag {
-                    similarity::tags(source, t)
-                } else {
-                    text_similarity(&source.text, &t.text, &idf)
-                };
-                (*t, similarity)
-            })
-            .filter(|(_, similarity)| *similarity >= threshold)
-            .collect();
-        scored.sort_by(|a, b| kt::cmp_f32(b.1, a.1));
-        for (target, similarity) in scored.into_iter().take(limit) {
-            let (from, to) = if kt::cmp_utf16(&source.id, &target.id).is_le() {
-                (source.id.as_str(), target.id.as_str())
-            } else {
-                (target.id.as_str(), source.id.as_str())
-            };
-            if !emitted.insert((from.to_string(), to.to_string())) || edges.len() >= MAX_MUTATIONS {
-                continue;
-            }
-            edges.push(edge(
-                format!(
-                    "{}:{}:association:programmatic:{from}|{to}",
-                    packet.queue_id, packet.packet_key
-                ),
-                from,
-                to,
-                Relation::SimilarTo,
-                similarity,
-                now,
-                metadata(
-                    role,
-                    &[(
-                        "similarity",
-                        if tag {
-                            "tag-sense-synonym-spelling"
-                        } else {
-                            "tfidf-trigram"
-                        }
-                        .to_string(),
-                    )],
-                ),
-            )?);
-        }
-    }
-    Ok(MutationBatch {
-        sections_to_add: Vec::new(),
-        nodes_to_add: Vec::new(),
-        edges_to_add: edges,
-    })
-}
 
 #[cfg(test)]
 mod tests {
+    use super::super::analyzer::tests::analyzer;
     use super::*;
+    use std::collections::HashSet;
+
+    fn packet(stage: Stage, kind: &str, texts: &[&str]) -> WorkPacket {
+        WorkPacket {
+            queue_id: "q".into(),
+            episode_id: "e".into(),
+            stage,
+            packet_key: "p".into(),
+            items: texts
+                .iter()
+                .enumerate()
+                .map(|(i, t)| WorkItem::new(&format!("m{i}"), kind, t))
+                .collect(),
+            neighborhood: Vec::new(),
+            instruction: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_summary_is_made_of_all_the_text_it_summarizes_and_is_shorter() {
+        let texts = [
+            "The nightly build failed because the runner ran out of disk space while it packed the installers.",
+            "The deploy was then moved to the staging server by hand until the disk could be replaced.",
+        ];
+        let batch = summarize_packet(&packet(Stage::Summaries, "node:Context", &texts), 1).unwrap();
+        assert_eq!(batch.nodes_to_add.len(), 1);
+        assert_eq!(batch.edges_to_add.len(), 2);
+        let said = &batch.nodes_to_add[0].text;
+        assert!(len16(said) <= texts.iter().map(|t| len16(t)).sum::<usize>() / 2);
+        assert!(said.contains("build") && said.contains("deploy"), "{said}");
+        let words: HashSet<&str> = texts.iter().flat_map(|t| t.split(' ')).collect();
+        assert!(said.split(' ').all(|w| words.contains(w)), "{said}");
+    }
+
+    #[test]
+    fn a_long_session_is_summarized_to_its_end() {
+        let texts: Vec<String> = (0..400)
+            .map(|i| format!("Step{i} moved the report of the day to the archive folder on the shared drive."))
+            .collect();
+        let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let batch = summarize_packet(&packet(Stage::Summaries, "node:Context", &texts), 1).unwrap();
+        assert_eq!(batch.edges_to_add.len(), 400);
+        let all: String = batch
+            .nodes_to_add
+            .iter()
+            .map(|n| format!("{} ", n.text))
+            .collect();
+        assert!((0..400).all(|i| all.contains(&format!("Step{i} "))));
+    }
+
+    #[test]
+    fn a_category_is_a_word_the_summaries_share() {
+        let texts = [
+            "The mural needs blue paint.",
+            "Paint the mural on Friday.",
+            "The mural is finished.",
+        ];
+        let batch = classify_packet(
+            &packet(Stage::Categories, "node:Summary", &texts),
+            1,
+            &analyzer(),
+        )
+        .unwrap();
+        assert_eq!(batch.nodes_to_add.len(), 1, "{:?}", batch.nodes_to_add);
+        assert_eq!(batch.nodes_to_add[0].text, "mural");
+        assert_eq!(batch.edges_to_add.len(), 3);
+    }
 
     #[test]
     fn floats_read_as_kotlin_reads_them() {
@@ -810,19 +573,5 @@ mod tests {
         assert_eq!(kt_to_float_or_null(""), None);
         assert_eq!(kt_to_float_or_null("."), None);
         assert_eq!(kt_to_float_or_null("1e"), None);
-    }
-
-    #[test]
-    fn a_lone_member_is_not_condensed() {
-        let packet = WorkPacket {
-            queue_id: "q".into(),
-            episode_id: "e".into(),
-            stage: Stage::Condensation,
-            packet_key: "k".into(),
-            items: vec![WorkItem::new("a", "node:Context", "The build failed.")],
-            neighborhood: Vec::new(),
-            instruction: String::new(),
-        };
-        assert_eq!(condense_packet(&packet, 1, None).unwrap().size(), 0);
     }
 }

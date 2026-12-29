@@ -1,25 +1,26 @@
-//! The memory layer across the boundary, slice 2 of `docs/RUST-MEMORY-SWITCHOVER.md`: read-only recall over a lineage of bank files.
+//! The memory layer across the boundary, slice 2 of `docs/archive/RUST-MEMORY-SWITCHOVER.md`: read-only recall over a lineage of bank files.
 //!
-//! Kotlin passes the paths of the banks (`Memory.sq`'s SQLite files, which it still writes), own bank first, and a query record; Rust
-//! opens its own read-only connection on each file, runs `aive_memory::recall::GraphRecall` and returns flat hit records. Nothing is
-//! written and nothing is created: a missing file is an error. Kotlin's oracle is `GraphMemoryTool`; `NativeCoreParityTest` keeps them equal.
+//! Kotlin passes the paths of the banks (`aive_memory::bank::store`'s SQLite files), own bank first, and a query record; recall opens its
+//! own read-only connection on each file, runs `aive_memory::recall::GraphRecall` and returns flat hit records. Nothing is written and
+//! nothing is created: a missing file is an error.
 //!
-//! A [`GraphRecall`] is kept per lineage, embedder choice and WordNet choice (a small process-wide cache, least recently used dropped), so
-//! its index is built once and a commit by Kotlin is seen by the next call (the banks' revisions say so). Embedders: none, the built-in
+//! A [`GraphRecall`] is kept per lineage, embedder choice and WordNet choice (a small process-wide cache, least recently used dropped). It
+//! holds open files and the contexts of the memories, no copy of a bank: a question reads what it needs from disk, so it sees every commit
+//! and every vector Kotlin has saved. Embedders: none, the built-in
 //! hashing embedder (made here, with WordNet concepts when the WordNet is loaded, so it equals Kotlin's `MemoryVectorEmbedder`), or a
 //! query vector Kotlin made with a model (the MiniLM catalog model) in a space whose memory vectors Kotlin has saved in the banks.
 
 use crate::FfiError;
-use aive_memory::bank::budget::BankBudget;
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::MemoryNodeId;
 use aive_memory::bank::{MemoryError, MemoryNode};
 use aive_memory::consolidate::language::{Pos, WordNetLexicon};
+use aive_memory::consolidate::pos_tagger::PerceptronTagger;
 use aive_memory::consolidate::wordnet::PackedWordNet;
 use aive_memory::recall::embedder::BuiltInTextEmbedder;
 use aive_memory::recall::vectors::TextEmbedder;
 use aive_memory::recall::{
-    GraphRecall, MemoryQuery, MemoryRecallHit, MemoryResolution, MemoryTagQuery, RecallBank,
+    GraphRecall, MemoryQuery, MemoryRecallHit, MemoryResolution, MemoryTagQuery,
 };
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -106,7 +107,7 @@ pub enum RecallEmbedder {
         wordnet_concepts: bool,
     },
     /// A model's vector for the query, made by Kotlin, in the space `space`. Memories are matched through the vectors the banks have
-    /// saved in that space (Rust makes none), so Kotlin saves them first and bumps [`RecallOptions::vectors_epoch`].
+    /// saved in that space (Rust makes none), so Kotlin saves them first.
     QueryVector {
         /// The embedding space (`id@version/dimension`).
         space: String,
@@ -133,21 +134,6 @@ pub struct RecallOptions {
     pub second: Option<SecondQueryVector>,
     /// Whether keyword matching tries base forms (needs [`load_word_net`]).
     pub word_net: bool,
-    /// Bumped by Kotlin whenever it saves vectors into any bank: a recall by query vector then reads the saved vectors again.
-    pub vectors_epoch: u64,
-}
-
-/// A link delivered with a hit.
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct RecallPair {
-    /// The link's id.
-    pub edge_id: String,
-    /// The link's relation (Kotlin `MemoryRelationKind`).
-    pub relation: String,
-    /// The memory at the link's other end.
-    pub partner_id: String,
-    /// The pair summary's node id, when the bank holds one; Kotlin writes a missing one, as it always has.
-    pub summary_id: Option<String>,
 }
 
 /// One recalled memory (the fields of Kotlin `MemoryRecallHit` a caller reads; the rest is looked up by id).
@@ -167,10 +153,6 @@ pub struct RecallHit {
     pub deliberation_ids: Vec<String>,
     /// The hit's place in its episode's summary tree, root first.
     pub outline_ids: Vec<String>,
-    /// The links delivered with the hit, in order.
-    pub pairs: Vec<RecallPair>,
-    /// When the memory stopped being valid, if it did.
-    pub valid_until_epoch_millis: Option<i64>,
 }
 
 /// How many active memories contain a term, out of how many.
@@ -185,7 +167,7 @@ pub struct RecallTermFrequency {
 /// The most hits one call returns.
 pub const MAX_RESULTS: u32 = 10_000;
 
-/// The most lineages whose recall index is kept (each holds its banks' derived indexes; the snapshots are under [`budget`]).
+/// The most lineages kept open.
 const MAX_LINEAGES: usize = 16;
 
 fn refused(e: MemoryError) -> FfiError {
@@ -225,17 +207,6 @@ fn hit(h: &MemoryRecallHit) -> RecallHit {
         conflict_ids: ids(&h.conflicts),
         deliberation_ids: ids(&h.deliberations),
         outline_ids: ids(&h.outline),
-        pairs: h
-            .pair_summaries
-            .iter()
-            .map(|p| RecallPair {
-                edge_id: p.edge_id.value.clone(),
-                relation: format!("{:?}", p.relation),
-                partner_id: p.partner.value.clone(),
-                summary_id: p.summary.as_ref().map(|n| n.id.value.clone()),
-            })
-            .collect(),
-        valid_until_epoch_millis: h.valid_until_epoch_millis,
     }
 }
 
@@ -255,17 +226,9 @@ fn capped(max_results: u32) -> usize {
 
 // ---- the process-wide state ---------------------------------------------------------------------------------------------------
 
-fn budget() -> Arc<BankBudget> {
-    static BUDGET: OnceLock<Arc<BankBudget>> = OnceLock::new();
-    BUDGET
-        .get_or_init(|| Arc::new(BankBudget::default()))
-        .clone()
-}
-
 static WORD_NET: OnceLock<Arc<PackedWordNet>> = OnceLock::new();
 
-/// Loads the WordNet (the gzip'd resource `aive-wordnet-v1.txt.gz`) once for the process; a second call is a no-op. Kotlin calls it when its own
-/// `MemoryLanguageResources` is loaded, so the two sides use the lexicon in the same states.
+/// Loads the WordNet (the gzip'd resource `aive-wordnet-v1.txt.gz`) once for the process; a second call is a no-op. Only Rust holds it.
 #[uniffi::export]
 pub fn load_word_net(gz: Vec<u8>) -> Result<(), FfiError> {
     if WORD_NET.get().is_some() {
@@ -277,9 +240,35 @@ pub fn load_word_net(gz: Vec<u8>) -> Result<(), FfiError> {
     Ok(())
 }
 
-/// The WordNet Kotlin loaded, if it did: the consolidation passes use it as Kotlin's do (`MemoryLanguageResources.loadedOrNull()`).
+/// The WordNet, if it is loaded.
 pub(crate) fn loaded_word_net() -> Option<Arc<PackedWordNet>> {
     WORD_NET.get().cloned()
+}
+
+static POS_TAGGER: OnceLock<Arc<PerceptronTagger<PackedWordNet>>> = OnceLock::new();
+
+/// Loads the part-of-speech tagger (the gzip'd resource `aive-pos-tagger-v1.txt.gz`) once for the process, after [`load_word_net`]; a second
+/// call is a no-op. The tag and category clerks need it.
+#[uniffi::export]
+pub fn load_pos_tagger(gz: Vec<u8>) -> Result<(), FfiError> {
+    if POS_TAGGER.get().is_some() {
+        return Ok(());
+    }
+    let parsed = PerceptronTagger::from_gz(&gz, word_net()?)
+        .map_err(|e| invalid(format!("the tagger is unreadable: {e}")))?;
+    let _ = POS_TAGGER.set(Arc::new(parsed));
+    Ok(())
+}
+
+/// What the clerks read with, or an error when either half is not loaded.
+#[allow(clippy::type_complexity)]
+pub(crate) fn language(
+) -> Result<(Arc<PackedWordNet>, Arc<PerceptronTagger<PackedWordNet>>), FfiError> {
+    let tagger = POS_TAGGER
+        .get()
+        .cloned()
+        .ok_or_else(|| invalid("the part-of-speech tagger is not loaded"))?;
+    Ok((word_net()?, tagger))
 }
 
 fn word_net() -> Result<Arc<PackedWordNet>, FfiError> {
@@ -330,6 +319,10 @@ impl TextEmbedder for QueryVectorEmbedder {
             _ => Vec::new(),
         }
     }
+
+    fn embeds_memories(&self) -> bool {
+        false
+    }
 }
 
 /// Kotlin `MemoryVectorEmbedder`'s concept function: for a word, the first sense of each of its noun and verb base forms, without repeats.
@@ -347,6 +340,28 @@ fn concepts_of(wn: Arc<PackedWordNet>) -> impl Fn(&str) -> Vec<i32> + Send + Syn
         }
         out
     }
+}
+
+/// `texts` in the built-in embedder's space: the WordNet one when [`load_word_net`] was called with `word_net_concepts`, else the plain one.
+#[uniffi::export]
+pub fn embed_built_in(
+    texts: Vec<String>,
+    dimension: u32,
+    word_net_concepts: bool,
+) -> Result<Vec<Vec<f32>>, FfiError> {
+    let embedder = built_in_embedder(dimension, word_net_concepts)?;
+    Ok(texts.iter().map(|t| embedder.embed_one(t)).collect())
+}
+
+fn built_in_embedder(dimension: u32, concepts: bool) -> Result<BuiltInTextEmbedder, FfiError> {
+    if dimension < 32 {
+        return Err(invalid("the hashing embedder needs at least 32 dimensions"));
+    }
+    Ok(if concepts {
+        BuiltInTextEmbedder::with_concepts(dimension as usize, concepts_of(word_net()?))
+    } else {
+        BuiltInTextEmbedder::new(dimension as usize)
+    })
 }
 
 /// A file's identity: a bank file replaced by another (not written to) must not be read through the old connection.
@@ -371,11 +386,8 @@ fn stamp(path: &str) -> Result<(u64, u64), FfiError> {
 
 struct Lineage {
     recall: GraphRecall,
-    stores: Vec<Arc<SqlMemoryStore>>,
     query: Option<Arc<QueryVectorEmbedder>>,
     second: Option<Arc<QueryVectorEmbedder>>,
-    /// The banks' revisions and Kotlin's vectors epoch at the last call that read saved vectors.
-    seen: Option<(Vec<i64>, u64)>,
 }
 
 fn key_of(paths: &[String], o: &RecallOptions) -> String {
@@ -393,7 +405,7 @@ fn key_of(paths: &[String], o: &RecallOptions) -> String {
     format!("{}|{embedder}|{second}|{}", paths.join("\u{0}"), o.word_net)
 }
 
-fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Lineage, FfiError> {
+fn open(paths: &[String], o: &RecallOptions) -> Result<Lineage, FfiError> {
     if paths.is_empty() {
         return Err(invalid("a recall reads at least one bank"));
     }
@@ -403,18 +415,7 @@ fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Li
             SqlMemoryStore::open_read_only(Path::new(p), true).map_err(refused)?,
         ));
     }
-    // The file's stamp is part of the bank's identity, so a replaced file never reads the snapshot the budget holds of
-    // the one before it, even while a call on the old lineage is still running.
-    let banks = paths
-        .iter()
-        .zip(&stores)
-        .zip(stamps)
-        .map(|((p, s), (dev, ino))| RecallBank {
-            identity: format!("{p}\0{dev}:{ino}"),
-            store: s.clone(),
-        })
-        .collect();
-    let mut recall = GraphRecall::new(banks, budget());
+    let mut recall = GraphRecall::new(stores);
     let mut query = None;
     match &o.embedder {
         RecallEmbedder::None => {}
@@ -422,14 +423,7 @@ fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Li
             dimension,
             wordnet_concepts,
         } => {
-            if *dimension < 32 {
-                return Err(invalid("the hashing embedder needs at least 32 dimensions"));
-            }
-            let embedder = if *wordnet_concepts {
-                BuiltInTextEmbedder::with_concepts(*dimension as usize, concepts_of(word_net()?))
-            } else {
-                BuiltInTextEmbedder::new(*dimension as usize)
-            };
+            let embedder = built_in_embedder(*dimension, *wordnet_concepts)?;
             recall = recall.with_embedder(Arc::new(embedder));
         }
         RecallEmbedder::QueryVector { space, vector } => {
@@ -437,7 +431,7 @@ fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Li
                 return Err(invalid("a query vector is empty"));
             }
             let e = Arc::new(QueryVectorEmbedder::new(space, vector.len()));
-            recall = recall.with_embedder(e.clone());
+            recall = recall.with_embedder(e.clone()).with_contexts(space);
             query = Some(e);
         }
     }
@@ -448,6 +442,9 @@ fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Li
         }
         let e = Arc::new(QueryVectorEmbedder::new(&s.space, s.vector.len()));
         recall = recall.with_second_embedder(e.clone());
+        if query.is_none() {
+            recall = recall.with_contexts(&s.space);
+        }
         second = Some(e);
     }
     if o.word_net {
@@ -455,18 +452,9 @@ fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Li
     }
     Ok(Lineage {
         recall,
-        stores,
         query,
         second,
-        seen: None,
     })
-}
-
-impl Drop for Lineage {
-    /// Gives back what the budget holds for this lineage once its last call has ended.
-    fn drop(&mut self) {
-        self.recall.drop_indexes();
-    }
 }
 
 /// A held lineage. Its stamps are kept beside its mutex, not inside it: looking one up must never wait for a recall.
@@ -498,9 +486,9 @@ fn with_lineage<T>(
         let at = held.iter().position(|h| h.key == key);
         let current = match at.map(|i| held.remove(i)) {
             Some(h) if h.stamps == stamps => h,
-            // Stale or not held. A stale one is let go of when its last call ends (`Drop`).
+            // Stale or not held. A stale one is let go of when its last call ends.
             _ => Held {
-                lineage: Arc::new(Mutex::new(open(paths, &stamps, o)?)),
+                lineage: Arc::new(Mutex::new(open(paths, o)?)),
                 key,
                 stamps,
             },
@@ -513,7 +501,7 @@ fn with_lineage<T>(
         entry
     };
     // Calls on one lineage go one at a time: the query vector is set on the embedder for the call.
-    let mut lineage = entry.lock().unwrap_or_else(|p| p.into_inner());
+    let lineage = entry.lock().unwrap_or_else(|p| p.into_inner());
     if let (Some(embedder), RecallEmbedder::QueryVector { vector, .. }) =
         (&lineage.query, &o.embedder)
     {
@@ -521,20 +509,6 @@ fn with_lineage<T>(
     }
     if let (Some(embedder), Some(second)) = (&lineage.second, &o.second) {
         embedder.set(text.unwrap_or_default(), &second.vector);
-    }
-    if lineage.query.is_some() {
-        // The vectors a model made are saved by Kotlin into the banks: a recall that cannot make them reads them again when they may have changed.
-        let revisions = lineage
-            .stores
-            .iter()
-            .map(|s| s.revision())
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(refused)?;
-        let now = (revisions, o.vectors_epoch);
-        if lineage.seen.as_ref() != Some(&now) {
-            lineage.recall.rebuild_semantic().map_err(refused)?;
-            lineage.seen = Some(now);
-        }
     }
     f(&lineage.recall).map_err(refused)
 }
@@ -629,7 +603,6 @@ mod tests {
             embedder: RecallEmbedder::None,
             second: None,
             word_net: false,
-            vectors_epoch: 0,
         }
     }
 
@@ -665,7 +638,7 @@ mod tests {
         let v: i64 = c
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(v, 2); // de-Java'd: was 1 (Kotlin's schema version)
+        assert_eq!(v, aive_memory::bank::store::SCHEMA_VERSION);
         path.to_string_lossy().into_owned()
     }
 
@@ -696,14 +669,6 @@ mod tests {
             assert_eq!(h.conflict_ids, ids(&e["conflicts"]));
             assert_eq!(h.deliberation_ids, ids(&e["deliberations"]));
             assert_eq!(h.outline_ids, ids(&e["outline"]));
-            assert_eq!(
-                h.pairs
-                    .iter()
-                    .map(|p| p.edge_id.clone())
-                    .collect::<Vec<_>>(),
-                ids(&e["pairs"])
-            );
-            assert_eq!(h.valid_until_epoch_millis, e["validUntil"].as_i64());
         }
     }
 
@@ -895,31 +860,39 @@ mod tests {
     }
 
     #[test]
-    fn a_lineage_of_two_banks_recalls_as_one_merged_bank_does_and_supersession_crosses_banks() {
+    fn a_lineage_of_two_banks_recalls_as_one_merged_bank_does_with_a_consolidated_member_in_it() {
         let dir = tempfile::tempdir().unwrap();
         let newer = node("m7", "gradle daemon reuse", 500);
-        let sup = MemoryEdge::new("sup", "m7", "m0", MemoryRelationKind::Supersedes, 900).unwrap();
+        let from = MemoryEdge::new(
+            "from",
+            "m7",
+            "m0",
+            MemoryRelationKind::ConsolidatedFrom,
+            900,
+        )
+        .unwrap();
         let merged = dir.path().join("merged.db");
         let mut all = corpus();
         all.push(newer.clone());
-        write(&merged, all, vec![sup.clone()]);
+        write(&merged, all, vec![from.clone()]);
         let parent = dir.path().join("parent.db");
         write(&parent, corpus(), vec![]);
         let child = dir.path().join("child.db");
-        write(&child, vec![newer], vec![sup]);
+        write(&child, vec![newer], vec![from]);
         let p = |f: &std::path::Path| f.to_string_lossy().into_owned();
         let mut q = query("gradle daemon build");
         q.resolution = RecallResolution::Context;
         q.max_results = 50;
         let one = recall_lineage(vec![p(&merged)], q.clone(), none()).unwrap();
         let two = recall_lineage(vec![p(&child), p(&parent)], q.clone(), none()).unwrap();
-        assert!(!one.iter().any(|h| h.node_id == "m0"));
+        // A memory another was made from is recalled like any other.
+        assert!(one.iter().any(|h| h.node_id == "m0"));
         assert_eq!(scores(&one), scores(&two));
         assert!(two.iter().any(|h| h.node_id == "m7") && two.iter().any(|h| h.node_id == "m2"));
         let f =
             |paths: Vec<String>| lineage_term_frequency(paths, "gradle".into(), none()).unwrap();
         assert_eq!(f(vec![p(&merged)]), f(vec![p(&child), p(&parent)]));
-        // As of a time before the link: the superseded memory is valid then.
+        // As of a time before the later memory was made: only what was valid by then.
         let mut then = q;
         then.valid_at_epoch_millis = Some(300);
         let past = recall_lineage(vec![p(&child), p(&parent)], then, none()).unwrap();
@@ -1012,6 +985,111 @@ mod tests {
     }
 
     #[test]
+    fn recall_follows_what_is_alike_in_its_surroundings_though_nothing_links_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("context.db");
+        // "slow" and "refund" share no word and no link; elsewhere, what is said of their things is alike.
+        let told: [(&str, &str, &str, [f32; 4]); 6] = [
+            ("slow", "checkout crawls", "checkout", [1.0, 0.0, 0.0, 0.0]),
+            ("refund", "invoice bounced", "invoice", [0.0, 1.0, 0.0, 0.0]),
+            ("paint", "wall peeling", "wall", [0.0, 0.0, 1.0, 0.0]),
+            ("till", "till checkout", "checkout", [-0.1, -0.1, 0.0, 1.0]),
+            ("bill", "bill invoice", "invoice", [-0.1, -0.1, 0.0, 1.0]),
+            ("brush", "brush wall", "wall", [-0.1, 0.0, 1.0, -1.0]),
+        ];
+        let mut nodes = vec![];
+        let mut edges = vec![];
+        for (i, (id, text, thing, _)) in told.iter().enumerate() {
+            nodes.push(node(id, text, 100 + i as i64));
+            let tag = format!("tag:{id}");
+            nodes.push(MemoryNode::new(tag.as_str(), MemoryNodeKind::NounTag, thing, 100).unwrap());
+            let link = format!("link:{id}");
+            edges.push(
+                MemoryEdge::new(
+                    link.as_str(),
+                    tag.as_str(),
+                    *id,
+                    MemoryRelationKind::Indexes,
+                    100,
+                )
+                .unwrap(),
+            );
+        }
+        write(&file, nodes, edges);
+        let store = SqlMemoryStore::open(&file, true).unwrap();
+        let saved: Vec<StoredVector> = told
+            .iter()
+            .map(|(id, text, _, vector)| StoredVector {
+                node_id: id.to_string(),
+                text_hash: java_string_hash(text),
+                vector: vector.to_vec(),
+            })
+            .collect();
+        store.save_vectors("model@1/4", &saved).unwrap();
+        let mut q = query("crawls");
+        q.resolution = RecallResolution::Context;
+        let o = RecallOptions {
+            embedder: RecallEmbedder::QueryVector {
+                space: "model@1/4".into(),
+                vector: vec![1.0, 0.0, 0.0, 0.0],
+            },
+            ..none()
+        };
+        let path = vec![file.to_string_lossy().into_owned()];
+        let found = |o| -> Vec<String> {
+            let hits = recall_lineage(path.clone(), q.clone(), o).unwrap();
+            hits.into_iter().map(|h| h.node_id).collect()
+        };
+        assert!(!found(none()).contains(&"refund".to_string()));
+        assert!(found(o).contains(&"refund".to_string()));
+    }
+
+    #[test]
+    fn recall_follows_a_tag_to_the_one_it_is_linked_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("tags.db");
+        let told = [
+            ("slow", "checkout crawls", "checkout"),
+            ("till", "register frozen", "register"),
+            ("paint", "wall peeling", "wall"),
+        ];
+        let mut nodes = vec![];
+        let mut edges = vec![];
+        for (id, text, thing) in told {
+            nodes.push(node(id, text, 100));
+            let tag = format!("tag:{id}");
+            nodes.push(MemoryNode::new(tag.as_str(), MemoryNodeKind::NounTag, thing, 100).unwrap());
+            let link = format!("link:{id}");
+            let indexes = MemoryRelationKind::Indexes;
+            edges.push(MemoryEdge::new(link.as_str(), tag.as_str(), id, indexes, 100).unwrap());
+        }
+        write(&file, nodes, edges);
+        let store = SqlMemoryStore::open(&file, true).unwrap();
+        let tags = [
+            ("checkout".to_string(), vec![1.0, 0.1, 0.0, 0.0]),
+            ("register".to_string(), vec![1.0, 0.3, 0.0, 0.0]),
+            ("wall".to_string(), vec![-1.0, 0.0, 1.0, 0.0]),
+        ];
+        let mut q = query("checkout");
+        q.resolution = RecallResolution::Context;
+        let o = RecallOptions {
+            embedder: RecallEmbedder::QueryVector {
+                space: "model@1/4".into(),
+                vector: vec![0.0, 0.0, 0.0, 1.0],
+            },
+            ..none()
+        };
+        let path = vec![file.to_string_lossy().into_owned()];
+        let found = || -> Vec<String> {
+            let hits = recall_lineage(path.clone(), q.clone(), o.clone()).unwrap();
+            hits.into_iter().map(|h| h.node_id).collect()
+        };
+        assert_eq!(found(), ["slow"]);
+        store.link_tags("model@1/4", &tags).unwrap();
+        assert_eq!(found(), ["slow", "till"]);
+    }
+
+    #[test]
     fn a_query_vector_recalls_as_the_hashing_embedder_does_over_the_vectors_the_bank_saved() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("vec.db");
@@ -1062,15 +1140,11 @@ mod tests {
         };
         let c = recall_lineage(path.clone(), q.clone(), elsewhere).unwrap();
         assert_eq!(scores(&c), scores(&lexical));
-        // A memory banked and given a vector afterwards enters the cached index once Kotlin bumps the epoch.
+        // A memory banked and given a vector afterwards is found by the next question.
         let late = "shared compile caches speed incremental builds";
         write(&file, vec![node("late", late, 950)], vec![]);
         save_all(&file, &embedder, &[("late", late)]);
-        let bumped = RecallOptions {
-            vectors_epoch: 1,
-            ..by_vector
-        };
-        let d = recall_lineage(path, q, bumped).unwrap();
+        let d = recall_lineage(path, q, by_vector).unwrap();
         assert!(d.iter().any(|h| h.node_id == "late"));
     }
 
@@ -1082,9 +1156,7 @@ mod tests {
         );
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("wn.db");
-        let mut tag = MemoryNode::new("tag", MemoryNodeKind::NounTag, "zebra", 1).unwrap();
-        tag.metadata
-            .insert("keywords".to_string(), "run:1.0".to_string());
+        let tag = MemoryNode::new("tag", MemoryNodeKind::VerbTag, "run", 1).unwrap();
         write(&file, vec![tag], vec![]);
         let paths = vec![file.to_string_lossy().into_owned()];
         let with = RecallOptions {
@@ -1099,7 +1171,7 @@ mod tests {
         let hits = recall_lineage(paths, query("running"), with).unwrap();
         assert_eq!(
             hits.iter().map(|h| h.node_id.as_str()).collect::<Vec<_>>(),
-            ["tag"]
+            ["tag:run"]
         );
     }
 }

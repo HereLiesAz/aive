@@ -12,7 +12,7 @@ private val TOKEN = Regex("[^,|;]+")
  * [snapshots] as records to deposit: every id the documents define gets [prefix], and every reference between those records (a section's
  * episode, a memory's sources, a link's ends, a queue entry's episode, the memories a chunk recalls, an id carried in metadata) follows. A
  * reference to a record the documents do not define (one held by an ancestor bank) is left as it was. The queue comes along so what was
- * waiting for consolidation still waits; the declined-condensation keys do not (they only stop a cluster being offered again).
+ * waiting for consolidation still waits. A tag is one record in every bank, so it keeps its id and what is brought in joins its memories.
  */
 internal fun addedRecordsOf(snapshots: List<MemorySnapshot>, prefix: String): List<MemoryStoreMutation> {
     val renamed = HashMap<String, String>()
@@ -20,7 +20,7 @@ internal fun addedRecordsOf(snapshots: List<MemorySnapshot>, prefix: String): Li
     snapshots.forEach { snapshot ->
         snapshot.episodes.forEach { define(it.id.value); it.chunks.forEach { chunk -> define(chunk.id.value) } }
         snapshot.sections.forEach { define(it.id.value) }
-        snapshot.nodes.forEach { define(it.id.value) }
+        snapshot.nodes.forEach { if (!it.id.isTag) define(it.id.value) }
         snapshot.edges.forEach { define(it.id.value) }
         snapshot.queue.forEach { define(it.id.value) }
     }
@@ -69,6 +69,7 @@ internal fun addedRecordsOf(snapshots: List<MemorySnapshot>, prefix: String): Li
                     metadata = metadata(edge.metadata),
                 )
             },
+            taggedToAdd = snapshot.tagged.map { tag -> tag.copy(memories = tag.memories.mapKeys { (id, _) -> name(id) }) },
             queueUpserts = snapshot.queue.map { entry ->
                 entry.copy(id = MemoryQueueId(name(entry.id.value)), episodeId = MemoryEpisodeId(name(entry.episodeId.value)))
             },

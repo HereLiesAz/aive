@@ -62,8 +62,8 @@ layer (the clerks' searching of the chat's ongoing text) is not banked.
 
 ## Open points
 
-- Whether "no memory wipe" also covers restoring a bank from a file and importing one swarm's memory from a
-  file (both replace a bank's contents): not yet decided by the owner.
+- Restoring a backup and importing one swarm's memory from a file replace nothing: both only add beside what is held
+  (`MemoryAdditiveImport.kt`), so neither is a wipe.
 - Where `Memory-layer.md` disagrees with this page, the two need reconciling, with this page governing. The repository-level
   collective is described there and built, and recall before a prompt stops at heredity, as this page says (the owner's
   ruling, 2026-12-25).

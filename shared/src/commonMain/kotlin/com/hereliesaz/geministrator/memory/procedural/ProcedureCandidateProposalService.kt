@@ -27,9 +27,8 @@ class ProcedureCandidateProposalService(
 ) {
     suspend fun discover(workflowId: String): List<ProcedurePattern> {
         val workflow = requireNotNull(memoryBankKey(workflowId))
-        return ProcedureCandidateExtractor.discover(
-            workflow, procedures.own(workflow).read().traces, memories.store(workflow).read().episodes,
-        )
+        val traces = procedures.own(workflow).read().traces
+        return ProcedureCandidateExtractor.discover(workflow, traces, receiptEpisodes(workflow, traces))
     }
 
     suspend fun propose(
@@ -56,7 +55,7 @@ class ProcedureCandidateProposalService(
         val own = procedures.own(workflow)
         while (true) {
             val current = own.read()
-            val episodes = memories.store(workflow).read().episodes
+            val episodes = receiptEpisodes(workflow, current.traces)
             val currentPatterns = ProcedureCandidateExtractor.discover(workflow, current.traces, episodes)
             require(pattern in currentPatterns) { "Procedure candidate has stale or missing evidence" }
             val observed = current.traces.associateBy { it.receiptKey }
@@ -109,13 +108,21 @@ class ProcedureCandidateProposalService(
         }
     }
 
+    /** The episodes that hold these runs' receipts, looked up by the source each was banked from. */
+    private suspend fun receiptEpisodes(workflow: String, traces: List<ProcedureTrace>): List<MemoryEpisode> {
+        val store = memories.store(workflow)
+        return traces.mapTo(linkedSetOf(), ::receiptSource).flatMap { store.episodesBySource(it) }
+    }
+
+    private fun receiptSource(trace: ProcedureTrace) = "executor:${trace.taskRunId}:${trace.attempt}"
+
     private fun linkedSourceEpisode(trace: ProcedureTrace, episodes: List<MemoryEpisode>): MemoryEpisode? =
         episodes.singleOrNull { episode ->
             episode.workflowRunId == trace.workflowId &&
                 episode.projectId == trace.projectId &&
                 episode.taskRunId == trace.taskRunId &&
                 episode.taskDefinitionId == trace.taskDefinitionId &&
-                episode.sourceSessionId == "executor:${trace.taskRunId}:${trace.attempt}" &&
-                episode.userPrompt == "Execution receipt ${trace.receiptKey}: ${trace.contextualSummary()}"
+                episode.sourceSessionId == receiptSource(trace) &&
+                episode.userPrompt == "Execution receipt ${trace.receiptKey}: ${trace.asWritten().contextualSummary()}"
         }
 }

@@ -6,13 +6,23 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
+import com.hereliesaz.geministrator.memory.EmbeddingBatch
+import com.hereliesaz.geministrator.providers.requirePromptFits
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.nio.ShortBuffer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * The tokenizer of the model installed at [root], told not to cut or pad: left alone, DJL keeps the first 512 tokens
+ * of a prompt and drops the rest without an error.
+ */
+internal fun openPromptTokenizer(root: java.io.File): HuggingFaceTokenizer =
+    HuggingFaceTokenizer.newInstance(root.toPath(), EmbeddingBatch.TOKENIZER_OPTIONS)
 
 /**
  * Greedy decoding for an Optimum `text-generation-with-past` ONNX export (Qwen2.5 layout: KV cache
@@ -40,6 +50,7 @@ internal class DesktopOrtCausalGenerator(
         val config = loadModelConfig(modelRoot)
         val promptIds = tokenizer.encode(prompt).ids
         require(promptIds.isNotEmpty()) { "Tokenizer returned no prompt tokens" }
+        requirePromptFits((heldHead?.length ?: 0) + promptIds.size, maxNewTokens, config.contextTokens)
         progress("Reading prompt (${promptIds.size} tokens)…")
         val stopIds = listOf("<|im_end|>", "<|endoftext|>")
             .mapNotNull { token -> tokenizer.encode(token).ids.singleOrNull() }
@@ -130,6 +141,7 @@ internal class DesktopOrtCausalGenerator(
         val config = loadModelConfig(modelRoot)
         val headIds = tokenizer.encode(headPrompt).ids
         require(headIds.isNotEmpty()) { "Tokenizer returned no head tokens" }
+        requirePromptFits(headIds.size, 0, config.contextTokens)
         val cacheOnlyOutputs = session.outputNames.filterTo(linkedSetOf()) { it != LOGITS_OUTPUT }
         var totalLength = 0
         var active: OrtSession.Result? = null
@@ -268,6 +280,7 @@ internal class DesktopOrtCausalGenerator(
         return ModelConfig(
             numKeyValueHeads = objectValue.requiredInt("num_key_value_heads"),
             headDim = hiddenSize / attentionHeads,
+            contextTokens = objectValue["max_position_embeddings"]?.jsonPrimitive?.intOrNull,
         )
     }
 
@@ -277,6 +290,8 @@ internal class DesktopOrtCausalGenerator(
     private data class ModelConfig(
         val numKeyValueHeads: Int,
         val headDim: Int,
+        /** The most tokens the model reads and writes in one run; null when its config does not say. */
+        val contextTokens: Int?,
     )
 
     private companion object {

@@ -25,50 +25,21 @@ internal fun accumulateAssociationStrength(weights: Iterable<Float>): Float {
 }
 
 /**
- * Accumulates graph evidence without mistaking a newer representation of the same evidence for
- * independent reinforcement.
- *
- * Most edges are independent observations and therefore participate directly in the saturating
- * accumulation curve. Correlated families (see [correlatedFamily]) contribute their strongest edge. Edges that declare an `evidenceFamily` with `evidencePolicy=latest` are
- * alternate time-varying representations of one fact. Only the newest edge in each such family
- * contributes to recall.
+ * How strongly parallel links join two memories: every link counts, whatever its age, except that links which are one observation read
+ * several ways ([correlatedFamily]) count once, at their strongest.
  */
 internal fun accumulateAssociationEvidence(edges: Iterable<MemoryEdge>): Float {
     val independent = mutableListOf<Float>()
-    val latestByFamily = linkedMapOf<String, MemoryEdge>()
     val strongestByFamily = linkedMapOf<String, Float>()
-
     edges.forEach { edge ->
-        // Correlated evidence (one word read as lemma, class and sense; nested session/run/task
-        // scopes) is one observation: the strongest edge of the family counts.
-        correlatedFamily(edge)?.let { family ->
-            require(edge.weight in 0f..1f) { "Association evidence weight must be normalized" }
-            strongestByFamily[family] = maxOf(strongestByFamily[family] ?: 0f, edge.weight)
-            return@forEach
-        }
-        require(edge.weight in 0f..1f) { "Association evidence weight must be normalized" }
-        val explicitFamily = edge.metadata["evidenceFamily"]?.takeIf(String::isNotBlank)
-        val isLatestFamily = edge.metadata["evidencePolicy"] == "latest"
-        val family = when {
-            explicitFamily != null && isLatestFamily -> explicitFamily
-            else -> null
-        }
-
+        val family = correlatedFamily(edge)
         if (family == null) {
             independent += edge.weight
-            return@forEach
-        }
-
-        val current = latestByFamily[family]
-        if (
-            current == null ||
-            edge.createdAtEpochMillis >= current.createdAtEpochMillis
-        ) {
-            latestByFamily[family] = edge
+        } else {
+            strongestByFamily[family] = maxOf(strongestByFamily[family] ?: 0f, edge.weight)
         }
     }
-
-    return accumulateAssociationStrength(independent + latestByFamily.values.map(MemoryEdge::weight) + strongestByFamily.values)
+    return accumulateAssociationStrength(independent + strongestByFamily.values)
 }
 
 /**

@@ -22,14 +22,11 @@ enum class ProcedureDeliberationOutcome {
     /** The habit stands. The contrast that prompted this is answered, and only new evidence reopens it. */
     Stands,
 
-    /** The habit is replaced. What was done before is history; a new version begins. */
-    Superseded,
-
     /**
      * The habit stays, and wherever its cue appears the offer shows this decision and its
      * alternative first. It only informs and redirects; it never hides or blocks the habit
      * (docs/architecture/HABITS_AS_MEMORY.md, section 5). When the alternative names an operation,
-     * three uses of that operation make it a habit of its own and retire the override.
+     * the offer also says how often that operation has been used since.
      */
     Overrides,
 }
@@ -52,13 +49,9 @@ data class ProcedureTraceDeliberation(
 ) {
     init {
         require(author.isNotBlank() && author.length <= 128) { "Invalid deliberation author" }
-        require(text.isNotBlank() && text.length <= ProcedureTraceFlag.MAX_TEXT) {
-            "A deliberation is 1..${ProcedureTraceFlag.MAX_TEXT} characters"
-        }
+        require(text.isNotBlank()) { "A deliberation says something" }
         if (outcome == ProcedureDeliberationOutcome.Overrides) {
-            require(!alternative.isNullOrBlank() && alternative.length <= ProcedureTraceFlag.MAX_TEXT) {
-                "An override names its alternative in 1..${ProcedureTraceFlag.MAX_TEXT} characters"
-            }
+            require(!alternative.isNullOrBlank()) { "An override names its alternative" }
             require(alternativeOperation == null || alternativeOperation.matches(ProcedureTrace.OPERATION)) {
                 "Invalid alternative operation"
             }
@@ -83,11 +76,7 @@ data class ProcedureTraceFlag(
 ) {
     init {
         require(author.isNotBlank() && author.length <= 128) { "Invalid flag author" }
-        require(text.isNotBlank() && text.length <= MAX_TEXT) { "A flag is 1..$MAX_TEXT characters" }
-    }
-
-    companion object {
-        const val MAX_TEXT = 400
+        require(text.isNotBlank()) { "A flag says something" }
     }
 }
 
@@ -136,6 +125,35 @@ data class ProcedureTraceSlot(
     }
 }
 
+/** The steps done one after another after a folded run, in the order they finished. */
+@Serializable
+data class ProcedureFoldSteps(
+    val operations: List<String>,
+    /** How many of them, from the first, went without one failing or being turned back: the most of any time they were done. */
+    val clean: Int,
+    /** When each last finished. */
+    val at: List<Long>,
+)
+
+/**
+ * The runs a receipt stands for, when it stands for more than itself: every one the same operation with the same values, ended the
+ * same way. The receipt itself is the newest run's; its verification is every run's. The native core folds runs as they are written
+ * (`aive_memory::habits::fold`; docs/architecture/HABITS_AS_MEMORY.md, section 10) and checks what is stored; Kotlin only carries it.
+ */
+@Serializable
+data class ProcedureTraceFold(
+    val uses: Int,
+    val firstAtEpochMillis: Long,
+    /** When the newest runs finished, newest first. */
+    val newestAtEpochMillis: List<Long>,
+    /** What followed these runs, the same operations in the same order once. */
+    val followedBy: List<ProcedureFoldSteps> = emptyList(),
+) {
+    init {
+        require(uses >= 1 && newestAtEpochMillis.isNotEmpty()) { "A folded receipt stands for runs" }
+    }
+}
+
 @Serializable
 data class ProcedureTrace(
     val workflowId: String,
@@ -167,6 +185,8 @@ data class ProcedureTrace(
      * decides on it.
      */
     val environment: String? = null,
+    /** Present exactly on a receipt that stands for folded runs. */
+    val folded: ProcedureTraceFold? = null,
 ) {
     init {
         require((phase == ProcedureTracePhase.Flag) == (flag != null)) {
@@ -185,18 +205,26 @@ data class ProcedureTrace(
         }
     }
 
+    /** What an agent says of a habit is one receipt per habit and text: the same words about two habits are two receipts. */
     val receiptKey: String
         get() = "$workflowId:$taskRunId:$attempt:${phase.name}:${outcome.name}" +
             when (phase) {
                 ProcedureTracePhase.Verification -> ":${verification.name}"
-                ProcedureTracePhase.Flag -> ":${flag?.source?.name}:${flag?.text.hashCode().toUInt().toString(16)}"
+                ProcedureTracePhase.Flag -> ":${flag?.source?.name}:${operation.orEmpty()}:${flag?.text.hashCode().toUInt().toString(16)}"
                 ProcedureTracePhase.Deliberation ->
-                    ":${deliberation?.outcome?.name}:${deliberation?.text.hashCode().toUInt().toString(16)}"
+                    ":${deliberation?.outcome?.name}:${operation.orEmpty()}:${deliberation?.text.hashCode().toUInt().toString(16)}"
                 else -> ""
             }
 
+    /** How many runs the receipt stands for. */
+    val uses: Int get() = folded?.uses ?: 1
+
+    /** The receipt as its own run wrote it, before that run was reviewed or others were folded into it: what its episode was made from. */
+    fun asWritten(): ProcedureTrace =
+        if (folded == null) this else copy(verification = ProcedureTraceVerification.Unknown, folded = null)
+
     /**
-     * The text banked as the receipt's episode. Memory condenses episodes whose frame matches and
+     * The text banked as the receipt's episode. Memory consolidates episodes whose frame matches and
      * whose fillers differ or agree, so the operation is the frame and the slot values are the
      * fillers. A receipt with neither reads exactly as it always did.
      */

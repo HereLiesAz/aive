@@ -5,7 +5,7 @@ import com.russhwolf.settings.Settings
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class MemoryCaptureJournalTest {
@@ -34,27 +34,81 @@ class MemoryCaptureJournalTest {
     }
 
     @Test
-    fun aPlainValueUnderTheKeyIsStillRead() = runBlocking<Unit> {
-        val settings = MapSettings()
-        val raw = MapSettings()
-        val writer = SettingsMemoryCaptureJournal(raw, "aive.memory.capture-journal.v1")
-        writer.record("b", envelope("b", "kept"))
-        val plain = raw.getString("aive.memory.capture-journal.v1", "")
-        settings.putString("aive.memory.capture-journal.v1", plain)
-        assertTrue("b" in SettingsMemoryCaptureJournal(settings).pending())
+    fun aWriteTouchesOnlyWhatChanged() = runBlocking<Unit> {
+        val written = mutableListOf<String>()
+        val inner = MapSettings()
+        val counting = object : Settings by inner {
+            override fun putString(key: String, value: String) {
+                written += value
+                inner.putString(key, value)
+            }
+        }
+        val journal = SettingsMemoryCaptureJournal(counting)
+        journal.record("big", envelope("big", "kept once"))
+        written.clear()
+        journal.record("small", envelope("small", "new"))
+        assertTrue(written.none { "kept once" in it }, "$written")
+        assertEquals("kept once", journal.get("big")?.parts?.single()?.text)
     }
 
     @Test
-    fun aCorruptJournalIsKeptAsideAndDoesNotWipeTheNextWrite() = runBlocking<Unit> {
+    fun everyUnreadableEntryIsKeptAndTheOthersAreStillRead() = runBlocking<Unit> {
         val settings = MapSettings()
-        settings.putString(SettingsMemoryCaptureJournal.DEFAULT_KEY, "{not json")
+        SettingsMemoryCaptureJournal(settings).recordAll(listOf("a", "b", "c").associateWith { envelope(it, "text $it") })
+        settings.putString("$JOURNAL.0", "{first broken")
+        settings.putString("$JOURNAL.1", "{second broken")
         val journal = SettingsMemoryCaptureJournal(settings)
-        journal.record("a", envelope("a", "fresh"))
-        assertEquals(setOf("a"), journal.pending().keys)
-        assertEquals(
-            "{not json",
-            settings.getStringOrNull(SettingsMemoryCaptureJournal.corruptKey(SettingsMemoryCaptureJournal.DEFAULT_KEY)),
-        )
+        assertEquals(setOf("c"), journal.pending().keys)
+        journal.record("d", envelope("d", "fresh"))
+        journal.record("c", null)
+        journal.record("d", null)
+        assertTrue(SettingsMemoryCaptureJournal(settings).pending().isEmpty())
+        assertEquals("{first broken", settings.getStringOrNull("$JOURNAL.0"))
+        assertEquals("{second broken", settings.getStringOrNull("$JOURNAL.1"))
+    }
+
+    @Test
+    fun anUnreadableIndexIsKeptEachTimeAndMadeAgainFromTheEntries() = runBlocking<Unit> {
+        val settings = MapSettings()
+        SettingsMemoryCaptureJournal(settings).record("a", envelope("a", "one"))
+        repeat(2) { n ->
+            settings.putString(JOURNAL, "{broken $n")
+            assertEquals("one", SettingsMemoryCaptureJournal(settings).pending().getValue("a").parts.single().text)
+            assertEquals("{broken $n", settings.getStringOrNull(SettingsMemoryCaptureJournal.corruptKey(JOURNAL, n)))
+        }
+    }
+
+    @Test
+    fun aReadThatFailsForNowIsNotAnEmptyJournal() = runBlocking<Unit> {
+        val inner = MapSettings()
+        SettingsMemoryCaptureJournal(inner).record("a", envelope("a", "one"))
+        var failing = true
+        val flaky = object : Settings by inner {
+            override fun getStringOrNull(key: String): String? =
+                if (failing) throw IllegalStateException("busy") else inner.getStringOrNull(key)
+        }
+        val journal = SettingsMemoryCaptureJournal(flaky)
+        assertFailsWith<IllegalStateException> { journal.record("b", envelope("b", "two")) }
+        failing = false
+        journal.record("b", envelope("b", "two"))
+        assertEquals(setOf("a", "b"), journal.pending().keys)
+    }
+
+    @Test
+    fun aChangeCutShortBeforeTheIndexIsSwitchedLeavesWhatWasThere() = runBlocking<Unit> {
+        val inner = MapSettings()
+        SettingsMemoryCaptureJournal(inner).record("live", envelope("live", "whole"))
+        val stopping = object : Settings by inner {
+            override fun putString(key: String, value: String) {
+                check(key != JOURNAL) { "the app stopped" }
+                inner.putString(key, value)
+            }
+        }
+        assertFailsWith<IllegalStateException> {
+            SettingsMemoryCaptureJournal(stopping).recordAll(mapOf(shardKey("live", 0) to envelope("live", "whole"), "live" to null))
+        }
+        assertEquals(setOf("live"), SettingsMemoryCaptureJournal(inner).pending().keys)
+        assertEquals(null, inner.getStringOrNull("$JOURNAL.1"), "the unfinished entry is cleared at the next start")
     }
 
     @Test
@@ -69,3 +123,5 @@ class MemoryCaptureJournalTest {
         assertEquals(big, pending.getValue("a").parts.single().text)
     }
 }
+
+private const val JOURNAL = SettingsMemoryCaptureJournal.DEFAULT_KEY

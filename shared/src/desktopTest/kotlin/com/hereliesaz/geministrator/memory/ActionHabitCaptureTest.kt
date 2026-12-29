@@ -9,6 +9,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.events.TaskFailed
 import com.hereliesaz.geministrator.memory.procedural.ActionBody
 import com.hereliesaz.geministrator.memory.procedural.ActionHabits
+import com.hereliesaz.geministrator.memory.procedural.HabitInvocation
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
 import com.hereliesaz.geministrator.memory.procedural.ProcedureBankCatalog
 import com.hereliesaz.geministrator.providers.ActionGate
@@ -26,6 +27,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -84,6 +86,30 @@ class ActionHabitCaptureTest {
     }
 
     @Test
+    fun aCallAnEventFillsIsWrittenOnlyWhenItIsProposed(): Unit = runBlocking {
+        val (controller, procedures) = fixture().let { it.controller to it.procedures }
+        val saved = MemoryRuntimeBridge.replayLedger
+        MemoryRuntimeBridge.replayLedger = HabitReplayLedger()
+        try {
+            controller.observer.onSessionStarted(handle, request)
+            listOf("LoginSpec", "CartSpec", "SearchSpec").forEachIndexed { i, spec ->
+                val args = buildJsonObject { put("query", "flaky test"); put("spec", spec) }
+                controller.observer.onSessionEvent(handle, AgentEvent.ActionPerformed(ProviderRunId("run"), action(args, 10L * (i + 1))))
+            }
+            val failed = TaskFailed(WorkflowRunId("run-1"), TaskDefinitionId("build"), "flaky test in PaymentSpec", 99L)
+            val filled = controller.eventHabitRefs(failed)
+            assertEquals(3, procedures.own("run-1").read().artifacts.size, "a recall writes nothing")
+            val ref = filled.single()
+            val address = ActionHabits.addressOf(ref.removePrefix("proc:").substringBeforeLast('@'))!!
+            assertNotNull(controller.actionBody("run-1", address), "what was recalled can be shown")
+            assertIs<HabitInvocation.Result.Proposed>(controller.habitRefTask("run-1", ref, "habit"))
+            assertNotNull(procedures.own("run-1").artifact(address), "what was proposed can be run after a restart")
+        } finally {
+            MemoryRuntimeBridge.replayLedger = saved
+        }
+    }
+
+    @Test
     fun aSecretShapedCallLeavesNoBodyAndNoUse(): Unit = runBlocking {
         val (controller, procedures) = fixture().let { it.controller to it.procedures }
         controller.observer.onSessionStarted(handle, request)
@@ -100,7 +126,7 @@ class ActionHabitCaptureTest {
     fun anEventThatSaysWhatTheCallWasAboutRecallsTheHabitOnceItIsEligible(): Unit = runBlocking {
         val (controller, _) = fixture().let { it.controller to it.procedures }
         val saved = MemoryRuntimeBridge.replayLedger
-        MemoryRuntimeBridge.replayLedger = HabitReplayLedger(load = { null }, save = { })
+        MemoryRuntimeBridge.replayLedger = HabitReplayLedger()
         try {
             controller.observer.onSessionStarted(handle, request)
             val args = buildJsonObject { put("query", "flaky test") }

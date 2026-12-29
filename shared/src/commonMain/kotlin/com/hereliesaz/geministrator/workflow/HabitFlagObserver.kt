@@ -31,8 +31,7 @@ import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink
  * window): the model that prepared or chose the run, whose cautions about it are recorded with source
  * `used`. Both windows record at most one flag per agent task run per habit per source.
  *
- * It reads only the run and the definition, runs nothing, and records at most one flag per agent
- * task run per habit. An agent that wrote no warning leaves nothing; silence is not a flag. The flag
+ * It reads only the run and the definition, all of what the agent wrote, and runs nothing. An agent that wrote no warning leaves nothing; silence is not a flag. The flag
  * records whether the agent had untrusted content in front of it, because a result can try to steer
  * its handler.
  */
@@ -40,7 +39,7 @@ class HabitFlagObserver(
     private val clerk: () -> CautionClerk? = { null },
     private val sink: () -> ProcedureTraceSink,
 ) {
-    private val reported = mutableSetOf<String>()
+    private val reported = LinkedHashSet<String>()
 
     suspend fun observe(project: Project, definition: WorkflowDefinition, run: WorkflowRun) {
         // The results window: an agent that handled a finished executor's results.
@@ -71,7 +70,7 @@ class HabitFlagObserver(
         taskRun.status == TaskRunStatus.Completed && (taskRun.executor ?: task.executor) is TaskExecutor.RoleAgent
 
     private fun windowOf(taskRun: TaskRun): String? =
-        taskRun.artifacts.mapNotNull { it.textContent }.joinToString("\n").take(MAX_WINDOW).takeIf { it.isNotBlank() }
+        taskRun.artifacts.mapNotNull { it.textContent }.joinToString("\n").takeIf { it.isNotBlank() }
 
     private fun finishedSystemTask(
         definition: WorkflowDefinition,
@@ -97,28 +96,25 @@ class HabitFlagObserver(
         source: ProcedureFlagSource,
     ) {
         val operation = ProcedureTraceRedactor.operationOf(executor) ?: return
+        // A finished run's text does not change, so it is read, and the clerk asked, once.
+        if (!reported.add("${source.name}:${run.id.value}:${agentRun.id.value}:${agentRun.attempt}:$operation")) return
+        while (reported.size > MAX_REMEMBERED) reported.remove(reported.first())
         val cues = HabitOffers.cuesOf(operation)
         var cautions = CautionRecognizer.recognize(window, cues)
-        // The recognizer is conservative on purpose. A clerk, when the app has one, may add to what it
-        // kept by labelling the sentences it set aside; it never rewrites one.
-        if (cautions.isEmpty()) {
-            val labeller = clerk()
-            if (labeller != null) {
-                cautions = CautionRecognizer.candidates(window, cues).filter { sentence ->
-                    try {
-                        labeller.isCaution(sentence, operation)
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        false
-                    }
-                }.take(CautionRecognizer.MAX_SENTENCES)
+        // The recognizer is conservative on purpose. A clerk, when the app has one, adds to what it kept by labelling the
+        // sentences it set aside; it never rewrites or drops one.
+        clerk()?.let { labeller ->
+            cautions = cautions + CautionRecognizer.candidates(window, cues).filter { sentence ->
+                try {
+                    labeller.isCaution(sentence, operation)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                }
             }
         }
         if (cautions.isEmpty()) return
-        val key = "${source.name}:${run.id.value}:${agentRun.id.value}:${agentRun.attempt}:$operation"
-        if (!reported.add(key)) return
-        if (reported.size > MAX_REMEMBERED) reported.clear()
         val tainted = definition.taintInputs(run, agent).any { it.isUntrustedContext() }
         sink().record(
             ProcedureTrace(
@@ -135,7 +131,7 @@ class HabitFlagObserver(
                 flag = ProcedureTraceFlag(
                     source = source,
                     author = (agentRun.assignedRoleId ?: agent.roleId)?.value ?: "agent",
-                    text = cautions.joinToString(" ").take(ProcedureTraceFlag.MAX_TEXT),
+                    text = cautions.joinToString(" "),
                     tainted = tainted,
                 ),
                 environment = ProcedureTraceRedactor.environmentOf(project.repository),
@@ -144,7 +140,7 @@ class HabitFlagObserver(
     }
 
     private companion object {
-        const val MAX_WINDOW = 4000
+        /** Readings remembered; the oldest is forgotten first. A receipt written again is the same receipt. */
         const val MAX_REMEMBERED = 4096
     }
 }

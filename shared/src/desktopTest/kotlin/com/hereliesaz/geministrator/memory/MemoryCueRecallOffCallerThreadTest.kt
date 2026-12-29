@@ -18,6 +18,10 @@ class MemoryCueRecallOffCallerThreadTest {
         val inner = rustMemoryStore()
         val store = object : MemoryStore by inner {
             override suspend fun read(): MemorySnapshot { reader += Thread.currentThread().name; return inner.read() }
+            override suspend fun tagsByWords(words: Collection<String>): List<MemoryNode> {
+                reader += Thread.currentThread().name
+                return inner.tagsByWords(words)
+            }
         }
         runBlocking { MemoryConsolidationQueue(inner).enqueueSession(
             MemorySessionEnvelope("a", workflowRunId = WORKFLOW, userPrompt = "Replace the settings store with SQLDelight because commits re-encode everything.",
@@ -33,6 +37,7 @@ class MemoryCueRecallOffCallerThreadTest {
                 controller.promptContextProvider.directChatTags(listOf(WORKFLOW), "role", "settings store SQLDelight commits")
             }
         } finally { caller.shutdown() }
+        assertTrue(reader.isNotEmpty(), "the message's words were looked up")
         assertTrue(reader.none { it == "cue-caller" }, "the store was read on the calling thread: $reader")
     }
 }

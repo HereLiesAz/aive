@@ -2,8 +2,7 @@ package com.hereliesaz.geministrator.memory
 
 /*
  * How recall is rendered when it is injected into an agent's chat: as gist. A short summary line, the
- * time range and lineage, a note when memories diverge or were settled; never a score, a node id or
- * the full stored text. Storage is unchanged: this only loosens what is shown.
+ * time range and lineage, and under it the memories that diverge from it; never a note about them, a score or a node id. Storage is unchanged: this only loosens what is shown.
  */
 
 /** Characters of a gist line; the detail level of the depth ladder may show [DETAIL_GIST_CHARS]. */
@@ -44,24 +43,22 @@ internal fun gistOf(text: String, maxChars: Int = GIST_CHARS): String {
     return cut.trimEnd() + "…"
 }
 
-/**
- * The lines under a gist: divergent partners (both remembered, nothing says which is right), the
- * summary of a link delivered with the hit.
- */
-internal fun MemoryRecallHit.gistNotes(): String = buildString {
-    conflicts.forEach { partner ->
-        append("\n  ↔ diverges (same subject, different content; both remembered): ").append(gistOf(partner.text))
-    }
-    pairSummaries.forEach { pair ->
-        append("\n  ⇄ goes with: ").append(gistOf(pair.summary.text))
-    }
-}
+/** The lines under a gist, in the memories' own words: what diverges from the hit. */
+internal fun MemoryRecallHit.gistNotes(): String =
+    conflicts.joinToString("") { "\n  " + gistOf(it.text) }
 
 /** The label of the first-prompt block that carries [MEMORY_PROTOCOL] in a prompt context. */
 internal const val MEMORY_PROTOCOL_PROMPT_LABEL: String = "Memory protocol"
 
 /** Characters of recalled text in one prompt block. */
 internal const val MAX_RECALL_CHARS = 6_000
+
+/** More memories than [MAX_RECALL_CHARS] can hold however short they are, so asking a bank for this many leaves nothing out of a prompt that could have been in it. */
+internal val MOST_RECALL_LINES: Int =
+    MAX_RECALL_CHARS / (MemoryNodeKind.entries.minOf { it.name.length } + ": ".length + 1 + RECALL_SEPARATOR.length)
+
+/** Between two recalled memories of one block. */
+internal const val RECALL_SEPARATOR = "\n\n"
 
 /**
  * A hint, not a requirement: recall runs on what an agent thinks and writes anyway (cue
@@ -74,9 +71,22 @@ internal val MEMORY_PROTOCOL = "Lines starting $MEMORY_MESSAGE_MARKER are your m
 /** One recall hit as a line of the `Relevant memory` and `Memory timeline` blocks (source, kind, gist, notes). */
 internal fun MemoryRecallHit.recallLine(): String = "${sourceLabel()}${node.kind.name}: ${gistOf(node.text)}${gistNotes()}"
 
-/** The `Relevant memory` block text for [hits] in the order given. */
+/**
+ * The hits a prompt has room for, in the order given: each whole, until the next would pass [MAX_RECALL_CHARS]. There is no count.
+ * The first is always kept; alone and longer than the room, it is cut by [relevantMemoryText].
+ */
+internal fun List<MemoryRecallHit>.fittingRecallRoom(): List<MemoryRecallHit> {
+    var used = 0
+    val kept = indexOfFirst { hit ->
+        used += hit.recallLine().length + RECALL_SEPARATOR.length
+        used - RECALL_SEPARATOR.length > MAX_RECALL_CHARS
+    }
+    return if (kept < 0) this else take(maxOf(1, kept))
+}
+
+/** The `Relevant memory` block text for [hits] in the order given: something of every one of them. */
 internal fun relevantMemoryText(hits: List<MemoryRecallHit>): String =
-    hits.map { it.recallLine() }.joinWholeUnits(MAX_RECALL_CHARS)
+    hits.map { it.recallLine() }.joinInShares(MAX_RECALL_CHARS)
 
 /** The cue cloud: the marker and #tags, then key phrases as "- " lines. */
 internal fun cueCloudText(cues: List<String>, phrases: List<String>): String {

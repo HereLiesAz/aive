@@ -1,129 +1,62 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.vector.HeldWhileUsed
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
 
 class EmbeddingAssociationLinkerMicroAgentTest {
     @Test
-    fun emitsOnlySemanticSimilarityForRelatedVisibleNodes() = runBlocking {
+    fun aTextIsEmbeddedOnceAndEveryTextGetsItsOwnVector() = runBlocking {
         val runtime = FakeEmbeddingRuntime()
-        val agent = associationAgent(runtime)
-        val batch = agent.process(associationPacket())
+        val embedder = embedder(runtime)
 
-        assertEquals(1, batch.edgesToAdd.size)
-        val edge = batch.edgesToAdd.single()
-        assertEquals(MemoryRelationKind.SimilarTo, edge.relation)
-        assertEquals(setOf("a", "b"), setOf(edge.from.value, edge.to.value))
-        assertTrue(edge.weight >= 0.8f)
+        val first = embedder.embedTexts(listOf("wait 30 seconds", "the weather", "wait 30 seconds"))
+        assertEquals(listOf(listOf(1f, 0f), listOf(0f, 1f), listOf(1f, 0f)), first)
+        assertEquals(listOf("wait 30 seconds", "the weather"), runtime.lastTexts, "a repeated text is asked for once")
     }
 
     @Test
-    fun reusesCachedEmbeddingsWhenNeighborhoodRepeats() = runBlocking {
+    fun whatIsEmbeddedIsRememberedOnlyWhileTheModelIsLoaded() = runBlocking {
         val runtime = FakeEmbeddingRuntime()
-        val agent = associationAgent(runtime)
-
-        agent.process(associationPacket())
-        val second = agent.process(associationPacket().copy(packetKey = "a1"))
-
-        assertEquals(1, runtime.embedCalls)
-        assertTrue(second.edgesToAdd.all { it.metadata["embeddingCacheHits"] == "3" })
-        assertTrue(second.edgesToAdd.all { it.metadata["embeddingCacheMisses"] == "0" })
+        val embedder = embedder(runtime)
+        embedder.whileLoaded {
+            embedder.embedTexts(listOf("the weather"))
+            assertEquals(listOf(listOf(0f, 1f), listOf(0.99f, 0.01f)), embedder.embedTexts(listOf("the weather", "wait 60 seconds")))
+            assertEquals(listOf("wait 60 seconds"), runtime.lastTexts, "a text already embedded is not asked for again")
+        }
+        embedder.embedTexts(listOf("the weather"))
+        assertEquals(3, runtime.embedCalls, "nothing is held once it is done")
+        assertEquals(1, runtime.held, "the runtime keeps the model for the whole of the work")
     }
 
     @Test
-    fun skipsModelEntirelyWhenEveryPairHasDecisiveLexicalEvidence() = runBlocking {
-        val runtime = FakeEmbeddingRuntime()
-        val agent = associationAgent(runtime)
-        val packet = associationPacket().copy(
-            items = listOf(
-                MemoryWorkItem(
-                    "a",
-                    "node:Context",
-                    "`UserRepository.saveUser()` writes /users.",
-                ),
-            ),
-            neighborhood = listOf(
-                MemoryWorkItem(
-                    "b",
-                    "node:Context",
-                    "Update `UserRepository.saveUser()` before persisting /users.",
-                ),
-            ),
-        )
-
-        val batch = agent.process(packet)
-
-        assertEquals(0, runtime.embedCalls)
-        assertTrue(batch.edgesToAdd.isEmpty())
+    fun aThingIsLetGoWhenItsLastUserIsDoneEvenIfThatOneFailed() = runBlocking {
+        var released = 0
+        val thing = HeldWhileUsed { released++ }
+        thing.use {
+            thing.use { }
+            assertEquals(0, released, "someone still uses it")
+        }
+        assertEquals(1, released)
+        assertFailsWith<IllegalStateException> { thing.use<Unit> { error("the model failed") } }
+        assertEquals(2, released)
     }
 
     @Test
-    fun shortAcronymOverlapDoesNotSuppressSemanticComparison() = runBlocking {
-        val runtime = FakeEmbeddingRuntime()
-        val agent = associationAgent(runtime)
-
-        agent.process(associationPacket())
-
-        assertEquals(1, runtime.embedCalls)
-        assertTrue(runtime.lastTexts.any { "30 seconds" in it })
-        assertTrue(runtime.lastTexts.any { "60 seconds" in it })
+    fun moreTextsThanTheCacheHoldsAllComeBack() = runBlocking {
+        val texts = (1..5).map { "UserRepository $it" }
+        assertEquals(texts.map { listOf(1f, 0f) }, embedder(FakeEmbeddingRuntime(), maxCached = 2).embedTexts(texts))
     }
 
-    @Test
-    fun embedsOnlyNodesParticipatingInUnexplainedPairs() = runBlocking {
-        val runtime = FakeEmbeddingRuntime()
-        val agent = associationAgent(runtime)
-        val packet = MemoryWorkPacket(
-            queueId = MemoryQueueId("q"),
-            episodeId = MemoryEpisodeId("e"),
-            stage = MemoryConsolidationStage.Associations,
-            packetKey = "residue",
-            items = listOf(
-                MemoryWorkItem("a", "node:Context", "`UserRepository.saveUser()` writes /users."),
-            ),
-            neighborhood = listOf(
-                MemoryWorkItem("b", "node:Context", "Refactor `UserRepository.saveUser()` for /users."),
-                MemoryWorkItem("c", "node:Summary", "The weather turned colder overnight."),
-            ),
-            instruction = "associate",
-        )
-
-        val batch = agent.process(packet)
-
-        assertTrue(batch.edgesToAdd.isEmpty())
-        assertEquals(1, runtime.embedCalls)
-        assertEquals(2, runtime.lastTexts.size)
-        assertFalse(runtime.lastTexts.any { it.startsWith("Refactor") })
-        assertTrue(runtime.lastTexts.any { it.startsWith("`UserRepository") })
-        assertTrue(runtime.lastTexts.any { it.startsWith("The weather") })
-    }
-
-    private fun associationAgent(runtime: FakeEmbeddingRuntime) = EmbeddingAssociationLinkerMicroAgent(
+    private fun embedder(runtime: FakeEmbeddingRuntime, maxCached: Int = 4_096) = EmbeddingAssociationLinkerMicroAgent(
         model = MemoryMicroAgentModelSpec(
             modelId = "minilm-association",
             requirements = MemoryModelRequirements.embeddings(),
         ),
         runtime = runtime,
-        minimumSimilarity = 0.8f,
-        nowEpochMillis = { 1L },
-    )
-
-    private fun associationPacket(): MemoryWorkPacket = MemoryWorkPacket(
-        queueId = MemoryQueueId("q"),
-        episodeId = MemoryEpisodeId("e"),
-        stage = MemoryConsolidationStage.Associations,
-        packetKey = "a0",
-        items = listOf(
-            MemoryWorkItem("a", "node:Summary", "API timeout is configured for 30 seconds."),
-        ),
-        neighborhood = listOf(
-            MemoryWorkItem("b", "node:Summary", "API timeout is configured for 60 seconds."),
-            MemoryWorkItem("c", "node:Summary", "The UI uses a dark theme."),
-        ),
-        instruction = "associate",
+        maxCachedEmbeddings = maxCached,
     )
 
     private class FakeEmbeddingRuntime : MemoryEmbeddingInferenceRuntime {
@@ -135,6 +68,13 @@ class EmbeddingAssociationLinkerMicroAgentTest {
             )
         }
         var embedCalls: Int = 0
+        var held: Int = 0
+
+        override suspend fun whileLoaded(work: suspend () -> Unit) {
+            held++
+            work()
+        }
+
         var lastTexts: List<String> = emptyList()
 
         override suspend fun isAvailable(

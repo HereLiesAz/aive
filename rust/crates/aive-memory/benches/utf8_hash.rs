@@ -1,7 +1,6 @@
-//! The hashing embedder and MinHash, timed: `cargo bench -p aive-memory --bench utf8_hash`. Reports the median over
+//! The hashing embedder, timed: `cargo bench -p aive-memory --bench utf8_hash`. Reports the median over
 //! timed batches, as ns per call and as input throughput. The corpus mixes ASCII prose, identifiers, accents and CJK.
 
-use aive_memory::consolidate::minhash;
 use aive_memory::recall::embedder::BuiltInTextEmbedder;
 use std::hint::black_box;
 use std::time::Instant;
@@ -67,12 +66,4 @@ fn main() {
             }
         },
     );
-    let rows: Vec<(String, String)> = texts
-        .iter()
-        .enumerate()
-        .map(|(i, t)| (format!("id{i}"), t.clone()))
-        .collect();
-    bench("minhash candidates, 120 texts (per call)", bytes, || {
-        black_box(minhash::candidates(black_box(&rows)));
-    });
 }

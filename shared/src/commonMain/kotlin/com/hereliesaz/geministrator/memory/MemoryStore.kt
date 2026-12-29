@@ -8,14 +8,8 @@ import kotlinx.serialization.json.Json
  * consolidators from overwriting one another.
  */
 interface MemoryStore {
+    /** The whole bank, decoded now: for an export, and for a store with no quicker answer to the reads below. */
     suspend fun read(): MemorySnapshot
-
-    /**
-     * The bank as it is now, given [previous]: an earlier [read] (or [readSince]) of this same bank. The bank is add-only, so a store that can
-     * tell reads only the rows added since and shares every record [previous] already holds, instead of decoding the bank again; the result is
-     * [previous] itself when the bank has not changed. Equal to [read] in content, always. The default reads the bank.
-     */
-    suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = read()
 
     /** Returns false when [expectedRevision] is stale. */
     suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean
@@ -93,19 +87,28 @@ interface MemoryStore {
         return read().edges.filter { it.relation == relation && (it.from in wanted || it.to in wanted) }
     }
 
-    /** Of these memories, the ones a `Supersedes` link in this bank replaces. Same default and override as [nodesByIds]. */
-    suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> {
-        if (ids.isEmpty()) return emptySet()
-        val wanted = ids.toHashSet()
-        return read().edges.asSequence().filter { it.relation == MemoryRelationKind.Supersedes && it.to in wanted }.mapTo(hashSetOf()) { it.to }
-    }
-
     /** The sections with these ids, unknown ids skipped. Same default and override as [nodesByIds]. */
     suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> {
         if (ids.isEmpty()) return emptyList()
         val wanted = ids.toHashSet()
         return read().sections.filter { it.id in wanted }
     }
+
+    /** The sections of [episodeId], in the order they were written. Same default and override as [nodesByIds]. */
+    suspend fun sectionsInEpisode(episodeId: MemoryEpisodeId): List<MemorySection> = read().sections.filter { it.episodeId == episodeId }
+
+    /**
+     * The tags any of [words] names, each once: a word (or a phrase), in lower case, names a tag by one of its words or by all of its text
+     * ([MemoryTagWords]). What a cue looks its words up in. Same default and override as [nodesByIds].
+     */
+    suspend fun tagsByWords(words: Collection<String>): List<MemoryNode> {
+        if (words.isEmpty()) return emptyList()
+        val wanted = words.toHashSet()
+        return read().nodes.filter { it.kind in MemoryTagWords.TAG_KINDS && MemoryTagWords.of(it.text).any(wanted::contains) }
+    }
+
+    /** The highest sequence a queue entry of any status has; 0 when nothing was ever queued. Default reads the snapshot. */
+    suspend fun lastQueueSequence(): Long = read().queue.maxOfOrNull(MemoryQueueEntry::sequence) ?: 0L
 
     /** The queue entries in this [status], oldest first, without reading the bank. Default reads the snapshot. */
     suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = read().queue.filter { it.status == status }
@@ -159,7 +162,7 @@ interface MemoryStore {
 
     /**
      * The SQLite file this store keeps its bank in, when it has one (the desktop and Android databases): the path Rust is handed to read the bank
-     * (docs/RUST-MEMORY-SWITCHOVER.md). Null for a store with no file (in memory, in settings), which Rust cannot read.
+     * (docs/archive/RUST-MEMORY-SWITCHOVER.md). Null for a store with no file (in memory, in settings), which Rust cannot read.
      */
     val bankFilePath: String? get() = null
 
@@ -173,6 +176,14 @@ interface MemoryStore {
      */
     suspend fun physicalBanks(): List<PhysicalBank> = listOf(PhysicalBank(this, this))
 }
+
+/** The queue entries that are not done, oldest first, without reading the bank. */
+internal suspend fun MemoryStore.unfinishedQueue(): List<MemoryQueueEntry> =
+    MemoryQueueStatus.entries.filter { it != MemoryQueueStatus.Complete }.flatMap { queueEntries(it) }.sortedBy(MemoryQueueEntry::sequence)
+
+/** The queue entry [matches] picks, if there is one: those that are not done are asked first, and there are few of them. */
+internal suspend fun MemoryStore.queueEntry(matches: (MemoryQueueEntry) -> Boolean): MemoryQueueEntry? =
+    unfinishedQueue().firstOrNull(matches) ?: queueEntries(MemoryQueueStatus.Complete).firstOrNull(matches)
 
 /**
  * A store holding a connection (a database) that can be released when idle and reopened later from the same
@@ -204,6 +215,22 @@ internal class MemoryIdIndex(snapshot: MemorySnapshot, val allowExternalReferenc
     val sections: MutableSet<MemorySectionId> = snapshot.sections.mapTo(hashSetOf()) { it.id }
     val nodes: MutableSet<MemoryNodeId> = snapshot.nodes.mapTo(hashSetOf()) { it.id }
     val edges: MutableSet<MemoryEdgeId> = snapshot.edges.mapTo(hashSetOf()) { it.id }
+}
+
+/** The records this graph cites that [stores] hold, read by key: what [requireConsistentGraph] may take as known outside the graph. */
+internal suspend fun MemorySnapshot.citedIn(stores: List<MemoryStore>): MemorySnapshot {
+    val episodeIds = sections.mapTo(hashSetOf()) { it.episodeId }.apply { nodes.forEach { addAll(it.sourceEpisodeIds) } }
+    episodes.forEach { episodeIds -= it.id }
+    val sectionIds = nodes.flatMapTo(hashSetOf()) { it.sourceSectionIds }
+    sections.forEach { sectionIds -= it.id }
+    val nodeIds = edges.flatMapTo(hashSetOf()) { listOf(it.from, it.to) }
+    tagged.forEach { tag -> nodeIds += tag.tag; tag.memories.keys.mapTo(nodeIds, ::MemoryNodeId) }
+    nodes.forEach { nodeIds -= it.id }
+    return MemorySnapshot(
+        episodes = stores.flatMap { it.episodesByIds(episodeIds) },
+        sections = stores.flatMap { it.sectionsByIds(sectionIds) },
+        nodes = stores.flatMap { it.nodesByIds(nodeIds) },
+    )
 }
 
 /**
@@ -242,6 +269,9 @@ internal fun MemorySnapshot.requireConsistentGraph(external: MemoryIdIndex? = nu
     }
     edges.forEach { edge ->
         require(nodeKnown(edge.from) && nodeKnown(edge.to)) { "Memory edge ${edge.id.value} references a missing node" }
+    }
+    tagged.forEach { tag ->
+        require(nodeKnown(tag.tag) && tag.memories.keys.all { nodeKnown(MemoryNodeId(it)) }) { "${tag.tag.value} references a missing node" }
     }
     queue.forEach { entry ->
         require(entry.episodeId in episodeIds) {

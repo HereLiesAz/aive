@@ -5,7 +5,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * A Rust-owned bank in a temporary file that follows a [MemoryStore] which has no file of its own (an in-memory store, a store in settings): the
- * file Rust recalls over for it. Recall is Rust's everywhere (docs/RUST-MEMORY-SWITCHOVER.md, slice 7), so a store with nothing for Rust to open is
+ * file Rust recalls over for it. Recall is Rust's everywhere (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7), so a store with nothing for Rust to open is
  * copied into one. The source is add-only, so each [path] call appends the rows added since the last; a source that no longer holds everything copied
  * (a restore replaced it) is copied again into a fresh file. Vectors the source holds are copied by [syncVectors].
  */
@@ -40,9 +40,10 @@ internal class NativeBankMirror(private val source: MemoryStore) {
             sectionsToAdd = snapshot.sections.filterNot { it.id in sections },
             nodesToAdd = snapshot.nodes.filterNot { it.id in nodes },
             edgesToAdd = snapshot.edges.filterNot { it.id in edges },
+            // A tag's list grows in place, so it is said again whole.
+            taggedToAdd = if (snapshot.tagged == copied.tagged) emptyList() else snapshot.tagged,
         )
-        val empty = mutation.episodesToAdd.isEmpty() && mutation.sectionsToAdd.isEmpty() && mutation.nodesToAdd.isEmpty() && mutation.edgesToAdd.isEmpty()
-        if (!empty) check(target.commit(target.revision(), mutation)) { "The mirror of a memory bank was changed under it" }
+        if (mutation != MemoryStoreMutation()) check(target.commit(target.revision(), mutation)) { "The mirror of a memory bank was changed under it" }
         copied = snapshot
         copiedRevision = snapshot.revision
         checkNotNull(path)
@@ -61,7 +62,8 @@ internal class NativeBankMirror(private val source: MemoryStore) {
     }
 
     private fun sameCounts(next: MemorySnapshot): Boolean = next.nodes.size == copied.nodes.size && next.edges.size == copied.edges.size &&
-        next.episodes.size == copied.episodes.size && next.sections.size == copied.sections.size
+        next.episodes.size == copied.episodes.size && next.sections.size == copied.sections.size &&
+        next.tagged.sumOf { it.memories.size } == copied.tagged.sumOf { it.memories.size }
 
     /** Whether [next] still holds everything copied; a source that lost something is mirrored afresh. */
     private fun holdsAll(next: MemorySnapshot): Boolean =

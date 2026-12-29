@@ -5,8 +5,8 @@
 //! [`ModelTextEmbedder`] answers from its fallback and tries again later, exactly as it does for a model that is not installed.
 
 use super::minilm::{
-    default_install_root, installed, model_directory, pool_embeddings, ASSOCIATION_LINKER,
-    INSTALLED_MARKER,
+    default_install_root, installed, join_rows, model_directory, pool_embeddings, rows_of,
+    ASSOCIATION_LINKER, INSTALLED_MARKER,
 };
 use super::model_embedder::{EmbedModel, ModelTextEmbedder};
 use super::vectors::TextEmbedder;
@@ -68,32 +68,34 @@ impl MiniLm {
         })
     }
 
-    /// Mean-pooled, L2-normalized sentence embeddings (`DesktopEpoch8EmbeddingAdapter.embed`).
+    /// Mean-pooled, L2-normalized sentence embeddings of whole texts, however long (`EmbeddingBatch`).
     pub fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
         let mut guard = self.loaded.lock().unwrap_or_else(|p| p.into_inner());
         if guard.is_none() {
             *guard = Some(self.load()?);
         }
         let loaded = guard.as_mut().expect("just loaded");
-        let mut encodings = Vec::with_capacity(texts.len());
+        let mut encodings: Vec<Vec<Vec<u32>>> = Vec::with_capacity(texts.len());
         for text in texts {
-            // The tokenizer's own defaults: special tokens added, truncation and padding as `tokenizer.json` says.
+            // The tokenizer's own defaults: special tokens added, truncation and padding as `tokenizer.json` says (the released
+            // one asks for neither); what is longer than the model reads at once is read in several rows.
             let mut one = loaded
                 .tokenizer
                 .encode(text.as_str(), &EncodeOptions::default())
                 .wait()
                 .map_err(|e| e.to_string())?;
-            encodings.push(one.remove(0));
+            encodings.push(rows_of(one.remove(0).ids()));
         }
-        let max_length = encodings.iter().map(|e| e.ids().len()).max().unwrap_or(0);
+        let rows: Vec<&Vec<u32>> = encodings.iter().flatten().collect();
+        let max_length = rows.iter().map(|r| r.len()).max().unwrap_or(0);
         if max_length == 0 {
             return Err("Embedding tokenizer returned no tokens".to_string());
         }
-        let batch = encodings.len();
+        let batch = rows.len();
         let mut input_ids = vec![0i64; batch * max_length];
         let mut attention_mask = vec![0i64; batch * max_length];
-        for (row, encoding) in encodings.iter().enumerate() {
-            for (column, token) in encoding.ids().iter().enumerate() {
+        for (row, tokens) in rows.iter().enumerate() {
+            for (column, token) in tokens.iter().enumerate() {
                 input_ids[row * max_length + column] = *token as i64;
                 attention_mask[row * max_length + column] = 1;
             }
@@ -127,7 +129,8 @@ impl MiniLm {
         let (out_shape, data) = value
             .try_extract_tensor::<f32>()
             .map_err(|e| e.to_string())?;
-        pool_embeddings(data, out_shape, &attention_mask, batch, max_length)
+        let vectors = pool_embeddings(data, out_shape, &attention_mask, batch, max_length)?;
+        Ok(join_rows(&encodings, &vectors))
     }
 }
 

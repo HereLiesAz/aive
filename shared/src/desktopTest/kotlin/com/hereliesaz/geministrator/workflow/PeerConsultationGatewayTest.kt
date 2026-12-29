@@ -17,7 +17,6 @@ import com.hereliesaz.geministrator.memory.MemoryEngineProvider
 import com.hereliesaz.geministrator.memory.MemoryLayerController
 import com.hereliesaz.geministrator.memory.MemoryLayerSettingsStore
 import com.hereliesaz.geministrator.memory.MemoryNode
-import com.hereliesaz.geministrator.memory.MemoryNodeId
 import com.hereliesaz.geministrator.memory.MemoryNodeKind
 import com.hereliesaz.geministrator.memory.MemorySessionObserver
 import com.hereliesaz.geministrator.memory.MemorySnapshot
@@ -612,7 +611,7 @@ class PeerConsultationGatewayTest {
         val recipient = handle(provider, "reviewer")
         val keeperMessages = Channel<String>(Channel.UNLIMITED)
         val store = rustMemoryStore(MemorySnapshot(nodes = listOf(
-            MemoryNode(MemoryNodeId("tag-keystore"), MemoryNodeKind.NounTag, "keystore", createdAtEpochMillis = 0),
+            MemoryNode(com.hereliesaz.geministrator.memory.memoryTagId("keystore"), MemoryNodeKind.NounTag, "keystore", createdAtEpochMillis = 0),
         )))
         val controller = MemoryLayerController(
             banks = rustMemoryBanks(mapOf("run" to store)),

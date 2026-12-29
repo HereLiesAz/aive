@@ -45,12 +45,13 @@ class MemoryLayerControllerTest {
         store.bank("a", "Replace the settings store with SQLDelight because commits re-encode everything.")
         val controller = controller(store)
         controller.drain()
-        assertTrue(controller.snapshot.value.queue.all { it.status == MemoryQueueStatus.Complete })
-        assertTrue(controller.snapshot.value.nodes.isNotEmpty())
+        assertTrue(store.read().queue.all { it.status == MemoryQueueStatus.Complete })
+        assertEquals(emptyList(), controller.queue.value, "nothing is left to do")
+        val memories = controller.memories(WORKFLOW, limit = Int.MAX_VALUE)
+        assertEquals(store.read().nodes.filter { it.kind.isClerkMemory }.mapTo(hashSetOf()) { it.id }, memories.mapTo(hashSetOf()) { it.id })
+        assertTrue(memories.isNotEmpty())
         assertEquals(null, controller.activity.value.working)
-        // With no queue work left the idle step may write pair summaries (it reports them as the last result); either way nothing failed.
-        val last = controller.activity.value.last
-        assertTrue(last == MemoryConsolidationResult.Idle || last is MemoryConsolidationResult.PairSummaries, "the drain ended cleanly: $last")
+        assertEquals<MemoryConsolidationResult?>(MemoryConsolidationResult.Idle, controller.activity.value.last, "the drain ended cleanly")
     }
 
     @Test
@@ -65,8 +66,7 @@ class MemoryLayerControllerTest {
 
     @Test
     fun habitApprovalsAndTemplatesSurviveChangesToSettings() = runBlocking {
-        var stored: String? = null
-        val ledger = com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger({ stored }, { stored = it })
+        val ledger = com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger()
         ledger.approveContinuedUse("deployment:staging")
         ledger.recordSource(
             com.hereliesaz.geministrator.memory.procedural.ReplaySourceRun(
@@ -78,6 +78,8 @@ class MemoryLayerControllerTest {
         MemoryRuntimeBridge.replayLedger = ledger
         try {
             val controller = controller()
+            controller.updateSettings { it.copy(attentionLevel = 0.5f) }
+            assertEquals(0.5f, controller.settings.value.attentionLevel)
             assertEquals(before, ledger.state.value)
             assertTrue(ledger.isContinuedUseApproved("deployment:staging"))
         } finally {
@@ -105,7 +107,7 @@ class MemoryLayerControllerTest {
     }
 
     @Test
-    fun parkedEntriesCanBeRetriedOrDiscarded() = runBlocking {
+    fun aParkedEntryWaitsUntilItIsRetriedAndThenBecomesMemory() = runBlocking {
         val store = rustMemoryStore()
         store.bank("a", "First episode that will fail sectioning.")
         store.bank("b", "Second episode that will fail sectioning.")
@@ -125,11 +127,12 @@ class MemoryLayerControllerTest {
         failing = false
         controller.retry(parked[0].id)
         controller.drain()
-        controller.discard(parked[1].id)
-        val queue = store.read().queue.associateBy { it.id }
-        assertEquals(MemoryQueueStatus.Complete, queue.getValue(parked[0].id).status)
-        assertEquals(MemoryQueueStatus.Complete, queue.getValue(parked[1].id).status)
-        assertTrue(queue.getValue(parked[1].id).lastError.orEmpty().startsWith("Discarded"))
+        val waiting = store.read().queue.associateBy { it.id }
+        assertEquals(MemoryQueueStatus.Complete, waiting.getValue(parked[0].id).status)
+        assertEquals(MemoryQueueStatus.Failed, waiting.getValue(parked[1].id).status, "a chat that failed is kept to be tried again")
+        controller.retryAllParked()
+        controller.drain()
+        assertTrue(store.read().queue.all { it.status == MemoryQueueStatus.Complete })
     }
 
     /** A store that banks one more episode right after the first read, as a deposit landing mid-operation would. */

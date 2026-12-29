@@ -6,6 +6,7 @@ import com.hereliesaz.geministrator.memory.MemoryEdge
 import com.hereliesaz.geministrator.memory.MemoryEdgeId
 import com.hereliesaz.geministrator.memory.MemoryEpisodeId
 import com.hereliesaz.geministrator.memory.MODEL_WRITABLE_RELATIONS
+import com.hereliesaz.geministrator.memory.isInTheWordsOf
 import com.hereliesaz.geministrator.memory.MemoryManagerAgent
 import com.hereliesaz.geministrator.memory.MemoryMutationBatch
 import com.hereliesaz.geministrator.memory.MemoryNode
@@ -51,7 +52,6 @@ private data class MemoryManagerProposal(
 private data class SectionDraft(
     val text: String,
     val sourceIds: List<String>,
-    val metadata: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -62,7 +62,6 @@ private data class NodeDraft(
     val sourceIds: List<String> = emptyList(),
     val salience: Float = 0.5f,
     val confidence: Float = 1f,
-    val metadata: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -71,8 +70,9 @@ private data class LinkDraft(
     val to: String,
     val relation: String,
     val weight: Float = 1f,
-    val metadata: Map<String, String> = emptyMap(),
 )
+
+private val LITERAL_KINDS = setOf(MemoryNodeKind.NounTag.name, MemoryNodeKind.VerbTag.name, MemoryNodeKind.Category.name)
 
 private fun MemoryManagerProposal.toMutationBatch(
     packet: MemoryWorkPacket,
@@ -86,6 +86,12 @@ private fun MemoryManagerProposal.toMutationBatch(
 
     val workItems = (packet.items + packet.neighborhood).associateBy(MemoryWorkItem::id)
     val packetIds = workItems.keys
+    // A tag or a category is words of the chat: one that is not in its sources is not a tag of them, and its links go with it.
+    val foreign = nodes.filter { draft ->
+        draft.kind in LITERAL_KINDS && !isInTheWordsOf(draft.text, draft.sourceIds.map { workItems[it]?.text.orEmpty() })
+    }.mapTo(hashSetOf()) { it.key }
+    val nodes = nodes.filter { it.key !in foreign }
+    val links = links.filter { it.from !in foreign && it.to !in foreign }
     val sourceOrdinals = packet.items.associate { item ->
         item.id to (item.metadata["ordinal"]?.toIntOrNull() ?: 0)
     }
@@ -101,7 +107,6 @@ private fun MemoryManagerProposal.toMutationBatch(
             sourceChunkIds = draft.sourceIds.mapTo(linkedSetOf(), ::MemoryChunkId),
             ordinal = baseOrdinal * 1000 + index,
             text = draft.text.trim(),
-            metadata = draft.metadata,
         )
     }
 
@@ -140,7 +145,6 @@ private fun MemoryManagerProposal.toMutationBatch(
             salience = draft.salience.coerceIn(0f, 1f),
             confidence = draft.confidence.coerceIn(0f, 1f),
             createdAtEpochMillis = nowEpochMillis,
-            metadata = draft.metadata,
         )
     }
 
@@ -158,7 +162,6 @@ private fun MemoryManagerProposal.toMutationBatch(
         }
         val relation = runCatching { MemoryRelationKind.valueOf(link.relation) }
             .getOrElse { error("Unknown memory relation ${link.relation}") }
-        // Supersedes and the engine-owned relations are not the model's to write.
         require(relation in MODEL_WRITABLE_RELATIONS) { "The memory manager may not write ${relation.name}" }
         MemoryEdge(
             id = MemoryEdgeId("${packet.queueId.value}:${packet.stage.name}:${packet.packetKey}:edge:$index"),
@@ -167,7 +170,6 @@ private fun MemoryManagerProposal.toMutationBatch(
             relation = relation,
             weight = link.weight.coerceIn(0f, 1f),
             createdAtEpochMillis = nowEpochMillis,
-            metadata = link.metadata,
         )
     }
 
@@ -201,16 +203,12 @@ private fun MemoryWorkPacket.toManagerPrompt(): String = buildString {
     appendLine()
     appendLine("Return one JSON object only. Do not use Markdown fences.")
     appendLine("Schema:")
-    appendLine("{\"sections\":[{\"text\":\"...\",\"sourceIds\":[\"input-id\"],\"metadata\":{}}],")
-    appendLine(" \"nodes\":[{\"key\":\"local-key\",\"kind\":\"Context|NounTag|VerbTag|Phrase|Summary|Category\",\"text\":\"...\",\"sourceIds\":[\"input-id\"],\"salience\":0.0,\"confidence\":1.0,\"metadata\":{}}],")
-    appendLine(" \"links\":[{\"from\":\"local-key-or-node-id\",\"to\":\"local-key-or-node-id\",\"relation\":\"${MODEL_WRITABLE_RELATIONS.joinToString("|") { it.name }}\",\"weight\":1.0,\"metadata\":{}}]}")
+    appendLine("{\"sections\":[{\"text\":\"...\",\"sourceIds\":[\"input-id\"]}],")
+    appendLine(" \"nodes\":[{\"key\":\"local-key\",\"kind\":\"Context|NounTag|VerbTag|Phrase|Summary|Category\",\"text\":\"...\",\"sourceIds\":[\"input-id\"],\"salience\":0.0,\"confidence\":1.0}],")
+    appendLine(" \"links\":[{\"from\":\"local-key-or-node-id\",\"to\":\"local-key-or-node-id\",\"relation\":\"${MODEL_WRITABLE_RELATIONS.joinToString("|") { it.name }}\",\"weight\":1.0}]}")
     appendLine("Use empty arrays for mutation types that are irrelevant to this stage.")
     appendLine("Node sourceIds must be IDs already present in this packet; local keys are only for links.")
     appendLine("Never reference an ID that is not in this packet unless it is a local node key you create in the same response.")
-    if (stage == MemoryConsolidationStage.Condensation) {
-        appendLine("Create exactly one node derived from ALL input node IDs.")
-        appendLine("For every input node, emit a CondensedFrom link from the new node to that source. Keep every source's values.")
-    }
     appendLine("Never judge which memory is true, correct, newer or preferred, and never mark memories as conflicting; only organize the supplied material.")
 }
 

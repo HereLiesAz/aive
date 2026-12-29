@@ -4,7 +4,6 @@ import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class MemoryAssociationStrengthTest {
@@ -29,7 +28,7 @@ class MemoryAssociationStrengthTest {
     @Test
     fun gripTraversalPreservesWeakAndStrongEdgeWeights() = runBlocking {
         val episode = episode("weighted", "project")
-        val seed = node("seed", MemoryNodeKind.NounTag, "router", episode.id)
+        val seed = node("seed", MemoryNodeKind.Phrase, "router", episode.id)
         val strong = node("strong", MemoryNodeKind.Summary, "strong relationship", episode.id)
         val weak = node("weak", MemoryNodeKind.Summary, "weak relationship", episode.id)
         val store = rustMemoryStore(
@@ -54,7 +53,7 @@ class MemoryAssociationStrengthTest {
     @Test
     fun parallelAssociationsAccumulateBeforeTraversal() = runBlocking {
         val episode = episode("parallel", "project")
-        val seed = node("seed", MemoryNodeKind.NounTag, "wasm", episode.id)
+        val seed = node("seed", MemoryNodeKind.Phrase, "wasm", episode.id)
         val target = node("target", MemoryNodeKind.Summary, "verification result", episode.id)
         val store = rustMemoryStore(
             MemorySnapshot(
@@ -72,119 +71,6 @@ class MemoryAssociationStrengthTest {
             .single()
 
         assertClose(weightedTraversalScore(0.75f, 1), hit.score)
-    }
-
-    @Test
-    fun condensationStrengthensOnlyAssociationsSharedByMultipleSources() {
-        val episode = episode("condense", "project")
-        val sourceA = node("source-a", MemoryNodeKind.Summary, "specific A", episode.id)
-        val sourceB = node("source-b", MemoryNodeKind.Summary, "specific B", episode.id)
-        val generalized = node("generalized", MemoryNodeKind.Summary, "generalized", episode.id)
-        val sharedTarget = node("shared-target", MemoryNodeKind.Category, "shared target", episode.id)
-        val uniqueTarget = node("unique-target", MemoryNodeKind.Category, "unique target", episode.id)
-        val snapshot = MemorySnapshot(
-            episodes = listOf(episode),
-            nodes = listOf(sourceA, sourceB, generalized, sharedTarget, uniqueTarget),
-            edges = listOf(
-                MemoryEdge(
-                    id = MemoryEdgeId("condensed-a"),
-                    from = generalized.id,
-                    to = sourceA.id,
-                    relation = MemoryRelationKind.CondensedFrom,
-                    createdAtEpochMillis = 10L,
-                ),
-                MemoryEdge(
-                    id = MemoryEdgeId("condensed-b"),
-                    from = generalized.id,
-                    to = sourceB.id,
-                    relation = MemoryRelationKind.CondensedFrom,
-                    createdAtEpochMillis = 10L,
-                ),
-                MemoryEdge(
-                    id = MemoryEdgeId("supersedes-a"),
-                    from = generalized.id,
-                    to = sourceA.id,
-                    relation = MemoryRelationKind.Supersedes,
-                    createdAtEpochMillis = 10L,
-                ),
-                MemoryEdge(
-                    id = MemoryEdgeId("supersedes-b"),
-                    from = generalized.id,
-                    to = sourceB.id,
-                    relation = MemoryRelationKind.Supersedes,
-                    createdAtEpochMillis = 10L,
-                ),
-                edge("a-shared", sourceA.id, sharedTarget.id, 0.50f),
-                edge("b-shared", sourceB.id, sharedTarget.id, 0.50f),
-                edge("a-unique", sourceA.id, uniqueTarget.id, 0.50f),
-            ),
-        )
-
-        val candidates = snapshot.programmaticAssociationCandidates(nowEpochMillis = 20L, limit = 100)
-        val overlap = candidates.filter { it.metadata["basis"] == "condensation:overlap" }
-        val shared = overlap.filter { edge ->
-            setOf(edge.from, edge.to) == setOf(generalized.id, sharedTarget.id)
-        }
-        val unique = overlap.filter { edge ->
-            setOf(edge.from, edge.to) == setOf(generalized.id, uniqueTarget.id)
-        }
-
-        assertEquals(2, shared.size)
-        assertEquals(setOf(sourceA.id.value, sourceB.id.value), shared.mapNotNull { it.metadata["supportSourceId"] }.toSet())
-        assertClose(0.75f, accumulateAssociationStrength(shared.map { it.weight }))
-        assertTrue(shared.all { it.metadata["supportCount"] == "2" })
-        assertTrue(unique.isEmpty())
-    }
-
-    @Test
-    fun projectRelativeIdentifiersDoNotCrossProjectNamespacesOrFoldCase() {
-        val projectA = episode("project-a", "a")
-        val projectB = episode("project-b", "b")
-        val sameTextA = node("same-a", MemoryNodeKind.Context, "Changed src/Foo.kt", projectA.id)
-        val sameTextB = node("same-b", MemoryNodeKind.Context, "Changed src/Foo.kt", projectB.id)
-        val crossProject = MemorySnapshot(
-            episodes = listOf(projectA, projectB),
-            nodes = listOf(sameTextA, sameTextB),
-        ).programmaticAssociationCandidates(10L, 100)
-
-        assertFalse(crossProject.any { it.metadata["basis"] == "exact-identifier" })
-
-        val lowerCase = node("lower", MemoryNodeKind.Context, "Changed src/foo.kt", projectA.id)
-        val caseSensitive = MemorySnapshot(
-            episodes = listOf(projectA),
-            nodes = listOf(sameTextA, lowerCase),
-        ).programmaticAssociationCandidates(10L, 100)
-
-        assertFalse(caseSensitive.any { it.metadata["basis"] == "exact-identifier" })
-
-        val samePathAgain = node("same-a-2", MemoryNodeKind.Context, "Verified src/Foo.kt", projectA.id)
-        val exact = MemorySnapshot(
-            episodes = listOf(projectA),
-            nodes = listOf(sameTextA, samePathAgain),
-        ).programmaticAssociationCandidates(10L, 100)
-
-        assertTrue(exact.any { it.metadata["basis"] == "exact-identifier" })
-    }
-
-    @Test
-    fun taskDefinitionIdentityRequiresTheWorkflowDefinitionNamespace() {
-        val first = episode("wf-a", "project").copy(
-            workflowDefinitionId = "workflow-a",
-            taskDefinitionId = "build",
-        )
-        val second = episode("wf-b", "project").copy(
-            workflowDefinitionId = "workflow-b",
-            taskDefinitionId = "build",
-        )
-        val firstNode = node("wf-a-node", MemoryNodeKind.Summary, "first workflow", first.id)
-        val secondNode = node("wf-b-node", MemoryNodeKind.Summary, "second workflow", second.id)
-
-        val candidates = MemorySnapshot(
-            episodes = listOf(first, second),
-            nodes = listOf(firstNode, secondNode),
-        ).programmaticAssociationCandidates(10L, 100)
-
-        assertFalse(candidates.any { it.metadata["basis"] == "scope:task-definition" })
     }
 
     private fun episode(id: String, projectId: String) = MemoryEpisode(

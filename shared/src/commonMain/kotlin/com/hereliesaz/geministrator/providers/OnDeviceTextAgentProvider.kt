@@ -339,7 +339,7 @@ class OnDeviceTextAgentProvider(
          * The memory blocks the on-device model sees, as (label, trimmed content): only [MEMORY_RECALL_LABELS]
          * from the request's dynamic context, in the order given, within [MAX_RECALL_CHARS] of rendered text. A block that does not fit is
          * cut at a line boundary and the blocks after it are dropped; one that would keep nothing is dropped.
-         * `Habits` is not passed: the owner is redesigning habits as programmatic replay, not prompt text.
+         * `Habits` is not passed: an approved habit is replayed without a model.
          */
         internal fun recallBlocks(request: AgentTaskRequest): List<Pair<String, String>> {
             var remaining = MAX_RECALL_CHARS
@@ -374,7 +374,7 @@ class OnDeviceTextAgentProvider(
 
         /**
          * The dynamic-context labels rendered as recall: `Memory`, `Relevant memory`, `Memory timeline`.
-         * Not `Habits` (being redesigned as programmatic replay), nor the swarm preamble or other blocks.
+         * Not `Habits` (replayed without a model), nor the swarm preamble or other blocks.
          */
         val MEMORY_RECALL_LABELS: Set<String> = setOf("Memory", MEMORY_RECALL_PROMPT_LABEL, "Memory timeline")
 

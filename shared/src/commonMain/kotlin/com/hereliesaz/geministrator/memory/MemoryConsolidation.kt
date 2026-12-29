@@ -2,10 +2,7 @@ package com.hereliesaz.geministrator.memory
 
 import com.hereliesaz.geministrator.net.retryAfterHintMillis
 import com.hereliesaz.geministrator.runCatchingCancellable
-import com.hereliesaz.geministrator.vector.FlatVectorIndex
-import com.hereliesaz.geministrator.vector.HnswVectorIndex
 import com.hereliesaz.geministrator.vector.TextEmbedder
-import com.hereliesaz.geministrator.vector.VectorIndex
 import com.hereliesaz.geministrator.vector.space
 import kotlinx.coroutines.CancellationException
 
@@ -54,11 +51,12 @@ class MemoryConsolidationQueue(
             envelope.toEpisode(envelope.episodeId(), maxChunkChars)
         }.distinctBy { it.id }
         while (true) {
-            val snapshot = store.read()
-            val retained = snapshot.episodes.mapTo(hashSetOf()) { it.id }
+            // The revision first: whatever is written after it is read makes the commit stale, and the batch is read again.
+            val revision = store.revision()
+            val retained = store.episodesByIds(incoming.map { it.id }).mapTo(hashSetOf()) { it.id }
             val episodes = incoming.filterNot { it.id in retained }
             if (episodes.isEmpty()) return 0
-            val first = snapshot.nextQueueSequence()
+            val first = store.lastQueueSequence() + 1L
             val entries = episodes.mapIndexed { index, episode ->
                 val sequence = first + index
                 MemoryQueueEntry(
@@ -69,7 +67,7 @@ class MemoryConsolidationQueue(
                     createdAtEpochMillis = episode.createdAtEpochMillis,
                 )
             }
-            if (store.commit(snapshot.revision, MemoryStoreMutation(episodesToAdd = episodes, queueUpserts = entries))) {
+            if (store.commit(revision, MemoryStoreMutation(episodesToAdd = episodes, queueUpserts = entries))) {
                 return episodes.size
             }
         }
@@ -88,8 +86,8 @@ class MemoryConsolidationQueue(
         priority: MemoryQueuePriority = MemoryQueuePriority.Next,
     ): MemoryQueueEntry {
         while (true) {
-            val snapshot = store.read()
-            val sequence = snapshot.nextQueueSequence()
+            val revision = store.revision()
+            val sequence = store.lastQueueSequence() + 1L
             val episodeId = request.episodeId(sequence)
             val episode = request.toEpisode(episodeId, maxChunkChars)
             val entry = MemoryQueueEntry(
@@ -101,7 +99,7 @@ class MemoryConsolidationQueue(
             )
             if (
                 store.commit(
-                    expectedRevision = snapshot.revision,
+                    expectedRevision = revision,
                     mutation = MemoryStoreMutation(
                         episodesToAdd = listOf(episode),
                         queueUpserts = listOf(entry),
@@ -120,10 +118,9 @@ class MemoryConsolidationQueue(
      */
     internal suspend fun enqueueBankBatch(requests: List<MemoryBankRequest>): Boolean {
         require(requests.isNotEmpty())
-        val snapshot = store.read()
-        if (snapshot.episodes.isNotEmpty() || snapshot.queue.isNotEmpty() || snapshot.nodes.isNotEmpty() ||
-            snapshot.sections.isNotEmpty() || snapshot.edges.isNotEmpty() || snapshot.declinedCondensations.isNotEmpty()) return false
-        val first = snapshot.nextQueueSequence()
+        // A bank that anything was ever written to is past its first revision.
+        if (store.revision() != 0L) return false
+        val first = 1L
         val episodes = requests.mapIndexed { index, request ->
             request.toEpisode(request.episodeId(first + index), maxChunkChars)
         }
@@ -137,7 +134,7 @@ class MemoryConsolidationQueue(
                 createdAtEpochMillis = episode.createdAtEpochMillis,
             )
         }
-        return store.commit(snapshot.revision, MemoryStoreMutation(episodesToAdd = episodes, queueUpserts = entries))
+        return store.commit(0L, MemoryStoreMutation(episodesToAdd = episodes, queueUpserts = entries))
     }
 
     private suspend fun enqueueEpisode(
@@ -145,15 +142,16 @@ class MemoryConsolidationQueue(
         priority: MemoryQueuePriority,
     ): MemoryQueueEntry {
         while (true) {
-            val snapshot = store.read()
-            val existing = snapshot.queue.firstOrNull { it.episodeId == episode.id }
+            val revision = store.revision()
+            // An episode is queued in the commit that adds it, so one the bank does not hold has no entry to look for.
+            val existing = if (store.episodesByIds(listOf(episode.id)).isEmpty()) null else store.queueEntry { it.episodeId == episode.id }
             if (existing != null) {
                 if (
                     existing.status != MemoryQueueStatus.Complete &&
                     priority.ordinal > existing.priority.ordinal
                 ) {
                     val promoted = existing.copy(priority = priority)
-                    if (store.commit(snapshot.revision, MemoryStoreMutation(queueUpserts = listOf(promoted)))) {
+                    if (store.commit(revision, MemoryStoreMutation(queueUpserts = listOf(promoted)))) {
                         return promoted
                     }
                     continue
@@ -161,7 +159,7 @@ class MemoryConsolidationQueue(
                 return existing
             }
 
-            val sequence = snapshot.nextQueueSequence()
+            val sequence = store.lastQueueSequence() + 1L
             val entry = MemoryQueueEntry(
                 id = MemoryQueueId("queue-$sequence-${episode.id.value}"),
                 sequence = sequence,
@@ -171,7 +169,7 @@ class MemoryConsolidationQueue(
             )
             if (
                 store.commit(
-                    expectedRevision = snapshot.revision,
+                    expectedRevision = revision,
                     mutation = MemoryStoreMutation(
                         episodesToAdd = listOf(episode),
                         queueUpserts = listOf(entry),
@@ -183,9 +181,6 @@ class MemoryConsolidationQueue(
         }
     }
 }
-
-private fun MemorySnapshot.nextQueueSequence(): Long =
-    (queue.maxOfOrNull(MemoryQueueEntry::sequence) ?: 0L) + 1L
 
 sealed interface MemoryConsolidationResult {
     data object Idle : MemoryConsolidationResult
@@ -205,15 +200,6 @@ sealed interface MemoryConsolidationResult {
         /** How long the provider asked to be left alone (its `Retry-After`), when it said. */
         val retryAfterMillis: Long? = null,
     ) : MemoryConsolidationResult
-
-    /** No queue work was due, but [count] pending pair summaries were written ([MemoryPairSummaries]). */
-    data class PairSummaries(val count: Int) : MemoryConsolidationResult
-
-    /** A condensation cluster was declined (or kept failing) and will not be offered again. */
-    data class Declined(
-        val queueId: MemoryQueueId,
-        val reason: String,
-    ) : MemoryConsolidationResult
 }
 
 class MemoryConsolidator(
@@ -222,24 +208,9 @@ class MemoryConsolidator(
     private val policy: MemoryConsolidationPolicy = MemoryConsolidationPolicy(),
     /** The on-device summarizer chain for the episode summary tree ([MemorySummaryTree]). */
     private val summarizer: MemorySummarizerChain = MemorySummarizerChain(),
-    /**
-     * With an embedder, association neighbourhoods also draw on memories anywhere in the bank that
-     * mean the same thing without sharing a word, not only lexical neighbours.
-     */
+    /** Finds which memories may be merged, by the vectors it makes, and chooses the sentence that says both. */
     private val embedder: TextEmbedder? = null,
 ) {
-    /** Node text is immutable, so each node is tokenized once for neighborhood search. */
-    private val neighborhoodTerms = hashMapOf<MemoryNodeId, Set<String>>()
-
-    /**
-     * Whole-bank similarity index over memory text; node text is immutable, so each is embedded once. The index is held here;
-     * a model's vectors under it are saved in the bank ([neighborhoodVectors]), so a restart rebuilds it without embedding again.
-     */
-    private var neighborhoodIndex: VectorIndex? = null
-
-    /** The embedding space [neighborhoodIndex] holds. */
-    private var neighborhoodSpace: String? = null
-
     /** Episodes whose contrast step has been committed by this instance (the step is idempotent anyway). */
     private val registeredEpisodes = hashSetOf<MemoryEpisodeId>()
 
@@ -251,139 +222,118 @@ class MemoryConsolidator(
      * packets; entries at the same priority remain FIFO by sequence. An entry that has failed
      * [MemoryConsolidationPolicy.maxAttempts] times is parked and skipped, so one permanent failure
      * cannot hold the head of the queue forever.
+     *
+     * The bank is never read whole: the revision is read first and then only what the step needs, by key. A commit against that revision
+     * fails if anything was written since, and the step is read again.
      */
     suspend fun processNext(nowEpochMillis: Long): MemoryConsolidationResult {
         while (true) {
-            val snapshot = store.read()
-            val entry = snapshot.queue
-                .asSequence()
-                .filter { it.status != MemoryQueueStatus.Complete && !it.isParked() }
-                .sortedWith(
-                    compareByDescending<MemoryQueueEntry> { it.priority.ordinal }
-                        .thenBy { it.sequence },
-                )
-                .firstOrNull()
-                ?: return MemoryConsolidationResult.Idle
+            val revision = store.revision()
+            val unfinished = store.unfinishedQueue()
+            val entry = unfinished.workable(policy).firstOrNull() ?: return MemoryConsolidationResult.Idle
 
-            // Deterministic contrast step, once the episode's memories are associated and before any
-            // condensation: divergence markers and the variant register, written by code for every engine.
-            if (entry.stage == MemoryConsolidationStage.Condensation && entry.episodeId !in registeredEpisodes) {
+            // Deterministic contrast step, once the episode's memories are written and before similar memories are
+            // consolidated: divergence markers and the variant register, written by code for every engine.
+            if (entry.stage == MemoryConsolidationStage.Consolidation && entry.episodeId !in registeredEpisodes) {
                 val register = contrastStep(entry.episodeId, nowEpochMillis)
                 if (register.nodesToAdd.isEmpty() && register.edgesToAdd.isEmpty()) {
                     registeredEpisodes += entry.episodeId
-                } else if (store.commit(snapshot.revision, register)) {
+                } else if (store.commit(revision, register)) {
                     registeredEpisodes += entry.episodeId
                 }
                 continue
             }
 
-            // The episode's top-down summary tree, once, after the contrast step and before any
-            // condensation rewrites its memories. Deterministic apart from an optional model clerk.
-            if (entry.stage == MemoryConsolidationStage.Condensation && entry.episodeId !in outlinedEpisodes) {
-                val tree = MemorySummaryTree.mutationFor(snapshot, entry.episodeId, nowEpochMillis, summarizer)
-                if (tree.nodesToAdd.isEmpty() || store.commit(snapshot.revision, tree)) outlinedEpisodes += entry.episodeId
+            // The episode's top-down summary tree, once, after the contrast step.
+            // Deterministic apart from an optional model clerk.
+            if (entry.stage == MemoryConsolidationStage.Consolidation && entry.episodeId !in outlinedEpisodes) {
+                lateinit var tree: MemoryStoreMutation
+                summarizer.whileLoaded { tree = MemorySummaryTree.mutationFor(store, entry.episodeId, nowEpochMillis, summarizer) }
+                if (tree.nodesToAdd.isEmpty() || store.commit(revision, tree)) outlinedEpisodes += entry.episodeId
+                continue
+            }
+
+            // Consolidation: each group of similar memories becomes one text made from all of them. It needs no clerk and leaves
+            // nothing half done, so the entry finishes with it.
+            if (entry.stage == MemoryConsolidationStage.Consolidation) {
+                val similar = consolidateSimilar(unfinished, entry, nowEpochMillis)
+                val completed = entry.copy(
+                    stage = MemoryConsolidationStage.Complete,
+                    cursor = 0,
+                    part = 0,
+                    status = MemoryQueueStatus.Complete,
+                    attempt = 0,
+                    lastError = null,
+                )
+                if (
+                    store.commit(
+                        revision,
+                        MemoryStoreMutation(nodesToAdd = similar.nodesToAdd, edgesToAdd = similar.edgesToAdd, queueUpserts = listOf(completed)),
+                    )
+                ) {
+                    return MemoryConsolidationResult.Completed(entry.id)
+                }
                 continue
             }
 
             if (entry.stage == MemoryConsolidationStage.Complete) {
                 val completed = entry.copy(status = MemoryQueueStatus.Complete, lastError = null)
-                if (store.commit(snapshot.revision, MemoryStoreMutation(queueUpserts = listOf(completed)))) {
+                if (store.commit(revision, MemoryStoreMutation(queueUpserts = listOf(completed)))) {
                     return MemoryConsolidationResult.Completed(entry.id)
                 }
                 continue
             }
 
             val plan = try {
-                buildPacket(snapshot, entry)
+                buildPacket(entry)
             } catch (failure: IllegalArgumentException) {
                 val reason = failure.message ?: "Oversized memory work item prevented packet construction"
                 markFailed(entry, reason)
                 return MemoryConsolidationResult.Failed(entry.id, entry.stage, reason)
             }
             if (plan == null) {
-                val advanced = if (entry.stage == MemoryConsolidationStage.Condensation) {
-                    entry.copy(
-                        stage = MemoryConsolidationStage.Complete,
-                        cursor = 0,
-                        status = MemoryQueueStatus.Complete,
-                        lastError = null,
-                    )
-                } else {
-                    entry.copy(
-                        stage = entry.stage.next(),
-                        cursor = 0,
-                        part = 0,
-                        status = MemoryQueueStatus.Pending,
-                        lastError = null,
-                    )
-                }
-                if (store.commit(snapshot.revision, MemoryStoreMutation(queueUpserts = listOf(advanced)))) {
-                    if (advanced.status == MemoryQueueStatus.Complete) {
-                        return MemoryConsolidationResult.Completed(entry.id)
-                    }
-                }
+                val advanced = entry.copy(
+                    stage = entry.stage.next(),
+                    cursor = 0,
+                    part = 0,
+                    status = MemoryQueueStatus.Pending,
+                    lastError = null,
+                )
+                store.commit(revision, MemoryStoreMutation(queueUpserts = listOf(advanced)))
                 continue
             }
 
             val processing = entry.copy(status = MemoryQueueStatus.Processing, lastError = null)
-            if (!store.commit(snapshot.revision, MemoryStoreMutation(queueUpserts = listOf(processing)))) {
+            if (!store.commit(revision, MemoryStoreMutation(queueUpserts = listOf(processing)))) {
                 continue
             }
 
-            // A bridge fold is the engine's own: no clerk is asked, since a clerk would have to choose a wording.
-            val validated = if (plan.bridge != null) {
-                plan.bridge.batch(plan.packet, nowEpochMillis)
-            } else try {
+            val validated = try {
                 manager.process(plan.packet)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Throwable) {
                 val reason = failure.message ?: failure::class.simpleName ?: "Memory manager failed"
-                return failed(processing, plan, reason, failure.retryAfterHintMillis())
-            }
-
-            if (entry.stage == MemoryConsolidationStage.Condensation && validated.size == 0) {
-                val reason = "Condensation declined"
-                decline(processing, requireNotNull(plan.clusterKey), reason)
-                return MemoryConsolidationResult.Declined(entry.id, reason)
+                return failed(processing, reason, failure.retryAfterHintMillis())
             }
 
             try {
                 validateBatch(entry.stage, plan, validated)
             } catch (failure: Throwable) {
                 val reason = failure.message ?: "Invalid memory mutation batch"
-                return failed(processing, plan, reason)
+                return failed(processing, reason)
             }
 
-            // Tag keywords are the engine's, not the clerk's: every new noun/verb tag gets its WordNet
-            // trigger keywords once, here, whichever clerk engine named it.
-            val keyworded = if (entry.stage == MemoryConsolidationStage.Tags) {
-                val wordNet = runCatching { MemoryLanguageResources.get().wordNet }.getOrNull()
-                validated.copy(nodesToAdd = MemoryTagKeywords.withKeywords(validated.nodesToAdd, wordNet))
-            } else {
-                validated
-            }
-            // Valid time is the engine's too: an extracted memory became true when its source says it
-            // happened, if the source carries a time. A condensed version's is set when it is fitted.
-            val batch = if (entry.stage == MemoryConsolidationStage.Condensation) {
-                keyworded
-            } else {
-                keyworded.copy(nodesToAdd = MemoryValidTime.stampExtracted(snapshot, keyworded.nodesToAdd))
-            }
+            // Valid time is the engine's: an extracted memory became true when its source says it happened.
+            val batch = validated.copy(nodesToAdd = MemoryValidTime.stampExtracted(store, validated.nodesToAdd))
 
             while (true) {
-                val latest = store.read()
-                val current = latest.queue.firstOrNull { it.id == entry.id }
+                val latest = store.revision()
+                val current = store.queueEntry { it.id == entry.id }
                     ?: error("Memory queue entry ${entry.id.value} disappeared")
                 if (current.stage != entry.stage) break
 
                 val nextEntry = when {
-                    entry.stage == MemoryConsolidationStage.Condensation -> current.copy(
-                        cursor = 0,
-                        status = MemoryQueueStatus.Pending,
-                        attempt = 0,
-                        lastError = null,
-                    )
                     plan.hasMore -> current.copy(
                         cursor = current.cursor + plan.consumed,
                         part = plan.nextPart,
@@ -401,50 +351,13 @@ class MemoryConsolidator(
                     )
                 }
 
-                // A memory never grows: the condensed version is fitted to its sources by weight, whatever
-                // clerk wrote it, and the detail it drops becomes a separate linked memory.
-                val fitted = if (entry.stage == MemoryConsolidationStage.Condensation) fitNatively(plan, batch) else batch
-                // Fitting can cut a claim ("Port 8080 is not exposed" -> "Port 8080 is"). The signature
-                // check in validateBatch ran on the unfitted text, so it is repeated on what is committed;
-                // a fitted version that no longer states its sources' values is declined, never superseding.
-                if (entry.stage == MemoryConsolidationStage.Condensation) {
-                    val committed = fitted.nodesToAdd.firstOrNull()
-                    if (committed != null && memoryClaimSignature(committed.text) != memoryClaimSignature(plan.claimText)) {
-                        val reason = "Condensation fitted to its size limit no longer restates its sources' values"
-                        decline(processing, requireNotNull(plan.clusterKey), reason)
-                        return MemoryConsolidationResult.Declined(entry.id, reason)
-                    }
-                    // A bridge fold that lost one of its two sides to the size limit would have picked the other:
-                    // the pair stays side by side, marked, until a memory that fits says both.
-                    if (committed != null && plan.bridge?.terms != null && !MemoryContrast.statesFillers(plan.bridge.terms, committed.text)) {
-                        val reason = "Bridge fold fitted to its size limit no longer says both values"
-                        decline(processing, requireNotNull(plan.clusterKey), reason)
-                        return MemoryConsolidationResult.Declined(entry.id, reason)
-                    }
-                }
-                // An action fold fitted to its size limit must still be its frame's skeleton: a cut that lost an argument line would
-                // be another frame's memory. The fold is declined and its members stay side by side.
-                val actionFold = plan.bridge?.action
-                val version = fitted.nodesToAdd.firstOrNull()
-                if (entry.stage == MemoryConsolidationStage.Condensation && actionFold != null && version != null &&
-                    ActionFold.readFolded(version.text)?.frame != actionFold.frame
-                ) {
-                    val reason = "Action fold fitted to its size limit is no longer its frame's skeleton"
-                    decline(processing, requireNotNull(plan.clusterKey), reason)
-                    return MemoryConsolidationResult.Declined(entry.id, reason)
-                }
-                val register = if (actionFold != null && version != null) {
-                    ActionFold.register(latest, actionFold, version, plan.packet.items.mapTo(hashSetOf()) { MemoryNodeId(it.id) }, nowEpochMillis)
-                } else {
-                    MemoryStoreMutation()
-                }
                 if (
                     store.commit(
-                        expectedRevision = latest.revision,
+                        expectedRevision = latest,
                         mutation = MemoryStoreMutation(
-                            sectionsToAdd = fitted.sectionsToAdd,
-                            nodesToAdd = fitted.nodesToAdd + register.nodesToAdd,
-                            edgesToAdd = fitted.edgesToAdd + register.edgesToAdd,
+                            sectionsToAdd = batch.sectionsToAdd,
+                            nodesToAdd = batch.nodesToAdd,
+                            edgesToAdd = batch.edgesToAdd,
                             queueUpserts = listOf(nextEntry),
                         ),
                     )
@@ -463,224 +376,104 @@ class MemoryConsolidator(
     private var mirror: NativeBankMirror? = null
 
     /**
-     * The file of the one bank this consolidator works on ([MemoryStore.physicalBanks], which the app's wrappers hand on). A store that reads more
-     * than one bank (a workflow with ancestors) or whose bank has no file is given a Rust-owned mirror of everything it reads, brought up to date
-     * ([NativeBankMirror]): the own file alone does not hold the inherited memories. The
-     * contrast step, the size-budget fit and the cluster search are Rust's over that file; a native core that is missing or refuses the call throws
+     * The file of the one bank this consolidator works on: the first of [MemoryStore.physicalBanks], which is the workflow's own. Its ancestors'
+     * banks are not consolidated here ([ShortTermView]). A bank with no file is given a Rust-owned mirror, brought up to date
+     * ([NativeBankMirror]). The contrast step and the consolidation of similar memories are Rust's over that file; a native core that is missing or refuses the call throws
      * [com.hereliesaz.geministrator.NativeCoreUnavailable], and there is no fallback.
      */
     private suspend fun nativePath(): String {
-        store.physicalBanks().singleOrNull()?.store?.bankFilePath?.let { return it }
+        store.physicalBanks().first().store.bankFilePath?.let { return it }
         val current = mirror ?: NativeBankMirror(store).also { mirror = it }
         return current.path()
     }
 
-    /** The contrast step for [episodeId] (docs/RUST-MEMORY-SWITCHOVER.md, slice 5: `consolidate_contrast`). */
+    /** The contrast step for [episodeId] (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 5: `consolidate_contrast`). */
     private suspend fun contrastStep(episodeId: MemoryEpisodeId, nowEpochMillis: Long): MemoryStoreMutation {
         val batch = checkNotNull(consolidateContrastNatively(nativePath(), episodeId, nowEpochMillis)) { "The native core has the contrast step" }
         return MemoryStoreMutation(sectionsToAdd = batch.sectionsToAdd, nodesToAdd = batch.nodesToAdd, edgesToAdd = batch.edgesToAdd)
     }
 
-    /** [batch] fitted to its sources' size budget with the edges only the engine writes (`consolidate_fit_condensation`). */
-    private suspend fun fitNatively(plan: PacketPlan, batch: MemoryMutationBatch): MemoryMutationBatch =
-        checkNotNull(consolidateFitCondensationNatively(nativePath(), plan.packet.items.map { MemoryNodeId(it.id) }, batch)) { "The native core fits a condensation" }
+    /**
+     * One memory for those that can be said as one, linked to them (`consolidate_similar`). A memory of an episode whose own stages are
+     * unfinished waits until they are, so nothing is made from part of a session. The vectors choose the sentence, so the core is asked
+     * again with the ones it lacks until it lacks none; if they cannot be made it chooses without them.
+     */
+    private suspend fun consolidateSimilar(queue: List<MemoryQueueEntry>, entry: MemoryQueueEntry, nowEpochMillis: Long): MemoryMutationBatch {
+        val unfinished = queue.filter { it.id != entry.id }.mapTo(linkedSetOf()) { it.episodeId }
+        val projectId = store.episodesByIds(listOf(entry.episodeId)).firstOrNull()?.projectId
+        // Without the dictionary and the tagger only sentences that share words are made one.
+        runCatchingCancellable { MemoryLanguage.load() }
+        val path = nativePath()
+        fun pass(vectors: Map<String, FloatArray>?): SimilarConsolidated =
+            checkNotNull(consolidateSimilarNatively(path, unfinished, projectId, policy, nowEpochMillis, vectors)) { "The native core consolidates" }
 
-    /** The ordinary condensation cluster search, the native core's (it reads the contrast lexicon WordNet gives it); [snapshot] is what the ids resolve against. */
-    private suspend fun condensationClusters(
-        snapshot: MemorySnapshot,
-        protectedEpisodeIds: Set<MemoryEpisodeId>,
-        projectId: String?,
-        newestSettles: Boolean,
-    ): Sequence<List<MemoryNode>> {
-        val ids = checkNotNull(consolidateCondensationClustersNatively(nativePath(), protectedEpisodeIds, projectId, newestSettles, policy)) { "The native core has the cluster search" }
-        val nodes = snapshot.nodes.associateBy { it.id }
-        return ids.asSequence().map { cluster -> cluster.mapNotNull(nodes::get) }
+        val embedder = embedder ?: return pass(null).batch
+        lateinit var batch: MemoryMutationBatch
+        embedder.whileLoaded { batch = consolidateByMeaning(embedder, ::pass) }
+        return batch
     }
 
-    private fun MemoryQueueEntry.isParked(): Boolean =
-        status == MemoryQueueStatus.Failed && attempt >= policy.maxAttempts
-
-    /**
-     * Records a failed attempt. A condensation cluster that has used up its attempts is declined
-     * rather than parking the entry: the entry's own stages are done, only that cluster is stuck.
-     */
-    private suspend fun failed(
-        entry: MemoryQueueEntry,
-        plan: PacketPlan,
-        reason: String,
-        retryAfterMillis: Long? = null,
-    ): MemoryConsolidationResult {
-        val clusterKey = plan.clusterKey
-        if (clusterKey != null && entry.attempt + 1 >= policy.maxAttempts) {
-            decline(entry, clusterKey, reason)
-            return MemoryConsolidationResult.Declined(entry.id, reason)
+    private suspend fun consolidateByMeaning(embedder: TextEmbedder, pass: (Map<String, FloatArray>?) -> SimilarConsolidated): MemoryMutationBatch {
+        // The core pairs memories by their saved vectors, so those this session made get theirs first.
+        val saved = store.vectors
+        if (saved != null) {
+            runCatchingCancellable {
+                MemoryReembedder(embedder, saved, { space, limit -> store.clerkNodesWithoutVectors(space, limit) }).memories()
+            }
+            if (store.physicalBanks().first().store.bankFilePath == null) mirror?.syncVectors(embedder.space)
         }
+        val vectors = hashMapOf<String, FloatArray>()
+        var space: String? = null
+        while (true) {
+            val made = pass(vectors)
+            if (made.wanted.isEmpty()) return made.batch
+            val fresh = runCatchingCancellable { embedder.embed(made.wanted) }.getOrNull()
+            if (fresh == null || fresh.size != made.wanted.size) return pass(null).batch
+            // Vectors of two spaces never meet: when a model falls back, those it made are asked for again.
+            if (space != null && space != embedder.space) vectors.clear()
+            space = embedder.space
+            made.wanted.zip(fresh).toMap(vectors)
+        }
+    }
+
+    private suspend fun failed(entry: MemoryQueueEntry, reason: String, retryAfterMillis: Long? = null): MemoryConsolidationResult {
         markFailed(entry, reason)
         return MemoryConsolidationResult.Failed(entry.id, entry.stage, reason, retryAfterMillis)
     }
 
-    private suspend fun decline(entry: MemoryQueueEntry, clusterKey: String, reason: String) {
-        while (true) {
-            val snapshot = store.read()
-            val current = snapshot.queue.firstOrNull { it.id == entry.id } ?: return
-            if (current.stage != entry.stage) return
-            val next = current.copy(status = MemoryQueueStatus.Pending, attempt = 0, lastError = reason.take(1_000))
-            if (
-                store.commit(
-                    snapshot.revision,
-                    MemoryStoreMutation(queueUpserts = listOf(next), condensationDeclinesToAdd = listOf(clusterKey)),
-                )
-            ) {
-                return
-            }
-        }
-    }
-
     private suspend fun markFailed(entry: MemoryQueueEntry, reason: String) {
         while (true) {
-            val snapshot = store.read()
-            val current = snapshot.queue.firstOrNull { it.id == entry.id } ?: return
+            val revision = store.revision()
+            val current = store.queueEntry { it.id == entry.id } ?: return
             if (current.stage != entry.stage) return
             val failed = current.copy(
                 status = MemoryQueueStatus.Failed,
                 attempt = current.attempt + 1,
                 lastError = reason.take(1_000),
             )
-            if (store.commit(snapshot.revision, MemoryStoreMutation(queueUpserts = listOf(failed)))) return
+            if (store.commit(revision, MemoryStoreMutation(queueUpserts = listOf(failed)))) return
         }
     }
 
-    private suspend fun buildPacket(snapshot: MemorySnapshot, entry: MemoryQueueEntry): PacketPlan? {
-        val episode = snapshot.episodes.firstOrNull { it.id == entry.episodeId }
-            ?: error("Memory episode ${entry.episodeId.value} is missing")
-
-        if (entry.stage == MemoryConsolidationStage.Condensation) {
-            // Priority preemption must not let a newly banked episode condense/supersede nodes that
-            // belong to another unfinished queue entry. Otherwise that paused entry's numeric cursor
-            // can shift underneath it and skip unprocessed memories when it resumes.
-            val protectedEpisodeIds = snapshot.queue
-                .asSequence()
-                .filter { it.status != MemoryQueueStatus.Complete && it.id != entry.id }
-                .mapTo(linkedSetOf()) { it.episodeId }
-            val declined = snapshot.declinedCondensations.toHashSet()
-            // A later memory that says both sides of a contrasting pair folds the pair with it, before any ordinary cluster.
-            snapshot.bridgeFolds(policy, entry.episodeId, protectedEpisodeIds, episode.projectId).firstNotNullOfOrNull { fold ->
-                val items = fold.members.map(MemoryNode::asWorkItem)
-                if (items.clusterKey() in declined || items.size > policy.maxPacketItems || items.sumOf { it.text.length } > policy.maxPacketChars) return@firstNotNullOfOrNull null
-                val clusterKey = items.clusterKey()
-                PacketPlan(
-                    packet = MemoryWorkPacket(
-                        queueId = entry.id,
-                        episodeId = entry.episodeId,
-                        stage = entry.stage,
-                        packetKey = "bridge-${clusterKey.hashCode().toString(16)}",
-                        items = items,
-                        instruction = BRIDGE_INSTRUCTION,
-                    ),
-                    consumed = items.size,
-                    hasMore = true,
-                    condensationKind = fold.bridge.kind,
-                    clusterKey = clusterKey,
-                    bridge = BridgeFold(fold.terms, fold.bridge.text),
-                )
-            }?.let { return it }
-            // Repeated actions of one frame whose arguments vary fold into one memory with the varying arguments as slots.
-            snapshot.actionFolds(policy, entry.episodeId, protectedEpisodeIds, episode.projectId).firstNotNullOfOrNull { fold ->
-                val items = fold.members.map(MemoryNode::asWorkItem)
-                if (items.clusterKey() in declined || items.size > policy.maxPacketItems || items.sumOf { it.text.length } > policy.maxPacketChars) return@firstNotNullOfOrNull null
-                val clusterKey = items.clusterKey()
-                PacketPlan(
-                    packet = MemoryWorkPacket(
-                        queueId = entry.id,
-                        episodeId = entry.episodeId,
-                        stage = entry.stage,
-                        packetKey = "action-${clusterKey.hashCode().toString(16)}",
-                        items = items,
-                        instruction = ACTION_FOLD_INSTRUCTION,
-                    ),
-                    consumed = items.size,
-                    hasMore = true,
-                    condensationKind = MemoryNodeKind.Context,
-                    clusterKey = clusterKey,
-                    bridge = BridgeFold(null, fold.plan.text, fold.plan),
-                )
-            }?.let { return it }
-            // A newest member that states what its older members differ on carries the result in its own words.
-            condensationClusters(snapshot, protectedEpisodeIds, episode.projectId, newestSettles = true).mapNotNull { cluster ->
-                val items = cluster.map(MemoryNode::asWorkItem)
-                if (cluster.size < 2 || items.clusterKey() in declined || items.size > policy.maxPacketItems || items.sumOf { it.text.length } > policy.maxPacketChars) return@mapNotNull null
-                val clusterKey = items.clusterKey()
-                PacketPlan(
-                    packet = MemoryWorkPacket(
-                        queueId = entry.id, episodeId = entry.episodeId, stage = entry.stage,
-                        packetKey = "settled-${clusterKey.hashCode().toString(16)}", items = items, instruction = BRIDGE_INSTRUCTION,
-                    ),
-                    consumed = items.size, hasMore = true, condensationKind = cluster.first().kind, clusterKey = clusterKey,
-                    bridge = BridgeFold(null, cluster.first().text),
-                )
-            }.firstOrNull()?.let { return it }
-            val (cluster, items) = condensationClusters(snapshot, protectedEpisodeIds, episode.projectId, newestSettles = false)
-                .map { cluster ->
-                    cluster to fitPrefix(
-                        entry,
-                        cluster.map(MemoryNode::asWorkItem).boundedSlice(0, policy.maxPacketItems, policy.maxPacketChars),
-                    )
-                }
-                // A cluster whose members assert different values or contrast (same frame, different
-                // filler) is never offered: merging it would pick a claim, whichever engine runs the
-                // clerk. Its members stay side by side.
-                .firstOrNull { (_, items) ->
-                    items.size >= 2 && items.clusterKey() !in declined &&
-                        !condensationWouldAdjudicate(items.map(MemoryWorkItem::text))
-                }
-                ?: return null
-            val clusterKey = items.clusterKey()
-            val packetKey = "condense-${clusterKey.hashCode().toString(16)}"
-            return PacketPlan(
-                packet = MemoryWorkPacket(
-                    queueId = entry.id,
-                    episodeId = entry.episodeId,
-                    stage = entry.stage,
-                    packetKey = packetKey,
-                    items = items,
-                    instruction = instructionFor(entry.stage),
-                ),
-                consumed = items.size,
-                hasMore = true,
-                condensationKind = cluster.first().kind,
-                clusterKey = clusterKey,
-            )
-        }
-
+    private suspend fun buildPacket(entry: MemoryQueueEntry): PacketPlan? {
         val allItems = when (entry.stage) {
-            MemoryConsolidationStage.Sectioning -> episode.chunks.map(MemorySourceChunk::asWorkItem)
-            MemoryConsolidationStage.Salience -> snapshot.sections
-                .filter { it.episodeId == entry.episodeId }
+            MemoryConsolidationStage.Sectioning -> store.episodesByIds(listOf(entry.episodeId)).firstOrNull()?.chunks?.map(MemorySourceChunk::asWorkItem)
+                ?: error("Memory episode ${entry.episodeId.value} is missing")
+            MemoryConsolidationStage.Salience -> store.sectionsInEpisode(entry.episodeId)
                 .sortedBy(MemorySection::ordinal)
                 .map(MemorySection::asWorkItem)
-            MemoryConsolidationStage.Tags -> store.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Context))
-                .map(MemoryNode::asWorkItem)
-            MemoryConsolidationStage.Phrases -> store.episodeNodes(
-                entry.episodeId,
-                setOf(MemoryNodeKind.NounTag, MemoryNodeKind.VerbTag),
-            ).map(MemoryNode::asWorkItem)
-            MemoryConsolidationStage.Summaries -> store.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Phrase))
+            MemoryConsolidationStage.Tags,
+            MemoryConsolidationStage.Phrases,
+            MemoryConsolidationStage.Summaries,
+            -> store.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Context))
                 .map(MemoryNode::asWorkItem)
             MemoryConsolidationStage.Categories -> store.episodeNodes(entry.episodeId, setOf(MemoryNodeKind.Summary))
                 .map(MemoryNode::asWorkItem)
-            MemoryConsolidationStage.Associations -> store.episodeNodes(
-                entry.episodeId,
-                MemoryNodeKind.CLERK_MEMORY_KINDS,
-            ).map(MemoryNode::asWorkItem)
-            MemoryConsolidationStage.Condensation,
+            MemoryConsolidationStage.Consolidation,
             MemoryConsolidationStage.Complete,
             -> emptyList()
         }
 
-        // Phrases pair a verb with its object. A stage too large for one packet must not be cut between the two.
-        if (entry.stage == MemoryConsolidationStage.Phrases && !(entry.cursor == 0 && fits(entry, allItems))) {
-            return pairedPacket(entry, allItems)
-        }
         if (entry.cursor >= allItems.size) return null
         val candidate = allItems.boundedSlice(entry.cursor, policy.maxPacketItems, policy.maxPacketChars)
         if (candidate.isEmpty()) return null
@@ -701,26 +494,6 @@ class MemoryConsolidator(
             packetKey += "-part${entry.part}"
         }
         val lastPart = entry.part >= partCount - 1
-        val remainingChars = (policy.maxPacketChars - selected.sumOf { it.text.length }).coerceAtLeast(0)
-        val remainingItems = (policy.maxPacketItems - selected.size).coerceAtLeast(0)
-        val neighborhood = if (
-            entry.stage == MemoryConsolidationStage.Associations &&
-            remainingChars > 0 &&
-            remainingItems > 0
-        ) {
-            if (neighborhoodTerms.size > MAX_CACHED_TERMS) neighborhoodTerms.clear()
-            store.relatedNeighborhoodKeyed(
-                episodeId = entry.episodeId,
-                needles = selected,
-                maxItems = remainingItems,
-                maxChars = remainingChars,
-                termsOf = { node -> neighborhoodTerms.getOrPut(node.id) { node.text.memoryTerms().toSet() } },
-                similarity = semanticNeighbours(snapshot, selected, remainingItems),
-            )
-        } else {
-            emptyList()
-        }
-
         return PacketPlan(
             packet = MemoryWorkPacket(
                 queueId = entry.id,
@@ -728,7 +501,6 @@ class MemoryConsolidator(
                 stage = entry.stage,
                 packetKey = packetKey,
                 items = selected,
-                neighborhood = neighborhood,
                 instruction = instructionFor(entry.stage),
             ),
             consumed = if (partCount > 1) (if (lastPart) 1 else 0) else selected.size,
@@ -737,100 +509,11 @@ class MemoryConsolidator(
         )
     }
 
-    /**
-     * Memories across the whole bank at least [SEMANTIC_MIN_SIMILARITY] similar to the packet's
-     * items, by similarity. New memories are embedded into the persistent index as they appear;
-     * past [HNSW_THRESHOLD] the index is rebuilt as HNSW.
-     */
-    private suspend fun semanticNeighbours(
-        snapshot: MemorySnapshot,
-        needles: List<MemoryWorkItem>,
-        maxItems: Int,
-    ): Map<MemoryNodeId, Float> {
-        val embedder = embedder ?: return emptyMap()
-        val text = needles.joinToString("\n") { it.text }
-        if (text.isBlank()) return emptyMap()
-        val memories = snapshot.nodes.filter { it.kind.isClerkMemory }
-        val index = updatedNeighborhoodIndex(embedder, memories) ?: return emptyMap()
-        val query = embedder.embed(listOf(text)).single()
-        if (query.size != index.dimension || neighborhoodSpace != embedder.space) {
-            neighborhoodIndex = null
-            return emptyMap()
-        }
-        // Over-fetch: the neighbourhood filters out the packet's own episode and superseded memories.
-        return index.search(query, maxItems * 4 + needles.size)
-            .filter { it.score >= SEMANTIC_MIN_SIMILARITY }
-            .associate { MemoryNodeId(it.id) to it.score }
-    }
-
-    /**
-     * [neighborhoodIndex] brought up to date with [memories]: new memories embedded into it, or a
-     * rebuild when the embedder's space changed (first use, or a model falling back mid-call) or the
-     * bank outgrew exact search.
-     */
-    private suspend fun updatedNeighborhoodIndex(embedder: TextEmbedder, memories: List<MemoryNode>): VectorIndex? {
-        if (memories.isEmpty()) return neighborhoodIndex.takeIf { neighborhoodSpace == embedder.space }
-        val current = neighborhoodIndex.takeIf { neighborhoodSpace == embedder.space }
-        val fresh = if (current == null) memories else memories.filter { it.id.value !in current }
-        if (fresh.isEmpty()) return current
-        val spaceBefore = embedder.space
-        val vectors = neighborhoodVectors(embedder, fresh)
-        val index = if (current != null && embedder.space == spaceBefore &&
-            !(current is FlatVectorIndex && current.size + fresh.size > HNSW_THRESHOLD)
-        ) {
-            current.also { vectors.forEachIndexed { i, v -> it.upsert(fresh[i].id.value, v) } }
-        } else {
-            val all = if (current == null && embedder.space == spaceBefore) vectors else neighborhoodVectors(embedder, memories)
-            val rebuilt: VectorIndex = if (memories.size > HNSW_THRESHOLD) HnswVectorIndex(embedder.dimension) else FlatVectorIndex(embedder.dimension)
-            all.forEachIndexed { i, v -> rebuilt.upsert(memories[i].id.value, v) }
-            rebuilt
-        }
-        neighborhoodIndex = index
-        neighborhoodSpace = embedder.space
-        return index
-    }
-
-    /**
-     * The vectors of [memories] in [embedder]'s space, in order. A model's vector is read from the bank where one was saved
-     * for the same text, and is made and saved where none was; the table is the one recall fills, so each uses the other's.
-     * The built-in hashing embedder is cheap and is never saved. If the space changes part way (a model falling back),
-     * everything is embedded again and nothing further is saved: the caller compares the space before and after.
-     */
-    private suspend fun neighborhoodVectors(embedder: TextEmbedder, memories: List<MemoryNode>): List<FloatArray> {
-        val cache = store.vectors
-        if (cache == null || embedder.id.startsWith(NativeBackedMemoryTool.HASHING_ID)) return embedder.embed(memories.map { it.text })
-        val space = embedder.space
-        val result = ArrayList<FloatArray>(memories.size)
-        for (chunk in memories.chunked(SAVED_VECTOR_CHUNK)) {
-            val saved = runCatchingCancellable { cache.fetchHashed(space, chunk.map { it.id.value }) }.getOrDefault(emptyMap())
-            val usable = HashMap<MemoryNodeId, FloatArray>()
-            chunk.forEach { node ->
-                val stored = saved[node.id.value] ?: return@forEach
-                if (stored.textHash == node.text.hashCode() && stored.vector.size == embedder.dimension) usable[node.id] = stored.vector
-            }
-            val missing = chunk.filter { it.id !in usable }
-            if (missing.isNotEmpty()) {
-                val made = embedder.embed(missing.map { it.text })
-                if (embedder.space != space) return embedder.embed(memories.map { it.text })
-                missing.forEachIndexed { i, node -> usable[node.id] = made[i] }
-                // A cache of work: a bank that cannot take it (a shared, read-only one) only costs the next start.
-                runCatchingCancellable {
-                    cache.save(space, missing.mapIndexed { i, node -> StoredVector(node.id.value, node.text.hashCode(), made[i]) })
-                }.onSuccess { NativeVectorsEpoch.saved() }
-            }
-            chunk.forEach { result += usable.getValue(it.id) }
-        }
-        return result
-    }
-
     private fun validateBatch(
         stage: MemoryConsolidationStage,
         plan: PacketPlan,
         batch: MemoryMutationBatch,
     ) {
-        require(batch.size <= policy.maxMutationsPerPacket) {
-            "Memory manager returned ${batch.size} mutations; limit is ${policy.maxMutationsPerPacket}"
-        }
         require(plan.packet.items.size + plan.packet.neighborhood.size <= policy.maxPacketItems) {
             "Memory work packet exceeded its item budget"
         }
@@ -848,10 +531,8 @@ class MemoryConsolidator(
             "Memory manager attempted to link a node outside its bounded packet"
         }
 
-        if (stage != MemoryConsolidationStage.Condensation) {
-            require(batch.nodesToAdd.all { plan.packet.episodeId in it.sourceEpisodeIds }) {
-                "New memory nodes must preserve their source episode"
-            }
+        require(batch.nodesToAdd.all { plan.packet.episodeId in it.sourceEpisodeIds }) {
+            "New memory nodes must preserve their source episode"
         }
 
         when (stage) {
@@ -880,8 +561,8 @@ class MemoryConsolidator(
             )
             MemoryConsolidationStage.Phrases -> validateSemanticStage(
                 batch,
-                setOf(MemoryNodeKind.Phrase),
-                setOf(MemoryRelationKind.Composes),
+                setOf(MemoryNodeKind.Phrase, MemoryNodeKind.NounTag, MemoryNodeKind.VerbTag),
+                setOf(MemoryRelationKind.Indexes),
             )
             MemoryConsolidationStage.Summaries -> validateSemanticStage(
                 batch,
@@ -893,54 +574,7 @@ class MemoryConsolidator(
                 setOf(MemoryNodeKind.Category),
                 setOf(MemoryRelationKind.Categorizes),
             )
-            MemoryConsolidationStage.Associations -> {
-                require(batch.sectionsToAdd.isEmpty() && batch.nodesToAdd.isEmpty())
-                require(batch.edgesToAdd.all {
-                    it.relation == MemoryRelationKind.SimilarTo ||
-                        it.relation == MemoryRelationKind.AssociatedWith
-                }) { "Association clerks may create only neutral similarity/association edges" }
-            }
-            MemoryConsolidationStage.Condensation -> {
-                require(batch.sectionsToAdd.isEmpty())
-                require(batch.nodesToAdd.size == 1) {
-                    "One condensation packet must create exactly one generalized memory"
-                }
-                val generalized = batch.nodesToAdd.single()
-                require(generalized.kind == plan.condensationKind)
-                // The members agree (clashing clusters are never offered, except a bridge fold's), so the
-                // generalized memory must assert exactly their values: none dropped, none invented, negation kept.
-                // A bridge fold is checked against the bridge's own claims (it already states both values and the
-                // negation), not the pair's, which differ by design.
-                require(memoryClaimSignature(generalized.text) == memoryClaimSignature(plan.claimText)) {
-                    "Condensation must restate its sources' values unchanged"
-                }
-                val expectedSourceEpisodes = plan.packet.items
-                    .flatMap { item ->
-                        item.metadata["sourceEpisodeIds"].orEmpty()
-                            .split(',')
-                            .map(String::trim)
-                            .filter(String::isNotEmpty)
-                    }
-                    .mapTo(linkedSetOf(), ::MemoryEpisodeId)
-                require(generalized.sourceEpisodeIds.containsAll(expectedSourceEpisodes)) {
-                    "Condensation must preserve source-episode provenance from the complete cluster"
-                }
-                val sourceIds = plan.packet.items.mapTo(linkedSetOf()) { MemoryNodeId(it.id) }
-                require(sourceIds.isNotEmpty())
-                require(sourceIds.all { sourceId ->
-                    batch.edgesToAdd.any {
-                        it.from == generalized.id &&
-                            it.to == sourceId &&
-                            it.relation == MemoryRelationKind.CondensedFrom
-                    }
-                }) { "Condensation must link every source memory through CondensedFrom" }
-                // Supersedes is the engine's to write (coverageSupersessions), never a clerk's.
-                require(batch.edgesToAdd.all {
-                    it.relation == MemoryRelationKind.CondensedFrom ||
-                        it.relation == MemoryRelationKind.AssociatedWith
-                }) { "A condensation clerk may emit only CondensedFrom and AssociatedWith links" }
-            }
-            MemoryConsolidationStage.Complete -> error("Complete memory jobs cannot be processed")
+            MemoryConsolidationStage.Consolidation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")
         }
     }
 
@@ -963,69 +597,6 @@ class MemoryConsolidator(
         instruction = instructionFor(entry.stage),
     )
 
-    /**
-     * The next Phrases packet of a stage that does not fit one: as many whole units ([verbObjectUnits]) as the clerk accepts, each tag once. The
-     * queue cursor counts units here.
-     */
-    private fun pairedPacket(entry: MemoryQueueEntry, tags: List<MemoryWorkItem>): PacketPlan? {
-        val units = verbObjectUnits(entry, tags)
-        if (entry.cursor >= units.size) return null
-        var selected = units[entry.cursor]
-        var used = 1
-        while (entry.cursor + used < units.size) {
-            val next = (selected + units[entry.cursor + used]).distinctBy(MemoryWorkItem::id)
-            if (!fits(entry, next)) break
-            selected = next
-            used += 1
-        }
-        var packetKey = "${entry.stage.name.lowercase()}-${entry.cursor}"
-        var partCount = 1
-        // Only a lone tag can be over budget here: a pair that does not fit was never made one unit.
-        if (!fits(entry, selected)) {
-            val parts = splitToFit(entry, selected.single())
-            partCount = parts.size
-            require(entry.part < partCount) {
-                "Memory work item ${selected.single().id} has ${parts.size} parts; queue cursor points at part ${entry.part}"
-            }
-            selected = listOf(parts[entry.part])
-            packetKey += "-part${entry.part}"
-        }
-        val lastPart = entry.part >= partCount - 1
-        return PacketPlan(
-            packet = MemoryWorkPacket(
-                queueId = entry.id,
-                episodeId = entry.episodeId,
-                stage = entry.stage,
-                packetKey = packetKey,
-                items = selected,
-                instruction = instructionFor(entry.stage),
-            ),
-            consumed = if (partCount > 1) (if (lastPart) 1 else 0) else used,
-            hasMore = !lastPart || entry.cursor + used < units.size,
-            nextPart = if (lastPart) 0 else entry.part + 1,
-        )
-    }
-
-    /**
-     * [tags] as the pieces a packet may not divide: each object a verb tag names ([TAG_OBJECTS]) with that verb, when the two fit a packet, and
-     * alone every tag that is in no such pair, so each tag is still sent.
-     */
-    private fun verbObjectUnits(entry: MemoryQueueEntry, tags: List<MemoryWorkItem>): List<List<MemoryWorkItem>> {
-        val nouns = tags.filter { it.kind == "node:${MemoryNodeKind.NounTag.name}" }
-            .mapNotNull { noun -> noun.metadata[TAG_KEY]?.let { it to noun } }
-            .groupBy({ it.first }, { it.second })
-        fun sections(tag: MemoryWorkItem) = tag.metadata["sourceSectionIds"].orEmpty().split(',').toSet()
-        val pairs = tags.filter { it.kind == "node:${MemoryNodeKind.VerbTag.name}" }.flatMap { verb ->
-            verb.metadata[TAG_OBJECTS]?.split(TAG_LIST_SEPARATOR).orEmpty().mapNotNull { key ->
-                // The clerk pairs tags that share a section.
-                val noun = nouns[key]?.firstOrNull { sections(it).any(sections(verb)::contains) } ?: return@mapNotNull null
-                listOf(noun, verb).takeIf { fits(entry, it) }
-            }
-        }
-        val paired = pairs.flatten().mapTo(HashSet()) { it.id }
-        return pairs + tags.filter { it.id !in paired }.map(::listOf)
-    }
-
     private fun fits(entry: MemoryQueueEntry, items: List<MemoryWorkItem>): Boolean =
         items.size <= policy.maxPacketItems &&
             items.sumOf { it.text.length } <= policy.maxPacketChars &&
@@ -1039,17 +610,14 @@ class MemoryConsolidator(
     }
 
     /**
-     * Splits one item that alone exceeds its stage's budget into ordered parts that each fit. Parts
-     * keep the item's id and kind (so provenance and edges still name the real source) and carry
-     * [MEMORY_PART] = "i/n". Paragraphs are kept whole while they fit; a paragraph that alone is too
-     * long is cut at whitespace. Deterministic for a given item and budget, so a resumed entry sees
-     * the same parts.
+     * Splits one item that alone exceeds its stage's budget into ordered parts that each fit; together they are its text. Parts keep the
+     * item's id and kind (so provenance and edges still name the real source) and carry [MEMORY_PART] = "i/n". Deterministic for a given
+     * item and budget, so a resumed entry sees the same parts.
      */
     private fun splitToFit(entry: MemoryQueueEntry, item: MemoryWorkItem): List<MemoryWorkItem> {
-        val paragraphs = item.text.split(PARAGRAPH_BREAK).map(String::trim).filter(String::isNotEmpty)
         var limit = item.text.length
         while (limit >= MIN_PART_CHARS) {
-            val texts = packParagraphs(paragraphs, limit)
+            val texts = slices(item.text, limit)
             val parts = texts.mapIndexed { index, text ->
                 item.copy(text = text, metadata = item.metadata + (MEMORY_PART to "${index + 1}/${texts.size}"))
             }
@@ -1067,17 +635,8 @@ class MemoryConsolidator(
         val consumed: Int,
         val hasMore: Boolean,
         val nextPart: Int = 0,
-        val condensationKind: MemoryNodeKind? = null,
-        val clusterKey: String? = null,
-        /** Set when the cluster is a contrasting pair and the later memory that says both sides. */
-        val bridge: BridgeFold? = null,
-    ) {
-        /** The text whose claims (values, negation) a condensation of this cluster must restate. */
-        val claimText: String get() = bridge?.text ?: packet.items.first().text
-    }
+    )
 }
-
-private fun List<MemoryWorkItem>.clusterKey(): String = map { it.id }.sorted().joinToString("|")
 
 private fun MemoryConsolidationStage.next(): MemoryConsolidationStage = when (this) {
     MemoryConsolidationStage.Sectioning -> MemoryConsolidationStage.Salience
@@ -1085,9 +644,8 @@ private fun MemoryConsolidationStage.next(): MemoryConsolidationStage = when (th
     MemoryConsolidationStage.Tags -> MemoryConsolidationStage.Phrases
     MemoryConsolidationStage.Phrases -> MemoryConsolidationStage.Summaries
     MemoryConsolidationStage.Summaries -> MemoryConsolidationStage.Categories
-    MemoryConsolidationStage.Categories -> MemoryConsolidationStage.Associations
-    MemoryConsolidationStage.Associations -> MemoryConsolidationStage.Condensation
-    MemoryConsolidationStage.Condensation -> MemoryConsolidationStage.Complete
+    MemoryConsolidationStage.Categories -> MemoryConsolidationStage.Consolidation
+    MemoryConsolidationStage.Consolidation -> MemoryConsolidationStage.Complete
     MemoryConsolidationStage.Complete -> MemoryConsolidationStage.Complete
 }
 
@@ -1121,7 +679,7 @@ private fun MemorySessionEnvelope.toEpisode(
     var ordinal = 0
     val chunks = buildList {
         source.forEachIndexed { partIndex, part ->
-            part.text.trim().takeIf(String::isNotEmpty)?.chunkedText(maxChunkChars)?.forEachIndexed { pieceIndex, piece ->
+            slices(part.text, maxChunkChars).forEachIndexed { pieceIndex, piece ->
                 add(
                     MemorySourceChunk(
                         id = MemoryChunkId("${episodeId.value}:chunk:$partIndex:$pieceIndex"),
@@ -1156,7 +714,7 @@ private fun MemoryBankRequest.toEpisode(
     episodeId: MemoryEpisodeId,
     maxChunkChars: Int,
 ): MemoryEpisode {
-    val chunks = text.trim().chunkedText(maxChunkChars).mapIndexed { index, piece ->
+    val chunks = slices(text, maxChunkChars).mapIndexed { index, piece ->
         MemorySourceChunk(
             id = MemoryChunkId("${episodeId.value}:chunk:0:$index"),
             episodeId = episodeId,
@@ -1183,56 +741,46 @@ private fun MemoryBankRequest.toEpisode(
     )
 }
 
-private fun String.chunkedText(maxChars: Int): List<String> {
-    if (length <= maxChars) return listOf(this)
-    val result = mutableListOf<String>()
-    var start = 0
-    while (start < length) {
-        val hardEnd = minOf(start + maxChars, length)
-        var end = hardEnd
-        if (hardEnd < length) {
-            val soft = lastIndexOfAny(charArrayOf('\n', '.', '!', '?', ' '), startIndex = hardEnd - 1)
-            if (soft > start + maxChars / 2) end = soft + 1
-        }
-        result += substring(start, end).trim()
-        start = end
-    }
-    return result.filter(String::isNotEmpty)
-}
-
 /** Metadata key on a work item that is one part ("i/n") of a source item too large for one packet. */
 const val MEMORY_PART = "memory.part"
 
-private val PARAGRAPH_BREAK = Regex("\\n\\s*\\n")
 private const val MIN_PART_CHARS = 16
 
-/** Greedily packs whole paragraphs into texts of at most [limit] chars; an overlong paragraph is cut at whitespace. */
-private fun packParagraphs(paragraphs: List<String>, limit: Int): List<String> {
-    val pieces = paragraphs.flatMap { paragraph -> cutAtWhitespace(paragraph, limit) }
+/**
+ * [text] in consecutive slices of about [limit] characters, cut after a paragraph, else a line, a sentence or a word: together they are
+ * exactly the text. No slice is blank (white space goes with what it is next to), and none ends inside a character. Blank text has none.
+ */
+internal fun slices(text: String, limit: Int): List<String> {
+    if (text.isBlank()) return emptyList()
     val out = mutableListOf<String>()
-    val current = StringBuilder()
-    for (piece in pieces) {
-        if (current.isNotEmpty() && current.length + 2 + piece.length > limit) {
-            out += current.toString()
-            current.clear()
+    var pending = ""
+    var start = 0
+    while (start < text.length) {
+        val end = if (text.length - start <= limit) text.length else cutBefore(text, start, start + limit)
+        val slice = pending + text.substring(start, end)
+        pending = ""
+        when {
+            slice.isNotBlank() -> out += slice
+            out.isEmpty() -> pending = slice
+            else -> out[out.lastIndex] += slice
         }
-        if (current.isNotEmpty()) current.append("\n\n")
-        current.append(piece)
+        start = end
     }
-    if (current.isNotEmpty()) out += current.toString()
     return out
 }
 
-private fun cutAtWhitespace(text: String, limit: Int): List<String> {
-    val out = mutableListOf<String>()
-    var rest = text
-    while (rest.length > limit) {
-        val space = rest.lastIndexOf(' ', limit).takeIf { it > 0 } ?: limit
-        out += rest.substring(0, space).trim()
-        rest = rest.substring(space).trim()
+private val CUTS = listOf("\n\n", "\n", ". ", "! ", "? ", " ")
+
+private fun cutBefore(text: String, start: Int, end: Int): Int {
+    for (cut in CUTS) {
+        val at = text.lastIndexOf(cut, end - cut.length)
+        if (at > start + (end - start) / 2) return at + cut.length
     }
-    if (rest.isNotEmpty()) out += rest
-    return out
+    return when {
+        !text[end - 1].isHighSurrogate() -> end
+        end - 1 > start -> end - 1
+        else -> end + 1
+    }
 }
 
 private fun List<MemoryWorkItem>.boundedSlice(
@@ -1272,8 +820,7 @@ private fun MemoryNode.asWorkItem() = MemoryWorkItem(
     id = id.value,
     kind = "node:${kind.name}",
     text = text,
-    // Tag keywords serve recall only; they would crowd a clerk's packet budget.
-    metadata = (metadata - TAG_KEYWORDS) + mapOf(
+    metadata = metadata + mapOf(
         "salience" to salience.toString(),
         "confidence" to confidence.toString(),
         "sourceEpisodeIds" to sourceEpisodeIds.joinToString(",") { it.value },
@@ -1282,321 +829,27 @@ private fun MemoryNode.asWorkItem() = MemoryWorkItem(
 )
 
 /**
- * The memories of [kinds] that came from [episodeId] and are not superseded, in stage order. Read by key from [MemoryStore.nodesInEpisode] and
- * [MemoryStore.supersededAmong]: the episode's own memories and the links that replace them, never the bank
- * (docs/architecture/BOUNDED_MEMORY.md).
+ * The memories of [kinds] that came from [episodeId], in stage order. Read by key from [MemoryStore.nodesInEpisode]: the episode's own
+ * memories, never the bank (docs/architecture/BOUNDED_MEMORY.md).
  */
-internal suspend fun MemoryStore.episodeNodes(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> {
-    val inEpisode = nodesInEpisode(episodeId, kinds)
-    if (inEpisode.isEmpty()) return emptyList()
-    val superseded = supersededAmong(inEpisode.map(MemoryNode::id))
-    return inEpisode.filter { it.id !in superseded }.inStageOrder()
-}
+internal suspend fun MemoryStore.episodeNodes(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> =
+    nodesInEpisode(episodeId, kinds).inStageOrder()
 
 private fun List<MemoryNode>.inStageOrder(): List<MemoryNode> =
     sortedWith(compareBy<MemoryNode> { it.kind.ordinal }.thenBy { it.createdAtEpochMillis }.thenBy { it.id.value })
 
-private const val MAX_CACHED_TERMS = 200_000
-
-/** Memories whose saved vectors are read, made and saved together. */
-private const val SAVED_VECTOR_CHUNK = 1_000
-
-private class Neighbour(val node: MemoryNode, val sameKind: Boolean, val overlap: Int, val similarity: Float)
-
-/**
- * The neighbourhood of a packet, read by key: the candidates are the clerk-made memories that hold one of the packet's words in the word index
- * (`memory_term`, a superset of a memory's text words) or are in [similarity], in bank order, and which of them are superseded is asked of the store;
- * the same ranking then runs over them. A memory outside that list shares no text word with the packet and has no similarity, so it never ranks.
- */
-internal suspend fun MemoryStore.relatedNeighborhoodKeyed(
-    episodeId: MemoryEpisodeId,
-    needles: List<MemoryWorkItem>,
-    maxItems: Int,
-    maxChars: Int,
-    termsOf: (MemoryNode) -> Set<String> = { it.text.memoryTerms().toSet() },
-    similarity: Map<MemoryNodeId, Float> = emptyMap(),
-): List<MemoryWorkItem> {
-    val terms = needles.flatMap { it.text.memoryTerms() }.toSet()
-    if ((terms.isEmpty() && similarity.isEmpty()) || maxItems <= 0 || maxChars <= 0) return emptyList()
-    val found = relatedCandidates(terms, similarity.keys)
-    val superseded = supersededAmong(found.map { it.id })
-    return neighborhoodOf(found, superseded::contains, terms, episodeId, needles, maxItems, maxChars, termsOf, similarity)
-}
-
-/** The ranking both reads share: [clerkNodes] are clerk-made, in bank order (ties keep that order). */
-private fun neighborhoodOf(
-    clerkNodes: List<MemoryNode>,
-    isSuperseded: (MemoryNodeId) -> Boolean,
-    terms: Set<String>,
-    episodeId: MemoryEpisodeId,
-    needles: List<MemoryWorkItem>,
-    maxItems: Int,
-    maxChars: Int,
-    termsOf: (MemoryNode) -> Set<String>,
-    similarity: Map<MemoryNodeId, Float>,
-): List<MemoryWorkItem> {
-    // Same-kind memories come first: the programmatic linker links only those, and only they can
-    // later condense together. Other kinds fill the remaining slots for linkers that relate across
-    // kinds (embeddings). A superseded memory is already represented by its condensation.
-    val kinds = needles.mapTo(hashSetOf()) { it.kind }
-    var chars = 0
-    val candidates = clerkNodes
-        .asSequence()
-        .filter { episodeId !in it.sourceEpisodeIds && !isSuperseded(it.id) }
-        .map { node ->
-            val candidateTerms = termsOf(node)
-            Neighbour(node, "node:${node.kind.name}" in kinds, terms.count { it in candidateTerms }, similarity[node.id] ?: 0f)
-        }
-        .filter { it.overlap > 0 || it.similarity > 0f }
-        .toList()
-    // Within each kind group, shared words and similarity are fused by reciprocal rank, so a
-    // meaning-only neighbour can rank beside a lexical one without either scale dominating.
-    val overlapRank = candidates.sortedByDescending { it.overlap }.withIndex().associate { (i, n) -> n.node.id to i }
-    val similarityRank = candidates.sortedByDescending { it.similarity }.withIndex().associate { (i, n) -> n.node.id to i }
-    fun fused(n: Neighbour): Double =
-        (if (n.overlap > 0) 1.0 / (10 + overlapRank.getValue(n.node.id)) else 0.0) +
-            (if (n.similarity > 0f) 1.0 / (10 + similarityRank.getValue(n.node.id)) else 0.0)
-    val ordered = candidates
-        .sortedWith(compareByDescending<Neighbour> { it.sameKind }.thenByDescending(::fused).thenBy { it.node.id.value })
-        .map { it.node.asWorkItem() }
-
-    return buildList {
-        for (item in ordered) {
-            if (size >= maxItems) break
-            if (isNotEmpty() && chars + item.text.length > maxChars) break
-            val bounded = if (isEmpty() && item.text.length > maxChars) item.copy(text = item.text.take(maxChars)) else item
-            add(bounded)
-            chars += bounded.text.length
-        }
-    }
-}
-
-private const val BRIDGE_INSTRUCTION: String =
-    "Fold a contrasting pair with the later memory that says both of its sides, in that memory's own words. The engine writes this; no clerk is asked."
-
-/**
- * A bridge fold: a contrasting pair and the memory that says both sides. [text] is the bridge's own
- * wording (the agent's words); [terms] are what it, and its fitted version, must still say.
- */
-private class BridgeFold(val terms: MemoryContrast.BridgeTerms?, val text: String, val action: ActionFold.Plan? = null) {
-    /**
-     * The version the cluster folds into: the bridge's text, linked (`CondensedFrom`) to every member.
-     * Fitting to the size budget, the claim check against the bridge's claims and the `Supersedes` edges
-     * are the ordinary condensation steps that follow; this only chooses nothing, since the wording is
-     * the bridge's.
-     */
-    fun batch(packet: MemoryWorkPacket, nowEpochMillis: Long): MemoryMutationBatch {
-        val items = packet.items
-        val prefix = if (action != null) ActionFold.ID_PREFIX else "bridge:"
-        val id = MemoryNodeId("$prefix${MemoryVariantRegister.stableHash(items.map { it.id }.sorted().joinToString("|"))}")
-        fun ids(key: String) = items.flatMap { it.metadata[key].orEmpty().split(',').map(String::trim).filter(String::isNotEmpty) }
-        val node = MemoryNode(
-            id = id,
-            kind = items.first().kind.removePrefix("node:").let { MemoryNodeKind.valueOf(it) },
-            text = text,
-            sourceEpisodeIds = ids("sourceEpisodeIds").mapTo(linkedSetOf(), ::MemoryEpisodeId),
-            sourceSectionIds = ids("sourceSectionIds").mapTo(linkedSetOf(), ::MemorySectionId),
-            salience = items.maxOf { it.metadata["salience"]?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.5f },
-            confidence = items.minOf { it.metadata["confidence"]?.toFloatOrNull() ?: 1f },
-            createdAtEpochMillis = nowEpochMillis,
-            metadata = if (action != null) {
-                mapOf(
-                    "semanticSource" to ActionFold.SOURCE,
-                    ActionFold.FRAME to action.frame,
-                    ActionFold.SLOTS to action.step.slots.joinToString(","),
-                    "folded" to items.joinToString(",") { it.id },
-                )
-            } else {
-                mapOf("semanticSource" to "bridge-fold", "bridge" to items.first().id, "folded" to items.joinToString(",") { it.id })
-            },
-        )
-        val edges = items.map { item ->
-            MemoryEdge(
-                id = MemoryEdgeId("${id.value}:condensedfrom:${item.id}"),
-                from = id,
-                to = MemoryNodeId(item.id),
-                relation = MemoryRelationKind.CondensedFrom,
-                createdAtEpochMillis = nowEpochMillis,
-            )
-        }
-        return MemoryMutationBatch(nodesToAdd = listOf(node), edgesToAdd = edges)
-    }
-}
-
-/** The cluster of a bridge fold: [bridge] first, then the pair it bridges, then agreeing members. */
-private class BridgeCluster(val bridge: MemoryNode, val members: List<MemoryNode>, val terms: MemoryContrast.BridgeTerms)
-
-/**
- * The clusters in which a later memory says both sides of a contrasting pair. Deterministic and
- * judgment-free: a memory M of the episode being condensed is a **bridge** of the pair (A, B), two
- * current memories of M's kind that carry a divergence marker, when
- *
- * - M comes from an episode later than both A's and B's;
- * - M is about the pair's subject (its `SimilarTo` strength to A or B joined with the share of the frame's words it states) and its text
- *   states both fillers, in any wording ([MemoryContrast.statesFillers], with the contrast step's alias folding).
- *
- * The cluster is M, A and B, plus current members of the same kind that are similar to one of them
- * (`SimilarTo` at the condensation threshold) and state one side of the pair, up to the batch size.
- * Which side is right is never read: M's own wording is what the fold carries.
- */
-private fun MemorySnapshot.bridgeFolds(
-    policy: MemoryConsolidationPolicy,
-    episodeId: MemoryEpisodeId,
-    protectedEpisodeIds: Set<MemoryEpisodeId>,
-    projectId: String?,
-): List<BridgeCluster> {
-    val episodesById = episodes.associateBy(MemoryEpisode::id)
-    // Cheap exit: this runs before every ordinary cluster search, and most episodes bring no bridge.
-    val bridgeable = nodes.filter { episodeId in it.sourceEpisodeIds && it.kind in MemoryVariantRegister.CLAIM_KINDS }
-    if (bridgeable.isEmpty()) return emptyList()
-    val superseded = edges.filter { it.relation == MemoryRelationKind.Supersedes }.mapTo(hashSetOf()) { it.to }
-    val folded = edges.filter { it.relation == MemoryRelationKind.CondensedFrom }.mapTo(hashSetOf()) { it.to }
-    fun current(node: MemoryNode) =
-        node.kind in MemoryVariantRegister.CLAIM_KINDS &&
-            node.id !in superseded &&
-            node.id !in folded &&
-            node.sourceEpisodeIds.isNotEmpty() &&
-            node.sourceEpisodeIds.none { it in protectedEpisodeIds } &&
-            node.sourceEpisodeIds.all { episodesById[it]?.projectId == projectId }
-    val candidates = bridgeable.filter(::current).sortedBy { it.id.value }
-    if (candidates.isEmpty()) return emptyList()
-    val nodesById = nodes.associateBy(MemoryNode::id)
-    fun latest(node: MemoryNode): Long? = node.sourceEpisodeIds.mapNotNull { episodesById[it]?.createdAtEpochMillis }.maxOrNull()
-
-    class ContrastPair(val a: MemoryNode, val b: MemoryNode, val terms: MemoryContrast.BridgeTerms)
-    val pairs = edges.asSequence()
-        .filter { it.relation == MemoryRelationKind.Diverges }
-        .mapNotNull { edge ->
-            val a = nodesById[edge.from]?.takeIf(::current) ?: return@mapNotNull null
-            val b = nodesById[edge.to]?.takeIf(::current) ?: return@mapNotNull null
-            if (a.kind != b.kind) return@mapNotNull null
-            val terms = MemoryContrast.bridgeTerms(
-                edge.metadata[MemoryVariantRegister.FRAME_KEY].orEmpty(),
-                edge.metadata["fromFiller"].orEmpty(),
-                edge.metadata["toFiller"].orEmpty(),
-            ) ?: return@mapNotNull null
-            ContrastPair(a, b, terms)
-        }
-        .distinctBy { it.a.id.value + "\u0000" + it.b.id.value }
-        .sortedWith(compareBy<ContrastPair>({ it.a.id.value }, { it.b.id.value }))
-        .toList()
-    if (pairs.isEmpty()) return emptyList()
-
-    val similar = edges.filter { it.relation == MemoryRelationKind.SimilarTo && it.weight >= policy.minimumSimilarityWeight }
-    val batch = maxOf(policy.condensationBatchSize, 3)
-    // About the subject: two independent associations of M with the pair, the vector's (SimilarTo to A or B, the strongest) and the
-    // words' (the share of the frame's content words M states), joined by the layer's complementary rule. A missing signal adds
-    // nothing, so words alone qualify a clear case, a strong vector alone qualifies, and two middling ones together can.
-    val similarTo = edges.filter { it.relation == MemoryRelationKind.SimilarTo }
-        .flatMap { listOf(it.from to (it.to to it.weight), it.to to (it.from to it.weight)) }
-        .groupBy({ it.first }, { it.second })
-    fun aboutSubject(m: MemoryNode, p: ContrastPair): Boolean {
-        val vector = similarTo[m.id].orEmpty().filter { it.first == p.a.id || it.first == p.b.id }.maxOfOrNull { it.second.toDouble() } ?: 0.0
-        val words = MemoryContrast.frameShare(p.terms, m.text)
-        return memoryJoin(vector, words) >= policy.minimumSimilarityWeight
-    }
-    return candidates.flatMap { m ->
-        val latestM = latest(m) ?: return@flatMap emptyList<BridgeCluster>()
-        pairs.filter { p ->
-            p.a.kind == m.kind && p.a.id != m.id && p.b.id != m.id &&
-                (latest(p.a) ?: Long.MAX_VALUE) < latestM && (latest(p.b) ?: Long.MAX_VALUE) < latestM &&
-                MemoryContrast.statesFillers(p.terms, m.text) && aboutSubject(m, p)
-        }.map { p ->
-            val core = listOf(m, p.a, p.b)
-            val coreIds = core.mapTo(hashSetOf()) { it.id }
-            val extras = similar.asSequence()
-                .mapNotNull { edge ->
-                    when {
-                        edge.from in coreIds && edge.to !in coreIds -> edge.to to edge.weight
-                        edge.to in coreIds && edge.from !in coreIds -> edge.from to edge.weight
-                        else -> null
-                    }
-                }
-                .mapNotNull { (id, weight) -> nodesById[id]?.takeIf { it.kind == m.kind && current(it) && MemoryContrast.statesSide(p.terms, it.text) }?.let { it to weight } }
-                .sortedWith(compareByDescending<kotlin.Pair<MemoryNode, Float>> { it.second }.thenBy { it.first.id.value })
-                .map { it.first }
-                .distinctBy(MemoryNode::id)
-                .take(batch - core.size)
-                .toList()
-            BridgeCluster(m, core + extras, p.terms)
-        }
-    }
-}
-
-private const val ACTION_FOLD_INSTRUCTION: String =
-    "Fold repeated actions of one frame, whose arguments vary, into one memory whose varying arguments are slots. The engine writes this; no clerk is asked."
-
-/** A cluster of one frame's current action memories and the fold they make ([ActionFold]). */
-private class ActionCluster(val members: List<MemoryNode>, val plan: ActionFold.Plan)
-
-/**
- * The clusters of current action memories (Context memories that state an action, or that this engine folded from some) of one
- * frame, at least one of them from the episode being condensed. Deterministic and judgment-free: the frame is the operation, the
- * sorted argument names and ok or error ([ActionFold.Step.frame]); an earlier fold comes first, then the rest by time, up to the
- * batch size, and the next pass folds what is left into the version. Repeats count: members that state the same values fold too.
- */
-private fun MemorySnapshot.actionFolds(
-    policy: MemoryConsolidationPolicy,
-    episodeId: MemoryEpisodeId,
-    protectedEpisodeIds: Set<MemoryEpisodeId>,
-    projectId: String?,
-): List<ActionCluster> {
-    val sections = ActionFold.actionSections(this)
-    val steps = ActionFold.stepsOf(this, sections)
-    if (steps.isEmpty()) return emptyList()
-    val episodesById = episodes.associateBy(MemoryEpisode::id)
-    val superseded = edges.filter { it.relation == MemoryRelationKind.Supersedes }.mapTo(hashSetOf()) { it.to }
-    val folded = edges.filter { it.relation == MemoryRelationKind.CondensedFrom }.mapTo(hashSetOf()) { it.to }
-    val current = nodes.filter { node ->
-        node.id in steps && node.id !in superseded && node.id !in folded &&
-            node.sourceEpisodeIds.isNotEmpty() &&
-            node.sourceEpisodeIds.none { it in protectedEpisodeIds } &&
-            node.sourceEpisodeIds.all { episodesById[it]?.projectId == projectId }
-    }
-    fun latest(node: MemoryNode): Long = node.sourceEpisodeIds.mapNotNull { episodesById[it]?.createdAtEpochMillis }.maxOrNull() ?: Long.MAX_VALUE
-    val batch = maxOf(policy.condensationBatchSize, 3)
-    return current.groupBy { steps.getValue(it.id).frame }
-        .filterValues { group -> group.size >= 2 && group.any { episodeId in it.sourceEpisodeIds } }
-        .entries.sortedBy { it.key }
-        .mapNotNull { (_, group) ->
-            val members = group
-                .sortedWith(compareByDescending<MemoryNode> { it.metadata["semanticSource"] == ActionFold.SOURCE }.thenBy { latest(it) }.thenBy { it.id.value })
-                .take(batch)
-            ActionFold.plan(members.map { it to steps.getValue(it.id) })?.let { ActionCluster(members, it) }
-        }
-}
-
 private fun instructionFor(stage: MemoryConsolidationStage): String = when (stage) {
     MemoryConsolidationStage.Sectioning ->
-        "Split only these source chunks into granular, self-contained memory sections. Preserve source links."
+        "Cut these source chunks into sections. A section is a piece of one chunk, copied exactly; in order, a chunk's sections are the whole chunk."
     MemoryConsolidationStage.Salience ->
-        "Keep only information worth remembering under the retention rules. Create Context nodes for retained sections; omit only bookkeeping noise and transient chatter."
+        "Create one Context node for every section, with the section as its source and its text exactly as it is. Leave none out. Salience is how much the section stands out among the others, not what it is worth."
     MemoryConsolidationStage.Tags ->
-        "Create as many useful semantic noun/entity and verb/action index tags as the retained context supports, then link each tag to its evidence. Code symbols and operations are first-class semantic candidates."
+        "Tag these memories with the names, things and actions their text mentions, in the text's own words, and link each tag to the memories that say it."
     MemoryConsolidationStage.Phrases ->
-        "Combine noun/entity and verb/action indexes into short, precise phrases supported by the supplied context. Do not decide which interpretation is correct."
+        "Pair each action with what the text says it of, as a short Phrase in the text's own words. Tag the phrase with the action (VerbTag) and with the thing (NounTag), with an Indexes link from each tag to the phrase."
     MemoryConsolidationStage.Summaries ->
-        "Generalize related phrases into compact paragraphs that preserve their ideas and purposes without inventing facts or adjudicating them."
+        "Make summaries out of the text of these memories: each uses text from every memory it summarizes, and every memory is summarized. The words are theirs; they may be trimmed, reworded and put in another order. Add nothing of your own."
     MemoryConsolidationStage.Categories ->
-        "Assign reusable conceptual category/subject tags to the summaries. Categorize for recall only; do not judge truth or preference."
-    MemoryConsolidationStage.Associations ->
-        "Link only neutral semantic similarity or association supported by shared topics, concepts, entities, actions, or proximity. Do not infer contradiction, truth, falsity, or reconciliation."
-    MemoryConsolidationStage.Condensation ->
-        "Mechanically restate these highly similar same-level representations as exactly one compact representation that keeps every source's values. Link it to every supplied source with CondensedFrom. Do not judge which source is right; the sources stay in memory."
-    MemoryConsolidationStage.Complete -> "No work."
-}
-
-private fun String.memoryTerms(): List<String> {
-    val result = mutableListOf<String>()
-    val token = StringBuilder()
-    lowercase().forEach { char ->
-        if (char.isLetterOrDigit() || char == '_' || char == '-') {
-            token.append(char)
-        } else if (token.isNotEmpty()) {
-            if (token.length > 1) result += token.toString()
-            token.clear()
-        }
-    }
-    if (token.length > 1) result += token.toString()
-    return result.distinct()
+        "Group these summaries by the words they share. A category's text is such a word."
+    MemoryConsolidationStage.Consolidation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")
 }

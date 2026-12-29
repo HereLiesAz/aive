@@ -1,9 +1,9 @@
 //! The WordNet contrast lexicon (`MemoryContrastLexicon`) and the contrast detector that reads it, against the real Kotlin jar driven from Java
 //! (`scripts/gen-jvm-memory-contrast-lexicon-fixture.java`), both reading the repository's own WordNet resource: 1,500 synonym pairs, 2,500 word-list pairs
-//! (`sameWords`, `siblings`), 3,000 pairs of statements through `between` and `contrasts` and 600 triples through `anyContrast`, each with WordNet loaded.
+//! (`sameWords`, `siblings`) and 3,000 pairs of statements through `between` and `contrasts`, each with WordNet loaded.
 //! Then break-tests: the same pairs without the lexicon must differ somewhere (the lexicon changes answers), and a sibling needs a common hypernym.
 
-use aive_memory::consolidate::contrast::{any_contrast, between, contrasts, ContrastLexicon};
+use aive_memory::consolidate::contrast::{between, contrasts, ContrastLexicon};
 use aive_memory::consolidate::wordnet::{PackedWordNet, WordNetContrast};
 
 fn dec(h: &str) -> String {
@@ -51,7 +51,7 @@ fn the_contrast_lexicon_matches_the_kotlin_jar() {
     let wn = load();
     let lex = WordNetContrast::new(&wn);
     let fixture = include_str!("data/jvm_memory_contrast_lexicon_fixture.txt");
-    let (mut y, mut s, mut b, mut a, mut sibling_hits, mut found) = (0, 0, 0, 0, 0, 0);
+    let (mut y, mut s, mut b, mut sibling_hits, mut found) = (0, 0, 0, 0, 0);
     let (mut lexicon_changed_between, mut lexicon_changed_siblings) = (0, 0);
     for line in fixture.lines() {
         let w: Vec<&str> = line.split(' ').collect();
@@ -101,16 +101,6 @@ fn the_contrast_lexicon_matches_the_kotlin_jar() {
                 }
                 b += 1;
             }
-            "A" => {
-                let texts = [dec(w[1]), dec(w[2]), dec(w[3])];
-                let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-                assert_eq!(
-                    any_contrast(&refs, Some(&lex)),
-                    w[5] == "1",
-                    "anyContrast({texts:?})"
-                );
-                a += 1;
-            }
             other => panic!("unknown fixture line {other}"),
         }
         if w[0] == "S" {
@@ -120,7 +110,7 @@ fn the_contrast_lexicon_matches_the_kotlin_jar() {
             }
         }
     }
-    assert_eq!((y, s, b, a), (1500, 2500, 3000, 600));
+    assert_eq!((y, s, b), (1500, 2500, 3000));
     assert!(
         sibling_hits > 400 && found > 900,
         "the fixture holds both answers"

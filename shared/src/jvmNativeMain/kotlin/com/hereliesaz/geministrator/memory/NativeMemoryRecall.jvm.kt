@@ -51,7 +51,6 @@ private fun NativeRecallOptions.toNative(): RecallOptions = RecallOptions(
     },
     second = second?.let { (space, vector) -> SecondQueryVector(space, vector.toList()) },
     wordNet = wordNet,
-    vectorsEpoch = vectorsEpoch.toULong(),
 )
 
 private fun RecallHit.toKotlin(): NativeRecallHit = NativeRecallHit(
@@ -62,8 +61,6 @@ private fun RecallHit.toKotlin(): NativeRecallHit = NativeRecallHit(
     conflictIds = conflictIds,
     deliberationIds = deliberationIds,
     outlineIds = outlineIds,
-    pairs = pairs.map { NativeRecallPair(it.edgeId, it.relation, it.partnerId, it.summaryId) },
-    validUntilEpochMillis = validUntilEpochMillis,
 )
 
 internal actual fun recallLineageNatively(bankPaths: List<String>, query: MemoryQuery, options: NativeRecallOptions): List<NativeRecallHit>? =

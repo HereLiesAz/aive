@@ -227,6 +227,20 @@ class HabitFlagObserverTest {
         assertEquals("The build ran against the old fixtures.", seen.single().flag?.text)
         assertTrue(asked.isNotEmpty())
 
+        // It is asked though the recognizer kept a warning, and what it adds stands beside that.
+        val both = mutableListOf<ProcedureTrace>()
+        val observer = HabitFlagObserver(
+            clerk = { CautionClerk { sentence, _ -> asked += sentence; "old fixtures" in sentence } }, sink = { ProcedureTraceSink { both += it } },
+        )
+        val warned = run(def, "x".repeat(5_000) + "\nThe build failed once. The build ran against the old fixtures.")
+        runBlocking { observer.observe(project, def, warned) }
+        assertEquals("The build failed once. The build ran against the old fixtures.", both.single().flag?.text)
+        // A finished run is read, and the clerk asked, once.
+        val questions = asked.size
+        runBlocking { observer.observe(project, def, warned) }
+        assertEquals(questions, asked.size)
+        assertEquals(1, both.size)
+
         // A clerk that fails is as good as none, and a calm outcome is never put to it.
         val failing = mutableListOf<ProcedureTrace>()
         runBlocking {

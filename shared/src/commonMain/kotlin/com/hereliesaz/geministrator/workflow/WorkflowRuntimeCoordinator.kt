@@ -112,7 +112,7 @@ class WorkflowRuntimeCoordinator(
      */
     private val deadlineSample: (TaskDefinition, TaskRun, Long) -> Unit = { _, _, _ -> },
     /**
-     * The four habit observers behind one native call per event (docs/RUST-MEMORY-SWITCHOVER.md, slice 6). When set it is what reads every
+     * The four habit observers behind one native call per event (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 6). When set it is what reads every
      * persisted run; when null (tests without the native core) only the Kotlin [HabitFlagObserver] runs.
      */
     private val nativeHabitObservers: NativeWorkflowHabitObservers? = null,

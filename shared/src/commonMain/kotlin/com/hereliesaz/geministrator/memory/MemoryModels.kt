@@ -100,7 +100,7 @@ enum class MemoryNodeKind {
 
     /**
      * Variant register: one frame (what a set of contrasting memories is about). Written only by the
-     * engine's deterministic contrast step; never a recall result, never condensed.
+     * engine's deterministic contrast step; never a recall result, never consolidated.
      */
     Frame,
 
@@ -113,20 +113,19 @@ enum class MemoryNodeKind {
     /**
      * An agent's conscious conclusion about a divergence, citing the memories and evidence it
      * considered ([MemoryRelationKind.Deliberates]). Written only through [MemoryTool.deliberate];
-     * never condensed, never supersedes anything.
+     * never consolidated.
      */
     Deliberation,
 
     /**
      * One node of a banked episode's top-down summary tree ([MemorySummaryTree]): the root summarizes
      * the whole episode, an interior node one segment, a leaf one paragraph verbatim. Engine-owned;
-     * never a ranked recall result, never condensed; recall shows a hit's tree levels with it.
+     * never a ranked recall result, never consolidated; recall shows a hit's tree levels with it.
      */
     Outline,
 
     /**
-     * The summary of two linked memories together, attached to the link (`pairOf` = the edge id).
-     * Engine-owned, written when the link is consolidated; recall shows it with the link.
+     * Read from older banks; nothing makes one. It was the summary of two linked memories.
      */
     PairSummary,
     ;
@@ -153,8 +152,7 @@ data class MemoryNode(
     val metadata: Map<String, String> = emptyMap(),
     /**
      * Valid time: when the fact became true. The source's own time when extraction had one, else the
-     * ingest time; stored rows without it read as [createdAtEpochMillis]. Its end is not stored here
-     * (nodes are add-only): see [MemoryValidTime] and [validUntilOf].
+     * ingest time; stored rows without it read as [createdAtEpochMillis]. See [MemoryValidTime].
      */
     val validFromEpochMillis: Long = createdAtEpochMillis,
 ) {
@@ -167,30 +165,26 @@ data class MemoryNode(
 
 @Serializable
 enum class MemoryRelationKind {
-    /** Noun/verb index -> retained context. */
+    /** Tag -> memory: how a clerk says the memory holds the tag. The bank keeps it in the tag's list ([MemoryTagged]), not as a link. */
     Indexes,
 
-    /** Phrase -> noun/verb tags. */
+    /** Read from older banks; nothing makes one. A phrase holds its tags as any memory does. */
     Composes,
 
-    /** Summary -> phrases. */
+    /** Summary -> the contexts it is made of. */
     Summarizes,
 
     /** Category/subject tag -> summaries. */
     Categorizes,
 
+    /** Read from older banks; nothing makes one. */
     SimilarTo,
+
+    /** Two memories the keeper joined by a bridge card. What a memory is about is in its tags, and only tags are linked to each other. */
     AssociatedWith,
 
-    /**
-     * Derived -> source: the derived memory contains every sentence of the source (genuine coverage,
-     * including identical repeats), so the source is hidden from ranking and stays in the store.
-     * Written only by the consolidator's deterministic coverage check, never by a clerk.
-     */
-    Supersedes,
-
-    /** Generalized memory -> each memory it was condensed from (provenance; sources stay active unless covered). */
-    CondensedFrom,
+    /** A memory consolidation made -> each memory whose text it was made from. They stay as they are. */
+    ConsolidatedFrom,
 
     /**
      * Divergence marker: two memories share a frame and differ in filler (a contrast). Structural and
@@ -209,8 +203,7 @@ enum class MemoryRelationKind {
     Deliberates,
 
     /**
-     * Access event, add-only: a recall delivered this (resolved) memory once. Resolving deliberation ->
-     * memory, written to the reading workflow's bank; counting them gives the memory's access count.
+     * Read from older banks; nothing makes one. A recollection (`MemorySourceChunk.recalled`) says what was recalled.
      */
     Recalled,
 
@@ -218,18 +211,11 @@ enum class MemoryRelationKind {
     Outlines,
 }
 
-/**
- * Relations a model-backed clerk may propose. `Supersedes` is not offered to models and is rejected if a
- * model emits it; nor are the engine-owned register, divergence and deliberation relations.
- */
+/** Relations a model-backed clerk may write; the others are the engine's. */
 val MODEL_WRITABLE_RELATIONS: Set<MemoryRelationKind> = setOf(
     MemoryRelationKind.Indexes,
-    MemoryRelationKind.Composes,
     MemoryRelationKind.Summarizes,
     MemoryRelationKind.Categorizes,
-    MemoryRelationKind.SimilarTo,
-    MemoryRelationKind.AssociatedWith,
-    MemoryRelationKind.CondensedFrom,
 )
 
 @Serializable
@@ -256,8 +242,7 @@ enum class MemoryConsolidationStage {
     Phrases,
     Summaries,
     Categories,
-    Associations,
-    Condensation,
+    Consolidation,
     Complete,
 }
 
@@ -299,6 +284,37 @@ data class MemoryQueueEntry(
     val createdAtEpochMillis: Long,
 )
 
+/** What the id of every tag's record begins with. */
+private const val TAG_ID = "tag:"
+
+/** The id of the one record of the tag [text] names, in every bank (`aive_memory::bank::tags::tag_id`). */
+internal fun memoryTagId(text: String) = MemoryNodeId(TAG_ID + text.trim().lowercase())
+
+/** Whether this is the id of a tag's record. */
+internal val MemoryNodeId.isTag: Boolean get() = value.startsWith(TAG_ID)
+
+/**
+ * The memories that hold one tag, by id, each with how many memories that say it were folded into it. A tag is one record however often it is
+ * said, and which memories hold it is no link of the graph. A clerk says a memory holds a tag with an `Indexes` link, which the bank keeps here.
+ */
+@Serializable
+data class MemoryTagged(
+    val tag: MemoryNodeId,
+    val memories: Map<String, Float>,
+)
+
+/** The tags of several banks as those of one: of two that both say a memory holds a tag, the heavier. */
+internal fun mergedTags(parts: List<List<MemoryTagged>>): List<MemoryTagged> {
+    val merged = LinkedHashMap<MemoryNodeId, LinkedHashMap<String, Float>>()
+    parts.forEach { part ->
+        part.forEach { tagged ->
+            val memories = merged.getOrPut(tagged.tag) { LinkedHashMap() }
+            tagged.memories.forEach { (id, weight) -> memories[id] = maxOf(weight, memories[id] ?: 0f) }
+        }
+    }
+    return merged.map { (tag, memories) -> MemoryTagged(tag, memories) }
+}
+
 @Serializable
 data class MemorySnapshot(
     val revision: Long = 0,
@@ -306,13 +322,8 @@ data class MemorySnapshot(
     val sections: List<MemorySection> = emptyList(),
     val nodes: List<MemoryNode> = emptyList(),
     val edges: List<MemoryEdge> = emptyList(),
+    val tagged: List<MemoryTagged> = emptyList(),
     val queue: List<MemoryQueueEntry> = emptyList(),
-    /**
-     * Condensation clusters that were declined (e.g. `DO_NOT_CONDENSE`) or kept failing, keyed by
-     * their sorted member IDs. The same cluster is not offered again; a cluster that gains or loses
-     * members has a new key and is.
-     */
-    val declinedCondensations: List<String> = emptyList(),
 )
 
 @Serializable
@@ -321,8 +332,9 @@ data class MemoryStoreMutation(
     val sectionsToAdd: List<MemorySection> = emptyList(),
     val nodesToAdd: List<MemoryNode> = emptyList(),
     val edgesToAdd: List<MemoryEdge> = emptyList(),
+    /** Who holds which tag, for records that come from another bank. */
+    val taggedToAdd: List<MemoryTagged> = emptyList(),
     val queueUpserts: List<MemoryQueueEntry> = emptyList(),
-    val condensationDeclinesToAdd: List<String> = emptyList(),
 )
 
 @Serializable
@@ -397,32 +409,18 @@ data class MemoryBankRequest(
 data class MemoryConsolidationPolicy(
     val maxPacketItems: Int = 24,
     val maxPacketChars: Int = 12_000,
-    val maxMutationsPerPacket: Int = 96,
     val minimumSimilarityWeight: Float = 0.82f,
-    val condensationBatchSize: Int = 3,
     /**
      * Failed attempts before a queue entry is parked (left `Failed`, skipped by consolidation, error
-     * kept in `lastError`). A condensation cluster that exhausts its attempts is declined instead,
-     * so the entry can finish.
+     * kept in `lastError`).
      */
     val maxAttempts: Int = 3,
-    val maxSimilarPerKind: Map<MemoryNodeKind, Int> = mapOf(
-        MemoryNodeKind.Context to 8,
-        MemoryNodeKind.NounTag to 12,
-        MemoryNodeKind.VerbTag to 12,
-        MemoryNodeKind.Phrase to 8,
-        MemoryNodeKind.Summary to 6,
-        MemoryNodeKind.Category to 8,
-    ),
 ) {
     init {
         require(maxPacketItems > 0)
         require(maxPacketChars > 0)
-        require(maxMutationsPerPacket > 0)
         require(minimumSimilarityWeight in 0f..1f)
-        require(condensationBatchSize >= 2)
         require(maxAttempts > 0)
-        require(maxSimilarPerKind.values.all { it >= 2 })
     }
 }
 
@@ -459,9 +457,8 @@ data class MemoryQuery(
      */
     val expansionTerms: List<String> = emptyList(),
     /**
-     * As of: recall only memories valid at this time (epoch millis): already true
-     * ([MemoryNode.validFromEpochMillis] at or before it) and not yet superseded. Memories superseded
-     * since are recallable while they held. Null: current memories, as always.
+     * As of: recall only memories already true at this time (epoch millis): [MemoryNode.validFromEpochMillis] at or before it.
+     * Null: every memory, as always.
      */
     val validAtEpochMillis: Long? = null,
 ) {
@@ -509,32 +506,16 @@ data class MemoryRecallHit(
     /** Where the memory came from and how it reaches the reading workflow. Set by workflow-bank recall. */
     val provenance: MemoryHitProvenance? = null,
     /**
-     * The summary of each link between this hit and a memory delivered with it (another hit or a
-     * divergent partner), written when the link was consolidated ([MemoryPairSummaries]).
-     */
-    val pairSummaries: List<MemoryPairSummary> = emptyList(),
-    /**
      * The hit's place in its episode's summary tree, root first, down to the deepest summary above
      * the paragraph it came from ([MemorySummaryTree]); empty when its episode has no tree.
      */
     val outline: List<MemoryNode> = emptyList(),
-    /** When the hit stopped being valid, for a memory recalled as of a time before it was superseded; else null. */
-    val validUntilEpochMillis: Long? = null,
-)
-
-/** A link delivered with a recall hit and the summary of its two memories together. */
-@Serializable
-data class MemoryPairSummary(
-    val edgeId: MemoryEdgeId,
-    val relation: MemoryRelationKind,
-    val partner: MemoryNodeId,
-    val summary: MemoryNode,
 )
 
 /**
  * A recall hit's provenance. [producedByWorkflow] is the workflow whose bank the memory was written
  * to (for a derived memory, the workflow that derived it; its sources keep their own tags, reachable
- * through `CondensedFrom`). The lineage is derived from the workflow DAG at read time, never stored.
+ * through `ConsolidatedFrom`). The lineage is derived from the workflow DAG at read time, never stored.
  */
 @Serializable
 data class MemoryHitProvenance(

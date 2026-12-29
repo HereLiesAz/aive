@@ -31,6 +31,20 @@ class MycelialLayoutCacheTest {
     }
 
     @Test
+    fun aLaterLayoutIsReadWithItsOwnSizeAndNotAnEarlierOnes() = runTest {
+        val vectors = InMemoryVectorStore()
+        fun layout(ids: IntRange, radius: Float) = WebLayout(ids.associate { "n$it" to WebPoint(radius / 2, 0f) }, radius = radius, fitRadius = radius)
+        MycelialLayoutCache.save(vectors, layout(0..9, 10f))
+        // The second layout leaves n0's row of the first one behind.
+        MycelialLayoutCache.save(vectors, layout(1..9, 500f))
+        val loaded = assertNotNull(MycelialLayoutCache.approximate(vectors, graph(10)))
+        assertEquals(500f, loaded.radius)
+        assertEquals(500f, loaded.fitRadius)
+        val old = loaded.positions.getValue("n0")
+        assertTrue(kotlin.math.sqrt(old.x * old.x + old.y * old.y) > 100f, "placed as a new memory on the present scale, not at its old point")
+    }
+
+    @Test
     fun aWebThatHasGrownPastTheLayoutNeedsANewOne() = runTest {
         val vectors = InMemoryVectorStore()
         MycelialLayoutCache.save(vectors, webLayoutNatively(graph(10), iterations = 5))

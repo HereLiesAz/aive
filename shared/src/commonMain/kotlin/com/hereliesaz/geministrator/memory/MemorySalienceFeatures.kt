@@ -4,15 +4,13 @@ import kotlin.math.ln
 import kotlin.math.roundToInt
 
 /*
- * Salience features for the programmatic Salience clerk. Every part of the score is recorded on the
- * node (`salienceFeatures`), so a score can be audited term by term. None of it judges whether a
+ * Salience features for the outline tree and the summary chain (the salience clerk's are Rust's). None of it judges whether a
  * section is true; it measures kind, cue words, relevance to the user's own prompt, specificity,
  * repetition and recency (position within the episode).
  */
 internal object MemorySalienceFeatures {
-    data class Score(val score: Float, val parts: List<Pair<String, Float>>) {
-        fun explain(): String = parts.joinToString(" ") { (name, value) -> "$name=${value.format()}" }
-    }
+    /** A score and the parts it is the sum of. */
+    data class Score(val score: Float, val parts: List<Pair<String, Float>>)
 
     /** [position] is the section's place in its episode, 0 (first) to 1 (last): later sections carry outcomes. */
     fun score(text: String, sourceKind: String?, promptTerms: Set<String>, idf: Map<String, Double>, duplicates: Int, position: Float = 0f): Score {
@@ -81,30 +79,6 @@ internal object MemorySalienceFeatures {
         return shared.toDouble() / (left.size + right.size - shared)
     }
 
-    /**
-     * Drain-style collapse of repeated tool output: lines whose template (numbers, hex, paths,
-     * timestamps and quoted values masked) recurs keep their first and last instance; the rest are
-     * dropped and counted. Kept lines are copied verbatim.
-     */
-    fun collapseRepeatedLines(text: String): Pair<String, Int> {
-        val lines = text.lines()
-        if (lines.size < 4) return text to 0
-        val templates = lines.map(::lineTemplate)
-        val counts = templates.groupingBy { it }.eachCount()
-        val lastIndex = HashMap<String, Int>()
-        templates.forEachIndexed { i, t -> lastIndex[t] = i }
-        val seen = HashSet<String>()
-        var dropped = 0
-        val kept = lines.filterIndexed { i, line ->
-            val t = templates[i]
-            val repeats = (counts[t] ?: 0) >= REPEAT_THRESHOLD && t.isNotBlank()
-            val keep = !repeats || seen.add(t) || lastIndex[t] == i
-            if (!keep) dropped++
-            keep || line.isBlank()
-        }
-        return if (dropped == 0) text to 0 else kept.joinToString("\n") to dropped
-    }
-
     /** A line with its timestamps, quoted values, paths, hex and numbers masked. */
     fun lineTemplate(line: String): String = line.trim()
         .replace(TIMESTAMP, "<t>").replace(QUOTED, "<q>").replace(PATHISH, "<p>").replace(HEX, "<h>").replace(NUMBER, "<n>")
@@ -115,9 +89,6 @@ internal object MemorySalienceFeatures {
         return lines.isNotEmpty() && lines.all { TOOL_NOISE.containsMatchIn(it) }
     }
 
-    private fun Float.format(): String = ((this * 100).roundToInt() / 100f).toString()
-
-    private const val REPEAT_THRESHOLD = 3
     private val WHITESPACE = Regex("\\s+")
     private val TERM = Regex("[a-z][a-z0-9_]+")
     private val SPECIFIC = Regex("https?://\\S+|(?:[\\w.-]+/)+[\\w.-]+|\\b[a-z]+[A-Z]\\w*\\b|\\b\\w+_\\w+\\b|`[^`]+`|\\b\\d+(?:\\.\\d+)*\\b")

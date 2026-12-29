@@ -31,6 +31,29 @@ class AttentionGatedRecallTest {
     }
 
     @Test
+    fun whatThereWasNoRoomForIsNotCountedAsShown() = runBlocking {
+        val recall = AttentionGatedRecall(MemoryAttentionPolicy())
+        assertEquals(ranked.take(2), recall.select(ranked, ignoreInterval = true, room = { it.take(2) }))
+        assertEquals(ranked.drop(2), recall.select(ranked, ignoreInterval = true))
+    }
+
+    @Test
+    fun aRecallFillsItsRoomInOrderWithWholeLines() {
+        val hits = (1..100).map { i ->
+            MemoryRecallHit(MemoryNode(MemoryNodeId("n$i"), MemoryNodeKind.Context, "note $i " + "word ".repeat(30), createdAtEpochMillis = 0L), 0.5f)
+        }
+        val kept = hits.fittingRecallRoom()
+        assertTrue(kept.size in 7..99, "${kept.size}")
+        assertEquals(hits.take(kept.size), kept)
+        val text = relevantMemoryText(kept)
+        assertTrue(text.length <= MAX_RECALL_CHARS)
+        assertEquals(kept.joinToString("\n\n") { it.recallLine() }, text)
+        val oneMore = hits.take(kept.size + 1).joinToString("\n\n") { it.recallLine() }
+        assertTrue(oneMore.length > MAX_RECALL_CHARS, "nothing that fitted was left out")
+        assertEquals(hits.take(3), hits.take(3).fittingRecallRoom())
+    }
+
+    @Test
     fun weakAssociationsStaySilentWhenFocused() = runBlocking {
         val recall = AttentionGatedRecall(MemoryAttentionPolicy())
         val weak = listOf(hit("phrase", MemoryNodeKind.Phrase, 0.6f), hit("noun", MemoryNodeKind.NounTag, 0.5f))

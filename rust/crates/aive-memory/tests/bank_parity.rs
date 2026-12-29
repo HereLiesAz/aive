@@ -1,11 +1,11 @@
-//! Bank-format parity with Kotlin: the schema is the Rust-native layout (schema 2; was `Memory.sq`'s), and the JSON row bodies the Kotlin serializer wrote
+//! Bank-format parity with Kotlin: the schema is the Rust-native layout (was `Memory.sq`'s), and the JSON row bodies the Kotlin serializer wrote
 //! (tests/fixtures/kotlin-bank, written by the real Kotlin
 //! `SqlMemoryStore`; see tests/fixtures/README.md for its provenance and its one known difference).
 
 use aive_memory::bank::codec::*;
 use aive_memory::bank::index_file::*;
 use aive_memory::bank::lineage::*;
-use aive_memory::bank::store::{SqlMemoryStore, SCHEMA};
+use aive_memory::bank::store::{SqlMemoryStore, SCHEMA, SCHEMA_VERSION};
 use aive_memory::bank::*;
 use rusqlite::Connection;
 use std::collections::HashSet;
@@ -29,11 +29,13 @@ fn bodies(c: &Connection, table: &str) -> Vec<String> {
     s.query_map([], |r| r.get::<_, String>(0))
         .unwrap()
         .map(|r| r.unwrap())
+        // The relation that hid a memory is gone from the bank.
+        .filter(|body: &String| !body.contains("\"relation\":\"Supersedes\""))
         .collect()
 }
 
 /// de-Java'd: was `schema_is_memory_sq_verbatim` (the schema equalled Kotlin's `Memory.sq`). The schema is now the Rust-native layout:
-/// a fresh bank holds exactly `SCHEMA`, at schema version 2, in WAL mode.
+/// a fresh bank holds exactly `SCHEMA`, at the current schema version, in WAL mode.
 #[test]
 fn a_fresh_bank_holds_exactly_the_rust_native_schema() {
     let dir = tempfile::tempdir().unwrap();
@@ -48,7 +50,12 @@ fn a_fresh_bank_holds_exactly_the_rust_native_schema() {
         .unwrap()
         .map(|r| r.unwrap())
         .collect();
-    let schema: Vec<String> = SCHEMA.iter().map(|s| s.to_string()).collect();
+    let tables = aive_memory::bank::tags::TABLES;
+    let schema: Vec<String> = SCHEMA
+        .iter()
+        .chain(&tables)
+        .map(|s| s.to_string())
+        .collect();
     assert_eq!(held, schema);
     assert_eq!(
         c.query_row::<String, _, _>("PRAGMA journal_mode", [], |r| r.get(0))
@@ -90,7 +97,7 @@ fn a_bank_in_the_retired_kotlin_layout_is_set_aside_by_a_writer_and_refused_to_a
     assert!(!aside.exists());
 
     drop(SqlMemoryStore::open(&path, false).unwrap());
-    assert_eq!(version(&path), 2);
+    assert_eq!(version(&path), SCHEMA_VERSION);
     assert_eq!(version(&aside), 1);
 
     // A second retired file must not overwrite the one already kept.
@@ -128,6 +135,15 @@ fn row_bodies_decode_and_re_encode_byte_for_byte() {
     assert_eq!(episodes[0].chunks[1].recalled, vec!["n-old".to_string()]);
     assert!(episodes[0].chunks[0].text.contains("Café 😀"));
     assert_eq!(episodes[1].project_id, None);
+}
+
+/// The id a memory of the Kotlin bank has here: a tag's is made of the tag.
+fn kept_id(id: &str) -> &str {
+    match id {
+        "noun-gradle" => "tag:gradle",
+        "verb-build" => "tag:build",
+        id => id,
+    }
 }
 
 /// Everything the Kotlin generator committed, as a Rust mutation (the same logical content).
@@ -176,7 +192,6 @@ fn generated_mutations() -> Vec<MemoryStoreMutation> {
             episodes_to_add: vec![episodes[1].clone()],
             nodes_to_add: nodes[4..].to_vec(),
             edges_to_add: edges[3..].to_vec(),
-            condensation_declines_to_add: vec!["noun-gradle|verb-build".into()],
             ..Default::default()
         },
         MemoryStoreMutation {
@@ -195,19 +210,40 @@ fn rust_written_copy() -> SqlMemoryStore {
 }
 
 #[test]
-fn a_bank_written_by_rust_holds_the_kotlin_rows_byte_for_byte() {
+fn a_bank_written_by_rust_holds_the_kotlin_rows_with_each_tag_under_its_own_id() {
     let store = rust_written_copy();
     assert_eq!(store.revision().unwrap(), 3);
     let kotlin = fixture();
     let snapshot = store.read().unwrap();
-    let kn: Vec<String> = bodies(&kotlin, "memory_node");
+    let kn: Vec<String> = bodies(&kotlin, "memory_node")
+        .iter()
+        .map(|body| {
+            let mut n: MemoryNode = serde_json::from_str(body).unwrap();
+            n.id = MemoryNodeId::new(kept_id(&n.id.value));
+            serde_json::to_string(&n).unwrap()
+        })
+        .collect();
     let rn: Vec<String> = snapshot
         .nodes
         .iter()
         .map(|n| serde_json::to_string(&**n).unwrap())
         .collect();
     assert_eq!(rn, kn);
-    let ke = bodies(&kotlin, "memory_edge");
+    // Which memory holds which tag is in the memory's list, not among the links.
+    let mut ke = bodies(&kotlin, "memory_edge");
+    ke.retain(|body| !body.contains("\"Indexes\""));
+    let held: Vec<(&str, &str, f32)> = snapshot
+        .tagged
+        .iter()
+        .map(|t| {
+            let id = |at: u32| snapshot.nodes[at as usize].id.value.as_str();
+            (id(t.tag), id(t.memory), t.weight)
+        })
+        .collect();
+    assert_eq!(
+        held,
+        [("tag:gradle", "ctx-1", 1.0), ("tag:build", "ctx-1", 0.9)]
+    );
     assert_eq!(
         snapshot
             .edges
@@ -234,10 +270,6 @@ fn a_bank_written_by_rust_holds_the_kotlin_rows_byte_for_byte() {
             .collect::<Vec<_>>(),
         kq
     );
-    assert_eq!(
-        snapshot.declined_condensations,
-        vec!["noun-gradle|verb-build".to_string()]
-    );
     assert_eq!(snapshot.revision, 3);
 }
 
@@ -252,6 +284,7 @@ fn the_word_index_matches_the_one_kotlin_wrote() {
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
         .unwrap()
         .map(|r| r.unwrap())
+        .map(|(term, id): (String, String)| (term, kept_id(&id).to_string()))
         .collect();
     let store = rust_written_copy();
     let conn_terms: HashSet<(String, String)> = store
@@ -304,7 +337,11 @@ fn vector_blobs_are_the_bytes_kotlin_wrote() {
         .fetch_vectors("hash:test:4", &["ctx-1".into(), "missing".into()])
         .unwrap();
     assert_eq!(fetched.len(), 1);
-    assert_eq!(fetched["ctx-1"].vector, vec![1.0, 0.0, 0.5, -0.25]);
+    // One byte a dimension, of unit length: the direction is what recall compares.
+    let unit = normalized(&[1.0, 0.0, 0.5, -0.25]);
+    for (kept, given) in fetched["ctx-1"].vector.iter().zip(&unit) {
+        assert!((kept - given).abs() < 0.005, "{kept} is not {given}");
+    }
     let mut seen = Vec::new();
     store
         .load_vectors("hash:test:4", |id, hash, v| {
@@ -320,9 +357,9 @@ fn keyed_reads() {
     let ids = |v: Vec<MemoryNode>| v.into_iter().map(|n| n.id.value).collect::<Vec<_>>();
     assert_eq!(
         ids(store
-            .nodes_by_ids(&[MemoryNodeId::new("verb-build"), MemoryNodeId::new("nope")])
+            .nodes_by_ids(&[MemoryNodeId::new("tag:build"), MemoryNodeId::new("nope")])
             .unwrap()),
-        vec!["verb-build"]
+        vec!["tag:build"]
     );
     let touching = store
         .edges_touching(&MemoryNodeId::new("ctx-1"), 10)
@@ -332,19 +369,14 @@ fn keyed_reads() {
             .iter()
             .map(|e| e.id.value.as_str())
             .collect::<Vec<_>>(),
-        vec![
-            "noun-gradle:indexes:ctx-1",
-            "verb-build:indexes:ctx-1",
-            "sum-1:summarizes:ctx-1",
-            "caf:similar:ctx-1"
-        ]
+        vec!["sum-1:summarizes:ctx-1", "caf:similar:ctx-1"]
     );
     assert_eq!(
         store
-            .edges_touching(&MemoryNodeId::new("ctx-1"), 2)
+            .edges_touching(&MemoryNodeId::new("ctx-1"), 1)
             .unwrap()
             .len(),
-        2
+        1
     );
     assert_eq!(store.memory_count().unwrap(), 6);
     assert_eq!(store.term_memory_count("build").unwrap(), 4);
@@ -352,12 +384,12 @@ fn keyed_reads() {
         .candidates_by_terms(&["gradle".into(), "daemon".into(), "build".into()], 3)
         .unwrap();
     assert_eq!(top.len(), 3);
-    // ctx-1 holds all three words, so it is first; ties are by id.
+    // ctx-1 holds all three words, so it is first; ties are in the order they were written.
     assert_eq!(top[0].value, "ctx-1");
     let related = store
-        .related_candidates(&["café".into()], &[MemoryNodeId::new("verb-build")])
+        .related_candidates(&["café".into()], &[MemoryNodeId::new("tag:build")])
         .unwrap();
-    assert_eq!(ids(related), vec!["verb-build", "ctx-2"]);
+    assert_eq!(ids(related), vec!["tag:build", "ctx-2"]);
     assert_eq!(
         ids(store
             .nodes_in_episode(
@@ -365,33 +397,32 @@ fn keyed_reads() {
                 &[MemoryNodeKind::NounTag, MemoryNodeKind::VerbTag]
             )
             .unwrap()),
-        vec!["noun-gradle", "verb-build"]
+        vec!["tag:gradle", "tag:build"]
     );
     assert_eq!(
         store
-            .edges_of_relation(MemoryRelationKind::Indexes, 0.95)
+            .edges_of_relation(MemoryRelationKind::SimilarTo, 0.95)
+            .unwrap()
+            .len(),
+        0
+    );
+    assert_eq!(
+        store
+            .edges_of_relation(MemoryRelationKind::SimilarTo, 0.0)
             .unwrap()
             .len(),
         1
     );
     assert_eq!(
         store
-            .edges_of_relation(MemoryRelationKind::Indexes, 0.0)
+            .edges_of_relation_touching(
+                MemoryRelationKind::SimilarTo,
+                &[MemoryNodeId::new("ctx-1")]
+            )
             .unwrap()
             .len(),
-        2
+        1
     );
-    assert_eq!(
-        store
-            .edges_of_relation_touching(MemoryRelationKind::Indexes, &[MemoryNodeId::new("ctx-1")])
-            .unwrap()
-            .len(),
-        2
-    );
-    let sup = store
-        .superseded_among(&[MemoryNodeId::new("sum-1"), MemoryNodeId::new("sum-2")])
-        .unwrap();
-    assert_eq!(sup, HashSet::from([MemoryNodeId::new("sum-1")]));
     assert_eq!(
         ids(store.recent_clerk_nodes(2, 0).unwrap()),
         vec!["ctx-2", "sum-2"]
@@ -444,25 +475,6 @@ fn keyed_reads() {
 }
 
 #[test]
-fn read_since_shares_records_and_equals_a_full_read() {
-    let store = SqlMemoryStore::in_memory(false).unwrap();
-    let ms = generated_mutations();
-    assert!(store.commit(0, &ms[0]).unwrap());
-    let first = Arc::new(store.read().unwrap());
-    assert!(
-        Arc::ptr_eq(&first, &store.read_since(&first).unwrap()),
-        "an unchanged bank is the same snapshot"
-    );
-    assert!(store.commit(1, &ms[1]).unwrap());
-    assert!(store.commit(2, &ms[2]).unwrap());
-    let next = store.read_since(&first).unwrap();
-    assert_eq!(*next, store.read().unwrap());
-    // The first snapshot's records are shared, not decoded again.
-    assert!(Arc::ptr_eq(&first.nodes[0], &next.nodes[0]));
-    assert_eq!(next.nodes.len(), 6);
-}
-
-#[test]
 fn commits_are_validated_and_stale_ones_refused() {
     let store = rust_written_copy();
     let dup = MemoryStoreMutation {
@@ -475,6 +487,20 @@ fn commits_are_validated_and_stale_ones_refused() {
     assert!(
         !store.commit(2, &dup).unwrap(),
         "a stale revision is refused, not an error"
+    );
+    let untagged = MemoryStoreMutation {
+        edges_to_add: vec![MemoryEdge::new(
+            "e-t",
+            "tag:build",
+            "ghost",
+            MemoryRelationKind::Indexes,
+            5,
+        )
+        .unwrap()],
+        ..Default::default()
+    };
+    assert!(
+        matches!(store.commit(3, &untagged), Err(MemoryError::Invalid(m)) if m.contains("is missing"))
     );
     let dangling = MemoryStoreMutation {
         edges_to_add: vec![MemoryEdge::new(
@@ -557,18 +583,15 @@ fn a_bank_file_reopens_and_a_corrupt_row_is_reported() {
     assert_eq!(
         conn.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0))
             .unwrap(),
-        2 // de-Java'd: was 1 (Kotlin's schema version)
+        SCHEMA_VERSION
     );
-    conn.execute(
-        "UPDATE memory_node SET body = x'ff' WHERE id = 'verb-build'", // de-Java'd: was the text '{not json'; a body is a binary blob now
-        [],
-    )
-    .unwrap();
+    conn.execute("UPDATE memory_node SET body = x'ff' WHERE rowid = 3", [])
+        .unwrap();
     drop(conn);
     let reopened = SqlMemoryStore::open(&path, false).unwrap();
     assert!(matches!(reopened.read(), Err(MemoryError::Corrupt(_))));
     assert!(matches!(
-        reopened.nodes_by_ids(&[MemoryNodeId::new("verb-build")]),
+        reopened.nodes_by_ids(&[MemoryNodeId::new("tag:build")]),
         Err(MemoryError::Corrupt(_))
     ));
     assert_eq!(
@@ -714,7 +737,7 @@ fn the_recent_index_is_in_the_schema_and_the_page_query_walks_it() {
     let v: i64 = c
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 2);
+    assert_eq!(v, SCHEMA_VERSION);
     let plan: String = c
         .query_row(
             "EXPLAIN QUERY PLAN SELECT body FROM memory_node WHERE clerk = 1 ORDER BY created_at DESC, id LIMIT 2",
@@ -724,4 +747,110 @@ fn the_recent_index_is_in_the_schema_and_the_page_query_walks_it() {
         .unwrap();
     assert!(plan.contains("memory_node_recent"), "{plan}");
     assert!(!plan.contains("TEMP B-TREE"), "{plan}");
+}
+
+/// A chat is in the file once: its sections, the memories in its own words and its prompt are stretches of it.
+#[test]
+fn what_is_said_in_a_chat_is_stored_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memory.db");
+    // Words that do not repeat, so deflating them saves little.
+    let chat: String = (0..4_000u64)
+        .map(|i| format!("{:x} ", (i + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 24))
+        .collect();
+    let (first, second) = chat.split_at(chat.len() / 2);
+    let id = MemoryEpisodeId::new("episode-1");
+    let chunk = |n: i32, text: &str| MemorySourceChunk {
+        id: MemoryChunkId::new(format!("episode-1:chunk:0:{n}")),
+        episode_id: id.clone(),
+        ordinal: n,
+        kind: MemorySourceKind::UserPrompt,
+        label: "User prompt".into(),
+        text: text.into(),
+        recalled: vec![],
+    };
+    let episode = MemoryEpisode {
+        id: id.clone(),
+        source_session_id: "session".into(),
+        project_id: None,
+        workflow_run_id: None,
+        workflow_definition_id: None,
+        task_run_id: None,
+        task_definition_id: None,
+        role_id: None,
+        user_prompt: chat.clone(),
+        chunks: vec![chunk(0, first), chunk(1, second)],
+        created_at_epoch_millis: 1,
+        occurred_at_epoch_millis: None,
+    };
+    let mut all = MemoryStoreMutation {
+        episodes_to_add: vec![episode],
+        ..Default::default()
+    };
+    for (i, text) in first.as_bytes().chunks(2_000).enumerate() {
+        let text = std::str::from_utf8(text).unwrap();
+        let section = MemorySectionId::new(format!("episode-1:section:{i}"));
+        all.sections_to_add.push(MemorySection {
+            id: section.clone(),
+            episode_id: id.clone(),
+            source_chunk_ids: vec![MemoryChunkId::new("episode-1:chunk:0:0")],
+            ordinal: i as i32,
+            text: text.into(),
+            metadata: Default::default(),
+        });
+        let mut node = MemoryNode::new(
+            &format!("episode-1:node:{i}"),
+            MemoryNodeKind::Deliberation,
+            text,
+            1,
+        )
+        .unwrap();
+        node.source_section_ids = vec![section];
+        all.nodes_to_add.push(node);
+    }
+    let store = SqlMemoryStore::open(&path, false).unwrap();
+    assert!(store.commit(0, &all).unwrap());
+    let read = store.read().unwrap();
+    assert_eq!(*read.episodes[0], all.episodes_to_add[0]);
+    assert!(read.sections.iter().map(|s| &**s).eq(&all.sections_to_add));
+    assert!(read.nodes.iter().map(|n| &**n).eq(&all.nodes_to_add));
+    drop(store);
+    let size = std::fs::metadata(&path).unwrap().len() as usize;
+    assert!(
+        size < chat.len() * 3 / 2 + 80_000,
+        "{size} bytes for a chat of {}",
+        chat.len()
+    );
+}
+
+/// A link's id names both its ends; the ids that read alike share what is alike, and each comes back as it was.
+#[test]
+fn every_id_comes_back_as_it_was_written() {
+    let store = SqlMemoryStore::in_memory(true).unwrap();
+    let ends = [("a", "ab"), ("ab", "a"), ("n:1", "n:11"), ("x|y", "y")];
+    let mut edges = Vec::new();
+    for (from, to) in ends {
+        for id in [
+            format!("semantic:s:{from}|{to}"),
+            format!("semantic:s:{to}|{from}"),
+            format!("no ends {from}"),
+            format!("\u{1}{from}\u{2}{to}"),
+        ] {
+            let edge = MemoryEdge::new(&id, from, to, MemoryRelationKind::SimilarTo, 1).unwrap();
+            if !edges.iter().any(|e: &MemoryEdge| e.id == edge.id) {
+                edges.push(edge);
+            }
+        }
+    }
+    let written = MemoryStoreMutation {
+        edges_to_add: edges.clone(),
+        ..Default::default()
+    };
+    assert!(store.commit(0, &written).unwrap());
+    let read = store.read().unwrap();
+    assert!(read.edges.iter().map(|e| &**e).eq(&edges));
+    assert!(
+        store.commit(1, &written).is_err(),
+        "each is known by its id"
+    );
 }

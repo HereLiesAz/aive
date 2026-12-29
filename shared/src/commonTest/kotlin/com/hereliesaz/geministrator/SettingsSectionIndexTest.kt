@@ -16,12 +16,11 @@ class SettingsSectionIndexTest {
     }
 
     @Test
-    fun unreleasedModelsAreNotCountedAsMissing() {
+    fun onlyInstalledModelsAreCounted() {
         val rows = listOf(
             row("AssociationLinker", MemoryModelState.Installed),
             row("a", MemoryModelState.NotInstalled),
             row("b", MemoryModelState.Installing),
-            row("c", MemoryModelState.NotReleased),
         )
         assertEquals(SectionLine.ModelsInstalled(1, 3), modelsLine(true, rows))
     }

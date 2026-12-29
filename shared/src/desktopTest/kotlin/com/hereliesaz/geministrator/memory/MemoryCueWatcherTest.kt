@@ -19,11 +19,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class MemoryCueWatcherTest {
-    private val never: suspend (String) -> Boolean = { false }
-
     @Test
     fun explicitTagsAndTheRecallPhraseAreDeliberate() = runBlocking {
-        val triggers = MemoryCueWatcher().read("Checking #gradle-cache before PR #123. Let me see what I remember about the release signing.", never)
+        val triggers = MemoryCueWatcher().read("Checking #gradle-cache before PR #123. Let me see what I remember about the release signing.")
         assertEquals(
             listOf(MemoryRecallTrigger.Explicit("gradle cache"), MemoryRecallTrigger.Phrase("the release signing")),
             triggers.filter { it.deliberate },
@@ -34,21 +32,20 @@ class MemoryCueWatcherTest {
     fun echoingAJustOfferedCueFollowsIt() = runBlocking {
         val watcher = MemoryCueWatcher()
         watcher.offered(listOf("rollback"))
-        assertTrue(MemoryRecallTrigger.Echo("rollback") in watcher.read("A rollback might be safer here.", never))
+        assertTrue(MemoryRecallTrigger.Echo("rollback") in watcher.read("A rollback might be safer here."))
         // Long after the cue, the same word is no longer an echo.
-        watcher.read(List(60) { "filler$it" }.joinToString(" "), never)
-        assertTrue(watcher.read("rollback again", never).none { it is MemoryRecallTrigger.Echo })
+        watcher.read(List(60) { "filler$it" }.joinToString(" "))
+        assertTrue(watcher.read("rollback again").none { it is MemoryRecallTrigger.Echo })
     }
 
     @Test
-    fun aWordUsedTwiceCallsItUpUnlessItIsCommon() = runBlocking {
-        val doubled = MemoryCueWatcher().read("The keystore path is wrong; the keystore was moved.", never)
-        assertTrue(MemoryRecallTrigger.Doubled("keystore") in doubled, "$doubled")
+    fun aWordUsedTwiceCallsItUpHoweverCommonItIs() = runBlocking {
         val common: suspend (String) -> Boolean = { it == "build" }
-        val filtered = MemoryCueWatcher().read("The build failed, so the build must be rerun.", common)
-        assertTrue(filtered.none { it.subject == "build" }, "$filtered")
-        // Explicit tags ignore the frequency filter.
-        assertTrue(MemoryCueWatcher().read("#build", common).single() == MemoryRecallTrigger.Explicit("build"))
+        val doubled = MemoryCueWatcher().read("The build failed, so the build must be rerun.", common)
+        assertTrue(MemoryRecallTrigger.Doubled("build") in doubled, "$doubled")
+        val watcher = MemoryCueWatcher()
+        watcher.offered(listOf("build"))
+        assertTrue(MemoryRecallTrigger.Echo("build") in watcher.read("A build might be safer here.", common))
     }
 
     @Test
@@ -134,7 +131,7 @@ class MemoryCueWatcherTest {
         val handle = ManagedSessionHandle(TaskRunId("agent-1"), AgentProviderId("p"), ProviderRunId("r"))
         controller.observer.onSessionStarted(handle, AgentTaskRequest(TaskRunId("agent-1"), "Continue", "", emptyList()))
         val sent = mutableListOf<String>()
-        // Four follows of the same tag: gist, key phrases, finer summaries, then what they were condensed from.
+        // Four follows of the same tag: gist, key phrases, finer summaries, then what they were made from.
         repeat(4) {
             controller.observer.onSessionEvent(handle, AgentEvent.Thinking(ProviderRunId("r"), "Back to #SettingsMemoryStore and its storage.")) {
                 sent += it
@@ -142,6 +139,11 @@ class MemoryCueWatcherTest {
             }
         }
         assertTrue(sent.first().startsWith(MEMORY_MESSAGE_MARKER) && "append-only log" in sent.first(), sent.first())
+        // Each follow is recorded at the level it brought back: a summary first, then deeper, never shallower.
+        val levels = controller.deliveries().filter { it.level > MemoryDeliveryLevel.Tag }.map { it.level }
+        assertEquals(MemoryDeliveryLevel.Gist, levels.first(), "$levels")
+        assertTrue(levels.last() > levels.first(), "$levels")
+        assertEquals(levels.sorted(), levels)
         assertEquals(before, store.read(), "surfacing writes nothing to a stored memory")
     }
 

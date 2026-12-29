@@ -3,32 +3,24 @@ package com.hereliesaz.geministrator.memory
 /** One level of an episode's summary tree as the Memory screen lists it (depth-first, root first). */
 data class MemoryOutlineRow(val node: MemoryNode, val level: Int, val leaf: Boolean)
 
-/** A link of a memory and the pair summary written for it (null until consolidation writes one). */
-data class MemoryPairRow(val edge: MemoryEdge, val partner: MemoryNode?, val summary: MemoryNode?)
+/** A link of a memory and what it goes to. */
+data class MemoryLinkRow(val edge: MemoryEdge, val partner: MemoryNode)
 
 /** A copy of [MemorySummaryMetrics] taken when the Memory screen was last published. */
 data class MemorySummaryMetricsView(
-    val modelCalls: Int = 0,
-    val modelFailures: Int = 0,
     val embeddingCalls: Int = 0,
     val embeddingFailures: Int = 0,
     val summaries: Int = 0,
     val millis: Long = 0,
-    val pairSummaries: Int = 0,
-    val pairSummaryViolations: Int = 0,
     val treeNodes: Int = 0,
     val byEngine: Map<String, Int> = emptyMap(),
 ) {
     companion object {
         fun of(metrics: MemorySummaryMetrics) = MemorySummaryMetricsView(
-            modelCalls = metrics.modelCalls,
-            modelFailures = metrics.modelFailures,
             embeddingCalls = metrics.embeddingCalls,
             embeddingFailures = metrics.embeddingFailures,
             summaries = metrics.summaries,
             millis = metrics.millis,
-            pairSummaries = metrics.pairSummaries,
-            pairSummaryViolations = metrics.pairSummaryViolations,
             treeNodes = metrics.treeNodes,
             byEngine = metrics.byEngine,
         )
@@ -43,9 +35,10 @@ object MemoryInspection {
         val children = snapshot.edges.filter { it.relation == MemoryRelationKind.Outlines }
             .groupBy({ it.from }, { it.to })
         val rows = mutableListOf<MemoryOutlineRow>()
+        val listed = HashSet<MemoryNodeId>()
         fun walk(id: MemoryNodeId, level: Int) {
             val node = nodesById[id] ?: return
-            if (rows.size >= MAX_OUTLINE_ROWS || rows.any { it.node.id == id }) return
+            if (!listed.add(id)) return
             rows += MemoryOutlineRow(node, node.metadata[OUTLINE_LEVEL]?.toIntOrNull() ?: level, node.metadata[OUTLINE_LEAF] == "true")
             children[id].orEmpty()
                 .mapNotNull(nodesById::get)
@@ -59,28 +52,26 @@ object MemoryInspection {
     /** The summary-tree levels above [node] (root first), as recall shows them under a hit. */
     fun outlineAbove(snapshot: MemorySnapshot, node: MemoryNode): List<MemoryNode> = snapshot.outlineAbove(node)
 
-    /** Every link touching [nodeId] with its pair summary. */
-    fun pairs(snapshot: MemorySnapshot, nodeId: MemoryNodeId): List<MemoryPairRow> {
+    /** What [nodeId] was merged from or into, and what it diverges from. */
+    fun links(snapshot: MemorySnapshot, nodeId: MemoryNodeId): List<MemoryLinkRow> {
         val nodesById = snapshot.nodes.associateBy(MemoryNode::id)
-        val summaries = snapshot.nodes.filter { it.kind == MemoryNodeKind.PairSummary }
-            .associateBy { it.metadata[PAIR_OF] }
         return snapshot.edges
-            .filter { (it.from == nodeId || it.to == nodeId) && it.relation != MemoryRelationKind.Outlines }
-            .filter { it.id.value in summaries || MemoryPairSummaries.covers(it, nodesById) }
-            .map { edge ->
-                val partner = nodesById[if (edge.from == nodeId) edge.to else edge.from]
-                MemoryPairRow(edge, partner, summaries[edge.id.value])
-            }
+            .filter { (it.from == nodeId || it.to == nodeId) && it.relation in SHOWN_LINKS }
+            .mapNotNull { edge -> nodesById[if (edge.from == nodeId) edge.to else edge.from]?.let { MemoryLinkRow(edge, it) } }
     }
 
-    /** Memories a person can inspect: not tree levels, pair summaries or register entries. */
-    fun inspectable(snapshot: MemorySnapshot, limit: Int = 24): List<MemoryNode> = snapshot.nodes
-        .filter { it.kind !in NOT_INSPECTABLE }
-        .sortedByDescending { it.createdAtEpochMillis }
-        .take(limit)
+    /** The part of [store] the views here read about [node]: its links and what they go to, and the summary trees of its sessions. */
+    suspend fun around(store: MemoryStore, node: MemoryNode): MemorySnapshot {
+        val links = SHOWN_LINKS.flatMap { store.edgesOfRelationTouching(it, listOf(node.id)) }
+        val partners = store.nodesByIds(links.map { if (it.from == node.id) it.to else it.from }.distinct())
+        val levels = node.sourceEpisodeIds.flatMap { store.nodesInEpisode(it, setOf(MemoryNodeKind.Outline)) }
+        return MemorySnapshot(
+            nodes = (listOf(node) + partners + levels).distinctBy { it.id },
+            edges = links + store.edgesOfRelationTouching(MemoryRelationKind.Outlines, levels.map { it.id }.distinct()),
+        )
+    }
 
     private fun String.pathKey(): String = split('.').joinToString(".") { it.padStart(6, '0') }
 
-    private val NOT_INSPECTABLE = setOf(MemoryNodeKind.Outline, MemoryNodeKind.PairSummary, MemoryNodeKind.Frame, MemoryNodeKind.Variant)
-    private const val MAX_OUTLINE_ROWS = 400
+    private val SHOWN_LINKS = setOf(MemoryRelationKind.ConsolidatedFrom, MemoryRelationKind.Diverges, MemoryRelationKind.AssociatedWith)
 }

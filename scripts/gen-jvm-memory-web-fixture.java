@@ -2,7 +2,7 @@
 // Regenerates rust/crates/aive-memory/tests/data/jvm_memory_web_fixture.txt: the Kotlin Memory Web (MemoryWeb.graph, MemoryWeb.kt) and its force
 // layout (MemoryWebLayout.layout, MemoryWebLayout.kt), DRIVEN FROM THE REAL KOTLIN JAR (the shared-desktop.jar of the memoryServer install), not
 // transcribed. "W" cases: a generated bank (keeper and ordinary episodes, blank and multi-line and illegal-character prompts, sections, memories of every
-// kind with recalls, condensations, pair summaries, contrasts) plus habits, sequences and procedures; the output is the whole graph and, for each limit,
+// kind with recalls, consolidations, pair summaries, contrasts) plus habits, sequences and procedures; the output is the whole graph and, for each limit,
 // the spatial graph (largestSpatialNodes + the spatial edge rules of SpatialHiveScene.spatialMemoryGraph). "L" cases: a random graph and the positions,
 // radius and fit radius MemoryWebLayout.layout gives it.
 // Run (any JDK 21; no Gradle), with the install's lib directory as the classpath:
@@ -105,7 +105,7 @@ public class gen_jvm_memory_web_fixture {
         for (int i = 0, m = rnd(big ? 150 : 25); i < m; i++) {
             String a = nodes.get(rnd(nn)).getId().getValue(), b = nodes.get(rnd(nn)).getId().getValue();
             if (a.equals(b)) continue;
-            MemoryRelationKind rel = chance(20) ? MemoryRelationKind.Recalled : chance(15) ? MemoryRelationKind.CondensedFrom : rels[rnd(rels.length)];
+            MemoryRelationKind rel = chance(20) ? MemoryRelationKind.Recalled : chance(15) ? MemoryRelationKind.ConsolidatedFrom : rels[rnd(rels.length)];
             float w = pick(new Float[] { 0.3f, 0.5f, 0.8f, 1f, 0.62f, 0f });
             int ei = edges.size(); edges.add(new MemoryEdge(new MemoryEdgeId("ed" + ei), new MemoryNodeId(a), new MemoryNodeId(b), rel, w, 1L, Map.of()));
             edenc.add(String.join(";", h("ed" + ei), h(a), h(b), rel.name(), fbits(w)));

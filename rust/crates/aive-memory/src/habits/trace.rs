@@ -1,5 +1,6 @@
 //! Execution receipts (`ProcedureTrace.kt`): what a habit is computed from. A receipt is never rewritten;
-//! a verification, a flag and a deliberation are new receipts beside the original.
+//! a verification, a flag and a deliberation are new receipts beside the original. The runs of one action fold into one
+//! record of them ([`ProcedureTraceFold`]).
 
 use super::hit;
 use super::kotlin::hash_hex;
@@ -48,7 +49,6 @@ impl ProcedureFlagSource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ProcedureDeliberationOutcome {
     Stands,
-    Superseded,
     Overrides,
 }
 
@@ -56,7 +56,6 @@ impl ProcedureDeliberationOutcome {
     pub fn name(self) -> &'static str {
         match self {
             Self::Stands => "Stands",
-            Self::Superseded => "Superseded",
             Self::Overrides => "Overrides",
         }
     }
@@ -112,8 +111,6 @@ pub enum ProcedureParameterType {
     Identifier,
 }
 
-pub const MAX_FLAG_TEXT: usize = 400;
-
 fn chars(text: &str) -> usize {
     text.encode_utf16().count()
 }
@@ -154,16 +151,14 @@ impl ProcedureTraceDeliberation {
         if self.author.kblank() || chars(&self.author) > 128 {
             return Err("Invalid deliberation author".into());
         }
-        if self.text.kblank() || chars(&self.text) > MAX_FLAG_TEXT {
-            return Err(format!("A deliberation is 1..{MAX_FLAG_TEXT} characters"));
+        if self.text.kblank() {
+            return Err("A deliberation says something".into());
         }
         if self.outcome == ProcedureDeliberationOutcome::Overrides {
             match &self.alternative {
-                Some(a) if !a.kblank() && chars(a) <= MAX_FLAG_TEXT => {}
+                Some(a) if !a.kblank() => {}
                 _ => {
-                    return Err(format!(
-                        "An override names its alternative in 1..{MAX_FLAG_TEXT} characters"
-                    ))
+                    return Err("An override names its alternative".into());
                 }
             }
             if let Some(op) = &self.alternative_operation {
@@ -210,8 +205,8 @@ impl ProcedureTraceFlag {
         if self.author.kblank() || chars(&self.author) > 128 {
             return Err("Invalid flag author".into());
         }
-        if self.text.kblank() || chars(&self.text) > MAX_FLAG_TEXT {
-            return Err(format!("A flag is 1..{MAX_FLAG_TEXT} characters"));
+        if self.text.kblank() {
+            return Err("A flag says something".into());
         }
         Ok(())
     }
@@ -287,6 +282,55 @@ pub fn is_environment(text: &str) -> bool {
     )
 }
 
+/// The steps done one after another after a folded run, in the order they finished.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProcedureFoldSteps {
+    pub operations: Vec<String>,
+    /// How many of them, from the first, went without one failing or being turned back: the most of any time they were done.
+    pub clean: u32,
+    /// When each last finished.
+    pub at: Vec<i64>,
+}
+
+/// The runs a receipt stands for, when it stands for more than itself: every one the same operation with the same values,
+/// ended the same way ([`super::fold`]). The receipt itself is the newest run's; its verification is every run's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProcedureTraceFold {
+    pub uses: u32,
+    pub first_at_epoch_millis: i64,
+    /// When the newest runs finished, newest first: as many as a habit's recent outcomes read.
+    pub newest_at_epoch_millis: Vec<i64>,
+    /// What followed these runs, the same operations in the same order once.
+    #[serde(default)]
+    pub followed_by: Vec<ProcedureFoldSteps>,
+}
+
+impl ProcedureTraceFold {
+    fn validate(&self, last: i64) -> Result<(), String> {
+        let newest = &self.newest_at_epoch_millis;
+        if newest.is_empty()
+            || newest.len() > super::formation::RECENT.min(self.uses as usize)
+            || newest[0] != last
+            || newest.windows(2).any(|w| w[0] < w[1])
+            || self.first_at_epoch_millis > newest[newest.len() - 1]
+        {
+            return Err("A folded receipt's counts and times disagree".into());
+        }
+        if self.followed_by.iter().any(|steps| {
+            steps.operations.is_empty()
+                || steps.operations.len() > super::fold::FOLLOWING
+                || steps.at.len() != steps.operations.len()
+                || steps.clean as usize > steps.operations.len()
+                || !steps.operations.iter().all(|o| is_operation(o))
+        }) {
+            return Err("Invalid steps after a folded receipt".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProcedureTrace {
@@ -316,6 +360,9 @@ pub struct ProcedureTrace {
     pub deliberation: Option<ProcedureTraceDeliberation>,
     #[serde(default)]
     pub environment: Option<String>,
+    /// Present exactly on a receipt that stands for folded runs.
+    #[serde(default)]
+    pub folded: Option<ProcedureTraceFold>,
 }
 
 impl ProcedureTrace {
@@ -349,6 +396,7 @@ impl ProcedureTrace {
             flag: None,
             deliberation: None,
             environment: None,
+            folded: None,
         }
     }
 
@@ -358,6 +406,20 @@ impl ProcedureTrace {
         }
         if (self.phase == ProcedureTracePhase::Deliberation) != self.deliberation.is_some() {
             return Err("A deliberation is carried by, and only by, a Deliberation receipt".into());
+        }
+        if let Some(folded) = &self.folded {
+            if !matches!(
+                self.phase,
+                ProcedureTracePhase::Dispatch | ProcedureTracePhase::Reconcile
+            ) || self.operation.is_none()
+                || !matches!(
+                    self.outcome,
+                    ProcedureTraceOutcome::Completed | ProcedureTraceOutcome::Failed
+                )
+            {
+                return Err("Only finished runs of a named operation are folded".into());
+            }
+            folded.validate(self.recorded_at_epoch_millis)?;
         }
         if self.workflow_id.kblank() || self.project_id.kblank() {
             return Err("A receipt names its workflow and project".into());
@@ -396,7 +458,8 @@ impl ProcedureTrace {
         Ok(())
     }
 
-    /// The key a receipt is stored under: one receipt per workflow, task run, attempt and kind of record.
+    /// The key a receipt is stored under: one receipt per workflow, task run, attempt and kind of record. What an agent
+    /// says of a habit is one per habit and text: the same words about two habits are two receipts.
     pub fn receipt_key(&self) -> String {
         let mut key = format!(
             "{}:{}:{}:{}:{}",
@@ -413,12 +476,22 @@ impl ProcedureTrace {
             }
             ProcedureTracePhase::Flag => {
                 if let Some(f) = &self.flag {
-                    key.push_str(&format!(":{}:{}", f.source.name(), hash_hex(&f.text)));
+                    let about = self.operation.as_deref().unwrap_or("");
+                    key.push_str(&format!(
+                        ":{}:{about}:{}",
+                        f.source.name(),
+                        hash_hex(&f.text)
+                    ));
                 }
             }
             ProcedureTracePhase::Deliberation => {
                 if let Some(d) = &self.deliberation {
-                    key.push_str(&format!(":{}:{}", d.outcome.name(), hash_hex(&d.text)));
+                    let about = self.operation.as_deref().unwrap_or("");
+                    key.push_str(&format!(
+                        ":{}:{about}:{}",
+                        d.outcome.name(),
+                        hash_hex(&d.text)
+                    ));
                 }
             }
             _ => {}
@@ -557,7 +630,7 @@ mod tests {
     }
 
     #[test]
-    fn receipt_keys_follow_kotlin() {
+    fn receipt_keys_tell_records_apart() {
         let mut t = base();
         assert_eq!(t.receipt_key(), "wf:run-1:1:Reconcile:Completed");
         t.phase = ProcedureTracePhase::Verification;
@@ -566,6 +639,18 @@ mod tests {
             t.receipt_key(),
             "wf:run-1:1:Verification:Completed:Rejected"
         );
+        // The same warning about two habits is two receipts.
+        t.phase = ProcedureTracePhase::Flag;
+        t.flag = Some(
+            ProcedureTraceFlag::new(ProcedureFlagSource::Handled, "qa", "It failed.", false)
+                .unwrap(),
+        );
+        let about = |operation: &str| {
+            let mut t = t.clone();
+            t.operation = Some(operation.into());
+            t.receipt_key()
+        };
+        assert_ne!(about("github-action:ci.yml"), about("deployment:prod"));
     }
 
     #[test]

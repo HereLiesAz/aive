@@ -10,7 +10,7 @@ import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.VerificationPolicy
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
-import com.hereliesaz.geministrator.memory.MemoryVariantRegister
+import com.hereliesaz.geministrator.memory.stableHash
 
 /** A proposed change to a workflow definition, made against exactly one base. A record, never an order: nothing applies it. */
 data class WorkflowRevisionProposal(
@@ -57,7 +57,7 @@ sealed interface WorkflowRevisionVerdict {
  * adds an effectful step. Otherwise Accept. Never applies the revision (docs/THREAT_MODEL.md, invariant 15).
  */
 object WorkflowRevisionGate {
-    fun hashOf(definition: WorkflowDefinition): String = MemoryVariantRegister.stableHash(definition.toString())
+    fun hashOf(definition: WorkflowDefinition): String = stableHash(definition.toString())
 
     fun check(
         base: WorkflowDefinition,

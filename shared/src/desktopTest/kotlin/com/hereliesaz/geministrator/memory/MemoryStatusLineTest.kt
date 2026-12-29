@@ -20,7 +20,6 @@ class MemoryStatusLineTest {
         assertFalse(MemoryConsolidationResult.Failed(id, MemoryConsolidationStage.Sectioning, "down").consolidatedSomething)
         assertTrue(MemoryConsolidationResult.Applied(id, MemoryConsolidationStage.Sectioning, 1).consolidatedSomething)
         assertTrue(MemoryConsolidationResult.Completed(id).consolidatedSomething)
-        assertTrue(MemoryConsolidationResult.PairSummaries(2).consolidatedSomething)
         assertTrue(MemoryConsolidationResult.Declined(id, "no").consolidatedSomething)
     }
 
@@ -39,15 +38,13 @@ class MemoryStatusLineTest {
     fun waitingCountsPendingAndProcessingOnly() {
         fun entry(n: Int, status: MemoryQueueStatus) =
             MemoryQueueEntry(MemoryQueueId("q$n"), n.toLong(), MemoryEpisodeId("e$n"), status = status, createdAtEpochMillis = 0)
-        val snapshot = MemorySnapshot(
-            queue = listOf(
-                entry(1, MemoryQueueStatus.Pending),
-                entry(2, MemoryQueueStatus.Processing),
-                entry(3, MemoryQueueStatus.Failed),
-                entry(4, MemoryQueueStatus.Complete),
-            ),
+        val queue = listOf(
+            entry(1, MemoryQueueStatus.Pending),
+            entry(2, MemoryQueueStatus.Processing),
+            entry(3, MemoryQueueStatus.Failed),
+            entry(4, MemoryQueueStatus.Complete),
         )
-        assertEquals(2, snapshot.waitingToConsolidate())
+        assertEquals(2, queue.waitingToConsolidate())
     }
 
     private fun controller(store: MemoryStore, now: () -> Long) = MemoryLayerController(

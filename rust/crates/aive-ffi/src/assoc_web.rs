@@ -1,30 +1,19 @@
-//! The bounded associators and the Memory Web across the boundary (`docs/RUST-MEMORY-SWITCHOVER.md`, slice 5 and the web).
-//!
-//! The two associators are pure: the bank is read through a **read-only connection opened for the call**, the rule runs over that
-//! snapshot, and the new edges come back as the bank's own JSON bodies for Kotlin to commit under its own revision check (Rust writes
-//! nothing). A commit that raced another writer is Kotlin's to retry, as it is today. The lexical associator is the rule-based
-//! lexicon's (Kotlin passes the native call only when it holds that lexicon); the programmatic one reads the episode table, which holds
-//! ids, scopes and times and no memory.
+//! The Memory Web across the boundary (`docs/archive/RUST-MEMORY-SWITCHOVER.md`, the web). Each bank is read through a **read-only connection opened for
+//! the call**.
 //!
 //! The Memory Web is [`web_graph`] (the lineage's banks merged as Kotlin's `LineageMemoryStore.read` merges them, the habits, sequences
 //! and procedures Kotlin hands over, and an optional top-K that builds only the largest nodes and the edges among them) and
 //! [`web_layout`] (the force layout over a graph's ids, sizes and links). A limited web's titles are unique among the kept nodes only.
-//! The hive reads the whole graph, the graph the world draws and the notes in one call ([`web_hive`]), and the Obsidian export every note's
-//! markdown in one ([`web_note_files`]): one crossing per rebuild, not one per node.
+//! The hive reads the graph the world draws and what a run's tasks made in one call ([`web_hive`]), a note when it is opened
+//! ([`web_note`]), and the Obsidian export every note's markdown in one call ([`web_note_files`]).
 //!
-//! Oracles: `MemoryLexicalAssociator` (Kotlin, kept); the Java goldens `jvm_programmatic_parity.rs` and `jvm_web_parity.rs` (`MemoryWeb.graph`, `.notes`,
+//! Oracle: the Java golden `jvm_web_parity.rs` (`MemoryWeb.graph`, `.notes`,
 //! `.markdown`, `spatialMemoryGraph`, `MemoryWebLayout.layout`: the Kotlin is removed, the goldens are frozen).
 
 use crate::FfiError;
-use aive_memory::bank::model::{MemoryEdge, MemoryEpisode, MemorySnapshot};
+use aive_memory::bank::model::MemorySnapshot;
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bridge;
-use aive_memory::consolidate::adapter::{bank_edge, edge_of, node_of};
-use aive_memory::consolidate::lexical_assoc::lexical_association_candidates;
-use aive_memory::consolidate::model::Edge;
-use aive_memory::consolidate::programmatic_assoc::{
-    programmatic_association_candidates, EpisodeScope,
-};
 use aive_memory::pin;
 use aive_memory::web::{self, WebHabit, WebProcedure, WebSequence, WebSource};
 use aive_memory::web_layout;
@@ -41,70 +30,6 @@ fn snapshot_of(path: &str) -> Result<MemorySnapshot, FfiError> {
     SqlMemoryStore::open_read_only(Path::new(path), true)
         .and_then(|store| store.read())
         .map_err(refused)
-}
-
-fn bodies(edges: &[Edge]) -> Result<Vec<String>, FfiError> {
-    edges
-        .iter()
-        .map(|e| {
-            bank_edge(e)
-                .map_err(refused)
-                .and_then(|e: MemoryEdge| serde_json::to_string(&e).map_err(refused))
-        })
-        .collect()
-}
-
-/// The edges the lexical associator would add to the bank at `path`, at most `limit` (`MemoryLexicalAssociator`'s candidates under the
-/// rule-based lexicon), as `MemoryEdge` bodies in Kotlin's order. Nothing is written.
-#[uniffi::export]
-pub fn associate_lexical(path: String, now: i64, limit: u32) -> Result<Vec<String>, FfiError> {
-    let snapshot = snapshot_of(&path)?;
-    let nodes: Vec<_> = snapshot.nodes.iter().map(|n| node_of(n)).collect();
-    let edges: Vec<_> = snapshot.edges.iter().map(|e| edge_of(e)).collect();
-    bodies(&lexical_association_candidates(
-        &nodes,
-        &edges,
-        now,
-        limit as usize,
-    ))
-}
-
-fn scope_of(episode: &MemoryEpisode) -> EpisodeScope {
-    EpisodeScope {
-        id: episode.id.value.clone(),
-        source_session_id: episode.source_session_id.clone(),
-        project_id: episode.project_id.clone(),
-        workflow_run_id: episode.workflow_run_id.clone(),
-        workflow_definition_id: episode.workflow_definition_id.clone(),
-        task_run_id: episode.task_run_id.clone(),
-        task_definition_id: episode.task_definition_id.clone(),
-        role_id: episode.role_id.clone(),
-        created_at: episode.created_at_epoch_millis,
-        occurred_at: episode.occurred_at_epoch_millis,
-    }
-}
-
-/// The edges the programmatic associator would add to the bank at `path`, at most `limit` (`overlap_only` is the condensation-overlap rule
-/// alone, which the pass's own edges can feed), as `MemoryEdge` bodies in Kotlin's order. Nothing is written.
-#[uniffi::export]
-pub fn associate_programmatic(
-    path: String,
-    now: i64,
-    limit: u32,
-    overlap_only: bool,
-) -> Result<Vec<String>, FfiError> {
-    let snapshot = snapshot_of(&path)?;
-    let nodes: Vec<_> = snapshot.nodes.iter().map(|n| node_of(n)).collect();
-    let edges: Vec<_> = snapshot.edges.iter().map(|e| edge_of(e)).collect();
-    let episodes: Vec<_> = snapshot.episodes.iter().map(|e| scope_of(e)).collect();
-    bodies(&programmatic_association_candidates(
-        &nodes,
-        &episodes,
-        &edges,
-        now,
-        limit as usize,
-        overlap_only,
-    ))
 }
 
 /// One node of the Memory Web (Kotlin `WebNode`); `group` is `WebGroup.name`.
@@ -181,43 +106,11 @@ impl WebInputs {
         sequences: Vec<WebSequenceRecord>,
         procedures: Vec<WebProcedureRecord>,
     ) -> Result<Self, FfiError> {
-        let mut merged = MemorySnapshot::default();
-        let (mut e, mut s, mut n, mut l) = (
-            HashSet::new(),
-            HashSet::new(),
-            HashSet::new(),
-            HashSet::new(),
-        );
-        for (i, path) in paths.iter().enumerate() {
-            let part = snapshot_of(path)?;
-            if i == 0 {
-                merged.revision = part.revision;
-            }
-            merged.episodes.extend(
-                part.episodes
-                    .iter()
-                    .filter(|x| e.insert(x.id.clone()))
-                    .cloned(),
-            );
-            merged.sections.extend(
-                part.sections
-                    .iter()
-                    .filter(|x| s.insert(x.id.clone()))
-                    .cloned(),
-            );
-            merged.nodes.extend(
-                part.nodes
-                    .iter()
-                    .filter(|x| n.insert(x.id.clone()))
-                    .cloned(),
-            );
-            merged.edges.extend(
-                part.edges
-                    .iter()
-                    .filter(|x| l.insert(x.id.clone()))
-                    .cloned(),
-            );
-        }
+        let parts = paths
+            .iter()
+            .map(|path| snapshot_of(path))
+            .collect::<Result<Vec<_>, _>>()?;
+        let merged = MemorySnapshot::merged(&parts);
         Ok(Self {
             snapshot: merged,
             habits: habits
@@ -329,9 +222,9 @@ pub fn web_graph(
     )))
 }
 
-/// What the hive reads of the Memory Web, made in one call: the whole graph (every node, for its notes and the bursts), the graph the world
-/// draws (`spatialMemoryGraph`: the `limit` largest nodes and the edges among them) and the notes (`MemoryWeb.notes`), one per node of `graph`,
-/// in its order.
+/// What the hive reads of the Memory Web, made in one call: the graph the world draws (`spatialMemoryGraph`: the `limit` largest nodes and the
+/// edges among them), and what `task_runs` made of the rest. No other note crosses: one that is opened, looked for or named is read then
+/// ([`web_note`], [`web_search`], [`web_titles`]).
 #[uniffi::export]
 pub fn web_hive(
     paths: Vec<String>,
@@ -339,22 +232,111 @@ pub fn web_hive(
     sequences: Vec<WebSequenceRecord>,
     procedures: Vec<WebProcedureRecord>,
     limit: u32,
+    task_runs: Vec<String>,
 ) -> Result<WebHiveRecord, FfiError> {
     let inputs = WebInputs::read(&paths, habits, sequences, procedures)?;
     let graph = web::graph(&inputs.source(), None);
-    let spatial = web::spatial(&graph, limit as usize);
-    let notes = web::notes(&graph)
+    let runs: HashSet<&str> = task_runs.iter().map(String::as_str).collect();
+    let queue = inputs.snapshot.queue.iter();
+    let queued: HashSet<&str> = queue.map(|q| q.episode_id.value.as_str()).collect();
+    let episodes: Vec<HiveEpisodeRecord> = inputs
+        .snapshot
+        .episodes
+        .iter()
+        .filter_map(|e| {
+            let task_run_id = e
+                .task_run_id
+                .clone()
+                .filter(|r| runs.contains(r.as_str()))?;
+            Some(HiveEpisodeRecord {
+                id: e.id.value.clone(),
+                task_run_id,
+                queued: queued.contains(e.id.value.as_str()),
+            })
+        })
+        .collect();
+    let own: HashSet<&str> = episodes.iter().map(|e| e.id.as_str()).collect();
+    let made = web::made_from(&graph, &own)
         .into_iter()
-        .map(|n| WebNoteRecord {
-            outgoing: link_records(n.outgoing),
-            backlinks: link_records(n.backlinks),
+        .map(|n| WebHeadRecord {
+            id: n.id.clone(),
+            title: n.title.clone(),
+            created_at: n.created_at,
+            sources: n.sources.clone(),
         })
         .collect();
     Ok(WebHiveRecord {
-        graph: graph_record(graph),
-        spatial: graph_record(spatial),
-        notes,
+        spatial: graph_record(web::spatial(&graph, limit as usize)),
+        size: graph.nodes.len() as u32,
+        episodes,
+        made,
     })
+}
+
+/// One note of the Memory Web, read when it is opened; `None` when the web has none of this id.
+#[uniffi::export]
+pub fn web_note(
+    paths: Vec<String>,
+    habits: Vec<WebHabitRecord>,
+    sequences: Vec<WebSequenceRecord>,
+    procedures: Vec<WebProcedureRecord>,
+    id: String,
+) -> Result<Option<WebNoteRecord>, FfiError> {
+    let inputs = WebInputs::read(&paths, habits, sequences, procedures)?;
+    let graph = web::graph(&inputs.source(), None);
+    let Some(at) = graph.nodes.iter().rposition(|n| n.id == id) else {
+        return Ok(None);
+    };
+    let note = web::notes(&graph).swap_remove(at);
+    let alone = web::WebGraph {
+        nodes: vec![graph.nodes[at].clone()],
+        edges: Vec::new(),
+    };
+    Ok(Some(WebNoteRecord {
+        node: graph_record(alone).nodes.remove(0),
+        outgoing: link_records(note.outgoing),
+        backlinks: link_records(note.backlinks),
+    }))
+}
+
+/// The notes that hold `query`, in their title first and then in their text, the largest first; none for a blank query.
+#[uniffi::export]
+pub fn web_search(
+    paths: Vec<String>,
+    habits: Vec<WebHabitRecord>,
+    sequences: Vec<WebSequenceRecord>,
+    procedures: Vec<WebProcedureRecord>,
+    query: String,
+) -> Result<Vec<WebTitleRecord>, FfiError> {
+    let inputs = WebInputs::read(&paths, habits, sequences, procedures)?;
+    let graph = web::graph(&inputs.source(), None);
+    Ok(web::matches(&graph, &query)
+        .into_iter()
+        .map(title_record)
+        .collect())
+}
+
+/// The titles of those of `ids` that are notes of the web, in the web's order.
+#[uniffi::export]
+pub fn web_titles(
+    paths: Vec<String>,
+    habits: Vec<WebHabitRecord>,
+    sequences: Vec<WebSequenceRecord>,
+    procedures: Vec<WebProcedureRecord>,
+    ids: Vec<String>,
+) -> Result<Vec<WebTitleRecord>, FfiError> {
+    let inputs = WebInputs::read(&paths, habits, sequences, procedures)?;
+    let graph = web::graph(&inputs.source(), None);
+    let ids: HashSet<&str> = ids.iter().map(String::as_str).collect();
+    let named = graph.nodes.iter().filter(|n| ids.contains(n.id.as_str()));
+    Ok(named.map(title_record).collect())
+}
+
+fn title_record(node: &web::WebNode) -> WebTitleRecord {
+    WebTitleRecord {
+        id: node.id.clone(),
+        title: node.title.clone(),
+    }
 }
 
 /// One side of a bridge gap.
@@ -495,19 +477,45 @@ pub struct WebLinkRecord {
     pub summary: Option<String>,
 }
 
-/// A node's links and backlinks, strongest first (`WebNote` without its node).
+/// A node with its links and backlinks, strongest first (`WebNote`).
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct WebNoteRecord {
+    pub node: WebNodeRecord,
     pub outgoing: Vec<WebLinkRecord>,
     pub backlinks: Vec<WebLinkRecord>,
 }
 
-/// What the hive reads of the Memory Web.
+/// A note's name.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct WebTitleRecord {
+    pub id: String,
+    pub title: String,
+}
+
+/// A note without its text and links.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct WebHeadRecord {
+    pub id: String,
+    pub title: String,
+    pub created_at: i64,
+    pub sources: Vec<String>,
+}
+
+/// An episode a task run made, and whether it is still queued to be parsed.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct HiveEpisodeRecord {
+    pub id: String,
+    pub task_run_id: String,
+    pub queued: bool,
+}
+
+/// What the hive reads of the Memory Web: `size` counts every note, `made` is the notes made from `episodes`.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct WebHiveRecord {
-    pub graph: WebGraphRecord,
     pub spatial: WebGraphRecord,
-    pub notes: Vec<WebNoteRecord>,
+    pub size: u32,
+    pub episodes: Vec<HiveEpisodeRecord>,
+    pub made: Vec<WebHeadRecord>,
 }
 
 /// A note as the file Obsidian opens.
@@ -676,7 +684,7 @@ pub fn pin_resolve(pin: PinRecord, incoming: Vec<WebPointRecord>, now_ms: i64) -
 mod tests {
     use super::*;
     use aive_memory::bank::model::{
-        MemoryEpisodeId, MemoryNode, MemoryNodeKind, MemoryStoreMutation,
+        MemoryEpisode, MemoryEpisodeId, MemoryNode, MemoryNodeKind, MemoryStoreMutation,
     };
 
     #[test]
@@ -703,7 +711,13 @@ mod tests {
     #[test]
     fn a_missing_bank_is_refused_not_empty() {
         assert!(matches!(
-            associate_lexical("/no/such/bank.db".into(), 0, 10),
+            web_graph(
+                vec!["/no/such/bank.db".into()],
+                vec![],
+                vec![],
+                vec![],
+                None
+            ),
             Err(FfiError::Memory { .. })
         ));
         assert!(matches!(
@@ -717,11 +731,28 @@ mod tests {
             Err(FfiError::Memory { .. })
         ));
         assert!(matches!(
-            web_hive(vec!["/no/such/bank.db".into()], vec![], vec![], vec![], 5),
+            web_hive(
+                vec!["/no/such/bank.db".into()],
+                vec![],
+                vec![],
+                vec![],
+                5,
+                vec![]
+            ),
             Err(FfiError::Memory { .. })
         ));
         assert!(matches!(
             web_note_files(vec!["/no/such/bank.db".into()], vec![], vec![], vec![]),
+            Err(FfiError::Memory { .. })
+        ));
+        assert!(matches!(
+            web_note(
+                vec!["/no/such/bank.db".into()],
+                vec![],
+                vec![],
+                vec![],
+                "node:x".into()
+            ),
             Err(FfiError::Memory { .. })
         ));
     }
@@ -749,8 +780,6 @@ mod tests {
         n
     }
 
-    /// The bank `NativeCoreParityTest.associationBank` writes: three episodes (two projects), memories sharing code identifiers, categories and
-    /// actions. Both associators find edges in it, so the parity test compares something; the web holds it all and is cut to the largest.
     #[test]
     fn bridges_cross_as_records_and_an_empty_web_has_none() {
         assert!(web_bridges(
@@ -817,7 +846,7 @@ mod tests {
     }
 
     #[test]
-    fn the_associators_and_the_web_read_a_bank_file() {
+    fn the_web_reads_a_bank_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("bank.db");
         let store = SqlMemoryStore::open(&path, false).unwrap();
@@ -826,6 +855,7 @@ mod tests {
             episode("e2", 1_000 + 20 * 60_000),
             episode("e3", 90_000_000),
         ];
+        episodes[0].task_run_id = Some("tr-1".into());
         episodes[2].project_id = Some("q".into());
         episodes[2].source_session_id = "session-b".into();
         let nodes = vec![
@@ -871,31 +901,19 @@ mod tests {
             )
             .unwrap());
         let p = path.to_string_lossy().into_owned();
-        let lexical = associate_lexical(p.clone(), 5_000, u32::MAX).unwrap();
-        let programmatic = associate_programmatic(p.clone(), 5_000, u32::MAX, false).unwrap();
-        assert!(
-            !lexical.is_empty(),
-            "the shared MemoryWeb.kt is a lexical feature"
-        );
-        assert!(!programmatic.is_empty(), "the shared episodes associate");
-        for body in lexical.iter().chain(&programmatic) {
-            let edge: MemoryEdge = serde_json::from_str(body).unwrap();
-            assert_ne!(edge.from, edge.to);
-        }
-        assert_eq!(
-            associate_lexical(p.clone(), 5_000, 1).unwrap(),
-            lexical[..1]
-        );
-        assert!(associate_lexical(p.clone(), 1, 0).unwrap().is_empty());
         let web = web_graph(vec![p.clone()], vec![], vec![], vec![], None).unwrap();
         assert!(web.nodes.iter().any(|n| n.id == "node:c1"));
         let top = web_graph(vec![p.clone()], vec![], vec![], vec![], Some(2)).unwrap();
         assert_eq!(top.nodes.len(), 2);
 
-        // The hive's one call: the whole graph, the graph the world draws and one note per node, in the graph's order.
-        let hive = web_hive(vec![p.clone()], vec![], vec![], vec![], 4).unwrap();
-        assert_eq!(hive.graph, web);
-        assert_eq!(hive.notes.len(), hive.graph.nodes.len());
+        let position = |id: &str| web.nodes.iter().position(|n| n.id == id).unwrap();
+        // The hive's one call: the graph the world draws, how many notes there are, and what the run's tasks made of them.
+        let hive_of = |limit: u32, runs: &[&str]| {
+            let runs = runs.iter().map(|r| r.to_string()).collect();
+            web_hive(vec![p.clone()], vec![], vec![], vec![], limit, runs).unwrap()
+        };
+        let hive = hive_of(4, &["tr-1", "tr-unknown"]);
+        assert_eq!(hive.size as usize, web.nodes.len());
         assert_eq!(hive.spatial.nodes.len(), 4);
         let kept: HashSet<&str> = hive.spatial.nodes.iter().map(|n| n.id.as_str()).collect();
         assert!(hive
@@ -903,25 +921,67 @@ mod tests {
             .edges
             .iter()
             .all(|e| kept.contains(e.from.as_str()) && kept.contains(e.to.as_str())));
-        let at = |id: &str| hive.graph.nodes.iter().position(|n| n.id == id).unwrap();
-        let episode = &hive.notes[at("episode:e1")];
+        let e1 = HiveEpisodeRecord {
+            id: "e1".into(),
+            task_run_id: "tr-1".into(),
+            queued: false,
+        };
+        assert_eq!(hive.episodes, vec![e1]);
+        let mut made: Vec<&str> = hive.made.iter().map(|n| n.id.as_str()).collect();
+        made.sort_unstable();
+        assert_eq!(made, ["episode:e1", "node:c1", "node:c4"]);
+        assert!(hive_of(4, &[]).made.is_empty());
+        assert_eq!(
+            hive_of(1_000, &[]).spatial.nodes.len(),
+            web.nodes.len(),
+            "a limit it does not reach cuts nothing"
+        );
+
+        // A note is read when it is opened, with its links and what links to it.
+        let note_of =
+            |id: &str| web_note(vec![p.clone()], vec![], vec![], vec![], id.to_string()).unwrap();
+        let episode = note_of("episode:e1").unwrap();
+        assert_eq!(episode.node, web.nodes[position("episode:e1")]);
         assert!(episode
             .outgoing
             .iter()
             .any(|l| l.target == "node:c1" && l.relation == "SourceOf"));
-        assert!(hive.notes[at("node:c1")].backlinks.iter().any(
-            |l| l.target == "episode:e1" && l.title == hive.graph.nodes[at("episode:e1")].title
-        ));
-        let unlimited = web_hive(vec![p.clone()], vec![], vec![], vec![], 1_000).unwrap();
-        assert_eq!(unlimited.spatial.nodes.len(), web.nodes.len());
+        assert!(note_of("node:c1")
+            .unwrap()
+            .backlinks
+            .iter()
+            .any(|l| l.target == "episode:e1" && l.title == episode.node.title));
+        assert!(note_of("node:none").is_none());
+
+        // A search and a list of names give titles alone.
+        let found = |query: &str| {
+            let found = web_search(vec![p.clone()], vec![], vec![], vec![], query.to_string());
+            let mut ids: Vec<String> = found.unwrap().into_iter().map(|f| f.id).collect();
+            ids.sort_unstable();
+            ids
+        };
+        assert_eq!(found("STAGING"), ["node:c4", "node:c5"]);
+        assert!(found("  ").is_empty() && found("zebra").is_empty());
+        let ids = vec!["node:c1".to_string(), "node:none".to_string()];
+        let titles = web_titles(vec![p.clone()], vec![], vec![], vec![], ids).unwrap();
+        let c1 = WebTitleRecord {
+            id: "node:c1".into(),
+            title: web.nodes[position("node:c1")].title.clone(),
+        };
+        assert_eq!(titles, vec![c1]);
 
         // The export's one call: a file per note, named by its title.
         let files = web_note_files(vec![p], vec![], vec![], vec![]).unwrap();
         assert_eq!(files.len(), web.nodes.len());
-        assert_eq!(files[at("node:c1")].title, web.nodes[at("node:c1")].title);
-        assert!(files[at("node:c1")]
+        assert_eq!(
+            files[position("node:c1")].title,
+            web.nodes[position("node:c1")].title
+        );
+        assert!(files[position("node:c1")]
             .markdown
             .starts_with("---\nid: node:c1\n"));
-        assert!(files[at("node:c1")].markdown.contains("## Backlinks\n- [["));
+        assert!(files[position("node:c1")]
+            .markdown
+            .contains("## Backlinks\n- [["));
     }
 }

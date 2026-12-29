@@ -8,10 +8,10 @@ import kotlin.math.round
  * policy fields, and the default attention levels. Nothing here draws or touches a platform.
  */
 
-/** The embedder is the AssociationLinker's model; its status id is the role name (DesktopMemoryLocalModels, AndroidMemoryLocalModels). */
+/** The embedder is the AssociationLinker's model; its status id is the role name (`MemoryModelInstaller.asInstallable`). */
 val MEMORY_EMBEDDER_ID: String = MemoryMicroAgentRole.AssociationLinker.name
 
-enum class MemoryModelState { Installed, Installing, NotInstalled, NotReleased }
+enum class MemoryModelState { Installed, Installing, NotInstalled }
 
 /** One line of the Models list. */
 data class MemoryModelRow(
@@ -26,15 +26,8 @@ data class MemoryModelRow(
     val canRemove: Boolean get() = state == MemoryModelState.Installed
 }
 
-/**
- * The Models list: every status the platform's manager reports, the embedder first, then clerks; and each generative clerk with no
- * release yet, shown as not released (MemoryClerkCatalog.RELEASED is empty until one is registered), so the keeper sees why there is
- * nothing to install. [released] says whether a role has a release.
- */
-fun memoryModelRows(
-    statuses: List<MemoryLocalModelStatus>,
-    released: (MemoryMicroAgentRole) -> Boolean = { MemoryClerkCatalog.released(it) != null },
-): List<MemoryModelRow> {
+/** The Models list: every status the platform's manager reports, the embedder first. */
+fun memoryModelRows(statuses: List<MemoryLocalModelStatus>): List<MemoryModelRow> {
     val listed = statuses.map { status ->
         MemoryModelRow(
             id = status.id,
@@ -48,21 +41,18 @@ fun memoryModelRows(
             error = status.error,
         )
     }
-    val unreleased = MemoryMicroAgentRole.entries
-        .filter { it != MemoryMicroAgentRole.AssociationLinker && !released(it) && statuses.none { s -> s.id == it.name } }
-        .map { role -> MemoryModelRow(role.name, role.name, role.stageWords(), MemoryModelState.NotReleased) }
-    return listed.sortedByDescending { it.isEmbedder } + unreleased
+    return listed.sortedByDescending { it.isEmbedder }
 }
 
 /**
  * What an install ([installed] true) or removal does to the stage the model serves, so the choice takes effect: installing the
  * embedder turns the neural embedding space on (AgentMemoryLayer.embedderFor reads the AssociationLinker's local agent), removing it
  * returns the stage to the built-in space. Only a stage still on its default (Programmatic, when installing) or on the model being
- * removed (LocalModel, when removing) is changed; a hosted choice is never overridden. Ids that are not memory stages (the
- * small-task model) change nothing.
+ * removed (LocalModel, when removing) is changed. Every other id (the small-task model) changes nothing.
  */
 fun MemoryLayerSettings.afterModelChange(id: String, installed: Boolean): MemoryLayerSettings {
-    val role = MemoryMicroAgentRole.entries.firstOrNull { it.name == id } ?: return this
+    if (id != MEMORY_EMBEDDER_ID) return this
+    val role = MemoryMicroAgentRole.AssociationLinker
     val current = engineFor(role).kind
     return when {
         installed && current == MemoryEngineKind.Programmatic -> withEngine(role, MemoryStageEngine(MemoryEngineKind.LocalModel))
@@ -72,14 +62,14 @@ fun MemoryLayerSettings.afterModelChange(id: String, installed: Boolean): Memory
 }
 
 /**
- * The engines a stage may be given here. Local needs a model manager on this platform and, for a generative clerk, a release;
+ * The engines a stage may be given here. Local is the embedding stage only and needs a model manager on this platform;
  * hosted is never offered for the embedding stage; programmatic is always there.
  */
-fun offeredEngines(role: MemoryMicroAgentRole, hasLocalModels: Boolean, clerkReleased: Boolean): List<MemoryEngineKind> =
+fun offeredEngines(role: MemoryMicroAgentRole, hasLocalModels: Boolean): List<MemoryEngineKind> =
     MemoryEngineKind.entries.filter { kind ->
         kind in MemoryLayerSettings.supportedEngines(role) && when (kind) {
             MemoryEngineKind.Programmatic -> true
-            MemoryEngineKind.LocalModel -> hasLocalModels && (role == MemoryMicroAgentRole.AssociationLinker || clerkReleased)
+            MemoryEngineKind.LocalModel -> hasLocalModels
             MemoryEngineKind.HostedModel -> true
         }
     }
@@ -114,16 +104,14 @@ enum class MemoryPolicyField(val min: Float, val max: Float, val step: Float) {
     Attempts(1f, 10f, 1f),
     PacketItems(4f, 64f, 4f),
     PacketChars(2_000f, 32_000f, 2_000f),
-    SimilarityToCondense(0.5f, 1f, 0.02f),
-    BatchSize(2f, 8f, 1f),
+    Similarity(0.5f, 1f, 0.02f),
     ;
 
     fun read(policy: MemoryConsolidationPolicy): Float = when (this) {
         Attempts -> policy.maxAttempts.toFloat()
         PacketItems -> policy.maxPacketItems.toFloat()
         PacketChars -> policy.maxPacketChars.toFloat()
-        SimilarityToCondense -> policy.minimumSimilarityWeight
-        BatchSize -> policy.condensationBatchSize.toFloat()
+        Similarity -> policy.minimumSimilarityWeight
     }
 
     /** [policy] with this field set to [value], held inside the bounds. */
@@ -133,8 +121,7 @@ enum class MemoryPolicyField(val min: Float, val max: Float, val step: Float) {
             Attempts -> policy.copy(maxAttempts = v.toInt())
             PacketItems -> policy.copy(maxPacketItems = v.toInt())
             PacketChars -> policy.copy(maxPacketChars = v.toInt())
-            SimilarityToCondense -> policy.copy(minimumSimilarityWeight = round(v * 100f) / 100f)
-            BatchSize -> policy.copy(condensationBatchSize = v.toInt())
+            Similarity -> policy.copy(minimumSimilarityWeight = round(v * 100f) / 100f)
         }
     }
 

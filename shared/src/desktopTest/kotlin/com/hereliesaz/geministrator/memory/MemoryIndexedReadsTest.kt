@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 
 /** The reads that ask for part of a bank (docs/architecture/BOUNDED_MEMORY.md); the default answers from the snapshot. */
 class MemoryIndexedReadsTest {
-    private fun node(id: String) = MemoryNode(MemoryNodeId(id), MemoryNodeKind.NounTag, id, createdAtEpochMillis = 1L)
+    private fun node(id: String) = MemoryNode(MemoryNodeId(id), MemoryNodeKind.Phrase, id, createdAtEpochMillis = 1L)
     private fun edge(id: String, from: String, to: String) =
         MemoryEdge(MemoryEdgeId(id), MemoryNodeId(from), MemoryNodeId(to), MemoryRelationKind.AssociatedWith, createdAtEpochMillis = 1L)
 

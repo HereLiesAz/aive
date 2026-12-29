@@ -1,11 +1,8 @@
 package com.hereliesaz.geministrator.memory.procedural
 
-import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ProcedureLifecycleTest {
@@ -19,8 +16,7 @@ class ProcedureLifecycleTest {
     )
 
     private fun learned(): HabitReplayLedger {
-        var stored: String? = null
-        val l = HabitReplayLedger({ stored }, { stored = it })
+        val l = HabitReplayLedger()
         listOf("Falcon v1.4.2", "Osprey v2.0.1", "Heron v0.9.7").forEachIndexed { i, n -> l.recordSource(run(i, n)) }
         return l
     }
@@ -29,7 +25,7 @@ class ProcedureLifecycleTest {
 
     /**
      * Feeds the ledger enough runs with a different constant text that the older ones fall out of the
-     * class window (MAX_PER_CLASS) and the template regenerates to a new digest.
+     * window of runs a template is built from and the template regenerates to a new digest.
      */
     private fun regenerate(l: HabitReplayLedger) {
         val before = habit(l).template.digest
@@ -49,7 +45,7 @@ class ProcedureLifecycleTest {
         regenerate(l)
         val h = habit(l)
         assertTrue(h.version >= 2)
-        assertEquals(v1, h.history.first { it.version == 1 }.template)
+        assertEquals(v1, l.versions(h.id).first { it.version == 1 }.template)
     }
 
     @Test
@@ -62,7 +58,7 @@ class ProcedureLifecycleTest {
         val h = habit(l)
         assertEquals(v1, h.template)
         assertEquals(versionBefore + 1, h.version)
-        assertTrue(h.history.any { it.cause == ReplayVersionCause.RolledBack })
+        assertTrue(l.versions(h.id).any { it.cause == ReplayVersionCause.RolledBack })
         assertFalse(l.rollback(h.id, 1000, 100))
     }
 
@@ -85,9 +81,9 @@ class ProcedureLifecycleTest {
         assertTrue(planner.decide(q) is ReplayDecision.NotApplicable)
         l.recordSource(run(62, "Swift v3.0.2"))
         assertTrue(planner.decide(q) is ReplayDecision.Replay)
-        // Nothing was erased: every source and the decline itself are still there.
-        assertEquals(6, l.state.value.sources.size)
+        // The decline itself is still there, beside the runs accepted since.
         assertEquals(1, habit(l).declines)
+        assertEquals(3, habit(l).acceptedSinceDecline)
     }
 
     @Test
@@ -105,9 +101,8 @@ class ProcedureLifecycleTest {
     }
 
     @Test
-    fun noCapDropsASourceAClassAHistoryRecordOrASeenEntry() {
-        val l = HabitReplayLedger({ null }, {})
-        // Past the old limits: 200 sources, 8 per class, 2000 seen.
+    fun noCapDropsAClassOrAnAcceptedRun() {
+        val l = HabitReplayLedger()
         for (c in 0 until 30) {
             for (i in 0 until 12) {
                 l.recordSource(
@@ -120,38 +115,43 @@ class ProcedureLifecycleTest {
                 )
             }
         }
-        assertEquals(360, l.state.value.sources.size)
-        repeat(2100) { l.markSeen("run$it:1") }
-        assertEquals(2100, l.state.value.seen.size)
         assertEquals(30, l.state.value.habits.size)
+        // The runs are the ledger's rows: one counted before is still there to be found.
+        val before = l.state.value
+        l.decline(before.habits.first().id, "turned back", -1)
+        assertEquals(12, l.state.value.habits.first().acceptedSinceDecline)
     }
 
     @Test
-    fun anUnreadableLedgerIsKeptAsideAndNotLostToTheNextWrite() {
-        var kept: String? = null
-        var stored: String? = "{ not a ledger"
-        val l = HabitReplayLedger({ stored }, { stored = it }, keepUnreadable = { kept = it })
-        assertEquals("{ not a ledger", kept)
-        assertTrue(l.state.value.habits.isEmpty())
+    fun anEmptyNarrowingAllowsNothingAndNoNarrowingAllowsEverything() {
+        val none = ReplayPermissions(ProcedureSideEffect.Mutating, emptySet())
+        assertFalse(none.permits(ProcedureSideEffect.ReadOnly, "GitHubAction"))
+        assertTrue(ReplayPermissions(ProcedureSideEffect.Mutating).permits(ProcedureSideEffect.ReadOnly, "GitHubAction"))
+        val l = learned()
+        assertTrue(l.boundOperation("deployment:x", none))
+        assertFalse(l.boundOperation("deployment:x", ReplayPermissions(ProcedureSideEffect.Mutating)), "nothing allowed is never widened")
+        assertEquals(none, l.state.value.operationBounds.getValue("deployment:x"))
     }
 
     @Test
     fun theFormationSettingsAreHonoured() {
         var settings = HabitFormationSettings(minRuns = 4)
-        val l = HabitReplayLedger({ null }, {}, formation = { settings })
+        val l = HabitReplayLedger { settings }
         listOf("Falcon v1.4.2", "Osprey v2.0.1", "Heron v0.9.7").forEachIndexed { i, n -> l.recordSource(run(i, n)) }
         assertTrue(l.state.value.habits.isEmpty())
         settings = HabitFormationSettings(minRuns = 3)
         l.recordSource(run(3, "Kestrel v3.0.0"))
         assertEquals(1, l.state.value.habits.size)
         // A stricter skeleton share refuses a template the default accepts.
-        val strict = HabitReplayLedger({ null }, {}, formation = { HabitFormationSettings(minSkeletonShare = 1.0) })
+        val strict = HabitReplayLedger { HabitFormationSettings(minSkeletonShare = 1.0) }
         listOf("Falcon v1.4.2", "Osprey v2.0.1", "Heron v0.9.7").forEachIndexed { i, n -> strict.recordSource(run(i, n)) }
         assertTrue(strict.state.value.habits.isEmpty())
         // The window only chooses the runs a template is built from; every run stays.
-        val narrow = HabitReplayLedger({ null }, {}, formation = { HabitFormationSettings(runsPerClass = 3) })
-        (0 until 5).forEach { narrow.recordSource(run(it, "Name$it v1.0.$it")) }
-        assertEquals(5, narrow.state.value.sources.size)
+        val narrow = HabitReplayLedger { HabitFormationSettings(runsPerClass = 3) }
+        listOf("Falcon v1.4.2", "Osprey v2.0.1", "Heron v0.9.7", "Kestrel v3.0.0", "Merlin v4.0.0").forEachIndexed { i, n -> narrow.recordSource(run(i, n)) }
+        assertEquals(3, habit(narrow).template.sourceRuns)
+        narrow.decline(habit(narrow).id, "turned back", -1)
+        assertEquals(5, habit(narrow).acceptedSinceDecline)
     }
 
     @Test
@@ -172,7 +172,7 @@ class ProcedureLifecycleTest {
         assertTrue(l.bound(id, ReplayPermissions(ProcedureSideEffect.Mutating, setOf("GitHubAction", "Deployment"))))
         assertTrue(l.bound(id, ReplayPermissions(ProcedureSideEffect.Reversible, setOf("GitHubAction"))))
         assertFalse(l.bound(id, ReplayPermissions(ProcedureSideEffect.Mutating, setOf("GitHubAction"))))
-        assertFalse(l.bound(id, ReplayPermissions(ProcedureSideEffect.Reversible, emptySet())))
+        assertFalse(l.bound(id, ReplayPermissions(ProcedureSideEffect.Reversible)), "every executor kind is wider than one")
         val p = habit(l).permissions!!
         assertEquals(ProcedureSideEffect.Reversible, p.maxSideEffect)
         assertTrue(p.permits(ProcedureSideEffect.ReadOnly, "GitHubAction"))

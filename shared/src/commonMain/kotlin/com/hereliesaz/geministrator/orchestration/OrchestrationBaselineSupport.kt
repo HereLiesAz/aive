@@ -4,10 +4,9 @@ import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
-import com.hereliesaz.geministrator.memory.MemoryLanguageResources
 import com.hereliesaz.geministrator.memory.MemorySalienceFeatures
 import com.hereliesaz.geministrator.memory.MemoryTechnicalLexicon
-import com.hereliesaz.geministrator.memory.WordNetLexicon
+import com.hereliesaz.geministrator.memory.verbSynonymsNatively
 import com.hereliesaz.geministrator.vector.BuiltInTextEmbedder
 import com.hereliesaz.geministrator.vector.dot
 
@@ -73,18 +72,11 @@ internal fun actionSynonyms(action: String): List<String> {
     val out = LinkedHashSet<String>()
     // Inflected forms reach the overlay through plain suffix rules, so the lookup needs no WordNet.
     val bases = listOf(lemma, lemma.removeSuffix("ed"), lemma.removeSuffix("d"), lemma.removeSuffix("ing"), lemma.removeSuffix("ing") + "e", lemma.removeSuffix("es"), lemma.removeSuffix("s"))
-    bases.firstNotNullOfOrNull { MemoryTechnicalLexicon.lookup(it, WordNetLexicon.Pos.Verb) }?.let { term ->
+    bases.firstNotNullOfOrNull { MemoryTechnicalLexicon.verb(it) }?.let { term ->
         out += term.canonical
         out += term.synonyms
     }
-    if (out.isEmpty()) {
-        MemoryLanguageResources.loadedOrNull()?.wordNet?.let { wordNet ->
-            val base = wordNet.baseForms(lemma, WordNetLexicon.Pos.Verb).firstOrNull() ?: lemma
-            wordNet.senses(base, WordNetLexicon.Pos.Verb).firstOrNull()?.let { sense ->
-                out += wordNet.lemmas(sense).filter { ' ' !in it }
-            }
-        }
-    }
+    if (out.isEmpty()) out += verbSynonymsNatively(lemma)
     out.removeAll(bases.toSet())
     return out.take(MAX_ACTION_SYNONYMS)
 }

@@ -1,3 +1,4 @@
+// FROZEN: the Kotlin this drove, or the jar it was driven from (`memoryServer`), is gone, so it cannot be run again. It is kept to say how the fixture was made. 111 of its expectations were since changed on purpose: a verb keeps its own verb (tests/jvm_lexical_features_parity.rs).
 // Regenerates rust/crates/aive-memory/tests/data/jvm_memory_lexical_features_fixture.txt: the Kotlin lexical analyzer (memoryLexicalFeatures,
 // memoryLexicalTerms, strongestMemoryLexicalPairEvidence under RuleBasedMemoryLexicon), DRIVEN FROM THE REAL KOTLIN JAR (the shared-desktop.jar
 // of the memoryServer install; it must still contain those Kotlin classes, which main deletes), not transcribed.

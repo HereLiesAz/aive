@@ -31,7 +31,7 @@ object ProcedureReview {
                 if (habit.rejectedUses > 0) add("${habit.rejectedUses} uses turned back by a reviewer")
                 if (habit.unreviewedUses > 0 && habit.uses >= 1) add("${habit.unreviewedUses} uses no reviewer has looked at")
             }
-            if (facts.isEmpty()) null else "${habit.operation} (version ${habit.version}): ${facts.joinToString(", ")}"
+            if (facts.isEmpty()) null else "${habit.operation}: ${facts.joinToString(", ")}"
         }
 
     /** The journal line for [findings], or null when there is nothing to say. */

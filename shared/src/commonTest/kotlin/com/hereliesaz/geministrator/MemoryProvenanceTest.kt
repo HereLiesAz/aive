@@ -13,9 +13,10 @@ import com.hereliesaz.geministrator.domain.WorkflowRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.memory.MemoryPromptRecall
-import com.hereliesaz.geministrator.memory.joinWholeUnits
-import com.hereliesaz.geministrator.memory.wholeUnitIndices
+import com.hereliesaz.geministrator.memory.joinInShares
+import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.providers.PromptContextBlock
+import com.hereliesaz.geministrator.workflow.creditedMemory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -55,21 +56,23 @@ class MemoryProvenanceTest {
     }
 
     @Test
-    fun wholeUnitIndicesNameExactlyTheUnitsJoinWholeUnitsKeeps() {
-        val units = listOf("aaaa", "b".repeat(30), "cc", "d".repeat(30), "e")
-        for (limit in listOf(1, 4, 10, 40, 100)) {
-            val kept = units.wholeUnitIndices(limit)
-            assertEquals(kept.joinToString("\n\n") { units[it] }, units.joinWholeUnits(limit), "limit $limit")
-        }
-        // The first unit is always kept; a later short unit may still fit after a long one is skipped.
-        assertEquals(listOf(0, 2), units.wholeUnitIndices(10))
+    fun unitsThatDoNotAllFitEachGetAShare() {
+        val units = listOf("first memory ".repeat(20).trim(), "short", "third memory ".repeat(20).trim())
+        assertEquals(units.joinToString("\n\n"), units.joinInShares(1_000), "whole when there is room")
+        val text = units.joinInShares(200)
+        assertTrue(text.length <= 200)
+        assertTrue("first memory" in text && "short" in text && "third memory" in text, text)
     }
 
     @Test
     fun usageIsCreditedOnlyWhenTheProviderRenderedTheContextWholeAndTheSessionIsKnown() {
-        // The gateway rule lives in a private extension; its inputs are pinned here by the event's own defaults.
-        val event = com.hereliesaz.geministrator.providers.AgentEvent.UsageReported(runId = ProviderRunId("r"), deliveredArtifactIds = emptySet())
-        assertEquals(false, event.rendersPromptContextWhole)
+        val recalled = setOf("memory-node:a")
+        val whole = AgentEvent.UsageReported(runId = ProviderRunId("r"), deliveredArtifactIds = emptySet(), rendersPromptContextWhole = true)
+        assertEquals(recalled, whole.creditedMemory(recalled))
+        assertEquals(null, whole.creditedMemory(null), "a session whose recall is not known")
+        assertEquals(null, whole.copy(rendersPromptContextWhole = false).creditedMemory(recalled))
+        assertEquals(null, whole.copy(deliveredArtifactIds = null).creditedMemory(recalled))
+        assertEquals(null, AgentEvent.UsageReported(runId = ProviderRunId("r"), deliveredArtifactIds = emptySet()).creditedMemory(recalled), "a provider that does not say")
     }
 
     @Test

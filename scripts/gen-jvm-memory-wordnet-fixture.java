@@ -1,3 +1,4 @@
+// FROZEN: the Kotlin this drove, or the jar it was driven from (`memoryServer`), is gone, so it cannot be run again. It is kept to say how the fixture was made.
 // Regenerates rust/crates/aive-memory/tests/data/jvm_memory_wordnet_fixture.txt: the Kotlin WordNetLexicon (WordNetLexicon.kt) -- WordNet's morphy base forms,
 // membership, senses, parts of speech and the synset reads -- DRIVEN FROM THE REAL KOTLIN JAR (the shared-desktop.jar of the memoryServer install): the
 // repository's own resource (shared/src/commonMain/composeResources/files/aive-wordnet-v1.txt.gz) is read here and handed to WordNetLexicon.Companion.parse,

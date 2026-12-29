@@ -13,7 +13,7 @@ Code tokens (backtick spans, identifiers, paths, URLs) are masked to CODE_TOKEN 
 runtime, so training replaces a share of proper nouns with it and the model learns its contexts.
 
 Output: shared/src/commonMain/composeResources/files/aive-pos-tagger-v1.txt.gz, read by
-`PerceptronPosTagger` (shared/.../memory/text/PerceptronPosTagger.kt). The Kotlin port must build
+`consolidate/pos_tagger.rs` (rust/crates/aive-memory). The Rust tagger must build
 the same feature strings as `features()` here; tools/memory_lexicon/pos_tagger_golden.tsv pins it.
 
   #aive-pos-tagger v1
@@ -27,6 +27,7 @@ the same feature strings as `features()` here; tools/memory_lexicon/pos_tagger_g
 from __future__ import annotations
 
 import gzip
+import hashlib
 import io
 import random
 import sys
@@ -39,8 +40,14 @@ DATA = ROOT / "build/ud"
 OUTPUT = ROOT / "shared/src/commonMain/composeResources/files/aive-pos-tagger-v1.txt.gz"
 LEXICON = ROOT / "shared/src/commonMain/composeResources/files/aive-wordnet-v1.txt.gz"
 GOLDEN = Path(__file__).resolve().parent / "pos_tagger_golden.tsv"
-BASE_URL = "https://raw.githubusercontent.com/UniversalDependencies/UD_English-EWT/master/"
-FILES = ["en_ewt-ud-train.conllu", "en_ewt-ud-dev.conllu", "en_ewt-ud-test.conllu", "LICENSE.txt"]
+BASE_URL = "https://raw.githubusercontent.com/UniversalDependencies/UD_English-EWT/r2.17/"
+# The release's files, by content: a tag can be moved.
+FILES = {
+    "en_ewt-ud-train.conllu": "6fe5692f2e02198262483daba0626efe346dd19f0ce6c3ee7728b08af9b90a9c",
+    "en_ewt-ud-dev.conllu": "de507882611c54f19934f9a65d654b37f55a5c315da1794b9f13348b28b39c12",
+    "en_ewt-ud-test.conllu": "b837531faddd54f5c89cf5259cfe5306b075556a9ff19b2271393df29c6b02f8",
+    "LICENSE.txt": "b3d1b0f4c6ae151f7eb78738f46ebd5ee140f8a7f76501ba26af123140d35ae7",
+}
 
 CODE_TOKEN = "CODE_TOKEN"
 ITERATIONS = 8
@@ -53,11 +60,14 @@ END = ["-END-", "-END2-"]
 
 def fetch() -> None:
     DATA.mkdir(parents=True, exist_ok=True)
-    for name in FILES:
+    for name, sha256 in FILES.items():
         target = DATA / (name if name != "LICENSE.txt" else "LICENSE-EWT.txt")
         if not target.exists():
             with urllib.request.urlopen(BASE_URL + name) as response:
                 target.write_bytes(response.read())
+        found = hashlib.sha256(target.read_bytes()).hexdigest()
+        if found != sha256:
+            raise SystemExit(f"{target}: SHA-256 {found}, expected {sha256}")
 
 
 def read_conllu(path: Path) -> list[tuple[list[str], list[str]]]:
@@ -184,7 +194,7 @@ class AveragedPerceptron:
         for feat in feats:
             for label, weight in self.weights.get(feat, {}).items():
                 scores[label] += weight
-        # ties break by class order, which the Kotlin port mirrors
+        # ties break by class order, which the Rust tagger mirrors
         return max(self.classes, key=lambda label: (scores[label], -self.classes.index(label)))
 
     def update(self, truth: str, guess: str, feats: list[str]) -> None:
@@ -319,10 +329,10 @@ def main() -> int:
         gz.write(out.getvalue().encode("utf-8"))
     print(f"{OUTPUT.relative_to(ROOT)}: {OUTPUT.stat().st_size:,} bytes", file=sys.stderr)
 
-    # Golden sample for the Kotlin port, tagged with the exported (rounded) weights.
+    # Golden sample for the Rust tagger, tagged with the exported (rounded) weights.
     exported = AveragedPerceptron()
     exported.classes = model.classes
-    # Integer weights, summed exactly, as the Kotlin port sums them.
+    # Integer weights, summed exactly, as the Rust tagger sums them.
     exported.weights = {f: {l: round(v * SCALE) for l, v in w.items()} for f, w in model.weights.items()}
     with open(GOLDEN, "w", encoding="utf-8") as golden:
         for words, _ in test[:200]:

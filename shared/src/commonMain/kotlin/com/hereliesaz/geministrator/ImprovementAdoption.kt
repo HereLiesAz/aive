@@ -95,6 +95,12 @@ internal class ImprovementAdoption(
             // Decided by the mechanism that made it: its own check that the role is still as it was drafted against.
             val ledger = roleLedger()
             val before = roles.firstOrNull { it.id.value == proposal.target }?.instructions
+            suspend fun drafted() = store.merge { com.hereliesaz.geministrator.workflow.improvement.ProposalMirrors.roleHistory(it, ledger.state.value, at) }
+            // Drafted again since the keeper read it: they read the new text before it is applied.
+            if (ledger.state.value.proposals.any { it.id == proposal.sourceRef && it.createdAtEpochMillis != proposal.createdAtEpochMillis }) {
+                drafted()
+                return@withLock AdoptionResult.Stale
+            }
             return@withLock when (val result = ledger.evaluate(proposal.sourceRef!!, roles)) {
                 is RoleInstructionApproval.Applied -> {
                     save { saveRole(proposal.target, result.role.instructions) }?.let { return@withLock it }
@@ -107,7 +113,7 @@ internal class ImprovementAdoption(
                     recorded(AdoptionResult.Done, decided)
                 }
                 RoleInstructionApproval.Stale -> {
-                    store.decide(proposal.id) { it.copy(status = ProposalStatus.Superseded, decidedAtEpochMillis = at, note = "The role changed since it was drafted.") }
+                    drafted()
                     AdoptionResult.Stale
                 }
                 RoleInstructionApproval.NotFound -> AdoptionResult.Stale

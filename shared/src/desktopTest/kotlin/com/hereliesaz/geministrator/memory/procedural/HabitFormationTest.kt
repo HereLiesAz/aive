@@ -59,7 +59,6 @@ class HabitFormationTest {
         assertTrue(three.offered)
         assertEquals(1L, three.firstUsedAtEpochMillis)
         assertEquals(3L, three.lastUsedAtEpochMillis)
-        assertEquals(3, HabitSettings().controlledPassesToConsolidate)
     }
 
     @Test
@@ -157,7 +156,7 @@ class HabitFormationTest {
     }
 
     @Test
-    fun theControllerPoolsTheRunsOfAProjectReadOnlyAndFormsNothingWhileCaptureIsOff() = runBlocking {
+    fun theControllerPoolsTheRunsOfAProjectReadOnlyAndFormsNothingWithoutReceipts() = runBlocking {
         val lineage = MemoryLineage()
         val procedures = ProcedureBankCatalog(lineage)
         val banks = rustMemoryBanks(

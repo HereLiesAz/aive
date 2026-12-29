@@ -158,7 +158,7 @@ fn objective_of(habit: &FormedHabit) -> String {
         "Carry out {} as it has been done before: {} of {} earlier uses completed.",
         habit.operation, habit.completed_uses, habit.uses
     );
-    if let Some(o) = habit.active_override() {
+    if let Some(o) = &habit.habit_override {
         text.push_str(&format!(
             " An override stands ({}): {} Instead: {}",
             o.author,

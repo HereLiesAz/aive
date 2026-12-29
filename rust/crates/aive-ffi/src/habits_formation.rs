@@ -1,4 +1,4 @@
-//! Habit formation and the offer across the boundary, slice 6 of `docs/RUST-MEMORY-SWITCHOVER.md` (second step): the habits a
+//! Habit formation and the offer across the boundary, slice 6 of `docs/archive/RUST-MEMORY-SWITCHOVER.md` (second step): the habits a
 //! workflow's receipts add up to, the sequences they repeat in, and the `Habits` block an offer puts in front of a model.
 //!
 //! Every call is **pure**: the receipts go in as the JSON bodies a procedure bank stores (`NativeProcedureStore::read`'s
@@ -32,18 +32,16 @@ fn count(n: usize) -> i32 {
     i32::try_from(n).unwrap_or(i32::MAX)
 }
 
-fn traces_of(bodies: &[String]) -> Result<Vec<ProcedureTrace>, FfiError> {
+pub(crate) fn traces_of(bodies: &[String]) -> Result<Vec<ProcedureTrace>, FfiError> {
     bodies
         .iter()
         .map(|b| serde_json::from_str::<ProcedureTrace>(b).map_err(invalid))
         .collect()
 }
 
-/// Kotlin's `HabitSettings` init: both thresholds are at least 1 (`IllegalArgumentException` there, `ProcedureInvalid` here).
-fn settings_of(offer_at_uses: i32, controlled_passes: i32) -> Result<HabitSettings, FfiError> {
-    let at = usize::try_from(offer_at_uses).unwrap_or(0);
-    let passes = usize::try_from(controlled_passes).unwrap_or(0);
-    HabitSettings::new(at, passes).map_err(invalid)
+/// Kotlin's `HabitSettings` init: the threshold is at least 1 (`IllegalArgumentException` there, `ProcedureInvalid` here).
+pub(crate) fn settings_of(offer_at_uses: i32) -> Result<HabitSettings, FfiError> {
+    HabitSettings::new(usize::try_from(offer_at_uses).unwrap_or(0)).map_err(invalid)
 }
 
 fn kind_name(kind: ProcedureParameterType) -> String {
@@ -108,7 +106,8 @@ pub struct HabitOverrideRecord {
     pub at_epoch_millis: i64,
     pub uses_since: i32,
     pub alternative_uses: Option<i32>,
-    pub retired: bool,
+    /// How many of those uses completed.
+    pub alternative_completed_uses: Option<i32>,
 }
 
 /// A formed habit (Kotlin `FormedHabit`). `strength` is `Forming` or `Low`; `last_deliberation` is the
@@ -129,8 +128,6 @@ pub struct FormedHabitRecord {
     pub recent_uses: i32,
     pub recent_failed_uses: i32,
     pub flags: HabitFlagsRecord,
-    pub version: i32,
-    pub earlier_uses: i32,
     pub open_contrasts: Vec<HabitContrastRecord>,
     pub contrasts_before_decline: Vec<HabitContrastRecord>,
     pub last_deliberation: Option<String>,
@@ -199,7 +196,7 @@ fn habit_override(o: &HabitOverride) -> HabitOverrideRecord {
         at_epoch_millis: o.at_epoch_millis,
         uses_since: count(o.uses_since),
         alternative_uses: o.alternative_uses.map(count),
-        retired: o.retired,
+        alternative_completed_uses: o.alternative_completed_uses.map(count),
     }
 }
 
@@ -226,8 +223,6 @@ pub(crate) fn habit(h: &FormedHabit) -> Result<FormedHabitRecord, FfiError> {
         recent_uses: count(h.recent_uses),
         recent_failed_uses: count(h.recent_failed_uses),
         flags: flags(&h.flags)?,
-        version: count(h.version),
-        earlier_uses: count(h.earlier_uses),
         open_contrasts: h.open_contrasts.iter().map(contrast).collect(),
         contrasts_before_decline: h.contrasts_before_decline.iter().map(contrast).collect(),
         last_deliberation: h
@@ -261,9 +256,8 @@ pub(crate) fn sequence(s: &FormedSequence) -> FormedSequenceRecord {
 pub fn habits_form(
     traces: Vec<String>,
     offer_at_uses: i32,
-    controlled_passes_to_consolidate: i32,
 ) -> Result<Vec<FormedHabitRecord>, FfiError> {
-    let settings = settings_of(offer_at_uses, controlled_passes_to_consolidate)?;
+    let settings = settings_of(offer_at_uses)?;
     form(&traces_of(&traces)?, settings)
         .iter()
         .map(habit)
@@ -275,9 +269,8 @@ pub fn habits_form(
 pub fn habit_sequences_form(
     traces: Vec<String>,
     offer_at_uses: i32,
-    controlled_passes_to_consolidate: i32,
 ) -> Result<Vec<FormedSequenceRecord>, FfiError> {
-    let settings = settings_of(offer_at_uses, controlled_passes_to_consolidate)?;
+    let settings = settings_of(offer_at_uses)?;
     Ok(sequences::form(&traces_of(&traces)?, settings)
         .iter()
         .map(sequence)
@@ -303,16 +296,15 @@ pub struct SlottedSequenceRecord {
     pub last_seen_at: i64,
 }
 
-/// The slotted sequences `traces` repeat in, given the frame of each action operation (`habit_sequences_form`'s receipts, the same thresholds).
+/// The slotted sequences `traces` repeat in, given the frame of each action operation (`habit_sequences_form`'s receipts, the same threshold).
 /// No Kotlin counterpart exists: this is new capability, tested in Rust and by `NativeCoreParityTest` against the plain sequence rule.
 #[uniffi::export]
 pub fn habit_slotted_sequences_form(
     traces: Vec<String>,
     frames: Vec<OperationFrame>,
     offer_at_uses: i32,
-    controlled_passes_to_consolidate: i32,
 ) -> Result<Vec<SlottedSequenceRecord>, FfiError> {
-    let settings = settings_of(offer_at_uses, controlled_passes_to_consolidate)?;
+    let settings = settings_of(offer_at_uses)?;
     let by_operation: std::collections::HashMap<String, String> =
         frames.into_iter().map(|f| (f.operation, f.frame)).collect();
     let list = executions(&traces_of(&traces)?);
@@ -336,11 +328,10 @@ pub fn habit_slotted_sequences_form(
 pub fn habit_offer_text(
     traces: Vec<String>,
     offer_at_uses: i32,
-    controlled_passes_to_consolidate: i32,
     objective: String,
     now_epoch_millis: i64,
 ) -> Result<Option<String>, FfiError> {
-    let settings = settings_of(offer_at_uses, controlled_passes_to_consolidate)?;
+    let settings = settings_of(offer_at_uses)?;
     let traces = traces_of(&traces)?;
     let habits = form(&traces, settings);
     let sequences = sequences::form(&traces, settings);
@@ -357,10 +348,9 @@ pub fn habit_offer_text(
 pub fn habit_descriptions(
     traces: Vec<String>,
     offer_at_uses: i32,
-    controlled_passes_to_consolidate: i32,
     now_epoch_millis: i64,
 ) -> Result<Vec<String>, FfiError> {
-    let settings = settings_of(offer_at_uses, controlled_passes_to_consolidate)?;
+    let settings = settings_of(offer_at_uses)?;
     Ok(form(&traces_of(&traces)?, settings)
         .iter()
         .map(|h| offers::describe(h, now_epoch_millis))
@@ -411,7 +401,7 @@ mod tests {
 
     #[test]
     fn three_finished_uses_form_an_offered_habit() {
-        let habits = habits_form(bodies(&three_uses()), 3, 3).unwrap();
+        let habits = habits_form(bodies(&three_uses()), 3).unwrap();
         assert_eq!(habits.len(), 1);
         let h = &habits[0];
         assert_eq!(h.operation, CI);
@@ -419,7 +409,7 @@ mod tests {
         assert_eq!(h.strength, "Low");
         assert_eq!(h.first_used_at_epoch_millis, 10);
         assert_eq!(h.last_used_at_epoch_millis, 30);
-        let two = habits_form(bodies(&three_uses()[..2]), 3, 3).unwrap();
+        let two = habits_form(bodies(&three_uses()[..2]), 3).unwrap();
         assert_eq!(two[0].strength, "Forming");
     }
 
@@ -428,7 +418,7 @@ mod tests {
         let mut traces = three_uses();
         traces.push(verified("a", 40, ProcedureTraceVerification::Verified));
         let core = form(&traces, HabitSettings::default());
-        let records = habits_form(bodies(&traces), 3, 3).unwrap();
+        let records = habits_form(bodies(&traces), 3).unwrap();
         assert_eq!(records.len(), core.len());
         assert_eq!(records[0].verified_uses, count(core[0].verified_uses));
         assert_eq!(records[0], habit(&core[0]).unwrap());
@@ -439,12 +429,12 @@ mod tests {
         let mut traces = three_uses();
         traces.push(verified("a", 40, ProcedureTraceVerification::Verified));
         traces.push(verified("b", 41, ProcedureTraceVerification::Verified));
-        let before = habits_form(bodies(&traces), 3, 3).unwrap();
+        let before = habits_form(bodies(&traces), 3).unwrap();
         assert_eq!(before[0].verified_uses, 2);
         assert_eq!(before[0].last_decline_at_epoch_millis, None);
         // A reviewer turns "c" back.
         traces.push(verified("c", 50, ProcedureTraceVerification::Rejected));
-        let after = habits_form(bodies(&traces), 3, 3).unwrap();
+        let after = habits_form(bodies(&traces), 3).unwrap();
         let h = &after[0];
         assert_eq!(h.verified_uses, 0, "the count restarted");
         assert_eq!(
@@ -457,25 +447,25 @@ mod tests {
         // New uses after the decline count again, from zero.
         traces.push(receipt("d", 60));
         traces.push(verified("d", 61, ProcedureTraceVerification::Verified));
-        let again = habits_form(bodies(&traces), 3, 3).unwrap();
+        let again = habits_form(bodies(&traces), 3).unwrap();
         assert_eq!(again[0].verified_uses, 1);
         assert_eq!(again[0].uses_since_decline, 1);
     }
 
     #[test]
     fn an_offer_names_the_habit_whose_cue_the_task_uses_and_nothing_else() {
-        let text = habit_offer_text(bodies(&three_uses()), 3, 3, "run the ci checks".into(), 100)
+        let text = habit_offer_text(bodies(&three_uses()), 3, "run the ci checks".into(), 100)
             .unwrap()
             .expect("a matching offered habit is offered");
         assert!(text.contains(CI), "{text}");
         assert!(
-            habit_offer_text(bodies(&three_uses()), 3, 3, "paint a fence".into(), 100)
+            habit_offer_text(bodies(&three_uses()), 3, "paint a fence".into(), 100)
                 .unwrap()
                 .is_none()
         );
         // Still forming: never offered.
         assert!(
-            habit_offer_text(bodies(&three_uses()[..2]), 3, 3, "run the ci".into(), 100)
+            habit_offer_text(bodies(&three_uses()[..2]), 3, "run the ci".into(), 100)
                 .unwrap()
                 .is_none()
         );
@@ -483,7 +473,7 @@ mod tests {
 
     #[test]
     fn descriptions_follow_the_order_of_the_habits() {
-        let d = habit_descriptions(bodies(&three_uses()), 3, 3, 100).unwrap();
+        let d = habit_descriptions(bodies(&three_uses()), 3, 100).unwrap();
         let core = form(&three_uses(), HabitSettings::default());
         assert_eq!(d, vec![offers::describe(&core[0], 100)]);
     }
@@ -501,7 +491,7 @@ mod tests {
             traces.push(a);
             traces.push(b);
         }
-        let seqs = habit_sequences_form(bodies(&traces), 3, 3).unwrap();
+        let seqs = habit_sequences_form(bodies(&traces), 3).unwrap();
         assert_eq!(seqs.len(), 1);
         assert_eq!(seqs[0].operations, vec![CI, "github-action:deploy.yml"]);
         assert_eq!(seqs[0].runs, 3);
@@ -530,19 +520,17 @@ mod tests {
             traces.push(a);
             traces.push(b);
         }
-        let slotted = habit_slotted_sequences_form(bodies(&traces), frames.clone(), 3, 3).unwrap();
+        let slotted = habit_slotted_sequences_form(bodies(&traces), frames.clone(), 3).unwrap();
         assert_eq!(slotted.len(), 1, "{slotted:?}");
         assert_eq!(slotted[0].frames, vec!["find", "open"]);
         assert_eq!(slotted[0].runs, 3);
         // No exact call repeated, so the plain rule forms nothing.
-        assert!(habit_sequences_form(bodies(&traces), 3, 3)
-            .unwrap()
-            .is_empty());
+        assert!(habit_sequences_form(bodies(&traces), 3).unwrap().is_empty());
         // An operation whose body is not known stands for no frame: no window holding it is formed.
-        let unknown = habit_slotted_sequences_form(bodies(&traces), vec![], 3, 3).unwrap();
+        let unknown = habit_slotted_sequences_form(bodies(&traces), vec![], 3).unwrap();
         assert!(unknown.is_empty());
         assert!(matches!(
-            habit_slotted_sequences_form(vec![], frames, 0, 3),
+            habit_slotted_sequences_form(vec![], frames, 0),
             Err(FfiError::ProcedureInvalid { .. })
         ));
     }
@@ -550,18 +538,14 @@ mod tests {
     #[test]
     fn a_threshold_under_one_or_a_bad_body_is_invalid() {
         assert!(matches!(
-            habits_form(vec![], 0, 3),
+            habits_form(vec![], 0),
             Err(FfiError::ProcedureInvalid { .. })
         ));
         assert!(matches!(
-            habits_form(vec![], 3, -1),
+            habits_form(vec!["{}".into()], 3),
             Err(FfiError::ProcedureInvalid { .. })
         ));
-        assert!(matches!(
-            habits_form(vec!["{}".into()], 3, 3),
-            Err(FfiError::ProcedureInvalid { .. })
-        ));
-        assert!(habits_form(vec![], 1, 1).unwrap().is_empty());
+        assert!(habits_form(vec![], 1).unwrap().is_empty());
     }
 
     /// The history `NativeCoreParityTest` feeds both implementations (same shape): several habits, a decline, a sequence.
@@ -605,7 +589,7 @@ mod tests {
             traces.push(a);
             traces.push(b);
         }
-        let habits = habits_form(bodies(&traces), 3, 3).unwrap();
+        let habits = habits_form(bodies(&traces), 3).unwrap();
         assert!(habits.len() >= 3, "{}", habits.len());
         let ci = habits.iter().find(|h| h.operation == CI).unwrap();
         assert_eq!(ci.keeper_declines, 1);
@@ -620,7 +604,7 @@ mod tests {
         ]
         .iter()
         .filter(|o| {
-            habit_offer_text(bodies(&traces), 3, 3, o.to_string(), 10_000)
+            habit_offer_text(bodies(&traces), 3, o.to_string(), 10_000)
                 .unwrap()
                 .is_some()
         })

@@ -1785,11 +1785,6 @@ class ProviderBackedManagedSessionGateway(
             PromptContextBlock("Peer consultation", PeerConsultationNote.INSTRUCTIONS + directory)))
     }
 
-    /**
-     * [recalledMemory] is credited as delivered only when the provider reported a successful generation's deliveries
-     * ([deliveredArtifactIds] non-null) and said it rendered the prompt context whole ([rendersPromptContextWhole]),
-     * and the session's provenance is known (non-null). Anything else leaves it unknown, never a known-empty set.
-     */
     private fun AgentEvent.UsageReported.sanitizedUsage(recalledMemory: Set<String>? = null): ManagedSessionUsage = ManagedSessionUsage(
         inputTokens = inputTokens,
         outputTokens = outputTokens,
@@ -1802,7 +1797,7 @@ class ProviderBackedManagedSessionGateway(
         requestSha256 = requestSha256,
         requestChars = requestChars,
         deliveredArtifactIds = deliveredArtifactIds,
-        deliveredMemoryAddresses = if (deliveredArtifactIds == null || !rendersPromptContextWhole) null else recalledMemory,
+        deliveredMemoryAddresses = creditedMemory(recalledMemory),
     ).sanitized()
 
     private fun AgentEvent.memoryReplayKey(): String = when (this) {
@@ -1838,3 +1833,12 @@ class ProviderBackedManagedSessionGateway(
     ).joinToString("\u001f")
 
 }
+
+/**
+ * [recalledMemory] is credited as delivered only when the provider reported a successful generation's deliveries
+ * ([AgentEvent.UsageReported.deliveredArtifactIds] non-null) and said it rendered the prompt context whole
+ * ([AgentEvent.UsageReported.rendersPromptContextWhole]), and the session's provenance is known (non-null). Anything else
+ * leaves it unknown, never a known-empty set.
+ */
+internal fun AgentEvent.UsageReported.creditedMemory(recalledMemory: Set<String>?): Set<String>? =
+    if (deliveredArtifactIds == null || !rendersPromptContextWhole) null else recalledMemory

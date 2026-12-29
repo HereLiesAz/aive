@@ -36,13 +36,6 @@ class MemoryBanks(
     private val open = LinkedHashMap<String, Slot>()
     private val handles = HashMap<String, MemoryStore>()
 
-    /**
-     * Where the decoded copy of each bank is held, once, under the app's one memory budget (set by the layer controller; null keeps no copy, and every
-     * read decodes the bank, as a bare store does). A bank's [WorkflowBankStore.read] returns the held copy advanced by the rows written since.
-     */
-    @kotlin.concurrent.Volatile
-    internal var snapshotBudget: BankSnapshotBudget? = null
-
     /** How many writes each bank has taken through [store] since this start; see [stamp]. */
     private val writes = HashMap<String, Long>()
 
@@ -67,7 +60,7 @@ class MemoryBanks(
         return mutex.withLock {
             handles.getOrPut(key) {
                 registry.add(key)
-                WorkflowBankStore(key, LeasedBankStore(key)) { snapshotBudget }
+                WorkflowBankStore(key, LeasedBankStore(key))
             }
         }
     }
@@ -149,8 +142,6 @@ class MemoryBanks(
 
         override suspend fun read(): MemorySnapshot = withBank(key) { it.read() }
 
-        override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = withBank(key) { it.readSince(previous) }
-
         override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = withBank(key) { it.nodesByIds(ids) }
 
         override suspend fun edgesTouching(id: MemoryNodeId, limit: Int): List<MemoryEdge> = withBank(key) { it.edgesTouching(id, limit) }
@@ -164,11 +155,13 @@ class MemoryBanks(
         override suspend fun revision(): Long = withBank(key) { it.revision() }
         override suspend fun firstNodeId(): MemoryNodeId? = withBank(key) { it.firstNodeId() }
         override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> = withBank(key) { it.sectionsByIds(ids) }
+        override suspend fun sectionsInEpisode(episodeId: MemoryEpisodeId): List<MemorySection> = withBank(key) { it.sectionsInEpisode(episodeId) }
+        override suspend fun tagsByWords(words: Collection<String>): List<MemoryNode> = withBank(key) { it.tagsByWords(words) }
+        override suspend fun lastQueueSequence(): Long = withBank(key) { it.lastQueueSequence() }
         override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = withBank(key) { it.queueEntries(status) }
         override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = withBank(key) { it.episodesBySource(sourceSessionId) }
         override suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = withBank(key) { it.nodesInEpisode(episodeId, kinds) }
         override suspend fun relatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> = withBank(key) { it.relatedCandidates(terms, ids) }
-        override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = withBank(key) { it.supersededAmong(ids) }
         override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = withBank(key) { it.edgesOfRelation(relation, minWeight) }
         override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> = withBank(key) { it.edgesOfRelationTouching(relation, ids) }
 
@@ -198,6 +191,13 @@ class MemoryBanks(
 
             override suspend fun fetchHashed(space: String, nodeIds: Collection<String>): Map<String, StoredVector> =
                 withBank(key) { it.vectors?.fetchHashed(space, nodeIds) } ?: emptyMap()
+
+            override suspend fun tagsWithoutVectors(space: String, limit: Int): List<String> =
+                withBank(key) { it.vectors?.tagsWithoutVectors(space, limit) }.orEmpty()
+
+            override suspend fun linkTags(space: String, tags: List<String>, vectors: List<FloatArray>) {
+                withBank(key) { it.vectors?.linkTags(space, tags, vectors) }
+            }
         }
 
         override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean =
@@ -234,36 +234,19 @@ fun memoryWorkflowOf(workflowRunId: String?, taskRunId: String?, sessionId: Stri
 fun memoryBankFileStem(workflowId: String): String {
     val key = requireNotNull(memoryBankKey(workflowId)) { "A memory bank belongs to a workflow" }
     val readable = key.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(32)
-    return "w-${MemoryVariantRegister.stableHash(key)}" + if (readable.isEmpty()) "" else "-$readable"
+    return "w-${stableHash(key)}" + if (readable.isEmpty()) "" else "-$readable"
 }
 
 /** One workflow's own bank. Refuses to store an episode of any other workflow (commit and replace). */
 class WorkflowBankStore(
     val workflowId: String,
     private val delegate: MemoryStore,
-    /** The budget that holds this bank's decoded copy, or null for none (every read then decodes the bank). */
-    private val snapshotBudget: () -> BankSnapshotBudget? = { null },
 ) : MemoryStore {
-    /**
-     * The one decoded copy of this bank: the one held under the budget advanced by the rows written since, else read whole. The same object is
-     * what recall's index of the bank holds, so a bank is in memory once.
-     */
-    override suspend fun read(): MemorySnapshot {
-        val budget = snapshotBudget() ?: return delegate.read()
-        return budget.bankSnapshot(this) { previous ->
-            when {
-                previous == null -> delegate.read()
-                delegate.revision() == previous.revision -> previous
-                else -> delegate.readSince(previous)
-            }
-        }
-    }
-
-    override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = delegate.readSince(previous)
+    override suspend fun read(): MemorySnapshot = delegate.read()
 
     override val vectors: MemoryVectorStore? get() = delegate.vectors
 
-    /** The delegate's file: the native core reads the bank by it. This store stays its own physical bank (recall's index is keyed by it). */
+    /** The delegate's file: the native core reads the bank by it. This store stays its own physical bank. */
     override val bankFilePath: String? get() = delegate.bankFilePath
 
     override suspend fun physicalBanks(): List<PhysicalBank> {
@@ -283,11 +266,13 @@ class WorkflowBankStore(
     override suspend fun revision(): Long = delegate.revision()
     override suspend fun firstNodeId(): MemoryNodeId? = delegate.firstNodeId()
     override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> = delegate.sectionsByIds(ids)
+    override suspend fun sectionsInEpisode(episodeId: MemoryEpisodeId): List<MemorySection> = delegate.sectionsInEpisode(episodeId)
+    override suspend fun tagsByWords(words: Collection<String>): List<MemoryNode> = delegate.tagsByWords(words)
+    override suspend fun lastQueueSequence(): Long = delegate.lastQueueSequence()
     override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> = delegate.queueEntries(status)
     override suspend fun episodesBySource(sourceSessionId: String): List<MemoryEpisode> = delegate.episodesBySource(sourceSessionId)
     override suspend fun nodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = delegate.nodesInEpisode(episodeId, kinds)
     override suspend fun relatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> = delegate.relatedCandidates(terms, ids)
-    override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = delegate.supersededAmong(ids)
     override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = delegate.edgesOfRelation(relation, minWeight)
     override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> = delegate.edgesOfRelationTouching(relation, ids)
 

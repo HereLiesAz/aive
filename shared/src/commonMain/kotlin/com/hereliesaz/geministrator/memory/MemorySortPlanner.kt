@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
 import com.hereliesaz.geministrator.control.ControlRedaction
+import com.hereliesaz.geministrator.log.AppLog
 import com.hereliesaz.geministrator.persistence.ChunkedStringSettings
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.sync.Mutex
@@ -98,30 +99,31 @@ fun tieBreakByRelevance(hits: List<MemoryRecallHit>, weights: Map<String, Float>
 
 private const val NEUTRAL_WEIGHT = 0.5f
 
-/** Bounded, durable relevance weights, one per (role, memory); holds no memory text. Erased with the other memory records. */
+/** Durable relevance weights as each role gave them, oldest first; holds no memory text. */
 class RoleRelevanceStore(settings: Settings) {
     private val store = ChunkedStringSettings.unbounded(settings)
     private val mutex = Mutex()
     private val serializer = ListSerializer(RoleRelevance.serializer())
 
-    private fun read(): List<RoleRelevance> =
-        store.getStringOrNull(KEY)?.let { runCatching { Json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
+    /** Null when what is stored cannot be read: there are then no weights to use, and nothing may be written over it. */
+    private fun read(): List<RoleRelevance>? = runCatching {
+        store.getStringOrNull(KEY)?.let { Json.decodeFromString(serializer, it) }.orEmpty()
+    }.onFailure {
+        AppLog.record("memory", "The roles' memory weights could not be read and are left as they are: ${it.message ?: it::class.simpleName}")
+    }.getOrNull()
 
-    suspend fun all(): List<RoleRelevance> = mutex.withLock { read() }
+    suspend fun all(): List<RoleRelevance> = mutex.withLock { read().orEmpty() }
 
-    /** One role's view of one memory; replaces that role's earlier weight for it. */
-    suspend fun record(weight: RoleRelevance) = mutex.withLock {
+    /** One role's view of one memory, added after any it gave before; the last one is the role's present view. */
+    suspend fun record(weight: RoleRelevance): Unit = mutex.withLock {
         require(weight.weight in 0f..1f)
-        val next = read().filterNot { it.roleId == weight.roleId && it.memoryId == weight.memoryId } + weight
-        store.putString(KEY, Json.encodeToString(serializer, next.takeLast(MAX)))
+        val held = read() ?: return@withLock
+        store.putString(KEY, Json.encodeToString(serializer, held + weight))
     }
 
-    suspend fun forRole(roleId: String): List<RoleRelevance> = mutex.withLock { read().filter { it.roleId == roleId } }
-
-    suspend fun clear() = mutex.withLock { store.remove(KEY) }
+    suspend fun forRole(roleId: String): List<RoleRelevance> = all().filter { it.roleId == roleId }
 
     private companion object {
         const val KEY = "aive.memory.role-relevance.v1"
-        const val MAX = 2048
     }
 }

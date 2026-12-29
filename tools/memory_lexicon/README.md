@@ -16,5 +16,7 @@ python3 tools/memory_lexicon/build_wordnet_lexicon.py
 python3 tools/memory_lexicon/train_pos_tagger.py
 ~~~
 
-Both downloads cache under `build/`. Output is deterministic (fixed seed, gzip mtime 0). Retraining rewrites
-`pos_tagger_golden.tsv`; `MemoryLanguageResourcesTest` fails if the Kotlin tagger disagrees with it.
+Both downloads cache under `build/` and are pinned by SHA-256. Output is deterministic (fixed seed, gzip mtime 0): rebuilding the
+WordNet file gives the shipped one byte for byte (checked 2026-12-29). The shipped tagger was trained before its corpus was pinned: release
+2.17 has the same words and the same accuracy (94.4% on its test set) but gives slightly different weights. Retraining rewrites
+`pos_tagger_golden.tsv`; `MemoryLanguageResourcesTest` fails if the tagger disagrees with it.

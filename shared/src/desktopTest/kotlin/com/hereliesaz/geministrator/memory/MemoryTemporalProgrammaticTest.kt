@@ -1,6 +1,5 @@
 package com.hereliesaz.geministrator.memory
 
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -69,68 +68,6 @@ class MemoryTemporalProgrammaticTest {
         assertTrue(nineIndex.buckets.count { it.level == MemoryTemporalLevel.FifteenMinutes } <= 8)
         assertTrue(nineIndex.buckets.any { it.level == MemoryTemporalLevel.OneHour })
         assertEquals(9, nineIndex.buckets.sumOf { it.episodeIds.size })
-    }
-
-    @Test
-    fun programmaticAssociationsUseExactBookkeepingFactsWithoutModelInference() = runBlocking {
-        val firstEpisode = episode(
-            id = "first",
-            timestamp = 1_000L,
-            projectId = "aive",
-            taskRunId = "task-run-42",
-        )
-        val secondEpisode = episode(
-            id = "second",
-            timestamp = 2_000L,
-            projectId = "aive",
-            taskRunId = "task-run-42",
-        )
-        val firstAnchor = MemoryNode(
-            id = MemoryNodeId("first-category"),
-            kind = MemoryNodeKind.Category,
-            text = "router stability",
-            sourceEpisodeIds = setOf(firstEpisode.id),
-            createdAtEpochMillis = 1_000L,
-        )
-        val secondAnchor = MemoryNode(
-            id = MemoryNodeId("second-category"),
-            kind = MemoryNodeKind.Category,
-            text = "database migration",
-            sourceEpisodeIds = setOf(secondEpisode.id),
-            createdAtEpochMillis = 2_000L,
-        )
-        val firstArtifact = MemoryNode(
-            id = MemoryNodeId("first-artifact"),
-            kind = MemoryNodeKind.Context,
-            text = "Changed shared/src/commonMain/kotlin/example/Foo.kt",
-            sourceEpisodeIds = setOf(firstEpisode.id),
-            createdAtEpochMillis = 1_100L,
-        )
-        val secondArtifact = MemoryNode(
-            id = MemoryNodeId("second-artifact"),
-            kind = MemoryNodeKind.Context,
-            text = "Revisited shared/src/commonMain/kotlin/example/Foo.kt for verification",
-            sourceEpisodeIds = setOf(secondEpisode.id),
-            createdAtEpochMillis = 2_100L,
-        )
-        val store = rustMemoryStore(
-            MemorySnapshot(
-                episodes = listOf(firstEpisode, secondEpisode),
-                nodes = listOf(firstAnchor, secondAnchor, firstArtifact, secondArtifact),
-            ),
-        )
-
-        val added = MemoryProgrammaticAssociator(store).refresh(3_000L)
-        assertTrue(added > 0)
-
-        val deterministic = store.read().edges.filter { it.metadata["deterministic"] == "true" }
-        assertTrue(deterministic.isNotEmpty())
-        assertTrue(deterministic.all { it.relation == MemoryRelationKind.AssociatedWith })
-        assertTrue(deterministic.any { it.metadata["basis"] == "scope:task-run" })
-        assertTrue(deterministic.any {
-            it.metadata["basis"] == "exact-identifier" &&
-                it.metadata["detail"]?.contains("Foo.kt") == true
-        })
     }
 
     private fun episode(

@@ -1,8 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
 /**
- * Whether a packet's result was consolidation work: a stage applied, an entry completed, pair
- * summaries written, or a condensation declined. Idle (nothing due) and Failed are not.
+ * Whether a packet's result was consolidation work: a stage applied or an entry completed. Idle (nothing due) and Failed are not.
  */
 val MemoryConsolidationResult.consolidatedSomething: Boolean
     get() = when (this) {
@@ -10,8 +9,6 @@ val MemoryConsolidationResult.consolidatedSomething: Boolean
         is MemoryConsolidationResult.Failed -> false
         is MemoryConsolidationResult.Applied -> true
         is MemoryConsolidationResult.Completed -> true
-        is MemoryConsolidationResult.PairSummaries -> true
-        is MemoryConsolidationResult.Declined -> true
     }
 
 /** Unit of a "time since" shown on the Memory swarm's status line. */
@@ -34,5 +31,5 @@ fun memoryElapsed(sinceEpochMillis: Long, nowEpochMillis: Long): MemoryElapsed {
 }
 
 /** Queue entries still to be consolidated (pending or being processed), as the Queue section counts them. */
-fun MemorySnapshot.waitingToConsolidate(): Int =
-    queue.count { it.status == MemoryQueueStatus.Pending || it.status == MemoryQueueStatus.Processing }
+fun List<MemoryQueueEntry>.waitingToConsolidate(): Int =
+    count { it.status == MemoryQueueStatus.Pending || it.status == MemoryQueueStatus.Processing }

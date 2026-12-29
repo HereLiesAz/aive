@@ -1,7 +1,6 @@
 package com.hereliesaz.geministrator.memory.procedural
 
 import com.hereliesaz.geministrator.memory.MemoryBanks
-import com.hereliesaz.geministrator.memory.MemoryEpisodeId
 import com.hereliesaz.geministrator.memory.MemoryLineage
 
 /**
@@ -15,21 +14,16 @@ class ContextualProcedureCatalog(
     private val lineage: MemoryLineage,
 ) {
     suspend fun sourceBackedCandidates(workflowId: String): List<ProcedureCandidate> {
-        val cached = mutableMapOf<String, Set<MemoryEpisodeId>>()
-        val result = mutableListOf<ProcedureCandidate>()
-        for (candidate in procedures.visible(workflowId)) {
-            val producer = candidate.definition.ref.workflowId
-            var episodes = cached[producer]
-            if (episodes == null) {
-                val banks = listOf(producer) + lineage.ancestorsOf(producer)
-                episodes = banks.flatMap { bank ->
-                    memories.store(bank).read().episodes.filter { it.workflowRunId == bank }.map { it.id }
-                }.toSet()
-                cached[producer] = episodes
+        val candidates = procedures.visible(workflowId)
+        // The banks are asked for the episodes the procedures name, and for no other.
+        val available = candidates.groupBy { it.definition.ref.workflowId }.mapValues { (producer, of) ->
+            val named = of.flatMapTo(linkedSetOf()) { it.definition.sourceEpisodeIds }
+            (listOf(producer) + lineage.ancestorsOf(producer)).flatMapTo(hashSetOf()) { bank ->
+                memories.store(bank).episodesByIds(named).filter { it.workflowRunId == bank }.map { it.id }
             }
-            val available = requireNotNull(episodes)
-            if (candidate.definition.sourceEpisodeIds.all { it in available }) result += candidate
         }
-        return result
+        return candidates.filter { candidate ->
+            available.getValue(candidate.definition.ref.workflowId).containsAll(candidate.definition.sourceEpisodeIds)
+        }
     }
 }

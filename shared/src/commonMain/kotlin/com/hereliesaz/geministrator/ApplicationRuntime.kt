@@ -65,7 +65,7 @@ import com.hereliesaz.geministrator.events.WorkflowCreated
 import com.hereliesaz.geministrator.events.UiEventRecorded
 import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.inference.LocalModelLibrary
-import com.hereliesaz.geministrator.memory.MemoryEpoch8LocalModelLibrary
+import com.hereliesaz.geministrator.memory.MemoryEmbeddingModel
 import com.hereliesaz.geministrator.distributed.ComputeDelegationTarget
 import com.hereliesaz.geministrator.distributed.withRoleComputeDelegation
 import com.hereliesaz.geministrator.distributed.withTaskComputeDelegation
@@ -3371,10 +3371,12 @@ class ApplicationRuntime private constructor(
         return roleReports(roles, echo.withBirths(roles.toList()).balances, trophic.balances, operationalTraits(operational.profiles))
     }
 
-    /** Who wrote each stored memory a run could read, from the live memory layer; empty if none is attached. */
+    /** Who wrote each stored memory the run's requests carried, from the live memory layer; empty if none is attached. */
     internal suspend fun memoryAuthorsOfRun(run: WorkflowRun): Map<String, Set<RoleDefinitionId>> =
-        runCatchingCancellable { com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.memoryAuthors(run.id.value) }
-            .getOrDefault(emptyMap())
+        runCatchingCancellable {
+            val carried = reportedMemoryReads(run, usageReports(run)).values.flatMapTo(linkedSetOf()) { it }
+            if (carried.isEmpty()) emptyMap() else com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.memoryAuthors(run.id.value, carried)
+        }.getOrDefault(emptyMap())
 
     private suspend fun usageReports(run: WorkflowRun) = persistence.events.forRun(run.id)
         .filterIsInstance<com.hereliesaz.geministrator.events.ProviderUsageRecorded>()
@@ -3651,7 +3653,7 @@ class ApplicationRuntime private constructor(
             providerRegistry: AgentProviderRegistry? = null,
             orchestrationUtilities: LocalOrchestrationUtilityFamily =
                 DeterministicLocalOrchestrationUtilities,
-            localModelLibrary: LocalModelLibrary = MemoryEpoch8LocalModelLibrary.library,
+            localModelLibrary: LocalModelLibrary = MemoryEmbeddingModel.library,
             /** Opt-in, task-scoped external agent conversation channel. Off unless explicitly provided. */
             duplexAttachment: DuplexSessionAttachment? = null,
             /** Repository and artifact chunks offered to the Context Packer; upstream artifacts only by default. */
@@ -3685,7 +3687,7 @@ class ApplicationRuntime private constructor(
             /** Whether habit learning is on; replay learns and replays only while it is. */
             habitLearningOn: () -> Boolean = { true },
             /**
-             * Reads every persisted run through the native habit observers (docs/RUST-MEMORY-SWITCHOVER.md, slice 6) instead of the Kotlin ones; the
+             * Reads every persisted run through the native habit observers (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 6) instead of the Kotlin ones; the
              * app sets it. The native core missing or from another API version throws [NativeCoreUnavailable] when the runtime is built.
              */
             nativeHabitObservers: Boolean = false,

@@ -427,3 +427,37 @@ Every push cancels the running CI. Stacked pushes hid a broken Android file for 
 - Before merging a PR, `unit-tests` and `build` on its head must show success; a finished check suite or a green bot gate is not that. hereliesaz/aive#2010 merged without it and left main red on a stale assertion.
 - Square corners only: no `CircleShape` or any rounded shape in shared UI, pictures of people included (`AffordanceLintTest`).
 - A `suspend` function called from the UI runs on the UI thread until something moves it: installs, unpacking and model loads say `withContext` themselves. Every model load asks whether the memory is there first.
+
+## CI runs on the merge to main, and Az calls the merge
+
+"We do NOT need ci with every fucking change. When you merge to main, which I will tell you to do, is when ci runs." (2026-12-29)
+
+- Branch commits carry `[skip ci]`; the PR stays a draft; no asking whether to merge. The squash message leaves the marker out.
+
+## An audit is reported before it is acted on
+
+- "Fix everything in the audit" still means: findings first, then the work.
+- A brief to an agent carries Az's words verbatim, with no qualifier added and no scope widened.
+
+## Memory adds; it never judges
+
+- No clerk hides, drops, replaces or labels a memory, and no softer label stands in for "superseded". Size comes from storing text once and keeping only representatives in RAM, not from trimming.
+
+## No tests unless Az says so
+
+"You shouldn't be running tests either, unless I explicitly tell you to." (2026-12-29)
+
+- Write and maintain regression tests; do not run any, and tell agents the same. Say "not run" plainly.
+
+## Consolidation is one text from all of them
+
+"If two sentences are being summarized, it should use text from both." "It would be no longer than a little less than the two of them." (2026-12-29)
+
+- "Overlapping memories which are just text are merged together using the words found in both. So it's two sentences being merged into one. The new sentence must say what both of them said using only the words found in those two sentences."
+- Never pick one, drop a word that says something, or add a word.
+- Build what was said and nothing beside it. A number, limit or exception Az did not give is an unsolicited rule: ask, or leave it out.
+- The word is consolidation, in code, docs and chat.
+
+## Measure a rule before shipping it (2026-12-29)
+- "Names with the same company are the same thing" was pushed unmeasured and was wrong (0 of 60). Measure first, then write the rule.
+- When real code scores lower than the experiment, suspect the experiment: a hidden cue (both halves equally long) had raised it from 29% to 37%.

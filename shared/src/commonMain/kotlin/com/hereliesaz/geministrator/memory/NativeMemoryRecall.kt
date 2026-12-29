@@ -1,16 +1,8 @@
 package com.hereliesaz.geministrator.memory
 
-/** A link delivered with a hit (rust/crates/aive-ffi `RecallPair`): [summaryId] is the pair summary node when the bank holds one. */
-internal data class NativeRecallPair(
-    val edgeId: String,
-    val relation: String,
-    val partnerId: String,
-    val summaryId: String?,
-)
-
 /**
  * One memory the Rust recall returned (rust/crates/aive-ffi `RecallHit`): the fields a caller reads, by id. The rest of the node is read
- * from the store by id while Kotlin still has one (docs/RUST-MEMORY-SWITCHOVER.md, "Data ownership").
+ * from the store by id while Kotlin still has one (docs/archive/RUST-MEMORY-SWITCHOVER.md, "Data ownership").
  */
 internal data class NativeRecallHit(
     val nodeId: String,
@@ -20,11 +12,7 @@ internal data class NativeRecallHit(
     val conflictIds: List<String>,
     val deliberationIds: List<String>,
     val outlineIds: List<String>,
-    val pairs: List<NativeRecallPair>,
-    val validUntilEpochMillis: Long?,
-) {
-    val pairEdgeIds: List<String> get() = pairs.map { it.edgeId }
-}
+)
 
 /** The embedder a native recall uses (rust/crates/aive-ffi `RecallEmbedder`). */
 internal sealed interface NativeRecallEmbedder {
@@ -45,25 +33,10 @@ internal class NativeRecallOptions(
     val second: Pair<String, FloatArray>? = null,
     /** Whether keyword matching tries base forms: only after [loadNativeWordNet]. */
     val wordNet: Boolean = false,
-    /** [NativeVectorsEpoch.value] when the call was made. */
-    val vectorsEpoch: Long = 0,
 )
 
 /**
- * Bumped whenever Kotlin saves vectors into any bank, so a native recall by query vector reads the saved vectors again (it cannot make them).
- * One count for the process: every tool's recall of a bank shares Rust's index of it.
- */
-internal object NativeVectorsEpoch {
-    var value: Long = 0L
-        private set
-
-    fun saved() {
-        value += 1
-    }
-}
-
-/**
- * Slice 2 of docs/RUST-MEMORY-SWITCHOVER.md: recall over a lineage of bank files, read-only, in one call into Rust (`aive_memory::recall`,
+ * Slice 2 of docs/archive/RUST-MEMORY-SWITCHOVER.md: recall over a lineage of bank files, read-only, in one call into Rust (`aive_memory::recall`,
  * through rust/crates/aive-ffi). [bankPaths] are the banks' SQLite files, the workflow's own first. Kotlin keeps writing the files; Rust opens its
  * own read-only connection on each. On Android and the desktop a library that is missing or from another API version throws
  * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback; a bank Rust cannot read does too. A store with no

@@ -1,7 +1,6 @@
-//! Keyword matching with a loaded WordNet: a query word is also tried in its base forms (`keywordForms`), so "running" finds a tag whose stored
-//! keyword is "run". Without a lexicon, only the word as written is tried (Kotlin before `MemoryLanguageResources` loads).
+//! Tag matching with a loaded WordNet: a query word is also tried in its base forms (`keyword_forms`), so "running" finds the tag "run".
+//! Without a lexicon, only the word as written is tried.
 
-use aive_memory::bank::budget::BankBudget;
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::*;
 use aive_memory::consolidate::wordnet::PackedWordNet;
@@ -9,9 +8,7 @@ use aive_memory::recall::*;
 use std::sync::Arc;
 
 fn recall(word_net: bool) -> Vec<String> {
-    let mut tag = MemoryNode::new("tag", MemoryNodeKind::NounTag, "zebra", 1).unwrap();
-    tag.metadata
-        .insert("keywords".to_string(), "run:1.0".to_string());
+    let tag = MemoryNode::new("tag", MemoryNodeKind::VerbTag, "run", 1).unwrap();
     let other =
         MemoryNode::new("other", MemoryNodeKind::Context, "nothing relevant here", 2).unwrap();
     let store = Arc::new(SqlMemoryStore::in_memory(true).unwrap());
@@ -24,13 +21,7 @@ fn recall(word_net: bool) -> Vec<String> {
             }
         )
         .unwrap());
-    let mut recall = GraphRecall::new(
-        vec![RecallBank {
-            identity: "b".to_string(),
-            store,
-        }],
-        Arc::new(BankBudget::new(1 << 30)),
-    );
+    let mut recall = GraphRecall::new(vec![store]);
     if word_net {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -55,5 +46,5 @@ fn a_loaded_wordnet_finds_a_tag_by_the_base_form_of_a_query_word() {
         recall(false).is_empty(),
         "no lexicon: the word as written only"
     );
-    assert_eq!(recall(true), vec!["tag".to_string()]);
+    assert_eq!(recall(true), vec!["tag:run".to_string()]);
 }

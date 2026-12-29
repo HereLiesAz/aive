@@ -11,19 +11,15 @@ import kotlin.time.TimeSource
  * Input is a list of whole paragraphs in source order, a character limit (always from the size
  * budget, MemoryRewrite.kt) and each paragraph's existing salience. The first available engine wins:
  *
- *   a. model      — the local SummarySynthesizer clerk (abstractive), when one is installed and loads;
- *   b. centroid   — paragraphs ranked by cosine similarity to the segment centroid of their
+ *   a. centroid   — paragraphs ranked by cosine similarity to the segment centroid of their
  *                   embeddings (the AssociationLinker's MiniLM embedder), joined with salience;
- *   c. lexrank    — TF-IDF cosine graph over paragraphs, power iteration, plus cue, position and
+ *   b. lexrank    — TF-IDF cosine graph over paragraphs, power iteration, plus cue, position and
  *                   heading-overlap signals from the salience features; pure Kotlin, deterministic;
- *   d. luhn       — significant-word clusters, for very short or noisy segments (and as the last
+ *   c. luhn       — significant-word clusters, for very short or noisy segments (and as the last
  *                   engine, so the chain always answers).
  *
- * Extractive engines output a selection of whole paragraphs in their original order. Only when not
- * even one paragraph fits does the existing last-resort rule apply (MemoryRewrite.compress: best
- * sentences, then clauses, then a cut at a word). The engine validates every output against the
- * limit and the retention rule (see [MemorySummarizerChain.validate]); an output that fails is
- * discarded and the next engine runs.
+ * An engine only weighs the paragraphs: the summary draws on every one of them, in shares set by those
+ * weights ([MemoryBlend]). An output that is blank or over the limit is discarded and the next engine runs.
  */
 
 /** Embeds texts with the on-device embedding model (the AssociationLinker's MiniLM). */
@@ -31,50 +27,8 @@ fun interface MemoryTextEmbedder {
     suspend fun embed(texts: List<String>): List<List<Float>>
 }
 
-/** An abstractive summary of [paragraphs] in at most [limit] characters (a model clerk). */
-fun interface MemoryAbstractiveSummarizer {
-    suspend fun summarize(paragraphs: List<String>, limit: Int, instruction: String): String
-}
-
-/**
- * Runs a model-backed SummarySynthesizer clerk on a one-off Summaries packet whose items are the
- * paragraphs, and returns the text of the Summary it proposes.
- */
-class ClerkAbstractiveSummarizer(private val agent: MemoryMicroAgent) : MemoryAbstractiveSummarizer {
-    init {
-        require(agent.role == MemoryMicroAgentRole.SummarySynthesizer) { "Only a SummarySynthesizer clerk summarizes" }
-    }
-
-    override suspend fun summarize(paragraphs: List<String>, limit: Int, instruction: String): String =
-        agent.process(memorySummaryChainPacket(paragraphs, limit, instruction)).nodesToAdd.firstOrNull { it.kind == MemoryNodeKind.Summary }?.text
-            ?: error("${agent.model.modelId} proposed no summary")
-}
-
-/**
- * The one-off Summaries packet the chain sends a SummarySynthesizer clerk: the paragraphs as items
- * `p0`, `p1`, … and the instruction with the character limit, which the clerk must see to meet it.
- * `MemoryDatasetGenerator` builds the clerk's summary-chain rows from the same function.
- */
-internal fun memorySummaryChainPacket(paragraphs: List<String>, limit: Int, instruction: String): MemoryWorkPacket {
-    val episode = MemoryEpisodeId("summary-chain")
-    return MemoryWorkPacket(
-        queueId = MemoryQueueId("summary-chain"),
-        episodeId = episode,
-        stage = MemoryConsolidationStage.Summaries,
-        packetKey = "summary-${paragraphs.hashCode().toUInt().toString(16)}",
-        items = paragraphs.mapIndexed { i, text ->
-            MemoryWorkItem("p$i", "node:${MemoryNodeKind.Phrase.name}", text, mapOf("sourceEpisodeIds" to episode.value))
-        },
-        instruction = "$instruction Character limit: $limit.",
-    )
-}
-
-/** Summarizer cost, counted per engine over the layer's life (model calls and time included). */
+/** Summarizer cost, counted per engine over the layer's life (time included). */
 class MemorySummaryMetrics {
-    var modelCalls: Int = 0
-        internal set
-    var modelFailures: Int = 0
-        internal set
     var embeddingCalls: Int = 0
         internal set
     var embeddingFailures: Int = 0
@@ -82,12 +36,6 @@ class MemorySummaryMetrics {
     var summaries: Int = 0
         internal set
     var millis: Long = 0
-        internal set
-    /** Pair summaries written. */
-    var pairSummaries: Int = 0
-        internal set
-    /** Links recalled before their pair summary existed (generated synchronously at recall). */
-    var pairSummaryViolations: Int = 0
         internal set
     /** Summary-tree nodes written. */
     var treeNodes: Int = 0
@@ -108,9 +56,6 @@ internal data class MemorySummaryRequest(
     /** Heading terms of the segment (Edmundson's title signal). */
     val titleTerms: Set<String> = emptySet(),
     val separator: String = PARAGRAPH_SEPARATOR,
-    /** Words a model output may not add (a divergence pair summary never judges). */
-    val forbidden: Regex? = null,
-    val instruction: String = DEFAULT_SUMMARY_INSTRUCTION,
 ) {
     init {
         require(paragraphs.isNotEmpty() && paragraphs.all(String::isNotBlank))
@@ -119,38 +64,31 @@ internal data class MemorySummaryRequest(
     }
 }
 
-/** A summary and how it was made; [selected] are the kept paragraph indices (extractive only). */
+/** A summary and how it was made; [selected] are the paragraphs it draws on, [lastResort] whether any had no room. */
 data class MemorySummary(
     val text: String,
     val engine: String,
     val selected: List<Int>,
     val lastResort: Boolean,
-    val modelCalls: Int,
     val embeddingCalls: Int,
     val millis: Long,
 )
 
 class MemorySummarizerChain(
-    private val model: MemoryAbstractiveSummarizer? = null,
     private val embedder: MemoryTextEmbedder? = null,
     val metrics: MemorySummaryMetrics = MemorySummaryMetrics(),
-    /**
-     * The summary model engine the native core runs (the Summary Synthesizer it holds): the first engine of a native pair-summary pass.
-     * The Kotlin chain itself never calls it; a chain with only this (no [model]) answers its own requests with the extractive engines.
-     */
-    val nativeEngine: NativeSummaryEngine? = null,
+    /** Runs its argument with the embedder's model kept loaded (`TextEmbedder.whileLoaded`). */
+    private val hold: suspend (suspend () -> Unit) -> Unit = { it() },
 ) {
-    /** A model clerk is the first engine. */
-    internal val hasModel: Boolean get() = model != null
+    /** Runs [work] with the embedder's model kept loaded, and forgets what was embedded once it is done. */
+    internal suspend fun whileLoaded(work: suspend () -> Unit) = try {
+        hold(work)
+    } finally {
+        embeddingCache.clear()
+    }
 
     /** An embedder backs the centroid engine (and has not failed yet). */
     internal val hasEmbedder: Boolean get() = embedder != null && !embedderDown
-
-    /** Sees every summary an engine other than the model produced (the corpus generator records them). */
-    internal var observer: ((MemorySummaryRequest, MemorySummary) -> Unit)? = null
-
-    /** An observer is set: it sees each request the Kotlin chain answers, which a native pass does not replay. */
-    internal val isObserved: Boolean get() = observer != null
 
     private val embeddingCache = linkedMapOf<String, List<Float>>()
     private var embedderDown = false
@@ -188,35 +126,18 @@ class MemorySummarizerChain(
 
     internal suspend fun summarize(request: MemorySummaryRequest): MemorySummary {
         val mark = TimeSource.Monotonic.markNow()
-        var modelCalls = 0
         var embeddingCalls = 0
         fun done(text: String, engine: String, selected: List<Int>, lastResort: Boolean = false): MemorySummary {
             val millis = mark.elapsedNow().inWholeMilliseconds
             metrics.summaries += 1
             metrics.millis += millis
             metrics.used(engine)
-            return MemorySummary(text, engine, selected, lastResort, modelCalls, embeddingCalls, millis)
-                .also { summary -> if (engine != ENGINE_MODEL) observer?.invoke(request, summary) }
+            return MemorySummary(text, engine, selected, lastResort, embeddingCalls, millis)
         }
         val whole = request.paragraphs.joinToString(request.separator)
         if (whole.length <= request.limit) return done(whole, ENGINE_VERBATIM, request.paragraphs.indices.toList())
 
-        // a. Model clerk (abstractive).
-        model?.let { clerk ->
-            modelCalls += 1
-            metrics.modelCalls += 1
-            val text = try {
-                clerk.summarize(request.paragraphs, request.limit, request.instruction).trim()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Throwable) {
-                null
-            }
-            if (text != null && validate(text, request, abstractive = true)) return done(text, ENGINE_MODEL, emptyList())
-            metrics.modelFailures += 1
-        }
-
-        // b. Embedding centroid.
+        // a. Embedding centroid.
         if (embedder != null && !embedderDown) {
             val before = metrics.embeddingCalls
             val vectors = embeddings(request.paragraphs)
@@ -227,76 +148,34 @@ class MemorySummarizerChain(
             }
         }
 
-        // c. LexRank with cue/position/heading signals, unless the segment is very short or noisy.
+        // b. LexRank with cue/position/heading signals, unless the segment is very short or noisy.
         if (!shortOrNoisy(request.paragraphs)) {
             val weights = lexRankEdmundsonWeights(request.paragraphs, request.titleTerms).mapIndexed { i, w -> memoryJoin(w, request.salience[i]) }
             extract(request, weights)?.let { (text, selected, lastResort) -> return done(text, ENGINE_LEXRANK, selected, lastResort) }
         }
 
-        // d. Luhn significant-word clusters.
+        // c. Luhn significant-word clusters.
         val weights = luhnWeights(request.paragraphs).mapIndexed { i, w -> memoryJoin(w, request.salience[i]) }
         val (text, selected, lastResort) = extract(request, weights) ?: Triple(cutToLimit(whole, request.limit), emptyList(), true)
         return done(text, ENGINE_LUHN, selected, lastResort)
     }
 
-    /**
-     * The retention rule every output must pass: non-blank, within the limit, and keeping the
-     * anchor — the highest-salience paragraph that fits on its own. An extractive output keeps the
-     * anchor whole; an abstractive one must restate the anchor's values (numbers, quoted values) and
-     * its negation, must not state a value no paragraph states, and must not add a [forbidden] word.
-     */
-    internal fun validate(text: String, request: MemorySummaryRequest, abstractive: Boolean): Boolean {
-        if (text.isBlank() || text.length > request.limit) return false
-        val anchors = anchorCandidates(request)
-        if (anchors.isEmpty()) return true
-        if (!abstractive) return anchors.any { request.paragraphs[it] in text }
-        val outClaims = memoryClaimSignature(text)
-        val sourceValues = request.paragraphs.flatMapTo(hashSetOf()) { memoryClaimSignature(it).values }
-        val keepsAnchor = anchors.any { anchor ->
-            val claims = memoryClaimSignature(request.paragraphs[anchor])
-            outClaims.values.containsAll(claims.values) && (!claims.negated || outClaims.negated)
-        }
-        if (!keepsAnchor) return false
-        if (!sourceValues.containsAll(outClaims.values)) return false
-        val forbidden = request.forbidden
-        if (forbidden != null) {
-            val sources = request.paragraphs.joinToString("\n").lowercase()
-            if (forbidden.findAll(text.lowercase()).any { it.value !in sources }) return false
-        }
-        return true
-    }
+    /** Every output is non-blank and within the limit. */
+    internal fun validate(text: String, request: MemorySummaryRequest): Boolean = text.isNotBlank() && text.length <= request.limit
 
-    /** Whole paragraphs by weight within the limit, the anchor first, kept in source order. */
+    /** Something of every paragraph, in shares set by [weights] ([MemoryBlend]), with the paragraphs it draws on and whether any had no room. */
     private fun extract(request: MemorySummaryRequest, weights: List<Double>): Triple<String, List<Int>, Boolean>? {
-        val selected = memorySelectParagraphs(request.paragraphs, weights, request.limit, request.separator, anchorOf(request, weights))
-        if (selected.isNotEmpty()) {
-            val text = selected.joinToString(request.separator) { request.paragraphs[it] }
-            return if (validate(text, request, abstractive = false)) Triple(text, selected, false) else null
+        val (text, used) = MemoryBlend.blend(request.paragraphs, weights, request.limit, request.separator) { paragraph, room ->
+            val idf = MemorySalienceFeatures.idf(memorySentences(paragraph))
+            MemoryBlend.shorten(paragraph, room) { sentence ->
+                MemorySalienceFeatures.score(sentence, null, emptySet(), idf, duplicates = 0).score.toDouble()
+            }.first
         }
-        // Last resort (no paragraph fits): the existing rewrite rule on the best paragraph.
-        val best = request.paragraphs.indices.maxWith(compareBy<Int> { weights[it] }.thenByDescending { it })
-        val idf = MemorySalienceFeatures.idf(memorySentences(request.paragraphs[best]))
-        val compressed = MemoryRewrite.compress(request.paragraphs[best], request.limit) { sentence ->
-            MemorySalienceFeatures.score(sentence, null, emptySet(), idf, duplicates = 0).score.toDouble()
-        }
-        val text = cutToLimit(compressed.text, request.limit)
-        return if (text.isNotBlank()) Triple(text, listOf(best), true) else null
+        return if (validate(text, request)) Triple(text, used, used.size < request.paragraphs.size) else null
     }
-
-    /** The paragraphs that fit on their own and have the highest salience among those that do. */
-    private fun anchorCandidates(request: MemorySummaryRequest): List<Int> {
-        val fitting = request.paragraphs.indices.filter { request.paragraphs[it].length <= request.limit }
-        val best = fitting.maxOfOrNull { request.salience[it] } ?: return emptyList()
-        return fitting.filter { request.salience[it] == best }
-    }
-
-    /** The anchor: among the candidates, the engine's highest weight (ties: earlier). */
-    private fun anchorOf(request: MemorySummaryRequest, weights: List<Double>): Int? =
-        anchorCandidates(request).maxWithOrNull(compareBy<Int> { weights[it] }.thenByDescending { it })
 
     companion object {
         const val ENGINE_VERBATIM = "verbatim"
-        const val ENGINE_MODEL = "model"
         const val ENGINE_CENTROID = "centroid"
         const val ENGINE_LEXRANK = "lexrank"
         const val ENGINE_LUHN = "luhn"
@@ -305,29 +184,6 @@ class MemorySummarizerChain(
 }
 
 internal const val PARAGRAPH_SEPARATOR = "\n\n"
-
-internal const val DEFAULT_SUMMARY_INSTRUCTION =
-    "Summarize these paragraphs as exactly one Summary node within the character limit. Keep the numbers, quoted values " +
-        "and negation of what you keep; add no facts; do not judge which paragraph is right."
-
-/**
- * Greedy selection: the [anchor] first, then the rest by weight (ties: earlier first) while they fit
- * [limit] with [separator]; returned in source order. Empty when nothing fits.
- */
-internal fun memorySelectParagraphs(paragraphs: List<String>, weights: List<Double>, limit: Int, separator: String, anchor: Int?): List<Int> {
-    val order = paragraphs.indices.sortedWith(compareByDescending<Int> { weights[it] }.thenBy { it })
-    val chosen = hashSetOf<Int>()
-    var length = 0
-    (listOfNotNull(anchor) + order).forEach { i ->
-        if (i in chosen) return@forEach
-        val extra = paragraphs[i].length + if (chosen.isEmpty()) 0 else separator.length
-        if (length + extra <= limit) {
-            chosen += i
-            length += extra
-        }
-    }
-    return chosen.sorted()
-}
 
 /** Cosine of each vector to the centroid, clamped to 0..1. */
 internal fun centroidWeights(vectors: List<List<Float>>): List<Double> {

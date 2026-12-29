@@ -1,10 +1,8 @@
 package com.hereliesaz.geministrator
 
-import com.hereliesaz.geministrator.memory.MemoryEpoch8LocalModelLibrary
-import com.hereliesaz.geministrator.memory.MemoryEpoch8ModelCatalog
+import com.hereliesaz.geministrator.memory.MemoryEmbeddingModel
 import java.io.File
 import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -21,11 +19,8 @@ class ModelReleaseAssetsTest {
     }
 
     @Test
-    fun everyMemoryModelTheCodeDownloadsIsInTheRelease() {
-        val tag = MemoryEpoch8LocalModelLibrary.RELEASE_TAG
-        val release = published(tag)
-        val asked = MemoryEpoch8ModelCatalog.all.filter { it.releaseTag == tag }.flatMap { listOfNotNull(it.releaseAssetName, it.adapter?.assetName) }.toSet()
-        assertTrue(asked.isNotEmpty())
-        assertEquals(emptyList<String>(), asked.filter { it !in release }.sorted(), "asked for, but not attached to the release $tag")
+    fun theMemoryModelTheCodeDownloadsIsInTheRelease() {
+        val asked = MemoryEmbeddingModel.artifact.assetName
+        assertTrue(asked in published(MemoryEmbeddingModel.RELEASE_TAG), "$asked is not attached to the release ${MemoryEmbeddingModel.RELEASE_TAG}")
     }
 }

@@ -67,20 +67,20 @@ internal class RustMemoryBank(private val path: String, private val bank: Native
             if (vectors.isEmpty()) return
             bankCall { bank.saveVectors(space, vectors.map { BankVector(it.nodeId, it.textHash, it.vector.toList()) }) }
         }
+
+        override suspend fun tagsWithoutVectors(space: String, limit: Int): List<String> =
+            if (limit <= 0) emptyList() else bankCall { bank.tagsWithoutVectors(space, limit.toUInt()) }
+
+        override suspend fun linkTags(space: String, tags: List<String>, vectors: List<FloatArray>) {
+            if (tags.isEmpty()) return
+            bankCall { bank.linkTags(space, tags, vectors.map { it.toList() }) }
+        }
     }
 
     override suspend fun read(): MemorySnapshot {
         val started = kotlin.time.TimeSource.Monotonic.markNow()
         val rows = bankCall { bank.read().toKotlin() }
-        return snapshotOfNativeRows(bodies, rows, null).also { println(memoryLoadLine(it, started.elapsedNow().inWholeMilliseconds)) }
-    }
-
-    override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot {
-        val started = kotlin.time.TimeSource.Monotonic.markNow()
-        val rows = bankCall { bank.readSince(previous.toNativePosition()).toKotlin() }
-        return snapshotOfNativeRows(bodies, rows, previous).also {
-            if (rows.whole && !rows.unchanged) println(memoryLoadLine(it, started.elapsedNow().inWholeMilliseconds))
-        }
+        return snapshotOfNativeRows(bodies, rows).also { println(memoryLoadLine(it, started.elapsedNow().inWholeMilliseconds)) }
     }
 
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean = bankCall {
@@ -91,8 +91,8 @@ internal class RustMemoryBank(private val path: String, private val bank: Native
                 sections = mutation.sectionsToAdd.map { bodies.encodeToString(MemorySection.serializer(), it) },
                 nodes = mutation.nodesToAdd.map { bodies.encodeToString(MemoryNode.serializer(), it) },
                 edges = mutation.edgesToAdd.map { bodies.encodeToString(MemoryEdge.serializer(), it) },
+                tagged = mutation.taggedToAdd.map { bodies.encodeToString(MemoryTagged.serializer(), it) },
                 queueUpserts = mutation.queueUpserts.map { bodies.encodeToString(MemoryQueueEntry.serializer(), it) },
-                condensationDeclines = mutation.condensationDeclinesToAdd,
             ),
         )
     }
@@ -138,15 +138,18 @@ internal class RustMemoryBank(private val path: String, private val bank: Native
         return edges(bankCall { bank.edgesOfRelationTouching(relation.name, ids.map { it.value }.distinct()) })
     }
 
-    override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> {
-        if (ids.isEmpty()) return emptySet()
-        return bankCall { bank.supersededAmong(ids.map { it.value }.distinct()) }.mapTo(hashSetOf(), ::MemoryNodeId)
-    }
-
     override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> {
         if (ids.isEmpty()) return emptyList()
         return bankCall { bank.sectionsByIds(ids.map { it.value }.distinct()) }.decoded(MemorySection.serializer())
     }
+
+    override suspend fun sectionsInEpisode(episodeId: MemoryEpisodeId): List<MemorySection> =
+        bankCall { bank.sectionsInEpisode(episodeId.value) }.decoded(MemorySection.serializer())
+
+    override suspend fun tagsByWords(words: Collection<String>): List<MemoryNode> =
+        if (words.isEmpty()) emptyList() else nodes(bankCall { bank.tagsByWords(words.distinct()) })
+
+    override suspend fun lastQueueSequence(): Long = bankCall { bank.lastQueueSequence() }
 
     override suspend fun queueEntries(status: MemoryQueueStatus): List<MemoryQueueEntry> =
         bankCall { bank.queueEntries(status.name) }.decoded(MemoryQueueEntry.serializer())

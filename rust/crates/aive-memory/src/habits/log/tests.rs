@@ -116,3 +116,25 @@ fn a_filter_a_limit_duplicates_and_unnamed_receipts_are_handled() {
     assert_eq!(entries(&traces, None, 1).len(), 1);
     assert_eq!(render(&[]), "");
 }
+
+#[test]
+fn folded_runs_read_as_one_line_with_their_count() {
+    let mut t = at(
+        "r1",
+        120_000,
+        ProcedureTracePhase::Reconcile,
+        ProcedureTraceOutcome::Completed,
+    );
+    t.verification = ProcedureTraceVerification::Verified;
+    t.folded = Some(ProcedureTraceFold {
+        uses: 7,
+        first_at_epoch_millis: 60_000,
+        newest_at_epoch_millis: vec![120_000],
+        followed_by: vec![],
+    });
+    let line = &entries(&[t], None, 10)[0];
+    assert_eq!(
+        line.text,
+        "completed 7 times, approved by a reviewer, first at 1970-01-01 00:01 UTC, run r1"
+    );
+}

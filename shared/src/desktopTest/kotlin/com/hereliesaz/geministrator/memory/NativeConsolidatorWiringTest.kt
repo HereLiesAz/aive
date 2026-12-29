@@ -8,14 +8,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * docs/RUST-MEMORY-SWITCHOVER.md, slice 7. [MemoryConsolidator] runs the contrast step, the size-budget fit and the cluster search in Rust, over a
- * bank with a file (Rust-owned, as the app opens it) or, for a store with none, over a Rust-owned mirror of it ([NativeBankMirror]). The same bridge
- * fold run over both ends with the same memories and links.
- * Not yet run: Gradle is not run for this change.
+ * docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7. [MemoryConsolidator] runs the contrast step and consolidation in Rust, over a
+ * bank with a file (Rust-owned, as the app opens it) or, for a store with none, over a Rust-owned mirror of it ([NativeBankMirror]). The same
+ * consolidation run over both ends with the same memories and links.
  */
 class NativeConsolidatorWiringTest {
     private val orders = "The billing service stores orders in Postgres. It runs in the staging cluster behind the gateway."
-    private val bridge = "The billing service stores orders in Postgres, not MySQL, and runs in the staging cluster."
+    private val both = "The billing service stores orders in Postgres, not MySQL, and runs in the staging cluster."
 
     private class Spec(val id: String, val text: String, val at: Long)
 
@@ -35,20 +34,20 @@ class NativeConsolidatorWiringTest {
             nodesToAdd = nodes,
             edgesToAdd = edges,
             queueUpserts = episodes.mapIndexed { index, episode ->
-                MemoryQueueEntry(MemoryQueueId("q-${index + 1}"), index + 1L, episode.id, stage = MemoryConsolidationStage.Condensation, createdAtEpochMillis = 1L)
+                MemoryQueueEntry(MemoryQueueId("q-${index + 1}"), index + 1L, episode.id, stage = MemoryConsolidationStage.Consolidation, createdAtEpochMillis = 1L)
             },
         )
     }
 
-    /** No clerk is asked for a bridge fold: the wording is the engine's own. */
+    /** Consolidation asks no clerk: the wording is the core's own. */
     private object NoClerk : MemoryManagerAgent {
-        override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch = error("no clerk is asked for a bridge fold")
+        override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch = error("consolidation asks no clerk")
     }
 
     private suspend fun consolidate(store: MemoryStore): MemorySnapshot {
-        val specs = listOf(Spec("a", orders, 1L), Spec("b", orders.replace("Postgres", "MySQL"), 2L), Spec("m", bridge, 5L))
+        val specs = listOf(Spec("a", orders, 1L), Spec("b", orders.replace("Postgres", "MySQL"), 2L), Spec("m", both, 5L))
         assertTrue(store.commit(store.read().revision, mutation(specs)))
-        val consolidator = MemoryConsolidator(store, NoClerk, MemoryConsolidationPolicy(maxSimilarPerKind = MemoryConsolidationPolicy().maxSimilarPerKind + (MemoryNodeKind.Context to 2)))
+        val consolidator = MemoryConsolidator(store, NoClerk, MemoryConsolidationPolicy())
         repeat(80) {
             val result = consolidator.processNext(10L)
             if (result is MemoryConsolidationResult.Idle) return store.read()
@@ -72,7 +71,7 @@ class NativeConsolidatorWiringTest {
             assertTrue(rustBank.bankFilePath != null, "a Rust-owned bank is a file")
             val native = consolidate(rustBank).shape()
             val mirrored = consolidate(rustMemoryStore()).shape()
-            assertTrue(native.first.any { it.first.startsWith("bridge:") }, "the bridge fold was made")
+            assertTrue(native.first.any { it.first.startsWith("consolidated:") }, "the memories became one")
             assertEquals(mirrored, native)
         } finally {
             rustBank.close()

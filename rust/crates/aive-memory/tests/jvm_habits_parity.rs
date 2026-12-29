@@ -8,7 +8,6 @@
 use aive_memory::habits::action::{
     frame_text, secret_shaped, ActionBody, ActionGate, ActionRecord,
 };
-use aive_memory::habits::caution;
 use aive_memory::habits::cues;
 use aive_memory::habits::decisions;
 use aive_memory::habits::json::Jv;
@@ -108,7 +107,6 @@ fn expected(kind: &str, input: &str) -> String {
         }
         "I" => aive_memory::habits::action::looks_like_identifier(input).to_string(),
         "TK" => aive_memory::habits::action::tokens_of(input).join("\u{2}"),
-        "R" => caution::recognize(input, &["ci".to_string(), "build".to_string()]).join("\u{2}"),
         "D" => decisions::parse(input)
             .into_iter()
             .map(|d| {

@@ -49,7 +49,7 @@ The root Gradle settings are the authoritative active build graph.
 
 ### Inside `shared/`
 
-Source sets: `commonMain` (everything portable), `androidMain`, `desktopMain`, and `jvmArchiveMain` (JVM-only archive code compiled into both JVM targets).
+Source sets: `commonMain` (everything portable), `androidMain`, `desktopMain`, and code compiled into both JVM targets: `jvmArchiveMain` (archives), `jvmNativeMain` (the Rust bindings), `jvmOrtMain` (on-device ONNX models) and `jvmSandboxMain` (the MCP script sandbox).
 
 The packages under `commonMain/.../geministrator/` are:
 

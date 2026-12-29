@@ -21,6 +21,14 @@ pub enum NodeKind {
 }
 
 impl NodeKind {
+    /// Whether it is a mention of a thing (a name, an act, a phrase, a category) and not a memory of its own.
+    pub fn is_thing(self) -> bool {
+        matches!(
+            self,
+            NodeKind::NounTag | NodeKind::VerbTag | NodeKind::Phrase | NodeKind::Category
+        )
+    }
+
     /// Every kind, in declaration order.
     pub const ALL: [NodeKind; 11] = [
         NodeKind::Context,
@@ -66,7 +74,13 @@ impl NodeKind {
         )
     }
 
-    /// `MemoryVariantRegister.CLAIM_KINDS`: kinds that carry statements.
+    /// Clerk-made kinds that are merged with one another when they are alike. A tag is not: it is one record already, and its likeness to
+    /// another is their link in the graph of tags.
+    pub fn is_consolidated(self) -> bool {
+        self.is_clerk_memory() && !matches!(self, NodeKind::NounTag | NodeKind::VerbTag)
+    }
+
+    /// Kinds that carry statements.
     pub fn is_claim(self) -> bool {
         matches!(
             self,
@@ -84,8 +98,7 @@ pub enum Relation {
     Categorizes,
     SimilarTo,
     AssociatedWith,
-    Supersedes,
-    CondensedFrom,
+    ConsolidatedFrom,
     Diverges,
     Attests,
     VariantOf,
@@ -182,37 +195,23 @@ pub struct Bank {
     pub edges: Vec<Edge>,
 }
 
+/// What a pass writes: add-only nodes and edges.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Batch {
+    pub nodes: Vec<Node>,
+    pub edges: Vec<Edge>,
+}
+
 /// The fields of `MemoryConsolidationPolicy` the passes read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Policy {
     pub minimum_similarity_weight: f32,
-    pub condensation_batch_size: usize,
-    pub max_similar_per_kind: Vec<(NodeKind, usize)>,
 }
 
 impl Default for Policy {
     fn default() -> Self {
         Policy {
             minimum_similarity_weight: 0.82,
-            condensation_batch_size: 3,
-            max_similar_per_kind: vec![
-                (NodeKind::Context, 8),
-                (NodeKind::NounTag, 12),
-                (NodeKind::VerbTag, 12),
-                (NodeKind::Phrase, 8),
-                (NodeKind::Summary, 6),
-                (NodeKind::Category, 8),
-            ],
         }
-    }
-}
-
-impl Policy {
-    /// `maxSimilarPerKind[kind] ?: Int.MAX_VALUE`.
-    pub fn threshold(&self, kind: NodeKind) -> usize {
-        self.max_similar_per_kind
-            .iter()
-            .find(|(k, _)| *k == kind)
-            .map_or(usize::MAX, |(_, n)| *n)
     }
 }

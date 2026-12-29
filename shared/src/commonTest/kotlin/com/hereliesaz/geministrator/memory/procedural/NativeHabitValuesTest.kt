@@ -6,7 +6,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The habit logic over formed values, answered by the native core (slice 6 of docs/RUST-MEMORY-SWITCHOVER.md, fifth step). */
+/** The habit logic over formed values, answered by the native core (slice 6 of docs/archive/RUST-MEMORY-SWITCHOVER.md, fifth step). */
 class NativeHabitValuesTest {
     private fun habit(operation: String, uses: Int, verified: Int) = FormedHabit(
         executorKind = "GitHubAction", operation = operation, uses = uses, completedUses = uses, failedUses = 0, verifiedUses = verified,
@@ -17,13 +17,13 @@ class NativeHabitValuesTest {
     @Test
     fun eligibilityReadsTheCountsAndTheStandInIsTheSumOfItsMembers() {
         val ci = "github-action:ci.yml"
-        assertEquals(listOf(true, false), habitValuesEligibleNatively(listOf(habit(ci, 4, 3), habit(ci, 4, 2)), null))
+        assertEquals(listOf(true, false), habitValuesEligibleNatively(listOf(habit(ci, 4, 3), habit(ci, 4, 2)), ReplayLedgerState()))
         val member = { uses: Int -> habit("service:mcp-action:sha256:${"a".repeat(64)}", uses, 0).copy(executorKind = ActionHabits.EXECUTOR_KIND) }
         val op = ActionHabits.operationOf("sha256:" + "b".repeat(64))
         val stand = habitValuesAggregateNatively(listOf(member(1), member(2)), op)
         assertEquals(3, stand.uses)
-        assertEquals(listOf(true), habitValuesEligibleNatively(listOf(stand), null))
-        assertEquals(listOf(false), habitValuesEligibleNatively(listOf(habitValuesAggregateNatively(listOf(member(1), member(1)), op)), null))
+        assertEquals(listOf(true), habitValuesEligibleNatively(listOf(stand), ReplayLedgerState()))
+        assertEquals(listOf(false), habitValuesEligibleNatively(listOf(habitValuesAggregateNatively(listOf(member(1), member(1)), op)), ReplayLedgerState()))
     }
 
     @Test

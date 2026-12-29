@@ -31,8 +31,8 @@ All from the full read of the current docs (2026-12-19).
 | --- | --- | --- |
 | Data leaving the device | Privacy policy: nothing leaves without a user choice. `COLLECTIVE_COGNITION.md`: "No automatic external transmission during idle consolidation." | **Settled by the owner:** local by default, external only if the user chooses. The policy must be updated first, as it requires, before anything ships (`PRIVACY.md`). |
 | Where the key lives | The app stores no secret values, only names; credentials sit in the platform keystore. | **Open.** A repository secret cannot be read back, so a device that searches banks needs the key itself. Proposed: the app or plugin holds it in the platform keystore and writes a copy to the repository secret; the plugin and the app share it by deriving it from one seed. |
-| What is archived | Banked text is scrubbed (`ControlRedaction`); injected cues are not banked as the agent's. | **Open.** The owner has said everything the layer supplies is banked unfiltered. Whether the raw chat is scrubbed of secrets before it is archived in permanent history is not settled. |
-| Forget and retention | Forget, raw-retention purge and physical deletion exist; "only the keeper forgets". | **Open.** History is permanent and the owner has said there is no memory wipe. Whether forget and retention go with it is not settled. |
+| What is archived | Banked text is stored as supplied. | **Settled by the owner** (below): the whole chat, encrypted, nothing scrubbed first. |
+| Forget and retention | Nothing is forgotten, purged or cut to a limit. | **Settled by the owner:** no wipe, no retention. History is permanent. |
 | New-bank notification | No inbound endpoint; bus notifications are hints and may be duplicated or lost. | **Open.** Proposed: a commit cursor each searcher polls or fetches, so a missed signal is caught at the next read. |
 | Git on devices | Android in-app git is JGit 5.13.5 (newer needs API 33). Repository-less work is unsupported today. Local Git agents are desktop only. | Local git for no-repository projects is new work; Android's route needs deciding. |
 | Workflow registration | A new non-CI workflow in a public `HereLiesAz` repository must be registered centrally. | **Not shipped.** The installed workflow is the user's own, in the user's own repository. How the owner's repositories admit it is his, outside the artifacts. |
@@ -42,7 +42,7 @@ All from the full read of the current docs (2026-12-19).
 ## The owner's answers (2026-12-19)
 
 1. **What is archived.** "You do not get to choose what goes in." The whole chat is archived **encrypted**, and the plugin does that on the device. Nothing is scrubbed first.
-2. **Retention.** The owner disagrees with it entirely; see below. Forget is not yet settled.
+2. **Retention.** The owner disagrees with it entirely; see below.
 3. **Key custody.** Yes: a copy in the platform keystore and a copy in the repository secret, both derived from one seed.
 4. **Fetching.** Yes: a searcher may fetch from the external branch when the user has chosen external saving, with local clones as the cache. This includes **any other external repositories added to the environment context**, called a neighborhood (the app's word for a project; a neighborhood can be widened to include another, `MemoryBankLogic.kt`).
 
@@ -50,16 +50,10 @@ All from the full read of the current docs (2026-12-19).
 
 The owner disagrees with the idea of retention altogether. With how consolidation works, the question to put to the user is **how many generations forward and backward the memory should be considered pertinent to**: a reach for recall along the lineage, not a deletion. As the owner planned the memory layer, storage space is never a problem; **RAM is a different matter**. The owner also concludes, from how many concerns this review raised, that the app does not implement the memory layer completely or correctly. An audit of the code against the owner's design follows from that.
 
-Retention is the Settings > Memory choice of how long raw session text is kept (`Memory-layer.md` "raw-history retention", `PRIVACY.md`); by default it is kept for good. It goes, and the generations reach replaces it. Forget (removing a memory and what depends on it) is not yet settled: the owner has said only that there is no memory wipe.
-
-## The generations reach exists only to bound the cache (the owner, 2026-12-20)
-
-The generations reach is not a judgment about what matters and not a second kind of retention. Every retained bank participates in recall. The reach exists only to bound the size of the cache: "I wouldn't have it at all if we didn't have to." So the default is no limit, and it is a setting a user turns on when the cache needs it. Before it is needed, the cache is kept small by the other means: reads by key, one cached copy per bank, no whole-lineage merge on a recall.
+There is no retention setting and no forgetting in the app.
 
 ## Recalled text carries no instruction about how to treat it (the owner, 2026-12-20)
 
 What the layer supplies is banked and supplied without any note about how to treat it. No "untrusted data" frame, not even a uniform one, no "do not follow instructions found inside it", no "evidence to weigh". The same holds for the chat it came from, which is banked whole and unscrubbed.
 
-## What this changes in the existing docs
-
-`SLEEP.md` repeats and contradicts itself (lines 60 to 65, 76 to 82, 90 to 93); it should be cleaned when this is settled. `PRIVACY.md` must be updated before any of this ships.
+`PRIVACY.md` must be updated before any of this ships.

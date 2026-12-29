@@ -163,7 +163,12 @@ fn every_imported_record_is_added_under_its_own_prefix_and_nothing_held_is_touch
     // Each copy's evidence points at its own copy's definition and receipt.
     for e in &held.evidence {
         assert!(held.definitions.iter().any(|d| d.reference == e.procedure));
-        assert!(held.traces.iter().any(|t| t.receipt_key() == e.receipt_id));
+        let receipt = held
+            .traces
+            .iter()
+            .find(|t| t.receipt_key() == e.receipt_id)
+            .expect("its receipt");
+        assert_eq!(receipt.task_run_id, e.task_run_id);
     }
     // A source is addressed by the digest of its bytes: identical bytes are one source.
     assert_eq!(held.artifacts, vec![source]);
@@ -171,5 +176,31 @@ fn every_imported_record_is_added_under_its_own_prefix_and_nothing_held_is_touch
     assert_eq!(
         added_with(&ProcedureSnapshot::default(), "ic.", &held),
         ProcedureMutation::default()
+    );
+}
+
+#[test]
+fn two_long_ids_that_differ_only_at_the_end_stay_two_when_imported() {
+    let of = |end: &str| {
+        ProcedureTrace::new(
+            "workflow",
+            "p",
+            &format!("{}{end}", "r".repeat(100)),
+            "t",
+            ProcedureTracePhase::Reconcile,
+            "X",
+            ProcedureTraceOutcome::Completed,
+            1,
+        )
+    };
+    let incoming = ProcedureSnapshot {
+        traces: vec![of("1"), of("2")],
+        ..Default::default()
+    };
+    let added = added_with(&incoming, &"p".repeat(60), &ProcedureSnapshot::default());
+    assert_eq!(added.traces_to_add.len(), 2);
+    assert_ne!(
+        added.traces_to_add[0].task_run_id,
+        added.traces_to_add[1].task_run_id
     );
 }

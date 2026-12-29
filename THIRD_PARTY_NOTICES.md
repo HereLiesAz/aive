@@ -6,8 +6,8 @@ keep their own licenses; see `LICENSING` for the layout.
 ## WordNet
 
 Bundled, repacked by `tools/memory_lexicon`, as `shared/src/commonMain/composeResources/files/aive-wordnet-v1.txt.gz`
-(the notice below is also embedded in that file). Used by the programmatic memory clerks, contrast
-detection and tag keywords.
+(the notice below is also embedded in that file). Used by the built-in memory clerks, contrast
+detection and tag keywords. The data is WordNet 3.1; its files carry the 3.0 notice.
 
 ~~~
 WordNet Release 3.0
@@ -42,6 +42,19 @@ and/or database.  Title to copyright in this software, database and
 any associated documentation shall at all times remain with
 Princeton University and LICENSEE agrees to preserve same.
 ~~~
+
+## Universal Dependencies English-EWT
+
+The English Web Treebank of Universal Dependencies
+(https://github.com/UniversalDependencies/UD_English-EWT), by its contributors, listed in that repository. Licensed under
+Creative Commons Attribution-ShareAlike 4.0 International (https://creativecommons.org/licenses/by-sa/4.0/).
+
+Two files here are made from it and are under the same license, not Apache-2.0:
+
+- `shared/src/commonMain/composeResources/files/aive-pos-tagger-v1.txt.gz`, bundled in the app: the weights of a part-of-speech
+  tagger trained on it by `tools/memory_lexicon/train_pos_tagger.py` (changed: only word and tag statistics are kept). The notice is
+  also embedded in the file. Used by the built-in memory clerks.
+- `tools/memory_lexicon/pos_tagger_golden.tsv`, not bundled: 200 of its test sentences with the tags that tagger gives them.
 
 ## Font: Azrienoch
 
@@ -167,11 +180,11 @@ The corresponding source of the bundled proot, libtalloc and libandroid-shmem is
 
 | Model | Used for | License |
 |---|---|---|
-| Qwen/Qwen2.5-0.5B-Instruct and the memory / orchestration LoRA adapters trained on it | Local memory clerks and orchestration utilities | Apache License 2.0 (base model) |
+| Qwen/Qwen2.5-0.5B-Instruct and the orchestration LoRA adapters trained on it | Orchestration utilities | Apache License 2.0 (base model) |
 | Qwen2.5-0.5B-Instruct as a LiteRT-LM `.task` bundle (litert-community, pinned by SHA-256) | Small tasks on this device | Apache License 2.0 |
 | Liquid AI LFM3-1.7B as a LiteRT-LM `.litertlm` file (litert-community, offered in the Shop, pinned by commit, size and SHA-256) | A creature's mind on this device | LFM Open License v1.0: not licensed for commercial use by an organization with annual revenue of 10 million US dollars or more |
 | Liquid AI LFM3-VL-2B as a LiteRT-LM `.litertlm` file (litert-community, offered in the Shop, pinned by commit, size and SHA-256) | A creature's mind on this device that can read an image | LFM Open License v1.0, as above |
-| MiniLM sentence-embedding model (Association Linker) | Memory associations and summary embeddings | Apache License 2.0 — verify against the exact upstream model before release |
+| MiniLM sentence-embedding model (Association Linker) | Memory associations and summary embeddings | Apache License 2.0 (upstream: `sentence-transformers/all-MiniLM-L6-v2`) |
 
 ## Libraries
 

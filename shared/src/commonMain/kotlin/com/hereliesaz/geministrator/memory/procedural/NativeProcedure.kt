@@ -5,7 +5,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 
 /*
- * Slice 6 of docs/RUST-MEMORY-SWITCHOVER.md: the native procedure store and one call per workflow observer event
+ * Slice 6 of docs/archive/RUST-MEMORY-SWITCHOVER.md: the native procedure store and one call per workflow observer event
  * (rust/crates/aive-ffi/src/habits.rs). On Android and the desktop a library that is missing or from another API version throws
  * [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback. The Kotlin SQL store and the Kotlin verification, decision and
  * replay observers are gone; [InMemoryProcedureStore] is the store of tests with no file.
@@ -41,24 +41,23 @@ internal data class NativeHabitObservation(
     val replay: List<ProcedureTrace>,
     val notes: List<NativePolicyNote>,
     val choices: List<NativeHabitChoice>,
-    /** The replay ledger's text after the event, when the event changed it. */
-    val ledger: String?,
-    /** The ledger's text when it could not be read: kept by the host, never overwritten unseen. */
-    val unreadableLedger: String?,
+    /** Why the replay ledger could not be read or written, when it could not: the event is read again at the run's next one. */
+    val ledgerError: String?,
 )
 
 /** The verification, decision, flag and replay observers behind one call per event; each outcome is read once per instance. */
 internal interface NativeHabitObserver {
     /**
-     * [ledger] is the replay ledger's stored text (null turns replay learning off) and [replayAllowed] the host's opt-in. [proposable] says
-     * whether an effect-habit reference names a habit that can be proposed now (`MemoryRuntimeBridge.habitRefProposer`). The model-backed
+     * [ledger] is the replay ledger the observer reads and writes (null, or one that could not be opened, turns replay learning off) and [replayAllowed] the host's opt-in. [proposable] says
+     * whether an effect-habit reference names a habit that can be proposed now (`MemoryRuntimeBridge.habitRefProposer`); it is asked while the ledger is
+     * held, so it must not use the ledger. The model-backed
      * caution clerk of the flag observer is not asked.
      */
     fun observe(
         project: Project,
         definition: WorkflowDefinition,
         run: WorkflowRun,
-        ledger: String?,
+        ledger: HabitReplayLedger?,
         replayAllowed: Boolean,
         /** How a text habit forms (the keeper's settings); the defaults when null. */
         formation: HabitFormationSettings? = null,

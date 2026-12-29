@@ -60,10 +60,26 @@ class HeadlessMemoryEngine(
     private fun scratchCopyOf(file: File): File {
         val copy = File(checkNotNull(scratchDir), file.name)
         if (file.isFile && !copy.exists()) {
-            file.copyTo(copy)
             // A writer that has not closed (the app running, or one that died) has committed rows still only in the write-ahead log.
             val log = File(file.path + "-wal")
-            if (log.isFile) log.copyTo(File(copy.path + "-wal"))
+            // Null for a log that is not there.
+            fun stamp() = listOf(file, log).map { it.length() to runCatching { java.nio.file.Files.getLastModifiedTime(it.toPath()) }.getOrNull() }
+            // The writer may move rows from the log into the file between the two copies, and this process may not lock its bank: a pair
+            // is kept only if neither changed while it was copied.
+            repeat(COPY_ATTEMPTS) { attempt ->
+                if (attempt > 0) Thread.sleep(COPY_RETRY_MILLIS)
+                val before = stamp()
+                file.copyTo(copy, overwrite = true)
+                val copiedLog = File(copy.path + "-wal").also(File::delete)
+                try {
+                    if (log.isFile) log.copyTo(copiedLog)
+                } catch (gone: java.io.IOException) {
+                    // The log was removed as it was read; the stamp says so too.
+                }
+                if (stamp() == before) return copy
+            }
+            copy.delete()
+            error("The memory bank ${file.name} is being written and could not be read whole; try again")
         }
         return copy
     }
@@ -72,7 +88,7 @@ class HeadlessMemoryEngine(
     val banks = MemoryBanks(
         openBank = { workflowId ->
             val file = File(bankDir, memoryBankFileStem(workflowId) + ".db")
-            // Every bank is Rust's (docs/RUST-MEMORY-SWITCHOVER.md, slice 7). A read-only engine opens a scratch copy (or an empty scratch bank where there is
+            // Every bank is Rust's (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7). A read-only engine opens a scratch copy (or an empty scratch bank where there is
             // no file), so nothing under [bankDir] is created or changed and recall still has a file to read.
             desktopMemoryBank(if (readOnly) scratchCopyOf(file) else file, allowExternalReferences = true)
         },
@@ -125,17 +141,16 @@ class HeadlessMemoryEngine(
         controller.drain()
         val after = unfinishedAcrossBanks()
         val counts = banks.known().associateWith { id ->
-            val snapshot = banks.store(id).read()
-            BankCounts(snapshot.episodes.size, snapshot.nodes.size, snapshot.queue.count { it.status != MemoryQueueStatus.Complete })
+            BankCounts(banks.store(id).episodeIds().size, banks.store(id).memoryCount(), unfinishedIn(id))
         }
         return DrainReport(before, after, counts)
     }
 
-    private suspend fun unfinishedAcrossBanks(): Int =
-        banks.known().sumOf { id ->
-            // By status, by key: the queue is not read from a bank decoded whole.
-            MemoryQueueStatus.entries.filter { it != MemoryQueueStatus.Complete }.sumOf { status -> banks.store(id).queueEntries(status).size }
-        }
+    private suspend fun unfinishedAcrossBanks(): Int = banks.known().sumOf { unfinishedIn(it) }
+
+    /** By status, by key: the queue is not read from a bank decoded whole. */
+    private suspend fun unfinishedIn(id: String): Int =
+        MemoryQueueStatus.entries.filter { it != MemoryQueueStatus.Complete }.sumOf { status -> banks.store(id).queueEntries(status).size }
 
     /**
      * What the app would add to a user's message in [run]'s lineage: the `⟦memory⟧` cue cloud (tags, then key phrases as `- ` lines), or null
@@ -168,6 +183,8 @@ class HeadlessMemoryEngine(
 
     companion object {
         const val INDEX_FILE = "memory-index.json"
+        private const val COPY_ATTEMPTS = 50
+        private const val COPY_RETRY_MILLIS = 100L
         private const val LOCK_FILE = ".aive-memory.lock"
 
         private fun acquireLock(dir: File): Pair<FileChannel, FileLock> {

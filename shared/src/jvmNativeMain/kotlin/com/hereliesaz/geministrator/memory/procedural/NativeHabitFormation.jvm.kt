@@ -52,8 +52,6 @@ internal fun FormedHabitRecord.habit() = FormedHabit(
         keeper = flags.keeper,
         newest = flags.newest.map { receiptBodies.decodeFromString(ProcedureTraceFlag.serializer(), it) },
     ),
-    version = version,
-    earlierUses = earlierUses,
     openContrasts = openContrasts.map { it.contrast() },
     contrastsBeforeDecline = contrastsBeforeDecline.map { it.contrast() },
     lastDeliberation = lastDeliberation?.let { receiptBodies.decodeFromString(ProcedureTraceDeliberation.serializer(), it) },
@@ -66,7 +64,7 @@ internal fun FormedHabitRecord.habit() = FormedHabit(
             atEpochMillis = it.atEpochMillis,
             usesSince = it.usesSince,
             alternativeUses = it.alternativeUses,
-            retired = it.retired,
+            alternativeCompletedUses = it.alternativeCompletedUses,
         )
     },
     environments = environments.map { HabitEnvironment(it.name, it.uses) },
@@ -85,11 +83,11 @@ private fun FormedSequenceRecord.sequence() = FormedSequence(
 )
 
 internal actual fun formHabitsNatively(traces: List<ProcedureTrace>, settings: HabitSettings): List<FormedHabit> = native {
-    habitsForm(bodiesOf(traces), settings.offerAtUses, settings.controlledPassesToConsolidate).map { it.habit() }
+    habitsForm(bodiesOf(traces), settings.offerAtUses).map { it.habit() }
 }
 
 internal actual fun formSequencesNatively(traces: List<ProcedureTrace>, settings: HabitSettings): List<FormedSequence> = native {
-    habitSequencesForm(bodiesOf(traces), settings.offerAtUses, settings.controlledPassesToConsolidate).map { it.sequence() }
+    habitSequencesForm(bodiesOf(traces), settings.offerAtUses).map { it.sequence() }
 }
 
 internal actual fun formSlottedSequencesNatively(
@@ -101,7 +99,6 @@ internal actual fun formSlottedSequencesNatively(
         bodiesOf(traces),
         frames.map { (operation, frame) -> OperationFrame(operation, frame) },
         settings.offerAtUses,
-        settings.controlledPassesToConsolidate,
     ).map { FormedSlottedSequence(it.frames, it.runs, it.cleanRuns, it.lastSeenAt) }
 }
 
@@ -112,10 +109,10 @@ internal actual fun habitOfferTextNatively(
     settings: HabitSettings,
 ): NativeOfferText = native {
     NativeOfferText(
-        habitOfferText(bodiesOf(traces), settings.offerAtUses, settings.controlledPassesToConsolidate, objective, nowEpochMillis),
+        habitOfferText(bodiesOf(traces), settings.offerAtUses, objective, nowEpochMillis),
     )
 }
 
 internal actual fun describeHabitsNatively(traces: List<ProcedureTrace>, nowEpochMillis: Long, settings: HabitSettings): List<String> = native {
-    habitDescriptions(bodiesOf(traces), settings.offerAtUses, settings.controlledPassesToConsolidate, nowEpochMillis)
+    habitDescriptions(bodiesOf(traces), settings.offerAtUses, nowEpochMillis)
 }

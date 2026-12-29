@@ -1,3 +1,39 @@
+# Memory layer: bounded size (2026-12-29, PR 2016; not tested)
+
+The owner's rules:
+- Size is RAM and storage. At most the longest (perhaps several longest) chats, plus the vector graph and weights.
+- Below a critical mass it need not pay; past it, it must.
+- Nothing is deleted, hidden or marked. No "superseded", and no label in its place. No relevance trimming.
+- Memories are grouped by the graph and vectors alone, and similar ones are consolidated: two sentences become one that says what both said, in their words only.
+- Tags are literal keywords; gists and summaries are made of the chat's text; linking is by vector.
+
+Today: a session's text is stored three times (episode, sections, context memories); a bank loads whole into RAM;
+`Supersedes` links are written, and recall and later passes skip their targets.
+
+## Steps
+- [x] Text once: every string is one row; a section, a memory or a prompt in the chat's own words is a stretch of it
+- [x] Vectors saved one byte a dimension
+- [x] Consolidation of sentences: two overlapping sentences become one, in their words only
+- [x] Sentences that share no words: the graphs say what is one thing and one act, the vectors choose the sentence
+- [x] Graph of vectors: a lookup by surroundings for memories and things; a consolidated memory stands in for its members
+- [x] Recall adds what it finds; ties kept by words and meaning
+- [x] Graph of tags in the bank, its links decided by the graph, and recall through it (beside the context step: on the real chat 92% with context alone, 92-93% with both, 85% with neither)
+- [x] Merging finds its pairs from saved vectors and stores none
+- [x] Stop making links between memories and summaries of links; delete what made them
+- [x] One record per tag, held in a list by each memory; words are looked up on disk, not in RAM
+- [x] Fold habits: runs of one action become the habit, with its counts
+- [x] Banking and consolidating a chat read by key, not the whole bank; a chat's words are looked up on disk, not in a table in RAM; nothing takes a chat out of the queue unlearned
+- [x] The rest of the audit (`memory-audit-2026-12-29.md`): Rust passes that read whole, bugs, false docs, licence notices, tests that prove nothing
+- [ ] Keep the graph of vectors between runs instead of making it on the first recall
+- [ ] The lower vector cutoff for linking memories (links need 0.75; the owner's example pair scores 0.43): the owner's to set
+- [x] Remove `Supersedes`: writer, recall mask, BM25 masking, `validUntil`, pass exclusions
+- [ ] RAM holds representatives and their vectors; members are read from disk when a representative matches
+- [ ] Keyword index on disk still reaches a member its representative does not resemble
+- [ ] Measure: stored bytes and resident bytes per 1,000 chat bytes, at 1, 10, 100 sessions. One 172 KB chat: 4.8 MB on disk, 0.3 MB in RAM. The design says a first session must not double or triple in size: on disk it still does
+- [ ] Tests: no record leaves the store; no memory is excluded from recall; the text is stored once
+- [x] Docs: `Memory-layer.md`, `GRAPH_OF_TAGS.md` and the memory docs around them, `CHANGELOG.md`
+- [x] Recall from disk instead of a snapshot in RAM; the vector model loaded only when it is needed
+
 # Menu audit (2026-12-26): three PRs, each merged when its checks pass
 
 ## A. Broken, and the leftovers from #1996
@@ -154,3 +190,15 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [x] Az: register the OAuth app (device flow on); set `GitHubDeviceLogin.CLIENT_ID`
 - [x] Signed-in name and picture under Repositories (optional identity)
 - [ ] Later: Google sign-in; encrypted sync to a private repository (docs/roadmap.md)
+
+## Memory layer to its design (2026-12-29, PR 2016; findings in tasks/memory-audit-2026-12-29.md)
+- [x] Delete both trained-clerk attempts (Rust, Kotlin, apps, tools, notebooks, docs)
+- [x] Data loss and wrong results: the critical bugs
+- [x] Nothing supersedes, hides, drops or judges
+- [x] Tags, summaries and gists are literal chat text
+- [x] Grouping by graph and vector alone
+- [ ] Text stored once; int8 vectors; representatives in RAM, members on disk; measured at 1, 10 and 100 sessions
+- [x] Remaining bugs, dead code, untested guards
+- [x] Tests that lock in the old rules replaced
+- [x] Docs; UD English-EWT licence notice
+- [ ] Ask Az: delete the unused files of the `memory-layer-epoch8` release

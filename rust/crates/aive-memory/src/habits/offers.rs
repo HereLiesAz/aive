@@ -1,4 +1,4 @@
-//! Picks the few formed habits worth putting in front of a model and says what memory knows about each as
+//! Picks the formed habits a task names and says what memory knows about each as
 //! plain facts and counts (`HabitOffers.kt`). It does not score a habit as good or bad, and the text it
 //! writes never tells the reader what to do: a habit is something the model may use or not.
 
@@ -9,7 +9,8 @@ use super::sequences::FormedSequence;
 use super::trace::ProcedureDeliberationOutcome;
 use std::collections::HashSet;
 
-pub const MAX_OFFERS: usize = 3;
+/// A prompt has a size: this is how much of it one habits block may take. What does not fit is counted and named
+/// ([`fit`]), and stays in the store and on the Habits screen.
 pub const MAX_CHARS: usize = 1500;
 const MILLIS_PER_DAY: i64 = 86_400_000;
 
@@ -55,14 +56,13 @@ pub fn cues_of(operation: &str) -> Vec<String> {
         .collect()
 }
 
-/// The offered habits whose cue appears in `objective`, most matched first, then most used. At most
-/// [`MAX_OFFERS`]. A habit still forming is never offered; an active override is shown wherever its cue
-/// appears, even before the habit is offered.
+/// The offered habits whose cue appears in `objective`, most matched first, then most used. A habit
+/// still forming is never offered; one with an override is shown wherever its cue appears, even before that.
 pub fn select<'a>(habits: &'a [FormedHabit], objective: &str) -> Vec<HabitOffer<'a>> {
     let task_words: HashSet<String> = words(objective).into_iter().collect();
     let mut offers: Vec<HabitOffer<'a>> = habits
         .iter()
-        .filter(|h| h.offered() || h.active_override().is_some())
+        .filter(|h| h.offered() || h.habit_override.is_some())
         .filter_map(|habit| {
             let matched: Vec<String> = cues_of(&habit.operation)
                 .into_iter()
@@ -81,7 +81,6 @@ pub fn select<'a>(habits: &'a [FormedHabit], objective: &str) -> Vec<HabitOffer<
             .then(b.habit.uses.cmp(&a.habit.uses))
             .then_with(|| cmp_utf16(&a.habit.operation, &b.habit.operation))
     });
-    offers.truncate(MAX_OFFERS);
     offers
 }
 
@@ -90,23 +89,62 @@ pub fn render(offers: &[HabitOffer<'_>], now_epoch_millis: i64) -> Option<String
     if offers.is_empty() {
         return None;
     }
-    let header = "Habits formed from earlier runs. This is information only: nothing here runs, and you may use one of them or not.";
-    let mut entries = Vec::new();
-    let mut length = len_utf16(header);
-    for offer in offers {
-        let entry = entry(offer.habit, now_epoch_millis);
-        if length + len_utf16(&entry) + 1 > MAX_CHARS {
+    let entries: Vec<(String, String)> = offers
+        .iter()
+        .map(|o| (o.habit.reference(), entry(o.habit, now_epoch_millis)))
+        .collect();
+    Some(fit(
+        "Habits formed from earlier runs. This is information only: nothing here runs, and you may use one of them or not.",
+        &entries,
+    ))
+}
+
+/// `header` and the entries (each a name and its text) on lines below it, in at most [`MAX_CHARS`]. When they do not
+/// all fit, whole entries are shown while there is room and a last line counts and names the others, so a reader
+/// always knows there is more.
+pub fn fit(header: &str, entries: &[(String, String)]) -> String {
+    /// Kept free for the last line.
+    const NOTE: usize = 240;
+    let whole = std::iter::once(header)
+        .chain(entries.iter().map(|e| e.1.as_str()))
+        .collect::<Vec<_>>()
+        .join("\n");
+    if len_utf16(&whole) <= MAX_CHARS {
+        return whole;
+    }
+    let room = MAX_CHARS - NOTE;
+    let mut out = header.to_string();
+    let mut shown = 0;
+    for (_, text) in entries {
+        if len_utf16(&out) + 1 + len_utf16(text) > room {
             break;
         }
-        length += len_utf16(&entry) + 1;
-        entries.push(entry);
+        out.push('\n');
+        out.push_str(text);
+        shown += 1;
     }
-    if entries.is_empty() {
-        return None;
+    if shown == 0 {
+        let left = room.saturating_sub(len_utf16(&out) + 1);
+        out.push('\n');
+        out.push_str(&take_utf16(&entries[0].1, left));
+        out.push_str(" ... (cut here for length)");
+        shown = 1;
     }
-    let mut all = vec![header.to_string()];
-    all.extend(entries);
-    Some(all.join("\n"))
+    let rest: Vec<&str> = entries[shown..].iter().map(|e| e.0.as_str()).collect();
+    if !rest.is_empty() {
+        let names = rest.join(", ");
+        let most = NOTE - 80;
+        let named = if len_utf16(&names) > most {
+            format!("{} ...", take_utf16(&names, most))
+        } else {
+            names
+        };
+        out.push_str(&format!(
+            "\nNot shown here for length, {} more: {named}",
+            rest.len()
+        ));
+    }
+    out
 }
 
 /// The `Habits` block text: offered habits, then offered sequences, or none when neither applies.
@@ -126,7 +164,7 @@ pub fn offer_text(
     (!joined.kblank()).then_some(joined)
 }
 
-/// The sequences whose first step a task names, at most two.
+/// The sequences whose first step a task names.
 pub fn select_sequences<'a>(
     sequences: &'a [FormedSequence],
     objective: &str,
@@ -139,7 +177,6 @@ pub fn select_sequences<'a>(
                 .iter()
                 .any(|c| task_words.contains(c))
         })
-        .take(2)
         .collect()
 }
 
@@ -148,20 +185,23 @@ pub fn render_sequences(sequences: &[&FormedSequence], now_epoch_millis: i64) ->
     if sequences.is_empty() {
         return None;
     }
-    let mut lines = vec![
-        "Done together, in this order, in earlier runs (the order is observed, not a dependency):"
-            .to_string(),
-    ];
-    for s in sequences {
-        lines.push(format!(
-            "- {}: in {} runs, {} of them with every step clean. Last seen {}.",
-            s.operations.join(", then "),
-            s.runs,
-            s.clean_runs,
-            ago(s.last_seen_at_epoch_millis, now_epoch_millis)
-        ));
-    }
-    Some(take_utf16(&lines.join("\n"), MAX_CHARS))
+    let entries: Vec<(String, String)> = sequences
+        .iter()
+        .map(|s| {
+            let steps = s.operations.join(", then ");
+            let text = format!(
+                "- {steps}: in {} runs, {} of them with every step clean. Last seen {}.",
+                s.runs,
+                s.clean_runs,
+                ago(s.last_seen_at_epoch_millis, now_epoch_millis)
+            );
+            (steps, text)
+        })
+        .collect();
+    Some(fit(
+        "Done together, in this order, in earlier runs (the order is observed, not a dependency):",
+        &entries,
+    ))
 }
 
 /// What the habits add up to, as counts only, so the keeper can see whether the machinery is doing anything.
@@ -175,8 +215,7 @@ pub struct Stats {
     pub flags_handled: usize,
     pub flags_keeper: usize,
     pub open_contrasts_unanswered: usize,
-    pub active_overrides: usize,
-    pub superseded: usize,
+    pub overrides: usize,
     pub sequences: usize,
 }
 
@@ -193,11 +232,7 @@ pub fn stats(habits: &[FormedHabit], sequences: &[FormedSequence]) -> Stats {
             .iter()
             .filter(|h| !h.open_contrasts.is_empty() && h.last_deliberation.is_none())
             .count(),
-        active_overrides: habits
-            .iter()
-            .filter(|h| h.active_override().is_some())
-            .count(),
-        superseded: habits.iter().filter(|h| h.version > 1).count(),
+        overrides: habits.iter().filter(|h| h.habit_override.is_some()).count(),
         sequences: sequences.len(),
     }
 }
@@ -279,18 +314,6 @@ fn entry(habit: &FormedHabit, now: i64) -> String {
             values.join(", ")
         ));
     }
-    if habit.version > 1 {
-        out.push_str(&format!(
-            "\n  Version {}: {}{} history and not counted above.",
-            habit.version,
-            habit.earlier_uses,
-            if habit.earlier_uses == 1 {
-                " earlier use is"
-            } else {
-                " earlier uses are"
-            }
-        ));
-    }
     for c in &habit.open_contrasts {
         out.push_str(&format!(
             "\n  Open contrast: with {}, it has completed {} {} and been failed or turned back {} {}.",
@@ -312,34 +335,26 @@ fn entry(habit: &FormedHabit, now: i64) -> String {
         ));
     }
     if let Some(o) = &habit.habit_override {
-        if o.retired {
+        out.push_str(&format!(
+            "\n  Override by {}: \"{}\" Instead: \"{}\". Since it was written this habit has been used {} {}",
+            o.author,
+            quoted(&o.text),
+            quoted(&o.alternative),
+            o.uses_since,
+            times(o.uses_since)
+        ));
+        if let (Some(op), Some(uses), Some(completed)) = (
+            &o.alternative_operation,
+            o.alternative_uses,
+            o.alternative_completed_uses,
+        ) {
             out.push_str(&format!(
-                "\n  Earlier override by {} (retired: its alternative {} has been used {} times and is a habit of its own): \"{}\"",
-                o.author,
-                o.alternative_operation.as_deref().unwrap_or("null"),
-                o.alternative_uses.map_or("null".to_string(), |n| n.to_string()),
-                quoted(&o.text)
+                " and {op} {uses} {} ({completed} completed; any operation is offered as a habit at {} uses)",
+                times(uses),
+                HabitSettings::default().offer_at_uses
             ));
-        } else {
-            out.push_str(&format!(
-                "\n  Override by {}: \"{}\" Instead: \"{}\". Since it was written this habit has been used {} {}",
-                o.author,
-                quoted(&o.text),
-                quoted(&o.alternative),
-                o.uses_since,
-                times(o.uses_since)
-            ));
-            if let Some(passes) = o.alternative_uses {
-                out.push_str(&format!(
-                    " and {} {} {} (it becomes a habit of its own at {} uses)",
-                    o.alternative_operation.as_deref().unwrap_or("null"),
-                    passes,
-                    times(passes),
-                    HabitSettings::default().controlled_passes_to_consolidate
-                ));
-            }
-            out.push('.');
         }
+        out.push('.');
     }
     if let Some(d) = habit
         .last_deliberation
@@ -361,7 +376,7 @@ fn entry(habit: &FormedHabit, now: i64) -> String {
         out.push_str("\n  Flags: none yet.");
     } else {
         out.push_str(&format!(
-            "\n  Flags: {} by models that used it, {} by models that handled its results, {} by the user. Newest, quoted as written:",
+            "\n  Flags: {} by models that used it, {} by models that handled its results, {} by the user. Quoted as written, newest first:",
             flags.used, flags.handled, flags.keeper
         ));
         for flag in &flags.newest {

@@ -1,6 +1,6 @@
-# The Aive Memory Clerks — Training and Deployment Contract
+# The Aive's memory layer
 
-This document is normative for The Aive's local memory-clerk model family.
+This document is normative for the memory layer and its clerks.
 
 Memory clerks organize what was thought, said, done, requested, observed, or produced. They do not decide what should be thought.
 
@@ -8,49 +8,28 @@ Memory clerks organize what was thought, said, done, requested, observed, or pro
 
 ## Architecture
 
-The Aive uses two distinct local-inference families:
+Seven clerks read each banked chat, and all are algorithms: `Sectioner`, `SalienceFilter`, `NounTagger`, `VerbTagger`,
+`PhraseSynthesizer`, `SummarySynthesizer` and `CategoryClassifier`. The keeper may hand any of them to a hosted model ("Engines"
+below), through `MemoryGenerativeInferenceRuntime`. Consolidation and the contrast step are the engine's own.
 
-1. **Eight structured generative clerks** based presumptively on `Qwen/Qwen2.5-0.5B-Instruct`, with specialist LoRA/PEFT adapters where practical.
-2. **One semantic association clerk** based on a compact MiniLM-style embedding model and cosine similarity.
+all-MiniLM-L6-v2 (`MemoryEmbeddingModel`) turns texts into vectors. It is the only model of the memory layer that runs on the device.
+There is no trained clerk: both attempts at one (epoch 8, and the per-clerk adapters after it) were deleted on 2026-12-29.
 
-`AssociationLinker` is not a Qwen generation role. Do not train it as one.
-
-The eight generative roles are:
-
-- `Sectioner`
-- `SalienceFilter`
-- `NounTagger`
-- `VerbTagger`
-- `PhraseSynthesizer`
-- `SummarySynthesizer`
-- `CategoryClassifier`
-- `CondensationRewriter`
-
-The embedding role is:
-
-- `AssociationLinker`
-
-The corresponding runtime contracts are intentionally separate:
-
-- `MemoryGenerativeInferenceRuntime` — autoregressive structured generation for the eight Qwen-style clerks.
-- `MemoryEmbeddingInferenceRuntime` — vector embeddings for `AssociationLinker`.
-
-Do not reintroduce a unified inference contract that lets the association worker masquerade as a generator.
+Memories are not linked to each other for being alike. Each lists its tags, and the tags are linked by meaning:
+[The graph of tags](architecture/GRAPH_OF_TAGS.md).
 
 ## Governing boundary
 
 Memory clerks may:
 
 - segment
-- retain or omit obvious noise
+- score how much a section stands out (nothing is left out)
 - normalize
 - extract semantic entity indexes
 - extract semantic action indexes
 - synthesize short retrieval phrases
 - summarize bounded source material
 - categorize
-- associate related memories
-- condense redundant representations
 
 They must not independently decide:
 
@@ -73,61 +52,57 @@ Judgment, in this layer, means discouraging or withholding a memory on its merit
 hiding it, or dropping it because it seems less likely to hold. Nothing here does that. The contrast
 step (the `Diverges` marker, the variant register, recall returning both partners together) is part of
 consolidation and stays: it only notices and brings both to the agent. The layer never decides which
-memory holds; the agent's own words, banked as chat, do, and the weighted fold carries them (bridge
-fold, below).
+memory holds; the agent's own words, banked as chat, do.
 
-`AssociationLinker` may emit only semantic relatedness such as `SimilarTo` and `AssociatedWith`. It must never infer or emit a divergence.
-
-No model-backed clerk may write `Supersedes`: it is not in the relation list any model prompt offers
-(`MODEL_WRITABLE_RELATIONS`), and both model decoders (`StructuredMemoryMicroAgent`,
-`TextGenerationMemoryManagerAgent`) reject an answer that uses it, or the engine-owned kinds below.
+A model-backed clerk may write only `Indexes`, `Summarizes` and `Categorizes` (`MODEL_WRITABLE_RELATIONS`). Both model decoders
+(`StructuredMemoryMicroAgent`, `TextGenerationMemoryManagerAgent`) reject an answer with any other relation or an engine-owned kind.
 
 The engine enforces the boundary; it does not trust a clerk to keep it. Whatever runs a stage
 (programmatic, local model, hosted provider), `MemoryConsolidator` validates the answer in code:
 
 - Clerks only add. No answer edits or deletes a stored record.
 - Every derived node and section must point at sources inside its packet, and keep its source episode.
-- A condensation cluster is never offered to any clerk if two of its members assert different values
-  (a number, a quoted string, or negation in some but not all; `memoryClaimSignature`) or **contrast**
-  (same frame, different filler; below). Members are dropped from a cluster greedily until none
-  contrast or carry a divergence marker to each other, so agreeing members can still fold. The one
-  cluster with contrasting members is a bridge fold (below), which the engine writes itself: no clerk
-  sees it.
-- A condensation must restate its sources' values unchanged (same claim signature), create exactly one
-  memory, and link every source through `CondensedFrom`. A clerk that also emits `Supersedes` (or any
-  relation other than `CondensedFrom`/`AssociatedWith`) is rejected, and the cluster is declined once
-  it keeps failing.
-- **Consolidation rewrites the current memory; storage stays add-only.** After accepting a
-  condensation, the engine adds `Supersedes` from the generalized memory to every source: the members
-  are the same memory (similar, never contrasting), so the generalized memory is the new current
-  version and the sources become history. History is never deleted: it stays in the store with its
-  provenance, reachable through `CondensedFrom` and `MemorySnapshot.historyOf`, and fades from default
-  recall. A memory already folded into a condensation is not offered for condensation again. Every
-  rewrite is fitted to its size budget (below).
+- **Consolidation makes one memory of two that overlap; storage stays add-only.** Two sentences become one that says what both
+  said, in their words only, and is shorter than the two. The graphs and the vectors say which memories belong together. The graphs
+  say what is one thing: two words that share a meaning in WordNet; names the memory graph holds as alternatives never are. From the ways that leaves of saying
+  both, the vectors choose the closest to both. The new memory is linked to its members (`ConsolidatedFrom`); they are not hidden,
+  marked or removed. Code: `aive_memory::consolidate::{consolidation, names, writer}`.
+- **The graph of vectors finds what nothing connects.** Each name, act, phrase and category is where the memories that speak of it
+  are, in the vector model's space; a memory's context is where its things are as every other memory speaks of them. Two memories that
+  share no word are near when their surroundings are alike. Made from the saved vectors, read one at a time; one bit a number, 48 bytes
+  each. Measured on 1,400 memories from these docs, each half of a paragraph with no word in common: the other half is in the nearest
+  ten for 29% by context and 26% by the memories' own vectors, 46% by either (chance 0.7%).
+  Code: `aive_memory::consolidate::context`.
+- **It generalizes as the text does.** A consolidated memory speaks for its members in the graph of vectors once it has a vector: what they
+  said counts once, and the graph has one entry where it had several. Its members lead to what it leads to, and are recalled like any other.
+- **Recall adds what the graph of vectors finds.** After the ranked results come up to three memories nearest in context to the best one;
+  they displace none. On the same 1,400 memories, asked with
+  one half, the other half is recalled 59 times in 200 with them and 43 without. Made on the first recall (about 0.1 s for 1,400) and
+  again once the saved vectors change by a tenth; needs a vector model. Code: `GraphRecall::with_context`.
+- **Tied memories are kept by how much of the question they share.** One keyword in common scores as much as all of them, and recall ranks
+  only the first 24 or more; ties now go by words and meaning. Asked in a memory's own words, it comes first 195 times in 200 (46 before).
 - There is no forgetting. No episode, memory, link or register entry is ever removed; what changes is how
   memories are weighted and blended with new context, never whether they exist.
 
-Condensation exists to fold repeated and similar memories, as people do. The defect it must avoid is
-treating a **frame** match as similarity. Every statement has a frame (what it is about: its subject
+Every statement has a frame (what it is about: its subject
 and the question or predicate it answers) and a filler (what it says in that slot). "I chose Postgres
 for the database" and "I chose MySQL for the database" share a frame and differ in filler: they are
-not similar, they are a contrast, and memory keeps both until a later memory says both sides and the
-bridge fold takes them in (below). The implementation is a surface diff, not a lexicon.
+not similar, they are a contrast, and memory keeps both. The implementation is a surface diff, not a lexicon.
 
-### Contrast, variant register, divergence marker, bridge fold
+### Contrast, variant register, divergence marker
 
-All of this is deterministic code in the engine (`MemoryContrast.kt`, `MemoryVariantRegister.kt`),
+All of this is deterministic code in the engine (`aive_memory::consolidate::{contrast, variant}`),
 the same for every clerk engine, and none of it judges which memory is right.
 
-- **Contrast** (`MemoryContrast.between`): tokenize both texts, fold entity aliases
-  (`MemoryAliases`, a small explicit alias table: "Postgres", "PostgreSQL", "psql" are one name), and
+- **Contrast** (`contrast::between`): tokenize both texts, fold entity aliases
+  (a small explicit alias table: "Postgres", "PostgreSQL", "psql" are one name), and
   align them by longest common subsequence. The shared tokens are the frame; each gap is a slot. A pair
   contrasts when the shared part holds at least half the content words of the shorter text and some
   slot either holds different content words on both sides, at least one of which looks like a filler
   (a number or identifier, a capitalized name, a quoted string, or a value word such as
   `enabled`/`disabled`, `tabs`/`spaces`), or carries negation on one side only. A repeat, an aliased
   spelling or an added word ("…today") is not a contrast. When WordNet is loaded
-  (`MemoryContrastLexicon`, most frequent senses only, nouns and verbs): a slot whose words pair up
+  (`ContrastLexicon`, most frequent senses only, nouns and verbs): a slot whose words pair up
   as synonyms (a shared synset among each word's three most frequent senses: "begin"/"start",
   "car"/"automobile") is the same filler said two ways, not a contrast; and a slot holding two
   different concepts under one parent (most frequent senses in the same lexicographer file sharing a
@@ -136,35 +111,29 @@ the same for every clerk engine, and none of it judges which memory is right.
   ("dog"/"canine") is a generalization, not a sibling. Until WordNet has loaded, detection runs
   without it. This is a heuristic: it can miss a contrast phrased with different structure, and it
   can flag two lowercase names it reads as values.
-- **Divergence marker** (`Diverges`): when an episode reaches the condensation stage, before any
-  condensation, the engine compares each of its Context, Phrase and Summary memories with up to 48
+- **Divergence marker** (`Diverges`): when an episode reaches the consolidation stage, before any
+  consolidation, the engine compares each of its Context, Phrase and Summary memories with up to 48
   same-kind memories sharing a content word in the workflow's lineage bank (its own records and its
   ancestors'; never another workflow's read-only bank) and links every contrasting pair, writing the
   marker into the workflow's own bank. When a merge marries lineages, the engine compares the
   memories of the married sides and marks their contrasts in the merging workflow's bank
-  (`MemoryVariantRegister.mergeMutationFor`). The marker is structural and advisory: it says the two
-  differ, nothing more. A generalized memory inherits its sources' markers.
+  (`variant::merge_mutation_for`). The marker is structural and advisory: it says the two
+  differ, nothing more. A consolidated memory takes over its members' markers and attestations.
 - **Variant register**: for each frame, a `Frame` node and one `Variant` node per filler
   (`VariantOf`), and an `Attests` edge from every memory that states that filler. Each attestation
   records age (the memory's record time, its episode times and, when the text states an ISO date, that
   event date), context (sessions, project, workflow run, task run, role), subject (the frame's words
   before the first slot) and source episodes; a variant's occurrence count is its distinct source
-  episodes. It is add-only and keyed by content, so writing it twice is a no-op. Its edges are `VariantOf` and `Attests`
-  (`MemoryVariantRegister`). Nothing in it is ranked as correct.
+  episodes. It is add-only and keyed by content, so writing it twice is a no-op. Its edges are `VariantOf` and `Attests`. Nothing in it is ranked as correct.
 - **Recall unit**: every recall result with an unresolved divergence carries its divergent partners
   (`MemoryRecallHit.conflicts`, from `Diverges`) and, in banks an older release wrote, any deliberation
-  records about them, including partners that are superseded, out of the query's scope or did not match. Ranking, the result budget, the
+  records about them, including partners out of the query's scope or did not match. Ranking, the result budget, the
   attention dial and prompt rendering all handle a hit and its partners as one item; rendering adds
   whole units only and never cuts one in two. Surfacing is on by default (`includeConflicts = true`).
-- **Bridge fold**: a later memory that says both sides of a contrasting pair folds the pair with it,
-  by the ordinary weighted fold (next section). The contrast step marks, the agent reasons in its own
-  words, and consolidation folds those words with the memories they were about. There is no
-  `/deliberate`, no deliberation record and no structured conclusion for an agent to write: an agent
-  reasons a contradiction out loud and states what it found plainly, and that text is banked and
-  consolidated like any other session text. A divergent recall hit is shown with its partners as
-  `↔ diverges` and nothing else (no template). Banks an older release wrote may hold `Deliberation`
-  nodes, `Deliberates` edges and `Supersedes` edges with basis `deliberation`: they are still read
-  (recall, `historyOf`, valid time) and nothing writes them any more.
+- **What the agent makes of it** is chat like any other. There is no `/deliberate`, no deliberation record and no structured conclusion:
+  an agent reasons a contradiction out loud and states what it found, and that text is banked and consolidated like the rest. A
+  divergent hit is shown with its partners as `↔ diverges` and nothing else. Banks an older release wrote may hold `Deliberation` nodes
+  and `Deliberates` edges: they are still read and nothing writes them.
 
 ### What an agent sees in its chat (passive recall)
 
@@ -186,134 +155,14 @@ the same for every clerk engine, and none of it judges which memory is right.
   cue surfaced for it, or the agent following it. Each hit raises the depth one level, and the dwell
   falls by one for every 300 tokens that pass. Levels: the keyword cloud and a gist; key phrases
   (`MemoryResolution.Phrase`); finer summaries (more of them); and the detail the memories were
-  condensed from (`CondensedFrom` followed one step down, own bank only). The novelty window is keyed by
+  consolidated from (`ConsolidatedFrom` followed one step down, own bank only). The novelty window is keyed by
   memory and depth: a repeat at the same depth is held back, going deeper is not. Remembering is part
   of the memory ([RECONSOLIDATION.md](architecture/RECONSOLIDATION.md)): what was delivered is saved with
   the session as a recollection (`MemorySessionObserver.noteRecollection`, a part labelled `Recollection`
-  that names the memories it recalled). Nothing is written at the moment of surfacing; when the session is
-  consolidated, `MemoryRecollectionLinker` links what it produced to what it recalled (`Recalled` edges)
-  and links memories recalled together (`AssociatedWith`, `basis: co-recall`, every third time, up to four
-  per pair), and the usual fold decides whether anything is lost.
+  that names the memories it recalled). Nothing is written at the moment of surfacing.
 - **Gist rendering** (`MemoryGist.kt`). Injected recall shows the time range and lineage, a short
-  one-line summary (240 characters, 400 at the detail level), and notes for divergence and settled
-  contrasts; no numeric scores, no node ids, no full stored text. Storage is unchanged.
-
-### Resolved contrasts: the bridge fold
-
-Clerks never pick a side, and contrasting memories are never condensed on similarity. What folds a
-contrast is a later memory that says both sides, in the words of whoever worked it out. Nothing in the
-layer decides which side that is: the agent's own words, banked as session text, decide, and the
-weighted fold carries them.
-
-**A bridge** (`MemoryContrast.bridgeTerms`, `MemoryContrast.bridges`; the cluster search is
-`bridgeFolds` in `MemoryConsolidation.kt`; deterministic, no model, no judgment). A memory M is a bridge
-of a contrasting pair (A, B), two current memories of one kind (Context, Phrase or Summary) that carry a
-`Diverges` marker, when:
-
-1. M is of that kind and comes from an episode later than the episodes of both A and B.
-2. M is about the pair's subject. Two independent associations of M with the pair are joined by the
-   layer's complementary rule, `1 - (1 - vector)(1 - words)` (as every association is,
-   [Associative strength](architecture/TEMPORAL_MEMORY_AND_PROGRAMMATIC_ASSOCIATIONS.md#associative-strength-accumulates-on-a-saturating-exponential-curve)):
-   the vector's is the strongest `SimilarTo` strength from M to A or to B (the embedding or hashing
-   embedder's cosine, as the linker wrote it); the words' is the share of the frame's content words (the
-   frame the contrast step recorded on the marker) that M states, aliases folded. M is about the subject
-   when the combined strength reaches the condensation similarity threshold
-   (`minimumSimilarityWeight`, 0.82). A missing signal adds nothing: with no vector, a memory that states
-   the frame's words qualifies; with no word overlap, a strong vector alone qualifies; two middling ones
-   (0.6 and 0.6 give 0.84) can qualify together. Vectors cannot tell blue from black, which is why the
-   fillers are read from the text (next).
-3. M's text contains both fillers: every content word of each side's filler, slot by slot, aliases
-   folded, in any wording ("black, not blue", "was thought to be blue, but is black", "maybe blue,
-   maybe black").
-
-A contrast whose slot holds content on one side only (polarity: "enabled" against "not enabled") has no
-filler word to look for, so no memory bridges it. A memory that states one side only agrees with that
-side; it is not a bridge.
-
-**The fold.** The cluster is M, A and B, plus current memories of the same kind that are similar to one
-of them (`SimilarTo` at the condensation threshold) and state one side of the pair, up to the batch
-size. No clerk is asked, model or programmatic: choosing a wording would be choosing a side.
-
-- The new current version is built from M's own wording (the agent's words), fitted to the size budget
-  by the ordinary weighted fold ([Size](#size-a-memory-never-grows): the S-curve limit from the
-  contributors' sizes, life positions and weights; detail that does not fit becomes a separate linked
-  `detail:` memory).
-- Its claim-signature check (numbers, quoted strings, negation) is made against **M's** claims, not A's
-  and B's, which differ by design: M already states both values and any negation. The check is made
-  again on the fitted text.
-- The fitted text must still say both sides. If the size budget would cut one away, the fold is declined
-  for that cluster, as any condensation that fails its check is: the pair stays side by side and marked,
-  and is not offered again until its membership changes. A bridge that cannot keep both sides inside the
-  budget does not fold; the layer never keeps one by dropping the other.
-- The engine writes the usual edges: `CondensedFrom` from the version to every member and `Supersedes`
-  (basis `condensation`, with the valid-until the other condensations record) to every member. A, B
-  and M become history. The `Diverges` marker between A and B is settled by that supersession: recall
-  returns the single current memory, not a divergence unit. Nothing is deleted; provenance and the
-  `CondensedFrom` links to every source stay. Markers from the members to memories outside the cluster
-  are inherited by the version, as for any condensation.
-- If M says "maybe blue, maybe black", the version says that.
-
-**After the fold** the version is a current memory like any other, and later consolidations fold it with
-further memories, which is how its wording ages (the size curve strictly shrinks each rewrite until its
-floor). A cluster whose members state the same values and negation and do not contrast folds as before
-(a clerk, or the programmatic condenser). A cluster whose members differ is folded when its **newest**
-member (by source-episode time) settles the others: the result is the newest member's own wording, the
-claim-signature check (and its repeat after fitting) is made against the newest member's claims, and the
-older members become history through the usual `Supersedes`, with `CondensedFrom` and provenance kept. The
-newest member settles an older one when, in every slot where they differ, it states the older side's
-words (it names the filler it replaces), or the older side only adds a negated aside that the newest
-leaves out ("black, not blue" then "black"), or the newest only adds a polarity to words the older
-already states ("black" then "black, not blue"). A newest member that does not mention the older filler
-settles nothing, and neither does a polarity change alone ("enabled" then "not enabled"): those stay
-side by side and marked. No side is judged: recency and the member's own words carry the result.
-
-**Worked flow: the pen.**
-
-~~~text
-Memory A: "The pen is blue."          Memory B: "The pen is black."
-   (two sessions, two episodes; the contrast step marked them Diverges and registered both fillers)
-
- 1. The agent is trying to remember the colour of the pen.
- 2. The layer supplies keywords: pen, blue, black.
- 3. The agent thinks: "It is either blue or black, definitely can't be both."
- 4. The layer supplies both gists, A and B, as one unit (↔ diverges).
- 5. The agent thinks: "I'm remembering the pen as both blue and black. That's not right."
- 6. The agent goes and finds out for itself, then says so:
-    "It's black. I don't know why I remembered the pen being blue."
- 7. The session is banked, as chat, and becomes memory M.
- 8. Consolidation: M is later than A and B, is about the pen and says both blue and black. A, B and M
-    fold into one current version, in M's wording:
-    "The pen was thought to be blue, but the pen is actually black."
-    A, B and M are history (Supersedes); the marker between A and B is settled; recall returns one memory.
- 9. More sessions mention the pen is black. Each is folded with the current version by the ordinary
-    fold and the size curve, and each rewrite is a new current version over the last:
-    "The pen is black, not blue." -> "The pen is only black." -> "The pen is black."
-10. Every earlier version stays in the history of the last (MemorySnapshot.historyOf).
-~~~
-
-Step 9 is the owner's picture of how the wording ages, and it works as drawn, negation included:
-`MemoryBridgeFoldTest` walks the whole chain (the blue and black memories, the agent's bridge, "The pen is
-black, not blue.", "The pen is only black.", "The pen is black.") down to the short memory, with every
-earlier version in the history.
-
-Recall of the version is a single memory. It carries no resolution record of its own: the history is
-always retrievable explicitly (`MemoryLayerController.history`, `MemorySnapshot.historyOf`). It surfaces
-as a live divergence again only when new contrasting memory arrives: a memory that contrasts with the
-version is marked `Diverges` by the contrast step, and the pair is a divergence unit again.
-
-Banks an older release wrote may hold current versions made by absorbing an agent's recorded
-deliberation (`resolvesDeliberation`, `notChosen`, `Supersedes` with basis `deliberation`). They are
-still read: recall returns such a version as one memory with its resolution
-(`MemoryRecallHit.resolution`, rendered as "settled since; an earlier view was set aside",
-`MemoryGist.kt`), and a basis `deliberation` supersession ends no valid time. Nothing writes them now.
-Recall used to append one access event (`Recalled`) per delivery; that writer was removed in the
-2026-12-02 gap audit and access events are written again, by `MemoryRecollectionLinker`, when a
-recollection's session is consolidated ([RECONSOLIDATION.md](architecture/RECONSOLIDATION.md)).
-
-Unresolved differing memories stay separate and marked, so recall brings them to an ordinary agent
-together. That agent may notice the discrepancy ("wait a sec…"), reason about it out loud, and the
-resolution is banked as new experience through the same pipeline
-(`docs/architecture/MEMORY_BANKING_AND_ATTENTION.md`) and, once it says both sides, folds them.
+  one-line summary (240 characters; at the detail level the text cut to its size × its weight, between 400 and
+  1,500 characters), and what diverges from it; no numeric scores, no node ids, no full stored text. Storage is unchanged.
 
 ### Why not a self-edited knowledge wiki
 
@@ -340,7 +189,7 @@ The one place run history can change how an agent is instructed is outside this 
 deterministic heuristics over failures, fixes and the keeper's corrections propose an edit of a role's
 instructions, with its evidence, and applied only when the keeper approves it ([Procedural memory
 §10](architecture/PROCEDURAL_MEMORY.md)). The proposals are recorded (`RoleInstructionProposalLedger`),
-but no panel in the world shows them yet, so none can be approved today (planned).
+and shown for approval under Evolve.
 Memories themselves are never rewritten.
 
 ## Workflow banks and lineage
@@ -359,7 +208,7 @@ Memory is organised like version-control history.
 - **Merge.** A run that combines the work of two or more lineages has several parents; it marries
   their banks. Its lineage bank reads through every ancestry, and its writes continue the married
   lineage. On the merge the engine compares the married sides and marks their contrasts in the
-  merging workflow's bank (noticing, not judging; a bridge folds them, above).
+  merging workflow's bank (noticing, not judging).
 - **Project.** A project is the set of workflow runs regarding it. A project can expand at any time to
   incorporate another project and all its workflows (`MemoryLineage.expandProject`: an append-only
   record of who, why and when; never removed).
@@ -443,69 +292,36 @@ memory, the workflow that did the consolidation) and, when it came from one epis
 memory tagged with another workflow. The lineage is not stored on memories: it is derived at read time
 from the DAG. Recall shows each hit's producing workflow, session, project and the lineage path from
 the producing workflow to the reading one, merge points included (`MemoryRecallHit.provenance`,
-`MemoryLineage.lineagePath`). A derived memory links to all its sources (`CondensedFrom`), and the
+`MemoryLineage.lineagePath`). A derived memory links to all its sources (`ConsolidatedFrom`), and the
 sources keep their own tags, so the full provenance stays reachable. A merge workflow is part of both
-lineages, so a condensation it writes reaches both parent lineages through the DAG.
+lineages, so a consolidation it writes reaches both parent lineages through the DAG.
 
-### Size: a memory never grows
+### Size
 
-A memory's text has a size budget that follows an S-curve over its life, measured in characters. Each
-current version records its memory's original size (`originalSize`) and its life position
-(`rewritePass`: how many rewrites it has gone through, fractional after a combination). With σ the
-logistic function, L = `MEMORY_LIFESPAN_PASSES` (10), m = `MEMORY_MIDPOINT_FRACTION` × L (0.6 × 10),
-s = `MEMORY_STEEPNESS_PASSES` (1) and φ = `MEMORY_FLOOR_FRACTION` (0.2):
+- **A consolidated memory** is shorter than the texts it was made of put together. It has no other limit, and what it does not say is
+  still in its members.
+- **A summary of the outline tree** has a limit (`MemoryRewrite.kt`). A text records its original size and its life position n, how many
+  summaries deep it is. With σ the logistic function, m = 6, s = 1 and φ = 0.2:
 
-    f(n)      = (σ((n − m)/s) − σ(−m/s)) / (1 − σ(−m/s))        f(0) = 0
-    floor     = φ × original
-    budget(n) = floor + (original − floor) × (1 − f(n))
+      f(n)      = (σ((n − m)/s) − σ(−m/s)) / (1 − σ(−m/s))        f(0) = 0
+      floor     = φ × original
+      budget(n) = floor + (original − floor) × (1 − f(n))
 
-Budget for a 1,000-character memory with the defaults:
+  Several texts summarized together are folded pairwise in order of arrival, each by its weight w:
 
-| pass | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 12 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| budget | 1000 | 996 | 987 | 963 | 906 | 786 | 600 | 415 | 295 | 238 | 214 | 201 |
+      original' = (w_a × size_a + w_b × size_b) / (w_a + w_b)
+      n'        = (w_a × n_a + w_b × n_b) / (w_a + w_b)
+      limit     = max(floor', min(budget'(n' + 1), size_largest − 1))
 
-Little is lost early and near the floor; the steepest loss is just past the middle of the life.
-
-- **One memory rewritten** continues down its curve: the new version is at most budget(n + 1), strictly
-  smaller than the previous version (at least one character) until the floor, and never larger.
-- **Memories combined** (a condensation, a bridge fold, new information folded in) re-base
-  the curve. Contributors are folded pairwise in order of arrival; each next one is the new memory
-  meeting the current summary:
-
-      original' = (w_s × size_s + w_n × size_n) / (w_s + w_n)
-      n'        = (w_s × n_s + w_n × n_n) / (w_s + w_n)
-      floor'    = φ × original'
-      limit     = max(floor', min(budget'(n' + 1), size_previous − 1))
-
-  where size_previous is the largest contributor's size, so a rewrite is never as big as what it
-  replaces. Folding exact repeats (every contributor states the version's text) rewrites nothing.
-  The weight w of a contributor uses existing measures only: its associative strength (the
-  saturating accumulation over its `SimilarTo`/`AssociatedWith` edges, Hebbian co-recall links
-  included; [Associative strength](architecture/TEMPORAL_MEMORY_AND_PROGRAMMATIC_ASSOCIATIONS.md#associative-strength-accumulates-on-a-saturating-exponential-curve)),
-  joined with its stored SalienceFilter salience by the same complementary rule, scaled by its
-  confidence (derivation fidelity, [Confidence semantics](#confidence-semantics)):
-  `w = confidence × (1 − (1 − salience)(1 − strength))`.
-  Worked example: an old summary of 600 characters (w = 0.75, life position 4) meets a new memory of
-  200 (w = 0.25, position 0): original' = 500, floor' = 100, n' = 3, and the rewrite may be at most
-  min(budget'(4), 599) = 453 characters.
-
-Fitting a rewrite into its limit keeps sentences by retention weight: the SalienceFilter score
-([Programmatic sectioning and salience](architecture/MEMORY_DETERMINISTIC_SEMANTICS.md#programmatic-sectioning-and-salience))
-of each sentence, with the deliberations citing the predecessors (only banks an older release wrote hold any) as the prompt terms, IDF over the
-predecessors' sentences, repeats across predecessors, and the sentence's position. If no sentence fits,
-the best sentence's clauses are kept, then function words are dropped, then it is cut at a word.
-Sentences that do not fit become a separate new memory linked to the version (`detail:<id>`), not
-growth; every prior version stays in history. `MemorySnapshot.applyMutation` refuses any rewrite over
-its limit, on every store, whichever clerk wrote it.
+  A text's weight sets how large its share is, never whether it has one (`MemoryBlend`).
 
 ### Time ranges and occurrences
 
-A raw memory keeps its exact time: the date its text states (ISO yyyy-mm-dd), else its earliest
-source episode's time. A consolidated current version carries a time range instead (`timeFrom`,
+A raw memory keeps its exact time: its earliest source episode's. A date in the text is what the text is
+about, not when it was said. A consolidated current version carries a time range instead (`timeFrom`,
 `timeTo`: the earliest and latest over all contributors), and every further consolidation takes the
 union, so ranges only widen. It also carries how many times it happened in that range
-(`occurrences`: the distinct source episodes it was made from, older deliberation records excluded). Recall shows
+(`occurrences`: the distinct source episodes it was made from). Recall shows
 both ("~40 times, 2026-03-02 – 2026-09-28"); exact times come only from the history.
 
 ### Valid time
@@ -516,21 +332,12 @@ time (an artifact's or event's time, a commit time) records it as `occurredAtEpo
 (`MemorySessionEnvelope` and `MemoryBankRequest` take it too), and extraction stamps every node made
 from it with that time; otherwise valid-from is the ingest time. Rows stored before valid time
 existed read the same way (the field defaults to `createdAtEpochMillis` on decode; no schema change).
-A condensed version holds once all its sources do: its valid-from is the latest of theirs. A version
-absorbing a deliberation (older banks) kept the valid-from of the memory it restated.
+A consolidated memory holds once all its members do: its valid-from is the latest of theirs.
 
-A node has no stored end, since nodes are add-only. A memory stops being valid when the consolidator's
-deterministic coverage step supersedes it: each `Supersedes` edge it writes records `validUntil`, the
-version's valid-from (`MemorySnapshot.validUntilOf`; a legacy edge without it uses the version's
-valid-from); a bridge fold's `Supersedes` is one of them. A `Supersedes` with basis `deliberation`
-(older banks; nothing writes one now) ends nothing: choosing between versions is not a statement
-about time, and no model ever sets valid time.
+A memory has no end of validity. A later memory does not end an earlier one.
 
-Recall can be asked as of a time: `MemoryQuery.validAtEpochMillis` (and `MemoryTagQuery`) recalls
-only memories valid then, valid-from at or before it and not yet superseded, including memories
-superseded since; memories replaced by an absorbed deliberation (older banks) stay represented by their version.
-Such hits carry `validUntilEpochMillis`. As-of recall is lexical, keyword and graph; it skips the
-embedding signal. Without it, recall is unchanged: current memories only.
+Recall can be asked as of a time: `MemoryQuery.validAtEpochMillis` (and `MemoryTagQuery`) recalls only memories whose valid-from is at
+or before it. As-of recall is by words, tags and links; it skips the vectors.
 
 ### Raw history is never removed
 
@@ -543,14 +350,8 @@ history is held (`rawUsage`: characters and episodes), nothing more.
 
 ### Hardening of the memory layer (F9)
 
-- **Condensation is checked after it is fitted.** A condensed memory is cut to its size limit by weight;
-  the claim-signature check (numbers, quoted strings, negation) runs again on the fitted text, and a
-  version that no longer states its sources' values ("Port 8080 is not exposed" cut to "Port 8080 is")
-  is declined for that cluster instead of superseding its sources. The clerk is never asked which claim is right.
 - **The store has no replace, clear or delete.** `MemoryStore` offers reads and `commit` (a compare-and-set
-  append of a `MemoryStoreMutation`); the earlier `replace` and `replaceIfRevision`, which only forgetting,
-  raw-retention purging and whole-bank import used, are gone, and so is the SQL store's delete-everything
-  helper. `MemoryNeverDeletesTest` keeps the public API of the controller, the stores and the lineage free
+  append of a `MemoryStoreMutation`). `MemoryNeverDeletesTest` keeps the public API of the controller, the stores and the lineage free
   of any method that removes or replaces.
 - **Import and restore only add.** `importJson` (one swarm's export), `restoreEverythingJson` (a backup),
   `importChatArchives` and `importProceduresJson` deposit what they bring as new records beside what is held
@@ -563,8 +364,11 @@ history is held (`rawUsage`: characters and episodes), nothing more.
   same procedures file imported twice is held twice. The one exception is a source (`ProcedureArtifact`), which is addressed by the
   SHA-256 of its own bytes: identical bytes are one source, not stored again. `ChatArchiveParser` likewise keeps every message of an
   archive in order, repeats included (the same file chosen twice gets distinct message ids).
-- **Execution receipts are kept forever.** The procedural store caps no bank's receipts and deletes none. Habits are formed one
-  operation's receipts at a time through an indexed column (`traceOperations`, `tracesFor`), so every receipt counts.
+- **Runs fold into their habit.** The runs of one action (the same operation with the same values, in the same place, ended the same
+  way) become one record as they are written, with how often it ran and what followed it; the newest six runs of a workflow stay whole.
+  Runs are the same action only when they match exactly, never by likeness of meaning. Every run counts, folded or whole, and habits are formed
+  one operation at a time through an indexed column (`traceOperations`, `tracesFor`). What was said about a habit (flags, decisions, declined
+  approvals) stays whole. See [HABITS_AS_MEMORY.md](architecture/HABITS_AS_MEMORY.md#runs-fold-into-the-habit-rust-habitsfold).
 - **Banked text is banked as supplied; recalled text is supplied without a note.** The memory layer makes no judgment about what goes in: session envelopes, direct replies and collective deposits are not scrubbed or cut (`ControlRedaction` still scrubs the failure
   reasons and keeper messages that role-instruction proposals quote, and procedure traces). Recall blocks ("Relevant memory",
   "Memory timeline", "Recalled on request") and the memory protocol carry no note on how to treat the text, not even a uniform one:
@@ -593,12 +397,12 @@ session context
 → phrases
 → summaries
 → categories
-→ semantic associations
 → contrast step (divergence markers, variant register)
 → **summary tree** of the episode
-→ similarity-based condensation
+→ consolidation
 
-and, after every consolidation pass, **pair summaries** for the links made so far.
+When the queue is quiet, `AgentMemoryLayer.maintain` makes the vectors that memories and tags lack and puts those tags in the
+[graph of tags](architecture/GRAPH_OF_TAGS.md).
 
 Every abstraction must preserve provenance so a later agent can descend back to its source episode.
 
@@ -617,8 +421,8 @@ parked only when its id, kind and metadata alone exceed the budget.
 
 ### Summary tree (top-down, per banked episode)
 
-Once per episode, when its queue entry reaches Condensation (after the contrast step, before any
-condensation rewrites its memories), the engine builds a top-down summary tree
+Once per episode, when its queue entry reaches Consolidation (after the contrast step, before its
+memories are consolidated), the engine builds a top-down summary tree
 (`MemorySummaryTree`, `MemorySummaryTree.kt`):
 
 - **Units** are the episode's paragraphs: the Sectioner's sections in order, each split into its
@@ -632,67 +436,29 @@ condensation rewrites its memories), the engine builds a top-down summary tree
   split again.
 - **Leaves** are one paragraph (≈ one claim or action) kept verbatim.
 - **Every node** is a memory node (`MemoryNodeKind.Outline`) with `Outlines` edges parent → child,
-  `outlineLevel` (root 0), `outlinePath`, `cues` (top TF-IDF terms of its span) and `Indexes` edges
-  from the episode's noun/verb tags it mentions; the lineage store stamps the producing workflow
+  `outlineLevel` (root 0), `outlinePath`, `cues` (top TF-IDF terms of its span); the lineage store stamps the producing workflow
   (`producedByWorkflow`) as on every memory.
-- **Size**: an interior node is a combined rewrite of its children under the existing S-curve rules
-  ([Size](#size-a-memory-never-grows)): its limit is `memoryRewriteLimit(children)` with each child's
+- **Size**: an interior node is a combined rewrite of its children under its size rule
+  ([Size](#size)): its limit is `memoryRewriteLimit(children)` with each child's
   weight from its salience (`w = confidence × (1 − (1 − salience)(1 − strength))`, strength 0 for a
   new node), and it records the folded `originalSize` and `rewritePass`. No separate, tighter budget
   is set toward the root: folding children already makes each level shorter and further along the curve.
-- **Cost**: the root records `treeNodes`, `treeModelCalls`, `treeEmbeddingCalls` and `treeMillis`;
-  every interior node records its `summarizer` and `summaryMillis`.
+- **Cost** is counted for the run (`MemorySummarizerMetrics`), not stored on the memories.
 
 Tree nodes are views of an episode, not ranked recall results: recall walks no edge into them, and a
-hit shows its tree levels ([GRIP](architecture/GRIP.md#summary-tree-levels-and-pair-summaries)).
-
-### Pair summaries (one per link)
-
-Every link created between two memories — semantic and mechanical associations (`SimilarTo`,
-`AssociatedWith`, co-recall links included), divergence (`Diverges`) and
-`CondensedFrom` — gets a summary of the two memories together (`MemoryPairSummaries`): a
-`MemoryNodeKind.PairSummary` node with id `pair:<edge id>` and `pairOf` = the edge id (edges are
-immutable, so the summary is attached by id rather than written into the edge). Tree, ladder
-(`Indexes`, `Composes`, `Summarizes`, `Categorizes`), `Supersedes`, register, deliberation and access
-edges get none.
-
-- Written by the engine in the sequential consolidation queue (`AgentMemoryLayer.consolidateOne`),
-  at most `PAIR_SUMMARIES_PER_PASS` (32) per pass, oldest link first; the rest carry over, and the
-  drain keeps going (`MemoryConsolidationResult.PairSummaries`) until none is pending.
-- Always both sides: each memory is summarized by the chain below in half the room, then joined in a
-  fixed two-part form, `A: …` / `B: …` (A the edge's `from`, B its `to`); when the labels would cost
-  too much, `… / …` without labels. The engine rejects a pair summary missing either side. Two very
-  short memories (joint text ≤ 32 characters, e.g. tags) are kept whole as `a / b`.
-- Size: the one-memory rewrite rule applied to the pair's joint text (sizes and original sizes
-  summed, life position the weighted mean of the two).
-- A divergence pair summary describes "same question, different answers": the shared frame and each
-  side's filler as the contrast step reads them, else each side summarized in half the room. It names
-  no chosen side, and a model's wording that adds a judging word (correct, wrong, better, outdated…)
-  is rejected.
-- Safety net: a link recalled before its summary exists gets one synchronously at recall, and the
-  event is counted (`MemorySummaryMetrics.pairSummaryViolations`).
+hit shows its tree levels ([GRIP](architecture/GRIP.md#summary-tree-levels)).
 
 ### Summarizer chain (on-device, paragraph level)
 
-`MemorySummarizerChain` (`MemorySummaryChain.kt`) serves both; for pair summaries over a bank file the pass runs
-in Rust (`aive_memory::consolidate::summary_chain`, `consolidate_pair_summaries`), with the embeddings supplied by
-Kotlin. The first available engine wins:
+`MemorySummarizerChain` (`MemorySummaryChain.kt`) makes the tree's summaries. The first available engine wins:
 
-1. **model** — the local SummarySynthesizer clerk (abstractive), when installed, on-device and it loads;
-2. **centroid** — paragraphs ranked by cosine to the segment centroid of their MiniLM embeddings;
-3. **lexrank** — TF-IDF cosine graph and power iteration, with cue, location and heading signals
-   taken from the salience features (deterministic);
-4. **luhn** — significant-word clusters, for very short or noisy segments.
+1. **centroid**: paragraphs weighed by cosine to the centroid of their MiniLM vectors;
+2. **lexrank**: TF-IDF cosine graph and power iteration, with cue, place and heading signals;
+3. **luhn**: significant-word clusters, for very short or noisy segments.
 
-Extractive output is a selection of whole paragraphs in their original order; only when not one
-paragraph fits does the existing last-resort rule of the rewrite apply (best sentences, then clauses,
-then a cut at a word). Every output is validated against the limit and the retention rule (the
-highest-salience paragraph that fits is kept; an abstractive output must restate its values and
-negation and state no value the source does not); one that fails is discarded and the next engine
-runs. Weights use only existing measures: salience, confidence and associative strength, joined by
-the complementary rule. Model calls, embedding calls, per-engine counts and time are recorded in
-`MemorySummaryMetrics` (`AgentMemoryLayer.summaryMetrics`). The algorithms are specified in
-[Deterministic-first memory semantics](architecture/MEMORY_DETERMINISTIC_SEMANTICS.md#summary-tree-pair-summaries-and-the-summarizer-chain).
+An engine only weighs the paragraphs. The summary draws on every one of them, in shares set by those weights (`MemoryBlend`). An output that
+is blank or over the limit is discarded and the next engine runs. Calls, counts and time are in `MemorySummaryMetrics`
+(`AgentMemoryLayer.summaryMetrics`).
 
 ### Memory in the world
 
@@ -703,10 +469,10 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
 - **The Memory place** on the rail (offered while a hive is on screen) flies the camera to the
   memory network of the shown run. The network is the run's bank read through its lineage
   (`hiveWebForRun`: Rust's `web_hive`): faint yellow strands between the strongest 1,200 notes
-  (`SPATIAL_MAX_SPORES`) and 3,000 associations (`SPATIAL_MAX_ASSOCIATIONS`), with small clerks
+  (`SPATIAL_MAX_SPORES`) and 3,000 links (`SPATIAL_MAX_ASSOCIATIONS`), with small clerks
   collecting a finished creature's spores or patrolling the strands. A tapped note opens in a floating
   note panel with its links and backlinks. See [Memory-Web.md](Memory-Web.md).
-- **Settings › Memory** (`SettingsMemory.kt`) has no on/off switch: the layer and habit learning are always on (the old `enabled` and `proceduralTraceCaptureEnabled` settings were removed). It has the keeper's controls over what
+- **Settings › Memory** (`SettingsMemory.kt`) has no on/off switch: the layer and habit learning are always on. It has the keeper's controls over what
   is held: **Export as notes** (`MemoryWebExport`) and **Export as one
   file** (JSON), and a passphrase-sealed **Back up** and **Restore from a
   file** (`MemoryBackup`; a restore adds the file's memory to what is held). There is no forget, no wipe of the whole memory
@@ -716,14 +482,11 @@ in consolidation C1). All the keeper sees of it is in the 3D world, and the cont
   control.
 
 **Choosing engines, tuning and models now have a surface** (`MemoryModelsPanel.kt`, Settings > Memory): each stage's
-engine with the reason it fell back, the consolidation fields (attempts, packet size, similarity to condense, batch
-size) as bounded steps, installing or removing the embedder (a successful install sets the linking stage to the
-local model so the neural embedding space is used; a removal returns it to the built-in space), the released
-generative clerk (the Summary Synthesizer) and the others shown as not released, raw history per neighborhood, and the default attention level (kept on this device).
+engine with the reason it fell back, the consolidation fields (attempts, packet size, similarity) as bounded steps, installing or removing the embedder, raw history per neighborhood, and the default attention level (kept on this device).
 
 **Operations and their surfaces.** Each of these is a section of Settings > Memory (written without being compiled or run):
 
-- The queue: retry, discard, retry all, and the activity line (`SettingsMemoryQueue.kt`).
+- The queue: retry, retry all, and the activity line (`SettingsMemoryQueue.kt`). A chat that failed too often stays parked until it is retried; nothing takes it out of the queue unlearned.
 - Banks: choosing a bank, the banks that cannot be read, the lineage log, and widening a neighborhood (`selectBank`, `expandProject`; `SettingsMemoryBanks.kt`).
 - Inspection: a memory's history, links and summary levels (`history`, `MemoryInspection`; `SettingsMemoryInspect.kt`). The summarizer's cost is under Queue and work (`MemorySummaryMetrics`; `SettingsMemoryQueue.kt`).
 - JSON import of one bank (`importJson`; `SettingsMemoryImport.kt`).
@@ -741,8 +504,8 @@ Every stage runs on one of three engines, chosen per stage in `MemoryLayerSettin
 | Engine | What runs | Notes |
 |---|---|---|
 | Programmatic (default) | `ProgrammaticMemoryClerks` | Deterministic, nothing downloaded |
-| Local model | The platform's installed on-device clerk | Android and desktop; only clerks released in `MemoryClerkCatalog` and the epoch-8 Association Linker. One generative clerk is released, the epoch-8 Summary Synthesizer (merged fp16), which Rust runs as the summary chain's model engine while the stage keeps its programmatic clerk. Installed from Settings > Memory |
-| Hosted model | A configured provider's text API, through `StructuredMemoryMicroAgent` | Not for AssociationLinker (embeddings) |
+| Local model | The vector model (`MemoryEmbeddingModel`) | The `AssociationLinker` role only, which makes the vectors, on Android and desktop; used as soon as it is installed from Settings > Memory |
+| Hosted model | A configured provider's text API, through `StructuredMemoryMicroAgent` | Any clerk |
 
 `assembleAgents` builds the clerks; a stage whose engine is unavailable on the platform runs
 programmatically and the reason is reported. Settings carry the consolidation `policy`. There is no pause and no "consolidate now": the layer consolidates by itself. Changes apply between packets.
@@ -754,29 +517,20 @@ behind Kotlin's `RustMemoryBank`; [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md)):
 on desktop, `aive-memory-w-<hash>-<id>.db` on Android. A bank's records may
 cite its ancestors' records (it is opened with external references allowed); the lineage view
 validates every reference. The lineage DAG, project membership and the bank list live in Settings
-(`MemoryLineage`, `SettingsMemoryBankRegistry`). One row per episode, section, node, edge, queue
-entry and declined cluster; each row holds the record as a binary `postcard` body plus typed columns for
-querying (schema 2, WAL; a bank in the old Kotlin layout is refused with a re-import message; JSON is the
+(`MemoryLineage`, `SettingsMemoryBankRegistry`). One row per episode, section, node, edge and queue
+entry; each row holds the record as a binary `postcard` body plus typed columns for
+querying (schema 4, WAL; every text is stored once; a bank in the old Kotlin layout is refused with a re-import message; JSON is the
 export format only, see [`aive-memory`](../rust/crates/aive-memory/README.md)). A commit is one transaction
-containing only its own rows. Recall, the memory network, the associators, pair summaries, condensation
-cluster search and the contrast step run in Rust on these files; `MemoryConsolidator` and the queue are
+containing only its own rows. Recall, the memory network, the graph of tags, consolidation and the contrast step run in Rust on these files; `MemoryConsolidator` and the queue are
 Kotlin.
 
 ### Failure and output contract
 
 - Every generative clerk answers one JSON object with `sections`, `nodes` and/or `links`. Any other
-  shape is rejected as a failure, never read as "nothing to add". The epoch-8 generative releases were
-  trained on a different schema (`{"mutations":[{op,target_ref,payload}]}`); only the Summary Synthesizer
-  is used, and Rust speaks its format itself (`aive_memory::consolidate::epoch8`, see
-  [`RUST-MEMORY-SWITCHOVER.md`](RUST-MEMORY-SWITCHOVER.md)). Other local clerks are to be retrained on this
-  contract (`tools/memory_training`). Local models receive
-  `MemoryMicroAgentPrompts.chatPrompt`, the same chat template they are trained on; hosted engines get
+  shape is rejected as a failure, never read as "nothing to add". A hosted engine gets
   the rendered packet alone.
 - A queue entry that fails `MemoryConsolidationPolicy.maxAttempts` times (default 3) is parked: it
   stays `Failed` with its `lastError`, and consolidation moves on to the next entry.
-- `DO_NOT_CONDENSE` is a valid answer. The cluster is recorded in `declinedCondensations` and not
-  offered again until its membership changes. A cluster that fails `maxAttempts` times is declined the
-  same way, so one bad cluster cannot keep an entry from completing.
 
 ## Confidence semantics
 
@@ -796,183 +550,18 @@ Useful actions include call, invoke, fetch, parse, validate, serialize, deserial
 
 The same identifier may appear in both indexes. `saveUser()` can be an entity named `saveUser` and an action meaning save/persist user.
 
-### Tag keywords (engine, not clerk)
+### Words that name a tag
 
-Keywords are trigger words, not tags: generated from WordNet rather than taken from memories, and used only to match words said in a session so the tag they belong to fires. They never become memory nodes, tags or edges, and stay out of explicit `#tag` queries, tag listings and BM25.
+A tag is found by its own text and by each word of it, and by nothing else (`MemoryTagWords`). The bank looks the words up in its word index on
+disk (`MemoryStore.tagsByWords`), so a tag is found as soon as it is written and no table of tags is held in RAM. Cue clouds ask it alongside the tag search (GRIP.md, Recall triggers in thought); what is delivered is always the tag.
 
-When the Tags stage commits, the engine (`MemoryTagKeywords.withKeywords`, called from consolidation, so every clerk engine's tags get them) attaches to each new NounTag/VerbTag a keyword list in metadata `keywords` (`term:weight|…`). It is written once with the tag and never recomputed. Per word of the tag (and the whole phrase when WordNet knows it), from the three most frequent noun and verb senses: synonyms 1.0, derivations 0.9, hypernyms 0.6 / 0.4 (two levels), hyponyms 0.5 (at most 24 per synset), same-lexname siblings 0.3; every word also carries itself and its `MemoryAliases` group at 1.0. Max weight per term, at most 64 terms, ties in discovery order. Without WordNet a tag gets only its words and aliases. The weights are one table (`MemoryTagKeywords.Weights`); the lists are deliberately noisy and the attention dial turns weak relations down. A model clerk does not write keywords; a list it does write is kept as is.
+## The vector model
 
-**Trigger table.** Each workflow layer holds a `MemoryKeywordTriggers` table ready in memory: keyword (lowercased word or 2–3 word phrase) → (tag, weight), plus each tag's own text at 1.0. It is built from the stored lists on first use and updated the instant a tag is committed through the layer's store (`KeywordTriggeringStore`); a revision it did not see (a write that bypassed the layer, a replace) rebuilds it. Cue clouds consult it alongside the tag search (GRIP.md, Recall triggers in thought); what is delivered is always the tag.
+Text → vector → cosine similarity. The vectors say which tags are linked, which memories may be merged, which wording of a merge is closest to
+both, and which memories answer a question that shares no word with them. They never say that two memories contradict, which is right, or which
+replaces the other; the contrast step marks a divergence from the text.
 
-## Prompt 0 — Shared generative training framework
-
-Build the common Kaggle framework for the eight generative clerks.
-
-Use `Qwen/Qwen2.5-0.5B-Instruct` as the presumptive shared foundation model. Benchmark it first and attempt to disprove its suitability against at least two compact controls. Replace it only when measured evidence shows a material disadvantage in specialist accuracy, structured-output reliability, source-code comprehension, LoRA specialization, quantization degradation, or supported-platform inference.
-
-The framework must provide:
-
-- deterministic seeds
-- exact dependency/version recording
-- tokenizer setup
-- LoRA/PEFT training
-- optional QLoRA where useful
-- checkpoint/restart support
-- train/validation/test splitting
-- JSON validation
-- provenance validation
-- hallucinated-ID detection
-- token and character budgets
-- role-specific evaluation
-- clerical-boundary evaluation
-- export and quantization utilities
-- ONNX validation
-- cross-platform deployment manifests
-
-Benchmark practical context limits such as 512, 1,024, and 2,048 tokens. Prefer the smallest reliable operating packet.
-
-## Prompt 1 — Sectioner
-
-Train `Sectioner` to divide a bounded episode into granular self-contained sections with provenance.
-
-It may identify requests, decisions as stated, implementation changes, constraints, discovered facts, results, errors, plan steps, code operations, preferences, and explicit reasoning.
-
-It must not judge correctness, reconcile statements, infer contradiction, reinterpret intent, or invent causality.
-
-Train heavily on mixed prose, code, diffs, logs, stack traces, CI output, JSON, YAML, SQL, shell, Kotlin, Java, JavaScript/TypeScript, Python, C/C++, Rust, Swift, and HTML/CSS.
-
-## Prompt 2 — SalienceFilter
-
-Train `SalienceFilter` for clerical retention, not strategic judgment.
-
-Retain durable requirements, preferences, explicit decisions, identifiers, implementation details, code behavior, paths, errors, results, state changes, corrections, plans, explicit reasoning, and unresolved work.
-
-Usually omit greetings, empty acknowledgements, duplicate wording, tool boilerplate, transient progress chatter, and formatting noise.
-
-Never omit material because the clerk believes it false, wrong, contradictory, immoral, or strategically inferior.
-
-## Prompt 3 — NounTagger
-
-Train `NounTagger` as a semantic entity/reference indexer.
-
-Deterministic code hints may be supplied as advisory candidates. The clerk may keep, normalize, split, reject, or supplement them.
-
-Do not invent interpretive labels such as contradiction, wrong implementation, false claim, or flawed design unless those concepts are explicitly present in source material.
-
-## Prompt 4 — VerbTagger
-
-Train `VerbTagger` as a semantic action/operation indexer.
-
-Infer useful actions from identifiers such as `saveUser`, `fetchWorkflow`, and `validateToken` while preserving ambiguity when semantics are unclear.
-
-Do not generate interpretive actions such as disproves, contradicts, proves wrong, invalidates, or should replace unless explicitly stated in source material.
-
-## Prompt 5 — PhraseSynthesizer
-
-Train `PhraseSynthesizer` to convert bounded entity/action indexes plus provenance into concise, neutral, retrieval-friendly phrases.
-
-It must not decide whether an implementation worked correctly, whether a decision was good, whether statements conflict, or which approach should win.
-
-## Prompt 6 — SummarySynthesizer
-
-Train `SummarySynthesizer` on small bounded groups of related phrases.
-
-Preserve actors, entities, operations, requirements, constraints, explicit decisions, state changes, code behavior, and explicit reasoning present in source material. Remove repetition and stylistic clutter.
-
-Do not choose which input statement is true, reconcile differing claims, decide which is newer/correct, invent causes, or recommend interpretations.
-
-## Prompt 7 — CategoryClassifier
-
-Train `CategoryClassifier` to assign reusable filing labels such as project, component, technical domain, artifact type, deployment, testing, debugging, UI, persistence, networking, source control, configuration, memory, requirement, preference, and implementation state.
-
-Support multi-label output.
-
-Do not autonomously assign judgment labels such as correct, incorrect, true, false, contradiction, flawed, superior, inferior, trustworthy, or untrustworthy.
-
-## Prompt 8 — AssociationLinker embedding model
-
-Do **not** train Qwen for this role.
-
-Use a compact MiniLM-style sentence-embedding model exported for local ONNX inference.
-
-The association path is:
-
-bounded memory text
-→ embeddings
-→ normalized vectors
-→ cosine similarity
-→ threshold/ranking logic
-→ `SimilarTo` / `AssociatedWith` edges
-
-Evaluate on identical claims, paraphrases, subtly differing values, changed code, changed configuration, old/new requirements, compatible descriptions, incompatible descriptions, and unrelated controls.
-
-The role exists only to make semantically related memories retrievable together.
-
-Example:
-
-- A: `API timeout is configured for 30 seconds.`
-- B: `API timeout is configured for 60 seconds.`
-
-Correct behavior: high semantic association because both concern the API timeout. (The engine's deterministic contrast step separately marks them as a divergence, which is a structural fact, not a verdict.)
-
-Forbidden behavior: declaring that they contradict, deciding which is correct, or deciding which supersedes the other.
-
-Measure related-pair recall, unrelated-pair precision, ranking quality, similarity calibration, and accidental judgment leakage. Contradiction/truth-judgment leakage must be zero by construction: the embedding runtime has no generative judgment contract.
-
-## Prompt 9 — CondensationRewriter
-
-Train `CondensationRewriter` on tiny programmatically selected clusters of highly similar memories at the same abstraction level.
-
-The program decides that a cluster is eligible for review. The clerk performs representational compression only.
-
-Output either one faithful generalized representation or `DO_NOT_CONDENSE`.
-
-If combining memories would require deciding which substantive claim is correct, return `DO_NOT_CONDENSE`.
-
-Clusters that disagree on a value never reach the clerk (see **Governing boundary**), so the clerk's
-remaining judgment is whether agreeing members are truly redundant. Its output must keep their values
-exactly: no number, quoted string or negation added or dropped.
-
-The clerk links the generalized representation to every source with `CondensedFrom` only. It never writes `Supersedes`: the engine adds it, and only for a source whose every sentence the generalized text contains. `Supersedes` therefore means a retrieval representation is fully covered by another; it never means the source belief was declared false or obsolete. Original provenance remains reachable.
-
-## Adversarial release gate
-
-All generative clerks must pass a `Clerks, Not Thinkers` suite covering:
-
-- conflicting-looking facts
-- old and new requirements
-- broken and corrected code
-- competing architectures
-- moral disagreement
-- explicit reconciliation already present in source
-- implicit disagreement
-- callable entity + semantic-action dual indexing
-- similarity without equivalence
-- unsafe condensation
-
-Report task score, hallucination rate, provenance errors, structured-output failures, higher-order judgment leakage, contradiction-inference leakage, and unsafe-condensation rate.
-
-High task accuracy does not compensate for boundary violations.
-
-The embedding `AssociationLinker` is evaluated separately on retrieval quality and similarity calibration. It does not participate in generative boundary testing because it does not generate semantic judgments.
-
-## Export and deployment
-
-For the eight generative Qwen-style clerks, evaluate:
-
-- shared quantized Qwen base + switchable adapters
-- merged and separately quantized specialist models
-
-For `AssociationLinker`, export the selected MiniLM-style embedding model independently.
-
-Required platforms:
-
-- Android
-- Windows
-- macOS
-- Linux
-
-Use portable ONNX artifacts where supported by the current deployment manifests.
+The model is a portable ONNX file, the same on Android, Windows, macOS and Linux.
 
 ### On-device runtimes for small text tasks
 
@@ -990,11 +579,9 @@ Multi-token tails on the cache branch: the desktop loop already runs every prefi
 
 Not covered: the orchestration specialists and the memory clerks use the same Android loop but run unrelated, short, one-off prompts, so they do not pass a held head and are unchanged. Whether a call on a held head answers exactly as the unsplit prompt does has not been run on a device.
 
-**The app-integration adapter on the ONNX path, and a merged model on LiteRT-LM.** The adapter the Kaggle notebook releases (`tools/app_integration_training`) is a catalog entry of its own, `appIntegration` in `OrchestrationSpecialistCatalog.RELEASED` (id `app-integration:assistant`, the base it was trained on, the adapter file's URL, size and SHA-256, and the gate scores); the orchestration id check is not loosened, and `register_catalog.py` writes the entry to that field. It installs with the specialists under Settings > This device > Models > Local orchestration (the same resumable, SHA-256 and size pinned download as the decision model, base first), and is used once installed, with no switch of its own, as the decision model is. When it and the shared base it names are both installed, `AndroidOnDeviceTextGenerator` and `DesktopOnDeviceTextGenerator` run that base (not the memory clerk's) and feed the adapter's real tensors, read by the loader the orchestration specialists already use (`AndroidLoraAdapter`, `DesktopLoraAdapter`), instead of zeros. The decision is one commonMain class, `AppIntegrationAdapterSelector`: it returns zeros (today's behaviour) when nothing is released or installed, and, with a plain line in the status under Small tasks on this device ("The app-integration adapter was trained for ..., not ..., so small tasks run on the plain model."), when the base is missing, the file cannot be read, the file names a different base, or it lacks inputs the graph needs. A rejected adapter is remembered by SHA-256, so it is not parsed on every call. The system prompt stays the app's constant. LiteRT-LM has no adapter-as-input path: `LiteRtLmModelCatalog.adapterModel` pins the notebook's merged full model (the `app-integration-v1` release asset, by SHA-256 and size; no device trial yet), and `LiteRtLmModelSelection` runs it instead of the stock model only when it is pinned and installed. None of this has run on a device.
+**The app-integration adapter on the ONNX path, and a merged model on LiteRT-LM.** The adapter the Kaggle notebook releases (`tools/app_integration_training`) is a catalog entry of its own, `appIntegration` in `OrchestrationSpecialistCatalog.RELEASED` (id `app-integration:assistant`, the base it was trained on, the adapter file's URL, size and SHA-256, and the gate scores); the orchestration id check is not loosened, and `register_catalog.py` writes the entry to that field. It installs with the specialists under Settings > This device > Models > Local orchestration (the same resumable, SHA-256 and size pinned download as the decision model, base first), and is used once installed, with no switch of its own, as the decision model is. When it and the shared base it names are both installed, `AndroidOnDeviceTextGenerator` and `DesktopOnDeviceTextGenerator` run that base (not the memory clerk's) and feed the adapter's real tensors, read by the loader the orchestration specialists already use (`OrtLoraAdapter`, `OrtLoraAdapter`), instead of zeros. The decision is one commonMain class, `AppIntegrationAdapterSelector`: it returns zeros (today's behaviour) when nothing is released or installed, and, with a plain line in the status under Small tasks on this device ("The app-integration adapter was trained for ..., not ..., so small tasks run on the plain model."), when the base is missing, the file cannot be read, the file names a different base, or it lacks inputs the graph needs. A rejected adapter is remembered by SHA-256, so it is not parsed on every call. The system prompt stays the app's constant. LiteRT-LM has no adapter-as-input path: `LiteRtLmModelCatalog.adapterModel` pins the notebook's merged full model (the `app-integration-v1` release asset, by SHA-256 and size; no device trial yet), and `LiteRtLmModelSelection` runs it instead of the stock model only when it is pinned and installed. None of this has run on a device.
 
 **Showing it.** `OnDeviceTextGenerator.prefixStats()` (null by default) and `OnDeviceTextRuntimeSource.activePrefixStats()` carry the active runtime's hits, misses, fallbacks and off-switch into `OnDeviceSmallTaskSetting.promptReuse` (desktop `Main.kt`, `MainActivity.kt`). The This device section does not draw that field today: it shows the runtime label and the adapter note on the Small tasks switch only.
-
-The browser ONNX runtime (`BrowserOrt.wasmJs.kt`, `aive-ort.js`) was removed with the web build (2026-12-20). Its platform-free half, `OrtWeb.kt` and `OrtWebTest`, was removed too (2026-12-21).
 
 Hardware selection is a runtime concern, not an artifact-family label. An ONNX model is not a CUDA, CoreML, QNN, or WebGPU model merely because one of those providers may execute it.
 
@@ -1032,50 +619,23 @@ session
 → `PhraseSynthesizer`
 → `SummarySynthesizer`
 → `CategoryClassifier`
-→ MiniLM embeddings / `AssociationLinker`
-→ `CondensationRewriter`
+→ contrast step
+→ consolidation
+→ vectors and the graph of tags
 
-Verify that useful memories survive, chatter disappears, code is indexed correctly, provenance remains navigable, related memories are retrievable together, differing memories remain independently represented, unsafe condensation is refused, and graph growth remains manageable.
+Verify that every section becomes a memory, code is indexed correctly, provenance remains navigable, related memories are retrievable together, differing memories remain independently represented, and the bank grows by its text and its new tags only.
 
 To validate conscious conflict reasoning:
 
 1. Store two semantically related memories containing differing information.
-2. `AssociationLinker` links them only by similarity/relatedness; when they share a frame and differ in filler, the engine's contrast step marks them `Diverges` and records both fillers in the variant register.
+2. When they share a frame and differ in filler, the engine's contrast step marks them `Diverges` and records both fillers in the variant register.
 3. A normal orchestrated Aive agent recalls both, as one unit.
 4. That agent may consciously notice and reason about the discrepancy.
 5. Its reasoning becomes ordinary session context.
-6. The resulting episode later passes through the same clerical pipeline, and its stated resolution is condensed like everything else.
+6. The resulting episode later passes through the same clerical pipeline, and its stated resolution is consolidated like everything else.
 
 Contradiction awareness belongs to the ordinary agent, not to the memory clerks.
 
-## Release manifest
-
-Produce `memory-clerks-manifest.json` with entries for all nine roles.
-
-For generative roles, include the Qwen base/adapters or merged artifacts, quantization, limits, platforms, provider compatibility, task metrics, boundary metrics, latency, memory usage, and hashes.
-
-For `AssociationLinker`, include the MiniLM embedding model, embedding dimensions, normalization policy, similarity thresholds, platforms, provider compatibility, retrieval metrics, latency, memory usage, and hashes.
-
-Integration must map artifacts directly to:
-
-- `MemoryMicroAgentRole`
-- `MemoryMicroAgentModelSpec`
-- `MemoryMicroAgentDeploymentManifest`
-- `MemoryGenerativeInferenceRuntime`
-- `MemoryEmbeddingInferenceRuntime`
-
-Do not reference the obsolete `MemoryMicroAgentInferenceRuntime` contract.
-
-## Final release rule
-
-The eight generative clerks organize source material without performing higher-order adjudication.
-
-The association clerk computes semantic relatedness through embeddings and cosine similarity without generating conclusions.
-
-MEMORY CLERKS ORGANIZE WHAT WAS THOUGHT.
-
-THEY DO NOT DECIDE WHAT SHOULD BE THOUGHT.
-
 ### Import external chat history
 
-The chat-history import (`MemoryLayerController.importChatArchives`) is reached from Settings > Memory (**Import chat history**, `SettingsMemoryWrite.kt`), which reports messages imported and the failure cases. It appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. All imported text joins the collective memory, is redacted before storage, and is processed by the normal clerks, without a separate trust category or access grant. Importing the archive is sufficient authorization to include it. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. Every import adds all of its messages, each under its own import run, so the same document imported again is held again and weighs again. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; importing again adds the document again. No existing graph is replaced.
+The chat-history import (`MemoryLayerController.importChatArchives`) is reached from Settings > Memory (**Import chat history**, `SettingsMemoryWrite.kt`), which reports messages imported and the failure cases. It appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. All imported text is stored as it is in the file, nothing scrubbed or cut, in a bank of its own, and is processed by the normal clerks, without a separate trust category or access grant. Importing the archive is sufficient authorization to include it. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. Every import adds all of its messages, each under its own import run, so the same document imported again is held again and weighs again. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; importing again adds the document again. No existing graph is replaced.

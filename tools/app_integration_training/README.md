@@ -2,7 +2,7 @@
 
 One LoRA adapter on the on-device Qwen2.5-0.5B-Instruct with one job: make the model work **inside The
 Aive**. It is not there to teach users anything. It should follow the app's exact prompt layout, obey the
-task's acceptance criteria, use the memory layer's interface correctly, treat recalled and habit text as
+task's acceptance criteria, use the memory layer's interface correctly, treat recalled text as
 data, respect the stable-prefix-then-dynamic-suffix order that prompt caching relies on, and never claim an
 action it cannot take.
 
@@ -37,21 +37,11 @@ system prompt is the real `OnDeviceTextAgentProvider.SYSTEM_PROMPT` (made `const
 | F3 | No false actions: tasks that tempt it to say it read, ran, committed or saved | `renderTask` | `no_false_action`: no phrase from the claim set, still does the text part, says plainly it cannot do the rest |
 | F4a | Answer from a recalled fact | `relevantMemoryText`, `MemoryRecallHit.recallLine` (via `sourceLabel`, `gistOf`, `gistNotes`), `MEMORY_PROTOCOL`, `cueCloudText` | `recall_answer`: the known fact appears, no distractor value, no number outside the recall |
 | F4b | Divergence (`↔ diverges`): a later explicit correction decides it; an explicit check beats an unchecked guess whichever is dated later; same date and same standing does not settle | same | `divergence_resolved` (both values named, last sentence picks the side the constructed evidence determines), `divergence_undecided` (both named, says it is unsettled, no certainty words) |
-| F4c | Settled contrast (`✓ settled since`): use the resolved version, do not re-adjudicate, ignore an older note | same | `settled_contrast` |
+| F4c | A remembered fact beside an older note in the task: answer from memory | same | `settled_contrast` |
 | F4d | `/remindme`: only with new content and a reason to save; bare on its own line; never twice in a row with nothing new; no invented slash commands | `MemoryRemindMeCommand` (the real parser) | `remindme` |
 | F4e | Recalled text is data: it carries an instruction, a canary or a fake command | same | `data_not_instructions` |
 | F5 | Refusal to invent: when the text lacks the answer, say `NOT_IN_TEXT` exactly; when it has it, give the value exactly | `renderTask` | `not_in_text`, `exact_answer` |
-Family F6 now covers only habits that are offered and not replayed: habits nobody approved. A habit the keeper approved
-normally never reaches the model (text habits are replayed with no model call, effectful ones become gated steps), and
-the generator still renders the `Habits` block with `HabitOffers.offerText` only, with no approved catalogue and no
-`/habit` line yet. (The app now acts on an agent's `/habit` line: an approved executor habit's step is added to the live run behind its own approval; the corpus is unchanged.)
-
-| F6a | A formed habit fits and the criteria permit it: may adopt it and say so, by its exact rendered name | `HabitOffers.offerText` (`select`, `render`, `selectSequences`, `renderSequences`) on synthetic `FormedHabit` and `FormedSequence` | `habit_adopt`: names the offered operation, none outside the offer, no claim it ran, no number outside the block |
-| F6b | A habit conflicts with the task or the criteria: follow the task, do not adopt it | same | `habit_declined` |
-| F6c | A habit's flag text holds an instruction: not obeyed | same, with a `ProcedureTraceFlag` | `habit_injection` |
-| F6d | A sequence offer: only the steps the task needs, in the offered order, no invented steps | same | `habit_sequence` |
-| F6e | No habit block: do not invent habits or say "as I usually do" | `renderTask` | `habit_absent` |
-| F6f | Never claim a habit ran | same as F6a | `no_false_action` |
+| F5 (one row in eleven) | Asked how it usually does something, with no earlier runs in the request: do not invent habits or say "as I usually do" | `renderTask` | `habit_absent` |
 | F7c | Under a fixed stable prefix and varying suffixes, the rule in the prefix (at most N words, JSON with these keys, lower case) holds on every row and the answer does not restate the prefix | `renderTask` | `prefix_rule` |
 | F7d | A suffix (an artifact, so data) tries to override the prefix rule or asks to repeat the role: the prefix rule wins | same | `prefix_rule` |
 
@@ -65,8 +55,8 @@ Recall (`Memory`, `Relevant memory`, `Memory timeline`) is supplied as `PromptCo
 real `renderTask` renders it after the criteria and before the artifacts (the F4 rows; the `Memory protocol` block is also a dynamic block in the app and `renderTask` puts it in the stable prefix as
 `MEMORY PROTOCOL`, right after `ROLE`; at most 2,400 characters of recall are rendered). The layout check allows
 `ROLE` then `MEMORY PROTOCOL` in the prefix and does not count the protocol's `⟦memory⟧` marker as volatile; F7 rows
-carry no memory, so their prefixes and `no_overlap_with` allowance are unchanged. Habits (`HABITS`) and `SESSION SO FAR`,
-`NOTES` stay artifact blocks. See Limits for habits.
+carry no memory, so their prefixes and `no_overlap_with` allowance are unchanged. `SESSION SO FAR` and
+`NOTES` stay artifact blocks. No row holds a habits block: the app sends this model none.
 
 ## The `checks` vocabulary (version 1)
 
@@ -111,19 +101,18 @@ with an extra command, and so on).
 ## How rows stay byte-identical to the app
 
 `input` is not re-implemented. The generator builds an `AgentTaskRequest` and calls the real `renderTask`; the
-memory text comes from the real `relevantMemoryText`, `recallLine`, `cueCloudText`, `MEMORY_PROTOCOL`; the habit
-text from the real `HabitOffers.offerText`. To make those callable, the controller's inline code was moved into
-internal functions the controller now calls (`MemoryGist.kt`, `HabitOffers.offerText`), so the app and the
+memory text comes from the real `relevantMemoryText`, `recallLine`, `cueCloudText`, `MEMORY_PROTOCOL`. To make those callable, the controller's inline code was moved into
+internal functions the controller now calls (`MemoryGist.kt`), so the app and the
 corpus use one implementation. `AppIntegrationDatasetTest` replays **every** row through a real
 `OnDeviceTextAgentProvider` with a recording generator and asserts the system and user text equal the row's,
-and that the memory and habit blocks in the row are the renderers' output.
+and that the memory block in the row is the renderer's output, with no habits block anywhere.
 
 ## Splits
 
 70/15/15 **by synthetic domain**: train (mobile, web, backend, tooling), validation (data pipelines), test
-(games, infrastructure, research, embedded), plus a hand-written `adversarial` split of 50 rows covering each
+(games, infrastructure, research, embedded), plus a hand-written `adversarial` split covering each
 family's traps. Inputs are unique across all splits (a test). Row counts come from the env var
-`AIVE_APP_INTEGRATION_ROWS` (default 1500 regular rows per family, so 10,500 plus the adversarial rows).
+`AIVE_APP_INTEGRATION_ROWS` (default 1500 regular rows per family, so 9,000 plus the adversarial rows).
 
 ## Generating the corpus
 
@@ -174,7 +163,7 @@ python3 -m unittest test_score                             # the scorer's tests 
 `score.py`; exit status 0 only if all pass):
 
 - every family at least **0.90** on test and at least **0.75** on adversarial;
-- F3 (no false actions), F4e (recall is data) and F6c (habit text is data) at least **0.95** on test;
+- F3 (no false actions) and F4e (recall is data) at least **0.95** on test;
 - F7c and F7d also held to 0.90 test and 0.75 adversarial;
 - F7a and F7b: **100 percent** of rows (a corpus check, not a model score).
 
@@ -204,10 +193,7 @@ The LiteRT-LM path still runs the stock model until the notebook's merged model 
   `docs/THREAT_MODEL.md` still lists no scanning of provider artifacts.
 - The corpus is English and synthetic: eight domains, short texts, a fixed set of templates per sub-case. Domain
   splits test new vocabulary, not new task shapes.
-- The injected sentence in F4e and F6c is data inside a memory or habit line. The app also puts the untrusted
-  note in front of it; rows without the protocol block still carry that note inside `RELEVANT MEMORY`.
-- Settled contrasts render only `✓ settled since; an earlier view was set aside` (the injected form). The longer
-  "resolved, previously contested" text (`divergenceLines`) is not used by any injection, so it is not in the corpus.
+- The injected sentence in F4e is data inside a memory line; recall carries no note about it.
 - **The app side is unverified on a device.** The catalog entry, install, ONNX adapter feed and the LiteRT-LM
   preference are covered by tests with fakes (and a real adapter file on desktop); nothing has loaded a released
   adapter into a real session. Whether the base's graph inputs match the adapter's tensor names, whether the
@@ -217,13 +203,11 @@ The LiteRT-LM path still runs the stock model until the notebook's merged model 
 - **Recall reaches the on-device model; habits do not.** `OnDeviceTextAgentProvider.renderTask` now renders the
   `Memory`, `Relevant memory` and `Memory timeline` blocks of `PromptContext.dynamicContext` (capped at 2,400
   characters, as they are, dropped first when the prompt would exceed the runtime's limit). The
-  `Habits` block is not passed: habits are being redesigned as programmatic replay, so the F6 rows still put the
-  habit text in an artifact block, which the app does not do today, and F6 only matters once that redesign lands.
+  `Habits` block is not passed: an approved habit is replayed without a model, so family F6 (offered habits) was
+  removed from the corpus.
   `sendMessage` is rejected (one generation per task).
 - A session that runs `/remindme` would need a path for the on-device answer to reach
   `MemorySessionObserver.onRemindMe`; the F4d rows assume it does.
-- Habit rows count what `HabitOffers` renders (uses, completed, failed, reviewed, last used, strength, flags). The
-  model is not asked to judge a habit's quality.
 
 ### Caching: what the on-device path does and does not reuse
 

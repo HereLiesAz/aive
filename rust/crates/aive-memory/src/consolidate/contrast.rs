@@ -1,4 +1,4 @@
-//! Deterministic, non-judging contrast detection (`MemoryContrast.kt`).
+//! Deterministic, non-judging contrast detection.
 //!
 //! A memory's **frame** is what it is about; its **filler** is what it says in that slot. Two memories with the same
 //! frame and different fillers are a contrast: not similar, neither ranked as right. Detecting one is a text diff:
@@ -6,9 +6,9 @@
 //! content and an aligned slot holds different content words on both sides, at least one of which looks like a filler.
 //!
 //! WordNet refines a slot when it is loaded ([`ContrastLexicon`]); with `None` the detector runs as it does before the
-//! lexicon has loaded, which is what the parity fixtures pin.
+//! lexicon has loaded, which is what the frozen fixtures pin.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 use super::kt::{self, is_digit, is_lower, is_upper, lowercase, units};
 
@@ -28,7 +28,7 @@ pub struct Slot {
     pub right: Vec<String>,
 }
 
-/// `MemoryContrast.Contrast`.
+/// Two memories that differ in a filler, and where.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Contrast {
     /// Normalized frame: the shared tokens with `_` where a slot differs.
@@ -44,7 +44,7 @@ pub struct Contrast {
     pub right_filler_text: String,
 }
 
-/// `MemoryContrast.Token`.
+/// One word of a memory, as written and as compared.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Token {
     pub raw: String,
@@ -52,13 +52,6 @@ pub struct Token {
     pub content: bool,
     pub filler: bool,
     pub negation: bool,
-}
-
-/// What a bridge must say: the content words of the frame and, slot by slot, of each side's filler.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeTerms {
-    pub frame: Vec<String>,
-    pub slots: Vec<(Vec<String>, Vec<String>)>,
 }
 
 /// The two sides of one gap in the alignment.
@@ -72,8 +65,13 @@ const NEGATIONS: &[&str] = &[
     "without", "nor",
 ];
 
+/// Whether a word, in lower case, turns round what is said.
+pub(super) fn turns(key: &str) -> bool {
+    NEGATIONS.contains(&key) || key.ends_with("n't")
+}
+
 /// Words that carry structure, not content: they can be shared but never make a slot a contrast.
-const FUNCTION_WORDS: &[&str] = &[
+pub(super) const FUNCTION_WORDS: &[&str] = &[
     "a", "an", "the", "of", "to", "in", "on", "at", "for", "with", "and", "or", "is", "are", "was",
     "were", "be", "been", "being", "by", "as", "it", "its", "that", "this", "these", "those",
     "from", "into", "than", "then", "so", "do", "does", "did", "has", "have", "had", "will",
@@ -232,7 +230,7 @@ fn trim_quotes(s: &str) -> &str {
     s.trim_matches(['\'', '"', '`'])
 }
 
-/// `MemoryContrast.tokens`.
+/// The words of a memory.
 pub fn tokens(text: &str) -> Vec<Token> {
     let chars: Vec<char> = text.chars().collect();
     let mut result = Vec::new();
@@ -321,7 +319,28 @@ fn norms(tokens: &[&Token]) -> Vec<String> {
     tokens.iter().map(|t| t.norm.clone()).collect()
 }
 
-/// `MemoryContrast.between`: the contrast between `left` and `right`, or `None` when they share no frame or differ in no filler.
+/// The content words of `text` that [`between`] aligns, each with how often it is said.
+pub fn content_counts(text: &str) -> HashMap<String, usize> {
+    let mut out = HashMap::new();
+    for token in tokens(text).into_iter().take(MAX_ALIGNED_TOKENS) {
+        if token.content {
+            *out.entry(token.norm).or_insert(0) += 1;
+        }
+    }
+    out
+}
+
+/// Whether two texts with `in_common` content words between them can share a frame: [`between`] finds none below this.
+pub fn may_share_a_frame(
+    in_common: usize,
+    left: &HashMap<String, usize>,
+    right: &HashMap<String, usize>,
+) -> bool {
+    let said = |words: &HashMap<String, usize>| words.values().sum::<usize>();
+    in_common > 0 && in_common * 2 >= said(left).min(said(right))
+}
+
+/// The contrast between `left` and `right`, or `None` when they share no frame or differ in no filler.
 pub fn between(left: &str, right: &str, lexicon: Option<&dyn ContrastLexicon>) -> Option<Contrast> {
     let mut a = tokens(left);
     let mut b = tokens(right);
@@ -426,154 +445,9 @@ pub fn between(left: &str, right: &str, lexicon: Option<&dyn ContrastLexicon>) -
     })
 }
 
-/// `MemoryContrast.contrasts`.
+/// Whether two memories contrast.
 pub fn contrasts(left: &str, right: &str, lexicon: Option<&dyn ContrastLexicon>) -> bool {
     between(left, right, lexicon).is_some()
-}
-
-/// `MemoryContrast.anyContrast`: true when any two of `texts` contrast.
-pub fn any_contrast(texts: &[&str], lexicon: Option<&dyn ContrastLexicon>) -> bool {
-    (0..texts.len()).any(|i| (i + 1..texts.len()).any(|j| contrasts(texts[i], texts[j], lexicon)))
-}
-
-fn is_content_word(norm: &str) -> bool {
-    !FUNCTION_WORDS.contains(&norm) && !NEGATIONS.contains(&norm)
-}
-
-fn dedup(words: impl IntoIterator<Item = String>) -> Vec<String> {
-    let mut seen = HashSet::new();
-    words
-        .into_iter()
-        .filter(|w| seen.insert(w.clone()))
-        .collect()
-}
-
-fn filler_words(filler: &str) -> Vec<String> {
-    dedup(
-        filler
-            .split(' ')
-            .filter(|w| kt::is_not_blank(w) && is_content_word(w))
-            .map(String::from),
-    )
-}
-
-/// `MemoryContrast.bridgeTerms`: what a bridge of the contrast recorded as (`frame_key`, `left_filler`, `right_filler`) must state, or
-/// `None` when the contrast cannot be bridged by words (a slot that holds content on one side only).
-pub fn bridge_terms(frame_key: &str, left_filler: &str, right_filler: &str) -> Option<BridgeTerms> {
-    let frame = dedup(
-        frame_key
-            .split(' ')
-            .filter(|w| kt::is_not_blank(w) && *w != "_" && is_content_word(w))
-            .map(String::from),
-    );
-    if frame.is_empty() {
-        return None;
-    }
-    let left: Vec<&str> = left_filler.split(SLOT_SEPARATOR).collect();
-    let right: Vec<&str> = right_filler.split(SLOT_SEPARATOR).collect();
-    if left.len() != right.len() {
-        return None;
-    }
-    let slots: Vec<(Vec<String>, Vec<String>)> = (0..left.len())
-        .map(|i| (filler_words(left[i]), filler_words(right[i])))
-        .collect();
-    if slots.is_empty() || slots.iter().any(|(l, r)| l.is_empty() || r.is_empty()) {
-        return None;
-    }
-    Some(BridgeTerms { frame, slots })
-}
-
-/// The normalized words of `text` (aliases folded), a quoted filler also by its own words.
-fn words_of(text: &str) -> HashSet<String> {
-    let mut words = HashSet::new();
-    for token in tokens(text) {
-        if token.norm.contains(' ') {
-            words.extend(
-                token
-                    .norm
-                    .split(' ')
-                    .filter(|w| kt::is_not_blank(w))
-                    .map(String::from),
-            );
-        }
-        words.insert(token.norm);
-    }
-    words
-}
-
-fn contains_all(words: &HashSet<String>, wanted: &[String]) -> bool {
-    wanted.iter().all(|w| words.contains(w))
-}
-
-fn about_frame(terms: &BridgeTerms, words: &HashSet<String>) -> bool {
-    terms.frame.iter().filter(|w| words.contains(*w)).count() * 2 >= terms.frame.len()
-}
-
-/// `MemoryContrast.bridges`: `text` is about the frame of `terms` and states the words of both of its fillers.
-pub fn bridges(terms: &BridgeTerms, text: &str) -> bool {
-    let words = words_of(text);
-    about_frame(terms, &words)
-        && terms
-            .slots
-            .iter()
-            .all(|(l, r)| contains_all(&words, l) && contains_all(&words, r))
-}
-
-/// `MemoryContrast.statesSide`: `text` is about the frame and states at least one side of it.
-pub fn states_side(terms: &BridgeTerms, text: &str) -> bool {
-    let words = words_of(text);
-    about_frame(terms, &words)
-        && terms
-            .slots
-            .iter()
-            .any(|(l, r)| contains_all(&words, l) || contains_all(&words, r))
-}
-
-/// `MemoryContrast.statesFillers`: `text` states every content word of both fillers.
-pub fn states_fillers(terms: &BridgeTerms, text: &str) -> bool {
-    let words = words_of(text);
-    terms
-        .slots
-        .iter()
-        .all(|(l, r)| contains_all(&words, l) && contains_all(&words, r))
-}
-
-/// `MemoryContrast.frameShare`: the share (0..1) of the frame's content words that `text` states.
-pub fn frame_share(terms: &BridgeTerms, text: &str) -> f64 {
-    let words = words_of(text);
-    terms.frame.iter().filter(|w| words.contains(*w)).count() as f64 / terms.frame.len() as f64
-}
-
-/// `MemoryContrast.settles`: the newer memory settles its contrast with the older, so the older folds into it.
-pub fn settles(older: &str, newer: &str, lexicon: Option<&dyn ContrastLexicon>) -> bool {
-    let Some(contrast) = between(older, newer, lexicon) else {
-        return false;
-    };
-    let newer_words = words_of(newer);
-    let older_words = words_of(older);
-    contrast.slots.iter().all(|slot| {
-        let left: Vec<String> = slot
-            .left
-            .iter()
-            .filter(|w| is_content_word(w))
-            .cloned()
-            .collect();
-        let right: Vec<String> = slot
-            .right
-            .iter()
-            .filter(|w| is_content_word(w))
-            .cloned()
-            .collect();
-        match (left.is_empty(), right.is_empty()) {
-            (false, false) => contains_all(&newer_words, &left),
-            (false, true) => {
-                slot.left.iter().any(|w| NEGATIONS.contains(&w.as_str()))
-                    && !slot.right.iter().any(|w| NEGATIONS.contains(&w.as_str()))
-            }
-            (true, false) => contains_all(&older_words, &right),
-            (true, true) => false,
-        }
-    })
 }
 
 #[cfg(test)]
@@ -610,32 +484,5 @@ mod tests {
         ));
         // Without WordNet two colour words are not fillers: the lexicon is what makes "blue" and "black" a pair.
         assert!(!contrasts("The pen is blue.", "The pen is black.", None));
-    }
-
-    #[test]
-    fn a_bridge_states_both_sides() {
-        let c = between(
-            "I chose Postgres for the database.",
-            "I chose MySQL for the database.",
-            None,
-        )
-        .unwrap();
-        let terms = bridge_terms(&c.frame_key, &c.left_filler, &c.right_filler).unwrap();
-        assert!(states_fillers(
-            &terms,
-            "We weighed Postgres against MySQL for the database and chose MySQL."
-        ));
-        assert!(!states_fillers(&terms, "I chose MySQL for the database."));
-        assert!(
-            settles(
-                "The pen is black, not blue.",
-                "The pen is only black.",
-                None
-            ) || !contrasts(
-                "The pen is black, not blue.",
-                "The pen is only black.",
-                None
-            )
-        );
     }
 }

@@ -50,8 +50,8 @@ class MemoryBankIsolationTest {
 
         assertTrue(good.read().queue.all { it.status == MemoryQueueStatus.Complete }, "the readable bank was consolidated")
         assertEquals(setOf("a-bad"), controller.unreadableBanks.value)
-        // One episode whose 15-character prompt is also kept as one 15-character chunk: 15 + 15 = 30.
-        assertEquals(MemoryRawUsage(characters = 30, episodes = 1), controller.rawUsage.value)
+        // The 15-character prompt is the text of the episode's one chunk: it is counted once.
+        assertEquals(MemoryRawUsage(characters = 15, episodes = 1), controller.rawUsage.value)
     }
 
     @Test

@@ -10,7 +10,7 @@ The existing memory architecture is intentionally preserved.
 
 The Aive manages conflicting memories by keeping related traces available, surfacing them associatively into active reasoning, allowing the conscious/orchestration layer to notice and reason about the disagreement, and banking the resulting experience back into memory for later consolidation.
 
-Memory clerks therefore continue to organize, associate, condense, and retrieve what was thought, said, observed, requested, done, or produced. They do not decide which conflicting trace is true. Genealogy and compound inference strengthen provenance and reasoning without moving epistemic authority into the memory layer.
+Memory clerks therefore continue to organize, consolidate, and retrieve what was thought, said, observed, requested, done, or produced. They do not decide which conflicting trace is true. Genealogy and compound inference strengthen provenance and reasoning without moving epistemic authority into the memory layer.
 
 ## Target architecture
 
@@ -177,7 +177,6 @@ Telemetry does not affect workflow correctness, evidence truth, or completion cl
 The current subsystem is still intentionally bounded:
 
 - local shared-base adapter execution is capability-gated and only selected when a concrete runtime explicitly reports safe adapter switching; otherwise the planner chooses a verified merged artifact
-- the existing Android ONNX production path therefore remains on merged INT8 Epoch-8 artifacts rather than assuming adapter hot-swapping
 - resource-aware selection currently chooses only between `Single` and centralized MoA; other declared strategy shapes are not selected automatically
 - resource estimates are historical means, not predictive model-based forecasts
 - topology selection falls back to `Single` rather than guessing when historical evidence is insufficient
@@ -214,7 +213,7 @@ Centralized MoA can be selected explicitly or through `ResourceAware` authorizat
 
 ## Specialized local model and LoRA library
 
-The Epoch-8 memory specialists are now generalized into a reusable, provider-neutral local model library rather than remaining a memory-only artifact catalog.
+On-device models are described by one reusable, provider-neutral local model library.
 
 `LocalModelArtifactDescriptor` gives every published local asset a stable logical identity plus:
 
@@ -232,14 +231,7 @@ The Epoch-8 memory specialists are now generalized into a reusable, provider-neu
 
 Adapter execution is deliberately opt-in. A runtime must explicitly advertise `supportsSharedBaseAdapters=true`, support the adapter/base formats and precisions, and have a compatible shared base. Only then may planning return `SharedBaseAdapter`. Otherwise the library selects a compatible cryptographically identified merged model, with standalone specialist fallback where appropriate.
 
-The Epoch-8 implementation is `MemoryEpoch8LocalModelLibrary`. It catalogs:
-
-- the published shared FP16 Qwen 2.5 0.5B base
-- merged FP16 and INT8 artifacts for the generative memory specialists
-- FP16 LoRA adapters for those specialists
-- the standalone INT8 association embedding specialist
-
-All release asset identities and SHA-256 digests are encoded in the reusable descriptors. `MemoryEpoch8ModelCatalog` is what the memory runtimes install: the epoch-8 Association Linker plus the generative clerks released in `MemoryClerkCatalog`. The epoch-8 generative INT8 models are described here as release metadata but not offered: they do not load in ONNX Runtime and answer in their training schema instead of the clerk contract.
+The catalogs in it are `MemoryEmbeddingModel` (the memory layer's vector model, a standalone INT8 embedding artifact) and `OrchestrationSpecialistCatalog`. Every release asset is named with its SHA-256 digest.
 
 On Android, release-asset installation is resumable. Large memory/orchestration archives and split
 parts retain `.download` files across transport failures, refresh the stable GitHub release URL on
@@ -260,7 +252,7 @@ shared local base model
     +-- Phrase adapter
     +-- Summary adapter
     +-- Category adapter
-    +-- Condensation adapter
+    +-- Consolidation adapter
 ~~~
 
 The same library contract is intended to serve future orchestration utilities:
@@ -405,9 +397,8 @@ Implemented and called by production runtime:
 - resource-aware selection using persisted cost/latency history with conservative `Single` fallback
 - `LocalModelArtifactDescriptor`, `LocalModelSpecialistDescriptor`, and `LocalModelRuntimeCapabilities`
 - `LocalModelLibrary` and capability-gated `LocalModelLoadPlan`
-- `MemoryEpoch8LocalModelLibrary` with published FP16, INT8, LoRA, shared-base, and standalone embedding assets
+- `MemoryEmbeddingModel`, the memory layer's vector model
 - lazy durable model-registry bootstrap through `LocalModelBootstrapInferenceFabric`
-- compatibility preservation through `MemoryEpoch8ModelCatalog`
 - production wiring for Memory Query Composer and Context Packer before provider dispatch
 - production Agent Router and Tool Router selection at provider/executor boundaries
 - production Handoff Composer, Escalation Gate, Completion Gate, Execution State Summarizer, and Verification Planner context generation from durable workflow truth

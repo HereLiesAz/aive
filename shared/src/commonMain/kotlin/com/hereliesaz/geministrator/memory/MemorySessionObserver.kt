@@ -81,7 +81,8 @@ data object NoOpMemorySessionObserver : MemorySessionObserver {
 /**
  * Collects the useful episodic trace while a spawn is alive, then hands one immutable envelope to
  * the serialized consolidation queue. Everything the session says is banked, whole (progress, approvals, completion and usage as
- * labelled parts); only memory's own injected cues (see [noteIssued]) are not banked twice. A long session is sent in shards.
+ * labelled parts), and once: memory's own injected cues (see [noteIssued]) are not banked again as their echo, and prompt text the request
+ * repeats is one part. A long session is held in shards.
  */
 class QueuedMemorySessionObserver(
     private val queue: MemoryConsolidationQueue,
@@ -156,21 +157,19 @@ class QueuedMemorySessionObserver(
     }
 
     override suspend fun onSessionStarted(handle: ManagedSessionHandle, request: AgentTaskRequest) {
-        val workflowObjective = request.promptContext.stablePrefix
-            .firstOrNull { it.label.equals("Workflow objective", ignoreCase = true) }
-            ?.content
-            ?.trim()
-            ?.takeIf(String::isNotEmpty)
-            ?: request.objective.trim().ifEmpty { CONTEXTLESS_SESSION_PROMPT }
-
+        val userPrompt = userPromptOf(request)
         val initialParts = mutableListOf<MemorySessionPart>()
+        // The request says the same text in more than one place (the objective is also the "Task" block, the role is also the end of the
+        // role instructions). Text the session's prompt or an earlier part already ends with is that text again, not more of it.
+        fun addPrompt(kind: MemorySourceKind, label: String, text: String) {
+            val said = text.trim()
+            if (said.isEmpty()) return
+            val held = initialParts.map { it.text.trim() } + userPrompt
+            if (held.none { it == said || it.endsWith("\n\n$said") }) initialParts += MemorySessionPart(kind, label, text)
+        }
         // A session reconnected after its task or role was removed supplies no prompt text, so there is none to bank.
-        if (request.objective.isNotBlank()) {
-            initialParts += MemorySessionPart(MemorySourceKind.Objective, "Task objective", request.objective)
-        }
-        if (request.roleInstructions.isNotBlank()) {
-            initialParts += MemorySessionPart(MemorySourceKind.Role, "Role instructions", request.roleInstructions)
-        }
+        addPrompt(MemorySourceKind.Objective, "Task objective", request.objective)
+        addPrompt(MemorySourceKind.Role, "Role instructions", request.roleInstructions)
         request.acceptanceCriteria.forEachIndexed { index, criterion ->
             initialParts += MemorySessionPart(
                 MemorySourceKind.PromptContext,
@@ -178,9 +177,7 @@ class QueuedMemorySessionObserver(
                 criterion.description,
             )
         }
-        request.promptContext.stablePrefix.forEach { block ->
-            initialParts += MemorySessionPart(MemorySourceKind.PromptContext, block.label, block.content)
-        }
+        request.promptContext.stablePrefix.forEach { block -> addPrompt(MemorySourceKind.PromptContext, block.label, block.content) }
         // The memories the prompt's recall blocks carried (the request names them); what memory recalled into the prompt is saved with the
         // session as a recollection, with those ids, not dropped (docs/architecture/RECONSOLIDATION.md).
         val promptRecalled = request.recalledMemoryAddresses
@@ -189,10 +186,10 @@ class QueuedMemorySessionObserver(
         request.promptContext.dynamicContext.forEach { block ->
             val recollection = block.label.equals(MEMORY_RECALL_PROMPT_LABEL, ignoreCase = true) ||
                 block.label.equals(MEMORY_TIMELINE_PROMPT_LABEL, ignoreCase = true)
-            initialParts += if (recollection) {
-                MemorySessionPart(MemorySourceKind.Message, RECOLLECTION_LABEL, block.content, recalled = promptRecalled)
+            if (recollection) {
+                initialParts += MemorySessionPart(MemorySourceKind.Message, RECOLLECTION_LABEL, block.content, recalled = promptRecalled)
             } else {
-                MemorySessionPart(MemorySourceKind.PromptContext, block.label, block.content)
+                addPrompt(MemorySourceKind.PromptContext, block.label, block.content)
             }
         }
         request.contextArtifacts.forEach { artifact ->
@@ -208,14 +205,29 @@ class QueuedMemorySessionObserver(
             initialParts += MemorySessionPart(MemorySourceKind.Artifact, "Input artifact", evidence)
         }
 
-        mutex.withLock {
-            if (handle !in captures) {
-                captures[handle] = Capture(request, workflowObjective, initialParts,
-                    handle.specialistId?.takeIf { it.matches(Regex("[a-f0-9]{64}")) })
-            }
-        }
-        mutex.withLock { captures[handle] }?.let { journalUnsent(handle, it, force = true) }
+        beginCapture(handle, Capture(request, userPrompt, initialParts, specialistOf(handle)))
     }
+
+    /**
+     * The start already kept the session's prompt (in the queue, or in the journal the next start sends on), so only what the session says
+     * from here on is new. Counting from the second envelope keeps the prompt from being banked again.
+     */
+    override suspend fun onSessionReconnected(handle: ManagedSessionHandle, request: AgentTaskRequest) =
+        beginCapture(handle, Capture(request, userPromptOf(request), mutableListOf(), specialistOf(handle), sends = 1))
+
+    private suspend fun beginCapture(handle: ManagedSessionHandle, fresh: Capture) {
+        val capture = mutex.withLock { captures.getOrPut(handle) { fresh } }
+        journalUnsent(handle, capture, force = true)
+    }
+
+    private fun userPromptOf(request: AgentTaskRequest): String = request.promptContext.stablePrefix
+        .firstOrNull { it.label.equals("Workflow objective", ignoreCase = true) }
+        ?.content
+        ?.trim()
+        ?.takeIf(String::isNotEmpty)
+        ?: request.objective.trim().ifEmpty { CONTEXTLESS_SESSION_PROMPT }
+
+    private fun specialistOf(handle: ManagedSessionHandle): String? = handle.specialistId?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
 
     override suspend fun onSessionEvent(handle: ManagedSessionHandle, event: AgentEvent) {
         val part = when (event) {
@@ -256,7 +268,7 @@ class QueuedMemorySessionObserver(
                 THINKING_LABEL,
                 event.content,
             )
-            // Nothing the session says is judged away: heartbeats, approvals, completion and telemetry are banked too, labelled by what they are.
+            // Progress, approvals, completion and usage are banked too, labelled by what they are.
             is AgentEvent.PlanApproved -> MemorySessionPart(MemorySourceKind.Plan, "Plan approved", "The plan was approved.")
             is AgentEvent.Progress -> MemorySessionPart(
                 MemorySourceKind.Other,
@@ -367,17 +379,15 @@ class QueuedMemorySessionObserver(
     private suspend fun sendLocked(handle: ManagedSessionHandle, capture: Capture, terminal: MemorySessionPart?) {
         val run = handle.providerRunId.value
         // Shards already closed hold the earlier, contiguous slices of this chat: they go first, in order, in the one envelope.
-        val storedShards = if (capture.shards > 0) {
-            journal?.pending().orEmpty().filterKeys { it.startsWith("$run$SHARD_SEPARATOR") }.toSortedMap().values.toList()
-        } else emptyList()
+        val shardKeys = (0 until capture.shards).map { shardKey(run, it) }
+        val storedShards = readShards(handle, capture, shardKeys)
         val (fresh, sequence, closedAt) = mutex.withLock {
             val fresh = capture.parts.subList(capture.sentParts, capture.parts.size).toList()
-            if (fresh.isEmpty() && terminal == null && storedShards.isEmpty()) return
+            if (fresh.isEmpty() && terminal == null && shardKeys.isEmpty()) return
             Triple(fresh, capture.sends, capture.closedAt ?: nowEpochMillis().also { capture.closedAt = it })
         }
         val tail = envelopeOf(handle, capture, fresh + listOfNotNull(terminal), sequence, closedAt)
         queue.enqueueSession(tail.copy(parts = storedShards.flatMap { it.parts } + tail.parts))
-        val shardKeys = storedShards.indices.map { shardKey(run, it) }
         val more = mutex.withLock {
             capture.shards = 0
             capture.sentParts += fresh.size
@@ -399,6 +409,24 @@ class QueuedMemorySessionObserver(
         } else {
             runCatchingCancellable { journal?.recordAll(shardKeys.associateWith { null } + (run to null)) }
         }
+    }
+
+    /**
+     * The closed shards at [shardKeys], in order. If the journal cannot be read now the send fails with it, so the shards and the tail stay
+     * journaled and the next start sends them all. A shard the journal reads but no longer holds whole is logged and the rest is sent.
+     */
+    private suspend fun readShards(handle: ManagedSessionHandle, capture: Capture, shardKeys: List<String>): List<MemorySessionEnvelope> {
+        if (shardKeys.isEmpty()) return emptyList()
+        val held = checkNotNull(journal) { "The journal that holds this session's shards is gone" }
+        val shards = try {
+            shardKeys.map { held.get(it) }
+        } catch (failure: Exception) {
+            journalUnsent(handle, capture, force = true)
+            throw failure
+        }
+        val lost = shardKeys.filterIndexed { index, _ -> shards[index] == null }
+        if (lost.isNotEmpty()) AppLog.record("memory", "Part of a session could not be read back and is missing from its memory: ${lost.joinToString()}")
+        return shards.filterNotNull()
     }
 
     private fun envelopeOf(
@@ -458,7 +486,8 @@ class QueuedMemorySessionObserver(
             )
         }
         val (fresh, sequence, closedAt) = snapshot
-        if (fresh.isEmpty()) return
+        // A session that has said nothing yet still has its prompt, which only its first envelope carries.
+        if (fresh.isEmpty() && (sequence > 0 || capture.shards > 0)) return
         // A journal write that fails (a full disk, a store limit) must not be silent: the crash copy is then stale.
         runCatchingCancellable {
             target.record(handle.providerRunId.value, envelopeOf(handle, capture, fresh, sequence, closedAt))
@@ -478,8 +507,8 @@ class QueuedMemorySessionObserver(
 
 /**
  * How much unsent captured text (in characters) a session holds in memory before that slice is closed and stored in the
- * journal as a shard. This decides only WHEN a slice is closed and stored (to keep memory and the live journal record
- * bounded); it never discards, truncates or skips text, and nothing is consolidated until the session ends.
+ * journal as a shard. This decides only when a slice is closed and stored (to keep memory and the live journal record
+ * bounded); nothing is consolidated until the session ends.
  */
 const val SESSION_SHARD_THRESHOLD_CHARS: Int = 200_000
 

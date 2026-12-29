@@ -24,7 +24,11 @@ class ModelTextEmbedder(
     private val fallback: TextEmbedder = MemoryVectorEmbedder(),
     private val retryAfter: Duration = 5.minutes,
     private val timeSource: TimeSource = TimeSource.Monotonic,
+    /** Runs its argument with the model kept loaded ([TextEmbedder.whileLoaded]). */
+    private val hold: suspend (suspend () -> Unit) -> Unit = { it() },
 ) : TextEmbedder {
+    override suspend fun whileLoaded(work: suspend () -> Unit) = hold(work)
+
     private var modelDimension: Int? = null
     private var failedAt: TimeMark? = null
     private val failed: Boolean get() = failedAt != null

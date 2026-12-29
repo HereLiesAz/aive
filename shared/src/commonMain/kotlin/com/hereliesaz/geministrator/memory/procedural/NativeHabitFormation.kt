@@ -1,7 +1,7 @@
 package com.hereliesaz.geministrator.memory.procedural
 
 /*
- * Slice 6 of docs/RUST-MEMORY-SWITCHOVER.md, second step: habit formation and the offer (rust/crates/aive-ffi/src/habits_formation.rs).
+ * Slice 6 of docs/archive/RUST-MEMORY-SWITCHOVER.md, second step: habit formation and the offer (rust/crates/aive-ffi/src/habits_formation.rs).
  * Each call is pure: the receipts go in, the answer comes out, nothing is recorded. On Android and the desktop a library that is missing or
  * from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable] and there is no fallback. The Kotlin formation and sequence rules were deleted with their oracle (the Rust side keeps the
  * frozen Java goldens, `scripts/gen-jvm-habits-fixture.java`); [HabitOffers]' text writer stays only for the training-data generator, which hands it values with no receipts. The app calls these: `ProcedureBankCatalog.formedHabits`, `MemoryLayerController.formedSequences`, `habitOfferText` and `habitDescriptions` (the Habits panel).

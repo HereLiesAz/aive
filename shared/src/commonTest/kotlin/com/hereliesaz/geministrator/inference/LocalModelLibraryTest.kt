@@ -1,7 +1,6 @@
 package com.hereliesaz.geministrator.inference
 
-import com.hereliesaz.geministrator.memory.MemoryEpoch8LocalModelLibrary
-import com.hereliesaz.geministrator.memory.MemoryMicroAgentRole
+import com.hereliesaz.geministrator.memory.MemoryEmbeddingModel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -10,25 +9,44 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
 class LocalModelLibraryTest {
-    @Test
-    fun epoch8CatalogPublishesEveryRoleAndVerifiedVariant() {
-        val catalog = MemoryEpoch8LocalModelLibrary
-        val artifacts = catalog.library.allArtifacts()
-
-        assertEquals(MemoryMicroAgentRole.entries.size, catalog.allSpecialists.size)
-        assertEquals(
-            MemoryMicroAgentRole.entries.map(catalog::specialistId).toSet(),
-            catalog.allSpecialists.map { it.specialistId }.toSet(),
+    private fun artifact(id: String, kind: LocalModelArtifactKind, format: String, precision: String, adapterId: String? = null) =
+        LocalModelArtifactDescriptor(
+            logicalArtifactId = id,
+            foundationModelId = "test/base",
+            releaseRepository = "HereLiesAz/aive",
+            releaseTag = "test",
+            assetName = "$id.tar.gz",
+            sha256 = "2".repeat(64),
+            format = format,
+            precision = precision,
+            kind = kind,
+            adapterId = adapterId,
         )
-        assertTrue(artifacts.isNotEmpty())
-        assertTrue(artifacts.all { it.sha256.matches(Regex("[0-9a-f]{64}")) })
-        assertEquals(artifacts.size, artifacts.map { it.logicalArtifactId }.distinct().size)
+
+    private val adaptable = LocalModelLibrary(
+        listOf(
+            LocalModelSpecialistDescriptor(
+                specialistId = "adaptable",
+                sharedBaseVariants = listOf(artifact("base:fp16", LocalModelArtifactKind.SharedBase, "onnx", "fp16")),
+                mergedVariants = listOf(
+                    artifact("merged:fp16", LocalModelArtifactKind.MergedModel, "onnx", "fp16"),
+                    artifact("merged:int8", LocalModelArtifactKind.MergedModel, "onnx", "int8"),
+                ),
+                adapter = artifact("lora", LocalModelArtifactKind.Adapter, "peft", "fp16", adapterId = "test/lora:1"),
+            ),
+        ),
+    )
+
+    @Test
+    fun theVectorModelIsTheOnlyMemoryModel() {
+        assertEquals(listOf(MemoryEmbeddingModel.artifact), MemoryEmbeddingModel.library.allArtifacts().toList())
+        assertTrue(MemoryEmbeddingModel.artifact.sha256.matches(Regex("[0-9a-f]{64}")))
     }
 
     @Test
     fun adapterCapableRuntimeUsesOneSharedBaseAndVersionedAdapter() {
-        val plan = MemoryEpoch8LocalModelLibrary.library.plan(
-            specialistId = MemoryEpoch8LocalModelLibrary.specialistId(MemoryMicroAgentRole.Sectioner),
+        val plan = adaptable.plan(
+            specialistId = "adaptable",
             runtime = LocalModelRuntimeCapabilities(
                 runtimeId = "adapter-runtime",
                 supportedFormats = setOf("onnx", "peft"),
@@ -39,15 +57,14 @@ class LocalModelLibraryTest {
         )
 
         val adapterPlan = assertIs<LocalModelLoadPlan.SharedBaseAdapter>(plan)
-        assertEquals("epoch8:shared-base:fp16", adapterPlan.base.logicalArtifactId)
-        assertEquals("epoch8:01-sectioner:lora", adapterPlan.adapter.logicalArtifactId)
-        assertTrue(adapterPlan.adapter.adapterId!!.startsWith("memory-layer-epoch8/01_sectioner/lora:"))
+        assertEquals("base:fp16", adapterPlan.base.logicalArtifactId)
+        assertEquals("lora", adapterPlan.adapter.logicalArtifactId)
     }
 
     @Test
-    fun currentOnnxRuntimeFallsBackToMergedInt8Specialist() {
-        val plan = MemoryEpoch8LocalModelLibrary.library.plan(
-            specialistId = MemoryEpoch8LocalModelLibrary.specialistId(MemoryMicroAgentRole.NounTagger),
+    fun runtimeWithoutAdaptersFallsBackToTheMergedInt8Model() {
+        val plan = adaptable.plan(
+            specialistId = "adaptable",
             runtime = LocalModelRuntimeCapabilities(
                 runtimeId = "android-onnx",
                 supportedFormats = setOf("onnx"),
@@ -56,18 +73,13 @@ class LocalModelLibraryTest {
             ),
         )
 
-        val merged = assertIs<LocalModelLoadPlan.MergedModel>(plan)
-        assertEquals("epoch8:03-noun-indexer:int8", merged.model.logicalArtifactId)
-        assertEquals(
-            "haive-specialist_03_noun_indexer-int8-epoch8.tar.gz",
-            merged.model.assetName,
-        )
+        assertEquals("merged:int8", assertIs<LocalModelLoadPlan.MergedModel>(plan).model.logicalArtifactId)
     }
 
     @Test
     fun associationEmbeddingUsesStandaloneArtifact() {
-        val plan = MemoryEpoch8LocalModelLibrary.library.plan(
-            specialistId = MemoryEpoch8LocalModelLibrary.specialistId(MemoryMicroAgentRole.AssociationLinker),
+        val plan = MemoryEmbeddingModel.library.plan(
+            specialistId = MemoryEmbeddingModel.SPECIALIST_ID,
             runtime = LocalModelRuntimeCapabilities(
                 runtimeId = "android-onnx",
                 supportedFormats = setOf("onnx"),
@@ -82,17 +94,17 @@ class LocalModelLibraryTest {
     @Test
     fun bootstrapRegistersLibraryIntoInferenceModelRegistry() = runBlocking {
         val delegate = BlueprintCompoundInferenceFabric()
-        val bootstrapped = delegate.withLocalModelLibrary(MemoryEpoch8LocalModelLibrary.library)
+        val bootstrapped = delegate.withLocalModelLibrary(MemoryEmbeddingModel.library)
 
         val models = bootstrapped.modelRegistry.all()
-        val noun = bootstrapped.modelRegistry.get("epoch8:03-noun-indexer:int8")
+        val embedder = bootstrapped.modelRegistry.get(MemoryEmbeddingModel.artifact.logicalArtifactId)
 
-        assertEquals(MemoryEpoch8LocalModelLibrary.library.allArtifacts().size, models.size)
-        assertNotNull(noun)
-        assertEquals("Qwen/Qwen2.5-0.5B-Instruct", noun.baseModelId)
-        assertEquals("int8", noun.precision)
-        assertEquals("onnx", noun.backend)
-        assertTrue("local-model" in noun.capabilities)
+        assertEquals(MemoryEmbeddingModel.library.allArtifacts().size, models.size)
+        assertNotNull(embedder)
+        assertEquals("sentence-transformers/all-MiniLM-L6-v2", embedder.baseModelId)
+        assertEquals("int8", embedder.precision)
+        assertEquals("onnx", embedder.backend)
+        assertTrue("local-model" in embedder.capabilities)
     }
     @Test
     fun bitcosArtifactRequiresExplicitRuntimeEncodingSupport() {

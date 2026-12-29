@@ -29,11 +29,11 @@ class MemoryPanelLogicTest {
 
     @Test
     fun onlyFailedEntriesAreParkedOldestFirst() {
-        val snapshot = MemorySnapshot(queue = listOf(
+        val queue = listOf(
             entry("b", 2, MemoryQueueStatus.Failed, "down"), entry("c", 3, MemoryQueueStatus.Complete),
             entry("a", 1, MemoryQueueStatus.Failed), entry("d", 4, MemoryQueueStatus.Pending),
-        ))
-        val rows = parkedRows(snapshot)
+        )
+        val rows = parkedRows(queue)
         assertEquals(listOf("a", "b"), rows.map { it.id.value })
         assertNull(rows[0].error)
         assertEquals("down", rows[1].error)
@@ -41,8 +41,8 @@ class MemoryPanelLogicTest {
 
     @Test
     fun activityLineSaysWorkingThenWaitingThenSinceThenQuiet() {
-        val waiting = MemorySnapshot(queue = listOf(entry("a", 1, MemoryQueueStatus.Pending)))
-        val none = MemorySnapshot()
+        val waiting = listOf(entry("a", 1, MemoryQueueStatus.Pending))
+        val none = emptyList<MemoryQueueEntry>()
         val working = MemoryActivity(working = MemoryConsolidationStage.Tags)
         assertEquals(ActivityLine.Working(3, 8), activityLine(working, waiting, 0L))
         assertEquals(ActivityLine.Waiting(1), activityLine(MemoryActivity(), waiting, 0L))
@@ -88,18 +88,6 @@ class MemoryPanelLogicTest {
 
     private fun node(id: String, kind: MemoryNodeKind, text: String, at: Long) =
         MemoryNode(MemoryNodeId(id), kind, text, createdAtEpochMillis = at)
-
-    @Test
-    fun inspectableListsNewestFirstAndSkipsTreeLevels() {
-        val snapshot = MemorySnapshot(nodes = listOf(
-            node("old", MemoryNodeKind.Summary, "old one", 1L),
-            node("new", MemoryNodeKind.Summary, "new one", 9L),
-            node("lvl", MemoryNodeKind.Outline, "level", 20L),
-        ))
-        assertEquals(listOf("new", "old"), inspectableMemories(snapshot).map { it.id.value })
-        assertEquals(MemoryNodeId("old"), findMemory(snapshot, MemoryNodeId("old"))?.id)
-        assertNull(findMemory(snapshot, MemoryNodeId("nope")))
-    }
 
     @Test
     fun inspectDropsTheMemoryItselfFromItsHistory() {

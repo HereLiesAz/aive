@@ -1,6 +1,10 @@
 package com.hereliesaz.geministrator.vector
 
 import kotlin.math.ln
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Turns text into vectors for a [VectorIndex]. Each embedder is its own vector space: [id] and
@@ -12,6 +16,28 @@ interface TextEmbedder {
     val dimension: Int
 
     suspend fun embed(texts: List<String>): List<FloatArray>
+
+    /**
+     * Runs [work], which embeds more than once, with whatever [embed] loads kept until it is done: a model is in RAM only while something is being
+     * embedded, so one [embed] alone loads it and lets it go.
+     */
+    suspend fun whileLoaded(work: suspend () -> Unit) = work()
+}
+
+/** Counts who is using a thing and calls [release] when the last of them is done with it. */
+class HeldWhileUsed(private val release: () -> Unit) {
+    private val lock = Mutex()
+    private var users = 0
+
+    suspend fun <T> use(work: suspend () -> T): T {
+        lock.withLock { users++ }
+        try {
+            return work()
+        } finally {
+            // Also when the caller was cancelled: a count left standing would keep the thing for good.
+            withContext(NonCancellable) { lock.withLock { if (--users == 0) release() } }
+        }
+    }
 }
 
 /**

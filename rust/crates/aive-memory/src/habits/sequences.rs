@@ -21,7 +21,6 @@ pub struct FormedSequence {
 
 pub const MIN_STEPS: usize = 2;
 pub const MAX_STEPS: usize = 6;
-pub const MAX_SEQUENCES: usize = 16;
 /// The reference of a sequence of action habits an event recalled (`seq:<op>><op>...`).
 pub const REF_PREFIX: &str = "seq:";
 
@@ -52,7 +51,7 @@ pub fn form(traces: &[ProcedureTrace], settings: HabitSettings) -> Vec<FormedSeq
 
 /// [`form`] from executions already reduced from receipts (one per finished use).
 pub fn form_from(list: &[Execution], settings: HabitSettings) -> Vec<FormedSequence> {
-    let tallies = tally(list, &|e| e.operation.clone(), false);
+    let tallies = tally(list, &|operation| operation.to_string(), false);
     maximal(&tallies, settings, |_, _| true)
         .into_iter()
         .map(|(operations, runs, clean_runs, last)| FormedSequence {
@@ -84,10 +83,9 @@ pub fn form_slotted(
     frame_of: &dyn Fn(&str) -> Option<String>,
     settings: HabitSettings,
 ) -> Vec<SlottedSequence> {
-    let framed = |e: &Execution| frame_of(&e.operation);
     let tallies = tally(
         list,
-        &|e| framed(e).unwrap_or_else(|| format!("\u{0}{}", e.operation)),
+        &|operation| frame_of(operation).unwrap_or_else(|| format!("\u{0}{operation}")),
         true,
     );
     maximal(&tallies, settings, |window, t| {
@@ -103,48 +101,69 @@ pub fn form_slotted(
     .collect()
 }
 
+/// An operation, whether it was turned back, and when it finished.
+type Step<'a> = (&'a str, bool, i64);
+
+fn step_of(e: &Execution) -> Step<'_> {
+    (&e.operation, e.failed, e.at_epoch_millis)
+}
+
 fn tally(
     list: &[Execution],
-    key: &dyn Fn(&Execution) -> String,
+    key: &dyn Fn(&str) -> String,
     track_variants: bool,
 ) -> HashMap<Vec<String>, Tally> {
     let mut tallies: HashMap<Vec<String>, Tally> = HashMap::new();
+    // One stretch of steps done one after another, each its operation, whether it was turned back, and when it finished.
+    let mut count = |run: &str, steps: &[Step]| {
+        let tally = tallies
+            .entry(steps.iter().map(|s| key(s.0)).collect())
+            .or_default();
+        if track_variants {
+            tally.variants.resize_with(steps.len(), HashSet::new);
+            for (slot, s) in tally.variants.iter_mut().zip(steps) {
+                slot.insert(s.0.to_string());
+            }
+        }
+        tally.runs.insert(run.to_string());
+        if steps.iter().all(|s| !s.1) {
+            tally.clean_runs.insert(run.to_string());
+        }
+        let at = steps.last().expect("a window has steps").2;
+        tally.last = Some(tally.last.map_or(at, |l| l.max(at)));
+    };
     for (run, group) in group_by(list.iter(), |e| e.workflow_id.clone()) {
-        let mut ordered = group;
+        let (folded, mut ordered): (Vec<&Execution>, Vec<&Execution>) =
+            group.into_iter().partition(|e| e.followed_by.is_some());
         ordered.sort_by(|a, b| {
             a.at_epoch_millis
                 .cmp(&b.at_epoch_millis)
                 .then_with(|| cmp_utf16(&a.operation, &b.operation))
         });
-        for start in 0..ordered.len() {
+        let whole: Vec<Step> = ordered.into_iter().map(step_of).collect();
+        for start in 0..whole.len() {
             for length in MIN_STEPS..=MAX_STEPS {
                 let end = start + length;
-                if end > ordered.len() {
+                if end > whole.len() {
                     break;
                 }
-                let steps = &ordered[start..end];
+                let steps = &whole[start..end];
                 // A stretch where two finished at the same instant has an order nobody knows.
-                if steps
-                    .windows(2)
-                    .any(|w| w[0].at_epoch_millis == w[1].at_epoch_millis)
-                {
+                if steps.windows(2).any(|w| w[0].2 == w[1].2) {
                     break;
                 }
-                let tally = tallies
-                    .entry(steps.iter().map(|s| key(s)).collect())
-                    .or_default();
-                if track_variants {
-                    tally.variants.resize_with(length, HashSet::new);
-                    for (slot, s) in tally.variants.iter_mut().zip(steps) {
-                        slot.insert(s.operation.clone());
-                    }
+                count(&run, steps);
+            }
+        }
+        // A folded run starts the same stretches: it kept what followed it.
+        for e in folded {
+            for followed in e.followed_by.iter().flatten() {
+                let mut steps = vec![step_of(e)];
+                for (i, (operation, at)) in followed.operations.iter().zip(&followed.at).enumerate()
+                {
+                    steps.push((operation, i >= followed.clean as usize, *at));
+                    count(&run, &steps);
                 }
-                tally.runs.insert(run.clone());
-                if steps.iter().all(|s| !s.failed) {
-                    tally.clean_runs.insert(run.clone());
-                }
-                let at = steps.last().expect("a window has steps").at_epoch_millis;
-                tally.last = Some(tally.last.map_or(at, |l| l.max(at)));
             }
         }
     }
@@ -188,7 +207,6 @@ fn maximal(
             .then(b.0.len().cmp(&a.0.len()))
             .then_with(|| cmp_utf16(&a.0.join(">"), &b.0.join(">")))
     });
-    out.truncate(MAX_SEQUENCES);
     out
 }
 

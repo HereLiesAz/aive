@@ -10,7 +10,6 @@ import com.hereliesaz.geministrator.events.WorkflowEventSink
 import com.hereliesaz.geministrator.memory.MemoryRuntimeBridge
 import com.hereliesaz.geministrator.memory.procedural.HabitInvocation
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
-import com.hereliesaz.geministrator.memory.procedural.ProcedureTrace
 import com.hereliesaz.geministrator.memory.procedural.ProcedureTraceSink
 import com.hereliesaz.geministrator.memory.procedural.habitInvokeRefsNatively
 import com.hereliesaz.geministrator.memory.procedural.nativeHabitObserver
@@ -27,15 +26,15 @@ data class HabitChoice(
 )
 
 /**
- * The four workflow habit observers (verification, decision, flag, replay) behind one call per event into Rust (docs/RUST-MEMORY-SWITCHOVER.md,
+ * The four workflow habit observers (verification, decision, flag, replay) behind one call per event into Rust (docs/archive/RUST-MEMORY-SWITCHOVER.md,
  * slice 6; `aive_memory::habits::observers`). The Kotlin verification, decision and replay observers are gone; their coverage is the frozen Java
  * goldens (`scripts/gen-jvm-habit-observers-fixture.java`, `rust/crates/aive-memory/tests/jvm_habit_observers_parity.rs`) and
  * `NativeWorkflowHabitObserversTest`. [HabitFlagObserver] stays for the model-backed caution clerk.
  *
  * Rust records nothing: what comes back is written here. Receipts go to the opt-in
  * [MemoryRuntimeBridge.procedureTraceSink] (a host with capture off writes nothing); the replay observer's notes become the run's story events;
- * an executor-habit choice is queued for [takeChoices]; the replay ledger's new text becomes the [ledger] ([HabitReplayLedger.adopt]), which
- * the keeper's screens read. With no ledger, or learning off, replay reads nothing.
+ * an executor-habit choice is queued for [takeChoices]. The replay observer writes the open [ledger] itself, the one the keeper's screens
+ * edit, and those screens are told to look again. With no ledger, one that cannot be read, or learning off, replay reads nothing.
  *
  * The model-backed caution clerk stays Kotlin: while [MemoryRuntimeBridge.cautionClerk] is set, flags are the Kotlin [HabitFlagObserver]'s (it
  * asks the clerk) and the native flag receipts are dropped. A library that is missing or from another API version throws
@@ -57,17 +56,18 @@ class NativeWorkflowHabitObservers(
 
     suspend fun observe(project: Project, definition: WorkflowDefinition, run: WorkflowRun) {
         val held = ledger()
-        val replay = held != null && allowed()
+        val replay = held?.readable != null && allowed()
         val proposable = if (replay) proposableRefs(run) else emptySet()
         val seen = observer.observe(
             project = project,
             definition = definition,
             run = run,
-            ledger = if (replay) held?.storedText() ?: "{}" else null,
+            ledger = held.takeIf { replay },
             replayAllowed = replay,
             formation = held?.formationSettings(),
             proposable = { it in proposable },
         )
+        if (replay) held?.observed(seen.ledgerError)
         val receipts = sink()
         val useClerk = MemoryRuntimeBridge.cautionClerk != null
         (seen.verification + seen.decision + (if (useClerk) emptyList() else seen.flag) + seen.replay).forEach { receipts.record(it) }
@@ -94,7 +94,6 @@ class NativeWorkflowHabitObservers(
         if (seen.choices.isNotEmpty()) {
             lock.withLock { seen.choices.forEach { queued += HabitChoice(WorkflowRunId(it.runId), TaskDefinitionId(it.taskId), it.roleId, it.reference) } }
         }
-        seen.ledger?.let { held?.adopt(it) }
     }
 
     /**

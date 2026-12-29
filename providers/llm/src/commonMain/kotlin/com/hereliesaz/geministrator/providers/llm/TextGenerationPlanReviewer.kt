@@ -9,6 +9,7 @@ import com.hereliesaz.geministrator.orchestration.withSource
 import com.hereliesaz.geministrator.queen.ModelUse
 import com.hereliesaz.geministrator.queen.reviewerSourceOrder
 import com.hereliesaz.geministrator.orchestration.reportLaunchProgress
+import com.hereliesaz.geministrator.orchestration.reportModelReply
 import kotlinx.coroutines.CancellationException
 import com.hereliesaz.geministrator.providers.spentTokens
 
@@ -40,6 +41,7 @@ class TextGenerationPlanReviewer(private val candidates: List<PlanningApiEntry>)
         for ((index, candidate) in order.withIndex()) {
             try {
                 val reply = candidate.api.generate(prompt).text
+                reportModelReply(reply)
                 return (parsePlanVerdict(reply) ?: error("${candidate.name} gave no verdict")).withSource(candidate.id)
             } catch (cancelled: CancellationException) {
                 throw cancelled

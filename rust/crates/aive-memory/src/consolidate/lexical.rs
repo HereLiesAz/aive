@@ -1,6 +1,6 @@
-//! `MemoryLexicalSemantics.kt`: `RuleBasedMemoryLexicon.resolveVerb` (a verb only when its normalized form belongs to the bounded action
-//! vocabulary Aive already treats as meaningful; [`resolve_verb`] keeps only the lemma) and `MemoryLexicalAnalyzer.analyze` ([`lexical_features`]:
-//! the deterministic features the lexical associator groups memories by).
+//! The plain forms of a text's words, its code names and its actions ([`lexical_features`]), which recall adds to a question
+//! ([`lexical_terms`]). A verb is known only when its plain form is in a bounded vocabulary of actions ([`resolve_verb`]), and it keeps its own
+//! verb: "saved" is "save", not "persist". Ported from `MemoryLexicalSemantics.kt`, which mapped some verbs to others.
 
 use super::kt::{is_blank, lowercase, trim, units};
 use super::synthesis::memory_semantic_key as semantic_key;
@@ -16,28 +16,17 @@ const VERB_DETACHMENT_RULES: &[(&str, &str)] = &[
     ("s", ""),
 ];
 
-const ACTION_NORMALIZATION: &[(&str, &str)] = &[
+/// The forms the suffix rules cannot undo.
+const IRREGULAR_ACTIONS: &[(&str, &str)] = &[
     ("wrote", "write"),
     ("written", "write"),
     ("sent", "send"),
     ("built", "build"),
     ("ran", "run"),
     ("read", "read"),
-    ("saved", "persist"),
-    ("saving", "persist"),
-    ("saves", "persist"),
-    ("persisted", "persist"),
-    ("persists", "persist"),
-    ("removed", "delete"),
-    ("removes", "delete"),
-    ("deleted", "delete"),
-    ("deletes", "delete"),
-    ("fetched", "fetch"),
-    ("fetches", "fetch"),
-    ("got", "fetch"),
-    ("gets", "fetch"),
+    ("got", "get"),
+    ("getting", "get"),
     ("verified", "verify"),
-    ("verifies", "verify"),
 ];
 
 const CANONICAL_ACTIONS: &[&str] = &[
@@ -48,6 +37,7 @@ const CANONICAL_ACTIONS: &[&str] = &[
     "generate",
     "read",
     "fetch",
+    "get",
     "load",
     "receive",
     "download",
@@ -100,7 +90,7 @@ fn lexical_token(word: &str) -> Option<String> {
 
 fn normalize_known_action(value: &str) -> Option<String> {
     let lower = semantic_key(value);
-    if let Some((_, to)) = ACTION_NORMALIZATION.iter().find(|(from, _)| *from == lower) {
+    if let Some((_, to)) = IRREGULAR_ACTIONS.iter().find(|(from, _)| *from == lower) {
         return Some((*to).to_string());
     }
     if CANONICAL_ACTIONS.contains(&lower.as_str()) {
@@ -248,7 +238,7 @@ fn len16_ascii(s: &str) -> usize {
 fn action_family(lemma: &str) -> &'static str {
     match lemma {
         "create" | "build" | "compile" | "assemble" | "generate" => "creation",
-        "read" | "fetch" | "load" | "receive" | "download" => "acquisition",
+        "read" | "fetch" | "get" | "load" | "receive" | "download" => "acquisition",
         "write" | "update" | "save" | "persist" | "serialize" | "upload" | "send" => "persistence",
         "delete" | "remove" => "deletion",
         "parse" | "deserialize" | "decode" | "map" | "filter" | "sort" | "transform" => {
@@ -453,68 +443,24 @@ pub fn lexical_terms(text: &str) -> Vec<String> {
     terms
 }
 
-/// `MemoryLexicalPairEvidence`: the strongest decisive feature two texts share.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PairEvidence {
-    pub kind: FeatureKind,
-    pub value: String,
-    pub weight: f32,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-const MIN_STRONG_PAIR_WEIGHT: f32 = 0.72;
-
-fn is_decisive_code_entity(value: &str) -> bool {
-    value.encode_utf16().count() >= 6
-        || value
-            .chars()
-            .any(|c| matches!(c, '.' | '/' | '_' | ':' | '#' | '('))
-}
-
-fn can_suppress_embedding(f: &Feature) -> bool {
-    match f.kind {
-        FeatureKind::CodeEntity => is_decisive_code_entity(&f.value),
-        FeatureKind::NounSense
-        | FeatureKind::VerbSense
-        | FeatureKind::SubjectVerbObject
-        | FeatureKind::VerbObject => true,
-        _ => false,
-    }
-}
-
-/// `strongestMemoryLexicalPairEvidence(left, right, lexicon)`: of the left text's decisive features the right one also has, the heaviest (the
-/// first of equals), `base weight * min(confidences)` at least `0.72`.
-pub fn strongest_pair_evidence(
-    left: &str,
-    right: &str,
-    lexicon: &dyn Lexicon,
-) -> Option<PairEvidence> {
-    let left_features = lexical_features_with(left, lexicon);
-    let mut right_by_key: std::collections::HashMap<(FeatureKind, String), f32> =
-        std::collections::HashMap::new();
-    for f in lexical_features_with(right, lexicon) {
-        right_by_key.insert((f.kind, f.value), f.confidence);
-    }
-    let mut best: Option<PairEvidence> = None;
-    for f in left_features.iter().filter(|f| can_suppress_embedding(f)) {
-        let Some(&other) = right_by_key.get(&(f.kind, f.value.clone())) else {
-            continue;
-        };
-        let confidence = if f.confidence <= other {
-            f.confidence
-        } else {
-            other
-        };
-        let weight = (f.kind.base_weight() * confidence).clamp(0.0, 1.0);
-        if weight < MIN_STRONG_PAIR_WEIGHT {
-            continue;
-        }
-        if best.as_ref().is_none_or(|b| weight > b.weight) {
-            best = Some(PairEvidence {
-                kind: f.kind,
-                value: f.value.clone(),
-                weight,
-            });
+    #[test]
+    fn a_verb_keeps_its_own_verb_in_every_form() {
+        for (forms, verb) in [
+            (&["save", "saves", "saved", "saving"][..], "save"),
+            (&["persist", "persists", "persisted"], "persist"),
+            (&["remove", "removes", "removed", "removing"], "remove"),
+            (&["delete", "deletes", "deleted"], "delete"),
+            (&["get", "gets", "got"], "get"),
+            (&["fetch", "fetches", "fetched"], "fetch"),
+            (&["verify", "verifies", "verified"], "verify"),
+        ] {
+            for form in forms {
+                assert_eq!(resolve_verb(form).as_deref(), Some(verb), "{form}");
+            }
         }
     }
-    best
 }

@@ -29,7 +29,7 @@ class MemorySuppliedTextTest {
         orchestrationContext = AgentOrchestrationContext(workflowRunId = WorkflowRunId(workflow)),
     )
 
-    private fun tag(id: String, text: String) = MemoryNode(MemoryNodeId(id), MemoryNodeKind.NounTag, text, createdAtEpochMillis = 0)
+    private fun tag(text: String) = MemoryNode(memoryTagId(text), MemoryNodeKind.NounTag, text, createdAtEpochMillis = 0)
 
     private fun controller(workflow: String, store: MemoryStore) = MemoryLayerController(
         banks = rustMemoryBanks(mapOf(workflow to store)),
@@ -71,7 +71,7 @@ class MemorySuppliedTextTest {
     @Test
     fun aCueCloudOnAKeeperPeerAndDuplexMessageIsBankedOnceWithItsRecalledIds() = runBlocking {
         // Three tags, so each message draws its own cloud.
-        val seeded = rustMemoryStore(MemorySnapshot(nodes = listOf(tag("tag-keystore", "keystore"), tag("tag-gateway", "gateway"), tag("tag-nonce", "nonce"))))
+        val seeded = rustMemoryStore(MemorySnapshot(nodes = listOf(tag("keystore"), tag("gateway"), tag("nonce"))))
         val live = controller("wf-cues", seeded)
         live.drainHeld = true
         val h = handle("agent-c")
