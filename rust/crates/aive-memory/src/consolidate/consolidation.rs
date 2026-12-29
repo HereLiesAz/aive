@@ -1,7 +1,7 @@
 //! Consolidation: overlapping memories become one.
 //!
-//! Memories are grouped by the graph and the vectors alone: a `SimilarTo` link at the policy's weight joins two memories of one kind. Where
-//! the texts of a group overlap, they are merged: two sentences become one sentence that says what both said, in their own words and no
+//! Memories are grouped by the graph and the vectors alone: a `SimilarTo` link at the policy's weight, or a link the vector
+//! model made (it links two memories whose vectors are close), joins two memories of one kind. Where the texts of a group overlap, they are merged: two sentences become one sentence that says what both said, in their own words and no
 //! others ([`join`]). Nothing is chosen between, marked or removed: the members stay as they are, linked from the new memory
 //! (`ConsolidatedFrom`), and the new memory takes over their links to the rest of the bank, so it can be merged again later.
 
@@ -49,7 +49,10 @@ pub fn groups<'a>(
 
     let mut similar: HashMap<&str, Vec<(&str, f32)>> = HashMap::new();
     for edge in &bank.edges {
-        if edge.relation != Relation::SimilarTo || edge.weight < policy.minimum_similarity_weight {
+        let alike = edge.relation == Relation::SimilarTo
+            && edge.weight >= policy.minimum_similarity_weight
+            || by_vectors(edge);
+        if !alike {
             continue;
         }
         let (from, to) = (edge.from.as_str(), edge.to.as_str());
@@ -83,6 +86,12 @@ pub fn groups<'a>(
         out.push(members);
     }
     out
+}
+
+/// Whether the vector model made this link: it did so because the two mean much the same, whatever words they use.
+fn by_vectors(edge: &Edge) -> bool {
+    edge.relation == Relation::AssociatedWith
+        && edge.metadata.get("evidenceClass").map(String::as_str) == Some("semantic-model")
 }
 
 fn arrival(a: &Node, b: &Node) -> std::cmp::Ordering {
@@ -582,6 +591,23 @@ mod tests {
             consolidate(&bank, &Policy::default(), &HashSet::new(), None, 10),
             Batch::default()
         );
+    }
+
+    #[test]
+    fn a_link_made_by_the_vectors_groups_and_any_other_association_does_not() {
+        let mut bank = bank(&["Tests pass on main.", "Tests pass on release."]);
+        bank.edges[0].relation = Relation::AssociatedWith;
+        bank.edges[0].weight = 0.76;
+        let made = |bank: &Bank| {
+            consolidate(bank, &Policy::default(), &HashSet::new(), None, 9)
+                .nodes
+                .len()
+        };
+        assert_eq!(made(&bank), 0);
+        bank.edges[0]
+            .metadata
+            .insert("evidenceClass".into(), "semantic-model".into());
+        assert_eq!(made(&bank), 1);
     }
 
     #[test]
