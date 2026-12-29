@@ -1,7 +1,5 @@
-//! Hot paths that once emulated `java.util.HashMap` iteration order: the hashing embedder and the category clerk's
-//! `classify`. Std-only (`harness = false`); `cargo bench -p aive-memory --bench hash_order` prints the median ns per call.
+//! The hashing embedder. Std-only (`harness = false`); `cargo bench -p aive-memory --bench hash_order` prints the median ns per call.
 
-use aive_memory::consolidate::synthesis::CategoryLexicon;
 use aive_memory::recall::embedder::BuiltInTextEmbedder;
 use std::hint::black_box;
 use std::time::Instant;
@@ -54,7 +52,6 @@ fn median_ns(rounds: usize, mut f: impl FnMut()) -> f64 {
 
 fn main() {
     let embedder = BuiltInTextEmbedder::new(256);
-    let lexicon = CategoryLexicon::new(None);
     for words in [12usize, 120] {
         let texts: Vec<String> = (0..20).map(|s| text(words, s)).collect();
         let ns = median_ns(101, || {
@@ -63,11 +60,5 @@ fn main() {
             }
         }) / texts.len() as f64;
         println!("embed_one   {words:>4} words: {ns:>10.0} ns/op (median)");
-        let ns = median_ns(101, || {
-            for t in &texts {
-                black_box(lexicon.classify(black_box(t)));
-            }
-        }) / texts.len() as f64;
-        println!("classify    {words:>4} words: {ns:>10.0} ns/op (median)");
     }
 }

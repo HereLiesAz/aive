@@ -189,6 +189,9 @@ impl SummarizerChain {
                 missing.push(text.clone());
             }
         }
+        // This call's own vectors: the cache may drop some of them while the rest are added.
+        let mut out: Vec<Option<Vec<f32>>> =
+            texts.iter().map(|t| state.cache.get(t).cloned()).collect();
         if !missing.is_empty() {
             self.bump(|m| m.embedding_calls += 1);
             let vectors = embedder(&missing).ok();
@@ -203,13 +206,18 @@ impl SummarizerChain {
                 return None;
             }
             for (text, vector) in missing.into_iter().zip(vectors.expect("valid")) {
+                for (slot, wanted) in out.iter_mut().zip(texts) {
+                    if *wanted == text {
+                        *slot = Some(vector.clone());
+                    }
+                }
                 state.cache.insert(text, vector);
             }
             while state.cache.len() > MAX_CACHED_EMBEDDINGS {
                 state.cache.shift_remove_index(0);
             }
         }
-        texts.iter().map(|t| state.cache.get(t).cloned()).collect()
+        out.into_iter().collect()
     }
 
     /// Every output is non-blank and within the limit.
@@ -403,19 +411,20 @@ pub fn lex_rank(paragraphs: &[String]) -> Vec<f64> {
         return vec![1.0];
     }
     let vectors = tf_idf(paragraphs);
-    let mut weights = vec![vec![0.0f64; n]; n];
+    // Only the pairs that are alike are held, not every pair of the text.
+    let mut links: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
     for i in 0..n {
         for j in (i + 1)..n {
             let c = sparse_cosine(&vectors[i], &vectors[j]);
             if c >= LEXRANK_THRESHOLD {
-                weights[i][j] = c;
-                weights[j][i] = c;
+                links[i].push((j, c));
+                links[j].push((i, c));
             }
         }
     }
-    let row_sums: Vec<f64> = weights
+    let row_sums: Vec<f64> = links
         .iter()
-        .map(|r| r.iter().fold(0.0, |a, v| a + v))
+        .map(|r| r.iter().fold(0.0, |a, (_, c)| a + c))
         .collect();
     let mut p = vec![1.0 / n as f64; n];
     for _ in 0..LEXRANK_MAX_ITERATIONS {
@@ -426,10 +435,8 @@ pub fn lex_rank(paragraphs: &[String]) -> Vec<f64> {
                     *slot += (1.0 - LEXRANK_DAMPING) * p[i] / n as f64;
                 }
             } else {
-                for j in 0..n {
-                    if weights[i][j] != 0.0 {
-                        next[j] += (1.0 - LEXRANK_DAMPING) * p[i] * weights[i][j] / row_sums[i];
-                    }
+                for &(j, c) in &links[i] {
+                    next[j] += (1.0 - LEXRANK_DAMPING) * p[i] * c / row_sums[i];
                 }
             }
         }

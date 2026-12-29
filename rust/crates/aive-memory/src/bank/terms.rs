@@ -10,18 +10,8 @@ use super::model::{MemoryNode, Metadata};
 use std::collections::{BTreeSet, HashMap};
 use unicode_general_category::{get_general_category, GeneralCategory as Gc};
 
-/// Metadata key of a tag's alias list.
-pub const TAG_ALIASES: &str = "aliases";
-/// Metadata key of a tag's trigger keywords (`term:weight|term:weight`).
-pub const TAG_KEYWORDS: &str = "keywords";
-/// Metadata key naming a tag's concept key.
+/// Metadata key of a tag's words in lower case.
 pub const TAG_KEY: &str = "conceptKey";
-/// Metadata key of the memories that imply a tag.
-pub const TAG_IMPLIED_BY: &str = "impliedBy";
-/// Metadata key of a tag's word sense.
-pub const TAG_SENSE: &str = "sense";
-/// Metadata key of a tag's object keys.
-pub const TAG_OBJECTS: &str = "objectKeys";
 
 /// Bookkeeping metadata whose values are ids, provenance or scores, not content (`UNINDEXED_METADATA`).
 pub const UNINDEXED_METADATA: &[&str] = &[
@@ -29,11 +19,10 @@ pub const UNINDEXED_METADATA: &[&str] = &[
     "semanticSource",
     "salienceFeatures",
     TAG_KEY,
-    TAG_SENSE,
-    TAG_IMPLIED_BY,
-    TAG_OBJECTS,
-    TAG_ALIASES,
-    TAG_KEYWORDS,
+    // What a verb's tag records of the pairs it is said in: the phrases made from them are memories of their own.
+    "objectKeys",
+    "objectPhrases",
+    "objectSections",
     "sourceEpisodeIds",
     "sourceSectionIds",
     "representative",
@@ -141,46 +130,27 @@ pub fn indexed_metadata_text(metadata: &Metadata) -> String {
         .join(" ")
 }
 
-/// `MemoryTagKeywords.decode`: `term:weight` entries split on `|`; an entry without a parsable weight is skipped.
-pub fn decode_tag_keywords(value: Option<&str>) -> Vec<(String, f32)> {
-    value
-        .unwrap_or("")
-        .split('|')
-        .filter_map(|entry| {
-            let at = entry.rfind(':')?;
-            if at == 0 {
-                return None;
-            }
-            let weight: f32 = entry[at + 1..].parse().ok()?;
-            Some((entry[..at].to_string(), weight))
-        })
-        .collect()
-}
-
-/// `memoryIndexTerms`: the words a memory is found by (its text, its tag aliases, its indexed
-/// metadata, and the words of its stored keywords).
+/// The words a memory is found by: its text and its indexed metadata.
 pub fn memory_index_terms(node: &MemoryNode) -> BTreeSet<String> {
-    let mut out: BTreeSet<String> = BTreeSet::new();
-    out.extend(words(&node.text));
-    out.extend(words(
-        node.metadata
-            .get(TAG_ALIASES)
-            .map(String::as_str)
-            .unwrap_or(""),
-    ));
+    let mut out: BTreeSet<String> = words(&node.text).into_iter().collect();
     out.extend(words(&indexed_metadata_text(&node.metadata)));
-    let keywords = decode_tag_keywords(node.metadata.get(TAG_KEYWORDS).map(String::as_str));
-    out.extend(words(
-        &keywords
-            .iter()
-            .map(|k| k.0.as_str())
-            .collect::<Vec<_>>()
-            .join(" "),
-    ));
     out
 }
 
-/// The query-token split of `MemoryRecallIndex.keywordMatches` (`[^\p{L}\p{N}_-]+`), over code points.
+/// What a tag is matched by: its whole text and each of its words, in lower case.
+pub fn tag_words(text: &str) -> Vec<String> {
+    let words = query_tokens(text);
+    let mut out = vec![words.join(" ")];
+    for word in words {
+        if word.chars().count() > 1 && !out.contains(&word) {
+            out.push(word);
+        }
+    }
+    out.retain(|w| !w.is_empty());
+    out
+}
+
+/// The words of a query (or a tag) as tags are matched by: split at `[^\p{L}\p{N}_-]+`, over code points.
 pub fn query_tokens(text: &str) -> Vec<String> {
     let lower = text.to_lowercase();
     let mut out = Vec::new();
@@ -226,11 +196,8 @@ mod tests {
     }
 
     #[test]
-    fn keywords_decode_and_skip_bad_entries() {
-        let k = decode_tag_keywords(Some("build:0.90|ci pipeline:0.50|:0.3|nope|x:abc"));
-        assert_eq!(
-            k,
-            vec![("build".to_string(), 0.9), ("ci pipeline".to_string(), 0.5)]
-        );
+    fn a_tag_is_matched_by_its_text_and_its_words() {
+        assert_eq!(tag_words("Build cache"), ["build cache", "build", "cache"]);
+        assert_eq!(tag_words("café"), ["café"]);
     }
 }

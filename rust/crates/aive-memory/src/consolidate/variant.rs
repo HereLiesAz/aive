@@ -23,8 +23,6 @@ pub const SUBJECT: &str = "subject";
 pub const RECORDED_AT: &str = "recordedAt";
 pub const EPISODE_AT: &str = "episodeAt";
 pub const EVENT_AT: &str = "eventAt";
-pub const EMPTY_FILLER: &str = "(nothing in this slot)";
-const MAX_CANDIDATES_PER_NODE: usize = 48;
 
 /// `ActionFold.derivedFromAction`: every section the memory comes from is an action's.
 pub fn derived_from_action(node: &Node, sections: &HashSet<String>) -> bool {
@@ -162,7 +160,7 @@ pub fn mutation_for(
     contrast_mutation(bank, &claims, &own, now, actions, lexicon, &|_, _| true)
 }
 
-/// `MemoryVariantRegister.mergeMutationFor`: the contrast step for a merge. `sides` are the memory ids each married lineage holds (a
+/// The contrast step for a merge. `sides` are the memory ids each married lineage holds (a
 /// memory of a common ancestor is on every side). Every claim is compared with claims of the other sides only.
 pub fn merge_mutation_for(
     bank: &Bank,
@@ -206,23 +204,15 @@ fn contrast_mutation(
         bank.episodes.iter().map(|e| (e.id.clone(), e)).collect();
     let existing_nodes: HashSet<&str> = bank.nodes.iter().map(|n| n.id.as_str()).collect();
     let existing_edges: HashSet<&str> = bank.edges.iter().map(|e| e.id.as_str()).collect();
-    let terms = |node: &Node, cache: &mut HashMap<String, HashSet<String>>| -> HashSet<String> {
-        cache
-            .entry(node.id.clone())
-            .or_insert_with(|| {
-                contrast::tokens(&node.text)
-                    .into_iter()
-                    .filter(|t| t.content)
-                    .map(|t| t.norm)
-                    .collect()
-            })
-            .clone()
-    };
-    let mut cache: HashMap<String, HashSet<String>> = HashMap::new();
-    let mut postings: HashMap<String, Vec<&Node>> = HashMap::new();
+    // The content words each claim is compared on, and how often it says each.
+    let words: HashMap<&str, HashMap<String, usize>> = claims
+        .iter()
+        .map(|n| (n.id.as_str(), contrast::content_counts(&n.text)))
+        .collect();
+    let mut postings: HashMap<&str, Vec<&Node>> = HashMap::new();
     for node in claims {
-        for term in terms(node, &mut cache) {
-            postings.entry(term).or_default().push(node);
+        for word in words[node.id.as_str()].keys() {
+            postings.entry(word).or_default().push(node);
         }
     }
 
@@ -243,20 +233,19 @@ fn contrast_mutation(
     };
 
     for &node in own {
-        let mut overlap: HashMap<&str, usize> = HashMap::new();
-        let mut by_id: HashMap<&str, &Node> = HashMap::new();
-        for term in terms(node, &mut cache) {
-            for other in postings.get(&term).map(Vec::as_slice).unwrap_or(&[]) {
+        let mine = &words[node.id.as_str()];
+        let mut shared: HashMap<&str, (&Node, usize)> = HashMap::new();
+        for (word, &said) in mine {
+            for &other in &postings[word.as_str()] {
                 if other.id != node.id && other.kind == node.kind && comparable(node, other) {
-                    *overlap.entry(other.id.as_str()).or_insert(0) += 1;
-                    by_id.insert(other.id.as_str(), other);
+                    let theirs = words[other.id.as_str()][word];
+                    shared.entry(&other.id).or_insert((other, 0)).1 += said.min(theirs);
                 }
             }
         }
-        let mut ranked: Vec<(&str, usize)> = overlap.into_iter().collect();
-        ranked.sort_by(|a, b| b.1.cmp(&a.1).then(cmp_utf16(a.0, b.0)));
-        for (other_id, _) in ranked.into_iter().take(MAX_CANDIDATES_PER_NODE) {
-            let other = by_id[other_id];
+        let mut others: Vec<(&Node, usize)> = shared.into_values().collect();
+        others.sort_by(|a, b| b.1.cmp(&a.1).then(cmp_utf16(&a.0.id, &b.0.id)));
+        for (other, in_common) in others {
             let (left, right) = if cmp_utf16(&node.id, &other.id).is_le() {
                 (node, other)
             } else {
@@ -269,6 +258,15 @@ fn contrast_mutation(
                 Some(result) => result,
                 None if derived_from_action(left, sections)
                     && derived_from_action(right, sections) =>
+                {
+                    None
+                }
+                // Too few words in common for a frame: the comparison itself would say so.
+                None if !contrast::may_share_a_frame(
+                    in_common,
+                    mine,
+                    &words[other.id.as_str()],
+                ) =>
                 {
                     None
                 }
@@ -302,20 +300,15 @@ fn contrast_mutation(
                 (left, (&c.left_filler, &c.left_filler_text)),
                 (right, (&c.right_filler, &c.right_filler_text)),
             ] {
+                // One side may say nothing where the other says something: there is no filler to register.
+                if !is_not_blank(text) {
+                    continue;
+                }
                 let variant_id = format!(
                     "variant:{}",
                     stable_hash(&format!("{}\u{0}{}", c.frame_key, key))
                 );
-                let mut variant = Node::new(
-                    &variant_id,
-                    NodeKind::Variant,
-                    if is_not_blank(text) {
-                        text
-                    } else {
-                        EMPTY_FILLER
-                    },
-                    now,
-                );
+                let mut variant = Node::new(&variant_id, NodeKind::Variant, text, now);
                 variant.metadata = BTreeMap::from([
                     (FRAME_KEY.to_string(), c.frame_key.clone()),
                     (FILLER_KEY.to_string(), key.clone()),
@@ -347,4 +340,94 @@ fn contrast_mutation(
         }
     }
     batch
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bank(texts: &[(&str, &str, &str)]) -> Bank {
+        let mut bank = Bank::default();
+        for (id, episode, text) in texts {
+            let mut node = Node::new(id, NodeKind::Context, text, 1);
+            node.source_episode_ids = vec![episode.to_string()];
+            bank.nodes.push(node);
+        }
+        bank
+    }
+
+    fn marked(batch: &Batch) -> Vec<(&str, &str)> {
+        let pairs = batch
+            .edges
+            .iter()
+            .filter(|e| e.relation == Relation::Diverges);
+        pairs.map(|e| (e.from.as_str(), e.to.as_str())).collect()
+    }
+
+    #[test]
+    fn a_contrast_is_marked_and_each_side_registered_in_its_own_words() {
+        let bank = bank(&[
+            ("a", "e1", "The server listens on port 8080"),
+            ("b", "e2", "The server listens on port 9090"),
+        ]);
+        let batch = mutation_for(&bank, "e2", 5, &ActionIndex::none(), None);
+        assert_eq!(marked(&batch), [("a", "b")]);
+        let mut fillers: Vec<&str> = batch
+            .nodes
+            .iter()
+            .filter(|n| n.kind == NodeKind::Variant)
+            .map(|n| n.text.as_str())
+            .collect();
+        fillers.sort_unstable();
+        assert_eq!(fillers, ["8080", "9090"]);
+    }
+
+    #[test]
+    fn a_side_that_says_nothing_is_marked_but_gets_no_made_up_filler() {
+        let bank = bank(&[
+            ("a", "e1", "The cache is shared"),
+            ("b", "e2", "The cache is not shared"),
+        ]);
+        let batch = mutation_for(&bank, "e2", 5, &ActionIndex::none(), None);
+        assert_eq!(marked(&batch), [("a", "b")]);
+        let fillers = batch.nodes.iter().filter(|n| n.kind == NodeKind::Variant);
+        assert_eq!(
+            fillers.map(|n| n.text.as_str()).collect::<Vec<_>>(),
+            ["not"]
+        );
+    }
+
+    #[test]
+    fn every_memory_with_the_frame_is_compared_however_many_there_are() {
+        let texts: Vec<(String, String)> = (0..120)
+            .map(|i| {
+                (
+                    format!("m{i:03}"),
+                    format!("The server listens on port {}", 1000 + i),
+                )
+            })
+            .collect();
+        let mut rows: Vec<(&str, &str, &str)> = texts
+            .iter()
+            .map(|(id, t)| (id.as_str(), "e1", t.as_str()))
+            .collect();
+        rows.push(("new", "e2", "The server listens on port 9090"));
+        let batch = mutation_for(&bank(&rows), "e2", 5, &ActionIndex::none(), None);
+        assert_eq!(marked(&batch).len(), 120);
+    }
+
+    #[test]
+    fn a_merge_compares_only_across_the_lineages_it_joins() {
+        let bank = bank(&[
+            ("a", "e1", "The server listens on port 8080"),
+            ("b", "e1", "The server listens on port 9090"),
+            ("c", "e2", "The server listens on port 7070"),
+        ]);
+        let side = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<HashSet<_>>();
+        let sides = [side(&["a", "b"]), side(&["c"])];
+        let batch = merge_mutation_for(&bank, &sides, 5, &ActionIndex::none(), None);
+        let mut pairs = marked(&batch);
+        pairs.sort_unstable();
+        assert_eq!(pairs, [("a", "c"), ("b", "c")]);
+    }
 }

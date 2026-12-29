@@ -1,64 +1,29 @@
-//! The programmatic clerks of `ProgrammaticMemoryClerks.kt` that read text alone (part b): the Sectioner and the Salience filter. Each only
-//! reorganizes what its packet supplies; text is copied or extracted, never generated.
+//! The clerks that read text: the Sectioner, the Salience clerk, the noun and verb taggers and the Phrase clerk. Each only adds, and
+//! everything it adds is the chat's own words: every section becomes a memory, every name and verb a tag, every pair a phrase. None of them
+//! leaves anything out, ranks one thing over another or adds a word of its own.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::LazyLock;
+use std::collections::{BTreeMap, HashMap};
 
-use fancy_regex::Regex;
-use indexmap::{IndexMap, IndexSet};
+use indexmap::IndexMap;
 use unicode_general_category::{get_general_category, GeneralCategory};
 
 use super::analyzer::{Analyzer, Concept, ConceptKind, VerbObject};
-use super::clerks::{
-    kt_to_float_or_null, ClerkError, MutationBatch, Role, Section, WorkItem, WorkPacket,
-    MAX_MUTATIONS, PHRASE_SENTENCE,
-};
-use super::kt::{is_blank, is_not_blank, len16, lowercase, trim, units};
-use super::language::{Pos, WordNet};
-use super::lexicon;
-use super::model::{Edge, Relation};
-use super::model::{Node, NodeKind};
-use super::salience::{
-    collapse_repeated_lines, idf, is_tool_noise, jaccard, looks_strongly_technical, score,
-    shingles, terms, Score,
-};
-use super::section::structural_blocks;
-use super::sentences::{WB, WS};
+use super::clerks::{ClerkError, MutationBatch, Role, Section, WorkItem, WorkPacket};
+use super::kt::{is_blank, is_not_blank, trim, units};
+use super::model::{Edge, Node, NodeKind, Relation};
+use super::salience::{idf, score, terms, Score};
+use super::section::sections;
 use super::similarity::{TAG_KEY, TAG_LIST_SEPARATOR};
 use super::synthesis::memory_semantic_key;
-use super::tagging::{
-    keyphrase_importance, noun_tags, verb_tags, PHRASE_SPAN, TAG_ALIASES, TAG_IMPLIED_BY,
-    TAG_NEGATED, TAG_OBJECTS, TAG_PHRASES, TAG_SENSE, TAG_SENTENCES, TAG_SPANS,
-};
 
 const MAX_SECTION_CHARS: usize = 1_200;
-const MIN_SECTION_CHARS: usize = 160;
 const SECTION_ORDINAL_STRIDE: i32 = 1_000;
-const NEAR_DUPLICATE: f64 = 0.8;
-const MIN_WORDS_FOR_DICTIONARY_CHECK: usize = 6;
-const MIN_KNOWN_WORD_SHARE: f64 = 0.3;
-
-const COMMON_WORDS: &[&str] = &[
-    "the", "a", "an", "and", "or", "but", "if", "of", "to", "in", "on", "at", "by", "for", "with",
-    "from", "as", "is", "are", "was", "were", "be", "been", "it", "its", "this", "that", "these",
-    "those", "we", "you", "they", "he", "she", "i", "not", "no",
-];
-
-static DICTIONARY_WORD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new("[A-Za-z]{2,}").expect("compiles"));
-/// `^` with `MULTILINE`: the start, or after a line terminator that is not the last character (not between `\r` and `\n`).
-static LOG_OR_TRACE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"(?:\A|(?<=[\n\u{{85}}\u{{2028}}\u{{2029}}])(?!\z)|(?<=\r)(?![\n]|\z))[{WS}]*(?:at |Caused by:|\[?(?:INFO|WARN|ERROR|DEBUG|TRACE){WB}|[0-9]{{4}}-[0-9][0-9]-[0-9][0-9])"
-    ))
-    .expect("compiles")
-});
-static ACKNOWLEDGEMENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"\A(?:ok(?:ay)?|done|thanks?(?: you)?|sure|got it|yes|no|on it|working on it|let me (?:check|look|see)[^.]*|sounds good)[.!]*\z",
-    )
-    .expect("compiles")
-});
+/// On a verb's tag: the keys of the entities it is said of, one per pair.
+pub const TAG_OBJECTS: &str = "objectKeys";
+/// On a verb's tag: the words of each pair, in the order of [`TAG_OBJECTS`].
+pub const TAG_PHRASES: &str = "objectPhrases";
+/// On a verb's tag: which of its source sections each pair is from, in the order of [`TAG_OBJECTS`].
+pub const TAG_PLACES: &str = "objectSections";
 
 fn metadata(role: &str, extra: &[(&str, String)]) -> BTreeMap<String, String> {
     let mut m = BTreeMap::new();
@@ -80,38 +45,15 @@ fn namespace(packet: &WorkPacket, role: Role) -> String {
     )
 }
 
-/// `ProgrammaticSectioner.process`: typed blocks whole, prose split by topic and sentence, neighbours of one chunk packed.
+/// Cuts each chunk into sections ([`sections`]): typed blocks whole, prose at topics and sentences, neighbours packed.
 pub fn sectioner(packet: &WorkPacket) -> MutationBatch {
-    let mut pieces: Vec<(&WorkItem, String)> = Vec::new();
-    for item in &packet.items {
-        for block in structural_blocks(&item.text, MAX_SECTION_CHARS) {
-            pieces.push((item, block));
-        }
-    }
-    if pieces.is_empty() {
-        return MutationBatch::default();
-    }
-    let total_chars: usize = pieces.iter().map(|(_, b)| len16(b)).sum();
-    let target = MAX_SECTION_CHARS.max(total_chars.div_ceil(MAX_MUTATIONS));
-
-    // Pack consecutive blocks of the same chunk up to the target size.
-    let mut packed: Vec<(&WorkItem, String)> = Vec::new();
-    for (item, block) in pieces {
-        let joins = packed.last().is_some_and(|(last_item, text)| {
-            last_item.id == item.id
-                && (len16(text) < MIN_SECTION_CHARS || len16(text) + len16(&block) + 2 <= target)
-        });
-        if joins {
-            let (_, text) = packed.last_mut().expect("checked above");
-            text.push_str("\n\n");
-            text.push_str(&block);
-        } else {
-            packed.push((item, block));
-        }
-    }
     let ns = namespace(packet, Role::Sectioner);
-    let sections = packed
-        .into_iter()
+    let pieces = packet.items.iter().flat_map(|item| {
+        sections(&item.text, MAX_SECTION_CHARS)
+            .into_iter()
+            .map(move |text| (item, text))
+    });
+    let sections = pieces
         .enumerate()
         .map(|(index, (item, text))| {
             let chunk_ordinal = item
@@ -123,13 +65,8 @@ pub fn sectioner(packet: &WorkPacket) -> MutationBatch {
             if let Some(label) = item.metadata.get("label") {
                 extra.push(("label", label.clone()));
             }
-            extra.push((
-                "sourceKind",
-                item.kind
-                    .strip_prefix("source:")
-                    .unwrap_or(&item.kind)
-                    .to_string(),
-            ));
+            let kind = item.kind.strip_prefix("source:").unwrap_or(&item.kind);
+            extra.push(("sourceKind", kind.to_string()));
             Section {
                 id: format!("{ns}:section:{index}"),
                 episode_id: packet.episode_id.clone(),
@@ -137,11 +74,10 @@ pub fn sectioner(packet: &WorkPacket) -> MutationBatch {
                 ordinal: chunk_ordinal
                     .wrapping_mul(SECTION_ORDINAL_STRIDE)
                     .wrapping_add(index as i32),
-                text: trim(&text),
+                text: text.to_string(),
                 metadata: metadata("Sectioner", &extra),
             }
         })
-        .filter(|s| is_not_blank(&s.text))
         .collect();
     MutationBatch {
         sections_to_add: sections,
@@ -161,53 +97,6 @@ pub fn is_letter_or_digit(unit: u16) -> bool {
                 | GeneralCategory::DecimalNumber
         )
     })
-}
-
-/// `String.isNoise`: too short, a bare acknowledgement, or mostly punctuation.
-fn is_noise(text: &str) -> bool {
-    let text = trim(text);
-    let length = len16(&text);
-    if length < 12 {
-        return true;
-    }
-    if ACKNOWLEDGEMENT.is_match(&lowercase(&text)).unwrap_or(false) {
-        return true;
-    }
-    let meaningful = text
-        .encode_utf16()
-        .filter(|&u| is_letter_or_digit(u))
-        .count();
-    (meaningful as f64) < length as f64 * 0.3
-}
-
-/// `String.isFewWords`: prose-shaped text in which under 30% of the words are English or known technical words (WordNet, the overlay,
-/// common function words): encoded blobs, keyboard mash, hashes run together. Code, paths, logs and stack traces are exempt, as is anything
-/// under six words. Without WordNet the check is skipped.
-fn is_few_words(text: &str, word_net: Option<&dyn WordNet>) -> bool {
-    let Some(word_net) = word_net else {
-        return false;
-    };
-    if looks_strongly_technical(text) || LOG_OR_TRACE.is_match(text).unwrap_or(false) {
-        return false;
-    }
-    let words: Vec<String> = DICTIONARY_WORD
-        .find_iter(text)
-        .flatten()
-        .map(|m| lowercase(m.as_str()))
-        .collect();
-    if words.len() < MIN_WORDS_FOR_DICTIONARY_CHECK {
-        return false;
-    }
-    let known = words
-        .iter()
-        .filter(|word| {
-            COMMON_WORDS.contains(&word.as_str())
-                || !word_net.parts_of_speech(word).is_empty()
-                || lexicon::lookup(word, Pos::Noun).is_some()
-                || lexicon::knows_verb(word)
-        })
-        .count();
-    (known as f64) < words.len() as f64 * MIN_KNOWN_WORD_SHARE
 }
 
 /// Kotlin `Float.toString` for the short values a salience part takes.
@@ -233,25 +122,12 @@ pub fn explain(score: &Score) -> String {
         .join(" ")
 }
 
-struct Kept<'a> {
-    index: usize,
-    section: &'a WorkItem,
-    text: String,
-    collapsed: usize,
-    shingles: HashSet<String>,
-    duplicates: usize,
-}
-
 fn is_prompt(kind: Option<&String>) -> bool {
     matches!(kind.map(String::as_str), Some("UserPrompt" | "Objective"))
 }
 
-/// `ProgrammaticSalienceFilter.process`: keep everything except bookkeeping noise and duplicates; score what is kept.
-pub fn salience_filter(
-    packet: &WorkPacket,
-    created_at: i64,
-    word_net: Option<&dyn WordNet>,
-) -> MutationBatch {
+/// Every section becomes a memory of its own words. The score says how it stands out; it leaves nothing out.
+pub fn salience_filter(packet: &WorkPacket, created_at: i64) -> MutationBatch {
     let ns = namespace(packet, Role::SalienceFilter);
     let texts: Vec<String> = packet.items.iter().map(|i| i.text.clone()).collect();
     let idf = idf(&texts);
@@ -267,97 +143,43 @@ pub fn salience_filter(
             }
         }
     }
-
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut kept: Vec<Kept> = Vec::new();
-    for (index, section) in packet.items.iter().enumerate() {
-        let source_kind = section.metadata.get("sourceKind");
-        let prompt = is_prompt(source_kind);
-        // An action is structured (an operation, its arguments, a raw result), so it is not prose to judge by its words, and two calls of one
-        // frame that differ in an argument are two memories the fold weighs, never near-duplicates.
-        let action = source_kind.map(String::as_str) == Some("Action");
-        let (text, collapsed) = collapse_repeated_lines(&trim(&section.text));
-        // User prompts are never dropped; everything else loses noise and repeats.
-        if !prompt
-            && !action
-            && (is_noise(&text) || is_tool_noise(&text) || is_few_words(&text, word_net))
-        {
-            continue;
-        }
-        if !is_not_blank(&text) {
-            continue;
-        }
-        let shingles = shingles(&text);
-        let key = memory_semantic_key(&text);
-        if !seen.insert(key.clone()) {
-            if let Some(first) = kept
-                .iter_mut()
-                .find(|k| memory_semantic_key(&k.text) == key)
-            {
-                first.duplicates += 1;
-            }
-            continue;
-        }
-        if !prompt && !action {
-            if let Some(original) = kept
-                .iter_mut()
-                .find(|k| jaccard(&k.shingles, &shingles) >= NEAR_DUPLICATE)
-            {
-                original.duplicates += 1;
-                continue;
-            }
-        }
-        kept.push(Kept {
-            index,
-            section,
-            text,
-            collapsed,
-            shingles,
-            duplicates: 0,
-        });
+    let mut said: HashMap<String, usize> = HashMap::new();
+    for text in &texts {
+        *said.entry(memory_semantic_key(text)).or_insert(0) += 1;
     }
-    let nodes = kept
+    let last = packet.items.len().saturating_sub(1).max(1) as f32;
+    let nodes = packet
+        .items
         .iter()
-        .map(|item| {
-            let kind = item.section.metadata.get("sourceKind");
-            let none: Vec<String> = Vec::new();
+        .enumerate()
+        .filter(|(_, section)| is_not_blank(&section.text))
+        .map(|(index, section)| {
+            let kind = section.metadata.get("sourceKind");
+            let relevant: &[String] = if is_prompt(kind) { &[] } else { &prompt_terms };
             let features = score(
-                &item.text,
+                &section.text,
                 kind.map(String::as_str),
-                if is_prompt(kind) {
-                    &none
-                } else {
-                    &prompt_terms
-                },
+                relevant,
                 &idf,
-                item.duplicates,
-                if packet.items.len() > 1 {
-                    item.index as f32 / (packet.items.len() - 1) as f32
-                } else {
-                    0.0
-                },
+                said[&memory_semantic_key(&section.text)] - 1,
+                index as f32 / last,
             );
-            let mut extra = vec![("salienceFeatures", explain(&features))];
-            if item.collapsed > 0 {
-                extra.push(("collapsedRepeatedLines", item.collapsed.to_string()));
-            }
-            if item.duplicates > 0 {
-                extra.push(("nearDuplicatesDropped", item.duplicates.to_string()));
-            }
             let mut node = Node::new(
-                &format!("{ns}:node:{}", item.index),
+                &format!("{ns}:node:{index}"),
                 NodeKind::Context,
-                &item.text,
+                &section.text,
                 created_at,
             );
             node.source_episode_ids = vec![packet.episode_id.clone()];
-            node.source_section_ids = vec![item.section.id.clone()];
+            node.source_section_ids = vec![section.id.clone()];
             node.salience = features.score;
             node.confidence = 1.0;
-            node.metadata = metadata("SalienceFilter", &extra);
+            node.metadata = metadata(
+                "SalienceFilter",
+                &[("salienceFeatures", explain(&features))],
+            );
             node
         })
-        .take(MAX_MUTATIONS)
         .collect();
     MutationBatch {
         nodes_to_add: nodes,
@@ -366,7 +188,7 @@ pub fn salience_filter(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Tags: code entities/actions, keyphrases (RAKE-style), and a bounded action vocabulary.
+// Tags: the names and noun phrases, and the verbs, of the chat.
 // ---------------------------------------------------------------------------------------------
 
 /// `String.idPart`: letters and digits lowercased, `-` and `_` kept, anything else a `-`; trimmed of `-`, at most 48 units, `tag` if empty.
@@ -450,208 +272,99 @@ fn extend_set(into: &mut Vec<String>, more: impl IntoIterator<Item = String>) {
     }
 }
 
-/// `conceptMetadata`.
-fn concept_metadata(concept: &Concept, pairs: &[&VerbObject]) -> Vec<(&'static str, String)> {
-    let mut m: Vec<(&'static str, String)> = vec![(TAG_KEY_NAME, concept.key.clone())];
-    if !concept.aliases.is_empty() {
-        m.push((TAG_ALIASES, concept.aliases.join(TAG_LIST_SEPARATOR)));
-    }
-    if let Some(by) = concept.implied_by {
-        m.push((TAG_IMPLIED_BY, by.name().to_string()));
-    }
-    if let Some(sense) = &concept.sense {
-        m.push((TAG_SENSE, sense.clone()));
-    }
-    if concept.negated {
-        m.push((TAG_NEGATED, "true".to_string()));
-    }
-    if !pairs.is_empty() {
-        let join = |f: &dyn Fn(&VerbObject) -> String| -> String {
-            pairs
-                .iter()
-                .map(|p| f(p))
-                .collect::<Vec<_>>()
-                .join(TAG_LIST_SEPARATOR)
-        };
-        m.push((TAG_OBJECTS, join(&|p| p.entity_key.clone())));
-        m.push((TAG_PHRASES, join(&|p| p.text.clone())));
-        m.push((
-            TAG_SPANS,
-            join(&|p| p.span.replace(TAG_LIST_SEPARATOR, " ")),
-        ));
-        m.push((
-            TAG_SENTENCES,
-            join(&|p| p.sentence.replace(TAG_LIST_SEPARATOR, " ")),
-        ));
-    }
-    m
+/// A tag being gathered: the concept, the items it occurs in, and for a verb each thing it is said of with the item that says so.
+struct Gathered<'a> {
+    concept: Concept,
+    items: Vec<&'a WorkItem>,
+    pairs: Vec<(VerbObject, usize)>,
 }
 
-const TAG_KEY_NAME: &str = TAG_KEY;
-/// Implied concepts rank below what the text states outright.
-const IMPLIED_SALIENCE: f32 = 0.6;
-
-/// A tag with the items it occurs in and its importance.
-type Ranked<'a> = (&'a String, &'a (Concept, Vec<&'a WorkItem>), f64);
-
-/// `ProgrammaticTagger.process`: the noun clerk (`role` is `NounTagger`) or the verb clerk (`VerbTagger`). With an `analyzer` the tags come from
-/// [`Analyzer::analyze`]; without one (the language resources not loaded) from the keyphrase and verb-list rules.
+/// The noun clerk (`role` is `NounTagger`) or the verb clerk (`VerbTagger`): one tag for each entity or action the packet's texts name, in
+/// their words, indexing every text that names it.
 pub fn tag_packet(
     packet: &WorkPacket,
     role: Role,
     now: i64,
-    analyzer: Option<&Analyzer<'_>>,
+    analyzer: &Analyzer<'_>,
 ) -> Result<MutationBatch, ClerkError> {
     let (node_kind, concept_kind) = if role == Role::NounTagger {
         (NodeKind::NounTag, ConceptKind::Entity)
     } else {
         (NodeKind::VerbTag, ConceptKind::Action)
     };
-    // key -> (concept, items in which it occurs, in first-seen order)
-    let mut occurrences: IndexMap<String, (Concept, Vec<&WorkItem>)> = IndexMap::new();
-    let mut item_index: HashMap<&str, i32> = HashMap::new();
-    for (i, item) in packet.items.iter().enumerate() {
-        item_index.insert(item.id.as_str(), i as i32);
-    }
-    let mut verb_objects: HashMap<String, IndexSet<VerbObject>> = HashMap::new();
+    let mut tags: IndexMap<String, Gathered<'_>> = IndexMap::new();
     for item in &packet.items {
-        let concepts: Vec<Concept> = match analyzer {
-            Some(analyzer) => {
-                let analysis = analyzer.analyze(&item.text);
-                for pair in analysis.verb_objects {
-                    verb_objects
-                        .entry(pair.action_key.clone())
-                        .or_default()
-                        .insert(pair);
-                }
-                analysis
-                    .concepts
-                    .into_iter()
-                    .filter(|c| c.kind == concept_kind)
-                    .collect()
+        let analysis = analyzer.analyze(&item.text);
+        for concept in analysis.concepts {
+            if concept.kind != concept_kind {
+                continue;
             }
-            None => {
-                // Language resources unavailable: the earlier keyphrase and verb-list rules.
-                let tags = if node_kind == NodeKind::NounTag {
-                    noun_tags(&item.text, 6)
-                } else {
-                    verb_tags(&item.text)
-                };
-                tags.into_iter()
-                    .map(|t| {
-                        let mut c = Concept {
-                            key: format!("legacy:{}", memory_semantic_key(&t)),
-                            text: t,
-                            kind: concept_kind,
-                            aliases: Vec::new(),
-                            implied_by: None,
-                            negated: false,
-                            confidence: 0.8,
-                            sense: None,
-                        };
-                        c.confidence = 0.8;
-                        c
-                    })
-                    .collect()
-            }
-        };
-        for concept in concepts {
-            let key = concept.key.clone();
-            let entry = occurrences
-                .entry(key)
-                .or_insert_with(|| (concept.clone(), Vec::new()));
-            if !entry.1.contains(&item) {
-                entry.1.push(item);
-            }
-            if entry.0.implied_by.is_some() && concept.implied_by.is_none() {
-                entry.0 = concept;
+            tags.entry(concept.key.clone())
+                .or_insert_with(|| Gathered {
+                    concept,
+                    items: Vec::new(),
+                    pairs: Vec::new(),
+                })
+                .items
+                .push(item);
+        }
+        for pair in analysis.verb_objects {
+            if let Some(tag) = tags.get_mut(&pair.action_key) {
+                tag.pairs.push((pair, tag.items.len() - 1));
             }
         }
     }
-    // The Tags stage runs noun and verb clerks together; each gets half the shared budget.
-    let mut budget = (MAX_MUTATIONS / 2) as i64;
     let ns = namespace(packet, role);
     let mut nodes: Vec<Node> = Vec::new();
     let mut edges: Vec<Edge> = Vec::new();
-    // Explicit mentions first, ranked YAKE-style; implied concepts fill what budget remains.
-    let mut ranked: Vec<Ranked<'_>> = occurrences
-        .iter()
-        .map(|(key, entry)| {
-            let sections: Vec<i32> = entry
-                .1
-                .iter()
-                .filter_map(|i| item_index.get(i.id.as_str()).copied())
-                .collect();
-            (
-                key,
-                entry,
-                keyphrase_importance(&entry.0.text, &sections, packet.items.len()),
-            )
-        })
-        .collect();
-    ranked.sort_by(|a, b| {
-        a.1 .0
-            .implied_by
-            .is_some()
-            .cmp(&b.1 .0.implied_by.is_some())
-            .then_with(|| b.2.total_cmp(&a.2))
-    });
-    for (index, (key, (concept, items), _)) in ranked.into_iter().enumerate() {
-        let cost = 1 + items.len() as i64;
-        if cost > budget {
-            continue;
-        }
-        budget -= cost;
-        let node_id = format!("{ns}:node:{index}:{}", id_part(key));
+    for (index, (key, tag)) in tags.into_iter().enumerate() {
+        let node_id = format!("{ns}:node:{index}:{}", id_part(&key));
         let mut episodes = vec![packet.episode_id.clone()];
         let mut sections: Vec<String> = Vec::new();
-        for item in items {
+        for item in &tag.items {
             extend_set(&mut episodes, item.source_episode_ids());
             extend_set(&mut sections, item.source_section_ids());
         }
-        let top = items
-            .iter()
-            .map(|i| {
-                i.metadata
-                    .get("salience")
-                    .and_then(|v| kt_to_float_or_null(v))
-                    .unwrap_or(0.5)
-            })
-            .fold(f32::NEG_INFINITY, f32::max);
-        let salience = top
-            * if concept.implied_by.is_some() {
-                IMPLIED_SALIENCE
-            } else {
-                1.0
+        let salience = tag.items.iter().map(|i| i.salience()).fold(0.0, f32::max);
+        let mut extra = vec![(TAG_KEY, key)];
+        if !tag.pairs.is_empty() {
+            let join = |f: &dyn Fn(&(VerbObject, usize)) -> String| {
+                tag.pairs
+                    .iter()
+                    .map(|p| f(p).replace(TAG_LIST_SEPARATOR, " "))
+                    .collect::<Vec<_>>()
+                    .join(TAG_LIST_SEPARATOR)
             };
-        let pairs: Vec<&VerbObject> = verb_objects
-            .get(key.as_str())
-            .map(|s| s.iter().collect())
-            .unwrap_or_default();
+            // A pair's place is among the tag's own sections, so that no id is written twice.
+            let place = |at: usize| {
+                let section = tag.items[at].source_section_ids().into_iter().next();
+                section
+                    .and_then(|s| sections.iter().position(|x| *x == s))
+                    .map_or(String::new(), |p| p.to_string())
+            };
+            extra.push((TAG_OBJECTS, join(&|(p, _)| p.entity_key.clone())));
+            extra.push((TAG_PHRASES, join(&|(p, _)| p.text.clone())));
+            extra.push((TAG_PLACES, join(&|(_, at)| place(*at))));
+        }
         let mut node = checked_node(
             node_id.clone(),
             node_kind,
-            concept.text.clone(),
+            tag.concept.text,
             salience,
-            concept.confidence,
+            1.0,
             now,
         )?;
         node.source_episode_ids = episodes;
         node.source_section_ids = sections;
-        node.metadata = metadata(role.name(), &concept_metadata(concept, &pairs));
+        node.metadata = metadata(role.name(), &extra);
         nodes.push(node);
-        for (item_index, item) in items.iter().enumerate() {
-            let weight = if concept.implied_by.is_some() {
-                concept.confidence
-            } else {
-                1.0
-            };
+        for (part, item) in tag.items.iter().enumerate() {
             let mut e = checked_edge(
-                format!("{ns}:edge:{index}:{item_index}"),
+                format!("{ns}:edge:{index}:{part}"),
                 &node_id,
                 &item.id,
                 Relation::Indexes,
-                weight,
+                1.0,
                 now,
             )?;
             e.metadata = metadata(role.name(), &[]);
@@ -666,127 +379,86 @@ pub fn tag_packet(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Phrases: an action and an entity found in the same section.
+// Phrases: a verb and what the chat says it of.
 // ---------------------------------------------------------------------------------------------
 
-const MAX_NOUNS_PER_VERB: usize = 2;
-
-/// `ProgrammaticPhraseSynthesizer.sourceOf`: the span and sentence the tagger recorded for this verb-object pair, if it did.
-fn source_of(verb: &WorkItem, noun: &WorkItem) -> Vec<(&'static str, String)> {
-    let Some(keys) = verb
-        .metadata
-        .get(TAG_OBJECTS)
-        .map(|v| v.split(TAG_LIST_SEPARATOR).collect::<Vec<_>>())
-    else {
-        return Vec::new();
-    };
-    let Some(noun_key) = noun.metadata.get(TAG_KEY) else {
-        return Vec::new();
-    };
-    let Some(at) = keys.iter().position(|k| k == noun_key) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    if let Some(span) = verb
-        .metadata
-        .get(TAG_SPANS)
-        .and_then(|v| v.split(TAG_LIST_SEPARATOR).nth(at))
-    {
-        out.push((PHRASE_SPAN, span.to_string()));
-    }
-    if let Some(sentence) = verb
-        .metadata
-        .get(TAG_SENTENCES)
-        .and_then(|v| v.split(TAG_LIST_SEPARATOR).nth(at))
-    {
-        out.push((PHRASE_SENTENCE, sentence.to_string()));
-    }
-    out
-}
-
-/// `ProgrammaticPhraseSynthesizer.process`: a verb tag and a noun tag of one section make a phrase, from the objects the verb's tag recorded
-/// (or, for a tag without that record, the section's first two nouns).
+/// One phrase for each thing a verb's tag says it is said of, in the chat's words, composed of the two tags. A pair said in several
+/// sections is one phrase of them all. A verb tag that records no pair (a model wrote it) makes none: nothing says what it was said of.
 pub fn synthesize_phrases(packet: &WorkPacket, now: i64) -> Result<MutationBatch, ClerkError> {
     let role = Role::PhraseSynthesizer;
-    let mut by_section: IndexMap<String, Vec<&WorkItem>> = IndexMap::new();
-    for item in &packet.items {
-        let mut sections = item.source_section_ids();
-        if sections.is_empty() {
-            sections.push(String::new());
-        }
-        for section in sections {
-            by_section.entry(section).or_default().push(item);
+    let nouns: Vec<(&str, &WorkItem, Vec<String>)> = packet
+        .items
+        .iter()
+        .filter(|i| i.kind == "node:NounTag")
+        .filter_map(|i| Some((i.metadata.get(TAG_KEY)?.as_str(), i, i.source_section_ids())))
+        .collect();
+    let mut phrases: IndexMap<(&str, &str, String), (&WorkItem, &WorkItem, String, Vec<String>)> =
+        IndexMap::new();
+    for verb in packet.items.iter().filter(|i| i.kind == "node:VerbTag") {
+        let list = |key: &str| -> Vec<&str> {
+            verb.metadata
+                .get(key)
+                .map(|v| v.split(TAG_LIST_SEPARATOR).collect())
+                .unwrap_or_default()
+        };
+        let own = verb.source_section_ids();
+        let places = list(TAG_PLACES);
+        for (at, (object, text)) in list(TAG_OBJECTS)
+            .into_iter()
+            .zip(list(TAG_PHRASES))
+            .enumerate()
+        {
+            let section = places
+                .get(at)
+                .and_then(|p| p.parse::<usize>().ok())
+                .and_then(|p| own.get(p));
+            // The tag of this section, or any with the same words when the pair's object is named in an earlier one.
+            let same = || nouns.iter().filter(|(key, _, _)| *key == object);
+            let noun = same()
+                .find(|(_, _, sections)| section.is_some_and(|s| sections.contains(s)))
+                .or_else(|| same().next());
+            let Some((_, noun, _)) = noun else {
+                continue;
+            };
+            if is_blank(text) {
+                continue;
+            }
+            let key = (
+                verb.id.as_str(),
+                noun.id.as_str(),
+                memory_semantic_key(text),
+            );
+            let phrase = phrases
+                .entry(key)
+                .or_insert_with(|| (verb, noun, trim(text), Vec::new()));
+            extend_set(&mut phrase.3, section.cloned());
         }
     }
-    let mut budget = MAX_MUTATIONS as i64;
-    let mut seen: HashSet<String> = HashSet::new();
     let ns = namespace(packet, role);
     let mut nodes: Vec<Node> = Vec::new();
     let mut edges: Vec<Edge> = Vec::new();
-    for items in by_section.values() {
-        let verbs: Vec<&&WorkItem> = items.iter().filter(|i| i.kind == "node:VerbTag").collect();
-        let nouns: Vec<&&WorkItem> = items.iter().filter(|i| i.kind == "node:NounTag").collect();
-        let mut nouns_by_key: HashMap<&str, &WorkItem> = HashMap::new();
-        for n in &nouns {
-            if let Some(k) = n.metadata.get(TAG_KEY) {
-                nouns_by_key.insert(k.as_str(), n);
-            }
-        }
-        for verb in verbs {
-            // Programmatic tags carry the verb's objects as the text states them; pair only those.
-            // Tags without that record (model-made) keep the earlier co-occurrence pairing.
-            let partners: Vec<&WorkItem> = match verb.metadata.get(TAG_OBJECTS) {
-                Some(keys) => keys
-                    .split(TAG_LIST_SEPARATOR)
-                    .filter_map(|k| nouns_by_key.get(k).copied())
-                    .collect(),
-                None => nouns.iter().take(MAX_NOUNS_PER_VERB).map(|n| **n).collect(),
-            };
-            for noun in partners {
-                let text = format!("{} {}", trim(&verb.text), trim(&noun.text));
-                if budget < 3 || !seen.insert(memory_semantic_key(&text)) {
-                    continue;
-                }
-                budget -= 3;
-                let index = nodes.len();
-                let id = format!("{ns}:node:{index}:{}", id_part(&text));
-                let mut episodes: Vec<String> = Vec::new();
-                extend_set(&mut episodes, verb.source_episode_ids());
-                extend_set(&mut episodes, noun.source_episode_ids());
-                extend_set(&mut episodes, [packet.episode_id.clone()]);
-                let noun_sections = noun.source_section_ids();
-                let mut sections: Vec<String> = Vec::new();
-                extend_set(
-                    &mut sections,
-                    verb.source_section_ids()
-                        .into_iter()
-                        .filter(|s| noun_sections.contains(s)),
-                );
-                let mut node = checked_node(
-                    id.clone(),
-                    NodeKind::Phrase,
-                    text,
-                    (verb.salience() + noun.salience()) / 2.0,
-                    0.7,
-                    now,
-                )?;
-                node.source_episode_ids = episodes;
-                node.source_section_ids = sections;
-                node.metadata = metadata(role.name(), &source_of(verb, noun));
-                nodes.push(node);
-                for (part, tag) in [verb, &noun].into_iter().enumerate() {
-                    let mut e = checked_edge(
-                        format!("{ns}:edge:{index}:{part}"),
-                        &id,
-                        &tag.id,
-                        Relation::Composes,
-                        1.0,
-                        now,
-                    )?;
-                    e.metadata = metadata(role.name(), &[]);
-                    edges.push(e);
-                }
-            }
+    for (index, (verb, noun, text, sections)) in phrases.into_values().enumerate() {
+        let id = format!("{ns}:node:{index}:{}", id_part(&text));
+        let mut episodes = vec![packet.episode_id.clone()];
+        extend_set(&mut episodes, verb.source_episode_ids());
+        extend_set(&mut episodes, noun.source_episode_ids());
+        let salience = (verb.salience() + noun.salience()) / 2.0;
+        let mut node = checked_node(id.clone(), NodeKind::Phrase, text, salience, 1.0, now)?;
+        node.source_episode_ids = episodes;
+        node.source_section_ids = sections;
+        node.metadata = metadata(role.name(), &[]);
+        nodes.push(node);
+        for (part, tag) in [verb, noun].into_iter().enumerate() {
+            let mut e = checked_edge(
+                format!("{ns}:edge:{index}:{part}"),
+                &id,
+                &tag.id,
+                Relation::Composes,
+                1.0,
+                now,
+            )?;
+            e.metadata = metadata(role.name(), &[]);
+            edges.push(e);
         }
     }
     Ok(MutationBatch {
@@ -794,4 +466,114 @@ pub fn synthesize_phrases(packet: &WorkPacket, now: i64) -> Result<MutationBatch
         edges_to_add: edges,
         ..MutationBatch::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::analyzer::tests::analyzer;
+    use super::super::clerks::Stage;
+    use super::*;
+
+    fn packet(stage: Stage, items: Vec<WorkItem>) -> WorkPacket {
+        WorkPacket {
+            queue_id: "q".into(),
+            episode_id: "e".into(),
+            stage,
+            packet_key: "p".into(),
+            items,
+            neighborhood: Vec::new(),
+            instruction: String::new(),
+        }
+    }
+
+    fn shown(node: &Node) -> WorkItem {
+        let mut item = WorkItem::new(&node.id, &format!("node:{:?}", node.kind), &node.text);
+        item.metadata = node.metadata.clone();
+        item.metadata
+            .insert("sourceSectionIds".into(), node.source_section_ids.join(","));
+        item
+    }
+
+    fn section(id: &str, text: &str) -> WorkItem {
+        let mut item = WorkItem::new(id, "section", text);
+        item.metadata.insert("sourceSectionIds".into(), id.into());
+        item
+    }
+
+    #[test]
+    fn every_section_becomes_a_memory_of_its_own_words() {
+        let said = [
+            "ok",
+            "> Task :app:compileKotlin UP-TO-DATE",
+            "ok",
+            "zxcv qwer asdf uiop hjkl vbnm tyui",
+            "Keep the cache.",
+        ];
+        let items: Vec<WorkItem> = said
+            .iter()
+            .enumerate()
+            .map(|(i, t)| section(&format!("s{i}"), t))
+            .collect();
+        let batch = salience_filter(&packet(Stage::Salience, items), 1);
+        assert_eq!(
+            batch
+                .nodes_to_add
+                .iter()
+                .map(|n| n.text.as_str())
+                .collect::<Vec<_>>(),
+            said
+        );
+    }
+
+    #[test]
+    fn a_long_session_loses_no_tag_and_every_phrase_is_its_own_words() {
+        let texts: Vec<String> = (0..300)
+            .map(|i| format!("The team deleted the cache{i} folder. We didn't move the backup."))
+            .collect();
+        let items: Vec<WorkItem> = texts
+            .iter()
+            .enumerate()
+            .map(|(i, t)| section(&format!("s{i}"), t))
+            .collect();
+        let packet = packet(Stage::Tags, items);
+        let nouns = tag_packet(&packet, Role::NounTagger, 1, &analyzer()).unwrap();
+        let verbs = tag_packet(&packet, Role::VerbTagger, 1, &analyzer()).unwrap();
+        for i in 0..300 {
+            let name = format!("cache{i}");
+            assert!(
+                nouns.nodes_to_add.iter().any(|n| n.text.contains(&name)),
+                "{name}"
+            );
+        }
+        let tags = nouns
+            .nodes_to_add
+            .iter()
+            .chain(&verbs.nodes_to_add)
+            .map(shown)
+            .collect();
+        let phrases = synthesize_phrases(
+            &WorkPacket {
+                items: tags,
+                ..packet
+            },
+            1,
+        )
+        .unwrap();
+        assert!(phrases.nodes_to_add.len() >= 301);
+        for phrase in &phrases.nodes_to_add {
+            assert!(
+                texts.iter().any(|t| t.contains(&phrase.text)),
+                "{}",
+                phrase.text
+            );
+        }
+        let backup: Vec<&Node> = phrases
+            .nodes_to_add
+            .iter()
+            .filter(|n| n.text.contains("backup"))
+            .collect();
+        assert_eq!(backup.len(), 1);
+        assert!(backup[0].text.starts_with("didn't"));
+        assert_eq!(backup[0].source_section_ids.len(), 300);
+    }
 }

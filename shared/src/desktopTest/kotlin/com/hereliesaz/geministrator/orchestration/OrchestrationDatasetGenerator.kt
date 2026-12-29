@@ -60,7 +60,7 @@ object OrchestrationDatasetGenerator {
     init {
         // Action synonyms fall back to WordNet once it is loaded; load it first so every export,
         // whichever tests ran before it, labels the same rows the same way.
-        kotlinx.coroutines.runBlocking { com.hereliesaz.geministrator.memory.MemoryLanguageResources.get() }
+        kotlinx.coroutines.runBlocking { com.hereliesaz.geministrator.memory.MemoryLanguage.load() }
     }
 
     fun generate(role: OrchestrationUtilityRole, regularRows: Int = 160, seed: Int = 8): List<OrchestrationDatasetRow> {

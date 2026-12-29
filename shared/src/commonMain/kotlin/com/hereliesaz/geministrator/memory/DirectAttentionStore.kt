@@ -24,7 +24,6 @@ internal class DirectAttentionStore(settings: Settings, private val storageKey: 
         roleId: String,
         conversationId: String,
         participantId: String,
-        @Suppress("UNUSED_PARAMETER") now: Long,
         policy: MemoryAttentionPolicy,
         level: Float,
         block: suspend (AttentionGatedRecall) -> T,
@@ -50,15 +49,15 @@ internal class DirectAttentionStore(settings: Settings, private val storageKey: 
         store.putString(key, Json.encodeToString(AttentionCheckpoint.serializer(), checkpoint))
 
     /** Exact host session scope only. No recall authority is derived from the stored checkpoint. */
-    suspend fun load(parts: List<String>, @Suppress("UNUSED_PARAMETER") now: Long): AttentionCheckpoint? = mutex.withLock { read(entryKey(parts)) }
+    suspend fun load(parts: List<String>): AttentionCheckpoint? = mutex.withLock { read(entryKey(parts)) }
 
     /** Snapshot under the ledger lock, preventing older concurrent snapshots from overwriting newer state. */
-    suspend fun save(parts: List<String>, @Suppress("UNUSED_PARAMETER") now: Long, gate: AttentionGatedRecall) = mutex.withLock {
+    suspend fun save(parts: List<String>, gate: AttentionGatedRecall) = mutex.withLock {
         write(entryKey(parts), gate.checkpoint())
     }
 
     /** Terminal sessions cannot resume their previous attention state. */
-    suspend fun remove(parts: List<String>, @Suppress("UNUSED_PARAMETER") now: Long) = mutex.withLock { store.remove(entryKey(parts)) }
+    suspend fun remove(parts: List<String>) = mutex.withLock { store.remove(entryKey(parts)) }
 
     /** Forget all derived attention metadata, including checkpoints referencing erased ancestors. */
     suspend fun clear() = mutex.withLock { store.keys.filter { it.startsWith("$storageKey.") }.forEach(store::remove) }

@@ -19,7 +19,6 @@ internal class ShortTermView(private val lineage: LineageMemoryStore) : MemorySt
 
     override suspend fun relatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> = lineage.ownRelatedCandidates(terms, ids)
 
-    override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = lineage.ownSupersededAmong(ids)
 
     override suspend fun edgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = lineage.ownEdgesOfRelation(relation, minWeight)
 

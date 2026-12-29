@@ -435,7 +435,6 @@ class LineageMemoryStore(
             nodes = parts.flatMap { it.nodes }.distinctBy { it.id },
             edges = parts.flatMap { it.edges }.distinctBy { it.id },
             queue = ownPart.queue,
-            declinedCondensations = parts.flatMap { it.declinedCondensations }.distinct(),
         )
     }
 
@@ -527,15 +526,10 @@ class LineageMemoryStore(
     override suspend fun relatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> =
         banks().flatMap { it.relatedCandidates(terms, ids) }.distinctBy { it.id }
 
-    override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> =
-        banks().flatMapTo(hashSetOf()) { it.supersededAmong(ids) }
-
     /** The own bank's alone, as [ownSnapshot] is: what [ShortTermView] answers from. */
     suspend fun ownNodesInEpisode(episodeId: MemoryEpisodeId, kinds: Set<MemoryNodeKind>): List<MemoryNode> = own.nodesInEpisode(episodeId, kinds)
 
     suspend fun ownRelatedCandidates(terms: Collection<String>, ids: Collection<MemoryNodeId>): List<MemoryNode> = own.relatedCandidates(terms, ids)
-
-    suspend fun ownSupersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> = own.supersededAmong(ids)
 
     suspend fun ownEdgesOfRelation(relation: MemoryRelationKind, minWeight: Float): List<MemoryEdge> = own.edgesOfRelation(relation, minWeight)
 

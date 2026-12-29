@@ -1,26 +1,14 @@
 package com.hereliesaz.geministrator.memory
 
-/** `Supersedes` edge metadata: when the superseded memory stopped being valid (epoch millis). */
-const val MEMORY_VALID_UNTIL: String = "validUntil"
-
 /**
- * Valid time, kept apart from ingest time ([MemoryNode.createdAtEpochMillis]).
- *
- * A memory is valid over `[validFrom, validUntil)`. [MemoryNode.validFromEpochMillis] is when the
- * fact became true: the time its source episodes carry ([MemoryEpisode.occurredAtEpochMillis]) when
- * they carry one, otherwise its record time. A memory has no stored end: nodes are add-only, so the end
- * of its valid time is read from the deterministic `Supersedes` edges into it, at the superseding
- * version's valid-from (recorded on the edge as [MEMORY_VALID_UNTIL]).
- *
- * Every `Supersedes` edge (condensation, bridge folds included) ends validity. Nothing here decides truth.
+ * Valid time, kept apart from ingest time ([MemoryNode.createdAtEpochMillis]): [MemoryNode.validFromEpochMillis] is when the memory became
+ * true, the time its source episodes carry ([MemoryEpisode.occurredAtEpochMillis]) when one does, otherwise its record time. It has no end:
+ * a later memory does not end an earlier one.
  */
 internal object MemoryValidTime {
-    /** True for a `Supersedes` edge: it ends its target's valid time. */
-    fun endsValidity(edge: MemoryEdge): Boolean = edge.relation == MemoryRelationKind.Supersedes
-
-    /** The latest time [node]'s source episodes carry, or null when none carries one. */
+    /** The earliest time [node]'s source episodes carry, or null when none carries one. */
     fun sourceTime(episodesById: Map<MemoryEpisodeId, MemoryEpisode>, node: MemoryNode): Long? =
-        node.sourceEpisodeIds.mapNotNull { episodesById[it]?.occurredAtEpochMillis }.maxOrNull()
+        node.sourceEpisodeIds.mapNotNull { episodesById[it]?.occurredAtEpochMillis }.minOrNull()
 
     /** Extraction: each node takes its sources' time as its valid-from when they carry one. */
     fun stampExtracted(snapshot: MemorySnapshot, nodes: List<MemoryNode>): List<MemoryNode> {
@@ -32,34 +20,7 @@ internal object MemoryValidTime {
         }
     }
 
-    /** The end of each superseded memory's valid time (the earliest, if superseded more than once). */
-    fun validUntilByNode(snapshot: MemorySnapshot): Map<MemoryNodeId, Long> {
-        val nodesById = snapshot.nodes.associateBy(MemoryNode::id)
-        val result = HashMap<MemoryNodeId, Long>()
-        snapshot.edges.forEach { edge ->
-            if (!endsValidity(edge)) return@forEach
-            val target = nodesById[edge.to] ?: return@forEach
-            val end = edge.metadata[MEMORY_VALID_UNTIL]?.toLongOrNull()
-                ?: nodesById[edge.from]?.validFromEpochMillis
-                ?: edge.createdAtEpochMillis
-            // Never before it began: an interval is at worst empty.
-            val clamped = maxOf(end, target.validFromEpochMillis)
-            result[edge.to] = result[edge.to]?.let { minOf(it, clamped) } ?: clamped
-        }
-        return result
-    }
-
-    fun isValidAt(node: MemoryNode, validUntil: Long?, atEpochMillis: Long): Boolean =
-        node.validFromEpochMillis <= atEpochMillis && (validUntil == null || atEpochMillis < validUntil)
-
-    /**
-     * The memories valid at [atEpochMillis], superseded ones included while they still held.
-     */
-    fun validAt(snapshot: MemorySnapshot, atEpochMillis: Long): List<MemoryNode> {
-        val until = validUntilByNode(snapshot)
-        return snapshot.nodes.filter { isValidAt(it, until[it.id], atEpochMillis) }
-    }
+    /** The memories already true at [atEpochMillis]. */
+    fun validAt(snapshot: MemorySnapshot, atEpochMillis: Long): List<MemoryNode> =
+        snapshot.nodes.filter { it.validFromEpochMillis <= atEpochMillis }
 }
-
-/** When [nodeId] stopped being valid (it was superseded by coverage), or null while it still holds. */
-fun MemorySnapshot.validUntilOf(nodeId: MemoryNodeId): Long? = MemoryValidTime.validUntilByNode(this)[nodeId]

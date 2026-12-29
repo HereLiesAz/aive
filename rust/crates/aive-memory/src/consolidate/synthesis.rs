@@ -1,24 +1,13 @@
-//! Extractive summaries, lexicon categories, similarity and condensation for the programmatic clerks
-//! (`MemorySynthesis.kt`). Everything here copies, selects or deletes source text; nothing writes a new claim, and nothing
-//! decides which of two texts is right.
-//!
-//! WordNet is pinned to "not loaded", the state the Kotlin clerks run in until the language resources have loaded
-//! (`MemoryCategoryLexicon(null)`): lemmas come from the suffix rules and no synonyms join the lexicon.
-//!
-//! Two Kotlin behaviours are reproduced on purpose. Sets are insertion-ordered (`toSet()` is a `LinkedHashSet`), so a sum over
-//! one adds in first-seen order. Lengths are UTF-16 units. The category clerk no longer follows `HashMap` bucket order: grams are
-//! visited sorted (so a category's evidence and its float sum run in that order) and a tie between categories goes to the
-//! alphabetically first (`docs/RUST-DE-JAVA.md`).
+//! What the clerks make summaries with, and how alike two texts are. A summary is made of the text it summarizes, a share of every sentence;
+//! nothing writes a claim of its own, and nothing decides which of two texts is right. Lengths are UTF-16 units.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use super::blend::{blend, shorten};
-use super::kt::{self, len16, lowercase, trim, units};
-use super::language::{Pos, WordNetLexicon};
-use super::rewrite::kt_double_to_string;
+use super::kt::{lowercase, trim, units};
 use super::salience;
 use super::sentences::AWB;
 
@@ -53,13 +42,6 @@ fn re(pattern: String) -> Regex {
 // Summaries.
 // ---------------------------------------------------------------------------------------------
 
-/// `MemoryExtract`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Extract {
-    pub text: String,
-    pub sentences: Vec<String>,
-}
-
 /// `MemoryExtractiveSummary.MAX_CHARS`.
 pub const SUMMARY_MAX_CHARS: usize = 280;
 
@@ -80,56 +62,33 @@ fn is_outcome(text: &str) -> bool {
     OUTCOME.is_match(text)
 }
 
-/// `contentWords`: the sentence's lowercase `[a-z][a-z0-9_]+` words, a trailing `s` removed, over two letters and not a stop word;
-/// a set in first-seen order.
+static WORD: LazyLock<Regex> = LazyLock::new(|| re(r"\p{L}[\p{L}\p{M}\p{N}_]+".to_string()));
+
+/// The sentence's words of over two letters in lower case, without its function words: each once, in the order it says them.
 pub fn content_words(sentence: &str) -> Vec<String> {
-    let lower = lowercase(sentence);
-    let chars: Vec<char> = lower.chars().collect();
     let mut out: Vec<String> = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        if chars[i].is_ascii_lowercase() {
-            let mut j = i + 1;
-            while j < chars.len()
-                && (chars[j].is_ascii_lowercase() || chars[j].is_ascii_digit() || chars[j] == '_')
-            {
-                j += 1;
-            }
-            if j > i + 1 {
-                let word: String = chars[i..j].iter().collect();
-                let word = word.strip_suffix('s').unwrap_or(&word).to_string();
-                if word.len() > 2
-                    && !SUMMARY_STOPWORDS.contains(&word.as_str())
-                    && !out.contains(&word)
-                {
-                    out.push(word);
-                }
-                i = j;
-                continue;
-            }
+    for m in WORD.find_iter(&lowercase(sentence)) {
+        let word = m.as_str();
+        if word.chars().count() > 2
+            && !SUMMARY_STOPWORDS.contains(&word)
+            && !out.iter().any(|w| w == word)
+        {
+            out.push(word.to_string());
         }
-        i += 1;
     }
     out
 }
 
-/// `MemoryExtractiveSummary.summarize`: something of every source sentence in up to `max_chars` ([`super::blend`]). A sentence's share
-/// follows its score: mean content-word probability, more for the first and last sentence, sentences behind several phrases (`support`)
-/// and outcome sentences.
-pub fn summarize(
-    sentences: &[String],
-    support: &HashMap<String, usize>,
-    max_chars: usize,
-) -> Option<Extract> {
+/// Something of every sentence in up to `max_chars` ([`super::blend`]). A sentence's share follows its score: mean content-word probability,
+/// more for the first and last sentence and for outcome sentences.
+pub fn summarize(sentences: &[String], max_chars: usize) -> Option<String> {
     let mut candidates: Vec<String> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     for sentence in sentences {
         let t = trim(sentence);
-        if !t.is_empty() && !candidates.contains(&t) {
+        if !t.is_empty() && seen.insert(t.clone()) {
             candidates.push(t);
         }
-    }
-    if candidates.is_empty() {
-        return None;
     }
     let words: Vec<Vec<String>> = candidates.iter().map(|c| content_words(c)).collect();
     let mut probability: HashMap<String, f64> = HashMap::new();
@@ -137,16 +96,11 @@ pub fn summarize(
     for w in words.iter().flatten() {
         *probability.entry(w.clone()).or_insert(0.0) += 1.0 / total as f64;
     }
-
     let weights: Vec<f64> = (0..candidates.len())
-        .map(|i| sentence_score(i, &candidates, &words, &probability, support))
+        .map(|i| sentence_score(i, &candidates, &words, &probability))
         .collect();
-    let (text, used) = blend(&candidates, &weights, max_chars, " ", &shorten);
-    let picked = used.iter().map(|&i| candidates[i].clone()).collect();
-    Some(Extract {
-        text,
-        sentences: picked,
-    })
+    let (text, _) = blend(&candidates, &weights, max_chars, " ", &shorten);
+    (!text.is_empty()).then_some(text)
 }
 
 fn sentence_score(
@@ -154,7 +108,6 @@ fn sentence_score(
     sentences: &[String],
     words: &[Vec<String>],
     p: &HashMap<String, f64>,
-    support: &HashMap<String, usize>,
 ) -> f64 {
     if words[i].is_empty() {
         return 0.0;
@@ -170,10 +123,6 @@ fn sentence_score(
     if i == sentences.len() - 1 && i > 0 {
         s *= 1.3;
     }
-    let phrases = support.get(&sentences[i]).copied().unwrap_or(0);
-    if phrases > 1 {
-        s *= 1.0 + 0.25 * (phrases - 1) as f64;
-    }
     if is_outcome(&sentences[i]) {
         s *= 1.3;
     }
@@ -181,297 +130,7 @@ fn sentence_score(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Categories.
-// ---------------------------------------------------------------------------------------------
-
-/// `MemoryCategoryHit`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct CategoryHit {
-    pub category: &'static str,
-    pub score: f64,
-    pub evidence: Vec<String>,
-}
-
-/// `MemoryCategoryLexicon.MIN_SCORE`.
-pub const CATEGORY_MIN_SCORE: f64 = 3.0;
-const MAX_LABELS: usize = 3;
-
-/// `MemoryCategoryLexicon.REDIRECTS`: phrases whose words would hit one category but belong to another.
-const REDIRECTS: &[(&str, &str)] = &[
-    ("test data", "data"),
-    ("build number", "deployment"),
-    ("release build", "build"),
-    ("model class", "data"),
-];
-
-/// `MemoryCategoryLexicon.LEXICON`: category, then its strong, medium and weak terms.
-const LEXICON: &[(&str, [&str; 3])] = &[
-    ("build", ["gradle, gradlew, compile, compiler, maven, webpack, vite, cargo, bazel, kapt, ksp, proguard, r8, build script, build.gradle.kts, toolchain", "build, assemble, artifact, bundle", "make"]),
-    ("testing", ["junit, pytest, jest, vitest, espresso, assertion, assert, unit test, test suite, coverage, mock, flaky, testcase", "test, spec, verify, fixture", "check"]),
-    ("source control", ["git, commit, rebase, cherry-pick, merge conflict, pull request, branch, stash, checkout, squash", "merge, push, pull, diff, repository, repo", "tag"]),
-    ("ci", ["ci, github actions, pipeline, check run, runner, jenkins, circleci, ci/cd", "workflow, job, action", "status"]),
-    ("dependencies", ["dependency, version catalog, libs.versions.toml, npm, pnpm, yarn, pip, dependabot, lockfile, bump", "upgrade, downgrade, package, library", "version"]),
-    ("ui", ["compose, composable, layout, screen, button, css, html, theme, dark mode, recomposition, ui, ux, widget, viewmodel", "view, page, dialog, menu, icon, animation", "color"]),
-    ("api", ["api, endpoint, http, rest, graphql, grpc, status code, ktor, retrofit, websocket", "request, response, client, server", "header"]),
-    ("data", ["database, sql, sqlite, sqldelight, postgres, schema, migration, serialize, deserialize, json, protobuf, persistence, persist", "query, snapshot, record, storage, store", "table, index, row"]),
-    ("security", ["security, authentication, authorization, oauth, secret, credential, encrypt, decrypt, keystore, vulnerability, cve, xss, csrf, tls, certificate, signing key", "auth, token, permission, sign, signature", "key"]),
-    ("performance", ["performance, latency, throughput, benchmark, optimize, slow, memory leak, oom, heap, allocation, jank, fps", "profile, cache, speed, cpu, faster", "fast"]),
-    ("configuration", ["config, configuration, setting, environment variable, gradle.properties, properties file", "flag, env, environment, option", "yaml, toml"]),
-    ("deployment", ["deploy, deployment, release, publish, rollout, play store, app store, staging, production, kubernetes", "ship, docker, cloudflare, store listing", "launch"]),
-    ("documentation", ["docs, documentation, readme, changelog, markdown, kdoc, javadoc, tutorial", "guide, doc, wiki", "comment"]),
-    ("models", ["onnx, lora, quantize, inference, embedding, llm, fine-tune, epoch, tokenizer, gguf, qwen, kaggle, colab", "model, adapter, training, train, prompt, notebook", "weight"]),
-    ("errors", ["error, exception, crash, stack trace, bug, failure, regression, nullpointerexception, broken", "fail, fix, timeout, issue", "problem"]),
-];
-
-/// `MemoryCategoryLexicon.CATEGORY_ORDER`.
-pub fn category_order() -> Vec<&'static str> {
-    LEXICON.iter().map(|(c, _)| *c).collect()
-}
-
-fn category_index(category: &str) -> usize {
-    LEXICON
-        .iter()
-        .position(|(c, _)| *c == category)
-        .unwrap_or(usize::MAX)
-}
-
-/// `MemoryCategoryLexicon`: with the WordNet, words are reduced to their base forms and each strong single-word term also brings its
-/// computing synonyms; without it, the plural rules alone.
-pub struct CategoryLexicon<'a> {
-    word_net: Option<&'a dyn WordNetLexicon>,
-    terms: HashMap<String, Vec<(&'static str, f64)>>,
-}
-
-impl std::fmt::Debug for CategoryLexicon<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CategoryLexicon").finish_non_exhaustive()
-    }
-}
-
-impl Default for CategoryLexicon<'_> {
-    fn default() -> Self {
-        Self::new(None)
-    }
-}
-
-impl<'a> CategoryLexicon<'a> {
-    pub fn new(word_net: Option<&'a dyn WordNetLexicon>) -> Self {
-        let mut terms: HashMap<String, Vec<(&'static str, f64)>> = HashMap::new();
-        let mut add = |term: &str, category: &'static str, weight: f64| {
-            let key = term
-                .split(' ')
-                .map(|w| lemma(word_net, w))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let list = terms.entry(key).or_default();
-            if !list.iter().any(|(c, _)| *c == category) {
-                list.push((category, weight));
-            }
-        };
-        for (category, tiers) in LEXICON {
-            for (tier, words) in tiers.iter().enumerate() {
-                let weight = 3.0 - tier as f64;
-                for word in words.split(',') {
-                    let word = trim(word);
-                    if !word.is_empty() {
-                        add(&word, category, weight);
-                    }
-                }
-            }
-        }
-        // WordNet synonyms of strong single-word terms, computing senses only, at half weight.
-        if let Some(wn) = word_net {
-            for (category, tiers) in LEXICON {
-                for seed in tiers[0].split(',').map(trim).filter(|s| !s.contains(' ')) {
-                    for pos in [Pos::Noun, Pos::Verb] {
-                        let computing = wn
-                            .senses(&seed, pos)
-                            .into_iter()
-                            .take(6)
-                            .find(|&s| wn.is_computing(s));
-                        for synonym in computing.into_iter().flat_map(|s| wn.lemmas(s)) {
-                            if synonym != seed && !synonym.contains(' ') {
-                                add(&synonym, category, 1.5);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        for (phrase, category) in REDIRECTS {
-            add(phrase, category, 3.0);
-        }
-        CategoryLexicon { word_net, terms }
-    }
-
-    /// `classify`: the categories a text belongs to, in taxonomy order, each with the terms that earned it.
-    pub fn classify(&self, text: &str) -> Vec<CategoryHit> {
-        let tokens = tokens(self.word_net, text);
-        // Sorted by gram: the order the sums and the evidence run in is the gram's text, not a hash table's.
-        let mut grams: BTreeMap<String, i64> = BTreeMap::new();
-        for n in 1..=3 {
-            if tokens.len() < n {
-                continue;
-            }
-            for i in 0..=tokens.len() - n {
-                *grams.entry(tokens[i..i + n].join(" ")).or_insert(0) += 1;
-            }
-        }
-        // A redirected phrase does not count for the category its words would otherwise hit.
-        for (phrase, _) in REDIRECTS {
-            if let Some(&count) = grams.get(*phrase) {
-                for w in phrase.split(' ') {
-                    *grams.entry(w.to_string()).or_insert(0) -= count;
-                }
-            }
-        }
-        let mut scores: Vec<Option<f64>> = vec![None; LEXICON.len()];
-        let mut evidence: Vec<Vec<String>> = vec![Vec::new(); LEXICON.len()];
-        for (gram, &count) in &grams {
-            if count <= 0 {
-                continue;
-            }
-            let Some(hits) = self.terms.get(gram) else {
-                continue;
-            };
-            for (category, weight) in hits {
-                let at = category_index(category);
-                let add = weight * (1.0 + (count as f64).ln());
-                *scores[at].get_or_insert(0.0) += add;
-                let mut note = format!("{gram}:{}", format_weight(*weight));
-                if count > 1 {
-                    note.push_str(&format!("x{count}"));
-                }
-                evidence[at].push(note);
-            }
-        }
-        let Some(top) = scores.iter().flatten().copied().reduce(f64::max) else {
-            return Vec::new();
-        };
-        // Categories by name, then the stable sort by descending score: a tie keeps the alphabetical one.
-        let mut by_name: Vec<usize> = (0..LEXICON.len())
-            .filter(|&i| scores[i].is_some())
-            .collect();
-        by_name.sort_by_key(|&i| LEXICON[i].0);
-        let mut kept: Vec<(usize, f64)> = by_name
-            .into_iter()
-            .map(|i| (i, scores[i].unwrap_or(0.0)))
-            .filter(|&(_, s)| s >= CATEGORY_MIN_SCORE && s >= top / 2.0)
-            .collect();
-        kept.sort_by(|a, b| kt::cmp_f64(b.1, a.1));
-        kept.truncate(MAX_LABELS);
-        let mut hits: Vec<CategoryHit> = kept
-            .into_iter()
-            .map(|(i, score)| CategoryHit {
-                category: LEXICON[i].0,
-                score,
-                evidence: std::mem::take(&mut evidence[i]),
-            })
-            .collect();
-        hits.sort_by_key(|h| category_index(h.category));
-        hits
-    }
-}
-
-fn format_weight(weight: f64) -> String {
-    if weight == weight.floor() {
-        format!("{}", weight as i64)
-    } else {
-        kt_double_to_string(weight)
-    }
-}
-
-/// The lexicon's tokens: identifiers (`[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]` or one letter), each also split at case humps and `_ - .`.
-fn tokens(word_net: Option<&dyn WordNetLexicon>, text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let in_run = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-');
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        if !chars[i].is_ascii_alphabetic() {
-            i += 1;
-            continue;
-        }
-        let mut run = i + 1;
-        while run < chars.len() && in_run(chars[run]) {
-            run += 1;
-        }
-        let end = (i + 2..=run)
-            .rev()
-            .find(|&e| chars[e - 1].is_ascii_alphanumeric())
-            .unwrap_or(i + 1);
-        let raw: String = chars[i..end].iter().collect();
-        let parts = identifier_parts(&chars[i..end]);
-        if parts.len() > 1 {
-            out.push(raw.to_lowercase());
-        }
-        for part in parts {
-            out.push(lemma(word_net, &part.to_lowercase()));
-        }
-        i = end;
-    }
-    out
-}
-
-/// `raw.split(IDENTIFIER_BOUNDARY).filter(String::isNotEmpty)`: a split between a lowercase letter or digit and an uppercase letter,
-/// between an uppercase letter and an `Xx` that follows an uppercase letter, and at runs of `_ - .`.
-fn identifier_parts(chars: &[char]) -> Vec<String> {
-    let mut parts = Vec::new();
-    let mut current = String::new();
-    for (i, &c) in chars.iter().enumerate() {
-        if matches!(c, '_' | '-' | '.') {
-            if !current.is_empty() {
-                parts.push(std::mem::take(&mut current));
-            }
-            continue;
-        }
-        if i > 0 {
-            let prev = chars[i - 1];
-            let hump = ((prev.is_ascii_lowercase() || prev.is_ascii_digit())
-                && c.is_ascii_uppercase())
-                || (prev.is_ascii_uppercase()
-                    && c.is_ascii_uppercase()
-                    && chars.get(i + 1).is_some_and(char::is_ascii_lowercase));
-            if hump && !current.is_empty() {
-                parts.push(std::mem::take(&mut current));
-            }
-        }
-        current.push(c);
-    }
-    if !current.is_empty() {
-        parts.push(current);
-    }
-    parts
-}
-
-/// `lemma`: the WordNet's noun base form, else its verb base form, else (and without it) the plural rules.
-fn lemma(word_net: Option<&dyn WordNetLexicon>, word: &str) -> String {
-    if let Some(wn) = word_net {
-        let base = [Pos::Noun, Pos::Verb]
-            .into_iter()
-            .find_map(|pos| wn.base_forms(word, pos).into_iter().next());
-        if let Some(base) = base {
-            return base;
-        }
-    }
-    let len = len16(word);
-    if len > 4 && word.ends_with("ies") {
-        return format!("{}y", &word[..word.len() - 3]);
-    }
-    if len > 4
-        && word.ends_with("es")
-        && (word.ends_with("ches") || word.ends_with("shes") || word.ends_with("xes"))
-    {
-        return word[..word.len() - 2].to_string();
-    }
-    if len > 3 && word.ends_with('s') && !word.ends_with("ss") {
-        return word[..word.len() - 1].to_string();
-    }
-    word.to_string()
-}
-
-// ---------------------------------------------------------------------------------------------
-// Similarity and condensation.
+// Similarity.
 // ---------------------------------------------------------------------------------------------
 
 /// `String.trigramVector`: counts of the three-unit windows of the lowercased, whitespace-collapsed text, padded with a space each

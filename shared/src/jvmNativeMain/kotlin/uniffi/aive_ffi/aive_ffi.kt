@@ -793,6 +793,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_contrast(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_consolidate_merge_contrast(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_pair_summaries(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_consolidate_similar(
@@ -881,21 +883,21 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_scan_for_injection(
     ): Int
-    external fun uniffi_aive_ffi_checksum_func_lexical_keyphrase_importance(
-    ): Int
-    external fun uniffi_aive_ffi_checksum_func_lexical_keyphrases(
-    ): Int
-    external fun uniffi_aive_ffi_checksum_func_lexical_noun_tags(
-    ): Int
     external fun uniffi_aive_ffi_checksum_func_lexical_pair_evidence(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_lexical_terms_of(
     ): Int
-    external fun uniffi_aive_ffi_checksum_func_lexical_verb_tags(
+    external fun uniffi_aive_ffi_checksum_func_text_names(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_verb_synonyms(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_embed_built_in(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_expand_lineage_node(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_lineage_term_frequency(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_load_pos_tagger(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_load_word_net(
     ): Int
@@ -1241,6 +1243,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_contrast(`path`: RustBuffer.ByValue,`episodeId`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_consolidate_merge_contrast(`paths`: RustBuffer.ByValue,`sides`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_pair_summaries(`path`: RustBuffer.ByValue,`now`: Long,`limit`: Int,`texts`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_consolidate_similar(`path`: RustBuffer.ByValue,`protectedEpisodeIds`: RustBuffer.ByValue,`projectId`: RustBuffer.ByValue,`policy`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
@@ -1329,22 +1333,22 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_scan_for_injection(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_lexical_keyphrase_importance(`text`: RustBuffer.ByValue,`sections`: RustBuffer.ByValue,`sectionCount`: Int,uniffi_out_err: Pointer, 
-    ): Double
-    external fun uniffi_aive_ffi_fn_func_lexical_keyphrases(`text`: RustBuffer.ByValue,`max`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_lexical_noun_tags(`text`: RustBuffer.ByValue,`maxKeyphrases`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_lexical_pair_evidence(`left`: RustBuffer.ByValue,`right`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_lexical_terms_of(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_lexical_verb_tags(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_text_names(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_verb_synonyms(`verb`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_embed_built_in(`texts`: RustBuffer.ByValue,`dimension`: Int,`wordNetConcepts`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_expand_lineage_node(`paths`: RustBuffer.ByValue,`nodeId`: RustBuffer.ByValue,`resolution`: RustBuffer.ByValue,`maxResults`: Int,`includeConflicts`: Byte,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_lineage_term_frequency(`paths`: RustBuffer.ByValue,`term`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_load_pos_tagger(`gz`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_aive_ffi_fn_func_load_word_net(`gz`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_aive_ffi_fn_func_recall_lineage(`paths`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1573,10 +1577,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_bank_read_since() and 0xFFFF) != 47357) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_clerk() and 0xFFFF) != 17692) {
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_clerk() and 0xFFFF) != 14131) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_contrast() and 0xFFFF) != 53997) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_merge_contrast() and 0xFFFF) != 60262) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_pair_summaries() and 0xFFFF) != 1188) {
@@ -1711,22 +1718,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_scan_for_injection() and 0xFFFF) != 61534) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_lexical_keyphrase_importance() and 0xFFFF) != 35251) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_aive_ffi_checksum_func_lexical_keyphrases() and 0xFFFF) != 20388) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_aive_ffi_checksum_func_lexical_noun_tags() and 0xFFFF) != 21983) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_aive_ffi_checksum_func_lexical_pair_evidence() and 0xFFFF) != 49948) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_lexical_terms_of() and 0xFFFF) != 46653) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_lexical_verb_tags() and 0xFFFF) != 40115) {
+    if ((lib.uniffi_aive_ffi_checksum_func_text_names() and 0xFFFF) != 1742) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_verb_synonyms() and 0xFFFF) != 33676) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_embed_built_in() and 0xFFFF) != 61035) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_expand_lineage_node() and 0xFFFF) != 4652) {
@@ -1735,7 +1739,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_lineage_term_frequency() and 0xFFFF) != 9887) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_load_word_net() and 0xFFFF) != 65022) {
+    if ((lib.uniffi_aive_ffi_checksum_func_load_pos_tagger() and 0xFFFF) != 24334) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_load_word_net() and 0xFFFF) != 51275) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_recall_lineage() and 0xFFFF) != 33131) {
@@ -14203,6 +14210,69 @@ public object FfiConverterTypeTaskStatusFact: FfiConverterRustBuffer<TaskStatusF
 
 
 /**
+ * What a text names, in its own words.
+ */
+data class TextNames (
+    /**
+     * The names and noun phrases. Empty until the language data is loaded.
+     */
+    var `entities`: List<kotlin.String>
+    , 
+    /**
+     * The verbs. Empty until the language data is loaded.
+     */
+    var `actions`: List<kotlin.String>
+    , 
+    /**
+     * Symbols, paths and links.
+     */
+    var `codeSymbols`: List<kotlin.String>
+    , 
+    /**
+     * What the text's commands and calls do, as plain verbs.
+     */
+    var `codeActions`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTextNames: FfiConverterRustBuffer<TextNames> {
+    override fun read(buf: ByteBuffer): TextNames {
+        return TextNames(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TextNames) = (
+            FfiConverterSequenceString.allocationSize(value.`entities`) +
+            FfiConverterSequenceString.allocationSize(value.`actions`) +
+            FfiConverterSequenceString.allocationSize(value.`codeSymbols`) +
+            FfiConverterSequenceString.allocationSize(value.`codeActions`)
+    )
+
+    override fun write(value: TextNames, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`entities`, buf)
+            FfiConverterSequenceString.write(value.`actions`, buf)
+            FfiConverterSequenceString.write(value.`codeSymbols`, buf)
+            FfiConverterSequenceString.write(value.`codeActions`, buf)
+    }
+}
+
+
+
+/**
  * A status change the task may not make.
  */
 data class TransitionRefusal (
@@ -15021,42 +15091,41 @@ public object FfiConverterTypeBlockedBy: FfiConverterRustBuffer<BlockedBy> {
 
 
 /**
- * Which clerk runs (Kotlin `MemoryMicroAgentRole`). The taggers and the salience filter run without the language resources
- * (no analyzer, no WordNet): they are the rule-based path Kotlin takes when those resources are not loaded.
+ * Which clerk runs (Kotlin `MemoryMicroAgentRole`).
  */
 
 enum class ClerkRole {
     
     /**
-     * Typed blocks whole, prose split by topic and sentence.
+     * Cuts the chat into sections; together they are the chat.
      */
     SECTIONER,
     /**
-     * Keeps everything but bookkeeping noise and duplicates; scores what is kept.
+     * Makes every section a memory and scores how it stands out.
      */
     SALIENCE_FILTER,
     /**
-     * Entity tags.
+     * Tags of the names and noun phrases the chat uses.
      */
     NOUN_TAGGER,
     /**
-     * Action tags.
+     * Tags of the verbs the chat uses.
      */
     VERB_TAGGER,
     /**
-     * Phrases.
+     * A verb and what the chat says it of.
      */
     PHRASE_SYNTHESIZER,
     /**
-     * Summaries.
+     * Summaries made of the text they summarize.
      */
     SUMMARY_SYNTHESIZER,
     /**
-     * Categories.
+     * Groups summaries by a word they share.
      */
     CATEGORY_CLASSIFIER,
     /**
-     * Association links.
+     * Links memories that are alike.
      */
     ASSOCIATION_LINKER;
 
@@ -21767,6 +21836,34 @@ public object FfiConverterSequenceSequenceFloat: FfiConverterRustBuffer<List<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<List<kotlin.String>>> {
+    override fun read(buf: ByteBuffer): List<List<kotlin.String>> {
+        val len = buf.getInt()
+        return List<List<kotlin.String>>(len) {
+            FfiConverterSequenceString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<List<kotlin.String>>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterSequenceString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<List<kotlin.String>>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterSequenceString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterMapStringUInt: FfiConverterRustBuffer<Map<kotlin.String, kotlin.UInt>> {
     override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.UInt> {
         val len = buf.getInt()
@@ -22154,9 +22251,9 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * **Clerks** (the sectioning, tag, phrase, summary, category, association and condensation stages): the deterministic clerk
-         * `role` over `packet`, at `now`. No bank is read. A node or edge the clerk built that the bank would refuse
-         * (Kotlin's `init` checks) comes back as an error, as the Kotlin constructor throws.
+         * **Clerks** (the sectioning, salience, tag, phrase, summary, category and association stages): the built-in clerk
+         * `role` over `packet`, at `now`. No bank is read. The taggers and the category clerk need [`crate::memory::load_word_net`] and
+         * [`crate::memory::load_pos_tagger`]; without them they are an error. So is a node or edge the bank would refuse.
          */
     @Throws(FfiException::class) fun `consolidateClerk`(`role`: ClerkRole, `packet`: ClerkPacket, `now`: kotlin.Long): ConsolidationBatch {
             return FfiConverterTypeConsolidationBatch.lift(
@@ -22185,6 +22282,25 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterString.lower(`path`),
         FfiConverterString.lower(`episodeId`),
+        FfiConverterLong.lower(`now`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * **Contrast across a merge**: the divergence markers and the variant register between the lineages a workflow was made from. `paths` are the
+         * banks of its view, and `sides` the workflows of each parent's lineage (a common ancestor is on every side): a memory is compared with
+         * those that came from another side only. Nothing is written.
+         */
+    @Throws(FfiException::class) fun `consolidateMergeContrast`(`paths`: List<kotlin.String>, `sides`: List<List<kotlin.String>>, `now`: kotlin.Long): ConsolidationBatch {
+            return FfiConverterTypeConsolidationBatch.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_consolidate_merge_contrast(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterSequenceSequenceString.lower(`sides`),
         FfiConverterLong.lower(`now`),_status)
 }
     )
@@ -22998,52 +23114,6 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * `keyphraseImportance(text, sections, sectionCount)`.
-         */ fun `lexicalKeyphraseImportance`(`text`: kotlin.String, `sections`: List<kotlin.Int>, `sectionCount`: kotlin.UInt): kotlin.Double {
-            return FfiConverterDouble.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_lexical_keyphrase_importance(
-    
-        
-        FfiConverterString.lower(`text`),
-        FfiConverterSequenceInt.lower(`sections`),
-        FfiConverterUInt.lower(`sectionCount`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * `String.keyphrases(max)`.
-         */ fun `lexicalKeyphrases`(`text`: kotlin.String, `max`: kotlin.UInt): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_lexical_keyphrases(
-    
-        
-        FfiConverterString.lower(`text`),
-        FfiConverterUInt.lower(`max`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * `String.nounTags(maxKeyphrases)`.
-         */ fun `lexicalNounTags`(`text`: kotlin.String, `maxKeyphrases`: kotlin.UInt): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_lexical_noun_tags(
-    
-        
-        FfiConverterString.lower(`text`),
-        FfiConverterUInt.lower(`maxKeyphrases`),_status)
-}
-    )
-    }
-    
-
-        /**
          * `strongestMemoryLexicalPairEvidence(left, right)` under the rule-based lexicon.
          */ fun `lexicalPairEvidence`(`left`: kotlin.String, `right`: kotlin.String): LexicalPairEvidence? {
             return FfiConverterOptionalTypeLexicalPairEvidence.lift(
@@ -23073,14 +23143,45 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * `String.verbTags()`.
-         */ fun `lexicalVerbTags`(`text`: kotlin.String): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
+         * The names in `text`.
+         */ fun `textNames`(`text`: kotlin.String): TextNames {
+            return FfiConverterTypeTextNames.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_aive_ffi_fn_func_lexical_verb_tags(
+    UniffiLib.uniffi_aive_ffi_fn_func_text_names(
     
         
         FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The one-word synonyms of a verb's most frequent sense, for a query. Empty until the WordNet is loaded.
+         */ fun `verbSynonyms`(`verb`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_verb_synonyms(
+    
+        
+        FfiConverterString.lower(`verb`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `texts` in the built-in embedder's space: the WordNet one when [`load_word_net`] was called with `word_net_concepts`, else the plain one.
+         */
+    @Throws(FfiException::class) fun `embedBuiltIn`(`texts`: List<kotlin.String>, `dimension`: kotlin.UInt, `wordNetConcepts`: kotlin.Boolean): List<List<kotlin.Float>> {
+            return FfiConverterSequenceSequenceFloat.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_embed_built_in(
+    
+        
+        FfiConverterSequenceString.lower(`texts`),
+        FfiConverterUInt.lower(`dimension`),
+        FfiConverterBoolean.lower(`wordNetConcepts`),_status)
 }
     )
     }
@@ -23124,8 +23225,22 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * Loads the WordNet (the gzip'd resource `aive-wordnet-v1.txt.gz`) once for the process; a second call is a no-op. Kotlin calls it when its own
-         * `MemoryLanguageResources` is loaded, so the two sides use the lexicon in the same states.
+         * Loads the part-of-speech tagger (the gzip'd resource `aive-pos-tagger-v1.txt.gz`) once for the process, after [`load_word_net`]; a second
+         * call is a no-op. The tag and category clerks need it.
+         */
+    @Throws(FfiException::class) fun `loadPosTagger`(`gz`: kotlin.ByteArray)
+        = 
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_load_pos_tagger(
+    
+        
+        FfiConverterByteArray.lower(`gz`),_status)
+}
+    
+    
+
+        /**
+         * Loads the WordNet (the gzip'd resource `aive-wordnet-v1.txt.gz`) once for the process; a second call is a no-op. Only Rust holds it.
          */
     @Throws(FfiException::class) fun `loadWordNet`(`gz`: kotlin.ByteArray)
         = 

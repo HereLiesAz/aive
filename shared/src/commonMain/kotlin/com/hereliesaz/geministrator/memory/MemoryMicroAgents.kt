@@ -10,7 +10,6 @@ enum class MemoryMicroAgentRole {
     SummarySynthesizer,
     CategoryClassifier,
     AssociationLinker,
-    CondensationRewriter,
 }
 
 data class MemoryMicroAgentModelSpec(
@@ -21,7 +20,6 @@ data class MemoryMicroAgentModelSpec(
     val maxInputItems: Int = 24,
     val maxInputChars: Int = 12_000,
     val maxOutputChars: Int = 8_000,
-    val maxMutations: Int = 96,
     val promptOverheadReserveChars: Int = 1_024,
     val localOnly: Boolean = true,
     val requirements: MemoryModelRequirements = MemoryModelRequirements.generation(),
@@ -36,7 +34,6 @@ data class MemoryMicroAgentModelSpec(
         require(maxInputItems > 0)
         require(maxInputChars > 0)
         require(maxOutputChars > 0)
-        require(maxMutations > 0)
         require(promptOverheadReserveChars >= 0)
         require(promptOverheadReserveChars < maxInputChars)
         require(!localOnly || deployment.supportsAllAivePlatforms()) {
@@ -54,7 +51,7 @@ interface MemoryMicroAgent {
     suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch
 }
 
-/** Autoregressive runtime contract used by the eight Qwen-style clerks. */
+/** Autoregressive runtime contract used by the seven text clerks. */
 interface MemoryGenerativeInferenceRuntime {
     val platform: MemoryMicroAgentPlatform
     val capabilityDetector: HardwareCapabilityDetector
@@ -127,11 +124,9 @@ data class MemoryEmbeddingInferenceResult(
 /**
  * Routes one bounded packet to the smallest specialist(s) required for that stage.
  *
- * The memory layer is deliberately associative rather than conscious. Association workers may
- * connect memories by shared topics or semantics, but they must not decide that two memories
- * contradict one another, determine which is true, or reconcile them. That reasoning belongs to
- * an ordinary orchestrated agent after recall; its explicit reasoning later enters memory as a
- * normal session episode.
+ * The memory layer is associative rather than conscious. Clerks add; they never judge. None may decide that two memories contradict one
+ * another, which is true or which is worth keeping. That reasoning belongs to an ordinary orchestrated agent after recall; its explicit
+ * reasoning later enters memory as a normal session episode.
  */
 class MemoryMicroAgentRouter(
     agents: Collection<MemoryMicroAgent>,
@@ -163,30 +158,26 @@ class MemoryMicroAgentRouter(
         val batches = roles.map { role ->
             val agent = requireNotNull(agentsByRole[role])
             val routed = packet
-                .withCodeSemanticHints(role)
+                .hintedFor(agent)
                 .withRoleInstruction(role)
                 .fitToModel(agent.model)
             enforceInputBudget(agent, routed)
-            agent.process(routed).also { batch ->
-                enforceOutputBudget(agent, batch)
-                validateRoleOutput(role, routed, batch)
-            }
+            agent.process(routed).also { batch -> validateRoleOutput(role, batch) }
         }
-        val merged = mergeBatches(batches)
-        val aggregateLimit = roles.minOf { role -> requireNotNull(agentsByRole[role]).model.maxMutations }
-        require(merged.size <= aggregateLimit) {
-            "Combined ${packet.stage} output returned ${merged.size} mutations; shared limit is $aggregateLimit"
-        }
-        return merged
+        return mergeBatches(batches)
     }
 
+    /** Only a model is told what the code names; the built-in clerks read it themselves. */
+    private fun MemoryWorkPacket.hintedFor(agent: MemoryMicroAgent): MemoryWorkPacket =
+        if (agent is ProgrammaticMemoryMicroAgent) this else withCodeSemanticHints(agent.role)
+
     override fun fitsInput(packet: MemoryWorkPacket): Boolean {
-        if (packet.stage == MemoryConsolidationStage.Complete) return true
+        if (packet.stage == MemoryConsolidationStage.Condensation || packet.stage == MemoryConsolidationStage.Complete) return true
         val primary = packet.copy(neighborhood = emptyList())
         return rolesFor(packet.stage).all { role ->
-            val model = requireNotNull(agentsByRole[role]).model
-            val routed = primary.withCodeSemanticHints(role).withRoleInstruction(role)
-            routed.items.size <= model.maxInputItems && routed.estimatedInputChars() <= model.maxContentChars
+            val agent = requireNotNull(agentsByRole[role])
+            val routed = primary.hintedFor(agent).withRoleInstruction(role)
+            routed.items.size <= agent.model.maxInputItems && routed.estimatedInputChars() <= agent.model.maxContentChars
         }
     }
 
@@ -195,7 +186,6 @@ class MemoryMicroAgentRouter(
         return base.copy(
             maxPacketItems = minOf(base.maxPacketItems, active.minOf { it.model.maxInputItems }),
             maxPacketChars = minOf(base.maxPacketChars, active.minOf { it.model.maxContentChars }),
-            maxMutationsPerPacket = minOf(base.maxMutationsPerPacket, active.minOf { it.model.maxMutations }),
         )
     }
 
@@ -207,8 +197,7 @@ class MemoryMicroAgentRouter(
         MemoryConsolidationStage.Summaries -> listOf(MemoryMicroAgentRole.SummarySynthesizer)
         MemoryConsolidationStage.Categories -> listOf(MemoryMicroAgentRole.CategoryClassifier)
         MemoryConsolidationStage.Associations -> listOf(MemoryMicroAgentRole.AssociationLinker)
-        MemoryConsolidationStage.Condensation -> listOf(MemoryMicroAgentRole.CondensationRewriter)
-        MemoryConsolidationStage.Complete -> error("Complete memory jobs cannot be routed")
+        MemoryConsolidationStage.Condensation, MemoryConsolidationStage.Complete -> error("This stage has no clerk")
     }
 
     private fun MemoryWorkPacket.fitToModel(model: MemoryMicroAgentModelSpec): MemoryWorkPacket {
@@ -251,37 +240,8 @@ class MemoryMicroAgentRouter(
     private fun MemoryWorkItem.estimatedInputChars(): Int =
         id.length + kind.length + text.length + metadata.entries.sumOf { (key, value) -> key.length + value.length + 2 }
 
-    private fun enforceOutputBudget(agent: MemoryMicroAgent, batch: MemoryMutationBatch) {
-        require(batch.size <= agent.model.maxMutations) {
-            "${agent.role} returned ${batch.size} mutations; limit is ${agent.model.maxMutations}"
-        }
-        val chars = batch.estimatedOutputChars()
-        require(chars <= agent.model.maxOutputChars) {
-            "${agent.role} returned $chars text chars; ${agent.model.modelId} limit is ${agent.model.maxOutputChars}"
-        }
-    }
-
-    private fun MemoryMutationBatch.estimatedOutputChars(): Int =
-        sectionsToAdd.sumOf { section ->
-            section.id.value.length + section.episodeId.value.length + section.text.length +
-                section.sourceChunkIds.sumOf { it.value.length } +
-                section.metadata.entries.sumOf { (key, value) -> key.length + value.length }
-        } +
-            nodesToAdd.sumOf { node ->
-                node.id.value.length + node.kind.name.length + node.text.length +
-                    node.sourceEpisodeIds.sumOf { it.value.length } +
-                    node.sourceSectionIds.sumOf { it.value.length } +
-                    node.metadata.entries.sumOf { (key, value) -> key.length + value.length }
-            } +
-            edgesToAdd.sumOf { edge ->
-                edge.id.value.length + edge.from.value.length + edge.to.value.length +
-                    edge.relation.name.length +
-                    edge.metadata.entries.sumOf { (key, value) -> key.length + value.length }
-            }
-
     private fun validateRoleOutput(
         role: MemoryMicroAgentRole,
-        packet: MemoryWorkPacket,
         batch: MemoryMutationBatch,
     ) {
         when (role) {
@@ -330,20 +290,6 @@ class MemoryMicroAgentRouter(
                         it.relation == MemoryRelationKind.AssociatedWith
                 }) { "Association micro-agents may only express similarity/relatedness" }
             }
-
-            MemoryMicroAgentRole.CondensationRewriter -> {
-                require(batch.sectionsToAdd.isEmpty())
-                require(batch.nodesToAdd.size <= 1)
-                val inputKinds = packet.items.mapNotNull { item ->
-                    item.kind.removePrefix("node:").takeIf { item.kind.startsWith("node:") }
-                        ?.let { runCatching { MemoryNodeKind.valueOf(it) }.getOrNull() }
-                }.toSet()
-                require(batch.nodesToAdd.all { it.kind in inputKinds })
-                require(batch.edgesToAdd.all {
-                    it.relation == MemoryRelationKind.CondensedFrom ||
-                        it.relation == MemoryRelationKind.AssociatedWith
-                }) { "Condensation clerks may emit only CondensedFrom and AssociatedWith; Supersedes is the engine's" }
-            }
         }
     }
 
@@ -374,19 +320,16 @@ class MemoryMicroAgentRouter(
             appendLine("MICRO-AGENT ROLE: ${role.name}. Perform only this role.")
             when (role) {
                 MemoryMicroAgentRole.NounTagger -> appendLine(
-                    "NOUN means a semantic entity/reference, not merely an English noun. In code include relevant symbols, callable identities, types, files, modules, APIs, endpoints, data structures, configuration keys, branches, and other artifacts. Metadata '$CODE_NOUN_HINTS' contains advisory candidates; keep, normalize, split, ignore, or supplement them as semantics require.",
+                    "NOUN means a semantic entity/reference, not merely an English noun. In code include relevant symbols, callable identities, types, files, modules, APIs, endpoints, data structures, configuration keys, branches, and other artifacts. Metadata '$CODE_NOUN_HINTS' contains advisory candidates; add to them as the text does. A tag is written in the text's own words.",
                 )
                 MemoryMicroAgentRole.VerbTagger -> appendLine(
-                    "VERB means a semantic action/transformation, not merely an English verb. In code include calls, CRUD operations, parsing, validation, serialization, data-flow operations, build/test/deploy, Git/shell actions, HTTP methods, and actions implied by identifiers. Metadata '$CODE_VERB_HINTS' contains advisory candidates. A callable may simultaneously exist as a noun entity and imply a verb action.",
+                    "VERB means a semantic action/transformation, not merely an English verb. In code include calls, CRUD operations, parsing, validation, serialization, data-flow operations, build/test/deploy, Git/shell actions, and HTTP methods. Metadata '$CODE_VERB_HINTS' contains advisory candidates. A callable may be both. A tag is written in the text's own words.",
                 )
-                MemoryMicroAgentRole.CategoryClassifier -> {
-                    appendLine(
-                        "Use only this taxonomy. A summary belongs to a category when it contains one of the category's keywords as a whole word, in any case. Create one Category node per matching category, in this order, with every matching summary as a source and a Categorizes link to each. No keyword, no category.",
-                    )
-                    appendLine(memoryCategoryGuide())
-                }
+                MemoryMicroAgentRole.CategoryClassifier -> appendLine(
+                    "A category's text is one word that two or more of the summaries contain, exactly as they say it. Create one Category node for it, with every summary that contains it as a source and a Categorizes link to each. A summary that shares no word with another gets a category from a word of its own.",
+                )
                 MemoryMicroAgentRole.AssociationLinker -> appendLine(
-                    "Associate memories only by topical or semantic relatedness. Do not infer contradiction, truth, falsity, conflict resolution, or which memory supersedes another. Conscious reconciliation belongs to a normal orchestrated agent and will later enter memory through ordinary session consolidation.",
+                    "Associate memories only by how alike they are. Do not infer contradiction, truth, falsity or preference.",
                 )
                 else -> Unit
             }
@@ -404,7 +347,6 @@ class MemoryMicroAgentRouter(
             MemoryMicroAgentRole.SummarySynthesizer,
             MemoryMicroAgentRole.CategoryClassifier,
             MemoryMicroAgentRole.AssociationLinker,
-            MemoryMicroAgentRole.CondensationRewriter,
         )
     }
 }

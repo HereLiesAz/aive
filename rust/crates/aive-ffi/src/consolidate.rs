@@ -6,27 +6,23 @@
 //! through the store it still holds, under its own revision check. **Rust writes nothing here**: a commit that raced another
 //! writer is Kotlin's to retry, exactly as it is today.
 //!
-//! The model-backed clerks stay Kotlin. Kotlin's queue builds the packet and chooses the clerk; a clerk that needs a model
-//! gets one in Kotlin. Rust calling Kotlin back through the provider path needs Rust to drive the queue,
-//! which it does not until the store is Rust's (slice 4); until then nothing here calls back.
-//!
-//! Oracles: the Kotlin clerks (`ProgrammaticMemoryClerks`), `MemoryVariantRegister`, `MemoryPairSummaries`;
-//! `NativeCoreParityTest` keeps them equal. Consolidation itself ([`consolidate_similar`]) is only here.
+//! The built-in clerks are only here ([`consolidate_clerk`]); the model-backed ones are Kotlin's. Kotlin's queue builds the packet and
+//! chooses the clerk, and nothing here calls back. Consolidation itself ([`consolidate_similar`]) is only here too.
 
-use crate::memory::loaded_word_net;
+use crate::memory::{language, loaded_word_net};
 use crate::FfiError;
 use aive_memory::bank::model::{MemoryError, MemorySnapshot};
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::consolidate::action::{action_sections, ActionIndex, Section as ActionSection};
 use aive_memory::consolidate::adapter::{bank_edge, bank_node, bank_of, mutation_of};
+use aive_memory::consolidate::analyzer::Analyzer;
 use aive_memory::consolidate::clerks::{
     classify_packet, link_packet, summarize_packet, ClerkError, MutationBatch, Role, Stage,
     WorkItem, WorkPacket,
 };
 use aive_memory::consolidate::consolidation;
 use aive_memory::consolidate::contrast::ContrastLexicon;
-use aive_memory::consolidate::language::WordNetLexicon;
-use aive_memory::consolidate::model::{Batch, NodeKind, Policy};
+use aive_memory::consolidate::model::{Bank, Batch, NodeKind, Policy};
 use aive_memory::consolidate::pair_summary;
 use aive_memory::consolidate::summary_chain::SummarizerChain;
 use aive_memory::consolidate::text_clerks::{
@@ -36,6 +32,9 @@ use aive_memory::consolidate::variant;
 use aive_memory::consolidate::wordnet::WordNetContrast;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
+
+/// A memory's metadata key for the workflow whose session it came from (Kotlin `PRODUCED_BY_WORKFLOW`).
+const PRODUCED_BY_WORKFLOW: &str = "producedByWorkflow";
 
 /// What a pass adds, as the JSON bodies of the bank's own records (`MemorySection`, `MemoryNode`, `MemoryEdge`: the codec the
 /// SQLite file and `SettingsMemoryStore.defaultJson` share). Add-only: nothing is changed in place, deleted or deduplicated.
@@ -49,25 +48,24 @@ pub struct ConsolidationBatch {
     pub edges: Vec<String>,
 }
 
-/// Which clerk runs (Kotlin `MemoryMicroAgentRole`). The taggers and the salience filter run without the language resources
-/// (no analyzer, no WordNet): they are the rule-based path Kotlin takes when those resources are not loaded.
+/// Which clerk runs (Kotlin `MemoryMicroAgentRole`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum ClerkRole {
-    /// Typed blocks whole, prose split by topic and sentence.
+    /// Cuts the chat into sections; together they are the chat.
     Sectioner,
-    /// Keeps everything but bookkeeping noise and duplicates; scores what is kept.
+    /// Makes every section a memory and scores how it stands out.
     SalienceFilter,
-    /// Entity tags.
+    /// Tags of the names and noun phrases the chat uses.
     NounTagger,
-    /// Action tags.
+    /// Tags of the verbs the chat uses.
     VerbTagger,
-    /// Phrases.
+    /// A verb and what the chat says it of.
     PhraseSynthesizer,
-    /// Summaries.
+    /// Summaries made of the text they summarize.
     SummarySynthesizer,
-    /// Categories.
+    /// Groups summaries by a word they share.
     CategoryClassifier,
-    /// Association links.
+    /// Links memories that are alike.
     AssociationLinker,
 }
 
@@ -202,9 +200,9 @@ fn action_section_ids(snapshot: &MemorySnapshot) -> HashSet<String> {
     action_sections(&sections)
 }
 
-/// **Clerks** (the sectioning, tag, phrase, summary, category, association and condensation stages): the deterministic clerk
-/// `role` over `packet`, at `now`. No bank is read. A node or edge the clerk built that the bank would refuse
-/// (Kotlin's `init` checks) comes back as an error, as the Kotlin constructor throws.
+/// **Clerks** (the sectioning, salience, tag, phrase, summary, category and association stages): the built-in clerk
+/// `role` over `packet`, at `now`. No bank is read. The taggers and the category clerk need [`crate::memory::load_word_net`] and
+/// [`crate::memory::load_pos_tagger`]; without them they are an error. So is a node or edge the bank would refuse.
 #[uniffi::export]
 pub fn consolidate_clerk(
     role: ClerkRole,
@@ -213,18 +211,21 @@ pub fn consolidate_clerk(
 ) -> Result<ConsolidationBatch, FfiError> {
     let packet = packet_of(packet)?;
     let clerk = |r: Result<MutationBatch, ClerkError>| r.map_err(refused);
+    let reading = |run: &dyn Fn(&Analyzer<'_>) -> Result<MutationBatch, ClerkError>| {
+        let (word_net, tagger) = language()?;
+        clerk(run(&Analyzer {
+            word_net: word_net.as_ref(),
+            tagger: tagger.as_ref(),
+        }))
+    };
     let batch = match role {
         ClerkRole::Sectioner => sectioner(&packet),
-        ClerkRole::SalienceFilter => salience_filter(&packet, now, None),
-        ClerkRole::NounTagger => clerk(tag_packet(&packet, Role::NounTagger, now, None))?,
-        ClerkRole::VerbTagger => clerk(tag_packet(&packet, Role::VerbTagger, now, None))?,
+        ClerkRole::SalienceFilter => salience_filter(&packet, now),
+        ClerkRole::NounTagger => reading(&|a| tag_packet(&packet, Role::NounTagger, now, a))?,
+        ClerkRole::VerbTagger => reading(&|a| tag_packet(&packet, Role::VerbTagger, now, a))?,
         ClerkRole::PhraseSynthesizer => clerk(synthesize_phrases(&packet, now))?,
         ClerkRole::SummarySynthesizer => clerk(summarize_packet(&packet, now))?,
-        ClerkRole::CategoryClassifier => {
-            let word_net = loaded_word_net();
-            let lexicon = word_net.as_deref().map(|w| w as &dyn WordNetLexicon);
-            clerk(classify_packet(&packet, now, lexicon))?
-        }
+        ClerkRole::CategoryClassifier => reading(&|a| classify_packet(&packet, now, a))?,
         ClerkRole::AssociationLinker => clerk(link_packet(&packet, now))?,
     };
     batch_of_mutation(&batch)
@@ -249,6 +250,65 @@ pub fn consolidate_contrast(
         &episode_id,
         now,
         &actions,
+        lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
+    ))
+}
+
+/// **Contrast across a merge**: the divergence markers and the variant register between the lineages a workflow was made from. `paths` are the
+/// banks of its view, and `sides` the workflows of each parent's lineage (a common ancestor is on every side): a memory is compared with
+/// those that came from another side only. Nothing is written.
+#[uniffi::export]
+pub fn consolidate_merge_contrast(
+    paths: Vec<String>,
+    sides: Vec<Vec<String>>,
+    now: i64,
+) -> Result<ConsolidationBatch, FfiError> {
+    let mut merged = Bank::default();
+    let mut actions = HashSet::new();
+    let (mut nodes, mut edges, mut episodes) = (HashSet::new(), HashSet::new(), HashSet::new());
+    for path in &paths {
+        let snapshot = snapshot_of(path)?;
+        actions.extend(action_section_ids(&snapshot));
+        let bank = bank_of(&snapshot);
+        merged.nodes.extend(
+            bank.nodes
+                .into_iter()
+                .filter(|n| nodes.insert(n.id.clone())),
+        );
+        merged.edges.extend(
+            bank.edges
+                .into_iter()
+                .filter(|e| edges.insert(e.id.clone())),
+        );
+        merged.episodes.extend(
+            bank.episodes
+                .into_iter()
+                .filter(|e| episodes.insert(e.id.clone())),
+        );
+    }
+    let members: Vec<HashSet<String>> = sides
+        .iter()
+        .map(|side| {
+            merged
+                .nodes
+                .iter()
+                .filter(|n| {
+                    n.metadata
+                        .get(PRODUCED_BY_WORKFLOW)
+                        .is_some_and(|w| side.contains(w))
+                })
+                .map(|n| n.id.clone())
+                .collect()
+        })
+        .collect();
+    let index = ActionIndex::of(&merged, actions);
+    let word_net = loaded_word_net();
+    let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
+    batch_of_fold(&variant::merge_mutation_for(
+        &merged,
+        &members,
+        now,
+        &index,
         lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
     ))
 }
@@ -532,24 +592,19 @@ mod tests {
     }
 
     #[test]
-    fn every_clerk_answers_as_the_pass_does_and_what_it_writes_decodes_as_bank_records() {
+    fn what_every_clerk_writes_decodes_as_bank_records() {
+        let resource = |name: &str| {
+            let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
+            std::fs::read(format!(
+                "{root}/shared/src/commonMain/composeResources/files/{name}"
+            ))
+            .unwrap()
+        };
+        crate::memory::load_word_net(resource("aive-wordnet-v1.txt.gz")).unwrap();
+        crate::memory::load_pos_tagger(resource("aive-pos-tagger-v1.txt.gz")).unwrap();
         let text = "The build failed after the latest commit on the CI runner.";
         let section = |id: &str| item(id, "section", text);
         let node = |id: &str| item(id, "node:Context", text);
-        let direct = |role, p: &ClerkPacket| {
-            let packet = packet_of(p.clone()).unwrap();
-            let r = match role {
-                ClerkRole::Sectioner => sectioner(&packet),
-                ClerkRole::SalienceFilter => salience_filter(&packet, 9, None),
-                ClerkRole::NounTagger => tag_packet(&packet, Role::NounTagger, 9, None).unwrap(),
-                ClerkRole::VerbTagger => tag_packet(&packet, Role::VerbTagger, 9, None).unwrap(),
-                ClerkRole::PhraseSynthesizer => synthesize_phrases(&packet, 9).unwrap(),
-                ClerkRole::SummarySynthesizer => summarize_packet(&packet, 9).unwrap(),
-                ClerkRole::CategoryClassifier => classify_packet(&packet, 9, None).unwrap(),
-                ClerkRole::AssociationLinker => link_packet(&packet, 9).unwrap(),
-            };
-            batch_of_mutation(&r).unwrap()
-        };
         let cases = [
             (
                 ClerkRole::Sectioner,
@@ -581,7 +636,6 @@ mod tests {
         let mut written = 0;
         for (role, p) in cases {
             let got = consolidate_clerk(role, p.clone(), 9).unwrap();
-            assert_eq!(got, direct(role, &p), "{role:?}");
             // Every body is a record the bank's codec reads back.
             nodes_of(&got);
             for e in &got.edges {

@@ -9,7 +9,6 @@ import com.hereliesaz.geministrator.resources.memstage_phrases
 import com.hereliesaz.geministrator.resources.memstage_summaries
 import com.hereliesaz.geministrator.resources.memstage_categories
 import com.hereliesaz.geministrator.resources.memstage_links
-import com.hereliesaz.geministrator.resources.memstage_condense
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -67,7 +66,6 @@ import com.hereliesaz.geministrator.resources.memmodel_models_none
 import com.hereliesaz.geministrator.resources.memmodel_models_title
 import com.hereliesaz.geministrator.resources.memmodel_more
 import com.hereliesaz.geministrator.resources.memmodel_policy_attempts
-import com.hereliesaz.geministrator.resources.memmodel_policy_batch
 import com.hereliesaz.geministrator.resources.memmodel_policy_lead
 import com.hereliesaz.geministrator.resources.memmodel_policy_packet_chars
 import com.hereliesaz.geministrator.resources.memmodel_policy_packet_items
@@ -190,8 +188,7 @@ internal fun MemoryConsolidationControls(controller: MemoryLayerController, sett
                     MemoryPolicyField.Attempts -> stringResource(Res.string.memmodel_policy_attempts, value.toInt())
                     MemoryPolicyField.PacketItems -> stringResource(Res.string.memmodel_policy_packet_items, value.toInt())
                     MemoryPolicyField.PacketChars -> stringResource(Res.string.memmodel_policy_packet_chars, value.toInt())
-                    MemoryPolicyField.SimilarityToCondense -> stringResource(Res.string.memmodel_policy_similarity, (value * 100f).toInt())
-                    MemoryPolicyField.BatchSize -> stringResource(Res.string.memmodel_policy_batch, value.toInt())
+                    MemoryPolicyField.Similarity -> stringResource(Res.string.memmodel_policy_similarity, (value * 100f).toInt())
                 },
                 style = deviceDim,
             )
@@ -251,7 +248,6 @@ internal fun stageLabelResource(role: MemoryMicroAgentRole): StringResource = wh
     MemoryMicroAgentRole.SummarySynthesizer -> Res.string.memstage_summaries
     MemoryMicroAgentRole.CategoryClassifier -> Res.string.memstage_categories
     MemoryMicroAgentRole.AssociationLinker -> Res.string.memstage_links
-    MemoryMicroAgentRole.CondensationRewriter -> Res.string.memstage_condense
 }
 
 @Composable

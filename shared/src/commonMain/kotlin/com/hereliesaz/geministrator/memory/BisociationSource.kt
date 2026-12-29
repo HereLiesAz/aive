@@ -41,11 +41,17 @@ object BisociationSource {
                 categoryOf.getOrPut(edge.to.value) { linkedSetOf() }.add(edge.from.value)
             }
         }
-        // A phrase hangs from the categories of the summaries that summarise it.
-        for (edge in snapshot.edges) {
-            if (edge.relation == MemoryRelationKind.Summarizes && edge.from.value in concepts && edge.to.value in concepts) {
-                categoryOf[edge.from.value]?.let { categoryOf.getOrPut(edge.to.value) { linkedSetOf() }.addAll(it) }
-            }
+        // A phrase hangs from the categories of the summaries made of the same part of the chat.
+        val categoriesOfSection = mutableMapOf<MemorySectionId, MutableSet<String>>()
+        for (summary in concepts.values) {
+            if (summary.kind != MemoryNodeKind.Summary) continue
+            val own = categoryOf[summary.id.value] ?: continue
+            summary.sourceSectionIds.forEach { categoriesOfSection.getOrPut(it) { linkedSetOf() }.addAll(own) }
+        }
+        for (phrase in concepts.values) {
+            if (phrase.kind != MemoryNodeKind.Phrase) continue
+            val shared = phrase.sourceSectionIds.flatMap { categoriesOfSection[it].orEmpty() }
+            if (shared.isNotEmpty()) categoryOf.getOrPut(phrase.id.value) { linkedSetOf() }.addAll(shared)
         }
         val hubs = categoryOf[seed].orEmpty()
         val graph = BisociativeGraph()

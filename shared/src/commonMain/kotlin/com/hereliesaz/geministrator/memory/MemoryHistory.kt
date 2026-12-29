@@ -1,13 +1,11 @@
 package com.hereliesaz.geministrator.memory
 
 /**
- * The explicit history of [nodeId]: every version it replaced and every memory it was condensed from
- * (following `Supersedes` and `CondensedFrom`, transitively), and anything else those edges reach,
- * oldest first. History never surfaces in default recall; this is how to reach it.
+ * What [nodeId] was made from: every memory whose text consolidation used for it, and what those were made from in turn, oldest first.
  */
 fun MemorySnapshot.historyOf(nodeId: MemoryNodeId): List<MemoryNode> {
     val nodesById = nodes.associateBy(MemoryNode::id)
-    val older = edges.filter { it.relation == MemoryRelationKind.Supersedes || it.relation == MemoryRelationKind.CondensedFrom }
+    val older = edges.filter { it.relation == MemoryRelationKind.CondensedFrom }
         .groupBy({ it.from }, { it.to })
     val seen = linkedSetOf<MemoryNodeId>()
     val queue = ArrayDeque(listOf(nodeId))

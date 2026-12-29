@@ -104,16 +104,14 @@ enum class MemoryPolicyField(val min: Float, val max: Float, val step: Float) {
     Attempts(1f, 10f, 1f),
     PacketItems(4f, 64f, 4f),
     PacketChars(2_000f, 32_000f, 2_000f),
-    SimilarityToCondense(0.5f, 1f, 0.02f),
-    BatchSize(2f, 8f, 1f),
+    Similarity(0.5f, 1f, 0.02f),
     ;
 
     fun read(policy: MemoryConsolidationPolicy): Float = when (this) {
         Attempts -> policy.maxAttempts.toFloat()
         PacketItems -> policy.maxPacketItems.toFloat()
         PacketChars -> policy.maxPacketChars.toFloat()
-        SimilarityToCondense -> policy.minimumSimilarityWeight
-        BatchSize -> policy.condensationBatchSize.toFloat()
+        Similarity -> policy.minimumSimilarityWeight
     }
 
     /** [policy] with this field set to [value], held inside the bounds. */
@@ -123,8 +121,7 @@ enum class MemoryPolicyField(val min: Float, val max: Float, val step: Float) {
             Attempts -> policy.copy(maxAttempts = v.toInt())
             PacketItems -> policy.copy(maxPacketItems = v.toInt())
             PacketChars -> policy.copy(maxPacketChars = v.toInt())
-            SimilarityToCondense -> policy.copy(minimumSimilarityWeight = round(v * 100f) / 100f)
-            BatchSize -> policy.copy(condensationBatchSize = v.toInt())
+            Similarity -> policy.copy(minimumSimilarityWeight = round(v * 100f) / 100f)
         }
     }
 

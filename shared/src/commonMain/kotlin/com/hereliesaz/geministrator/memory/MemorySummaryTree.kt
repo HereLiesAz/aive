@@ -28,7 +28,7 @@ import kotlin.time.TimeSource
  * are the contributors of a combined rewrite (MemoryRewrite.kt), so its limit is
  * `memoryRewriteLimit(children)` and it records the folded original size and life position. No
  * tighter budget is imposed toward the root; the combining rule alone makes upper levels shorter
- * and further along the curve. Built once, at the start of the episode's Condensation stage.
+ * and further along the curve. Built once, before the episode's memories are consolidated.
  */
 internal object MemorySummaryTree {
     fun rootId(episodeId: MemoryEpisodeId) = MemoryNodeId("outline:${episodeId.value}:0")
@@ -268,7 +268,7 @@ internal object MemoryPairSummaries {
         val limit = memoryRewriteLimit(listOf(joint)).coerceAtLeast(3)
         val (original, pass) = memoryRewriteState(listOf(joint))
         val divergence = edge.relation == MemoryRelationKind.Diverges
-        fun paragraphs(node: MemoryNode) = node.text.typedBlocks().map { it.text.trim() }.filter(String::isNotBlank).ifEmpty { listOf(node.text.trim()) }
+        fun paragraphs(node: MemoryNode) = node.text.split(BLANK_LINE).map(String::trim).filter(String::isNotBlank).ifEmpty { listOf(node.text.trim()) }
         val engines = mutableListOf<String>()
         var millis = 0L
         val tiny = a.text.length + b.text.length <= 2 * MIN_SIDE
@@ -418,3 +418,5 @@ const val PAIR_RELATION: String = "pairRelation"
 const val PAIR_FROM: String = "pairFrom"
 const val PAIR_TO: String = "pairTo"
 const val PAIR_KIND: String = "pairKind"
+
+private val BLANK_LINE = Regex("\\n\\s*\\n")

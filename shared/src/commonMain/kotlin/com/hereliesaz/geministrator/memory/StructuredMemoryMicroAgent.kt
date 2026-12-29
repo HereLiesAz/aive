@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
-/** Runtime-agnostic structured worker for the eight autoregressive memory clerks. */
+/** Runtime-agnostic structured worker for the autoregressive memory clerks. */
 class StructuredMemoryMicroAgent(
     override val role: MemoryMicroAgentRole,
     override val model: MemoryMicroAgentModelSpec,
@@ -44,10 +44,6 @@ class StructuredMemoryMicroAgent(
         require(result.text.length <= model.maxOutputChars) {
             "${role.name} output has ${result.text.length} chars; limit is ${model.maxOutputChars}"
         }
-        if (role == MemoryMicroAgentRole.CondensationRewriter && result.text.isCondensationDecline()) {
-            // A legitimate answer, not a failure: the consolidator records the cluster as declined.
-            return MemoryMutationBatch()
-        }
         val element = json.parseToJsonElement(result.text.extractMicroAgentJson())
         // Unknown keys are ignored, so an answer in another schema (e.g. a mutation list
         // `{"mutations":[...]}`) would otherwise decode to an empty proposal and silently drop the packet.
@@ -56,8 +52,26 @@ class StructuredMemoryMicroAgent(
                 ((element as? JsonObject)?.keys?.let { " (keys: ${it.joinToString()})" } ?: "")
         }
         val proposal = json.decodeFromJsonElement(MicroAgentProposal.serializer(), element)
-        return proposal.toMutationBatch(packet, role, nowEpochMillis())
+        return when (role) {
+            MemoryMicroAgentRole.Sectioner -> {
+                val batch = proposal.toMutationBatch(packet, role, nowEpochMillis())
+                // Sections are the chat, cut: a model that left out or changed any of it is not followed.
+                if (batch.holds(packet)) batch else builtIn(packet)
+            }
+            MemoryMicroAgentRole.SalienceFilter -> {
+                // Every section is kept as it is; the model only says how much each stands out.
+                val scores = proposal.nodes.flatMap { node -> node.sourceIds.map { it to node.salience.coerceIn(0f, 1f) } }.toMap()
+                val batch = builtIn(packet)
+                batch.copy(nodesToAdd = batch.nodesToAdd.map { node ->
+                    node.sourceSectionIds.firstNotNullOfOrNull { scores[it.value] }?.let { node.copy(salience = it) } ?: node
+                })
+            }
+            else -> proposal.toMutationBatch(packet, role, nowEpochMillis())
+        }
     }
+
+    private suspend fun builtIn(packet: MemoryWorkPacket): MemoryMutationBatch =
+        ProgrammaticMemoryClerks.forRole(role, nowEpochMillis).process(packet)
 
     private suspend fun selectArtifact(): MemoryMicroAgentArtifact {
         for (candidate in model.deployment.artifactsFor(runtime.platform)) {
@@ -65,6 +79,14 @@ class StructuredMemoryMicroAgent(
         }
         error("No available ${runtime.platform} artifact for ${model.modelId}/${role.name}")
     }
+}
+
+/** Whether these sections, in order, are the text of every chunk in [packet], white space aside. */
+private fun MemoryMutationBatch.holds(packet: MemoryWorkPacket): Boolean {
+    fun bare(text: String) = text.filterNot(Char::isWhitespace)
+    return packet.items.all { item ->
+        bare(item.text) == bare(sectionsToAdd.filter { MemoryChunkId(item.id) in it.sourceChunkIds }.joinToString("") { it.text })
+    } && sectionsToAdd.all { it.sourceChunkIds.size == 1 }
 }
 
 @Serializable
@@ -78,7 +100,6 @@ private data class MicroAgentProposal(
 private data class MicroSectionDraft(
     val text: String,
     val sourceIds: List<String>,
-    val metadata: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -89,7 +110,6 @@ private data class MicroNodeDraft(
     val sourceIds: List<String>,
     val salience: Float = 0.5f,
     val confidence: Float = 1f,
-    val metadata: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -98,7 +118,6 @@ private data class MicroLinkDraft(
     val to: String,
     val relation: String,
     val weight: Float = 1f,
-    val metadata: Map<String, String> = emptyMap(),
 )
 
 private fun MicroAgentProposal.toMutationBatch(
@@ -111,6 +130,10 @@ private fun MicroAgentProposal.toMutationBatch(
     require(nodes.map(MicroNodeDraft::key).distinct().size == nodes.size)
 
     val workItems = (packet.items + packet.neighborhood).associateBy(MemoryWorkItem::id)
+    // A tag or a category is words of the chat: one that is not in its sources is not a tag of them.
+    val foreign = nodes.filter { it.kind in LITERAL_KINDS && !it.isLiteral(workItems) }.mapTo(hashSetOf()) { it.key }
+    val nodes = nodes.filter { it.key !in foreign }
+    val links = links.filter { it.from !in foreign && it.to !in foreign }
     val packetIds = workItems.keys
     val namespace = "${packet.queueId.value}:${packet.stage.name}:${packet.packetKey}:${role.name}"
 
@@ -125,7 +148,7 @@ private fun MicroAgentProposal.toMutationBatch(
                 .minOrNull()
                 ?: index,
             text = draft.text.trim(),
-            metadata = draft.metadata + ("microAgentRole" to role.name),
+            metadata = mapOf("microAgentRole" to role.name),
         )
     }
 
@@ -157,7 +180,11 @@ private fun MicroAgentProposal.toMutationBatch(
             salience = draft.salience.coerceIn(0f, 1f),
             confidence = draft.confidence.coerceIn(0f, 1f),
             createdAtEpochMillis = nowEpochMillis,
-            metadata = draft.metadata + ("microAgentRole" to role.name),
+            metadata = buildMap {
+                put("microAgentRole", role.name)
+                // What the phrase clerk finds a tag by.
+                if (kind == MemoryNodeKind.NounTag || kind == MemoryNodeKind.VerbTag) put(TAG_KEY, draft.text.memorySemanticKey())
+            },
         )
     }
 
@@ -179,7 +206,7 @@ private fun MicroAgentProposal.toMutationBatch(
             relation = relation,
             weight = link.weight.coerceIn(0f, 1f),
             createdAtEpochMillis = nowEpochMillis,
-            metadata = link.metadata + ("microAgentRole" to role.name),
+            metadata = mapOf("microAgentRole" to role.name),
         )
     }
 
@@ -206,11 +233,11 @@ private fun MemoryWorkPacket.renderMicroAgentPrompt(role: MemoryMicroAgentRole):
     }
     appendLine()
     appendLine("Return exactly one JSON object and nothing else.")
-    appendLine("{\"sections\":[{\"text\":\"...\",\"sourceIds\":[\"id\"],\"metadata\":{}}],")
-    appendLine(" \"nodes\":[{\"key\":\"local-key\",\"kind\":\"Context|NounTag|VerbTag|Phrase|Summary|Category\",\"text\":\"...\",\"sourceIds\":[\"id\"],\"salience\":0.5,\"confidence\":1.0,\"metadata\":{}}],")
-    appendLine(" \"links\":[{\"from\":\"local-key-or-visible-node-id\",\"to\":\"local-key-or-visible-node-id\",\"relation\":\"${MODEL_WRITABLE_RELATIONS.joinToString("|") { it.name }}\",\"weight\":1.0,\"metadata\":{}}]}")
+    appendLine("{\"sections\":[{\"text\":\"...\",\"sourceIds\":[\"id\"]}],")
+    appendLine(" \"nodes\":[{\"key\":\"local-key\",\"kind\":\"Context|NounTag|VerbTag|Phrase|Summary|Category\",\"text\":\"...\",\"sourceIds\":[\"id\"],\"salience\":0.5,\"confidence\":1.0}],")
+    appendLine(" \"links\":[{\"from\":\"local-key-or-visible-node-id\",\"to\":\"local-key-or-visible-node-id\",\"relation\":\"${MODEL_WRITABLE_RELATIONS.joinToString("|") { it.name }}\",\"weight\":1.0}]}")
     appendLine("Use only IDs visible in this packet as sourceIds or link endpoints, except local keys created in this same response.")
-    appendLine("Never infer contradiction, truth, falsity, or conflict resolution. Memory clerks only organize supplied material.")
+    appendLine("Write only in the words of the supplied text. Add no labels, comments or facts of your own, leave nothing out as unimportant, and never infer contradiction, truth, falsity or preference.")
 }
 
 private fun StringBuilder.appendMicroWorkItem(item: MemoryWorkItem) {
@@ -231,10 +258,18 @@ private fun MemoryWorkItem.microSourceSectionIds(): List<MemorySectionId> = meta
 
 private val PROPOSAL_KEYS = setOf("sections", "nodes", "links")
 
-/** `DO_NOT_CONDENSE` alone, or as the whole answer before any JSON, is a decline. */
-private fun String.isCondensationDecline(): Boolean {
-    val marker = indexOf("DO_NOT_CONDENSE")
-    return marker >= 0 && indexOf('{').let { it < 0 || it > marker }
+private val LITERAL_KINDS = setOf(MemoryNodeKind.NounTag.name, MemoryNodeKind.VerbTag.name, MemoryNodeKind.Category.name)
+
+private fun MicroNodeDraft.isLiteral(items: Map<String, MemoryWorkItem>): Boolean =
+    isInTheWordsOf(text, sourceIds.map { items[it]?.text.orEmpty() })
+
+private val WORD = Regex("[\\p{L}\\p{N}]+")
+
+/** Whether every word of [text] is a word of one of [sources]: a tag or a category a model writes is the chat's own words, or it is not one. */
+fun isInTheWordsOf(text: String, sources: Collection<String>): Boolean {
+    fun words(of: String) = WORD.findAll(of.lowercase()).map { it.value }.toSet()
+    val said = sources.flatMapTo(hashSetOf(), ::words)
+    return words(text).all { it in said }
 }
 
 private fun String.extractMicroAgentJson(): String {

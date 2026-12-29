@@ -2,8 +2,7 @@ package com.hereliesaz.geministrator.memory
 
 /*
  * How recall is rendered when it is injected into an agent's chat: as gist. A short summary line, the
- * time range and lineage, a note when memories diverge or were settled; never a score, a node id or
- * the full stored text. Storage is unchanged: this only loosens what is shown.
+ * time range and lineage, and under it the memories that diverge from it or are linked to it; never a note about them, a score or a node id. Storage is unchanged: this only loosens what is shown.
  */
 
 /** Characters of a gist line; the detail level of the depth ladder may show [DETAIL_GIST_CHARS]. */
@@ -44,18 +43,9 @@ internal fun gistOf(text: String, maxChars: Int = GIST_CHARS): String {
     return cut.trimEnd() + "…"
 }
 
-/**
- * The lines under a gist: divergent partners (both remembered, nothing says which is right), the
- * summary of a link delivered with the hit.
- */
-internal fun MemoryRecallHit.gistNotes(): String = buildString {
-    conflicts.forEach { partner ->
-        append("\n  ↔ diverges (same subject, different content; both remembered): ").append(gistOf(partner.text))
-    }
-    pairSummaries.forEach { pair ->
-        append("\n  ⇄ goes with: ").append(gistOf(pair.summary.text))
-    }
-}
+/** The lines under a gist, in the memories' own words: what diverges from the hit, then the summary of a link delivered with it. */
+internal fun MemoryRecallHit.gistNotes(): String =
+    (conflicts.map(MemoryNode::text) + pairSummaries.map { it.summary.text }).joinToString("") { "\n  " + gistOf(it) }
 
 /** The label of the first-prompt block that carries [MEMORY_PROTOCOL] in a prompt context. */
 internal const val MEMORY_PROTOCOL_PROMPT_LABEL: String = "Memory protocol"

@@ -1,22 +1,33 @@
 package com.hereliesaz.geministrator.memory
 
 /*
- * The rule-based lexicon's text helpers across the boundary (rust/crates/aive-ffi/src/lexical.rs; docs/RUST-MEMORY-SWITCHOVER.md). Each call is
- * pure. The Kotlin analyzer (`MemoryLexicon`, `RuleBasedMemoryLexicon`, `MemoryLexicalAnalyzer`) and the Kotlin tag helpers are removed; the Java
- * goldens `jvm_lexical_features_parity.rs` and the clerks' goldens keep them frozen. A library that is missing or from another API version throws
- * [com.hereliesaz.geministrator.NativeCoreUnavailable]: there is no fallback.
+ * How the native core reads a text (rust/crates/aive-ffi/src/lexical.rs). Each call is pure. A library that is missing or from another API
+ * version throws [com.hereliesaz.geministrator.NativeCoreUnavailable]: there is no fallback.
  */
 
-/** `memoryLexicalTerms`: the lemmas, code entities and code actions of [text], each once, in feature order. */
+/** The lemmas, code entities and code actions of [text], each once, in feature order. */
 internal expect fun lexicalTermsNatively(text: String): List<String>
 
 /** The strongest decisive lexical feature [left] and [right] share, or null. */
 internal expect fun lexicalPairEvidenceNatively(left: String, right: String): MemoryLexicalPairEvidence?
 
-internal expect fun nounTagsNatively(text: String, maxKeyphrases: Int): List<String>
+/** What a text names, in its own words. [entities] and [actions] are empty until [MemoryLanguage] is loaded. */
+internal data class MemoryTextNames(
+    val entities: List<String> = emptyList(),
+    val actions: List<String> = emptyList(),
+    /** Symbols, paths and links. */
+    val codeSymbols: List<String> = emptyList(),
+    /** What the text's commands and calls do, as plain verbs. */
+    val codeActions: List<String> = emptyList(),
+)
 
-internal expect fun verbTagsNatively(text: String): List<String>
+internal expect fun textNamesNatively(text: String): MemoryTextNames
 
-internal expect fun keyphrasesNatively(text: String, max: Int): List<String>
+/** The one-word synonyms of [verb]'s most frequent sense, for a query. Empty until [MemoryLanguage] is loaded. */
+internal expect fun verbSynonymsNatively(verb: String): List<String>
 
-internal expect fun keyphraseImportanceNatively(text: String, sections: List<Int>, sectionCount: Int): Double
+/** Hands the native core the part-of-speech tagger's weights, after [loadNativeWordNet]. */
+internal expect fun loadNativePosTagger(gz: ByteArray)
+
+/** [texts] in the built-in embedder's space of [dimension]: with WordNet concepts (the WordNet is loaded), or without. */
+internal expect fun embedBuiltInNatively(texts: List<String>, dimension: Int, wordNetConcepts: Boolean): List<FloatArray>

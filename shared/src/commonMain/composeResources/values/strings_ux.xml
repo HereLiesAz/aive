@@ -335,8 +335,7 @@
     <string name="memmodel_policy_attempts">Tries before a memory is set aside: %1$d</string>
     <string name="memmodel_policy_packet_items">Items per packet: %1$d</string>
     <string name="memmodel_policy_packet_chars">Characters per packet: %1$d</string>
-    <string name="memmodel_policy_similarity">Similarity needed to condense: %1$d percent</string>
-    <string name="memmodel_policy_batch">Memories condensed together: %1$d</string>
+    <string name="memmodel_policy_similarity">Similarity needed to consolidate: %1$d percent</string>
     <string name="memmodel_less">Less</string>
     <string name="memmodel_more">More</string>
     <string name="memmodel_attention_title">How readily memory comes to mind</string>
@@ -1185,7 +1184,6 @@
     <string name="memstage_summaries">Summaries</string>
     <string name="memstage_categories">Sorting into categories</string>
     <string name="memstage_links">Linking memories</string>
-    <string name="memstage_condense">Condensing old notes</string>
     <string name="memresp_awake">awake</string>
     <string name="memresp_napping">napping</string>
     <string name="memresp_sleeping">asleep</string>

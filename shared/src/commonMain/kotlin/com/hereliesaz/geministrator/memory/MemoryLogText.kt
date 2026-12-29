@@ -10,5 +10,4 @@ internal fun MemoryConsolidationResult.logText(): String? = when (this) {
     is MemoryConsolidationResult.Completed -> "Done with queue ${queueId.value}"
     is MemoryConsolidationResult.Failed -> "${stage.name}: failed (queue ${queueId.value}): $reason"
     is MemoryConsolidationResult.PairSummaries -> if (count > 0) "Wrote $count pair summar${if (count == 1) "y" else "ies"}" else null
-    is MemoryConsolidationResult.Declined -> "Declined (queue ${queueId.value}): $reason"
 }

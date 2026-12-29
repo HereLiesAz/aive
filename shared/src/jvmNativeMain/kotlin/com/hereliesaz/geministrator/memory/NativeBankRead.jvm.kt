@@ -16,7 +16,6 @@ internal fun BankRows.toKotlin() = NativeBankRows(
     nodes = nodes,
     edges = edges,
     queue = queue,
-    declinedCondensations = declinedCondensations,
 )
 
 /** One crossing: the native core must be present and answer, or [NativeCoreUnavailable]; there is no fallback. */

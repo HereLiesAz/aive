@@ -10,7 +10,7 @@ use super::bank_recall::{group_key_of, BankRecall, EDGE_GROUP};
 use super::bm25::{self, Bm25Scoring, Fields};
 use crate::bank::codec::cmp_utf16;
 use crate::bank::model::*;
-use crate::bank::terms::{memory_terms, query_tokens, TAG_KEYWORDS};
+use crate::bank::terms::{memory_terms, query_tokens};
 use crate::consolidate::language::{Pos, WordNetLexicon};
 use indexmap::{IndexMap, IndexSet};
 use std::collections::{HashMap, HashSet};
@@ -20,7 +20,7 @@ const MAX_OUTLINE_DEPTH: usize = 64;
 /// Members of a hub reached either side of a memory.
 pub const HUB_WINDOW: usize = 32;
 /// The keyword relevance a weight-1 keyword earns.
-const KEYWORD_RELEVANCE: f64 = 0.9;
+const KEYWORD_RELEVANCE: f32 = 0.9;
 
 /// A group of nodes sharing one feature (a session, a time bucket, a tag), joined through a hub.
 #[derive(Debug)]
@@ -49,7 +49,6 @@ pub struct Adjacent {
 struct Bm25Totals {
     active_count: usize,
     text_total: i64,
-    alias_total: i64,
     meta_total: i64,
     masked: Vec<Arc<Fields>>,
 }
@@ -64,7 +63,6 @@ pub struct RecallIndex {
     as_of_nodes: Option<Vec<Arc<MemoryNode>>>,
     as_of_ids: Option<HashSet<MemoryNodeId>>,
     totals: OnceLock<Bm25Totals>,
-    keywords_empty: OnceLock<bool>,
     group_rank: OnceLock<HashMap<String, usize>>,
     hubs: Mutex<HashMap<String, Option<Arc<Hub>>>>,
 }
@@ -120,7 +118,6 @@ impl RecallIndex {
             as_of_nodes: None,
             as_of_ids: None,
             totals: OnceLock::new(),
-            keywords_empty: OnceLock::new(),
             group_rank: OnceLock::new(),
             hubs: Mutex::new(HashMap::new()),
         };
@@ -213,13 +210,12 @@ impl RecallIndex {
 
     fn totals(&self) -> &Bm25Totals {
         self.totals.get_or_init(|| {
-            let (mut documents, mut text, mut aliases, mut meta) = (0i64, 0i64, 0i64, 0i64);
+            let (mut documents, mut text, mut meta) = (0i64, 0i64, 0i64);
             let mut masked = Vec::new();
             for (j, part) in self.parts.iter().enumerate() {
                 let index = &part.bm25;
                 documents += index.document_count() as i64;
                 text += index.text_total;
-                aliases += index.alias_total;
                 meta += index.meta_total;
                 for node in &part.snapshot.nodes {
                     if !node.kind.is_clerk_memory() || self.is_active_in(j, &node.id) {
@@ -229,7 +225,6 @@ impl RecallIndex {
                         masked.push(f.clone());
                         documents -= 1;
                         text -= f.text_tokens;
-                        aliases -= f.alias_tokens;
                         meta -= f.meta_tokens;
                     }
                 }
@@ -237,7 +232,6 @@ impl RecallIndex {
             Bm25Totals {
                 active_count: documents.max(0) as usize,
                 text_total: text,
-                alias_total: aliases,
                 meta_total: meta,
                 masked,
             }
@@ -261,7 +255,6 @@ impl RecallIndex {
         Bm25Scoring::new(
             documents,
             (t.text_total as f64 / documents as f64).max(1.0),
-            (t.alias_total as f64 / documents as f64).max(1.0),
             (t.meta_total as f64 / documents as f64).max(1.0),
             move |term| self.document_frequency(term),
         )
@@ -432,13 +425,11 @@ impl RecallIndex {
         Vec::new()
     }
 
-    /// The words of a memory for tag-address matching (`terms`): its text and metadata other than keywords.
+    /// The words of a memory for tag-address matching (`terms`): its text and metadata.
     pub fn terms(&self, node: &MemoryNode) -> HashSet<String> {
         let mut out: HashSet<String> = memory_terms(&node.text).into_iter().collect();
-        for (k, v) in &node.metadata {
-            if k != TAG_KEYWORDS {
-                out.extend(memory_terms(v));
-            }
+        for v in node.metadata.values() {
+            out.extend(memory_terms(v));
         }
         out
     }
@@ -447,18 +438,7 @@ impl RecallIndex {
         node.text.trim().to_lowercase()
     }
 
-    // ---- tag keywords ---------------------------------------------------------------------------------------
-
-    fn keywords_empty(&self) -> bool {
-        *self.keywords_empty.get_or_init(|| {
-            !(0..self.parts.len()).any(|j| {
-                self.parts[j]
-                    .keyword_tag_ids()
-                    .iter()
-                    .any(|t| self.is_active_in(j, t))
-            })
-        })
-    }
+    // ---- tags by their words --------------------------------------------------------------------------------
 
     fn indexed_from(&self, tag: &MemoryNodeId) -> Vec<MemoryNodeId> {
         self.parts
@@ -469,26 +449,15 @@ impl RecallIndex {
             .collect()
     }
 
-    /// Best keyword weight per tag and per indexed memory for `terms`.
-    fn match_keywords(&self, terms: &[String]) -> HashMap<MemoryNodeId, f32> {
-        let mut out: HashMap<MemoryNodeId, f32> = HashMap::new();
+    /// The tags matched by any of `terms` ([`tag_words`](crate::bank::terms::tag_words)) and the memories they index.
+    fn match_tags<'t>(&self, terms: impl IntoIterator<Item = &'t String>) -> HashSet<MemoryNodeId> {
+        let mut out: HashSet<MemoryNodeId> = HashSet::new();
         let mut seen = HashSet::new();
-        for term in terms.iter().filter(|t| seen.insert((*t).clone())) {
+        for term in terms.into_iter().filter(|t| seen.insert(t.as_str())) {
             for (j, part) in self.parts.iter().enumerate() {
-                let Some(tags) = part.keyword_tags(term) else {
-                    continue;
-                };
-                for (tag, weight) in tags {
-                    if !self.is_active_in(j, tag) {
-                        continue;
-                    }
-                    if *weight > out.get(tag).copied().unwrap_or(0.0) {
-                        out.insert(tag.clone(), *weight);
-                    }
-                    for memory in self.indexed_from(tag) {
-                        if *weight > out.get(&memory).copied().unwrap_or(0.0) {
-                            out.insert(memory, *weight);
-                        }
+                for tag in part.tags_named(term) {
+                    if self.is_active_in(j, tag) && out.insert(tag.clone()) {
+                        out.extend(self.indexed_from(tag));
                     }
                 }
             }
@@ -496,24 +465,13 @@ impl RecallIndex {
         out
     }
 
-    /// Memories (tags and what they index) whose keywords hold `term`.
+    /// How many memories `term` finds by tag: the tags and what they index.
     pub fn keyword_memory_count(&self, term: &str) -> usize {
-        let mut ids: HashSet<MemoryNodeId> = HashSet::new();
-        for (j, part) in self.parts.iter().enumerate() {
-            for tag in part.keyword_tags(term).into_iter().flat_map(|m| m.keys()) {
-                if !self.is_active_in(j, tag) {
-                    continue;
-                }
-                ids.insert(tag.clone());
-                ids.extend(self.indexed_from(tag));
-            }
-        }
-        ids.len()
+        self.match_tags([&term.to_string()]).len()
     }
 
-    /// Keyword relevance per active node for `terms` and their adjacent pairs and triples (multi-word
-    /// lemmas), restricted to `scoped`. Each single word is also tried in its WordNet base forms (`keywordForms`)
-    /// when a lexicon is loaded.
+    /// The memories of `scoped` found by tag for `terms` and the adjacent pairs and triples of the query, each a little under an exact
+    /// match. A single word is also tried in its base forms (`keyword_forms`) when a lexicon is loaded.
     pub fn keyword_matches(
         &self,
         query_text: &str,
@@ -521,31 +479,22 @@ impl RecallIndex {
         scoped: &dyn Fn(&MemoryNodeId) -> bool,
         word_net: Option<&dyn WordNetLexicon>,
     ) -> HashMap<MemoryNodeId, f32> {
-        if terms.is_empty() || self.keywords_empty() {
+        if terms.is_empty() {
             return HashMap::new();
         }
         let tokens = query_tokens(query_text);
-        let mut all: Vec<String> = terms.to_vec();
+        let mut tried: Vec<String> = Vec::with_capacity(terms.len());
+        for term in terms {
+            tried.push(term.clone());
+            tried.extend(keyword_forms(term, word_net));
+        }
         for n in 2..=3 {
-            for w in tokens.windows(n) {
-                all.push(w.join(" "));
-            }
+            tried.extend(tokens.windows(n).map(|w| w.join(" ")));
         }
-        let mut tried: Vec<String> = Vec::with_capacity(all.len());
-        for term in all {
-            let forms = keyword_forms(&term, word_net);
-            tried.push(term);
-            tried.extend(forms);
-        }
-        self.match_keywords(&tried)
+        self.match_tags(&tried)
             .into_iter()
-            .filter(|(id, _)| scoped(id))
-            .map(|(id, w)| {
-                (
-                    id,
-                    (KEYWORD_RELEVANCE * (w.clamp(0.0, 1.0) as f64).sqrt()) as f32,
-                )
-            })
+            .filter(|id| scoped(id))
+            .map(|id| (id, KEYWORD_RELEVANCE))
             .collect()
     }
 

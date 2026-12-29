@@ -21,7 +21,6 @@ internal data class NativeRecallHit(
     val deliberationIds: List<String>,
     val outlineIds: List<String>,
     val pairs: List<NativeRecallPair>,
-    val validUntilEpochMillis: Long?,
 ) {
     val pairEdgeIds: List<String> get() = pairs.map { it.edgeId }
 }

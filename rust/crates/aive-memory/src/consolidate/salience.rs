@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::kt::{len16, lowercase, trim, units};
+use super::kt::{len16, lowercase};
 use super::sentences::{AWB, WS};
 
 /// The score and the parts it is the sum of.
@@ -30,19 +30,6 @@ static SPECIFIC: LazyLock<Regex> = LazyLock::new(|| {
         r"https?://[^{WS}]+|(?:[{W}.-]+/)+[{W}.-]+|{AWB}[a-z]+[A-Z][{W}]*{AWB}|{AWB}[{W}]+_[{W}]+{AWB}|`[^`]+`|{AWB}[0-9]+(?:\.[0-9]+)*{AWB}"
     ))
 });
-static TIMESTAMP: LazyLock<Regex> = LazyLock::new(|| {
-    re(format!(
-        r"[0-9]{{4}}-[0-9][0-9]-[0-9][0-9][T ][0-9][0-9]:[0-9][0-9](?::[0-9][0-9](?:[.,][0-9]+)?)?(?:Z|[+-][0-9][0-9]:?[0-9][0-9])?|{AWB}[0-9][0-9]:[0-9][0-9]:[0-9][0-9](?:[.,][0-9]+)?"
-    ))
-});
-static QUOTED: LazyLock<Regex> = LazyLock::new(|| re(r#""[^"]*"|'[^']*'"#.to_string()));
-static PATHISH: LazyLock<Regex> = LazyLock::new(|| re(format!(r"(?:[{W}.@-]+/)+[{W}.@-]+")));
-static HEX: LazyLock<Regex> = LazyLock::new(|| {
-    re(format!(
-        r"{AWB}(?:0x)?[0-9a-fA-F]{{6,}}{AWB}|{AWB}[0-9a-f]{{8}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{12}}{AWB}"
-    ))
-});
-static NUMBER: LazyLock<Regex> = LazyLock::new(|| re(r"[0-9]+(?:\.[0-9]+)?".to_string()));
 static TOOL_NOISE: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
         r"(?i)^[{WS}]*> Task :[^{WS}]+ (?:UP-TO-DATE|NO-SOURCE|SKIPPED|FROM-CACHE)[{WS}]*$|^[{WS}]*(?:Downloading|Download|Downloaded|Resolving|Fetching|Progress){AWB}.*[0-9]+[{WS}]*%|^[{WS}]*\[[=#>\-. ]{{5,}}\]|^[{WS}]*[0-9]+%[{WS}]*[|\[]"
@@ -63,8 +50,7 @@ static ACTION_ITEM: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i){AWB}(?:TODO|FIXME|next step|follow[- ]up|need(?:s)? to|remaining|blocked on){AWB}"
     ))
 });
-static TERM: LazyLock<Regex> = LazyLock::new(|| re(r"[a-z][a-z0-9_]+".to_string()));
-static SPACES: LazyLock<Regex> = LazyLock::new(|| re(format!(r"[{WS}]+")));
+static TERM: LazyLock<Regex> = LazyLock::new(|| re(r"\p{L}[\p{L}\p{M}\p{N}_]+".to_string()));
 static TECHNICAL_PATH: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
         r"(?:^|[{WS}])(?:[A-Za-z0-9_.-]+/)+(?:[A-Za-z0-9_.-]+)"
@@ -105,7 +91,7 @@ pub fn looks_strongly_technical(text: &str) -> bool {
         || is_match(&TECHNICAL_COMMAND, text)
 }
 
-/// `MemorySalienceFeatures.terms`: lowercase words of three or more characters, stop words out.
+/// The text's lowercase words of three or more characters, stop words out.
 pub fn terms(text: &str) -> Vec<String> {
     TERM.find_iter(&lowercase(text))
         .map(|m| m.as_str().to_string())
@@ -214,36 +200,6 @@ pub fn score(
     }
 }
 
-/// Word 3-shingles for prose; character 5-grams for code and logs, where words repeat.
-pub fn shingles(text: &str) -> HashSet<String> {
-    let normalized = trim(&SPACES.replace_all(&lowercase(text), " "));
-    let u = units(&normalized);
-    if looks_strongly_technical(text) || u.iter().filter(|&&c| c == b' ' as u16).count() < 6 {
-        (0..(u.len() as isize - 4).max(0) as usize)
-            .map(|i| String::from_utf16_lossy(&u[i..i + 5]))
-            .collect()
-    } else {
-        let words: Vec<&str> = normalized.split(' ').collect();
-        (0..(words.len() as isize - 2).max(0) as usize)
-            .map(|i| words[i..i + 3].join(" "))
-            .collect()
-    }
-}
-
-/// `MemorySalienceFeatures.jaccard`.
-pub fn jaccard(left: &HashSet<String>, right: &HashSet<String>) -> f64 {
-    if left.is_empty() || right.is_empty() {
-        return 0.0;
-    }
-    let (small, large) = if left.len() <= right.len() {
-        (left, right)
-    } else {
-        (right, left)
-    };
-    let shared = small.iter().filter(|s| large.contains(*s)).count();
-    shared as f64 / (left.len() + right.len() - shared) as f64
-}
-
 /// Kotlin `String.lines()`: split on `\r\n`, `\n` or `\r`.
 pub fn kt_lines(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
@@ -269,54 +225,6 @@ pub fn kt_lines(text: &str) -> Vec<&str> {
     }
     out.push(&text[start..]);
     out
-}
-
-/// A line with its timestamps, quoted values, paths, hex and numbers masked.
-pub fn line_template(line: &str) -> String {
-    let t = trim(line);
-    let t = TIMESTAMP.replace_all(&t, "<t>");
-    let t = QUOTED.replace_all(&t, "<q>");
-    let t = PATHISH.replace_all(&t, "<p>");
-    let t = HEX.replace_all(&t, "<h>");
-    NUMBER.replace_all(&t, "<n>").into_owned()
-}
-
-const REPEAT_THRESHOLD: usize = 3;
-
-/// Drain-style collapse of repeated tool output: lines whose template recurs keep their first and last instance; the rest are dropped
-/// and counted. Kept lines are copied verbatim.
-pub fn collapse_repeated_lines(text: &str) -> (String, usize) {
-    let lines = kt_lines(text);
-    if lines.len() < 4 {
-        return (text.to_string(), 0);
-    }
-    let templates: Vec<String> = lines.iter().map(|l| line_template(l)).collect();
-    let mut counts: HashMap<&str, usize> = HashMap::new();
-    let mut last_index: HashMap<&str, usize> = HashMap::new();
-    for (i, t) in templates.iter().enumerate() {
-        *counts.entry(t).or_insert(0) += 1;
-        last_index.insert(t, i);
-    }
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut dropped = 0;
-    let mut kept: Vec<&str> = Vec::new();
-    for (i, line) in lines.iter().enumerate() {
-        let t = templates[i].as_str();
-        let repeats =
-            counts.get(t).copied().unwrap_or(0) >= REPEAT_THRESHOLD && super::kt::is_not_blank(t);
-        let keep = !repeats || seen.insert(t) || last_index.get(t) == Some(&i);
-        if !keep {
-            dropped += 1;
-        }
-        if keep || super::kt::is_blank(line) {
-            kept.push(line);
-        }
-    }
-    if dropped == 0 {
-        (text.to_string(), 0)
-    } else {
-        (kept.join("\n"), dropped)
-    }
 }
 
 /// Whole sections of build-tool bookkeeping: up-to-date tasks, download progress, bars.

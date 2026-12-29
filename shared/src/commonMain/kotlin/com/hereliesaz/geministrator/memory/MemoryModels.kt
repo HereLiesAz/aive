@@ -100,7 +100,7 @@ enum class MemoryNodeKind {
 
     /**
      * Variant register: one frame (what a set of contrasting memories is about). Written only by the
-     * engine's deterministic contrast step; never a recall result, never condensed.
+     * engine's deterministic contrast step; never a recall result, never consolidated.
      */
     Frame,
 
@@ -113,14 +113,14 @@ enum class MemoryNodeKind {
     /**
      * An agent's conscious conclusion about a divergence, citing the memories and evidence it
      * considered ([MemoryRelationKind.Deliberates]). Written only through [MemoryTool.deliberate];
-     * never condensed, never supersedes anything.
+     * never consolidated.
      */
     Deliberation,
 
     /**
      * One node of a banked episode's top-down summary tree ([MemorySummaryTree]): the root summarizes
      * the whole episode, an interior node one segment, a leaf one paragraph verbatim. Engine-owned;
-     * never a ranked recall result, never condensed; recall shows a hit's tree levels with it.
+     * never a ranked recall result, never consolidated; recall shows a hit's tree levels with it.
      */
     Outline,
 
@@ -153,8 +153,7 @@ data class MemoryNode(
     val metadata: Map<String, String> = emptyMap(),
     /**
      * Valid time: when the fact became true. The source's own time when extraction had one, else the
-     * ingest time; stored rows without it read as [createdAtEpochMillis]. Its end is not stored here
-     * (nodes are add-only): see [MemoryValidTime] and [validUntilOf].
+     * ingest time; stored rows without it read as [createdAtEpochMillis]. See [MemoryValidTime].
      */
     val validFromEpochMillis: Long = createdAtEpochMillis,
 ) {
@@ -173,7 +172,7 @@ enum class MemoryRelationKind {
     /** Phrase -> noun/verb tags. */
     Composes,
 
-    /** Summary -> phrases. */
+    /** Summary -> the contexts it is made of. */
     Summarizes,
 
     /** Category/subject tag -> summaries. */
@@ -182,14 +181,7 @@ enum class MemoryRelationKind {
     SimilarTo,
     AssociatedWith,
 
-    /**
-     * Derived -> source: the derived memory contains every sentence of the source (genuine coverage,
-     * including identical repeats), so the source is hidden from ranking and stays in the store.
-     * Written only by the consolidator's deterministic coverage check, never by a clerk.
-     */
-    Supersedes,
-
-    /** Generalized memory -> each memory it was condensed from (provenance; sources stay active unless covered). */
+    /** A memory consolidation made -> each memory whose text it was made from. They stay as they are. */
     CondensedFrom,
 
     /**
@@ -218,10 +210,7 @@ enum class MemoryRelationKind {
     Outlines,
 }
 
-/**
- * Relations a model-backed clerk may propose. `Supersedes` is not offered to models and is rejected if a
- * model emits it; nor are the engine-owned register, divergence and deliberation relations.
- */
+/** Relations a model-backed clerk may write; the others are the engine's. */
 val MODEL_WRITABLE_RELATIONS: Set<MemoryRelationKind> = setOf(
     MemoryRelationKind.Indexes,
     MemoryRelationKind.Composes,
@@ -229,7 +218,6 @@ val MODEL_WRITABLE_RELATIONS: Set<MemoryRelationKind> = setOf(
     MemoryRelationKind.Categorizes,
     MemoryRelationKind.SimilarTo,
     MemoryRelationKind.AssociatedWith,
-    MemoryRelationKind.CondensedFrom,
 )
 
 @Serializable
@@ -307,12 +295,6 @@ data class MemorySnapshot(
     val nodes: List<MemoryNode> = emptyList(),
     val edges: List<MemoryEdge> = emptyList(),
     val queue: List<MemoryQueueEntry> = emptyList(),
-    /**
-     * Condensation clusters that were declined (e.g. `DO_NOT_CONDENSE`) or kept failing, keyed by
-     * their sorted member IDs. The same cluster is not offered again; a cluster that gains or loses
-     * members has a new key and is.
-     */
-    val declinedCondensations: List<String> = emptyList(),
 )
 
 @Serializable
@@ -322,7 +304,6 @@ data class MemoryStoreMutation(
     val nodesToAdd: List<MemoryNode> = emptyList(),
     val edgesToAdd: List<MemoryEdge> = emptyList(),
     val queueUpserts: List<MemoryQueueEntry> = emptyList(),
-    val condensationDeclinesToAdd: List<String> = emptyList(),
 )
 
 @Serializable
@@ -397,13 +378,10 @@ data class MemoryBankRequest(
 data class MemoryConsolidationPolicy(
     val maxPacketItems: Int = 24,
     val maxPacketChars: Int = 12_000,
-    val maxMutationsPerPacket: Int = 96,
     val minimumSimilarityWeight: Float = 0.82f,
-    val condensationBatchSize: Int = 3,
     /**
      * Failed attempts before a queue entry is parked (left `Failed`, skipped by consolidation, error
-     * kept in `lastError`). A condensation cluster that exhausts its attempts is declined instead,
-     * so the entry can finish.
+     * kept in `lastError`).
      */
     val maxAttempts: Int = 3,
     val maxSimilarPerKind: Map<MemoryNodeKind, Int> = mapOf(
@@ -418,9 +396,7 @@ data class MemoryConsolidationPolicy(
     init {
         require(maxPacketItems > 0)
         require(maxPacketChars > 0)
-        require(maxMutationsPerPacket > 0)
         require(minimumSimilarityWeight in 0f..1f)
-        require(condensationBatchSize >= 2)
         require(maxAttempts > 0)
         require(maxSimilarPerKind.values.all { it >= 2 })
     }
@@ -459,9 +435,8 @@ data class MemoryQuery(
      */
     val expansionTerms: List<String> = emptyList(),
     /**
-     * As of: recall only memories valid at this time (epoch millis): already true
-     * ([MemoryNode.validFromEpochMillis] at or before it) and not yet superseded. Memories superseded
-     * since are recallable while they held. Null: current memories, as always.
+     * As of: recall only memories already true at this time (epoch millis): [MemoryNode.validFromEpochMillis] at or before it.
+     * Null: every memory, as always.
      */
     val validAtEpochMillis: Long? = null,
 ) {
@@ -518,8 +493,6 @@ data class MemoryRecallHit(
      * the paragraph it came from ([MemorySummaryTree]); empty when its episode has no tree.
      */
     val outline: List<MemoryNode> = emptyList(),
-    /** When the hit stopped being valid, for a memory recalled as of a time before it was superseded; else null. */
-    val validUntilEpochMillis: Long? = null,
 )
 
 /** A link delivered with a recall hit and the summary of its two memories together. */

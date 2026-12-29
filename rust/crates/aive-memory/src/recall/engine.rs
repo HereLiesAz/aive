@@ -760,7 +760,7 @@ impl GraphRecall {
                 scored.push((node.clone(), lexical));
             }
         }
-        // Tag keywords: the caller's own words looked up in the stored keywords, each match at the relevance its weight earns.
+        // The tags the caller's own words name, and what those tags index.
         let keyword_terms: Vec<String> = weights
             .iter()
             .filter(|w| w.1 >= 1.0)

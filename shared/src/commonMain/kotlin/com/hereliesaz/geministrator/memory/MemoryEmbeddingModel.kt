@@ -45,7 +45,6 @@ object MemoryEmbeddingModel {
         maxInputItems = 8,
         maxInputChars = 6_000,
         maxOutputChars = 4_000,
-        maxMutations = 48,
         requirements = MemoryModelRequirements.embeddings(),
         deployment = MemoryMicroAgentDeploymentManifest.portableOnnx(artifactId = artifact.logicalArtifactId, quantization = "int8"),
     )

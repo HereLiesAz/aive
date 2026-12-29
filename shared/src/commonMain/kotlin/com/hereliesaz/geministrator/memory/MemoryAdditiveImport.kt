@@ -12,7 +12,7 @@ private val TOKEN = Regex("[^,|;]+")
  * [snapshots] as records to deposit: every id the documents define gets [prefix], and every reference between those records (a section's
  * episode, a memory's sources, a link's ends, a queue entry's episode, the memories a chunk recalls, an id carried in metadata) follows. A
  * reference to a record the documents do not define (one held by an ancestor bank) is left as it was. The queue comes along so what was
- * waiting for consolidation still waits; the declined-condensation keys do not (they only stop a cluster being offered again).
+ * waiting for consolidation still waits.
  */
 internal fun addedRecordsOf(snapshots: List<MemorySnapshot>, prefix: String): List<MemoryStoreMutation> {
     val renamed = HashMap<String, String>()

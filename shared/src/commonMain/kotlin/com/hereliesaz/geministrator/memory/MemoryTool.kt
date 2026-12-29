@@ -67,18 +67,17 @@ internal fun MemoryTagQuery.asMemoryQuery(): MemoryQuery = MemoryQuery(
 
 /** Bookkeeping metadata whose values are ids, provenance or scores, not content. */
 private val UNINDEXED_METADATA = setOf(
-    "microAgentRole", "semanticSource", "salienceFeatures", TAG_KEY, TAG_SENSE, TAG_IMPLIED_BY, TAG_OBJECTS,
-    TAG_ALIASES, TAG_KEYWORDS, "sourceEpisodeIds", "sourceSectionIds", "representative", "appendedFrom", "salience",
+    "microAgentRole", "semanticSource", "salienceFeatures", TAG_KEY,
+    // What a verb's tag records of the pairs it is said in: the phrases made from them are memories of their own.
+    TAG_OBJECTS, TAG_PHRASES, TAG_PLACES,
+    "sourceEpisodeIds", "sourceSectionIds", "representative", "appendedFrom", "salience",
     "confidence", "collapsedRepeatedLines", "nearDuplicatesDropped", "summaryMethod", "taxonomy",
 )
 
-/** The words a memory is found by: its text, its tag aliases and its indexed metadata. */
+/** The words a memory is found by: its text and its indexed metadata. */
 internal fun memoryIndexTerms(node: MemoryNode): Set<String> =
     node.text.memoryTermCounts().keys +
-        node.metadata[TAG_ALIASES].orEmpty().memoryTermCounts().keys +
-        node.metadata.filterKeys { it !in UNINDEXED_METADATA }.values.joinToString(" ").memoryTermCounts().keys +
-        // A tag is also found by its stored keywords (the lexicon's related words), as the keyword index finds it.
-        MemoryTagKeywords.decode(node.metadata[TAG_KEYWORDS]).joinToString(" ") { it.first }.memoryTermCounts().keys
+        node.metadata.filterKeys { it !in UNINDEXED_METADATA }.values.joinToString(" ").memoryTermCounts().keys
 
 /** The words of a query, as an index of [memoryIndexTerms] holds them. */
 internal fun memoryQueryTerms(text: String): Set<String> = text.memoryTermCounts().keys

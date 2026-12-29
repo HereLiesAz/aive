@@ -53,9 +53,9 @@ internal class MemoryCueWatcher(private val policy: MemoryAttentionPolicy = Memo
 
     /**
      * Reads one chunk of thinking or output and returns its triggers, deliberate ones first, one per
-     * subject. No word is held back for being common: [isCommon] is not asked.
+     * subject. No word is held back for being common.
      */
-    fun read(text: String, @Suppress("UNUSED_PARAMETER") isCommon: suspend (String) -> Boolean = { false }): List<MemoryRecallTrigger> {
+    fun read(text: String): List<MemoryRecallTrigger> {
         val triggers = LinkedHashMap<String, MemoryRecallTrigger>()
         HASHTAG.findAll(text).forEach { match ->
             val tag = normalizeTag(match.groupValues[1])

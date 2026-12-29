@@ -70,7 +70,9 @@ class EmbeddingAssociationLinkerMicroAgent(
         val semanticVisible = visible.filter { it.id in participatingIds }
         val artifact = selectArtifact()
         val cacheKeys = semanticVisible.map { item -> EmbeddingCacheKey(model.modelId, artifact.artifactId, item.text) }
-        val missing = cacheKeys.mapIndexedNotNull { index, key -> if (key !in embeddingCache) index else null }
+        // The packet's own vectors: the cache may drop some of them while the rest are added.
+        val vectors = cacheKeys.mapTo(ArrayList<List<Float>?>()) { embeddingCache[it] }
+        val missing = cacheKeys.mapIndexedNotNull { index, key -> if (vectors[index] == null) index else null }
         if (missing.isNotEmpty()) {
             val result = runtime.embed(
                 MemoryEmbeddingInferenceRequest(
@@ -84,12 +86,13 @@ class EmbeddingAssociationLinkerMicroAgent(
             }
             result.vectors.forEachIndexed { resultIndex, vector ->
                 require(vector.isNotEmpty()) { "${model.modelId} returned an empty embedding" }
+                vectors[missing[resultIndex]] = vector
                 putCached(cacheKeys[missing[resultIndex]], vector)
             }
         }
 
         val vectorById = semanticVisible.mapIndexed { index, item ->
-            item.id to requireNotNull(embeddingCache[cacheKeys[index]])
+            item.id to requireNotNull(vectors[index])
         }.toMap()
         val dimension = vectorById.values.firstOrNull()?.size ?: 0
         require(dimension > 0 && vectorById.values.all { it.size == dimension }) {

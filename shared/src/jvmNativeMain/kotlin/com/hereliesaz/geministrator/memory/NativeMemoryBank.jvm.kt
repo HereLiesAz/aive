@@ -92,7 +92,6 @@ internal class RustMemoryBank(private val path: String, private val bank: Native
                 nodes = mutation.nodesToAdd.map { bodies.encodeToString(MemoryNode.serializer(), it) },
                 edges = mutation.edgesToAdd.map { bodies.encodeToString(MemoryEdge.serializer(), it) },
                 queueUpserts = mutation.queueUpserts.map { bodies.encodeToString(MemoryQueueEntry.serializer(), it) },
-                condensationDeclines = mutation.condensationDeclinesToAdd,
             ),
         )
     }
@@ -136,11 +135,6 @@ internal class RustMemoryBank(private val path: String, private val bank: Native
     override suspend fun edgesOfRelationTouching(relation: MemoryRelationKind, ids: Collection<MemoryNodeId>): List<MemoryEdge> {
         if (ids.isEmpty()) return emptyList()
         return edges(bankCall { bank.edgesOfRelationTouching(relation.name, ids.map { it.value }.distinct()) })
-    }
-
-    override suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> {
-        if (ids.isEmpty()) return emptySet()
-        return bankCall { bank.supersededAmong(ids.map { it.value }.distinct()) }.mapTo(hashSetOf(), ::MemoryNodeId)
     }
 
     override suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> {

@@ -106,7 +106,7 @@ object ActionFrameText {
 
     /**
      * An argument line without its leading space, split into the argument's name and the text of its value (`name = value`; a name
-     * that is not a plain word is a JSON string). The value is not read here: [ActionFold] also reads `_`, an open slot.
+     * that is not a plain word is a JSON string).
      */
     internal fun splitArgument(line: String): Pair<String, String>? = try {
         val nameEnd: Int

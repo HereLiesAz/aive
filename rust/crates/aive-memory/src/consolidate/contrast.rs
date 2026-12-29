@@ -8,7 +8,7 @@
 //! WordNet refines a slot when it is loaded ([`ContrastLexicon`]); with `None` the detector runs as it does before the
 //! lexicon has loaded, which is what the parity fixtures pin.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use super::kt::{self, is_digit, is_lower, is_upper, lowercase, units};
 
@@ -312,6 +312,27 @@ fn norm_set(tokens: &[&Token]) -> BTreeSet<String> {
 
 fn norms(tokens: &[&Token]) -> Vec<String> {
     tokens.iter().map(|t| t.norm.clone()).collect()
+}
+
+/// The content words of `text` that [`between`] aligns, each with how often it is said.
+pub fn content_counts(text: &str) -> HashMap<String, usize> {
+    let mut out = HashMap::new();
+    for token in tokens(text).into_iter().take(MAX_ALIGNED_TOKENS) {
+        if token.content {
+            *out.entry(token.norm).or_insert(0) += 1;
+        }
+    }
+    out
+}
+
+/// Whether two texts with `in_common` content words between them can share a frame: [`between`] finds none below this.
+pub fn may_share_a_frame(
+    in_common: usize,
+    left: &HashMap<String, usize>,
+    right: &HashMap<String, usize>,
+) -> bool {
+    let said = |words: &HashMap<String, usize>| words.values().sum::<usize>();
+    in_common > 0 && in_common * 2 >= said(left).min(said(right))
 }
 
 /// `MemoryContrast.between`: the contrast between `left` and `right`, or `None` when they share no frame or differ in no filler.

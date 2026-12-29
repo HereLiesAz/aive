@@ -93,13 +93,6 @@ interface MemoryStore {
         return read().edges.filter { it.relation == relation && (it.from in wanted || it.to in wanted) }
     }
 
-    /** Of these memories, the ones a `Supersedes` link in this bank replaces. Same default and override as [nodesByIds]. */
-    suspend fun supersededAmong(ids: Collection<MemoryNodeId>): Set<MemoryNodeId> {
-        if (ids.isEmpty()) return emptySet()
-        val wanted = ids.toHashSet()
-        return read().edges.asSequence().filter { it.relation == MemoryRelationKind.Supersedes && it.to in wanted }.mapTo(hashSetOf()) { it.to }
-    }
-
     /** The sections with these ids, unknown ids skipped. Same default and override as [nodesByIds]. */
     suspend fun sectionsByIds(ids: Collection<MemorySectionId>): List<MemorySection> {
         if (ids.isEmpty()) return emptyList()

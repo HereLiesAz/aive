@@ -6,7 +6,7 @@
 use super::bm25::Bm25Index;
 use crate::bank::codec::cmp_utf16;
 use crate::bank::model::*;
-use crate::bank::terms::{decode_tag_keywords, TAG_KEYWORDS};
+use crate::bank::terms::tag_words;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -34,8 +34,7 @@ pub struct BankRecall {
     pub group_edges_by_key: HashMap<String, Vec<usize>>,
     pair_summaries: HashMap<String, usize>,
     outline_leaf_by_section: HashMap<MemorySectionId, usize>,
-    keyword_tag_ids: Vec<MemoryNodeId>,
-    keyword_postings: HashMap<String, HashMap<MemoryNodeId, f32>>,
+    tags_by_word: HashMap<String, Vec<MemoryNodeId>>,
     /// What each tag indexes (`Indexes` links, from the tag to the memory).
     pub indexed_by: HashMap<MemoryNodeId, Vec<MemoryNodeId>>,
 }
@@ -141,8 +140,7 @@ impl BankRecall {
         }
         let mut pair_summaries = HashMap::new();
         let mut leaves: Vec<usize> = Vec::new();
-        let mut keyword_tag_ids = Vec::new();
-        let mut keyword_postings: HashMap<String, HashMap<MemoryNodeId, f32>> = HashMap::new();
+        let mut tags_by_word: HashMap<String, Vec<MemoryNodeId>> = HashMap::new();
         for (i, n) in snapshot.nodes.iter().enumerate() {
             match n.kind {
                 MemoryNodeKind::PairSummary => {
@@ -156,16 +154,8 @@ impl BankRecall {
                     leaves.push(i)
                 }
                 MemoryNodeKind::NounTag | MemoryNodeKind::VerbTag => {
-                    let decoded =
-                        decode_tag_keywords(n.metadata.get(TAG_KEYWORDS).map(String::as_str));
-                    if !decoded.is_empty() {
-                        keyword_tag_ids.push(n.id.clone());
-                    }
-                    for (term, weight) in decoded {
-                        let tags = keyword_postings.entry(term).or_default();
-                        if weight > tags.get(&n.id).copied().unwrap_or(0.0) {
-                            tags.insert(n.id.clone(), weight);
-                        }
+                    for word in tag_words(&n.text) {
+                        tags_by_word.entry(word).or_default().push(n.id.clone());
                     }
                 }
                 _ => {}
@@ -192,8 +182,7 @@ impl BankRecall {
             group_edges_by_key,
             pair_summaries,
             outline_leaf_by_section,
-            keyword_tag_ids,
-            keyword_postings,
+            tags_by_word,
             indexed_by,
         }
     }
@@ -253,12 +242,8 @@ impl BankRecall {
             .map(|i| &self.snapshot.nodes[*i])
     }
 
-    pub fn keyword_tag_ids(&self) -> &[MemoryNodeId] {
-        &self.keyword_tag_ids
-    }
-
-    /// The tags whose keyword list holds `term`, with the keyword's best weight.
-    pub fn keyword_tags(&self, term: &str) -> Option<&HashMap<MemoryNodeId, f32>> {
-        self.keyword_postings.get(term)
+    /// The tags matched by `word`: their whole text, or one of its words.
+    pub fn tags_named(&self, word: &str) -> &[MemoryNodeId] {
+        self.tags_by_word.get(word).map_or(&[], Vec::as_slice)
     }
 }

@@ -14,7 +14,6 @@ internal class NativeBankRows(
     val nodes: List<String>,
     val edges: List<String>,
     val queue: List<String>,
-    val declinedCondensations: List<String>,
 )
 
 /*
@@ -52,7 +51,6 @@ internal fun snapshotOfNativeRows(json: kotlinx.serialization.json.Json, rows: N
             nodes = held?.nodes.orEmpty() + rows.nodes.map { decodeBankRecord(json, MemoryNode.serializer(), it) },
             edges = held?.edges.orEmpty() + rows.edges.map { decodeBankRecord(json, MemoryEdge.serializer(), it) },
             queue = rows.queue.map { json.decodeFromString(MemoryQueueEntry.serializer(), it) },
-            declinedCondensations = rows.declinedCondensations,
         )
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled

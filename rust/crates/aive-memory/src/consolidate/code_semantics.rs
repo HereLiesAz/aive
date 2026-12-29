@@ -20,8 +20,6 @@ pub struct Hints {
     pub verb_candidates: Vec<String>,
 }
 
-const MAX_HINTS: usize = 64;
-
 fn re(pattern: String) -> Regex {
     Regex::new(&pattern).expect("the code-semantics pattern compiles")
 }
@@ -44,7 +42,7 @@ static PATH: LazyLock<Regex> = LazyLock::new(|| {
 static URL: LazyLock<Regex> = LazyLock::new(|| re(format!(r#"https?://[^{WS})'"]+"#)));
 static HTTP: LazyLock<Regex> = LazyLock::new(|| {
     re(format!(
-        r"(?i){AWB}(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)[{WS}]+([^{WS}]+)?"
+        r"{AWB}(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)[{WS}]+(/[^{WS}]*|https?://[^{WS}]+)"
     ))
 });
 static SHELL_ACTION: LazyLock<Regex> = LazyLock::new(|| {
@@ -174,9 +172,7 @@ pub fn extract_code_semantic_hints(text: &str) -> Hints {
     }
     for m in HTTP.captures_iter(text) {
         verbs.insert(lowercase(&m[1]));
-        if let Some(target) = m.get(2) {
-            add(&mut nouns, target.as_str());
-        }
+        add(&mut nouns, &m[2]);
     }
     for m in SHELL_ACTION.captures_iter(text) {
         let action = normalize_action(&m[1]);
@@ -199,10 +195,7 @@ pub fn extract_code_semantic_hints(text: &str) -> Hints {
         }
     }
     let keep = |set: IndexSet<String>| -> Vec<String> {
-        set.into_iter()
-            .filter(|s| !is_blank(s))
-            .take(MAX_HINTS)
-            .collect()
+        set.into_iter().filter(|s| !is_blank(s)).collect()
     };
     Hints {
         noun_candidates: keep(nouns),
@@ -225,5 +218,8 @@ mod tests {
             .contains(&"fooBar.createUser".to_string()));
         assert!(hints.verb_candidates.contains(&"create".to_string()));
         assert!(hints.verb_candidates.contains(&"get".to_string()));
+        assert!(hints.noun_candidates.contains(&"/api/items.".to_string()));
+        let prose = extract_code_semantic_hints("We get the report and put it away");
+        assert!(prose.noun_candidates.is_empty(), "{prose:?}");
     }
 }

@@ -1,12 +1,12 @@
 //! BM25F over a bank's clerk-made memories (Robertson & Zaragoza): fields text (weight 1, b 0.75),
-//! tag aliases (0.8, b 0.3) and remaining metadata (0.3, b 0.5); k1 1.2. Scores are normalized by the
+//! and its metadata (0.3, b 0.5); k1 1.2. Scores are normalized by the
 //! query's best possible score, so 1.0 means every query term saturated. Arithmetic is in doubles, in the
 //! order Kotlin does it; the result is a single-precision float.
 
 use crate::bank::model::{MemoryNode, MemoryNodeId};
-use crate::bank::terms::{indexed_metadata_text, term_counts, TAG_ALIASES};
+use crate::bank::terms::{indexed_metadata_text, term_counts};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 const K1: f64 = 1.2;
@@ -15,39 +15,27 @@ const K1: f64 = 1.2;
 #[derive(Debug, Default)]
 pub struct Fields {
     pub text: HashMap<String, u32>,
-    pub aliases: HashMap<String, u32>,
     pub meta: HashMap<String, u32>,
     pub text_tokens: i64,
-    pub alias_tokens: i64,
     pub meta_tokens: i64,
 }
 
 impl Fields {
     fn of(node: &MemoryNode) -> Self {
         let text = term_counts(&node.text);
-        let aliases = term_counts(
-            node.metadata
-                .get(TAG_ALIASES)
-                .map(String::as_str)
-                .unwrap_or(""),
-        );
         let meta = term_counts(&indexed_metadata_text(&node.metadata));
         let sum = |m: &HashMap<String, u32>| m.values().map(|v| *v as i64).sum();
         Fields {
             text_tokens: sum(&text),
-            alias_tokens: sum(&aliases),
             meta_tokens: sum(&meta),
             text,
-            aliases,
             meta,
         }
     }
 
     /// Whether the memory holds `term` in any field (the postings list it under that term).
     pub fn contains(&self, term: &str) -> bool {
-        self.text.contains_key(term)
-            || self.aliases.contains_key(term)
-            || self.meta.contains_key(term)
+        self.text.contains_key(term) || self.meta.contains_key(term)
     }
 }
 
@@ -57,7 +45,6 @@ impl Fields {
 pub struct Bm25Scoring<'a> {
     pub documents: usize,
     pub average_text: f64,
-    pub average_aliases: f64,
     pub average_meta: f64,
     document_frequency: Box<dyn Fn(&str) -> usize + 'a>,
     idfs: RefCell<HashMap<String, f64>>,
@@ -75,14 +62,12 @@ impl<'a> Bm25Scoring<'a> {
     pub fn new(
         documents: usize,
         average_text: f64,
-        average_aliases: f64,
         average_meta: f64,
         document_frequency: impl Fn(&str) -> usize + 'a,
     ) -> Self {
         Self {
             documents,
             average_text,
-            average_aliases,
             average_meta,
             document_frequency: Box::new(document_frequency),
             idfs: RefCell::new(HashMap::new()),
@@ -105,15 +90,12 @@ pub fn score(node: &Fields, weights: &[(String, f64)], scoring: &Bm25Scoring<'_>
     let mut score = 0.0f64;
     let mut best = 0.0f64;
     let text_length = node.text_tokens as f64;
-    let alias_length = node.alias_tokens as f64;
     let meta_length = node.meta_tokens as f64;
     for (term, weight) in weights {
         let idf = scoring.idf(term);
         best += weight * idf * (K1 + 1.0);
         let tf = 1.0 * (*node.text.get(term).unwrap_or(&0) as f64)
             / (1.0 - 0.75 + 0.75 * text_length / scoring.average_text)
-            + 0.8 * (*node.aliases.get(term).unwrap_or(&0) as f64)
-                / (1.0 - 0.3 + 0.3 * alias_length / scoring.average_aliases)
             + 0.3 * (*node.meta.get(term).unwrap_or(&0) as f64)
                 / (1.0 - 0.5 + 0.5 * meta_length / scoring.average_meta);
         if tf > 0.0 {
@@ -133,7 +115,6 @@ pub struct Bm25Index {
     fields: HashMap<MemoryNodeId, Arc<Fields>>,
     postings: HashMap<String, Arc<Vec<MemoryNodeId>>>,
     pub text_total: i64,
-    pub alias_total: i64,
     pub meta_total: i64,
 }
 
@@ -149,19 +130,10 @@ impl Bm25Index {
         for node in nodes {
             let fields = Fields::of(node);
             self.text_total += fields.text_tokens;
-            self.alias_total += fields.alias_tokens;
             self.meta_total += fields.meta_tokens;
-            // Postings are listed in the order Kotlin appends them: text terms, then aliases, then metadata.
-            let mut seen: Vec<&String> = Vec::new();
-            for term in fields
-                .text
-                .keys()
-                .chain(fields.aliases.keys())
-                .chain(fields.meta.keys())
-            {
-                if !seen.contains(&term) {
-                    seen.push(term);
-                }
+            let mut seen: HashSet<&String> = HashSet::new();
+            for term in fields.text.keys().chain(fields.meta.keys()) {
+                seen.insert(term);
             }
             for term in seen {
                 Arc::make_mut(self.postings.entry(term.clone()).or_default()).push(node.id.clone());
@@ -202,7 +174,6 @@ impl Bm25Index {
         Bm25Scoring::new(
             documents,
             (self.text_total as f64 / documents as f64).max(1.0),
-            (self.alias_total as f64 / documents as f64).max(1.0),
             (self.meta_total as f64 / documents as f64).max(1.0),
             move |t| self.posting_count(t),
         )

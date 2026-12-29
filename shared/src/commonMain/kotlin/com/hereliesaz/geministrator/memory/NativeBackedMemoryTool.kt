@@ -103,17 +103,7 @@ internal class NativeBackedMemoryTool(
                 runCatchingCancellable { s.space to s.embed(listOf(text)).single() }.getOrNull()
             }
         }
-        return NativeRecallOptions(kind, second, wordNetLoaded(), NativeVectorsEpoch.value)
-    }
-
-    /** Hands Rust the WordNet once Kotlin has loaded its own, so keyword matching and the hashing embedder use it in the same states. */
-    private suspend fun wordNetLoaded(): Boolean {
-        if (MemoryLanguageResources.loadedOrNull() == null) return false
-        if (!NativeWordNet.loaded) {
-            loadNativeWordNet(MemoryLanguageResources.wordNetGzipped())
-            NativeWordNet.loaded = true
-        }
-        return true
+        return NativeRecallOptions(kind, second, MemoryLanguage.loaded, NativeVectorsEpoch.value)
     }
 
     /**
@@ -175,7 +165,6 @@ internal class NativeBackedMemoryTool(
                     summary?.let { MemoryPairSummary(MemoryEdgeId(pair.edgeId), MemoryRelationKind.valueOf(pair.relation), MemoryNodeId(pair.partnerId), it) }
                 },
                 outline = hit.outlineIds.mapNotNull { nodes[MemoryNodeId(it)] },
-                validUntilEpochMillis = hit.validUntilEpochMillis,
             )
         }
     }
@@ -204,9 +193,4 @@ internal class NativeBackedMemoryTool(
         const val HASHING_ID = "builtin-hash"
         const val HASHING_WORDNET_ID = "builtin-hash-wordnet"
     }
-}
-
-/** Whether the native core holds the WordNet yet (it is handed over once). */
-private object NativeWordNet {
-    var loaded: Boolean = false
 }

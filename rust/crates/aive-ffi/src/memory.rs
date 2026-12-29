@@ -15,6 +15,7 @@ use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::MemoryNodeId;
 use aive_memory::bank::{MemoryError, MemoryNode};
 use aive_memory::consolidate::language::{Pos, WordNetLexicon};
+use aive_memory::consolidate::pos_tagger::PerceptronTagger;
 use aive_memory::consolidate::wordnet::PackedWordNet;
 use aive_memory::recall::embedder::BuiltInTextEmbedder;
 use aive_memory::recall::vectors::TextEmbedder;
@@ -261,8 +262,7 @@ fn budget() -> Arc<BankBudget> {
 
 static WORD_NET: OnceLock<Arc<PackedWordNet>> = OnceLock::new();
 
-/// Loads the WordNet (the gzip'd resource `aive-wordnet-v1.txt.gz`) once for the process; a second call is a no-op. Kotlin calls it when its own
-/// `MemoryLanguageResources` is loaded, so the two sides use the lexicon in the same states.
+/// Loads the WordNet (the gzip'd resource `aive-wordnet-v1.txt.gz`) once for the process; a second call is a no-op. Only Rust holds it.
 #[uniffi::export]
 pub fn load_word_net(gz: Vec<u8>) -> Result<(), FfiError> {
     if WORD_NET.get().is_some() {
@@ -274,9 +274,35 @@ pub fn load_word_net(gz: Vec<u8>) -> Result<(), FfiError> {
     Ok(())
 }
 
-/// The WordNet Kotlin loaded, if it did: the consolidation passes use it as Kotlin's do (`MemoryLanguageResources.loadedOrNull()`).
+/// The WordNet, if it is loaded.
 pub(crate) fn loaded_word_net() -> Option<Arc<PackedWordNet>> {
     WORD_NET.get().cloned()
+}
+
+static POS_TAGGER: OnceLock<Arc<PerceptronTagger<PackedWordNet>>> = OnceLock::new();
+
+/// Loads the part-of-speech tagger (the gzip'd resource `aive-pos-tagger-v1.txt.gz`) once for the process, after [`load_word_net`]; a second
+/// call is a no-op. The tag and category clerks need it.
+#[uniffi::export]
+pub fn load_pos_tagger(gz: Vec<u8>) -> Result<(), FfiError> {
+    if POS_TAGGER.get().is_some() {
+        return Ok(());
+    }
+    let parsed = PerceptronTagger::from_gz(&gz, word_net()?)
+        .map_err(|e| invalid(format!("the tagger is unreadable: {e}")))?;
+    let _ = POS_TAGGER.set(Arc::new(parsed));
+    Ok(())
+}
+
+/// What the clerks read with, or an error when either half is not loaded.
+#[allow(clippy::type_complexity)]
+pub(crate) fn language(
+) -> Result<(Arc<PackedWordNet>, Arc<PerceptronTagger<PackedWordNet>>), FfiError> {
+    let tagger = POS_TAGGER
+        .get()
+        .cloned()
+        .ok_or_else(|| invalid("the part-of-speech tagger is not loaded"))?;
+    Ok((word_net()?, tagger))
 }
 
 fn word_net() -> Result<Arc<PackedWordNet>, FfiError> {
@@ -344,6 +370,28 @@ fn concepts_of(wn: Arc<PackedWordNet>) -> impl Fn(&str) -> Vec<i32> + Send + Syn
         }
         out
     }
+}
+
+/// `texts` in the built-in embedder's space: the WordNet one when [`load_word_net`] was called with `word_net_concepts`, else the plain one.
+#[uniffi::export]
+pub fn embed_built_in(
+    texts: Vec<String>,
+    dimension: u32,
+    word_net_concepts: bool,
+) -> Result<Vec<Vec<f32>>, FfiError> {
+    let embedder = built_in_embedder(dimension, word_net_concepts)?;
+    Ok(texts.iter().map(|t| embedder.embed_one(t)).collect())
+}
+
+fn built_in_embedder(dimension: u32, concepts: bool) -> Result<BuiltInTextEmbedder, FfiError> {
+    if dimension < 32 {
+        return Err(invalid("the hashing embedder needs at least 32 dimensions"));
+    }
+    Ok(if concepts {
+        BuiltInTextEmbedder::with_concepts(dimension as usize, concepts_of(word_net()?))
+    } else {
+        BuiltInTextEmbedder::new(dimension as usize)
+    })
 }
 
 /// A file's identity: a bank file replaced by another (not written to) must not be read through the old connection.
@@ -419,14 +467,7 @@ fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Li
             dimension,
             wordnet_concepts,
         } => {
-            if *dimension < 32 {
-                return Err(invalid("the hashing embedder needs at least 32 dimensions"));
-            }
-            let embedder = if *wordnet_concepts {
-                BuiltInTextEmbedder::with_concepts(*dimension as usize, concepts_of(word_net()?))
-            } else {
-                BuiltInTextEmbedder::new(*dimension as usize)
-            };
+            let embedder = built_in_embedder(*dimension, *wordnet_concepts)?;
             recall = recall.with_embedder(Arc::new(embedder));
         }
         RecallEmbedder::QueryVector { space, vector } => {
@@ -1080,9 +1121,7 @@ mod tests {
         );
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("wn.db");
-        let mut tag = MemoryNode::new("tag", MemoryNodeKind::NounTag, "zebra", 1).unwrap();
-        tag.metadata
-            .insert("keywords".to_string(), "run:1.0".to_string());
+        let tag = MemoryNode::new("tag", MemoryNodeKind::VerbTag, "run", 1).unwrap();
         write(&file, vec![tag], vec![]);
         let paths = vec![file.to_string_lossy().into_owned()];
         let with = RecallOptions {

@@ -1,40 +1,27 @@
-//! `MemorySimilarity` (`MemorySynthesis.kt`), the tag half: how alike two tags are (`text` is `synthesis::text_similarity`). Strings are compared by UTF-16 unit, as Kotlin's are.
+//! How alike two tags are. (Longer text is compared by [`super::synthesis::text_similarity`].)
 
 use super::clerks::WorkItem;
 use super::kt::units;
 use super::synthesis::memory_semantic_key;
 
-/// `TAG_KEY`, `TAG_ALIASES` and `TAG_LIST_SEPARATOR`: the metadata a tag node carries.
+/// The metadata key of a tag's words in lower case, and what separates the entries of a list in a tag's metadata.
 pub const TAG_KEY: &str = "conceptKey";
-pub const TAG_ALIASES: &str = "aliases";
 pub const TAG_LIST_SEPARATOR: &str = " | ";
 
-fn aliases(item: &WorkItem) -> Vec<String> {
-    item.metadata.get(TAG_ALIASES).map_or_else(Vec::new, |v| {
-        v.split(TAG_LIST_SEPARATOR)
-            .map(memory_semantic_key)
-            .collect()
-    })
+fn digits(text: &str) -> impl Iterator<Item = char> + '_ {
+    text.chars().filter(char::is_ascii_digit)
 }
 
-/// `MemorySimilarity.tags`: the same concept when the tagger gave them one key (1.0), share a synonym (0.9), or differ only by spelling
-/// (Jaro-Winkler at least 0.92). Broader terms alone never link tags.
+/// 1 when the two say the same words, how close the spelling is when they differ only by that (Jaro-Winkler at least 0.92), else 0. Names
+/// with different numbers in them ("release-v1", "release-v2") are different names.
 pub fn tags(left: &WorkItem, right: &WorkItem) -> f32 {
-    let left_key = left.metadata.get(TAG_KEY);
-    if left_key.is_some() && left_key == right.metadata.get(TAG_KEY) {
-        return 1.0;
-    }
     let a = memory_semantic_key(&left.text);
     let b = memory_semantic_key(&right.text);
     if a == b {
         return 1.0;
     }
-    let mut left_aliases = aliases(left);
-    left_aliases.push(a.clone());
-    let mut right_aliases = aliases(right);
-    right_aliases.push(b.clone());
-    if left_aliases.iter().any(|x| right_aliases.contains(x)) {
-        return 0.9;
+    if !digits(&a).eq(digits(&b)) {
+        return 0.0;
     }
     let jw = jaro_winkler(&a, &b);
     if jw >= 0.92 {
