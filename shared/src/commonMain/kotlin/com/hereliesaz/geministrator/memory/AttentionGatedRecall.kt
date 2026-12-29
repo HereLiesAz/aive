@@ -120,11 +120,17 @@ internal class AttentionGatedRecall(
     /**
      * [depth] is how deep what is shown goes (0 = gist). The novelty window is
      * kept per memory and depth: a repeat at the same depth is held back, going deeper is not.
+     * [room] keeps, of the hits not shown lately, those there is room to show. Only they are weighed, and only they count as shown.
      */
-    suspend fun select(rankedHits: List<MemoryRecallHit>, ignoreInterval: Boolean = false, depth: Int = 0): List<MemoryRecallHit> = mutex.withLock {
+    suspend fun select(
+        rankedHits: List<MemoryRecallHit>,
+        ignoreInterval: Boolean = false,
+        depth: Int = 0,
+        room: (List<MemoryRecallHit>) -> List<MemoryRecallHit> = { it },
+    ): List<MemoryRecallHit> = mutex.withLock {
         // Memories surfaced at this depth within the novelty window are not offered again; the gate
         // decides on what is left.
-        val novel = novelAt(rankedHits, depth)
+        val novel = room(novelAt(rankedHits, depth))
         if (novel.isEmpty()) return@withLock novel
         val scores = novel.map { it.score.coerceIn(0f, 1f) }.sortedDescending()
         val strongest = scores.first()

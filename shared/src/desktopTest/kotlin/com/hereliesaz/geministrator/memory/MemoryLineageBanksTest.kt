@@ -7,6 +7,9 @@ import com.hereliesaz.geministrator.domain.RepositoryRef
 import com.hereliesaz.geministrator.domain.RepositorySource
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.WorkflowRunId
+import com.hereliesaz.geministrator.orchestration.MemoryQueryPlan
+import com.hereliesaz.geministrator.orchestration.MemoryQuerySpec
+import com.hereliesaz.geministrator.orchestration.MemoryResolution as QueryResolution
 import com.hereliesaz.geministrator.providers.AgentEvent
 import com.hereliesaz.geministrator.providers.AgentOrchestrationContext
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
@@ -114,6 +117,43 @@ class MemoryLineageBanksTest {
         assertEquals(listOf("n1"), w.banks.store("next").read().nodes.map { it.id.value })
         // The parent does not see its continuation's records as lineage.
         assertTrue(w.memory.recallFor("root", "keystore").filter { it.provenance?.readOnlyFromWorkflow == null }.none { it.node.id.value == "n1" })
+    }
+
+    @Test
+    fun aRecallReturnsEveryMatchNotTheFirstSix() = runBlocking<Unit> {
+        val w = World()
+        w.memory.registerWorkflow("one", "P")
+        val ids = (1..20).map { "k$it" }
+        w.write("one", *ids.map { it to "The keystore note numbered $it is kept in drawer $it." }.toTypedArray())
+        w.memory.registerWorkflow("two", "P")
+
+        assertEquals(ids.toSet(), w.memory.recallFor("one", "keystore").map { it.node.id.value }.toSet())
+        // From another bank too.
+        assertEquals(ids.toSet(), w.memory.recallFor("two", "keystore").map { it.node.id.value }.toSet())
+        // A caller that names a number still gets it.
+        assertEquals(3, w.memory.recallFor("one", "keystore", maxResults = 3).size)
+    }
+
+    @Test
+    fun aPromptIsGivenEveryMemoryThereIsRoomFor() = runBlocking<Unit> {
+        val w = World()
+        w.memory.registerWorkflow("one", "P")
+        val ids = (1..20).map { "k$it" }
+        w.write("one", *ids.map { it to "The keystore note numbered $it is kept in drawer $it." }.toTypedArray())
+        val plan = MemoryQueryPlan(listOf(MemoryQuerySpec("keystore", QueryResolution.GranularEvidence, "TEST")), enoughEvidence = false)
+
+        val recall = w.memory.promptContextProvider.recallFor(
+            AgentTaskRequest(
+                TaskRunId("t"), "Check the keystore", "", emptyList(),
+                orchestrationContext = AgentOrchestrationContext(workflowRunId = WorkflowRunId("one")),
+            ),
+            plan,
+        )
+
+        assertEquals(ids.mapTo(HashSet()) { "memory-node:$it" }, recall.memoryAddresses)
+        val block = recall.blocks.single { it.label == "Relevant memory" }.content
+        assertTrue(ids.all { "numbered $it is kept in drawer $it." in block }, block)
+        assertEquals(null, recall.maxContextTokens, "a total would push a block out when recall is full")
     }
 
     @Test

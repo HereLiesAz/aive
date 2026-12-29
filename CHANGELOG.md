@@ -27,7 +27,7 @@ All notable changes to **The Aive** are documented here from the current product
 - Bookkeeping no longer reaches the word index: a memory's ids, times and counts were searched as if someone had said them. Labels nothing read (which clerk, how it was scored, how long a summary took) are not stored. (Kotlin not compiled, tests not run.)
 - The training rows for the on-device adapter no longer include offered habits, which the app never sends that model.
 - Android and desktop share one copy of the on-device model code instead of a copy each. (Kotlin not compiled, tests not run.)
-- A weak match comes last instead of being left out, and every recalled memory gets a share of the prompt.
+- **No more limit of six memories per recall.** A prompt is given as many as it has room for, strongest first and each line whole. A weak match comes last instead of being left out. (Kotlin not compiled, tests not run.)
 - An on-device task whose adapter cannot run is refused with the reason, instead of being answered by an untrained base model.
 
 ## No on-device model, no on-device task (2026-12-27)
