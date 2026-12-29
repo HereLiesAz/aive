@@ -1151,6 +1151,51 @@ mod tests {
     }
 
     #[test]
+    fn recall_follows_a_tag_to_the_one_it_is_linked_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("tags.db");
+        let told = [
+            ("slow", "checkout crawls", "checkout"),
+            ("till", "register frozen", "register"),
+            ("paint", "wall peeling", "wall"),
+        ];
+        let mut nodes = vec![];
+        let mut edges = vec![];
+        for (id, text, thing) in told {
+            nodes.push(node(id, text, 100));
+            let tag = format!("tag:{id}");
+            nodes.push(MemoryNode::new(tag.as_str(), MemoryNodeKind::NounTag, thing, 100).unwrap());
+            let link = format!("link:{id}");
+            let indexes = MemoryRelationKind::Indexes;
+            edges.push(MemoryEdge::new(link.as_str(), tag.as_str(), id, indexes, 100).unwrap());
+        }
+        write(&file, nodes, edges);
+        let store = SqlMemoryStore::open(&file, true).unwrap();
+        let tags = [
+            ("checkout".to_string(), vec![1.0, 0.1, 0.0, 0.0]),
+            ("register".to_string(), vec![1.0, 0.3, 0.0, 0.0]),
+            ("wall".to_string(), vec![-1.0, 0.0, 1.0, 0.0]),
+        ];
+        let mut q = query("checkout");
+        q.resolution = RecallResolution::Context;
+        let o = RecallOptions {
+            embedder: RecallEmbedder::QueryVector {
+                space: "model@1/4".into(),
+                vector: vec![0.0, 0.0, 0.0, 1.0],
+            },
+            ..none()
+        };
+        let path = vec![file.to_string_lossy().into_owned()];
+        let found = || -> Vec<String> {
+            let hits = recall_lineage(path.clone(), q.clone(), o.clone()).unwrap();
+            hits.into_iter().map(|h| h.node_id).collect()
+        };
+        assert_eq!(found(), ["slow"]);
+        store.link_tags("model@1/4", &tags).unwrap();
+        assert_eq!(found(), ["slow", "till"]);
+    }
+
+    #[test]
     fn a_query_vector_recalls_as_the_hashing_embedder_does_over_the_vectors_the_bank_saved() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("vec.db");

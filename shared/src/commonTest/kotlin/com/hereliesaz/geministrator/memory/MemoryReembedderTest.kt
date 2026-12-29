@@ -42,6 +42,21 @@ class MemoryReembedderTest {
         assertEquals(32, reembedder.run(maxBatches = 1))
         assertEquals(38, reembedder.run())
     }
+
+    @Test
+    fun tagsAreEmbeddedAndLinkedOnceEveryMemoryHasItsVector() = runTest {
+        val (store, missing, _) = fixture(1)
+        val linked = LinkedHashMap<String, FloatArray>()
+        val tagged = object : MemoryVectorStore by store {
+            override suspend fun tagsWithoutVectors(space: String, limit: Int): List<String> = listOf("checkout", "register").filter { it !in linked }.take(limit)
+            override suspend fun linkTags(space: String, tags: List<String>, vectors: List<FloatArray>) { tags.zip(vectors).toMap(linked) }
+        }
+        val reembedder = MemoryReembedder(Second, tagged, missing, batchSize = 32)
+        assertEquals(1, reembedder.run(maxBatches = 1))
+        assertEquals(0, linked.size, "the memories come first")
+        assertEquals(2, reembedder.run())
+        assertEquals(listOf("checkout", "register"), linked.keys.toList())
+    }
 }
 
 class SecondModelEmbedderTest {

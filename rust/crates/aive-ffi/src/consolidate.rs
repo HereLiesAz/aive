@@ -15,6 +15,7 @@ use aive_memory::bank::model::{MemoryError, MemorySnapshot};
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::consolidate::action::{action_sections, ActionIndex, Section as ActionSection};
 use aive_memory::consolidate::adapter::{bank_edge, bank_node, bank_of, mutation_of};
+use aive_memory::consolidate::alike::alike;
 use aive_memory::consolidate::analyzer::Analyzer;
 use aive_memory::consolidate::clerks::{
     classify_packet, link_packet, summarize_packet, ClerkError, MutationBatch, Role, Stage,
@@ -421,7 +422,7 @@ pub struct SimilarConsolidated {
     pub wanted: Vec<String>,
 }
 
-/// **Consolidation**: memories the graphs and the vectors put together become one that says what they said, in their place in the graph; the
+/// **Consolidation**: memories the bank's saved vectors and the graphs put together become one that says what they said, in their place in the graph; the
 /// members stay as they are, linked from it ([`consolidation`]). `protected_episode_ids` are the other unfinished entries' episodes (their
 /// memories are left alone); `project_id` scopes the pass. `vectors` are those of `texts`, in the vector model's space; without a model
 /// (`by_vectors` false) the first way of saying two in one is taken. Before [`crate::memory::load_word_net`] and
@@ -445,7 +446,10 @@ pub fn consolidate_similar(
             vectors.len()
         )));
     }
-    let snapshot = snapshot_of(&path)?;
+    let store = SqlMemoryStore::open_read_only(Path::new(&path), true).map_err(refused)?;
+    let mut bank = bank_of(&store.read().map_err(refused)?);
+    let found = alike(&store, &bank).map_err(refused)?;
+    bank.edges.extend(found);
     let protected: HashSet<String> = protected_episode_ids.into_iter().collect();
     let vectors = if by_vectors {
         Vectors::new(texts.into_iter().zip(vectors).collect())
@@ -454,7 +458,7 @@ pub fn consolidate_similar(
     };
     let language = language().ok();
     let batch = consolidation::consolidate(
-        &bank_of(&snapshot),
+        &bank,
         &Policy {
             minimum_similarity_weight: policy.minimum_similarity_weight,
         },

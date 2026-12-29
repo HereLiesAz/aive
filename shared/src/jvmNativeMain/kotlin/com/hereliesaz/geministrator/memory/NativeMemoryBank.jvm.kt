@@ -67,6 +67,14 @@ internal class RustMemoryBank(private val path: String, private val bank: Native
             if (vectors.isEmpty()) return
             bankCall { bank.saveVectors(space, vectors.map { BankVector(it.nodeId, it.textHash, it.vector.toList()) }) }
         }
+
+        override suspend fun tagsWithoutVectors(space: String, limit: Int): List<String> =
+            if (limit <= 0) emptyList() else bankCall { bank.tagsWithoutVectors(space, limit.toUInt()) }
+
+        override suspend fun linkTags(space: String, tags: List<String>, vectors: List<FloatArray>) {
+            if (tags.isEmpty()) return
+            bankCall { bank.linkTags(space, tags, vectors.map { it.toList() }) }
+        }
     }
 
     override suspend fun read(): MemorySnapshot {

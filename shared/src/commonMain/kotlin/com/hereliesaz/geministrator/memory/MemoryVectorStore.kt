@@ -27,6 +27,12 @@ interface MemoryVectorStore {
      * since changed under the same id, as [load] lets it. A store that cannot answer by id returns nothing (every vector is then made again).
      */
     suspend fun fetchHashed(space: String, nodeIds: Collection<String>): Map<String, StoredVector> = emptyMap()
+
+    /** Up to [limit] tags of the bank's memories with no vector in [space] yet, for [linkTags]. A store with no graph of tags has none. */
+    suspend fun tagsWithoutVectors(space: String, limit: Int): List<String> = emptyList()
+
+    /** Puts [tags], each with the vector at its place in [vectors], into the bank's graph of tags: two are linked unless a third is nearer to both. */
+    suspend fun linkTags(space: String, tags: List<String>, vectors: List<FloatArray>) = Unit
 }
 
 /** One saved vector: the memory's [nodeId], the hash of the text it was made from, and the vector as the embedder returned it. */

@@ -1,11 +1,11 @@
 //! Consolidation: overlapping memories become one.
 //!
-//! Three judge, each of one thing. The graphs and the vectors say which memories belong together: a `SimilarTo` link at the policy's
-//! weight, a link the vector model made, or an association between two memories that say one act of one thing ([`super::names`]). The
+//! Three judge, each of one thing. The vectors and the graphs say which memories belong together: a pair the vector model finds alike, or one
+//! that says one act of one thing ([`super::names`]). The pairs are found when they are needed ([`super::alike`]) and not stored. The
 //! graphs say what is the same thing. The vectors choose the sentence: of the ways to say both in one ([`join`], [`super::writer`]), the
 //! one closest in meaning to both. The new memory says what its members said, in their own words and no others. Nothing is chosen
 //! between, marked or removed: the members stay as they are, linked from the new memory (`ConsolidatedFrom`), and the new memory takes
-//! over their links to the rest of the bank, so it can be merged again later.
+//! over what diverges from them, and is found by its own vector, so it can be merged again later.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -474,15 +474,12 @@ fn memory_of(bank: &Bank, members: &[&Node], text: String, ids: &[String], now: 
     }
 }
 
-/// The members' links to the rest of the bank, from the memory each went into (`into`); the strongest where several members had one.
+/// What the members diverge from and the variants they state, from the memory each went into (`into`); the strongest where several members had one.
 fn carried_links(bank: &Bank, into: &HashMap<&str, String>, now: i64) -> Vec<Edge> {
     let mut order: Vec<String> = Vec::new();
     let mut carried: HashMap<String, Edge> = HashMap::new();
     for edge in &bank.edges {
-        let undirected = matches!(
-            edge.relation,
-            Relation::SimilarTo | Relation::AssociatedWith | Relation::Diverges
-        );
+        let undirected = edge.relation == Relation::Diverges;
         // An attestation runs from the memory to the variant it states.
         if !undirected && edge.relation != Relation::Attests {
             continue;
@@ -743,7 +740,9 @@ mod tests {
         other.source_episode_ids = vec!["e".into()];
         bank.nodes.push(other);
         bank.edges
-            .push(Edge::new("a", "z", "n1", Relation::AssociatedWith, 0.6, 0));
+            .push(Edge::new("a", "z", "n1", Relation::Diverges, 0.6, 0));
+        bank.edges
+            .push(Edge::new("b", "z", "n0", Relation::AssociatedWith, 0.6, 0));
         let batch = consolidate(
             &bank,
             &Policy::default(),
@@ -753,12 +752,11 @@ mod tests {
             None,
             &Vectors::default(),
         );
-        assert!(batch
-            .edges
-            .iter()
-            .any(|e| e.relation == Relation::AssociatedWith
-                && e.from == batch.nodes[0].id
-                && e.to == "z"));
+        assert!(batch.edges.iter().any(|e| e.relation == Relation::Diverges
+            && e.from == batch.nodes[0].id
+            && e.to == "z"));
+        let found_again = |e: &Edge| e.relation == Relation::AssociatedWith;
+        assert!(!batch.edges.iter().any(found_again));
         bank.nodes.extend(batch.nodes);
         bank.edges.extend(batch.edges);
         assert_eq!(

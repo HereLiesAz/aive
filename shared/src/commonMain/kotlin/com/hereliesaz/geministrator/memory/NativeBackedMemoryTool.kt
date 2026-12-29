@@ -108,7 +108,7 @@ internal class NativeBackedMemoryTool(
     }
 
     /**
-     * The vector of every memory without one in the embedder's space is made and saved here before the recall, in the memory's own bank (a bank
+     * The vector of every memory, and of every tag, without one in the embedder's space is made and saved here before the recall, in the memory's own bank (a bank
      * with nowhere to save them, a shared bank, is left as it is: by a model it recalls by words). Stops when the model fails over to another space.
      * On a strained device ([ResourceLevers.embedBatch] below full) one recall embeds no more than that many, over all the banks; the rest
      * recall by words until a later recall reaches them.
@@ -131,6 +131,15 @@ internal class NativeBackedMemoryTool(
                 }
                 NativeVectorsEpoch.saved()
                 if (budget != Int.MAX_VALUE) budget -= fresh.size
+            }
+            // Words the built-in embedder has never met are near nothing, so only a model's vectors link tags.
+            while (budget > 0 && !embedder.id.startsWith(HASHING_ID)) {
+                val tags = runCatchingCancellable { saved.tagsWithoutVectors(space, minOf(batch, budget)) }.getOrDefault(emptyList())
+                if (tags.isEmpty()) break
+                val embedded = embedder.embed(tags)
+                if (embedder.space != space || embedded.size != tags.size) return
+                if (runCatchingCancellable { saved.linkTags(space, tags, embedded) }.isFailure) break
+                if (budget != Int.MAX_VALUE) budget -= tags.size
             }
             if (bank.store.bankFilePath == null && mirrorOf(bank).syncVectors(space)) NativeVectorsEpoch.saved()
         }

@@ -32,7 +32,7 @@ const ID_CHUNK: usize = 500;
 /// Vectors read back at a time.
 const VECTOR_PAGE: usize = 1_000;
 
-/// The DDL of the Rust-native layout, in creation order. `memory_text` holds every string once, found by its hash; an `id`, a `term` or a
+/// The DDL of the Rust-native layout, in creation order; the graph of tags has its own ([`super::tags::TABLES`]). `memory_text` holds every string once, found by its hash; an `id`, a `term` or a
 /// `space` in another table is the number of its row. A link is found by the hash of its id (`key`). Bodies are `postcard` blobs; `kind`,
 /// `relation`, `stage` and `status` are the `code()` of the enum; `clerk` is 1 for the six clerk-made kinds. The partial index on
 /// `created_at` serves `recent_clerk_nodes` (newest first, stops at the page); `memory_edge_relation_to` serves the relation reads.
@@ -252,7 +252,7 @@ fn upgrade_from_2(conn: &Connection) -> Result<()> {
     for table in tables {
         tx.execute_batch(&format!("DROP TABLE {table}"))?;
     }
-    for ddl in SCHEMA {
+    for ddl in SCHEMA.iter().chain(&super::tags::TABLES) {
         tx.execute_batch(ddl)?;
     }
     write_mutation(&tx, &all)?;
@@ -339,7 +339,7 @@ impl SqlMemoryStore {
             }
             {
                 let tx = conn.unchecked_transaction()?;
-                for ddl in SCHEMA {
+                for ddl in SCHEMA.iter().chain(&super::tags::TABLES) {
                     tx.execute_batch(ddl)?;
                 }
                 tx.commit()?;
@@ -355,6 +355,9 @@ impl SqlMemoryStore {
             )));
         }
         let writable = !conn.is_readonly("main")?;
+        if writable {
+            super::tags::ensure(&conn)?;
+        }
         Ok(Self {
             conn: Mutex::new(conn),
             writable,
@@ -367,7 +370,7 @@ impl SqlMemoryStore {
         self.writable
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(super) fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|p| p.into_inner())
     }
 
@@ -1003,6 +1006,15 @@ impl SqlMemoryStore {
 
     // ---- vectors ------------------------------------------------------------------------------------------
 
+    /// The spaces the bank has vectors in.
+    pub fn vector_spaces(&self) -> Result<Vec<String>> {
+        Self::strings(
+            &Texts::new(&self.lock()),
+            "SELECT DISTINCT space FROM memory_vector ORDER BY space",
+            &[],
+        )
+    }
+
     /// How many vectors of `space` the bank has saved.
     pub fn vector_count(&self, space: &str) -> Result<usize> {
         let conn = self.lock();
@@ -1394,6 +1406,7 @@ fn write_mutation(tx: &Connection, m: &MemoryStoreMutation) -> Result<()> {
             body
         ])?;
     }
+    super::tags::write(texts, &m.nodes_to_add, &m.edges_to_add)?;
     for q in &m.queue_upserts {
         tx.prepare_cached(
             "INSERT OR REPLACE INTO memory_queue(id, sequence, status, body) VALUES (?, ?, ?, ?)",

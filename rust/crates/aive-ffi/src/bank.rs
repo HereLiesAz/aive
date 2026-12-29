@@ -456,6 +456,29 @@ impl NativeBank {
         Ok(vectors)
     }
 
+    /// Up to `limit` tags of the bank's memories with no vector in `space`, for [`Self::link_tags`].
+    pub fn tags_without_vectors(&self, space: String, limit: u32) -> Result<Vec<String>, FfiError> {
+        self.store
+            .tags_without_vectors(&space, size(limit))
+            .map_err(owned)
+    }
+
+    /// Puts `tags`, each with the vector at its place in `vectors`, into the graph of tags of `space`.
+    pub fn link_tags(
+        &self,
+        space: String,
+        tags: Vec<String>,
+        vectors: Vec<Vec<f32>>,
+    ) -> Result<(), FfiError> {
+        if tags.len() != vectors.len() {
+            return Err(FfiError::Memory {
+                reason: "every tag needs a vector".into(),
+            });
+        }
+        let tags: Vec<_> = tags.into_iter().zip(vectors).collect();
+        self.store.link_tags(&space, &tags).map_err(owned)
+    }
+
     /// Saves (or replaces) vectors in `space`, float32 encoded, in one transaction.
     pub fn save_vectors(&self, space: String, vectors: Vec<BankVector>) -> Result<(), FfiError> {
         let vectors: Vec<StoredVector> = vectors

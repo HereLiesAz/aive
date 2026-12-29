@@ -1203,7 +1203,7 @@ class MemoryLayerController(
             packets += runCatchingCancellable { layerFor(workflow).store.read().workable(settings.value.policy).size }.getOrDefault(0)
         }
         val (short, long) = upkeepPendingBanks.partition { costs.estimate("upkeep:$it", DEFAULT_UPKEEP_MILLIS) <= SleepState.HEAVY_SHORT_MILLIS }
-        // Memories the second stage has not vectored yet (a bounded count), and banks whose mycelial layout was never made.
+        // Memories and tags the second stage has not vectored yet (a bounded count), and banks whose mycelial layout was never made.
         val second = secondEmbedder() ?: installedSecondEmbedder()
         var secondLeft = 0
         var noLayout = 0
@@ -1211,6 +1211,7 @@ class MemoryLayerController(
             val store = runCatchingCancellable { banks.store(workflow) }.getOrNull() ?: continue
             if (second != null) secondLeft += runCatchingCancellable { store.clerkNodesWithoutVectors(second.space, SECOND_STAGE_COUNT_CAP).size }.getOrDefault(0)
             val vectors = store.vectors ?: continue
+            if (second != null) secondLeft += runCatchingCancellable { vectors.tagsWithoutVectors(second.space, SECOND_STAGE_COUNT_CAP).size }.getOrDefault(0)
             val first = runCatchingCancellable { store.firstNodeId() }.getOrNull() ?: continue
             if (runCatchingCancellable { vectors.fetch(MycelialLayoutCache.SPACE, listOf(first.value)) }.getOrNull().isNullOrEmpty()) noLayout++
         }

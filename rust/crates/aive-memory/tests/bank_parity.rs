@@ -50,7 +50,12 @@ fn a_fresh_bank_holds_exactly_the_rust_native_schema() {
         .unwrap()
         .map(|r| r.unwrap())
         .collect();
-    let schema: Vec<String> = SCHEMA.iter().map(|s| s.to_string()).collect();
+    let tables = aive_memory::bank::tags::TABLES;
+    let schema: Vec<String> = SCHEMA
+        .iter()
+        .chain(&tables)
+        .map(|s| s.to_string())
+        .collect();
     assert_eq!(held, schema);
     assert_eq!(
         c.query_row::<String, _, _>("PRAGMA journal_mode", [], |r| r.get(0))

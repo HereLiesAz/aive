@@ -9,13 +9,13 @@
 
 use super::assoc::{fan_damping, weighted_traversal_score};
 use super::bank_recall::{BankRecall, SharedBankRecalls};
-use super::index::RecallIndex;
+use super::index::{keyword_forms, RecallIndex};
 use super::vectors::{new_index, rescore_exact, TextEmbedder, VectorIndex, BINARY_RERANK_FACTOR};
 use crate::bank::budget::{snapshot_size, BankBudget};
 use crate::bank::codec::{cmp_utf16, java_string_hash, normalized};
 use crate::bank::model::*;
 use crate::bank::store::SqlMemoryStore;
-use crate::bank::terms::memory_terms;
+use crate::bank::terms::{memory_terms, query_tokens};
 use crate::consolidate::adapter;
 use crate::consolidate::context::{Contexts, Item, Link};
 use crate::consolidate::language::WordNetLexicon;
@@ -800,6 +800,58 @@ impl GraphRecall {
         Ok(bundle)
     }
 
+    /// `bundle` with the few memories nearest to it through the graph of tags: those that hold a tag linked to one the question names, or to
+    /// one its best memory holds. Like the ones [`Self::with_context`] adds, they come last and take the place of none.
+    fn with_tags(
+        &self,
+        index: &RecallIndex,
+        active: &ActiveScope<'_>,
+        named: &[String],
+        mut bundle: MemoryRecallBundle,
+    ) -> Result<MemoryRecallBundle> {
+        let query = &bundle.query;
+        let (Some(space), Some(best), Some(last)) =
+            (&self.context_space, bundle.hits.first(), bundle.hits.last())
+        else {
+            return Ok(bundle);
+        };
+        if query.valid_at_epoch_millis.is_some() {
+            return Ok(bundle);
+        }
+        let mut tags = named.to_vec();
+        let mut near: HashMap<MemoryNodeId, f32> = HashMap::new();
+        for bank in &self.banks {
+            tags.extend(bank.store.tags_of(&best.node.id)?.into_iter().map(|t| t.0));
+        }
+        for bank in &self.banks {
+            for (id, closeness) in bank.store.memories_near_tags(space, &tags)? {
+                let held = near.entry(id).or_default();
+                *held = held.max(closeness);
+            }
+        }
+        let kinds = query.resolution.node_kinds();
+        for hit in &bundle.hits {
+            near.remove(&hit.node.id);
+        }
+        let mut near: Vec<(Arc<MemoryNode>, f32)> = near
+            .into_iter()
+            .filter(|(id, _)| active.contains(id))
+            .filter_map(|(id, closeness)| Some((index.node(&id)?, closeness)))
+            .filter(|(node, _)| kinds.contains(&node.kind))
+            .collect();
+        near.sort_by(|a, b| {
+            b.1.total_cmp(&a.1)
+                .then_with(|| cmp_utf16(&a.0.id.value, &b.0.id.value))
+        });
+        let added: Vec<MemoryRecallHit> = near
+            .into_iter()
+            .take(CONTEXT_NEIGHBOURS)
+            .map(|(node, closeness)| hit_of(index, query, node, last.score * closeness.min(1.0)))
+            .collect();
+        bundle.hits.extend(added);
+        Ok(bundle)
+    }
+
     /// `seeds` re-ordered by the second stage's vectors, where it has made any for them.
     fn reranked(&self, seeds: Vec<Seed>, text: &str) -> Vec<Seed> {
         let Some(second) = &self.second_embedder else {
@@ -973,6 +1025,14 @@ impl GraphRecall {
         let seeds = self.reranked(merged, &query.text);
         let bundle = recall_from_seeds(&index, query, &seeds, &active, &keywords, &semantic);
         let bundle = self.with_context(&index, &active, bundle)?;
+        let word_net = self.word_net.as_deref().map(|w| w as &dyn WordNetLexicon);
+        let mut named = query_tokens_and_runs(&query.text);
+        named.extend(
+            keyword_terms
+                .iter()
+                .flat_map(|t| keyword_forms(t, word_net)),
+        );
+        let bundle = self.with_tags(&index, &active, &named, bundle)?;
         Ok(self.with_links(&index, bundle))
     }
 
@@ -1014,6 +1074,7 @@ impl GraphRecall {
             &HashMap::new(),
         );
         let bundle = self.with_context(&index, &active, bundle)?;
+        let bundle = self.with_tags(&index, &active, &phrases, bundle)?;
         Ok(self.with_links(&index, bundle))
     }
 
@@ -1080,6 +1141,20 @@ impl GraphRecall {
             )
             .hits)
     }
+}
+
+/// Everything `text` could name a tag by: its words but the stopwords, and every two and three that stand together.
+fn query_tokens_and_runs(text: &str) -> Vec<String> {
+    let tokens = query_tokens(text);
+    let mut out: Vec<String> = tokens
+        .iter()
+        .filter(|t| !RECALL_STOPWORDS.contains(&t.as_str()))
+        .cloned()
+        .collect();
+    for n in 2..=3 {
+        out.extend(tokens.windows(n).map(|w| w.join(" ")));
+    }
+    out
 }
 
 /// The caller's terms at weight 1 (stopwords dropped unless nothing else is left); expansions at 0.4.

@@ -15,6 +15,7 @@ pub mod lineage;
 pub mod model;
 mod rows;
 pub mod store;
+pub mod tags;
 pub mod terms;
 mod text;
 

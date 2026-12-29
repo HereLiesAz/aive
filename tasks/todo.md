@@ -17,6 +17,11 @@ Today: a session's text is stored three times (episode, sections, context memori
 - [x] Sentences that share no words: the graphs say what is one thing and one act, the vectors choose the sentence
 - [x] Graph of vectors: a lookup by surroundings for memories and things; a consolidated memory stands in for its members
 - [x] Recall adds what it finds; ties kept by words and meaning
+- [x] Graph of tags in the bank, its links decided by the graph, and recall through it (beside the context step: on the real chat 92% with context alone, 92-93% with both, 85% with neither)
+- [x] Merging finds its pairs from saved vectors and stores none
+- [ ] Stop making links between memories and summaries of links; delete what made them
+- [ ] Take tag nodes and their `Indexes` links out; words are looked up on disk, not in RAM
+- [ ] Fold habits: runs of one action become the habit, with its counts
 - [ ] Keep the graph of vectors between runs instead of making it on the first recall
 - [ ] The lower vector cutoff for linking memories (links need 0.75; the owner's example pair scores 0.43): the owner's to set
 - [x] Remove `Supersedes`: writer, recall mask, BM25 masking, `validUntil`, pass exclusions

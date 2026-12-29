@@ -995,6 +995,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_first_node_id(
     ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_link_tags(
+    ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_load_vectors_page(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_memory_count(
@@ -1018,6 +1020,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_aive_ffi_checksum_method_nativebank_save_vectors(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_sections_by_ids(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativebank_tags_without_vectors(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_term_memory_count(
     ): Int
@@ -1139,6 +1143,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_nativebank_first_node_id(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_link_tags(`ptr`: Long,`space`: RustBuffer.ByValue,`tags`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_aive_ffi_fn_method_nativebank_load_vectors_page(`ptr`: Long,`space`: RustBuffer.ByValue,`after`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_nativebank_memory_count(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1162,6 +1168,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_method_nativebank_save_vectors(`ptr`: Long,`space`: RustBuffer.ByValue,`vectors`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_aive_ffi_fn_method_nativebank_sections_by_ids(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_method_nativebank_tags_without_vectors(`ptr`: Long,`space`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_nativebank_term_memory_count(`ptr`: Long,`term`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
@@ -1617,7 +1625,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_consolidate_pair_summaries() and 0xFFFF) != 1188) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_similar() and 0xFFFF) != 37409) {
+    if ((lib.uniffi_aive_ffi_checksum_func_consolidate_similar() and 0xFFFF) != 63774) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_pair_summary_texts() and 0xFFFF) != 42862) {
@@ -1914,6 +1922,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_method_nativebank_first_node_id() and 0xFFFF) != 21177) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_link_tags() and 0xFFFF) != 23557) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_method_nativebank_load_vectors_page() and 0xFFFF) != 14949) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1948,6 +1959,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_nativebank_sections_by_ids() and 0xFFFF) != 8609) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativebank_tags_without_vectors() and 0xFFFF) != 33994) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_method_nativebank_term_memory_count() and 0xFFFF) != 44602) {
@@ -3606,6 +3620,11 @@ public interface NativeBankInterface {
     fun `firstNodeId`(): kotlin.String?
     
     /**
+     * Puts `tags`, each with the vector at its place in `vectors`, into the graph of tags of `space`.
+     */
+    fun `linkTags`(`space`: kotlin.String, `tags`: List<kotlin.String>, `vectors`: List<List<kotlin.Float>>)
+    
+    /**
      * One page of the vectors saved for `space` after memory `after` (empty for the first page), at most `limit`.
      */
     fun `loadVectorsPage`(`space`: kotlin.String, `after`: kotlin.String, `limit`: kotlin.UInt): BankVectorPage
@@ -3664,6 +3683,11 @@ public interface NativeBankInterface {
      * The sections (`MemorySection` bodies) with these ids, unknown ids skipped.
      */
     fun `sectionsByIds`(`ids`: List<kotlin.String>): List<kotlin.String>
+    
+    /**
+     * Up to `limit` tags of the bank's memories with no vector in `space`, for [`Self::link_tags`].
+     */
+    fun `tagsWithoutVectors`(`space`: kotlin.String, `limit`: kotlin.UInt): List<kotlin.String>
     
     /**
      * How many clerk-made memories hold `term`.
@@ -4010,6 +4034,25 @@ open class NativeBank: Disposable, AutoCloseable, NativeBankInterface
 
     
     /**
+     * Puts `tags`, each with the vector at its place in `vectors`, into the graph of tags of `space`.
+     */
+    @Throws(FfiException::class)override fun `linkTags`(`space`: kotlin.String, `tags`: List<kotlin.String>, `vectors`: List<List<kotlin.Float>>)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_link_tags(
+        it,
+        
+        FfiConverterString.lower(`space`),
+        FfiConverterSequenceString.lower(`tags`),
+        FfiConverterSequenceSequenceFloat.lower(`vectors`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * One page of the vectors saved for `space` after memory `after` (empty for the first page), at most `limit`.
      */
     @Throws(FfiException::class)override fun `loadVectorsPage`(`space`: kotlin.String, `after`: kotlin.String, `limit`: kotlin.UInt): BankVectorPage {
@@ -4220,6 +4263,25 @@ open class NativeBank: Disposable, AutoCloseable, NativeBankInterface
         it,
         
         FfiConverterSequenceString.lower(`ids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Up to `limit` tags of the bank's memories with no vector in `space`, for [`Self::link_tags`].
+     */
+    @Throws(FfiException::class)override fun `tagsWithoutVectors`(`space`: kotlin.String, `limit`: kotlin.UInt): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativebank_tags_without_vectors(
+        it,
+        
+        FfiConverterString.lower(`space`),
+        FfiConverterUInt.lower(`limit`),_status)
 }
     }
     )
@@ -22694,7 +22756,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * **Consolidation**: memories the graphs and the vectors put together become one that says what they said, in their place in the graph; the
+         * **Consolidation**: memories the bank's saved vectors and the graphs put together become one that says what they said, in their place in the graph; the
          * members stay as they are, linked from it ([`consolidation`]). `protected_episode_ids` are the other unfinished entries' episodes (their
          * memories are left alone); `project_id` scopes the pass. `vectors` are those of `texts`, in the vector model's space; without a model
          * (`by_vectors` false) the first way of saying two in one is taken. Before [`crate::memory::load_word_net`] and
