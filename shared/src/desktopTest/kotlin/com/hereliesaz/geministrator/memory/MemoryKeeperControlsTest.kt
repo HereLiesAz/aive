@@ -173,7 +173,7 @@ class MemoryKeeperControlsTest {
     fun stageNamesReadAsWords() {
         assertEquals("sectioner", MemoryMicroAgentRole.Sectioner.stageWords())
         assertEquals("salience filter", MemoryMicroAgentRole.SalienceFilter.stageWords())
-        assertEquals("condensation rewriter", MemoryMicroAgentRole.CondensationRewriter.stageWords())
+        assertEquals("association linker", MemoryMicroAgentRole.AssociationLinker.stageWords())
     }
 
     @Test

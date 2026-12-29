@@ -50,8 +50,7 @@ import com.hereliesaz.geministrator.memory.webNoteFilesNatively
 import com.hereliesaz.geministrator.memory.webLayoutNatively
 import com.hereliesaz.geministrator.memory.procedural.formSlottedSequencesNatively
 import com.hereliesaz.geministrator.memory.LineageMemoryStore
-import com.hereliesaz.geministrator.memory.loadNativeWordNet
-import com.hereliesaz.geministrator.memory.MemoryLanguageResources
+import com.hereliesaz.geministrator.memory.MemoryLanguage
 import com.hereliesaz.geministrator.memory.MemoryEdge
 import com.hereliesaz.geministrator.memory.MemoryEdgeId
 import com.hereliesaz.geministrator.memory.MemoryEpisode
@@ -1394,9 +1393,7 @@ class NativeCoreParityTest {
     @Test
     fun theNativeClerksWriteWhatTheKotlinClerksWrite() = runBlocking {
         NativeCore.require()
-        // The Kotlin category clerk loads the WordNet itself; Rust is handed the same one, as the memory tool hands it.
-        MemoryLanguageResources.get()
-        loadNativeWordNet(MemoryLanguageResources.wordNetGzipped())
+        MemoryLanguage.load()
         val now = 9L
         val texts = listOf(
             "Gradle builds are slow because the daemon restarts on every change to the build script. Keeper preferences are stored per project.",
@@ -1409,7 +1406,7 @@ class NativeCoreParityTest {
             ),
             MemoryMicroAgentRole.PhraseSynthesizer to workPacket(
                 MemoryConsolidationStage.Phrases,
-                texts.mapIndexed { i, t -> workItem("sec-$i", "section", t) },
+                texts.mapIndexed { i, t -> workItem("ctx-$i", "node:Context", t) },
             ),
             MemoryMicroAgentRole.SummarySynthesizer to workPacket(
                 MemoryConsolidationStage.Summaries,

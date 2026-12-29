@@ -19,14 +19,12 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
  * Workflow banks and lineage: continuation, merge, project access, provenance, migration,
- * bridge-folded contrasts, the size curve and time ranges.
+ * consolidated contrasts, the size curve and time ranges.
  */
 class MemoryLineageBanksTest {
     private inner class World {
@@ -139,8 +137,6 @@ class MemoryLineageBanksTest {
         assertEquals(listOf("b1"), a1.conflicts.map { it.id.value })
         assertEquals(listOf("a", "m"), a1.provenance!!.lineagePath)
         assertEquals(listOf("b", "m"), hits.single { it.node.id.value == "b1" }.provenance!!.lineagePath)
-        // Neither side is superseded: nothing was resolved.
-        assertTrue(w.view("m").read().edges.none { it.relation == MemoryRelationKind.Supersedes })
     }
 
     @Test
@@ -232,7 +228,7 @@ class MemoryLineageBanksTest {
     }
 
     @Test
-    fun aCondensationAfterAMergeIsTaggedWithTheMergeAndReachesBothLineages() = runBlocking<Unit> {
+    fun aConsolidationAfterAMergeIsTaggedWithTheMergeAndReachesBothLineages() = runBlocking<Unit> {
         val w = World()
         w.memory.registerWorkflow("a", "P")
         w.memory.registerWorkflow("b", "P")
@@ -255,19 +251,18 @@ class MemoryLineageBanksTest {
                 ),
             ),
         )
-        val policy = MemoryConsolidationPolicy()
-        val consolidator = MemoryConsolidator(view, condenser(), policy)
+        val consolidator = MemoryConsolidator(view, noClerk)
         repeat(20) { if (consolidator.processNext(10L) is MemoryConsolidationResult.Idle) return@repeat }
 
         val after = view.read()
-        val generalized = after.nodes.single { it.id.value.startsWith("g-") }
-        assertEquals("m", generalized.metadata[PRODUCED_BY_WORKFLOW])
-        val sources = after.edges.filter { it.relation == MemoryRelationKind.ConsolidatedFrom && it.from == generalized.id }.map { it.to }
+        val consolidated = after.nodes.single { it.id.value.startsWith("consolidated:") }
+        assertEquals("m", consolidated.metadata[PRODUCED_BY_WORKFLOW])
+        val sources = after.edges.filter { it.relation == MemoryRelationKind.ConsolidatedFrom && it.from == consolidated.id }.map { it.to }
         val sourceWorkflows = sources.mapNotNull { id -> after.nodes.single { it.id == id }.metadata[PRODUCED_BY_WORKFLOW] }.toSet()
         assertEquals(setOf("a", "b", "m"), sourceWorkflows)
         // The lineage is derived from the DAG, not stored on the memory.
         assertEquals(setOf("a", "b"), w.lineage.ancestorsOf("m").toSet())
-        assertTrue(generalized.metadata.keys.none { "lineage" in it.lowercase() })
+        assertTrue(consolidated.metadata.keys.none { "lineage" in it.lowercase() })
         // The ancestors' banks hold nothing new.
         assertEquals(listOf("a1"), w.banks.store("a").read().nodes.map { it.id.value })
     }
@@ -306,52 +301,36 @@ class MemoryLineageBanksTest {
         assertTrue(w.view("wf").read().nodes.none { it.kind == MemoryNodeKind.Deliberation })
     }
 
-    // ---- contrasts folded by a bridge ------------------------------------------------------------------
+    // ---- contrasts consolidated ------------------------------------------------------------------------
 
     @Test
-    fun aContrastFoldedByABridgeIsOneCurrentMemoryOfTheConsolidatingWorkflowAndReopensOnNewContrast() = runBlocking<Unit> {
+    fun aConsolidatedContrastKeepsBothSides() = runBlocking<Unit> {
         val w = World()
         w.memory.registerWorkflow("wf", "P")
-        val orders = "The billing service stores orders in Postgres. It runs in the staging cluster."
-        w.write("wf", "c1" to orders, at = 1L)
-        w.write("wf", "c2" to orders.replace("Postgres", "MySQL"), at = 2L)
-        // Later an agent noticed the two disagree, went and looked, and said so; that session was banked.
-        w.write("wf", "c3" to "Billing service stores orders, runs staging cluster: Postgres, not MySQL.", at = 5L)
+        w.write("wf", "c1" to "The billing port is 8080.", at = 1L)
+        w.write("wf", "c2" to "The billing port is 9090.", at = 2L)
         val view = w.view("wf")
-        val banked = view.read()
         assertTrue(
             view.commit(
-                banked.revision,
+                view.read().revision,
                 MemoryStoreMutation(
-                    queueUpserts = listOf("c1", "c2", "c3").mapIndexed { index, id ->
+                    edgesToAdd = listOf(MemoryEdge(MemoryEdgeId("sim"), MemoryNodeId("c1"), MemoryNodeId("c2"), MemoryRelationKind.SimilarTo, 0.95f, 5L)),
+                    queueUpserts = listOf("c1", "c2").mapIndexed { index, id ->
                         MemoryQueueEntry(MemoryQueueId("q-$id"), index + 1L, MemoryEpisodeId("e-$id"), stage = MemoryConsolidationStage.Consolidation, createdAtEpochMillis = 1L)
                     },
                 ),
             ),
         )
-        val noClerk = object : MemoryManagerAgent {
-            override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch = error("a bridge fold asks no clerk")
-        }
-        val consolidator = MemoryConsolidator(
-            view, noClerk,
-            MemoryConsolidationPolicy(),
-        )
-        // The contrast step marks c1 and c2 as it reaches them; the bridge is c3's own entry.
+        val consolidator = MemoryConsolidator(view, noClerk)
         var passes = 0
         while (consolidator.processNext(10L) !is MemoryConsolidationResult.Idle) assertTrue(++passes < 80, "consolidation did not finish")
 
-        val current = w.memory.recallFor("wf", "billing orders").single()
-        assertTrue(current.node.id.value.startsWith("bridge:"))
-        assertTrue(current.conflicts.isEmpty(), "a folded contrast is recalled as one memory")
-        assertEquals("wf", current.node.metadata[PRODUCED_BY_WORKFLOW])
-        // History: the two sides and the bridge, all kept.
-        assertEquals(setOf("c1", "c2", "c3"), view.read().historyOf(current.node.id).filter { it.kind == MemoryNodeKind.Context }.map { it.id.value }.toSet())
-
-        // New contrasting evidence reopens it as a live divergence.
-        w.write("wf", "c4" to "The billing service stores orders in SQLite. It runs in the staging cluster.", at = 6L)
-        view.commit(view.read().revision, view.nativeContrast(MemoryEpisodeId("e-c4"), 7L))
-        val reopened = w.memory.recallFor("wf", "billing orders").single { it.node.id == current.node.id }
-        assertEquals(listOf("c4"), reopened.conflicts.map { it.id.value })
+        val one = view.read().nodes.single { it.id.value.startsWith("consolidated:") }
+        assertTrue("8080" in one.text && "9090" in one.text, one.text)
+        assertEquals("wf", one.metadata[PRODUCED_BY_WORKFLOW])
+        // What it was made from is kept, and still recalled.
+        assertEquals(setOf("c1", "c2"), view.read().historyOf(one.id).map { it.id.value }.toSet())
+        assertTrue(w.memory.recallFor("wf", "billing port").map { it.node.id.value }.containsAll(listOf("c1", "c2", one.id.value)))
     }
 
     // ---- the size curve -----------------------------------------------------------------------------
@@ -395,23 +374,6 @@ class MemoryLineageBanksTest {
         // A young memory joining pulls the life position back up the curve.
         val young = memoryRewriteState(listOf(old, MemorySizeState(200, 200, 0.0, weight = 3.0))).second
         assertTrue(young < pass)
-    }
-
-    @Test
-    fun theStoreRejectsARewriteThatDoesNotShrink() = runBlocking<Unit> {
-        val long = "x".repeat(900)
-        val base = MemorySnapshot(episodes = listOf(episode("a", "w")), nodes = listOf(node("a", long)))
-        val store = rustMemoryStore(base)
-        val grown = node("v", long + " more").copy(sourceEpisodeIds = setOf(MemoryEpisodeId("e-a")))
-        assertFailsWith<IllegalArgumentException> {
-            store.commit(
-                store.revision(),
-                MemoryStoreMutation(
-                    nodesToAdd = listOf(grown),
-                    edgesToAdd = listOf(MemoryEdge(MemoryEdgeId("v-s-a"), grown.id, MemoryNodeId("a"), MemoryRelationKind.Supersedes, createdAtEpochMillis = 1L)),
-                ),
-            )
-        }
     }
 
     @Test
@@ -460,21 +422,7 @@ class MemoryLineageBanksTest {
         assertEquals("~3 times, 1970-01-01", MemoryTimeRange.label(before.nodes.single()))
     }
 
-    private fun condenser() = object : MemoryManagerAgent {
-        override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch {
-            val generalized = MemoryNode(
-                id = MemoryNodeId("g-${packet.packetKey}"),
-                kind = MemoryNodeKind.Context,
-                text = packet.items.first().text,
-                sourceEpisodeIds = packet.items.flatMapTo(linkedSetOf()) { item ->
-                    item.metadata["sourceEpisodeIds"].orEmpty().split(',').filter(String::isNotBlank).map(::MemoryEpisodeId)
-                },
-                createdAtEpochMillis = 10L,
-            )
-            return MemoryMutationBatch(
-                nodesToAdd = listOf(generalized),
-                edgesToAdd = packet.items.map { MemoryEdge(MemoryEdgeId("${generalized.id.value}-${it.id}"), generalized.id, MemoryNodeId(it.id), MemoryRelationKind.ConsolidatedFrom, createdAtEpochMillis = 10L) },
-            )
-        }
+    private val noClerk = object : MemoryManagerAgent {
+        override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch = error("consolidation asks no clerk")
     }
 }

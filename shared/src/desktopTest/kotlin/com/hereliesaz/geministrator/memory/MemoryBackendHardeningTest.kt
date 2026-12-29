@@ -140,7 +140,7 @@ class MemoryBackendHardeningTest {
     }
 
     @Test
-    fun priorityCondensationCannotSupersedeNodesFromPausedEpisode() = runBlocking {
+    fun priorityConsolidationLeavesTheMemoriesOfAnUnfinishedEpisodeAlone() = runBlocking {
         val pausedEpisode = episode(id = "paused", projectId = "project")
         val priorityEpisode = episode(id = "priority", projectId = "project")
         val pausedNodes = contextCluster("paused", pausedEpisode.id, 10L)
@@ -180,46 +180,17 @@ class MemoryBackendHardeningTest {
         )
 
         val manager = object : MemoryManagerAgent {
-            override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch {
-                assertEquals(priorityEntry.id, packet.queueId)
-                assertTrue(packet.items.all { it.id.startsWith("priority-") })
-                val generalized = MemoryNode(
-                    id = MemoryNodeId("priority-generalized"),
-                    kind = MemoryNodeKind.Context,
-                    text = "priority generalized context",
-                    sourceEpisodeIds = setOf(priorityEpisode.id),
-                    createdAtEpochMillis = 50L,
-                )
-                return MemoryMutationBatch(
-                    nodesToAdd = listOf(generalized),
-                    // ConsolidatedFrom only: Supersedes is written by the engine, never a clerk.
-                    edgesToAdd = packet.items.mapIndexed { index, item ->
-                        MemoryEdge(
-                            id = MemoryEdgeId("condensed-$index"),
-                            from = generalized.id,
-                            to = MemoryNodeId(item.id),
-                            relation = MemoryRelationKind.ConsolidatedFrom,
-                            createdAtEpochMillis = 50L,
-                        )
-                    },
-                )
-            }
+            override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch = error("consolidation asks no clerk")
         }
-        val policy = MemoryConsolidationPolicy(
-            maxPacketItems = 4,
-            maxPacketChars = 4_000,
-            condensationBatchSize = 2,
-        )
 
-        val result = MemoryConsolidator(store, manager, policy).processNext(60L)
-        assertIs<MemoryConsolidationResult.Applied>(result)
+        val result = MemoryConsolidator(store, manager).processNext(60L)
+        assertIs<MemoryConsolidationResult.Completed>(result)
         assertEquals(priorityEntry.id, result.queueId)
 
-        val condensed = store.read().edges
-            .filter { it.relation == MemoryRelationKind.ConsolidatedFrom || it.relation == MemoryRelationKind.Supersedes }
+        val consolidated = store.read().edges
+            .filter { it.relation == MemoryRelationKind.ConsolidatedFrom }
             .mapTo(hashSetOf()) { it.to }
-        assertTrue(priorityNodes.any { it.id in condensed })
-        assertFalse(pausedNodes.any { it.id in condensed })
+        assertEquals(priorityNodes.mapTo(hashSetOf()) { it.id }, consolidated)
     }
 
     private fun episode(
@@ -249,7 +220,7 @@ class MemoryBackendHardeningTest {
             MemoryNode(
                 id = MemoryNodeId("$prefix-$index"),
                 kind = MemoryNodeKind.Context,
-                text = "$prefix context ${'a' + (index - 1)}", // no digits: members that differ in a number never condense
+                text = "The $prefix queue waits for the gateway.",
                 sourceEpisodeIds = setOf(episodeId),
                 createdAtEpochMillis = createdAt + index,
             )

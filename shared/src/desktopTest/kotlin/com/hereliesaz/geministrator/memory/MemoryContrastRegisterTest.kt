@@ -5,104 +5,42 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Contrast detection, the variant register, divergence markers, coverage-only supersession. */
+/** The variant register and divergence markers. What counts as a contrast is tested in Rust (`consolidate/contrast.rs`). */
 class MemoryContrastRegisterTest {
-    // ---- contrast detection -------------------------------------------------------------------
+    // ---- engine: register, divergence ---------------------------------------------
 
     @Test
-    fun veryLongTextsAreComparedOnTheirStartAndReturn() {
-        val long = "I chose Postgres for the database. " + "filler word ".repeat(20_000)
-        val other = "I chose MySQL for the database. " + "other word ".repeat(20_000)
-        val contrast = assertNotNull(MemoryContrast.between(long, other), "the starts differ in one filler, so it is a contrast")
-        assertTrue(contrast.frameKey.startsWith("i chose _ for the database"), contrast.frameKey)
-        assertTrue(contrast.leftFiller.startsWith("postgresql"), contrast.leftFiller)
-        assertTrue(contrast.rightFiller.startsWith("mysql"), contrast.rightFiller)
-        assertNull(MemoryContrast.between(long, long), "the same long text is no contrast")
-    }
-
-    @Test
-    fun sameFrameDifferentFillerIsAContrast() {
-        val contrast = assertNotNull(MemoryContrast.between("I chose Postgres for the database.", "I chose MySQL for the database."))
-        assertEquals("i chose _ for the database", contrast.frameKey)
-        assertEquals("postgresql", contrast.leftFiller)
-        assertEquals("mysql", contrast.rightFiller)
-        assertEquals("Postgres", contrast.leftFillerText)
-    }
-
-    @Test
-    fun aliasesOfOneNameAreNotAContrast() {
-        assertNull(MemoryContrast.between("I chose Postgres for the database.", "I chose PostgreSQL for the database."))
-    }
-
-    @Test
-    fun repeatsAndParaphrasesWithoutAFillerChangeAreNotContrasts() {
-        assertNull(MemoryContrast.between("The connection pool is shared.", "The connection pool is shared."))
-        assertNull(MemoryContrast.between("We fixed the flaky cache test today.", "We fixed the flaky cache test."))
-        assertNull(MemoryContrast.between("The router retries twice.", "Deploy notes live in the wiki."))
-    }
-
-    @Test
-    fun valuesIdentifiersAndPolarityAreFillers() {
-        assertNotNull(MemoryContrast.between("API timeout is 30 seconds.", "API timeout is 60 seconds."))
-        assertNotNull(MemoryContrast.between("Set retries in config_a.yaml.", "Set retries in config_b.yaml."))
-        assertNotNull(MemoryContrast.between("Indent with tabs.", "Indent with spaces."))
-        assertNotNull(MemoryContrast.between("The cache is enabled in release builds.", "The cache is not enabled in release builds."))
-    }
-
-    @Test
-    fun condensationGuardRefusesContrastingTexts() {
-        assertTrue(condensationWouldAdjudicate(listOf("I chose Postgres for the database.", "I chose MySQL for the database.")))
-        assertFalse(condensationWouldAdjudicate(listOf("I chose Postgres for the database.", "I chose PostgreSQL for the database.")))
-    }
-
-    // ---- engine: condensation, register, divergence ---------------------------------------------
-
-    @Test
-    fun aContrastingClusterIsNeverOfferedAndIsRegisteredAndMarked() = runBlocking<Unit> {
+    fun aContrastIsRegisteredAndMarkedAndNothingIsRanked() = runBlocking<Unit> {
         val store = store(
             "c-1" to "I chose Postgres for the database.",
             "c-2" to "I chose MySQL for the database.",
             "c-3" to "I chose Postgres for the database.",
         )
-        val offered = mutableListOf<List<String>>()
-        val manager = condenser { packet -> offered += packet.items.map { it.id } }
-
-        drain(MemoryConsolidator(store, manager, policy))
+        drain(MemoryConsolidator(store, noClerk, policy))
 
         val snapshot = store.read()
-        // The two Postgres memories may fold; the MySQL one is never in a cluster with them.
-        assertTrue(offered.none { "c-2" in it }, "a contrasting memory reached a condensation clerk: $offered")
         val divergences = snapshot.edges.filter { it.relation == MemoryRelationKind.Diverges }.map { "${it.from.value}|${it.to.value}" }.toSet()
         assertTrue(divergences.containsAll(setOf("c-1|c-2", "c-2|c-3")), "$divergences")
-        // The generalized Postgres memory inherits its sources' marker, so recalling it brings MySQL too.
-        val generalized = snapshot.nodes.single { it.id.value.startsWith("g-") }
-        assertTrue("c-2|${generalized.id.value}" in divergences, "$divergences")
 
-        val frame = snapshot.nodes.single { it.kind == MemoryNodeKind.Frame }
-        assertEquals("I chose _ for the database", frame.text)
+        val frame = snapshot.nodes.single { it.kind == MemoryNodeKind.Frame && it.text == "I chose _ for the database" }
         val variantNodes = snapshot.edges.filter { it.relation == MemoryRelationKind.VariantOf && it.to == frame.id }
             .map { edge -> snapshot.nodes.single { it.id == edge.from } }
-        assertEquals(setOf("Postgres", "MySQL"), variantNodes.map { it.text }.toSet())
+        assertTrue(variantNodes.map { it.text }.containsAll(listOf("Postgres", "MySQL")))
         fun attestations(filler: String) = snapshot.edges.filter { edge ->
             edge.relation == MemoryRelationKind.Attests && edge.to == variantNodes.single { it.text == filler }.id
         }
-        assertEquals(
-            setOf(MemoryNodeId("c-1"), MemoryNodeId("c-3"), generalized.id),
-            attestations("Postgres").map { it.from }.toSet(),
-        )
-        val mysql = attestations("MySQL").single()
-        assertEquals("2", mysql.metadata[MemoryVariantRegister.RECORDED_AT])
-        assertEquals("I chose", mysql.metadata[MemoryVariantRegister.SUBJECT])
+        assertTrue(attestations("Postgres").map { it.from.value }.containsAll(listOf("c-1", "c-3")))
+        val mysql = attestations("MySQL").single { it.from.value == "c-2" }
+        assertEquals("2", mysql.metadata["recordedAt"])
+        assertEquals("I chose", mysql.metadata["subject"])
         assertEquals("session-e-c-2", mysql.metadata["sessions"])
         assertEquals("project", mysql.metadata["projectId"])
         assertEquals("e-c-2", mysql.metadata["sourceEpisodeIds"])
-        // Nothing is ranked or hidden: no node in the register carries a verdict, and nothing is superseded.
-        assertTrue(snapshot.edges.none { it.relation == MemoryRelationKind.Supersedes && it.to.value == "c-2" })
+        // Nothing is ranked or hidden: all three are still recalled.
+        val recalled = NativeBackedMemoryTool(store).grip(MemoryQuery("database", resolution = MemoryResolution.Context)).hits.map { it.node.id.value }
+        assertTrue(recalled.containsAll(listOf("c-1", "c-2", "c-3")), "$recalled")
     }
 
     @Test
@@ -114,68 +52,24 @@ class MemoryContrastRegisterTest {
         val again = store.nativeContrast(MemoryEpisodeId("e-c-2"), 11L)
         assertTrue(again.nodesToAdd.isEmpty() && again.edgesToAdd.isEmpty())
         val after = store.read()
-        val attestation = after.edges.single { it.relation == MemoryRelationKind.Attests && it.metadata.containsKey(MemoryVariantRegister.EVENT_AT) && it.from.value == "c-1" }
-        assertEquals("2026-05-04", attestation.metadata[MemoryVariantRegister.EVENT_AT])
+        val attestation = after.edges.single { it.relation == MemoryRelationKind.Attests && it.metadata.containsKey("eventAt") && it.from.value == "c-1" }
+        assertEquals("2026-05-04", attestation.metadata["eventAt"])
     }
 
     @Test
-    fun recallReturnsDivergentPartnersTogetherEvenWhenThePartnerIsHidden() = runBlocking<Unit> {
+    fun recallReturnsDivergentPartnersTogether() = runBlocking<Unit> {
         val store = store("c-1" to "I chose Postgres for the database.", "c-2" to "I chose MySQL for the database.")
         val snapshot = store.read()
         val register = store.nativeContrast(MemoryEpisodeId("e-c-1"), 10L)
-        // Hide c-2 from ranking entirely (as a covered source would be) to prove the unit holds anyway.
-        val hider = MemoryNode(MemoryNodeId("cover"), MemoryNodeKind.Context, "Unrelated cover text.", createdAtEpochMillis = 1L)
-        assertTrue(
-            store.commit(
-                snapshot.revision,
-                register.copy(
-                    nodesToAdd = register.nodesToAdd + hider,
-                    edgesToAdd = register.edgesToAdd + MemoryEdge(MemoryEdgeId("hide"), hider.id, MemoryNodeId("c-2"), MemoryRelationKind.Supersedes, createdAtEpochMillis = 1L),
-                ),
-            ),
-        )
+        assertTrue(store.commit(snapshot.revision, register))
         val tool = NativeBackedMemoryTool(store)
 
         // Default query: divergence surfacing is on.
         val hit = tool.grip(MemoryQuery("Postgres database", resolution = MemoryResolution.Context)).hits.single { it.node.id.value == "c-1" }
         assertEquals(listOf("c-2"), hit.conflicts.map { it.id.value })
-
     }
 
-    // ---- consolidation rewrites: sources become history ------------------------------------------
-
-    @Test
-    fun condensationWritesTheCurrentVersionAndKeepsSourcesAsHistory() = runBlocking<Unit> {
-        val store = store(
-            "c-1" to "The connection pool is shared.",
-            "c-2" to "The connection pool is shared.",
-            "c-3" to "The connection pool is shared. It is sized by the gateway.",
-        )
-        val manager = condenser(text = "The connection pool is shared.")
-
-        drain(MemoryConsolidator(store, manager, policy))
-
-        val snapshot = store.read()
-        // The members are the same memory (similar, not contrasting): all become history.
-        val superseded = snapshot.edges.filter { it.relation == MemoryRelationKind.Supersedes }.map { it.to.value }.toSet()
-        assertEquals(setOf("c-1", "c-2", "c-3"), superseded)
-        val generalized = snapshot.nodes.single { it.id.value.startsWith("g-") }
-        assertEquals(setOf("c-1", "c-2", "c-3"), snapshot.historyOf(generalized.id).map { it.id.value }.toSet())
-        // Default recall returns the current version only.
-        val hits = NativeBackedMemoryTool(store).grip(MemoryQuery("connection pool", resolution = MemoryResolution.Context)).hits
-        assertEquals(listOf(generalized.id), hits.map { it.node.id })
-    }
-
-    @Test
-    fun aClerkThatWritesSupersedesIsRejected() = runBlocking<Unit> {
-        val store = store("c-1" to "The connection pool is shared.", "c-2" to "The connection pool is shared.", "c-3" to "The connection pool is shared.", queueAll = false)
-        val manager = condenser(text = "The connection pool is shared.", alsoSupersede = true)
-
-        val result = MemoryConsolidator(store, manager, policy).processNext(10L)
-
-        assertIs<MemoryConsolidationResult.Failed>(result)
-        assertTrue(store.read().edges.none { it.relation == MemoryRelationKind.Supersedes })
-    }
+    // ---- clerks ------------------------------------------------------------------------------
 
     @Test
     fun modelDecodersRefuseEngineOwnedRelations() = runBlocking<Unit> {
@@ -190,24 +84,24 @@ class MemoryContrastRegisterTest {
             ),
             instruction = "summarize",
         )
-        listOf("Supersedes", "Diverges").forEach { relation ->
+        listOf("ConsolidatedFrom", "Diverges").forEach { relation ->
             val agent = StructuredMemoryMicroAgent(
-                role = MemoryMicroAgentRole.CondensationRewriter,
+                role = MemoryMicroAgentRole.SummarySynthesizer,
                 model = MemoryMicroAgentModelSpec("portable-memory"),
                 runtime = FixedRuntime("""{"links":[{"from":"n1","to":"n2","relation":"$relation"}]}"""),
                 nowEpochMillis = { 1L },
             )
             assertFailsWith<IllegalArgumentException>(relation) { agent.process(packet) }
         }
-        assertFalse(MemoryRelationKind.Supersedes in MODEL_WRITABLE_RELATIONS)
+        assertFalse(MemoryRelationKind.ConsolidatedFrom in MODEL_WRITABLE_RELATIONS)
     }
 
     // ---- helpers -------------------------------------------------------------------------------
 
     private val policy = MemoryConsolidationPolicy()
 
-    /** One Context node per pair, each from its own episode in one project, chained by SimilarTo; queued at Condensation. */
-    private suspend fun store(vararg texts: Pair<String, String>, queueAll: Boolean = true): MemoryStore {
+    /** One Context node per pair, each from its own episode in one project, chained by SimilarTo; queued at Consolidation. */
+    private suspend fun store(vararg texts: Pair<String, String>): MemoryStore {
         val episodes = texts.map { (id, _) ->
             MemoryEpisode(
                 id = MemoryEpisodeId("e-$id"),
@@ -231,7 +125,7 @@ class MemoryContrastRegisterTest {
                     episodesToAdd = episodes,
                     nodesToAdd = nodes,
                     edgesToAdd = edges,
-                    queueUpserts = (if (queueAll) episodes else episodes.take(1)).mapIndexed { index, episode ->
+                    queueUpserts = episodes.mapIndexed { index, episode ->
                         MemoryQueueEntry(MemoryQueueId("q-$index"), index + 1L, episode.id, stage = MemoryConsolidationStage.Consolidation, createdAtEpochMillis = 1L)
                     },
                 ),
@@ -239,28 +133,8 @@ class MemoryContrastRegisterTest {
         }
     }
 
-    private fun condenser(
-        text: String? = null,
-        alsoSupersede: Boolean = false,
-        onPacket: (MemoryWorkPacket) -> Unit = {},
-    ) = object : MemoryManagerAgent {
-        override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch {
-            onPacket(packet)
-            val generalized = MemoryNode(
-                id = MemoryNodeId("g-${packet.packetKey}"),
-                kind = MemoryNodeKind.Context,
-                text = text ?: packet.items.first().text,
-                sourceEpisodeIds = packet.items.flatMapTo(linkedSetOf()) { item ->
-                    item.metadata["sourceEpisodeIds"].orEmpty().split(',').filter(String::isNotBlank).map(::MemoryEpisodeId)
-                },
-                createdAtEpochMillis = 10L,
-            )
-            val relations = if (alsoSupersede) listOf(MemoryRelationKind.ConsolidatedFrom, MemoryRelationKind.Supersedes) else listOf(MemoryRelationKind.ConsolidatedFrom)
-            val edges = packet.items.flatMap { item ->
-                relations.map { MemoryEdge(MemoryEdgeId("${generalized.id.value}-${item.id}-$it"), generalized.id, MemoryNodeId(item.id), it, createdAtEpochMillis = 10L) }
-            }
-            return MemoryMutationBatch(nodesToAdd = listOf(generalized), edgesToAdd = edges)
-        }
+    private val noClerk = object : MemoryManagerAgent {
+        override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch = error("consolidation asks no clerk")
     }
 
     private suspend fun drain(consolidator: MemoryConsolidator) {

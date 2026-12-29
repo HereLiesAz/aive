@@ -89,8 +89,8 @@ class MemoryModelsLogicTest {
     fun oneStepChangesOnlyItsField() {
         val base = MemoryConsolidationPolicy()
         assertEquals(base.copy(maxAttempts = 4), MemoryPolicyField.Attempts.nudge(base, +1))
-        assertEquals(base.copy(condensationBatchSize = 2), MemoryPolicyField.BatchSize.nudge(base, -1))
-        assertEquals(0.84f, MemoryPolicyField.SimilarityToCondense.nudge(base, +1).minimumSimilarityWeight, 0.0001f)
+        assertEquals(base.copy(maxPacketItems = 20), MemoryPolicyField.PacketItems.nudge(base, -1))
+        assertEquals(0.84f, MemoryPolicyField.Similarity.nudge(base, +1).minimumSimilarityWeight, 0.0001f)
     }
 
     @Test
