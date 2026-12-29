@@ -3,7 +3,6 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.memory.MemoryInspection
 import com.hereliesaz.geministrator.memory.MemoryLinkRow
 import com.hereliesaz.geministrator.memory.MemoryNode
-import com.hereliesaz.geministrator.memory.MemoryNodeId
 import com.hereliesaz.geministrator.memory.MemoryOutlineRow
 import com.hereliesaz.geministrator.memory.MemorySnapshot
 import com.hereliesaz.geministrator.memory.MemorySummaryMetricsView
@@ -25,10 +24,7 @@ internal data class MemoryInspected(
     val outline: List<MemoryOutlineRow>,
 )
 
-/** Memories to pick from, newest first. */
-internal fun inspectableMemories(snapshot: MemorySnapshot): List<MemoryNode> = MemoryInspection.inspectable(snapshot)
-
-/** [node] read against [snapshot], with [history] the controller returned for it. */
+/** [node] read against [snapshot] ([MemoryInspection.around] it), with [history] the controller returned for it. */
 internal fun inspect(snapshot: MemorySnapshot, node: MemoryNode, history: List<MemoryNode>): MemoryInspected {
     val episode = node.sourceEpisodeIds.firstOrNull()
     return MemoryInspected(
@@ -39,9 +35,6 @@ internal fun inspect(snapshot: MemorySnapshot, node: MemoryNode, history: List<M
         outline = if (episode == null) emptyList() else MemoryInspection.outline(snapshot, episode),
     )
 }
-
-/** The memory with [id] in [snapshot], if it is still there. */
-internal fun findMemory(snapshot: MemorySnapshot, id: MemoryNodeId): MemoryNode? = snapshot.nodes.firstOrNull { it.id == id }
 
 /** The first line of a memory's text, cut to [max] characters, for lists. */
 internal fun memoryTitle(node: MemoryNode, max: Int = 80): String {

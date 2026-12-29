@@ -118,11 +118,6 @@ class MemoryLayerController(
     private val secondEmbedder: suspend () -> com.hereliesaz.geministrator.vector.TextEmbedder? = { null },
     /** Whether the second stage is on at all; tests turn it off. */
     private val secondStage: Boolean = true,
-    /**
-     * The budget for the decoded copies of banks the layer's Kotlin readers hold. A derived cache, so dropping one deletes nothing;
-     * [BankSnapshotBudget.DEFAULT_MAX_SIZE] by default, [Long.MAX_VALUE] for none (docs/architecture/BOUNDED_MEMORY.md). Recall holds none: it is Rust's.
-     */
-    internal val snapshotBudget: BankSnapshotBudget = BankSnapshotBudget(),
 ) {
     /**
      * Told of each keeper message to a managed session, with the time. The app uses it to note the message
@@ -130,11 +125,6 @@ class MemoryLayerController(
      */
     @Volatile
     var keeperMessageListener: ((ManagedSessionHandle, String, Long) -> Unit)? = null
-
-    init {
-        // The one decoded copy of each bank lives under the one memory budget, shared by every Kotlin reader of the bank.
-        banks.snapshotBudget = snapshotBudget
-    }
 
     private val drainMutex = Mutex()
     /** Serialize conversation staging, recovery, release and explicit erasure. */
@@ -149,9 +139,9 @@ class MemoryLayerController(
     /** What each stage actually runs after fallbacks. */
     val engines: StateFlow<MemoryEngineAssembly> = mutableEngines.asStateFlow()
 
-    private val mutableSnapshot = MutableStateFlow(MemorySnapshot())
-    /** The selected workflow's lineage bank (its own records and its ancestors'). */
-    val snapshot: StateFlow<MemorySnapshot> = mutableSnapshot.asStateFlow()
+    private val mutableQueue = MutableStateFlow(emptyList<MemoryQueueEntry>())
+    /** The selected workflow's queue entries that are not done, oldest first. Its memories are read from the bank when a screen shows them. */
+    val queue: StateFlow<List<MemoryQueueEntry>> = mutableQueue.asStateFlow()
 
     private val mutableWebRevision = MutableStateFlow(0L)
     /** Invalidate run-scoped views when the existing controller publishes memory changes. */
@@ -287,50 +277,30 @@ class MemoryLayerController(
     private val layers = RecentlyUsedMap<String, AgentMemoryLayer>(MAX_CACHED_WORKFLOWS)
     private val layersMutex = Mutex()
 
-    /** How many memories the held bank snapshots cover, each bank once (tests and diagnostics). */
-    internal suspend fun heldSnapshotMemories(): Long = snapshotBudget.heldSnapshotMemories()
-
     private suspend fun lineageStore(workflowId: String): LineageMemoryStore =
         LineageMemoryStore(workflowId, banks.store(workflowId)) { lineage.ancestorsOf(workflowId).map { banks.store(it) } }
 
     private suspend fun layerFor(workflowId: String): AgentMemoryLayer {
         val store = lineageStore(workflowId)
         return layersMutex.withLock {
-            lineageViews[workflowId] // keeps the view as recently used as its layer, so they leave together
             layers.getOrPut(workflowId) {
-                lineageViews[workflowId] = store
                 // The consolidators work on the workflow's own bank (short-term memory); recall reads the whole lineage (docs/architecture/SLEEP.md).
                 build(ShortTermView(store), settings.value, recallStore = store)
             }
         }
     }
 
-    /** Each workflow layer's lineage view (its own bank plus its ancestors', read through), kept with its layer. It holds no copy of any bank. */
-    private val lineageViews = RecentlyUsedMap<String, LineageMemoryStore>(MAX_CACHED_WORKFLOWS)
+    /** [limit] of [workflowId]'s memories and tags, its ancestors' among them, newest first, from [offset]. */
+    suspend fun memories(workflowId: String, limit: Int, offset: Int = 0): List<MemoryNode> =
+        lineageStore(workflowId).recentClerkNodes(limit, offset)
 
-    /**
-     * [workflowId]'s whole lineage as one snapshot, merged from its banks' own snapshots (each bank decoded once and shared, see
-     * [WorkflowBankStore.read]): what the Memory screen and the web show, not what recall or consolidation read. The selected workflow's is kept
-     * while none of its banks has a new revision (one cheap read each), so the screen does not merge it again; any other is made for the call and let go.
-     */
-    private suspend fun lineageSnapshot(workflowId: String): MemorySnapshot {
-        layerFor(workflowId)
-        val view = layersMutex.withLock { lineageViews[workflowId] } ?: lineageStore(workflowId)
-        if (workflowId != mutableSelectedBank.value) return view.read()
-        val stamps = view.physicalBanks().map { it.identity to it.store.revision() }
-        val last = published
-        if (last != null && last.workflow == workflowId && last.stamps == stamps) return last.snapshot
-        return view.read().also { published = PublishedLineage(workflowId, stamps, it) }
-    }
+    /** What the Memory screen shows around [node]: see [MemoryInspection.around]. */
+    suspend fun around(workflowId: String, node: MemoryNode): MemorySnapshot = MemoryInspection.around(lineageStore(workflowId), node)
 
     private suspend fun resetLayers() {
         layersMutex.withLock {
             layers.clear()
-            lineageViews.clear()
-            published = null
         }
-        // The discarded layers' held snapshots are derived caches the budget would otherwise keep alive.
-        snapshotBudget.dropAll()
         cueMutex.withLock {
             settingsStore.managedAttention.clear()
             attention.clear()
@@ -3326,11 +3296,6 @@ class MemoryLayerController(
         if (MemoryRuntimeBridge.observer === observer) MemoryRuntimeBridge.reset()
     }
 
-    /** The lineage snapshot last published, with the banks (and their revisions) it was read from. */
-    private class PublishedLineage(val workflow: String, val stamps: List<Pair<Any, Long>>, val snapshot: MemorySnapshot)
-    @kotlin.concurrent.Volatile
-    private var published: PublishedLineage? = null
-
     private suspend fun publish() {
         loadDeliveryCounts()
         mutableKnownBanks.value = banks.known()
@@ -3339,14 +3304,12 @@ class MemoryLayerController(
             MemoryRawUsage(total.characters + usage.characters, total.episodes + usage.episodes)
         }
         val selected = selectedWorkflow()
-        var selectedSnapshot = MemorySnapshot()
+        var selectedQueue = emptyList<MemoryQueueEntry>()
         var selectedMetrics = MemorySummaryMetricsView()
         if (selected != null) {
             try {
-                // When none of the lineage's banks has a new revision since the last publish (one cheap read each), the snapshot published then is
-                // still the lineage, so no bank is read at all; when one has, each bank is advanced by the rows added since, not decoded again.
                 selectedMetrics = MemorySummaryMetricsView.of(layerFor(selected).summaryMetrics)
-                selectedSnapshot = lineageSnapshot(selected)
+                selectedQueue = lineageStore(selected).unfinishedQueue()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -3354,14 +3317,14 @@ class MemoryLayerController(
                 markBank(selected, readable = false)
             }
         }
-        mutableSnapshot.value = selectedSnapshot
+        mutableQueue.value = selectedQueue
         mutableSummaryMetrics.value = selectedMetrics
         mutableLineageLog.value = lineage.log()
         mutableWebRevision.value += 1
     }
 
     private companion object {
-        /** Workflows whose layer, lineage view, trigger table and linker are kept; the least recently used go (all are rebuilt on demand). */
+        /** Workflows whose layer, trigger table and linker are kept; the least recently used go (all are rebuilt on demand). */
         const val MAX_CACHED_WORKFLOWS = 64
 
         /** Episodes read by key per query when a bank's raw usage is counted. */

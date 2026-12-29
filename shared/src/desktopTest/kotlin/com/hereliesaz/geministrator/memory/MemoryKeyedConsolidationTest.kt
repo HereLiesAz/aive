@@ -10,7 +10,6 @@ import kotlin.test.assertTrue
 class MemoryKeyedConsolidationTest {
     private class NeverWhole(private val inner: MemoryStore) : MemoryStore by inner {
         override suspend fun read(): MemorySnapshot = error("the bank was read whole")
-        override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = error("the bank was read whole")
     }
 
     private fun envelope(session: String, text: String) = MemorySessionEnvelope(

@@ -36,13 +36,6 @@ class MemoryBanks(
     private val open = LinkedHashMap<String, Slot>()
     private val handles = HashMap<String, MemoryStore>()
 
-    /**
-     * Where the decoded copy of each bank is held, once, under the app's one memory budget (set by the layer controller; null keeps no copy, and every
-     * read decodes the bank, as a bare store does). A bank's [WorkflowBankStore.read] returns the held copy advanced by the rows written since.
-     */
-    @kotlin.concurrent.Volatile
-    internal var snapshotBudget: BankSnapshotBudget? = null
-
     /** How many writes each bank has taken through [store] since this start; see [stamp]. */
     private val writes = HashMap<String, Long>()
 
@@ -67,7 +60,7 @@ class MemoryBanks(
         return mutex.withLock {
             handles.getOrPut(key) {
                 registry.add(key)
-                WorkflowBankStore(key, LeasedBankStore(key)) { snapshotBudget }
+                WorkflowBankStore(key, LeasedBankStore(key))
             }
         }
     }
@@ -148,8 +141,6 @@ class MemoryBanks(
         }
 
         override suspend fun read(): MemorySnapshot = withBank(key) { it.read() }
-
-        override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = withBank(key) { it.readSince(previous) }
 
         override suspend fun nodesByIds(ids: Collection<MemoryNodeId>): List<MemoryNode> = withBank(key) { it.nodesByIds(ids) }
 
@@ -250,22 +241,8 @@ fun memoryBankFileStem(workflowId: String): String {
 class WorkflowBankStore(
     val workflowId: String,
     private val delegate: MemoryStore,
-    /** The budget that holds this bank's decoded copy, or null for none (every read then decodes the bank). */
-    private val snapshotBudget: () -> BankSnapshotBudget? = { null },
 ) : MemoryStore {
-    /** This bank decoded whole: the copy held under the budget, advanced by the rows written since, else read from the start. */
-    override suspend fun read(): MemorySnapshot {
-        val budget = snapshotBudget() ?: return delegate.read()
-        return budget.bankSnapshot(this) { previous ->
-            when {
-                previous == null -> delegate.read()
-                delegate.revision() == previous.revision -> previous
-                else -> delegate.readSince(previous)
-            }
-        }
-    }
-
-    override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot = delegate.readSince(previous)
+    override suspend fun read(): MemorySnapshot = delegate.read()
 
     override val vectors: MemoryVectorStore? get() = delegate.vectors
 

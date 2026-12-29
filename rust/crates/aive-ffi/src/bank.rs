@@ -1,7 +1,7 @@
 //! Whole-bank reads across the boundary, slice 3 of `docs/archive/RUST-MEMORY-SWITCHOVER.md`: what the Memory Web, the inspection screens and the
-//! exports read when they read a bank whole (`MemoryStore.read` and `readSince`).
+//! exports read when they read a bank whole (`MemoryStore.read`).
 //!
-//! Kotlin passes the path of the bank file it still writes, and, for an incremental read, where its last read stopped. Rust opens its own
+//! Kotlin passes the path of the bank file it still writes. Rust opens its own
 //! read-only connection for the call and returns the rows as the stored JSON bodies (the codec the SQLite file, `SettingsMemoryStore.defaultJson` and
 //! slice 5's `ConsolidationBatch` share), undecoded: Kotlin decodes them with the serializers it already has, so a bank that holds a record it
 //! cannot decode is still reported by Kotlin as corrupt, as it always was. Everything is read in one transaction, so the revision names exactly
@@ -13,7 +13,7 @@
 //! cross this boundary as JSON, which Rust re-encodes from the binary bodies on a whole-bank read.
 
 use crate::FfiError;
-use aive_memory::bank::store::{RowPosition, SqlMemoryStore, TablePosition};
+use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::{
     MemoryEpisodeId, MemoryError, MemoryNodeId, MemoryNodeKind, MemoryQueueStatus,
     MemoryRelationKind, MemorySectionId, MemoryStoreMutation, StoredVector,
@@ -21,39 +21,11 @@ use aive_memory::bank::{
 use std::path::Path;
 use std::sync::Arc;
 
-/// Where an earlier read of a bank stopped (the counts and last ids of the add-only tables Kotlin's snapshot holds).
-#[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
-pub struct BankPosition {
-    /// The revision that read had.
-    pub revision: i64,
-    /// How many episodes it held.
-    pub episodes: u64,
-    /// The id of the last of them.
-    pub last_episode: Option<String>,
-    /// How many sections it held.
-    pub sections: u64,
-    /// The id of the last of them.
-    pub last_section: Option<String>,
-    /// How many memories it held.
-    pub nodes: u64,
-    /// The id of the last of them.
-    pub last_node: Option<String>,
-    /// How many links it held.
-    pub edges: u64,
-    /// The id of the last of them.
-    pub last_edge: Option<String>,
-}
-
 /// A bank's rows as the stored JSON bodies, in insertion order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
 pub struct BankRows {
     /// The bank's revision; every row below was read at it.
     pub revision: i64,
-    /// The episodes, sections, memories and links are the whole bank (a fresh read, or the earlier read is no longer a prefix of the bank),
-    /// not only the rows after the earlier read.
-    pub whole: bool,
-    /// The bank is at the earlier read's revision: nothing is returned and the earlier read stands.
-    pub unchanged: bool,
     /// `MemoryEpisode` bodies.
     pub episodes: Vec<String>,
     /// `MemorySection` bodies.
@@ -62,9 +34,9 @@ pub struct BankRows {
     pub nodes: Vec<String>,
     /// `MemoryEdge` bodies.
     pub edges: Vec<String>,
-    /// Every `MemoryTagged` body (a tag's list grows in place, so they always come whole).
+    /// Every `MemoryTagged` body.
     pub tagged: Vec<String>,
-    /// Every `MemoryQueueEntry` body, in sequence order (the queue changes in place, so it always comes whole).
+    /// Every `MemoryQueueEntry` body, in sequence order.
     pub queue: Vec<String>,
 }
 
@@ -74,29 +46,11 @@ fn refused(e: aive_memory::bank::MemoryError) -> FfiError {
     }
 }
 
-fn table(count: u64, last: Option<String>) -> TablePosition {
-    TablePosition {
-        count: usize::try_from(count).unwrap_or(usize::MAX),
-        last_id: last,
-    }
-}
-
-fn read(path: &str, previous: Option<RowPosition>) -> Result<BankRows, FfiError> {
-    let store = SqlMemoryStore::open_read_only(Path::new(path), true).map_err(refused)?;
-    rows_of(store.read_raw(previous.as_ref()).map_err(refused)?)
-}
-
 /// The whole bank at `path`, read-only (`MemoryStore.read`). One crossing in and out.
 #[uniffi::export]
 pub fn bank_read(path: String) -> Result<BankRows, FfiError> {
-    read(&path, None)
-}
-
-/// The bank at `path` as it is now, given where an earlier read stopped (`MemoryStore.readSince`): the rows added since when the bank is the
-/// earlier read plus rows, nothing when it has not moved, the whole bank when the earlier read is no longer a prefix of it.
-#[uniffi::export]
-pub fn bank_read_since(path: String, previous: BankPosition) -> Result<BankRows, FfiError> {
-    read(&path, Some(position_of(previous)))
+    let store = SqlMemoryStore::open_read_only(Path::new(&path), true).map_err(refused)?;
+    Ok(rows_of(store.read_raw().map_err(refused)?))
 }
 
 // ---- slice 4: the Rust-owned store -------------------------------------------------------------------------------------------
@@ -208,16 +162,7 @@ impl NativeBank {
 
     /// The whole bank (`MemoryStore.read`), rows as JSON bodies, in one transaction.
     pub fn read(&self) -> Result<BankRows, FfiError> {
-        rows_of(self.store.read_raw(None).map_err(owned)?)
-    }
-
-    /// The bank as it is now, given where an earlier read stopped (`MemoryStore.readSince`); see [`bank_read_since`].
-    pub fn read_since(&self, previous: BankPosition) -> Result<BankRows, FfiError> {
-        rows_of(
-            self.store
-                .read_raw(Some(&position_of(previous)))
-                .map_err(owned)?,
-        )
+        Ok(rows_of(self.store.read_raw().map_err(owned)?))
     }
 
     /// Applies `mutation` when the bank is at `expected_revision`: `false` when it is not (stale), an error naming the rule broken
@@ -521,28 +466,16 @@ fn vector_record(v: StoredVector) -> BankVector {
     }
 }
 
-fn position_of(previous: BankPosition) -> RowPosition {
-    RowPosition {
-        revision: previous.revision,
-        episodes: table(previous.episodes, previous.last_episode),
-        sections: table(previous.sections, previous.last_section),
-        nodes: table(previous.nodes, previous.last_node),
-        edges: table(previous.edges, previous.last_edge),
-    }
-}
-
-fn rows_of(rows: aive_memory::bank::store::RawRows) -> Result<BankRows, FfiError> {
-    Ok(BankRows {
+fn rows_of(rows: aive_memory::bank::store::RawRows) -> BankRows {
+    BankRows {
         revision: rows.revision,
-        whole: rows.whole,
-        unchanged: rows.unchanged,
         episodes: rows.episodes,
         sections: rows.sections,
         nodes: rows.nodes,
         edges: rows.edges,
         tagged: rows.tagged,
         queue: rows.queue,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -583,45 +516,6 @@ mod tests {
         store
     }
 
-    fn add(store: &SqlMemoryStore, id: &str, text: &str) {
-        let node = MemoryNode::new(id, MemoryNodeKind::Context, text, 99_000).unwrap();
-        let edge = MemoryEdge::new(
-            &format!("e-{id}"),
-            id,
-            "ctx-01",
-            MemoryRelationKind::AssociatedWith,
-            99_001,
-        )
-        .unwrap();
-        let revision = store.revision().unwrap();
-        assert!(store
-            .commit(
-                revision,
-                &MemoryStoreMutation {
-                    nodes_to_add: vec![node],
-                    edges_to_add: vec![edge],
-                    ..Default::default()
-                }
-            )
-            .unwrap());
-    }
-
-    /// What a Kotlin snapshot of the bank right now would tell `bank_read_since`: the typed read's counts and last ids.
-    fn position(store: &SqlMemoryStore) -> BankPosition {
-        let snap = store.read().unwrap();
-        BankPosition {
-            revision: snap.revision,
-            episodes: snap.episodes.len() as u64,
-            last_episode: snap.episodes.last().map(|e| e.id.value.clone()),
-            sections: snap.sections.len() as u64,
-            last_section: snap.sections.last().map(|e| e.id.value.clone()),
-            nodes: snap.nodes.len() as u64,
-            last_node: snap.nodes.last().map(|e| e.id.value.clone()),
-            edges: snap.edges.len() as u64,
-            last_edge: snap.edges.last().map(|e| e.id.value.clone()),
-        }
-    }
-
     fn ids<T: serde::de::DeserializeOwned>(
         bodies: &[String],
         id: impl Fn(&T) -> String,
@@ -643,7 +537,6 @@ mod tests {
         let store = oracle_bank(&file);
         let want = store.read().unwrap();
         let rows = bank_read(file.to_string_lossy().into_owned()).unwrap();
-        assert!(rows.whole && !rows.unchanged);
         assert_eq!(rows.revision, want.revision);
         assert_eq!(
             node_ids(&rows),
@@ -670,71 +563,12 @@ mod tests {
     }
 
     #[test]
-    fn an_incremental_read_returns_only_the_rows_added_since_and_nothing_when_nothing_moved() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("bank.db");
-        let path = file.to_string_lossy().into_owned();
-        let store = oracle_bank(&file);
-        let before = position(&store);
-        let same = bank_read_since(path.clone(), before.clone()).unwrap();
-        assert!(same.unchanged && !same.whole && same.nodes.is_empty());
-        assert_eq!(same.revision, before.revision);
-
-        add(&store, "new-1", "a memory banked after the first read");
-        add(&store, "new-2", "and another one");
-        let tail = bank_read_since(path.clone(), before.clone()).unwrap();
-        assert!(!tail.whole && !tail.unchanged);
-        assert_eq!(node_ids(&tail), ["new-1", "new-2"]);
-        assert_eq!(tail.edges.len(), 2);
-        assert!(tail.episodes.is_empty() && tail.sections.is_empty());
-        assert_eq!(tail.revision, store.revision().unwrap());
-        // Tail plus what was held is the whole bank.
-        let whole = bank_read(path.clone()).unwrap();
-        assert_eq!(whole.nodes.len(), before.nodes as usize + tail.nodes.len());
-        assert_eq!(&whole.nodes[whole.nodes.len() - 2..], &tail.nodes[..]);
-
-        // A bank that no longer starts as the earlier read did (a restore replaced it) is read whole.
-        let other = dir.path().join("other.db");
-        let replaced = SqlMemoryStore::open(&other, true).unwrap();
-        for i in 0..80 {
-            add_plain(&replaced, &format!("r-{i}"));
-        }
-        let again = bank_read_since(other.to_string_lossy().into_owned(), before.clone()).unwrap();
-        assert!(again.whole, "the earlier read is not a prefix of this bank");
-        assert_eq!(again.nodes.len(), 80);
-        // A bank behind the earlier read is read whole too.
-        let ahead = BankPosition {
-            revision: store.revision().unwrap() + 5,
-            ..position(&store)
-        };
-        assert!(bank_read_since(path, ahead).unwrap().whole);
-    }
-
-    fn add_plain(store: &SqlMemoryStore, id: &str) {
-        let node = MemoryNode::new(id, MemoryNodeKind::Context, "a memory", 1).unwrap();
-        let revision = store.revision().unwrap();
-        assert!(store
-            .commit(
-                revision,
-                &MemoryStoreMutation {
-                    nodes_to_add: vec![node],
-                    ..Default::default()
-                }
-            )
-            .unwrap());
-    }
-
-    #[test]
     fn a_missing_or_foreign_bank_is_refused_and_nothing_is_created() {
         let missing = std::env::temp_dir().join("aive-ffi-missing-bank-read-test.db");
         let _ = std::fs::remove_file(&missing);
         let path = missing.to_string_lossy().into_owned();
         assert!(matches!(
             bank_read(path.clone()),
-            Err(FfiError::Memory { .. })
-        ));
-        assert!(matches!(
-            bank_read_since(path, BankPosition::default()),
             Err(FfiError::Memory { .. })
         ));
         assert!(!missing.exists());
@@ -907,18 +741,6 @@ mod tests {
             .nodes_in_episode("e".into(), vec!["Context".into()])
             .unwrap()
             .is_empty());
-
-        // The incremental read from the owned connection.
-        let before = BankPosition {
-            revision: 1,
-            nodes: 3,
-            last_node: Some("t".into()),
-            edges: 1,
-            last_edge: Some("e1".into()),
-            ..Default::default()
-        };
-        let tail = bank.read_since(before).unwrap();
-        assert!(!tail.whole && node_ids(&tail) == ["c0"]);
     }
 
     #[test]
@@ -939,7 +761,7 @@ mod tests {
                 .count()
         );
         assert_eq!(bank.episode_ids().unwrap().len(), want.episodes.len());
-        assert!(bank.read().unwrap().whole);
+        assert_eq!(bank.read().unwrap().nodes.len(), want.nodes.len());
 
         let vector = |id: &str, hash: i32, x: f32| BankVector {
             node_id: id.into(),

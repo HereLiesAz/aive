@@ -5,76 +5,16 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/**
- * A bank is decoded once and held once, under the memory budget, however many readers want it (docs/architecture/BOUNDED_MEMORY.md): the
- * store keeps no copy of its own, a bank's [WorkflowBankStore.read] returns the budget's copy advanced by the rows written since, and a commit
- * through a lineage view reads only the records it names.
- */
-class MemoryBankSnapshotHeldOnceTest {
-    /** Counts how the bank is read; everything else is the inner store. */
-    private class Spy(private val inner: MemoryStore) : MemoryStore by inner {
-        var wholeReads = 0
-        var tailReads = 0
-        override suspend fun read(): MemorySnapshot { wholeReads++; return inner.read() }
-        override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot { tailReads++; return inner.readSince(previous) }
-    }
-
+/** A lineage view reads its banks by key: a commit through it reads only the records it names (docs/architecture/BOUNDED_MEMORY.md). */
+class MemoryLineageKeyedReadsTest {
     /** A bank that must never be read whole. */
     private class NeverWhole(private val inner: MemoryStore) : MemoryStore by inner {
         override suspend fun read(): MemorySnapshot = error("the bank was read whole")
     }
 
     private fun node(id: String, text: String = id) = MemoryNode(MemoryNodeId(id), MemoryNodeKind.Phrase, text, createdAtEpochMillis = 1L)
-
-    private fun nodes(prefix: String, count: Int) = (0 until count).map { node("$prefix$it") }
-
-    @Test
-    fun aBanksReadIsHeldAndAdvancedByWhatWasWrittenSince() = runTest {
-        val spy = Spy(rustMemoryStore(allowExternalReferences = true))
-        val banks = MemoryBanks({ spy })
-        val budget = BankSnapshotBudget(Long.MAX_VALUE)
-        banks.snapshotBudget = budget
-        val bank = banks.store("a")
-        assertTrue(bank.commit(0, MemoryStoreMutation(nodesToAdd = nodes("n", 4))))
-        val first = bank.read()
-        assertSame(first, bank.read(), "the bank has not changed: the held copy is handed back")
-        assertEquals(1, spy.wholeReads, "the bank was decoded once for any number of reads")
-        assertTrue(bank.commit(first.revision, MemoryStoreMutation(nodesToAdd = nodes("m", 2))))
-        val advanced = bank.read()
-        assertEquals(1, spy.tailReads, "a changed bank is advanced by the rows added, not read whole again")
-        assertEquals(1, spy.wholeReads)
-        assertEquals(spy.read(), advanced, "the advanced copy equals the bank")
-        assertEquals(6, advanced.nodes.size)
-        assertEquals(1, budget.heldSnapshotCount())
-    }
-
-    @Test
-    fun withoutABudgetEveryReadIsTheStoresOwn() = runTest {
-        val spy = Spy(rustMemoryStore(allowExternalReferences = true))
-        val bank = MemoryBanks({ spy }).store("a")
-        bank.read()
-        bank.read()
-        assertEquals(2, spy.wholeReads)
-        assertEquals(0, spy.tailReads)
-    }
-
-    @Test
-    fun aBudgetKeepsTheNewestReadsAndDropsTheRestWithoutChangingWhatIsRead() = runTest {
-        val stores = listOf("a", "b", "c").associateWith { rustMemoryStore(MemorySnapshot(nodes = nodes("$it-", 4)), allowExternalReferences = true) }
-        val banks = rustMemoryBanks(stores)
-        val oneBank = BankSnapshotBudget.snapshotSize(stores.getValue("a").read())
-        val budget = BankSnapshotBudget(oneBank * 3 / 2)
-        banks.snapshotBudget = budget
-        for (id in listOf("a", "b", "c", "a")) {
-            val read = banks.store(id).read()
-            assertEquals(stores.getValue(id).read(), read)
-            assertEquals(1, budget.heldSnapshotCount(), "past the budget only the bank just read is held (room for one and a half)")
-            assertEquals(4L, budget.heldSnapshotMemories())
-        }
-    }
 
     @Test
     fun aCommitThroughALineageViewReadsOnlyWhatItNames() = runTest {

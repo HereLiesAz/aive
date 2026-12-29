@@ -73,36 +73,15 @@ const PRAGMAS: &str = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; P
 /// Prepared statements kept per connection.
 const STATEMENT_CACHE: usize = 128;
 
-/// How far an earlier read of one add-only table got: the rows it held and the id of the last of them.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct TablePosition {
-    pub count: usize,
-    pub last_id: Option<String>,
-}
-
-/// Where an earlier read of a bank stopped (see [`SqlMemoryStore::read_raw`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct RowPosition {
-    pub revision: i64,
-    pub episodes: TablePosition,
-    pub sections: TablePosition,
-    pub nodes: TablePosition,
-    pub edges: TablePosition,
-}
-
 /// A bank's rows as the stored JSON bodies, in insertion order (see [`SqlMemoryStore::read_raw`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RawRows {
     pub revision: i64,
-    /// The add-only tables hold the whole bank, not only the rows after the earlier read.
-    pub whole: bool,
-    /// The bank is at the revision the earlier read had: nothing is returned, the earlier read stands.
-    pub unchanged: bool,
     pub episodes: Vec<String>,
     pub sections: Vec<String>,
     pub nodes: Vec<String>,
     pub edges: Vec<String>,
-    /// Every tag's list of the memories that hold it ([`MemoryTagged`]): a list grows in place, so they always come whole.
+    /// Every tag's list of the memories that hold it ([`MemoryTagged`]).
     pub tagged: Vec<String>,
     pub queue: Vec<String>,
 }
@@ -578,97 +557,53 @@ impl SqlMemoryStore {
         .map_err(wrap)
     }
 
-    fn id_at_rowid(texts: &Texts<'_>, table: &str, rowid: i64) -> Result<Option<String>> {
-        if table == "memory_edge" {
-            let edge = Self::bodies::<MemoryEdge>(
-                texts,
-                "SELECT body FROM memory_edge WHERE rowid = ?",
-                &[&rowid],
-            )?;
-            return Ok(edge.into_iter().next().map(|e| e.id.value));
-        }
-        Ok(Self::strings(
+    fn episode_at(texts: &Texts<'_>, rowid: i64) -> Result<Option<String>> {
+        let ids = Self::strings(
             texts,
-            &format!("SELECT id FROM {table} WHERE rowid = ?"),
+            "SELECT id FROM memory_episode WHERE rowid = ?",
             &[&rowid],
-        )?
-        .pop())
+        )?;
+        Ok(ids.into_iter().next())
     }
 
-    /// The bank's rows as the stored JSON bodies, undecoded: the whole bank, or, given where an earlier read of this same bank stopped
-    /// ([`RowPosition`]), only the rows added since. Everything is read in one transaction, so the revision names exactly the rows returned
-    /// even while another connection commits. The add-only tables are the same bank at the same revision (`unchanged`), a prefix of it
-    /// (only the new rows, `whole` false) or, when the earlier read is no longer a prefix (a restore replaced the bank) or is ahead of
-    /// it, the whole bank again. The queue and the tags' lists change in place and always come whole.
-    pub fn read_raw(&self, previous: Option<&RowPosition>) -> Result<RawRows> {
+    /// The whole bank's rows as the stored JSON bodies, undecoded. Everything is read in one transaction, so the revision names exactly the rows
+    /// returned even while another connection commits.
+    pub fn read_raw(&self) -> Result<RawRows> {
         let conn = self.lock();
         let tx = conn.unchecked_transaction()?;
         let texts = &Texts::new(&tx);
         let revision = Self::revision_of(&tx)?;
-        let tail_of = match previous {
-            Some(p) if revision == p.revision => {
-                return Ok(RawRows {
-                    revision,
-                    unchanged: true,
-                    ..Default::default()
-                });
-            }
-            Some(p) if revision > p.revision => {
-                let tables = [
-                    ("memory_episode", &p.episodes),
-                    ("memory_section", &p.sections),
-                    ("memory_node", &p.nodes),
-                    ("memory_edge", &p.edges),
-                ];
-                let mut prefix = true;
-                for (table, at) in tables {
-                    if at.count > 0
-                        && Self::id_at_rowid(texts, table, at.count as i64)?.as_deref()
-                            != at.last_id.as_deref()
-                    {
-                        prefix = false;
-                        break;
-                    }
-                }
-                prefix.then_some(p)
-            }
-            _ => None,
-        };
-        let rows = |table: &str, after: usize| -> Result<Vec<String>> {
-            let sql = format!("SELECT body FROM {table} WHERE rowid > {after} ORDER BY rowid");
-            match table {
-                "memory_episode" => Self::json_bodies::<MemoryEpisode>(texts, &sql, &[]),
-                "memory_section" => Self::json_bodies::<MemorySection>(texts, &sql, &[]),
-                "memory_node" => Self::json_bodies::<MemoryNode>(texts, &sql, &[]),
-                _ => Self::json_bodies::<MemoryEdge>(texts, &sql, &[]),
-            }
-        };
-        if tail_of.is_none() {
-            texts.hold_all()?;
-        }
-        let (e, s, n, d) = tail_of.map_or((0, 0, 0, 0), |p| {
-            (
-                p.episodes.count,
-                p.sections.count,
-                p.nodes.count,
-                p.edges.count,
-            )
-        });
+        texts.hold_all()?;
+        let all = "SELECT body FROM";
         Ok(RawRows {
             revision,
-            whole: tail_of.is_none(),
-            unchanged: false,
-            episodes: rows("memory_episode", e)?,
-            sections: rows("memory_section", s)?,
-            nodes: rows("memory_node", n)?,
-            edges: rows("memory_edge", d)?,
+            episodes: Self::json_bodies::<MemoryEpisode>(
+                texts,
+                &format!("{all} memory_episode ORDER BY rowid"),
+                &[],
+            )?,
+            sections: Self::json_bodies::<MemorySection>(
+                texts,
+                &format!("{all} memory_section ORDER BY rowid"),
+                &[],
+            )?,
+            nodes: Self::json_bodies::<MemoryNode>(
+                texts,
+                &format!("{all} memory_node ORDER BY rowid"),
+                &[],
+            )?,
+            edges: Self::json_bodies::<MemoryEdge>(
+                texts,
+                &format!("{all} memory_edge ORDER BY rowid"),
+                &[],
+            )?,
             tagged: super::tags::lists(texts)?
                 .iter()
                 .map(|t| serde_json::to_string(t).map_err(|e| MemoryError::Invalid(e.to_string())))
                 .collect::<Result<_>>()?,
             queue: Self::json_bodies::<MemoryQueueEntry>(
                 texts,
-                "SELECT body FROM memory_queue ORDER BY sequence",
+                &format!("{all} memory_queue ORDER BY sequence"),
                 &[],
             )?,
         })
@@ -1100,7 +1035,7 @@ impl SqlMemoryStore {
         let conn = self.lock();
         let texts = Texts::new(&conn);
         if counted > 0
-            && Self::id_at_rowid(&texts, "memory_episode", counted as i64)?.as_deref()
+            && Self::episode_at(&texts, counted as i64)?.as_deref()
                 != last.map(|l| l.value.as_str())
         {
             return Ok(None);

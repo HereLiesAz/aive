@@ -45,8 +45,11 @@ class MemoryLayerControllerTest {
         store.bank("a", "Replace the settings store with SQLDelight because commits re-encode everything.")
         val controller = controller(store)
         controller.drain()
-        assertTrue(controller.snapshot.value.queue.all { it.status == MemoryQueueStatus.Complete })
-        assertTrue(controller.snapshot.value.nodes.isNotEmpty())
+        assertTrue(store.read().queue.all { it.status == MemoryQueueStatus.Complete })
+        assertEquals(emptyList(), controller.queue.value, "nothing is left to do")
+        val memories = controller.memories(WORKFLOW, limit = Int.MAX_VALUE)
+        assertEquals(store.read().nodes.filter { it.kind.isClerkMemory }.mapTo(hashSetOf()) { it.id }, memories.mapTo(hashSetOf()) { it.id })
+        assertTrue(memories.isNotEmpty())
         assertEquals(null, controller.activity.value.working)
         assertEquals<MemoryConsolidationResult?>(MemoryConsolidationResult.Idle, controller.activity.value.last, "the drain ended cleanly")
     }

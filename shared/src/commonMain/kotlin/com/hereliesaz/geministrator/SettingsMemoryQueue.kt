@@ -45,8 +45,8 @@ internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
     val controller = keeper.controller
     val scope = rememberLoggedScope()
     val activity by controller.activity.collectAsState()
-    val snapshot by controller.snapshot.collectAsState()
-    val parked = parkedRows(snapshot)
+    val queue by controller.queue.collectAsState()
+    val parked = parkedRows(queue)
 
     fun work(block: suspend () -> Unit) {
         scope.launch {
@@ -62,7 +62,7 @@ internal fun MemoryQueuePanel(keeper: MemoryKeeperActions) {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            when (val line = activityLine(activity, snapshot, keeper.now())) {
+            when (val line = activityLine(activity, queue, keeper.now())) {
                 is ActivityLine.Working -> stringResource(Res.string.mempanel_queue_working, line.step, line.steps)
                 is ActivityLine.Waiting -> stringResource(Res.string.mempanel_queue_waiting, line.count)
                 is ActivityLine.Since -> when (line.elapsed.unit) {

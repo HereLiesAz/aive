@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -17,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.memory.MemoryNode
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.affordance_more
 import com.hereliesaz.geministrator.resources.bisociate_from_here
 import com.hereliesaz.geministrator.resources.mempanel_inspect_failed
 import com.hereliesaz.geministrator.resources.mempanel_inspect_history
@@ -41,6 +44,9 @@ import org.jetbrains.compose.resources.stringResource
  * memory opened from it another, under the frame's one back. Read-only. Pure pieces are MemoryInspectLogic.kt.
  */
 
+/** How many memories the list shows before more are asked for. */
+private const val LISTED = 24
+
 private val inspectTitle: TextStyle
     @Composable get() = TextStyle(fontFamily = hudSerif(), fontSize = 19.sp, color = HudInk)
 
@@ -48,20 +54,33 @@ private val inspectTitle: TextStyle
 internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
     val controller = keeper.controller
     val scope = rememberLoggedScope()
-    val snapshot by controller.snapshot.collectAsState()
+    val revision by controller.webRevision.collectAsState()
     val selected by controller.selectedBank.collectAsState()
     val known by controller.knownBanks.collectAsState()
     // What is open belongs to the swarm it was read from: another swarm starts at its own list.
     var looking by remember(selected) { mutableStateOf<MemoryInspected?>(null) }
     var failed by remember(selected) { mutableStateOf(false) }
-    val memories = remember(snapshot) { inspectableMemories(snapshot) }
+    val bank = selected ?: known.firstOrNull()
+    // The newest memories, as many as were asked for and one more, which says that there are more. Null until they are read.
+    var asked by remember(bank) { mutableIntStateOf(LISTED) }
+    var memories by remember(bank) { mutableStateOf<List<MemoryNode>?>(null) }
+    LaunchedEffect(controller, bank, revision, asked) {
+        try {
+            memories = bank?.let { controller.memories(it, asked + 1) }.orEmpty()
+            failed = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            failed = true
+        }
+    }
     val place = LocalWorldPlace.current
 
     fun look(node: MemoryNode) {
-        val bank = selected ?: known.firstOrNull() ?: return
+        val from = bank ?: return
         scope.launch {
             try {
-                looking = inspect(snapshot, node, controller.history(bank, node.id))
+                looking = inspect(controller.around(from, node), node, controller.history(from, node.id))
                 failed = false
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -76,12 +95,13 @@ internal fun MemoryInspectPanel(keeper: MemoryKeeperActions) {
         ShownSwarm(controller)
         if (open == null) {
             Text(stringResource(Res.string.mempanel_inspect_lead), style = deviceDim)
-            if (memories.isEmpty()) Text(stringResource(Res.string.mempanel_inspect_none), style = deviceDim)
-            StepThrough(memories, step = 24, tag = "memory-inspect-more") { node ->
+            if (memories?.isEmpty() == true) Text(stringResource(Res.string.mempanel_inspect_none), style = deviceDim)
+            memories.orEmpty().take(asked).forEach { node ->
                 TapItem({ look(node) }, stringResource(Res.string.mempanel_inspect_pick, memoryTitle(node)), tag = "memory-inspect-${node.id.value}") {
                     Text(memoryTitle(node), style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
                 }
             }
+            if (memories.orEmpty().size > asked) HudAction(stringResource(Res.string.affordance_more), { asked += LISTED }, tag = "memory-inspect-more")
         } else {
             PageHeader(stringResource(Res.string.meminspect_one), tag = "memory-inspect-back") { looking = null }
             Text(open.node.text, style = deviceDim)

@@ -3,9 +3,9 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.memory.MemoryActivity
 import com.hereliesaz.geministrator.memory.MemoryConsolidationStage
 import com.hereliesaz.geministrator.memory.MemoryElapsed
+import com.hereliesaz.geministrator.memory.MemoryQueueEntry
 import com.hereliesaz.geministrator.memory.MemoryQueueId
 import com.hereliesaz.geministrator.memory.MemoryQueueStatus
-import com.hereliesaz.geministrator.memory.MemorySnapshot
 import com.hereliesaz.geministrator.memory.memoryElapsed
 import com.hereliesaz.geministrator.memory.waitingToConsolidate
 
@@ -18,7 +18,7 @@ import com.hereliesaz.geministrator.memory.waitingToConsolidate
 internal data class ParkedRow(val id: MemoryQueueId, val stage: MemoryConsolidationStage, val attempt: Int, val error: String?)
 
 /** Parked entries, oldest first; an entry already discarded is complete and never listed. */
-internal fun parkedRows(snapshot: MemorySnapshot): List<ParkedRow> = snapshot.queue
+internal fun parkedRows(queue: List<MemoryQueueEntry>): List<ParkedRow> = queue
     .filter { it.status == MemoryQueueStatus.Failed }
     .sortedBy { it.sequence }
     .map { ParkedRow(it.id, it.stage, it.attempt, it.lastError?.takeIf(String::isNotBlank)) }
@@ -38,9 +38,9 @@ internal sealed interface ActivityLine {
     data object Quiet : ActivityLine
 }
 
-internal fun activityLine(activity: MemoryActivity, snapshot: MemorySnapshot, nowEpochMillis: Long): ActivityLine {
+internal fun activityLine(activity: MemoryActivity, queue: List<MemoryQueueEntry>, nowEpochMillis: Long): ActivityLine {
     val working = activity.working
-    val waiting = snapshot.waitingToConsolidate()
+    val waiting = queue.waitingToConsolidate()
     val last = activity.lastConsolidatedAtEpochMillis
     return when {
         working != null -> ActivityLine.Working(working.ordinal + 1, MemoryConsolidationStage.entries.size - 1)

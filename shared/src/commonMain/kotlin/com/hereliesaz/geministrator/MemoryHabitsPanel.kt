@@ -153,7 +153,7 @@ private suspend fun unreadLine(read: suspend () -> Unit): String? = try {
 internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions, offers: HabitOfferActions? = null) {
     val controller = keeper.controller
     val bank = shownBank(controller)
-    val snapshot by controller.snapshot.collectAsState()
+    val revision by controller.webRevision.collectAsState()
     val noSwarm = stringResource(Res.string.mempanel_bank_none)
     val needsSwarm = noSwarm.takeIf { bank == null }
 
@@ -174,15 +174,15 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions, offers: HabitOfferAc
                 MenuScreen(stringResource(Res.string.memhabits_offers_row), stringResource(Res.string.rowlead_offers), "memory-page-offers") { HabitOffersPanel(it) }
             },
             MenuScreen(stringResource(Res.string.memhabits_formed_row), needsSwarm ?: stringResource(Res.string.rowlead_formed), "memory-page-habits") {
-                ofSwarm { FormedHabits(controller, it, snapshot) }
+                ofSwarm { FormedHabits(controller, it, revision) }
             },
             MenuScreen(stringResource(Res.string.habits_replay_title), needsSwarm ?: stringResource(Res.string.rowlead_replay), "memory-page-replay") {
-                ofSwarm { ReplayScreen(controller, it, snapshot) }
+                ofSwarm { ReplayScreen(controller, it, revision) }
             },
             // The formation numbers are yours whatever has formed so far, so they need no swarm.
             MenuScreen(stringResource(Res.string.memhabits_formation_row), stringResource(Res.string.rowlead_formation), "memory-page-formation") { FormationSettingsRows() },
             MenuScreen(stringResource(Res.string.habits_library_title), needsSwarm ?: stringResource(Res.string.rowlead_library), "memory-page-library") {
-                ofSwarm { ProcedureLibrary(keeper, controller, it, snapshot) }
+                ofSwarm { ProcedureLibrary(keeper, controller, it, revision) }
             },
         ),
     )
@@ -191,7 +191,7 @@ internal fun MemoryHabitsPanel(keeper: MemoryKeeperActions, offers: HabitOfferAc
 /** The habits and sequences the shown swarm formed, and the steps proposed from them, ready to add to a hive. */
 @OptIn(ExperimentalTime::class)
 @Composable
-private fun FormedHabits(controller: MemoryLayerController, bank: String, snapshot: Any) {
+private fun FormedHabits(controller: MemoryLayerController, bank: String, revision: Long) {
     val scope = rememberLoggedScope()
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -203,7 +203,7 @@ private fun FormedHabits(controller: MemoryLayerController, bank: String, snapsh
         // Each habit's facts, worked out by the native core ([MemoryLayerController.habitDescriptions]), by operation.
         var descriptions by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
         var unread by remember { mutableStateOf<String?>(null) }
-        LaunchedEffect(bank, snapshot, refresh) {
+        LaunchedEffect(bank, revision, refresh) {
             unread = unreadLine {
                 habits = controller.formedHabits(bank)
                 sequences = controller.formedSequences(bank)
@@ -369,10 +369,10 @@ private fun HabitWordsEditor(
 
 @OptIn(ExperimentalTime::class)
 @Composable
-private fun ReplayScreen(controller: MemoryLayerController, bank: String, snapshot: Any) {
+private fun ReplayScreen(controller: MemoryLayerController, bank: String, revision: Long) {
     var habits by remember(bank) { mutableStateOf<List<FormedHabit>>(emptyList()) }
     var unread by remember(bank) { mutableStateOf<String?>(null) }
-    LaunchedEffect(bank, snapshot) { unread = unreadLine { habits = controller.formedHabits(bank) } }
+    LaunchedEffect(bank, revision) { unread = unreadLine { habits = controller.formedHabits(bank) } }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         unread?.let { Text(it, style = deviceDim) }
         ReplayApprovals(habits)
@@ -458,7 +458,7 @@ private fun ProcedureLibrary(
     keeper: MemoryKeeperActions,
     controller: MemoryLayerController,
     bank: String,
-    snapshot: Any,
+    revision: Long,
 ) {
     val scope = rememberLoggedScope()
     var patterns by remember { mutableStateOf<List<ProcedurePattern>?>(null) }
@@ -468,7 +468,7 @@ private fun ProcedureLibrary(
     var said by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     // What was found belongs to the memory it was found in.
-    LaunchedEffect(bank, snapshot) { patterns = null; draft = null }
+    LaunchedEffect(bank, revision) { patterns = null; draft = null }
 
     fun work(block: suspend () -> String?) {
         if (busy) return

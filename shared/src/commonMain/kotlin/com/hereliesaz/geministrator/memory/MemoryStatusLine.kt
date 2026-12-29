@@ -31,5 +31,5 @@ fun memoryElapsed(sinceEpochMillis: Long, nowEpochMillis: Long): MemoryElapsed {
 }
 
 /** Queue entries still to be consolidated (pending or being processed), as the Queue section counts them. */
-fun MemorySnapshot.waitingToConsolidate(): Int =
-    queue.count { it.status == MemoryQueueStatus.Pending || it.status == MemoryQueueStatus.Processing }
+fun List<MemoryQueueEntry>.waitingToConsolidate(): Int =
+    count { it.status == MemoryQueueStatus.Pending || it.status == MemoryQueueStatus.Processing }

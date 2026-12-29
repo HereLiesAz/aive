@@ -56,15 +56,38 @@ class MemoryInspectionTest {
         )
     }
 
+    /** The same views from the part of a bank read by key as from the whole of it, without the bank being read whole. */
     @Test
-    fun everyMemoryAndEveryOutlineRowIsListed() {
+    fun whatIsReadAroundAMemoryShowsWhatTheWholeBankWould() = runBlocking<Unit> {
+        val whole = MemorySnapshot(
+            episodes = listOf(MemoryEpisode(episode, "s", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 1L)),
+            nodes = listOf(node("a", "Gradle cache moved."), node("b", "CI restores the cache."), node("c", "Release signing."),
+                outline("0", "Root", false), outline("0.1", "Leaf", true)),
+            edges = listOf(edge("ab", "a", "b", MemoryRelationKind.ConsolidatedFrom), edge("bc", "b", "c", MemoryRelationKind.Diverges),
+                edge("o1", "outline:e1:0", "outline:e1:0.1", MemoryRelationKind.Outlines)),
+        )
+        val bank = rustMemoryStore(whole)
+        val stored = bank.read()
+        val neverWhole = object : MemoryStore by bank {
+            override suspend fun read(): MemorySnapshot = error("the bank was read whole")
+        }
+        for (memory in stored.nodes.filter { it.kind.isClerkMemory }) {
+            val around = MemoryInspection.around(neverWhole, memory)
+            assertEquals(MemoryInspection.links(stored, memory.id).toSet(), MemoryInspection.links(around, memory.id).toSet())
+            assertEquals(MemoryInspection.outline(stored, episode), MemoryInspection.outline(around, episode))
+            assertEquals(MemoryInspection.outlineAbove(stored, memory), MemoryInspection.outlineAbove(around, memory))
+        }
+        assertEquals(2, MemoryInspection.outline(stored, episode).size)
+    }
+
+    @Test
+    fun everyOutlineRowIsListed() {
         val leaves = (1..500).map { outline("0.$it", "Leaf $it", true) }
         val snapshot = MemorySnapshot(
-            nodes = listOf(outline("0", "Root", false)) + leaves + (1..100).map { node("m$it", "Memory $it") },
+            nodes = listOf(outline("0", "Root", false)) + leaves,
             edges = (1..500).map { edge("o$it", "outline:e1:0", "outline:e1:0.$it", MemoryRelationKind.Outlines) },
         )
         assertEquals(501, MemoryInspection.outline(snapshot, episode).size)
-        assertEquals(100, MemoryInspection.inspectable(snapshot).size)
     }
 
     @Test

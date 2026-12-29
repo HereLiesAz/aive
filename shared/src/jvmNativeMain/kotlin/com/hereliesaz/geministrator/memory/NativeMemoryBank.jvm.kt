@@ -80,15 +80,7 @@ internal class RustMemoryBank(private val path: String, private val bank: Native
     override suspend fun read(): MemorySnapshot {
         val started = kotlin.time.TimeSource.Monotonic.markNow()
         val rows = bankCall { bank.read().toKotlin() }
-        return snapshotOfNativeRows(bodies, rows, null).also { println(memoryLoadLine(it, started.elapsedNow().inWholeMilliseconds)) }
-    }
-
-    override suspend fun readSince(previous: MemorySnapshot): MemorySnapshot {
-        val started = kotlin.time.TimeSource.Monotonic.markNow()
-        val rows = bankCall { bank.readSince(previous.toNativePosition()).toKotlin() }
-        return snapshotOfNativeRows(bodies, rows, previous).also {
-            if (rows.whole && !rows.unchanged) println(memoryLoadLine(it, started.elapsedNow().inWholeMilliseconds))
-        }
+        return snapshotOfNativeRows(bodies, rows).also { println(memoryLoadLine(it, started.elapsedNow().inWholeMilliseconds)) }
     }
 
     override suspend fun commit(expectedRevision: Long, mutation: MemoryStoreMutation): Boolean = bankCall {

@@ -60,13 +60,18 @@ object MemoryInspection {
             .mapNotNull { edge -> nodesById[if (edge.from == nodeId) edge.to else edge.from]?.let { MemoryLinkRow(edge, it) } }
     }
 
-    /** Every memory a person can inspect, newest first: not tree levels or register entries. */
-    fun inspectable(snapshot: MemorySnapshot): List<MemoryNode> = snapshot.nodes
-        .filter { it.kind !in NOT_INSPECTABLE }
-        .sortedByDescending { it.createdAtEpochMillis }
+    /** The part of [store] the views here read about [node]: its links and what they go to, and the summary trees of its sessions. */
+    suspend fun around(store: MemoryStore, node: MemoryNode): MemorySnapshot {
+        val links = SHOWN_LINKS.flatMap { store.edgesOfRelationTouching(it, listOf(node.id)) }
+        val partners = store.nodesByIds(links.map { if (it.from == node.id) it.to else it.from }.distinct())
+        val levels = node.sourceEpisodeIds.flatMap { store.nodesInEpisode(it, setOf(MemoryNodeKind.Outline)) }
+        return MemorySnapshot(
+            nodes = (listOf(node) + partners + levels).distinctBy { it.id },
+            edges = links + store.edgesOfRelationTouching(MemoryRelationKind.Outlines, levels.map { it.id }.distinct()),
+        )
+    }
 
     private fun String.pathKey(): String = split('.').joinToString(".") { it.padStart(6, '0') }
 
     private val SHOWN_LINKS = setOf(MemoryRelationKind.ConsolidatedFrom, MemoryRelationKind.Diverges, MemoryRelationKind.AssociatedWith)
-    private val NOT_INSPECTABLE = setOf(MemoryNodeKind.Outline, MemoryNodeKind.PairSummary, MemoryNodeKind.Frame, MemoryNodeKind.Variant)
 }

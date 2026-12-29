@@ -38,15 +38,13 @@ class MemoryStatusLineTest {
     fun waitingCountsPendingAndProcessingOnly() {
         fun entry(n: Int, status: MemoryQueueStatus) =
             MemoryQueueEntry(MemoryQueueId("q$n"), n.toLong(), MemoryEpisodeId("e$n"), status = status, createdAtEpochMillis = 0)
-        val snapshot = MemorySnapshot(
-            queue = listOf(
-                entry(1, MemoryQueueStatus.Pending),
-                entry(2, MemoryQueueStatus.Processing),
-                entry(3, MemoryQueueStatus.Failed),
-                entry(4, MemoryQueueStatus.Complete),
-            ),
+        val queue = listOf(
+            entry(1, MemoryQueueStatus.Pending),
+            entry(2, MemoryQueueStatus.Processing),
+            entry(3, MemoryQueueStatus.Failed),
+            entry(4, MemoryQueueStatus.Complete),
         )
-        assertEquals(2, snapshot.waitingToConsolidate())
+        assertEquals(2, queue.waitingToConsolidate())
     }
 
     private fun controller(store: MemoryStore, now: () -> Long) = MemoryLayerController(

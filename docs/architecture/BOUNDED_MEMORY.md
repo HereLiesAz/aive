@@ -6,7 +6,7 @@
 
 Every app bank is a Rust-owned SQLite file (`aive_memory::bank::store::SqlMemoryStore`, held by Kotlin as `RustMemoryBank`). A row, once written, never changes, so what was read stays true and what is new is a range read; only the queue and the revision are updated in place.
 
-- **The decoded copy of a bank in Kotlin** (what the screen's snapshot, exports and habit formation read) is held once per physical bank under `BankSnapshotBudget` (60,000 memories by default), advanced by the rows added since (`MemoryStore.readSince`) and dropped least recently used first. `MemoryBankSnapshotHeldOnceTest` covers it.
+- **Kotlin holds no copy of a bank.** The Memory screens read what they show when they show it (`MemoryLayerController.memories`, a page at a time, newest first; `around`, one memory's links and summary trees), and the controller keeps only the queue entries that are not done.
 - **Recall reads the bank from disk** (`recall::index::Lineage`): the memories a question reaches, their words, tags, links and vectors, by key, for that question, and lets them go. Between questions a lineage keeps only the graph of vectors (`consolidate::context`, 0.3 MB for a 751-memory chat); at most 16 lineage and option combinations are open (`MAX_LINEAGES`, `rust/crates/aive-ffi/src/memory.rs`). Measured on that chat (172 KB of text, 73 questions): 0.3 MB held where a snapshot and its structures held 11.8 MB, 43 ms a question where it was 54 ms, the same 92% answered.
 - **The vector model** is in RAM only while something is being embedded (`TextEmbedder.whileLoaded`, `HeldWhileUsed`): one question loads it and lets it go, and a run of batches holds it until the run is done. Loading it takes about 160 ms on a desktop processor and it takes about 55 MB while loaded, measured outside the app.
 - **Keyed reads** answer everything else (episode nodes, the memories a merge may take, related candidates, the words of a question, a tag's links and holders, revision and episode ids).
@@ -18,6 +18,6 @@ Every app bank is a Rust-owned SQLite file (`aive_memory::bank::store::SqlMemory
 - **Who wrote a memory** is read for the memories a run's requests carried, not for the whole bank.
 - **Contrast and consolidation** read a page of rows at a time and hold what they need (`consolidate::slice`): the contrast step the chat's own memories and those that could differ from one of them, consolidation the memories not merged yet and what links them, a merge's contrast marking the memories that state something. None reads the raw chat.
 - **The hive** holds the notes the world draws and the names of those the run's tasks made; a note's text is read when it is opened, looked for or named (`web_hive`, `web_note`, `web_search`, `web_titles`).
-- Still whole: the Memory Web while it is built (read, used and let go), a mirror of a bank with no file (tests), the screen's snapshot, and export and restore.
+- Still whole: the Memory Web while it is built (read, used and let go), a mirror of a bank with no file (tests), and export and restore.
 
 Dropping a held copy deletes nothing.

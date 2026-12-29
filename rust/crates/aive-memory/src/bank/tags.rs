@@ -665,7 +665,7 @@ mod tests {
                 .push(MemoryEdge::new(x, "ab", x, made_of, 2).unwrap());
         }
         assert!(store.commit(store.revision().unwrap(), &m).unwrap());
-        let rows = store.read_raw(None).unwrap();
+        let rows = store.read_raw().unwrap();
         fn all<T: serde::de::DeserializeOwned>(rows: &[String]) -> Vec<T> {
             rows.iter()
                 .map(|r| serde_json::from_str(r).unwrap())
