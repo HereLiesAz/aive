@@ -1,7 +1,7 @@
 //! `MemoryPairSummaries` (`MemorySummaryTree.kt`): the one-line summary a link between two memories carries, so a recall shows the pair
 //! as one unit. Written by consolidation, and at recall for a link whose summary does not exist yet (the safety net, counted as a
-//! violation). Each side is summarized by the [`SummarizerChain`] in half the room; a divergence is the shared frame and each side's
-//! filler when that fits. The size budget is the one-memory rewrite rule applied to the pair's joint text.
+//! violation). Each side is summarized by the [`SummarizerChain`] in half the room, from that side's own text, and the two stand on a line each
+//! with nothing added: no label, no header, no wording of the engine's. The size budget is the one-memory rewrite rule applied to the pair's joint text.
 //!
 //! The chain is whatever the host built (see [`super::summary_chain`]): with no embedder it is Kotlin's `MemorySummarizerChain()`.
 
@@ -9,7 +9,6 @@ use std::collections::{HashMap, HashSet};
 
 use regex::Regex;
 
-use super::contrast::{self, ContrastLexicon};
 use super::kt::{cmp_utf16, len16, memory_join, trim};
 use super::model::{Bank, Edge, Node, NodeKind, Relation};
 use super::rewrite::{
@@ -26,12 +25,9 @@ pub const PAIR_TO: &str = "pairTo";
 pub const PAIR_KIND: &str = "pairKind";
 pub const SUMMARIZER: &str = "summarizer";
 pub const SUMMARY_MILLIS: &str = "summaryMillis";
-pub const ENGINE_CONTRAST: &str = "contrast";
 pub const ENGINE_VERBATIM_PAIR: &str = "verbatim-pair";
-pub const SIDE_A: &str = "A: ";
-pub const SIDE_B: &str = "B: ";
-pub const DIVERGENCE_HEADER: &str = "Same question, different answers:";
-const UNLABELLED_SEPARATOR: &str = " / ";
+/// Between the two sides: a line break, so the text holds nothing but the two memories' own words.
+pub const SIDE_SEPARATOR: &str = "\n";
 const MIN_SIDE: i32 = 16;
 /// Pair summaries written per consolidation pass; the remainder carries over to the next pass.
 pub const PAIR_SUMMARIES_PER_PASS: usize = 32;
@@ -88,51 +84,15 @@ fn one_line(text: &str) -> String {
     BREAK.replace_all(&trim(text), " ").into_owned()
 }
 
-/// Kotlin `String.lines()`: split on `\r\n`, `\n` or `\r`.
-fn kt_lines(text: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let b = text.as_bytes();
-    let (mut start, mut i) = (0, 0);
-    while i < b.len() {
-        if b[i] == b'\n' {
-            out.push(&text[start..i]);
-            start = i + 1;
-        } else if b[i] == b'\r' {
-            out.push(&text[start..i]);
-            if i + 1 < b.len() && b[i + 1] == b'\n' {
-                i += 1;
-            }
-            start = i + 1;
-        }
-        i += 1;
-    }
-    out.push(&text[start..]);
-    out
+/// The two sides of a pair summary (the link's `from`, then its `to`), or `None` when either is missing.
+pub fn sides(text: &str) -> Option<(&str, &str)> {
+    text.split_once(SIDE_SEPARATOR)
+        .filter(|(a, b)| super::kt::is_not_blank(a) && super::kt::is_not_blank(b))
 }
 
-/// `validatePair`: within its limit and a non-blank part for each side (labelled or separated).
+/// `validatePair`: within its limit and a non-blank part for each side.
 pub fn validate_pair(text: &str, limit: i32) -> bool {
-    if len16(text) as i64 > limit as i64 {
-        return false;
-    }
-    let lines = kt_lines(text);
-    let a = lines
-        .iter()
-        .find(|l| l.starts_with(SIDE_A))
-        .map(|l| &l[SIDE_A.len()..]);
-    let b = lines
-        .iter()
-        .find(|l| l.starts_with(SIDE_B))
-        .map(|l| &l[SIDE_B.len()..]);
-    let not_blank = |s: Option<&str>| s.is_some_and(super::kt::is_not_blank);
-    if a.is_some() || b.is_some() {
-        return not_blank(a) && not_blank(b);
-    }
-    let last = lines[lines.len() - 1];
-    last.contains(UNLABELLED_SEPARATOR)
-        && last
-            .splitn(2, UNLABELLED_SEPARATOR)
-            .all(super::kt::is_not_blank)
+    len16(text) as i64 <= limit as i64 && sides(text).is_some()
 }
 
 fn paragraphs(node: &Node) -> Vec<String> {
@@ -155,7 +115,6 @@ pub fn summary_for(
     edge: &Edge,
     now: i64,
     chain: &SummarizerChain,
-    lexicon: Option<&dyn ContrastLexicon>,
 ) -> Result<Node, String> {
     let find = |id: &str| {
         bank.nodes
@@ -174,54 +133,17 @@ pub fn summary_for(
         pass: joint_pass,
         weight: 1.0,
     };
-    let limit = memory_rewrite_limit(&[joint]).max(1);
+    let limit = memory_rewrite_limit(&[joint]).max(3);
     let (original, pass) = memory_rewrite_state(&[joint]);
     let divergence = edge.relation == Relation::Diverges;
     let mut engines: Vec<String> = Vec::new();
     let mut millis = 0u64;
-    let contrast = if divergence {
-        contrast::between(&a.text, &b.text, lexicon)
-    } else {
-        None
-    };
-    let contrast_text = contrast.and_then(|c| {
-        let sides = format!(
-            "{}\n{SIDE_A}{}\n{SIDE_B}{}",
-            c.frame_text, c.left_filler_text, c.right_filler_text
-        );
-        [format!("{DIVERGENCE_HEADER} {sides}"), sides]
-            .into_iter()
-            .find(|t| validate_pair(t, limit))
-    });
     let tiny = len16(&a.text) + len16(&b.text) <= 2 * MIN_SIDE as usize;
     let text = if tiny {
         engines.push(ENGINE_VERBATIM_PAIR.to_string());
-        format!(
-            "{}{UNLABELLED_SEPARATOR}{}",
-            one_line(&a.text),
-            one_line(&b.text)
-        )
-    } else if let Some(t) = contrast_text {
-        engines.push(ENGINE_CONTRAST.to_string());
-        t
+        format!("{}{SIDE_SEPARATOR}{}", one_line(&a.text), one_line(&b.text))
     } else {
-        let header = if divergence
-            && limit - len16(DIVERGENCE_HEADER) as i32 - 1
-                >= 2 * MIN_SIDE + SIDE_A.len() as i32 + SIDE_B.len() as i32 + 1
-        {
-            Some(DIVERGENCE_HEADER)
-        } else {
-            None
-        };
-        let header_cost = header.map_or(0, |h| len16(h) as i32 + 1);
-        let labelled =
-            (limit - header_cost - SIDE_A.len() as i32 - SIDE_B.len() as i32 - 1) / 2 >= MIN_SIDE;
-        let join_cost = if labelled {
-            SIDE_A.len() as i32 + SIDE_B.len() as i32 + 1
-        } else {
-            UNLABELLED_SEPARATOR.len() as i32
-        };
-        let side = ((limit - header_cost - join_cost) / 2).max(1);
+        let side = ((limit - SIDE_SEPARATOR.len() as i32) / 2).max(1);
         let mut sides = Vec::new();
         for node in [a, b] {
             let ps = paragraphs(node);
@@ -229,17 +151,9 @@ pub fn summary_for(
             let summary = chain.summarize(&SummaryRequest::new(ps, side as usize, salience, " "));
             engines.push(summary.engine.clone());
             millis += summary.millis;
-            sides.push(trim(&summary.text.replace('\n', " ")));
+            sides.push(one_line(&summary.text));
         }
-        let body = if labelled {
-            format!("{SIDE_A}{}\n{SIDE_B}{}", sides[0], sides[1])
-        } else {
-            sides.join(UNLABELLED_SEPARATOR)
-        };
-        match header {
-            Some(h) => format!("{h}\n{body}"),
-            None => body,
-        }
+        sides.join(SIDE_SEPARATOR)
     };
     let allowed = if tiny { len16(&text) as i32 } else { limit };
     if !validate_pair(&text, allowed) {
@@ -295,7 +209,6 @@ fn write(
     store: &crate::bank::store::SqlMemoryStore,
     now: i64,
     chain: &SummarizerChain,
-    lexicon: Option<&dyn ContrastLexicon>,
     written: &mut HashMap<String, Node>,
     select: &dyn Fn(&Bank) -> Vec<Edge>,
 ) -> crate::bank::model::Result<usize> {
@@ -309,7 +222,7 @@ fn write(
         let mut nodes = Vec::with_capacity(edges.len());
         for edge in &edges {
             nodes.push(
-                summary_for(&bank, edge, now, chain, lexicon)
+                summary_for(&bank, edge, now, chain)
                     .map_err(crate::bank::model::MemoryError::Invalid)?,
             );
         }
@@ -335,10 +248,9 @@ pub fn step(
     store: &crate::bank::store::SqlMemoryStore,
     now: i64,
     chain: &SummarizerChain,
-    lexicon: Option<&dyn ContrastLexicon>,
     limit: usize,
 ) -> crate::bank::model::Result<usize> {
-    write(store, now, chain, lexicon, &mut HashMap::new(), &|bank| {
+    write(store, now, chain, &mut HashMap::new(), &|bank| {
         pending(bank).into_iter().take(limit).collect()
     })
 }
@@ -349,10 +261,9 @@ pub fn ensure(
     edge_ids: &HashSet<String>,
     now: i64,
     chain: &SummarizerChain,
-    lexicon: Option<&dyn ContrastLexicon>,
 ) -> crate::bank::model::Result<HashMap<String, Node>> {
     let mut written = HashMap::new();
-    write(store, now, chain, lexicon, &mut written, &|bank| {
+    write(store, now, chain, &mut written, &|bank| {
         pending(bank)
             .into_iter()
             .filter(|e| edge_ids.contains(&e.id))

@@ -460,7 +460,7 @@ fn listed<'a>(phrases: &[&'a WorkItem]) -> Option<(String, Vec<&'a WorkItem>, &'
         let next = if text.is_empty() {
             trim(&phrase.text)
         } else {
-            format!("{text}; {}", trim(&phrase.text))
+            format!("{text}\n{}", trim(&phrase.text))
         };
         if len16(&next) <= SUMMARY_MAX_CHARS || used.is_empty() {
             text = next;
@@ -470,24 +470,7 @@ fn listed<'a>(phrases: &[&'a WorkItem]) -> Option<(String, Vec<&'a WorkItem>, &'
     if used.is_empty() {
         return None;
     }
-    Some((format!("{}.", uppercase_first(&text)), used, "phrases"))
-}
-
-/// `replaceFirstChar(Char::uppercaseChar)`: `Character.toUpperCase` on the first UTF-16 unit, which keeps a character whose
-/// uppercase is more than one (`ß`).
-fn uppercase_first(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => {
-            let mut up = first.to_uppercase();
-            let mapped = match (up.next(), up.next()) {
-                (Some(one), None) => one,
-                _ => first,
-            };
-            format!("{mapped}{}", chars.as_str())
-        }
-        None => String::new(),
-    }
+    Some((text, used, "phrases"))
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -174,52 +174,14 @@ internal fun MemorySnapshot.contributorStates(
 data class MemoryCompression(val text: String, val dropped: List<String>)
 
 internal object MemoryRewrite {
-    /**
-     * Fits [text] into [limit] characters: keeps the highest-weight sentences that fit (ties: earlier
-     * first), in their original order; if not even one sentence fits, keeps the best sentence's
-     * highest-weight clauses, and at last cuts at a word boundary.
-     */
+    /** [text] in [limit] characters with something of every sentence in it ([MemoryBlend]), and the sentences there was no room for. */
     fun compress(text: String, limit: Int, weight: (String) -> Double): MemoryCompression {
         if (text.length <= limit) return MemoryCompression(text, emptyList())
-        val sentences = memorySentences(text).map(String::trim).filter(String::isNotEmpty)
-        val kept = select(sentences, limit, " ", weight)
-        if (kept.isNotEmpty()) {
-            return MemoryCompression(kept.joinToString(" ") { sentences[it] }, sentences.filterIndexed { i, _ -> i !in kept })
-        }
-        val bestIndex = sentences.indices.sortedWith(compareByDescending<Int> { weight(sentences[it]) }.thenBy { it }).firstOrNull()
-            ?: return MemoryCompression(cut(text, limit), listOf(text))
-        val best = sentences[bestIndex]
-        val clauses = best.split(CLAUSE).map(String::trim).filter(String::isNotEmpty)
-        val keptClauses = select(clauses, limit, "; ", weight)
-        val gist = if (keptClauses.isNotEmpty()) keptClauses.joinToString("; ") { clauses[it] } else cut(best, limit)
-        // The best sentence itself stays whole in history; only the other sentences spill.
-        return MemoryCompression(gist, sentences.filterIndexed { i, _ -> i != bestIndex })
-    }
-
-    /** Last resort: drop function words, then cut at a word boundary. */
-    private fun cut(text: String, limit: Int): String {
-        val terse = text.replace(FUNCTION_WORDS, "").replace(Regex("\\s+"), " ").trim()
-        if (terse.length <= limit) return terse
-        return terse.take(limit).substringBeforeLast(' ').ifEmpty { terse.take(limit) }
-    }
-
-    private fun select(parts: List<String>, limit: Int, separator: String, weight: (String) -> Double): Set<Int> {
-        val order = parts.indices.sortedWith(compareByDescending<Int> { weight(parts[it]) }.thenBy { it })
-        val chosen = hashSetOf<Int>()
-        var length = 0
-        order.forEach { i ->
-            val extra = parts[i].length + if (chosen.isEmpty()) 0 else separator.length
-            if (length + extra <= limit) {
-                chosen += i
-                length += extra
-            }
-        }
-        return chosen.sorted().toCollection(linkedSetOf())
+        val (said, dropped) = MemoryBlend.condense(text, limit, weight)
+        return MemoryCompression(said, dropped)
     }
 
     private fun contentWords(text: String) = WORD.findAll(text.lowercase()).map { it.value }.filter { it.length > 3 }.toSet()
 
     private val WORD = Regex("[a-z0-9_]+")
-    private val CLAUSE = Regex("[,;:]\\s+")
-    private val FUNCTION_WORDS = Regex("\\b(the|a|an|of|that|which|very|just|really)\\s+", RegexOption.IGNORE_CASE)
 }

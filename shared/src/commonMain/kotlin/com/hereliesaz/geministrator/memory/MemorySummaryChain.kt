@@ -18,11 +18,8 @@ import kotlin.time.TimeSource
  *   c. luhn       — significant-word clusters, for very short or noisy segments (and as the last
  *                   engine, so the chain always answers).
  *
- * Every engine outputs a selection of whole paragraphs in their original order. Only when not
- * even one paragraph fits does the existing last-resort rule apply (MemoryRewrite.compress: best
- * sentences, then clauses, then a cut at a word). The engine validates every output against the
- * limit and the retention rule (see [MemorySummarizerChain.validate]); an output that fails is
- * discarded and the next engine runs.
+ * An engine only weighs the paragraphs: the summary draws on every one of them, in shares set by those
+ * weights ([MemoryBlend]). An output that is blank or over the limit is discarded and the next engine runs.
  */
 
 /** Embeds texts with the on-device embedding model (the AssociationLinker's MiniLM). */
@@ -73,7 +70,7 @@ internal data class MemorySummaryRequest(
     }
 }
 
-/** A summary and how it was made; [selected] are the kept paragraph indices. */
+/** A summary and how it was made; [selected] are the paragraphs it draws on, [lastResort] whether any had no room. */
 data class MemorySummary(
     val text: String,
     val engine: String,
@@ -160,43 +157,19 @@ class MemorySummarizerChain(
         return done(text, ENGINE_LUHN, selected, lastResort)
     }
 
-    /**
-     * The retention rule every output must pass: non-blank, within the limit, and keeping whole the
-     * anchor, the highest-salience paragraph that fits on its own.
-     */
-    internal fun validate(text: String, request: MemorySummaryRequest): Boolean {
-        if (text.isBlank() || text.length > request.limit) return false
-        val anchors = anchorCandidates(request)
-        return anchors.isEmpty() || anchors.any { request.paragraphs[it] in text }
-    }
+    /** Every output is non-blank and within the limit. */
+    internal fun validate(text: String, request: MemorySummaryRequest): Boolean = text.isNotBlank() && text.length <= request.limit
 
-    /** Whole paragraphs by weight within the limit, the anchor first, kept in source order. */
+    /** Something of every paragraph, in shares set by [weights] ([MemoryBlend]), with the paragraphs it draws on and whether any had no room. */
     private fun extract(request: MemorySummaryRequest, weights: List<Double>): Triple<String, List<Int>, Boolean>? {
-        val selected = memorySelectParagraphs(request.paragraphs, weights, request.limit, request.separator, anchorOf(request, weights))
-        if (selected.isNotEmpty()) {
-            val text = selected.joinToString(request.separator) { request.paragraphs[it] }
-            return if (validate(text, request)) Triple(text, selected, false) else null
+        val (text, used) = MemoryBlend.blend(request.paragraphs, weights, request.limit, request.separator) { paragraph, room ->
+            val idf = MemorySalienceFeatures.idf(memorySentences(paragraph))
+            MemoryBlend.condense(paragraph, room) { sentence ->
+                MemorySalienceFeatures.score(sentence, null, emptySet(), idf, duplicates = 0).score.toDouble()
+            }.first
         }
-        // Last resort (no paragraph fits): the existing rewrite rule on the best paragraph.
-        val best = request.paragraphs.indices.maxWith(compareBy<Int> { weights[it] }.thenByDescending { it })
-        val idf = MemorySalienceFeatures.idf(memorySentences(request.paragraphs[best]))
-        val compressed = MemoryRewrite.compress(request.paragraphs[best], request.limit) { sentence ->
-            MemorySalienceFeatures.score(sentence, null, emptySet(), idf, duplicates = 0).score.toDouble()
-        }
-        val text = cutToLimit(compressed.text, request.limit)
-        return if (text.isNotBlank()) Triple(text, listOf(best), true) else null
+        return if (validate(text, request)) Triple(text, used, used.size < request.paragraphs.size) else null
     }
-
-    /** The paragraphs that fit on their own and have the highest salience among those that do. */
-    private fun anchorCandidates(request: MemorySummaryRequest): List<Int> {
-        val fitting = request.paragraphs.indices.filter { request.paragraphs[it].length <= request.limit }
-        val best = fitting.maxOfOrNull { request.salience[it] } ?: return emptyList()
-        return fitting.filter { request.salience[it] == best }
-    }
-
-    /** The anchor: among the candidates, the engine's highest weight (ties: earlier). */
-    private fun anchorOf(request: MemorySummaryRequest, weights: List<Double>): Int? =
-        anchorCandidates(request).maxWithOrNull(compareBy<Int> { weights[it] }.thenByDescending { it })
 
     companion object {
         const val ENGINE_VERBATIM = "verbatim"
@@ -208,25 +181,6 @@ class MemorySummarizerChain(
 }
 
 internal const val PARAGRAPH_SEPARATOR = "\n\n"
-
-/**
- * Greedy selection: the [anchor] first, then the rest by weight (ties: earlier first) while they fit
- * [limit] with [separator]; returned in source order. Empty when nothing fits.
- */
-internal fun memorySelectParagraphs(paragraphs: List<String>, weights: List<Double>, limit: Int, separator: String, anchor: Int?): List<Int> {
-    val order = paragraphs.indices.sortedWith(compareByDescending<Int> { weights[it] }.thenBy { it })
-    val chosen = hashSetOf<Int>()
-    var length = 0
-    (listOfNotNull(anchor) + order).forEach { i ->
-        if (i in chosen) return@forEach
-        val extra = paragraphs[i].length + if (chosen.isEmpty()) 0 else separator.length
-        if (length + extra <= limit) {
-            chosen += i
-            length += extra
-        }
-    }
-    return chosen.sorted()
-}
 
 /** Cosine of each vector to the centroid, clamped to 0..1. */
 internal fun centroidWeights(vectors: List<List<Float>>): List<Double> {

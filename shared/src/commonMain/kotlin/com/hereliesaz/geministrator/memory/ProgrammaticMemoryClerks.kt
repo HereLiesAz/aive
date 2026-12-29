@@ -496,14 +496,14 @@ private class ProgrammaticSummarySynthesizer(now: () -> Long) :
         var text = ""
         val used = mutableListOf<MemoryWorkItem>()
         phrases.forEach { phrase ->
-            val next = if (text.isEmpty()) phrase.text.trim() else "$text; ${phrase.text.trim()}"
+            val next = if (text.isEmpty()) phrase.text.trim() else "$text\n${phrase.text.trim()}"
             if (next.length <= MemoryExtractiveSummary.MAX_CHARS || used.isEmpty()) {
                 text = next
                 used += phrase
             }
         }
         if (used.isEmpty()) return null
-        return Triple(text.replaceFirstChar(Char::uppercaseChar) + ".", used, "phrases")
+        return Triple(text, used, "phrases")
     }
 }
 

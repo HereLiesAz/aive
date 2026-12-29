@@ -15,7 +15,9 @@
 use super::codec::{cmp_utf16, decode_vector, encode_vector, java_string_hash};
 use super::model::*;
 use super::terms::memory_index_terms;
-use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
+use rusqlite::{
+    params, params_from_iter, Connection, OptionalExtension, Transaction, TransactionBehavior,
+};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -1038,15 +1040,16 @@ impl SqlMemoryStore {
     /// The bank is not loaded: the revision and the rows the mutation names are read by key.
     pub fn commit(&self, expected_revision: i64, mutation: &MemoryStoreMutation) -> Result<bool> {
         let conn = self.lock();
-        let revision = Self::revision_of(&conn)?;
+        // The write lock is taken before the revision is read: another connection cannot commit between the check and the write.
+        let tx = Transaction::new_unchecked(&conn, TransactionBehavior::Immediate)?;
+        let revision = Self::revision_of(&tx)?;
         if revision != expected_revision {
             return Ok(false);
         }
-        let slice = self.validate(&conn, mutation, revision)?;
+        let slice = self.validate(&tx, mutation, revision)?;
         if let Some(guard) = &self.guard {
             guard(&slice, mutation)?;
         }
-        let tx = conn.unchecked_transaction()?;
         write_mutation(&tx, mutation)?;
         tx.prepare_cached("INSERT OR REPLACE INTO memory_meta(key, value) VALUES ('revision', ?)")?
             .execute([(revision + 1).to_string()])?;

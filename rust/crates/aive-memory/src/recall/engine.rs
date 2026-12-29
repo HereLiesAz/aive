@@ -17,7 +17,6 @@ use crate::bank::model::*;
 use crate::bank::store::SqlMemoryStore;
 use crate::bank::terms::memory_terms;
 use crate::consolidate::adapter;
-use crate::consolidate::contrast::ContrastLexicon;
 use crate::consolidate::language::WordNetLexicon;
 use crate::consolidate::pair_summary;
 use crate::consolidate::summary_chain::SummarizerChain;
@@ -407,17 +406,7 @@ impl GraphRecall {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as i64);
         let ids: HashSet<String> = missing.iter().map(|e| e.id.value.clone()).collect();
-        let contrast = self
-            .word_net
-            .as_deref()
-            .map(|w| WordNetContrast::new(w as &dyn WordNetLexicon));
-        if let Ok(written) = pair_summary::ensure(
-            &self.banks[0].store,
-            &ids,
-            now,
-            chain,
-            contrast.as_ref().map(|c| c as &dyn ContrastLexicon),
-        ) {
+        if let Ok(written) = pair_summary::ensure(&self.banks[0].store, &ids, now, chain) {
             for (id, node) in written {
                 if let Ok(n) = adapter::bank_node(&node) {
                     generated.insert(MemoryEdgeId::new(id), Arc::new(n));
@@ -432,13 +421,7 @@ impl GraphRecall {
             let bank = adapter::bank_of(&index.merged_snapshot());
             for edge in rest {
                 let edge = adapter::edge_of(edge);
-                if let Ok(node) = pair_summary::summary_for(
-                    &bank,
-                    &edge,
-                    now,
-                    chain,
-                    contrast.as_ref().map(|c| c as &dyn ContrastLexicon),
-                ) {
+                if let Ok(node) = pair_summary::summary_for(&bank, &edge, now, chain) {
                     if let Ok(n) = adapter::bank_node(&node) {
                         generated.insert(MemoryEdgeId::new(edge.id), Arc::new(n));
                     }
@@ -467,6 +450,23 @@ impl GraphRecall {
 
     fn own(&self) -> &SqlMemoryStore {
         &self.banks[0].store
+    }
+
+    /// The saved vectors of `ids` in `space`, from whichever bank of the lineage keeps each.
+    fn saved_vectors(&self, space: &str, ids: &[String]) -> HashMap<String, StoredVector> {
+        let mut found: HashMap<String, StoredVector> = HashMap::new();
+        for bank in &self.banks {
+            let wanted: Vec<String> = ids
+                .iter()
+                .filter(|id| !found.contains_key(*id))
+                .cloned()
+                .collect();
+            if wanted.is_empty() {
+                break;
+            }
+            found.extend(bank.store.fetch_vectors(space, &wanted).unwrap_or_default());
+        }
+        found
     }
 
     fn index(&self, valid_at: Option<i64>) -> Result<Arc<RecallIndex>> {
@@ -541,11 +541,14 @@ impl GraphRecall {
                 .map(|n| (n.id.value.as_str(), java_string_hash(&n.text)))
                 .collect();
             let mut loaded: Vec<(String, i32, Vec<f32>)> = Vec::new();
-            let _ = self.own().load_vectors(&space, |id, hash, v| {
-                if wanted.get(id) == Some(&hash) && v.len() == dimension {
-                    loaded.push((id.to_string(), hash, v));
-                }
-            });
+            // Every bank of the lineage keeps the vectors of its own memories; a child's bank holds none for its ancestors'.
+            for bank in &self.banks {
+                let _ = bank.store.load_vectors(&space, |id, hash, v| {
+                    if wanted.get(id) == Some(&hash) && v.len() == dimension {
+                        loaded.push((id.to_string(), hash, v));
+                    }
+                });
+            }
             let idx = state.index.as_mut().expect("just made");
             for (id, hash, v) in loaded {
                 idx.upsert(&id, &v);
@@ -634,10 +637,7 @@ impl GraphRecall {
             // A sign-bit index only shortlists: its candidates' exact vectors are re-scored from the bank's saved vectors.
             Some(shortlist) => {
                 let space = embedder.space();
-                let fetched = self
-                    .own()
-                    .fetch_vectors(&space, &shortlist)
-                    .unwrap_or_default();
+                let fetched = self.saved_vectors(&space, &shortlist);
                 let exact: HashMap<String, Vec<f32>> =
                     fetched.into_iter().map(|(k, v)| (k, v.vector)).collect();
                 rescore_exact(&query_vector, &shortlist, &exact, k)
@@ -660,10 +660,7 @@ impl GraphRecall {
             return seeds;
         }
         let ids: Vec<String> = seeds.iter().map(|s| s.0.id.value.clone()).collect();
-        let saved = self
-            .own()
-            .fetch_vectors(&second.space(), &ids)
-            .unwrap_or_default();
+        let saved = self.saved_vectors(&second.space(), &ids);
         if saved.is_empty() {
             return seeds;
         }

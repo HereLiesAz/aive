@@ -442,3 +442,9 @@ Every push cancels the running CI. Stacked pushes hid a broken Android file for 
 ## Memory adds; it never judges
 
 - No clerk hides, drops, replaces or labels a memory, and no softer label stands in for "superseded". Size comes from storing text once and keeping only representatives in RAM, not from trimming.
+
+## No tests unless Az says so
+
+"You shouldn't be running tests either, unless I explicitly tell you to." (2026-12-29)
+
+- Write and maintain regression tests; do not run any, and tell agents the same. Say "not run" plainly.

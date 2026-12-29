@@ -210,14 +210,11 @@ internal object MemorySummaryTree {
  * not links between two memories' content and get none.
  *
  * The summary always represents both memories: each side is summarized by the chain in half the
- * room and the two are joined as `A: …\nB: …` (`A` the edge's `from`, `B` its `to`), or `… / …`
- * when labels cost too much; [validatePair] rejects a summary missing either side. Its size budget is the existing one-memory rewrite rule
+ * room, from its own text, and the two stand on a line each (the edge's `from`, then its `to`) with
+ * nothing added; [validatePair] rejects a summary missing either side. Its size budget is the existing one-memory rewrite rule
  * (MemoryRewrite.kt) applied to the pair's joint text: size and original size are the two memories'
  * sums, the life position their weighted mean (contributor weights), so the limit is
- * `memoryRewriteLimit([joint])`. A divergence summary reads "same question, different answers": the
- * shared frame and each side's filler as the contrast step reads them (MemoryContrast) when that
- * fits, else each side summarized by the chain in half the room. It never names a chosen side, and
- * a model's wording that adds a judging word is rejected.
+ * `memoryRewriteLimit([joint])`.
  *
  * At most [PAIR_SUMMARIES_PER_PASS] are written per consolidation pass; the rest carry over to the
  * next pass, oldest link first. A link recalled before its summary exists gets one synchronously at
@@ -268,45 +265,25 @@ internal object MemoryPairSummaries {
         val states = snapshot.contributorStates(listOf(a.id, b.id), nodesById, evidenceByNode)
         val jointPass = states.sumOf { it.weight * it.pass } / states.sumOf { it.weight }
         val joint = MemorySizeState(states.sumOf { it.size }, states.sumOf { it.original }, jointPass)
-        val limit = memoryRewriteLimit(listOf(joint)).coerceAtLeast(1)
+        val limit = memoryRewriteLimit(listOf(joint)).coerceAtLeast(3)
         val (original, pass) = memoryRewriteState(listOf(joint))
         val divergence = edge.relation == MemoryRelationKind.Diverges
         fun paragraphs(node: MemoryNode) = node.text.typedBlocks().map { it.text.trim() }.filter(String::isNotBlank).ifEmpty { listOf(node.text.trim()) }
         val engines = mutableListOf<String>()
         var millis = 0L
-        val contrast = if (divergence) MemoryContrast.between(a.text, b.text) else null
-        val contrastText = contrast?.let { c ->
-            val sides = "${c.frameText}\n$SIDE_A${c.leftFillerText}\n$SIDE_B${c.rightFillerText}"
-            listOf("$DIVERGENCE_HEADER $sides", sides).firstOrNull { validatePair(it, limit) }
-        }
         val tiny = a.text.length + b.text.length <= 2 * MIN_SIDE
         val text = if (tiny) {
-            // Two very short memories (tags, names) are their own gist: both kept whole, no labels.
+            // Two very short memories (tags, names) are their own gist: both kept whole.
             engines += ENGINE_VERBATIM_PAIR
-            // On one line: the separator must be on the last line, and a chatter memory ("ok\n\nthanks!")
-            // would otherwise put a line break after it.
-            "${a.text.oneLine()}$UNLABELLED_SEPARATOR${b.text.oneLine()}"
-        } else if (contrastText != null) {
-            // The frame and each side's filler, as the contrast step reads them: exact, no engine needed.
-            engines += ENGINE_CONTRAST
-            contrastText
+            "${a.text.oneLine()}$SIDE_SEPARATOR${b.text.oneLine()}"
         } else {
-            // Two-part form: each side summarized by the chain in half the room, never one side alone.
-            val header = if (divergence) DIVERGENCE_HEADER.takeIf { limit - it.length - 1 >= 2 * MIN_SIDE + SIDE_A.length + SIDE_B.length + 1 } else null
-            val headerCost = header?.length?.plus(1) ?: 0
-            val labelled = (limit - headerCost - SIDE_A.length - SIDE_B.length - 1) / 2 >= MIN_SIDE
-            val joinCost = if (labelled) SIDE_A.length + SIDE_B.length + 1 else UNLABELLED_SEPARATOR.length
-            val side = ((limit - headerCost - joinCost) / 2).coerceAtLeast(1)
-            val sides = listOf(a, b).map { node ->
+            // Each side summarized by the chain in half the room, from its own text, never one side alone.
+            val side = ((limit - SIDE_SEPARATOR.length) / 2).coerceAtLeast(1)
+            listOf(a, b).joinToString(SIDE_SEPARATOR) { node ->
                 val ps = paragraphs(node)
-                chain.summarize(
-                    MemorySummaryRequest(
-                        ps, side, ps.map { node.salience.toDouble() }, separator = " ",
-                    ),
-                ).also { engines += it.engine; millis += it.millis }.text.replace('\n', ' ').trim()
+                chain.summarize(MemorySummaryRequest(ps, side, ps.map { node.salience.toDouble() }, separator = " "))
+                    .also { engines += it.engine; millis += it.millis }.text.oneLine()
             }
-            val body = if (labelled) "$SIDE_A${sides[0]}\n$SIDE_B${sides[1]}" else sides.joinToString(UNLABELLED_SEPARATOR)
-            listOfNotNull(header, body).joinToString("\n")
         }
         require(validatePair(text, if (tiny) text.length else limit)) { "Pair summary of ${edge.id.value} does not represent both memories within $limit characters" }
         chain.metrics.pairSummaries += 1
@@ -408,23 +385,14 @@ internal object MemoryPairSummaries {
 
     private const val COMMIT_ATTEMPTS = 3
     private const val MIN_SIDE = 16
-    const val ENGINE_CONTRAST = "contrast"
     const val ENGINE_VERBATIM_PAIR = "verbatim-pair"
-    const val SIDE_A = "A: "
-    const val SIDE_B = "B: "
-    const val DIVERGENCE_HEADER = "Same question, different answers:"
-    private const val UNLABELLED_SEPARATOR = " / "
 
-    /** A pair summary is within its limit and has a non-blank part for each side (labelled or separated). */
-    fun validatePair(text: String, limit: Int): Boolean {
-        if (text.length > limit) return false
-        val lines = text.lines()
-        val a = lines.firstOrNull { it.startsWith(SIDE_A) }?.removePrefix(SIDE_A)
-        val b = lines.firstOrNull { it.startsWith(SIDE_B) }?.removePrefix(SIDE_B)
-        if (a != null || b != null) return !a.isNullOrBlank() && !b.isNullOrBlank()
-        val last = lines.last()
-        return last.contains(UNLABELLED_SEPARATOR) && last.split(UNLABELLED_SEPARATOR, limit = 2).all(String::isNotBlank)
-    }
+    /** Between the two sides: a line break, so the text holds nothing but the two memories' own words. */
+    const val SIDE_SEPARATOR = "\n"
+
+    /** A pair summary is within its limit and has a non-blank part for each side. */
+    fun validatePair(text: String, limit: Int): Boolean =
+        text.length <= limit && text.split(SIDE_SEPARATOR, limit = 2).let { sides -> sides.size == 2 && sides.all(String::isNotBlank) }
 }
 
 /** Pair summaries written per consolidation pass; the remainder carries over to the next pass. */

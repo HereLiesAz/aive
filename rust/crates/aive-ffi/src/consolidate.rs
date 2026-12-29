@@ -303,7 +303,7 @@ fn chain_over(texts: Vec<String>, vectors: Vec<Vec<f32>>) -> Result<SummarizerCh
 }
 
 /// **Associations, pair summaries**: the summaries of the oldest `limit` links that lack one (`MemoryPairSummaries.step`),
-/// without writing them. A link whose summary cannot represent both sides is an error and nothing is returned. `texts` and `vectors` are
+/// without writing them. A link whose summary cannot represent both sides is passed over; the others are still written. `texts` and `vectors` are
 /// the embeddings of the paragraphs the centroid engine ranks (what [`pair_summary_texts`] named, embedded by Kotlin's embedder); empty
 /// for a chain with no embedder.
 #[uniffi::export]
@@ -317,21 +317,15 @@ pub fn consolidate_pair_summaries(
     let snapshot = snapshot_of(&path)?;
     let bank = bank_of(&snapshot);
     let chain = chain_over(texts, vectors)?;
-    let word_net = loaded_word_net();
-    let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
     let mut nodes = Vec::new();
-    for edge in pair_summary::pending(&bank)
-        .into_iter()
-        .take(limit as usize)
-    {
-        let node = pair_summary::summary_for(
-            &bank,
-            &edge,
-            now,
-            &chain,
-            lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
-        )
-        .map_err(refused)?;
+    for edge in pair_summary::pending(&bank) {
+        if nodes.len() >= limit as usize {
+            break;
+        }
+        // A link whose sides cannot both be shown is passed over: it never costs the others their summaries.
+        let Ok(node) = pair_summary::summary_for(&bank, &edge, now, &chain) else {
+            continue;
+        };
         nodes.push(json(&bank_node(&node).map_err(refused)?)?);
     }
     Ok(ConsolidationBatch {
@@ -358,20 +352,13 @@ pub fn pair_summary_texts(path: String, now: i64, limit: u32) -> Result<Vec<Stri
             .extend(wanted.iter().cloned());
         Ok(wanted.iter().map(|_| vec![1.0f32]).collect())
     }));
-    let word_net = loaded_word_net();
-    let lexicon = word_net.as_deref().map(|w| WordNetContrast::new(w));
-    for edge in pair_summary::pending(&bank)
-        .into_iter()
-        .take(limit as usize)
-    {
-        pair_summary::summary_for(
-            &bank,
-            &edge,
-            now,
-            &chain,
-            lexicon.as_ref().map(|l| l as &dyn ContrastLexicon),
-        )
-        .map_err(refused)?;
+    let mut covered = 0;
+    for edge in pair_summary::pending(&bank) {
+        if covered >= limit as usize {
+            break;
+        }
+        let summary = pair_summary::summary_for(&bank, &edge, now, &chain);
+        covered += usize::from(summary.is_ok());
     }
     let found = seen.lock().unwrap_or_else(|p| p.into_inner()).clone();
     Ok(found)

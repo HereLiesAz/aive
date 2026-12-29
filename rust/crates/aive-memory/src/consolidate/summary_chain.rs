@@ -2,11 +2,11 @@
 //!
 //! Input is whole paragraphs in source order, a character limit and each paragraph's salience. The first engine that answers wins:
 //! verbatim (the whole fits), LexRank with cue, position and heading signals (not for very short or noisy segments), then Luhn
-//! clusters (the last engine: the chain always answers). Extractive output is a selection of whole paragraphs in their original
-//! order; only when not even one fits does the rewrite rule's last resort apply (`rewrite::compress`, then a cut at a word).
+//! clusters (the last engine: the chain always answers). An engine only weighs the paragraphs: the summary draws on every one of them,
+//! in shares set by those weights (`blend`).
 //!
 //! The host may supply an embedder for the centroid engine ([`EmbedTexts`]: paragraphs ranked by cosine to the segment centroid, joined
-//! with salience); a chain built [`SummarizerChain::new`] has none. Every engine selects literal text: none writes any. Text is read in
+//! with salience); a chain built [`SummarizerChain::new`] has none. The words are always the paragraphs' own. Text is read in
 //! UTF-16 units as Kotlin reads it; a cut through a surrogate pair cannot be written down in a Rust `String`.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -14,8 +14,8 @@ use std::sync::Mutex;
 
 use indexmap::IndexMap;
 
+use super::blend::{blend, condense_text};
 use super::kt::{cmp_f64, is_blank, is_not_blank, lowercase, memory_join, take, trim};
-use super::rewrite::compress;
 use super::salience;
 use super::sentences::memory_sentences;
 
@@ -64,7 +64,7 @@ impl SummaryRequest {
     }
 }
 
-/// `MemorySummary`: a summary and how it was made; `selected` are the kept paragraph indices.
+/// `MemorySummary`: a summary and how it was made; `selected` are the paragraphs it draws on, `last_resort` whether any had no room.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
     pub text: String,
@@ -212,17 +212,9 @@ impl SummarizerChain {
         texts.iter().map(|t| state.cache.get(t).cloned()).collect()
     }
 
-    /// The retention rule every output must pass: non-blank, within the limit, and keeping whole the anchor, the highest-salience
-    /// paragraph that fits on its own.
+    /// Every output is non-blank and within the limit.
     pub fn validate(text: &str, request: &SummaryRequest) -> bool {
-        if is_blank(text) || super::kt::len16(text) > request.limit {
-            return false;
-        }
-        let anchors = anchor_candidates(request);
-        anchors.is_empty()
-            || anchors
-                .iter()
-                .any(|&i| text.contains(request.paragraphs[i].as_str()))
+        !is_blank(text) && super::kt::len16(text) <= request.limit
     }
 
     /// `MemorySummarizerChain.summarize`.
@@ -316,100 +308,24 @@ pub fn centroid_weights(vectors: &[Vec<f32>]) -> Vec<f64> {
         .collect()
 }
 
-/// The paragraphs that fit on their own and have the highest salience among those that do.
-fn anchor_candidates(request: &SummaryRequest) -> Vec<usize> {
-    let fitting: Vec<usize> = (0..request.paragraphs.len())
-        .filter(|&i| super::kt::len16(&request.paragraphs[i]) <= request.limit)
-        .collect();
-    let Some(best) = fitting
-        .iter()
-        .map(|&i| request.salience[i])
-        .max_by(|a, b| cmp_f64(*a, *b))
-    else {
-        return Vec::new();
-    };
-    fitting
-        .into_iter()
-        .filter(|&i| request.salience[i] == best)
-        .collect()
-}
-
-/// The anchor: among the candidates, the engine's highest weight (ties: earlier).
-fn anchor_of(request: &SummaryRequest, weights: &[f64]) -> Option<usize> {
-    anchor_candidates(request)
-        .into_iter()
-        .max_by(|&a, &b| cmp_f64(weights[a], weights[b]).then(b.cmp(&a)))
-}
-
-/// Whole paragraphs by weight within the limit, the anchor first, kept in source order.
+/// Something of every paragraph, in shares set by weight ([`super::blend`]), with the paragraphs it draws on and whether any had no room.
 fn extract(request: &SummaryRequest, weights: &[f64]) -> Option<(String, Vec<usize>, bool)> {
-    let selected = select_paragraphs(
+    let say = |paragraph: &str, room: usize| {
+        let idf = salience::idf(&memory_sentences(paragraph));
+        condense_text(paragraph, room, &|sentence| {
+            salience::score(sentence, None, &[], &idf, 0, 0.0).score as f64
+        })
+        .0
+    };
+    let (text, used) = blend(
         &request.paragraphs,
         weights,
         request.limit,
         &request.separator,
-        anchor_of(request, weights),
+        &say,
     );
-    if !selected.is_empty() {
-        let text = selected
-            .iter()
-            .map(|&i| request.paragraphs[i].as_str())
-            .collect::<Vec<_>>()
-            .join(&request.separator);
-        return if SummarizerChain::validate(&text, request) {
-            Some((text, selected, false))
-        } else {
-            None
-        };
-    }
-    // Last resort (no paragraph fits): the rewrite rule on the best paragraph.
-    let best = (0..request.paragraphs.len())
-        .max_by(|&a, &b| cmp_f64(weights[a], weights[b]).then(b.cmp(&a)))
-        .expect("a request has a paragraph");
-    let idf = salience::idf(&memory_sentences(&request.paragraphs[best]));
-    let compressed = compress(
-        &request.paragraphs[best],
-        request.limit as i32,
-        &|sentence| salience::score(sentence, None, &[], &idf, 0, 0.0).score as f64,
-    );
-    let text = cut_to_limit(&compressed.text, request.limit);
-    if is_not_blank(&text) {
-        Some((text, vec![best], true))
-    } else {
-        None
-    }
-}
-
-/// `memorySelectParagraphs`: the anchor first, then the rest by weight (ties: earlier first) while they fit; source order.
-pub fn select_paragraphs(
-    paragraphs: &[String],
-    weights: &[f64],
-    limit: usize,
-    separator: &str,
-    anchor: Option<usize>,
-) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..paragraphs.len()).collect();
-    order.sort_by(|&a, &b| cmp_f64(weights[b], weights[a]).then(a.cmp(&b)));
-    let mut chosen: HashSet<usize> = HashSet::new();
-    let mut length = 0usize;
-    for i in anchor.into_iter().chain(order) {
-        if chosen.contains(&i) {
-            continue;
-        }
-        let extra = super::kt::len16(&paragraphs[i])
-            + if chosen.is_empty() {
-                0
-            } else {
-                super::kt::len16(separator)
-            };
-        if length + extra <= limit {
-            chosen.insert(i);
-            length += extra;
-        }
-    }
-    let mut out: Vec<usize> = chosen.into_iter().collect();
-    out.sort_unstable();
-    out
+    let short = used.len() < request.paragraphs.len();
+    SummarizerChain::validate(&text, request).then_some((text, used, short))
 }
 
 /// A TF-IDF vector kept in the order its terms first occur (Kotlin's `LinkedHashMap`: the sums below follow that order).

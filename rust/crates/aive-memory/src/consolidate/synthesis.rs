@@ -15,6 +15,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use super::blend::{blend, shorten};
 use super::claim::claim_signature;
 use super::kt::{self, len16, lowercase, trim, units};
 use super::language::{Pos, WordNetLexicon};
@@ -75,18 +76,6 @@ static OUTCOME: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i){AWB}(?:fail[A-Za-z0-9_]*|error|exception|crash[A-Za-z0-9_]*|pass(?:ed|es)?|succeed[A-Za-z0-9_]*|fixed|resolved|BUILD (?:FAILED|SUCCESSFUL)|decided|chose){AWB}"
     ))
 });
-static PARENTHETICAL: LazyLock<Regex> = LazyLock::new(|| {
-    re(format!(
-        r"[{WS}]*\([^()]{{1,120}}\)|[{WS}]*\[[^\[\]]{{1,120}}]"
-    ))
-});
-static DISCOURSE_MARKER: LazyLock<Regex> = LazyLock::new(|| {
-    re(format!(
-        r"(?i)^(?:so|okay|ok|well|basically|actually|also|now|then|i think|it seems|note that)[{WS}]*,?[{WS}]+"
-    ))
-});
-static RELATIVE_CLAUSE: LazyLock<Regex> =
-    LazyLock::new(|| re(format!(r",[{WS}]+(?:which|where|who){AWB}[^,.;]*[,]?")));
 static SPACES: LazyLock<Regex> = LazyLock::new(|| re(format!(r"[{WS}]{{2,}}")));
 
 fn replace_all(pattern: &Regex, text: &str, with: &str) -> String {
@@ -140,10 +129,9 @@ fn word_jaccard(left: &[String], right: &[String]) -> f64 {
     shared as f64 / (left.len() + right.len() - shared) as f64
 }
 
-/// `MemoryExtractiveSummary.summarize`: whole source sentences, in source order, up to `max_chars`: SumBasic scoring (mean content-word
-/// probability, squared after each pick), favouring the first and last sentence, sentences behind several phrases (`support`) and
-/// outcome sentences; candidates that overlap a chosen one by Jaccard over 0.5 are rejected. A first sentence over the limit is
-/// shortened by deletion only ([`trim_summary`]).
+/// `MemoryExtractiveSummary.summarize`: something of every source sentence in up to `max_chars` ([`super::blend`]). A sentence's share
+/// follows its score: mean content-word probability, more for the first and last sentence, sentences behind several phrases (`support`)
+/// and outcome sentences.
 pub fn summarize(
     sentences: &[String],
     support: &HashMap<String, usize>,
@@ -166,49 +154,11 @@ pub fn summarize(
         *probability.entry(w.clone()).or_insert(0.0) += 1.0 / total as f64;
     }
 
-    let mut chosen: Vec<usize> = Vec::new();
-    let mut length = 0usize;
-    loop {
-        let mut next: Option<(usize, f64)> = None;
-        for i in 0..candidates.len() {
-            if chosen.contains(&i)
-                || chosen
-                    .iter()
-                    .any(|&c| word_jaccard(&words[i], &words[c]) > 0.5)
-            {
-                continue;
-            }
-            let s = sentence_score(i, &candidates, &words, &probability, support);
-            if next.is_none_or(|(_, best)| s > best) {
-                next = Some((i, s));
-            }
-        }
-        let Some((next, _)) = next else { break };
-        let addition = len16(&candidates[next]) + usize::from(!chosen.is_empty());
-        if !chosen.is_empty() && length + addition > max_chars {
-            break;
-        }
-        chosen.push(next);
-        length += addition;
-        for w in &words[next] {
-            let p = probability.get(w).copied().unwrap_or(0.0);
-            probability.insert(w.clone(), p * p);
-        }
-        if length >= max_chars {
-            break;
-        }
-    }
-    if chosen.is_empty() {
-        return None;
-    }
-    chosen.sort_unstable();
-    let picked: Vec<String> = chosen.iter().map(|&i| candidates[i].clone()).collect();
-    let joined = picked.join(" ");
-    let text = if len16(&joined) > max_chars {
-        trim_summary(&joined, max_chars)
-    } else {
-        joined
-    };
+    let weights: Vec<f64> = (0..candidates.len())
+        .map(|i| sentence_score(i, &candidates, &words, &probability, support))
+        .collect();
+    let (text, used) = blend(&candidates, &weights, max_chars, " ", &shorten);
+    let picked = used.iter().map(|&i| candidates[i].clone()).collect();
     Some(Extract {
         text,
         sentences: picked,
@@ -244,42 +194,6 @@ fn sentence_score(
         s *= 1.3;
     }
     s
-}
-
-/// `MemoryExtractiveSummary.trim`: shorten by deleting, in order, parentheticals, a leading discourse marker and ", which/where"
-/// clauses, then trailing words. Each deletion is kept only if the text still asserts the same values (numbers, quoted strings,
-/// negation); otherwise the longer text stands.
-pub fn trim_summary(text: &str, max_chars: usize) -> String {
-    let signature = claim_signature(text);
-    let mut current = text.to_string();
-    let attempt = |current: &mut String, candidate: &str| {
-        let cleaned = trim(
-            &replace_all(&SPACES, candidate, " ")
-                .replace(" ,", ",")
-                .replace(" .", "."),
-        );
-        if !cleaned.is_empty() && claim_signature(&cleaned) == signature {
-            *current = cleaned;
-        }
-    };
-    for pattern in [&*PARENTHETICAL, &*DISCOURSE_MARKER, &*RELATIVE_CLAUSE] {
-        if len16(&current) > max_chars {
-            let candidate = replace_all(pattern, &current, "");
-            attempt(&mut current, &candidate);
-        }
-    }
-    if len16(&current) > max_chars {
-        let head = kt::take(&current, max_chars - 1);
-        let cut = match head.rfind(' ') {
-            Some(at) => &head[..at],
-            None => head.as_str(),
-        };
-        if len16(cut) > max_chars / 2 {
-            let candidate = format!("{cut}…");
-            attempt(&mut current, &candidate);
-        }
-    }
-    current
 }
 
 // ---------------------------------------------------------------------------------------------

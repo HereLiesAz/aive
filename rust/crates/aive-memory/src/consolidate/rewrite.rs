@@ -13,7 +13,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::kt::{cmp_f64, cmp_utf16, len16, lowercase, memory_join, take, trim};
+use super::blend::condense_text;
+use super::kt::{cmp_f64, cmp_utf16, len16, lowercase, memory_join, trim};
 use super::model::{Bank, Edge, Node, Relation};
 use super::salience;
 use super::sentences::{memory_sentences, AWB, WS};
@@ -176,14 +177,6 @@ static DETAIL: LazyLock<Regex> = LazyLock::new(|| {
     ))
     .expect("the detail pattern compiles")
 });
-static CLAUSE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!(r"[,;:][{WS}]+")).expect("the clause pattern compiles"));
-static FUNCTION_WORDS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"(?i){AWB}(?:the|a|an|of|that|which|very|just|really)[{WS}]+"
-    ))
-    .expect("the function-word pattern compiles")
-});
 static SPACES: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"[{WS}]+")).expect("the whitespace pattern compiles"));
 
@@ -263,22 +256,6 @@ pub fn normalize(text: &str) -> String {
 }
 
 /// Last resort: drop function words, then cut at a word boundary.
-fn cut(text: &str, limit: usize) -> String {
-    let without = FUNCTION_WORDS.replace_all(text, "").into_owned();
-    let terse = trim(&SPACES.replace_all(&without, " "));
-    if len16(&terse) <= limit {
-        return terse;
-    }
-    let head = take(&terse, limit);
-    let before = head
-        .rfind(' ')
-        .map_or_else(|| head.clone(), |at| head[..at].to_string());
-    if before.is_empty() {
-        head
-    } else {
-        before
-    }
-}
 
 fn select(
     parts: &[String],
@@ -307,8 +284,8 @@ fn select(
     chosen
 }
 
-/// `MemoryRewrite.compress`: fits `text` into `limit` characters, keeping the highest-weight sentences that fit (ties: earlier first),
-/// in their original order; if not even one sentence fits, the best sentence's highest-weight clauses; at last a cut at a word.
+/// `MemoryRewrite.compress`: `text` in `limit` characters with something of every sentence in it ([`super::blend`]), and the sentences there
+/// was no room for.
 pub fn compress(text: &str, limit: i32, weight: &dyn Fn(&str) -> f64) -> Compression {
     let limit = limit.max(0) as usize;
     if len16(text) <= limit {
@@ -317,69 +294,8 @@ pub fn compress(text: &str, limit: i32, weight: &dyn Fn(&str) -> f64) -> Compres
             dropped: Vec::new(),
         };
     }
-    let sentences: Vec<String> = memory_sentences(text)
-        .iter()
-        .map(|s| trim(s))
-        .filter(|s| !s.is_empty())
-        .collect();
-    let kept = select(&sentences, limit, " ", weight);
-    if !kept.is_empty() {
-        return Compression {
-            text: kept
-                .iter()
-                .map(|&i| sentences[i].as_str())
-                .collect::<Vec<_>>()
-                .join(" "),
-            dropped: sentences
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| !kept.contains(i))
-                .map(|(_, s)| s.clone())
-                .collect(),
-        };
-    }
-    let weights: Vec<f64> = sentences.iter().map(|s| weight(s)).collect();
-    let mut order: Vec<usize> = (0..sentences.len()).collect();
-    order.sort_by(|&a, &b| cmp_f64(weights[b], weights[a]).then(a.cmp(&b)));
-    let Some(&best_index) = order.first() else {
-        return Compression {
-            text: cut(text, limit),
-            dropped: vec![text.to_string()],
-        };
-    };
-    let best = &sentences[best_index];
-    let mut clauses: Vec<String> = Vec::new();
-    let mut from = 0usize;
-    for found in CLAUSE.find_iter(best) {
-        clauses.push(best[from..found.start()].to_string());
-        from = found.end();
-    }
-    clauses.push(best[from..].to_string());
-    let clauses: Vec<String> = clauses
-        .iter()
-        .map(|c| trim(c))
-        .filter(|c| !c.is_empty())
-        .collect();
-    let kept_clauses = select(&clauses, limit, "; ", weight);
-    let gist = if kept_clauses.is_empty() {
-        cut(best, limit)
-    } else {
-        kept_clauses
-            .iter()
-            .map(|&i| clauses[i].as_str())
-            .collect::<Vec<_>>()
-            .join("; ")
-    };
-    // The best sentence itself stays whole in history; only the other sentences spill.
-    Compression {
-        text: gist,
-        dropped: sentences
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| *i != best_index)
-            .map(|(_, s)| s.clone())
-            .collect(),
-    }
+    let (text, dropped) = condense_text(text, limit, weight);
+    Compression { text, dropped }
 }
 
 /// `MemoryRewrite.isExactRepeat`: every contributor states exactly `text`; folding repeats rewrites nothing.

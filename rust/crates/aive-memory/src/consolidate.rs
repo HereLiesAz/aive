@@ -11,6 +11,7 @@
 pub mod action;
 pub mod adapter;
 pub mod analyzer;
+pub mod blend;
 pub mod claim;
 pub mod clerks;
 pub mod code_semantics;

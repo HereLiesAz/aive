@@ -18,7 +18,7 @@ use regex::Regex;
 
 use crate::bank::model::{MemoryEpisode, MemoryNodeKind, MemoryRelationKind, MemorySnapshot};
 use crate::consolidate::kt::{cmp_f32, cmp_utf16, is_blank, lowercase, take, trim};
-use crate::consolidate::pair_summary::{DIVERGENCE_HEADER, SIDE_A, SIDE_B};
+use crate::consolidate::pair_summary::{sides, SIDE_SEPARATOR};
 use crate::consolidate::sentences::memory_sentences;
 
 const TITLE_MAX: usize = 60;
@@ -630,7 +630,7 @@ fn titles_for(nodes: &[Raw]) -> Vec<String> {
 static WHITESPACE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t\n\x0B\f\r]+").unwrap());
 
 fn title_of(node: &Raw) -> String {
-    let first_line = head_of(&node.base, node.kind == "PairSummary");
+    let first_line = head_of(&node.base);
     // `[\\/:*?"<>|#^\[\]\u0000-\u001F]+` -> " ", then whitespace runs -> " ".
     let mut spaced = String::new();
     let mut in_run = false;
@@ -664,25 +664,15 @@ const LIST_MARKS: &[char] = &['-', '*', '\u{2022}', '>', '#'];
 /// A sentence this short is not a sentence end ("e.g.", "No."): the title runs on to the next one.
 const SENTENCE_MIN: usize = 12;
 
-/// The head of a body, for its title: its first non-blank line without a list or heading mark, cut at its first sentence end. For a pair
-/// summary the "same question" header and the `A: ` label are not the head either. Blank when the body has nothing to say.
-fn head_of(body: &str, pair: bool) -> String {
-    let mut candidates = lines(body)
+/// The head of a body, for its title: its first non-blank line without a list or heading mark, cut at its first sentence end. Blank when
+/// the body has nothing to say.
+fn head_of(body: &str) -> String {
+    let line = lines(body)
         .into_iter()
         .map(|l| trim(&l))
-        .filter(|l| !l.is_empty());
-    let mut line = candidates.next().unwrap_or_default();
-    if pair && line == DIVERGENCE_HEADER {
-        line = candidates.next().unwrap_or_default();
-    }
-    let mut head = line.trim_start_matches(|c: char| c == ' ' || LIST_MARKS.contains(&c));
-    if pair {
-        head = head
-            .strip_prefix(SIDE_A.trim_end())
-            .or_else(|| head.strip_prefix(SIDE_B.trim_end()))
-            .map_or(head, str::trim_start);
-        head = head.trim_start_matches(|c: char| c == ' ' || LIST_MARKS.contains(&c));
-    }
+        .find(|l| !l.is_empty())
+        .unwrap_or_default();
+    let head = line.trim_start_matches(|c: char| c == ' ' || LIST_MARKS.contains(&c));
     let chars: Vec<char> = head.chars().collect();
     for (i, c) in chars.iter().enumerate() {
         let ends =
@@ -713,29 +703,11 @@ fn sentence_key(sentence: &str) -> String {
 /// sentences are shown once; when only some repeat, B keeps just its own. Distinct sides, and every other shape, are returned as written.
 /// Only the shown text changes: the stored summary, and the two memories it summarizes, are not touched.
 fn pair_display(text: &str) -> String {
-    let all = lines(text);
-    let a_at = all.iter().position(|l| l.starts_with(SIDE_A));
-    let b_at = all.iter().position(|l| l.starts_with(SIDE_B));
-    let (head, a, b, labelled) = match (a_at, b_at) {
-        (Some(a_at), Some(b_at)) if a_at < b_at => (
-            all[..a_at].join("\n"),
-            all[a_at][SIDE_A.len()..].to_string(),
-            all[b_at][SIDE_B.len()..].to_string(),
-            true,
-        ),
-        (None, None) => match all.last().and_then(|l| l.split_once(UNLABELLED_SEPARATOR)) {
-            Some((a, b)) => (
-                all[..all.len() - 1].join("\n"),
-                a.to_string(),
-                b.to_string(),
-                false,
-            ),
-            None => return text.to_string(),
-        },
-        _ => return text.to_string(),
+    let Some((a, b)) = sides(text) else {
+        return text.to_string();
     };
-    let a_sentences = memory_sentences(&a);
-    let b_sentences = memory_sentences(&b);
+    let a_sentences = memory_sentences(a);
+    let b_sentences = memory_sentences(b);
     let a_keys: HashSet<String> = a_sentences.iter().map(|s| sentence_key(s)).collect();
     let b_keys: HashSet<String> = b_sentences.iter().map(|s| sentence_key(s)).collect();
     let novel_b: Vec<&String> = b_sentences
@@ -745,32 +717,21 @@ fn pair_display(text: &str) -> String {
     let a_in_b = a_sentences
         .iter()
         .all(|s| b_keys.contains(&sentence_key(s)));
-    let body = if novel_b.is_empty() {
-        trim(&a)
+    if novel_b.is_empty() {
+        trim(a)
     } else if a_in_b {
-        trim(&b)
+        trim(b)
     } else if novel_b.len() < b_sentences.len() {
         let own = novel_b
             .iter()
             .map(|s| s.as_str())
             .collect::<Vec<_>>()
             .join(" ");
-        if labelled {
-            format!("{SIDE_A}{}\n{SIDE_B}{own}", trim(&a))
-        } else {
-            format!("{}{UNLABELLED_SEPARATOR}{own}", trim(&a))
-        }
+        format!("{}{SIDE_SEPARATOR}{own}", trim(a))
     } else {
-        return text.to_string();
-    };
-    if head.is_empty() {
-        body
-    } else {
-        format!("{head}\n{body}")
+        text.to_string()
     }
 }
-
-const UNLABELLED_SEPARATOR: &str = " / ";
 
 /// Kotlin `lineSequence`: split on `\r\n`, `\n` or `\r`.
 fn lines(s: &str) -> Vec<String> {
@@ -986,7 +947,7 @@ mod tests {
 
     #[test]
     fn identical_sides_are_shown_once_and_the_stored_text_is_kept() {
-        let stored = format!("A: {RULES}\nB: {RULES}");
+        let stored = format!("{RULES}\n{RULES}");
         let shown = pair_display(&stored);
         assert_eq!(shown, RULES);
         assert_eq!(stored.matches("Antagonist must run cold").count(), 2);
@@ -996,32 +957,31 @@ mod tests {
     fn a_side_inside_the_other_collapses_to_the_larger() {
         let a = "Cache moved to the new runner. CI restores it on every push.";
         let b = "Cache moved to the new runner.";
-        assert_eq!(pair_display(&format!("A: {b}\nB: {a}")), a);
-        assert_eq!(pair_display(&format!("A: {a}\nB: {b}")), a);
+        assert_eq!(pair_display(&format!("{b}\n{a}")), a);
+        assert_eq!(pair_display(&format!("{a}\n{b}")), a);
     }
 
     #[test]
     fn a_partly_repeated_side_keeps_only_its_own_sentences() {
         let shown = pair_display(
-            "A: Cache moved to the new runner. It is faster.\nB: Cache moved to the new runner. CI restores it.",
+            "Cache moved to the new runner. It is faster.\nCache moved to the new runner. CI restores it.",
         );
         assert_eq!(
             shown,
-            "A: Cache moved to the new runner. It is faster.\nB: CI restores it."
+            "Cache moved to the new runner. It is faster.\nCI restores it."
         );
     }
 
     #[test]
     fn distinct_sides_and_other_shapes_are_unchanged() {
         for text in [
-            "A: cache moved to the new runner\nB: CI restores it every push",
-            "Same question, different answers:\nA: use tabs\nB: use spaces",
-            "tags / names",
+            "cache moved to the new runner\nCI restores it every push",
+            "tags\nnames",
             "no sides here",
         ] {
             assert_eq!(pair_display(text), text);
         }
-        assert_eq!(pair_display("one thing / one thing"), "one thing");
+        assert_eq!(pair_display("one thing\none thing"), "one thing");
     }
 
     #[test]
@@ -1046,23 +1006,17 @@ mod tests {
     }
 
     #[test]
-    fn a_pair_summary_is_titled_from_its_summary_not_its_label() {
+    fn a_pair_summary_is_titled_from_its_first_side() {
         let pair = raw(
             "PairSummary",
-            "A: Cache moved to the new runner. More.\nB: CI restores it.",
+            "Cache moved to the new runner. More.\nCI restores it.",
         );
         assert_eq!(title_of(&pair), "Cache moved to the new runner");
-        let contrast = raw(
-            "PairSummary",
-            "Same question, different answers:\nA: use tabs everywhere\nB: use spaces",
-        );
+        let contrast = raw("PairSummary", "use tabs everywhere\nuse spaces");
         assert_eq!(title_of(&contrast), "use tabs everywhere");
         let identical = raw(
             "PairSummary",
-            &shown_text(
-                MemoryNodeKind::PairSummary,
-                &format!("A: {RULES}\nB: {RULES}"),
-            ),
+            &shown_text(MemoryNodeKind::PairSummary, &format!("{RULES}\n{RULES}")),
         );
         assert!(title_of(&identical).starts_with("Do not treat the Antagonist"));
     }

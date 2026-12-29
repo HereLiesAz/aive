@@ -20,11 +20,9 @@ internal object MemoryExtractiveSummary {
     const val MAX_CHARS = 280
 
     /**
-     * Picks whole source sentences (in source order) up to [maxChars]: SumBasic scoring (mean
-     * content-word probability, squared after each pick; Nenkova & Vanderwende 2005), favouring the
-     * first and last sentence, sentences behind several phrases, and outcome/error sentences;
-     * rejecting candidates that overlap a chosen one by Jaccard > 0.5. A first sentence over the
-     * limit is shortened by deletion only, and never loses a number, quoted value or negation.
+     * Something of every source sentence in up to [maxChars] ([MemoryBlend]). A sentence's share follows its score: mean content-word
+     * probability (Nenkova & Vanderwende 2005), more for the first and last sentence, sentences behind several phrases and
+     * outcome/error sentences.
      */
     fun summarize(sentences: List<String>, support: Map<String, Int> = emptyMap(), maxChars: Int = MAX_CHARS): MemoryExtract? {
         val candidates = sentences.map(String::trim).filter(String::isNotEmpty).distinct()
@@ -34,23 +32,9 @@ internal object MemoryExtractiveSummary {
         val total = words.sumOf { it.size }.coerceAtLeast(1)
         words.flatten().forEach { probability[it] = (probability[it] ?: 0.0) + 1.0 / total }
 
-        val chosen = mutableListOf<Int>()
-        var length = 0
-        while (true) {
-            val next = candidates.indices
-                .filter { it !in chosen }
-                .filter { i -> chosen.none { jaccard(words[i], words[it]) > 0.5 } }
-                .maxByOrNull { i -> score(i, candidates, words, probability, support) } ?: break
-            val addition = candidates[next].length + if (chosen.isEmpty()) 0 else 1
-            if (chosen.isNotEmpty() && length + addition > maxChars) break
-            chosen += next
-            length += addition
-            words[next].forEach { w -> probability[w] = (probability[w] ?: 0.0).let { it * it } }
-            if (length >= maxChars) break
-        }
-        if (chosen.isEmpty()) return null
-        val picked = chosen.sorted().map { candidates[it] }
-        val text = picked.joinToString(" ").let { if (it.length > maxChars) trim(it, maxChars) else it }
+        val weights = candidates.indices.map { score(it, candidates, words, probability, support) }
+        val (text, used) = MemoryBlend.blend(candidates, weights, maxChars, " ", MemoryBlend::shorten)
+        val picked = used.map { candidates[it] }
         return MemoryExtract(text, picked)
     }
 
@@ -65,43 +49,11 @@ internal object MemoryExtractiveSummary {
         return s
     }
 
-    /**
-     * Shortens by deleting, in order: parentheticals, a leading discourse marker, ", which/where"
-     * clauses, then trailing words. Each deletion is kept only if the text still asserts the same
-     * values (numbers, quoted strings, negation); otherwise the longer text stands.
-     */
-    fun trim(text: String, maxChars: Int): String {
-        val signature = memoryClaimSignature(text)
-        var current = text
-        fun attempt(candidate: String) {
-            val cleaned = candidate.replace(SPACES, " ").replace(" ,", ",").replace(" .", ".").trim()
-            if (cleaned.isNotEmpty() && memoryClaimSignature(cleaned) == signature) current = cleaned
-        }
-        listOf(PARENTHETICAL, DISCOURSE_MARKER, RELATIVE_CLAUSE).forEach { pattern ->
-            if (current.length > maxChars) attempt(current.replace(pattern, ""))
-        }
-        if (current.length > maxChars) {
-            val cut = current.take(maxChars - 1).substringBeforeLast(' ')
-            if (cut.length > maxChars / 2) attempt("$cut…")
-        }
-        return current
-    }
-
     fun contentWords(sentence: String): Set<String> =
         WORD.findAll(sentence.lowercase()).map { it.value.removeSuffix("s") }.filter { it.length > 2 && it !in STOPWORDS }.toSet()
 
-    private fun jaccard(left: Set<String>, right: Set<String>): Double {
-        if (left.isEmpty() || right.isEmpty()) return 0.0
-        val shared = left.count { it in right }
-        return shared.toDouble() / (left.size + right.size - shared)
-    }
-
     private val WORD = Regex("[a-z][a-z0-9_]+")
-    private val SPACES = Regex("\\s{2,}")
     private val OUTCOME = Regex("\\b(fail\\w*|error|exception|crash\\w*|pass(?:ed|es)?|succeed\\w*|fixed|resolved|BUILD (?:FAILED|SUCCESSFUL)|decided|chose)\\b", RegexOption.IGNORE_CASE)
-    private val PARENTHETICAL = Regex("\\s*\\([^()]{1,120}\\)|\\s*\\[[^\\[\\]]{1,120}]")
-    private val DISCOURSE_MARKER = Regex("^(?:so|okay|ok|well|basically|actually|also|now|then|i think|it seems|note that)\\s*,?\\s+", RegexOption.IGNORE_CASE)
-    private val RELATIVE_CLAUSE = Regex(",\\s+(?:which|where|who)\\b[^,.;]*[,]?")
     private val STOPWORDS = setOf(
         "the", "and", "for", "with", "that", "this", "from", "was", "were", "are", "but", "you", "have", "has", "had", "will",
         "would", "can", "could", "should", "its", "into", "than", "then", "there", "their", "they", "them", "which", "what",
