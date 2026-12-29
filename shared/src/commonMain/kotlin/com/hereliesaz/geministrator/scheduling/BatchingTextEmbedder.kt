@@ -22,6 +22,8 @@ class BatchingTextEmbedder(
     override val version: Int get() = inner.version
     override val dimension: Int get() = inner.dimension
 
+    override suspend fun whileLoaded(work: suspend () -> Unit) = inner.whileLoaded(work)
+
     private class Request(val texts: List<String>, val workClass: WorkClass, val result: CompletableDeferred<List<FloatArray>> = CompletableDeferred()) {
         var cancelled = false
     }

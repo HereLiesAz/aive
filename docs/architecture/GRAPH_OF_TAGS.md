@@ -52,10 +52,10 @@ One real chat of 172 KB (751 memories, 73 questions; an answer counts when a res
 
 | | Before | Now |
 |---|---|---|
-| RAM for the bank and recall | 187 MB | 12 MB |
-| File, before vectors | 26.4 MB | 2.8 MB |
+| RAM for the bank and recall | 187 MB | 0.3 MB (12 MB before recall read from disk) |
+| File, before vectors | 26.4 MB | 2.7 MB |
 | Questions answered | 84% (of 37) | 92% (of 73) |
-| Time per question | 820 ms | 51 ms |
+| Time per question | 820 ms | 43 ms |
 
 - With the same 37 questions and the same contexts, removing the stored links raised answers from 84% to 89%.
 - The tags add little on top of the contexts on this chat: 92% to 92–93%.

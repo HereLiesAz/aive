@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.memory
 
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -33,50 +34,63 @@ class BisociationSourceTest {
         ) + extraEdges,
     )
 
+    /** A phrase hangs from the categories of the summaries made of the same part of the chat, and nothing it does not need is read. */
     @Test
-    fun anUnlinkedPairFromAnotherEpisodeThatSharesAHubIsOffered() {
-        val pairs = BisociationSource.pairsFor(memory(), MemoryNodeId("loss"))
+    fun aPhraseIsPairedThroughTheSummariesOfItsPartOfTheChat() = runTest {
+        val base = memory()
+        fun MemoryNode.of(section: String) = copy(sourceSectionIds = setOf(MemorySectionId(section)))
+        val nodes = base.nodes.map { if (it.id.value == "loss") it.of("s1") else if (it.id.value == "hyst") it.of("s2") else it } +
+            node("vow", MemoryNodeKind.Phrase, "she never kept the vow", "e1").of("s1") +
+            node("coil", MemoryNodeKind.Phrase, "the coil stays magnetic", "e2").of("s2") +
+            node("elsewhere", MemoryNodeKind.Phrase, "the coil was expensive", "e2").of("s3")
+        val pairs = BisociationSource.pairsFor(held(base.copy(nodes = nodes)), MemoryNodeId("vow"), topK = 9)
+        assertEquals(setOf("hyst", "coil"), pairs.map { it.remote.id.value }.toSet())
+    }
+
+    @Test
+    fun anUnlinkedPairFromAnotherEpisodeThatSharesAHubIsOffered() = runTest {
+        val pairs = BisociationSource.pairsFor(held(memory()), MemoryNodeId("loss"))
         assertEquals(listOf("hyst"), pairs.map { it.remote.id.value })
         assertEquals(listOf("cat"), pairs.single().bridges.map { it.id.value })
         assertNull(pairs.single().semanticDistance, "no vectors were supplied, so no distance is invented")
     }
 
     @Test
-    fun aPairTheMemoryAlreadyLinksIsNeverOffered() {
+    fun aPairTheMemoryAlreadyLinksIsNeverOffered() = runTest {
         val linked = memory(listOf(edge("loss", "hyst", MemoryRelationKind.AssociatedWith)))
-        assertTrue(BisociationSource.pairsFor(linked, MemoryNodeId("loss")).isEmpty())
+        assertTrue(BisociationSource.pairsFor(held(linked), MemoryNodeId("loss")).isEmpty())
     }
 
     @Test
-    fun noMemoryIsLeftOutForTheSizeOfTheBank() {
+    fun noMemoryIsLeftOutForTheSizeOfTheBank() = runTest {
         val base = memory()
         val others = (1..600).map { node("other$it", MemoryNodeKind.Summary, "an unrelated matter $it", "e9", 1f) }
-        val pairs = BisociationSource.pairsFor(base.copy(nodes = others + base.nodes), MemoryNodeId("loss"))
+        val pairs = BisociationSource.pairsFor(held(base.copy(nodes = others + base.nodes)), MemoryNodeId("loss"))
         assertEquals(listOf("hyst"), pairs.map { it.remote.id.value })
     }
 
     @Test
-    fun supplyingVectorsAddsADistanceAndOnlyThen() {
+    fun supplyingVectorsAddsADistanceAndOnlyThen() = runTest {
         val vectors = mapOf(
             "loss of trust in a team after a broken promise" to listOf(1.0, 0.0),
             "magnets keep their magnetisation after the field is gone" to listOf(0.0, 1.0),
         )
-        val pair = BisociationSource.pairsFor(memory(), MemoryNodeId("loss"), embed = { vectors[it] }).single()
+        val pair = BisociationSource.pairsFor(held(memory()), MemoryNodeId("loss"), embed = { vectors[it] }).single()
         assertEquals(1.0, pair.semanticDistance)
     }
 
     @Test
-    fun theSeedIsTheMemoryThatSharesTheMostWordsWithTheGoal() {
-        assertEquals("loss", BisociationSource.seedFor(memory(), "Write about trust after a broken promise")?.id?.value)
-        assertNull(BisociationSource.seedFor(memory(), "quantum chromodynamics"))
-        assertNull(BisociationSource.seedFor(memory(), ""))
+    fun theSeedIsTheMemoryThatSharesTheMostWordsWithTheGoal() = runTest {
+        assertEquals("loss", BisociationSource.seedFor(held(memory()), "Write about trust after a broken promise")?.id?.value)
+        assertNull(BisociationSource.seedFor(held(memory()), "quantum chromodynamics"))
+        assertNull(BisociationSource.seedFor(held(memory()), ""))
     }
 
     @Test
-    fun aCandidateLineHoldsEachMemorysWholeWordsOnOneLine() {
+    fun aCandidateLineHoldsEachMemorysWholeWordsOnOneLine() = runTest {
         val long = "`magnets` <b>keep</b>\nfield " + "and hold it ".repeat(30) + "to the end"
         val whole = memory().copy(nodes = memory().nodes.map { if (it.id.value == "hyst") it.copy(text = long) else it })
-        val line = assertNotNull(BisociationSource.candidatesFor(whole, "trust broken promise").singleOrNull())
+        val line = assertNotNull(BisociationSource.candidatesFor(held(whole), "trust broken promise").singleOrNull())
         assertEquals("loss of trust in a team after a broken promise × ${long.replace('\n', ' ')} via irreversible thresholds", line)
     }
 }

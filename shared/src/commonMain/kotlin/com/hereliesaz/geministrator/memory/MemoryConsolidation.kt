@@ -253,7 +253,8 @@ class MemoryConsolidator(
             // The episode's top-down summary tree, once, after the contrast step.
             // Deterministic apart from an optional model clerk.
             if (entry.stage == MemoryConsolidationStage.Consolidation && entry.episodeId !in outlinedEpisodes) {
-                val tree = MemorySummaryTree.mutationFor(snapshot, entry.episodeId, nowEpochMillis, summarizer)
+                lateinit var tree: MemoryStoreMutation
+                summarizer.whileLoaded { tree = MemorySummaryTree.mutationFor(snapshot, entry.episodeId, nowEpochMillis, summarizer) }
                 if (tree.nodesToAdd.isEmpty() || store.commit(snapshot.revision, tree)) outlinedEpisodes += entry.episodeId
                 continue
             }
@@ -416,6 +417,12 @@ class MemoryConsolidator(
             checkNotNull(consolidateSimilarNatively(path, unfinished, projectId, policy, nowEpochMillis, vectors)) { "The native core consolidates" }
 
         val embedder = embedder ?: return pass(null).batch
+        lateinit var batch: MemoryMutationBatch
+        embedder.whileLoaded { batch = consolidateByMeaning(embedder, ::pass) }
+        return batch
+    }
+
+    private suspend fun consolidateByMeaning(embedder: TextEmbedder, pass: (Map<String, FloatArray>?) -> SimilarConsolidated): MemoryMutationBatch {
         // The core pairs memories by their saved vectors, so those this session made get theirs first.
         val saved = store.vectors
         if (saved != null) {

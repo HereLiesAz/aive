@@ -30,7 +30,7 @@ pub(super) trait Row: Sized {
 }
 
 /// A metadata value: short ones and numbers stand in the row.
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 enum Value {
     Here(String),
     Named(Name),
@@ -187,6 +187,34 @@ impl Row for MemoryEpisode {
     }
 }
 
+/// An episode without what was said in it. Its row begins with these, in this order.
+#[derive(Debug, Default)]
+pub(crate) struct EpisodeHead {
+    pub project: Option<String>,
+    pub workflow_run: Option<String>,
+    pub workflow_definition: Option<String>,
+    pub task_run: Option<String>,
+    pub task_definition: Option<String>,
+    pub role: Option<String>,
+}
+
+impl EpisodeHead {
+    pub(super) fn of(body: &[u8], texts: &Texts<'_>) -> Result<Self> {
+        type Named = Option<Name>;
+        type Head = (Name, Name, Named, Named, Named, Named, Named, Named);
+        let (head, _) =
+            postcard::take_from_bytes::<Head>(body).map_err(|e| corrupt("episode", e))?;
+        Ok(Self {
+            project: read_optional(head.2, texts)?,
+            workflow_run: read_optional(head.3, texts)?,
+            workflow_definition: read_optional(head.4, texts)?,
+            task_run: read_optional(head.5, texts)?,
+            task_definition: read_optional(head.6, texts)?,
+            role: read_optional(head.7, texts)?,
+        })
+    }
+}
+
 /// The texts of the chats in these episodes: all of them, or the chunks named.
 fn chat_of(episode: &str, chunks: &[MemoryChunkId], texts: &Texts<'_>) -> Result<Vec<Name>> {
     let Some(name) = texts.find(episode)? else {
@@ -261,6 +289,46 @@ struct NodeRow {
     metadata: PackedMetadata,
     /// When that is not its creation.
     valid_from: Option<i64>,
+}
+
+/// A memory without its words: what recall ranks by.
+#[derive(Debug)]
+pub(crate) struct Light {
+    pub episodes: Vec<Name>,
+    pub sections: Vec<Name>,
+    pub salience: f32,
+    pub confidence: f32,
+    pub created_at: i64,
+    pub valid_from: i64,
+    metadata: PackedMetadata,
+}
+
+impl Light {
+    pub(super) fn of(body: &[u8]) -> Result<Self> {
+        let row: NodeRow = decode(body)?;
+        Ok(Self {
+            episodes: row.episodes,
+            sections: row.sections,
+            salience: row.salience,
+            confidence: row.confidence,
+            created_at: row.created_at,
+            valid_from: row.valid_from.unwrap_or(row.created_at),
+            metadata: row.metadata,
+        })
+    }
+
+    /// Whether its metadata says `value` of `key`.
+    pub(super) fn says(&self, key: &str, value: &str, texts: &Texts<'_>) -> Result<bool> {
+        for (k, v) in &self.metadata {
+            if &*texts.get(*k)? == key {
+                return Ok(match v {
+                    Value::Here(text) => text == value,
+                    Value::Named(name) => &*texts.get(*name)? == value,
+                });
+            }
+        }
+        Ok(false)
+    }
 }
 
 impl Row for MemoryNode {

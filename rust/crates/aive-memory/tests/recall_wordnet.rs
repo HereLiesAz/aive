@@ -1,7 +1,6 @@
 //! Tag matching with a loaded WordNet: a query word is also tried in its base forms (`keyword_forms`), so "running" finds the tag "run".
 //! Without a lexicon, only the word as written is tried.
 
-use aive_memory::bank::budget::BankBudget;
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::*;
 use aive_memory::consolidate::wordnet::PackedWordNet;
@@ -22,13 +21,7 @@ fn recall(word_net: bool) -> Vec<String> {
             }
         )
         .unwrap());
-    let mut recall = GraphRecall::new(
-        vec![RecallBank {
-            identity: "b".to_string(),
-            store,
-        }],
-        Arc::new(BankBudget::new(1 << 30)),
-    );
+    let mut recall = GraphRecall::new(vec![store]);
     if word_net {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),

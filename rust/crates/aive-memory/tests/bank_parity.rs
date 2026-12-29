@@ -380,10 +380,6 @@ fn keyed_reads() {
     );
     assert_eq!(store.memory_count().unwrap(), 6);
     assert_eq!(store.term_memory_count("build").unwrap(), 4);
-    let held = store
-        .memories_with_terms(&["build".into(), "nowhere".into()])
-        .unwrap();
-    assert_eq!((held[0].len(), held[1].len()), (4, 0));
     let top = store
         .candidates_by_terms(&["gradle".into(), "daemon".into(), "build".into()], 3)
         .unwrap();
@@ -476,25 +472,6 @@ fn keyed_reads() {
             .len(),
         1
     );
-}
-
-#[test]
-fn read_since_shares_records_and_equals_a_full_read() {
-    let store = SqlMemoryStore::in_memory(false).unwrap();
-    let ms = generated_mutations();
-    assert!(store.commit(0, &ms[0]).unwrap());
-    let first = Arc::new(store.read().unwrap());
-    assert!(
-        Arc::ptr_eq(&first, &store.read_since(&first).unwrap()),
-        "an unchanged bank is the same snapshot"
-    );
-    assert!(store.commit(1, &ms[1]).unwrap());
-    assert!(store.commit(2, &ms[2]).unwrap());
-    let next = store.read_since(&first).unwrap();
-    assert_eq!(*next, store.read().unwrap());
-    // The first snapshot's records are shared, not decoded again.
-    assert!(Arc::ptr_eq(&first.nodes[0], &next.nodes[0]));
-    assert_eq!(next.nodes.len(), 6);
 }
 
 #[test]

@@ -27,6 +27,12 @@ internal class MemoryReembedder(
     suspend fun memories(): Int = embed({ false }, Int.MAX_VALUE, tagsToo = false)
 
     private suspend fun embed(shouldYield: suspend () -> Boolean, maxBatches: Int, tagsToo: Boolean): Int {
+        var done = 0
+        embedder.whileLoaded { done = batches(shouldYield, maxBatches, tagsToo) }
+        return done
+    }
+
+    private suspend fun batches(shouldYield: suspend () -> Boolean, maxBatches: Int, tagsToo: Boolean): Int {
         val space = embedder.space
         var done = 0
         var batches = 0
@@ -45,7 +51,6 @@ internal class MemoryReembedder(
             } else {
                 vectors.save(space, nodes.mapIndexed { i, node -> StoredVector(node.id.value, node.text.hashCode(), embedded[i]) })
             }
-            NativeVectorsEpoch.saved()
             done += texts.size
             batches++
         }

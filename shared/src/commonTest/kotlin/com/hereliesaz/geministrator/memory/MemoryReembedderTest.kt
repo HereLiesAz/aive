@@ -36,6 +36,20 @@ class MemoryReembedderTest {
     }
 
     @Test
+    fun theModelIsHeldAcrossTheBatchesOfOneRun() = runTest {
+        val (store, missing, _) = fixture(70)
+        var held = 0
+        val model = object : TextEmbedder by Second {
+            override suspend fun whileLoaded(work: suspend () -> Unit) {
+                held++
+                work()
+            }
+        }
+        assertEquals(70, MemoryReembedder(model, store, missing, batchSize = 32).run())
+        assertEquals(1, held)
+    }
+
+    @Test
     fun yieldingStopsBetweenBatchesAndARerunResumes() = runTest {
         val (store, missing, _) = fixture(70)
         val reembedder = MemoryReembedder(Second, store, missing, batchSize = 32)

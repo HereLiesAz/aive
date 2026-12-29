@@ -77,7 +77,16 @@ data class MemorySummary(
 class MemorySummarizerChain(
     private val embedder: MemoryTextEmbedder? = null,
     val metrics: MemorySummaryMetrics = MemorySummaryMetrics(),
+    /** Runs its argument with the embedder's model kept loaded (`TextEmbedder.whileLoaded`). */
+    private val hold: suspend (suspend () -> Unit) -> Unit = { it() },
 ) {
+    /** Runs [work] with the embedder's model kept loaded, and forgets what was embedded once it is done. */
+    internal suspend fun whileLoaded(work: suspend () -> Unit) = try {
+        hold(work)
+    } finally {
+        embeddingCache.clear()
+    }
+
     /** An embedder backs the centroid engine (and has not failed yet). */
     internal val hasEmbedder: Boolean get() = embedder != null && !embedderDown
 

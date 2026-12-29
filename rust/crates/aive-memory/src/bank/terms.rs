@@ -76,25 +76,36 @@ pub fn term_counts(text: &str) -> HashMap<String, u32> {
 
 /// Each word of the lowercased `text` longer than one unit, in order, repeats included.
 fn words(text: &str) -> Vec<String> {
-    let lower = text.to_lowercase();
+    phrase_words(&text.to_lowercase())
+        .into_iter()
+        .map(|(word, _)| word)
+        .collect()
+}
+
+/// The words of `phrase` (lowercase) longer than one unit, in order, each with whether it stands whole wherever the phrase does: its first word may
+/// be the end of a longer one there, and its last the start.
+pub(crate) fn phrase_words(phrase: &str) -> Vec<(String, bool)> {
     let mut out = Vec::new();
     let mut token: Vec<u16> = Vec::new();
-    let flush = |token: &mut Vec<u16>, out: &mut Vec<String>| {
+    let mut from_start = true;
+    for unit in phrase.encode_utf16() {
+        if is_word_unit(unit) {
+            token.push(unit);
+            continue;
+        }
         if token.len() > 1 {
-            if let Ok(s) = String::from_utf16(token) {
-                out.push(s);
+            if let Ok(word) = String::from_utf16(&token) {
+                out.push((word, !from_start));
             }
         }
         token.clear();
-    };
-    for unit in lower.encode_utf16() {
-        if is_word_unit(unit) {
-            token.push(unit);
-        } else {
-            flush(&mut token, &mut out);
+        from_start = false;
+    }
+    if token.len() > 1 {
+        if let Ok(word) = String::from_utf16(&token) {
+            out.push((word, false));
         }
     }
-    flush(&mut token, &mut out);
     out
 }
 
@@ -185,6 +196,22 @@ mod tests {
         // U+1D4D0 (a mathematical letter) is a surrogate pair in UTF-16: Kotlin's isLetterOrDigit is false for each half.
         let counts = term_counts("ab\u{1D4D0}cd");
         assert!(counts.contains_key("ab") && counts.contains_key("cd"));
+    }
+
+    #[test]
+    fn the_ends_of_a_phrase_may_be_parts_of_longer_words() {
+        let words = phrase_words("art of the build");
+        let whole: Vec<(&str, bool)> = words.iter().map(|(w, b)| (w.as_str(), *b)).collect();
+        assert_eq!(
+            whole,
+            [
+                ("art", false),
+                ("of", true),
+                ("the", true),
+                ("build", false)
+            ]
+        );
+        assert!(phrase_words(" build ")[0].1);
     }
 
     #[test]

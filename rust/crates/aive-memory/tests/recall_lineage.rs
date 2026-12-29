@@ -1,10 +1,8 @@
-//! Recall over a lineage of banks, vectors and the bounded-RAM rules, on records built here.
+//! Recall over a lineage of banks and vectors, on records built here.
 
-use aive_memory::bank::budget::{snapshot_size, BankBudget};
 use aive_memory::bank::codec::java_string_hash;
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::*;
-use aive_memory::recall::bank_recall::SharedBankRecalls;
 use aive_memory::recall::vectors::TextEmbedder;
 use aive_memory::recall::*;
 use std::collections::BTreeMap;
@@ -30,17 +28,8 @@ fn bank(nodes: Vec<MemoryNode>, edges: Vec<MemoryEdge>) -> Arc<SqlMemoryStore> {
     store
 }
 
-fn lineage(banks: &[(&str, &Arc<SqlMemoryStore>)], budget: &Arc<BankBudget>) -> GraphRecall {
-    GraphRecall::new(
-        banks
-            .iter()
-            .map(|(i, s)| RecallBank {
-                identity: i.to_string(),
-                store: (*s).clone(),
-            })
-            .collect(),
-        budget.clone(),
-    )
+fn lineage(banks: &[&Arc<SqlMemoryStore>]) -> GraphRecall {
+    GraphRecall::new(banks.iter().map(|s| (*s).clone()).collect())
 }
 
 fn scores(b: &MemoryRecallBundle) -> BTreeMap<String, f32> {
@@ -92,7 +81,7 @@ fn a_memory_that_says_all_of_the_question_is_not_crowded_out_by_those_that_share
         );
     }
     let store = bank(nodes, edges);
-    let recall = lineage(&[("own", &store)], &Arc::new(BankBudget::default()));
+    let recall = lineage(&[&store]);
     let mut q = MemoryQuery::new("gradle daemon restarts nightly").unwrap();
     q.resolution = MemoryResolution::Context;
     q.max_results = 3;
@@ -121,9 +110,8 @@ fn a_lineage_scores_as_one_merged_bank_does_and_a_consolidated_member_is_recalle
     let parent = bank(all, vec![]);
     let child = bank(vec![newer], from);
 
-    let budget = Arc::new(BankBudget::default());
-    let one = lineage(&[("merged", &merged)], &budget);
-    let two = lineage(&[("child", &child), ("parent", &parent)], &budget);
+    let one = lineage(&[&merged]);
+    let two = lineage(&[&child, &parent]);
     let mut q = MemoryQuery::new("gradle daemon build").unwrap();
     q.resolution = MemoryResolution::Context;
     q.max_results = 50;
@@ -151,78 +139,35 @@ fn a_lineage_scores_as_one_merged_bank_does_and_a_consolidated_member_is_recalle
 }
 
 #[test]
-fn a_bank_is_held_once_however_many_views_read_it() {
+fn between_questions_recall_holds_nothing_of_the_bank_and_sees_what_is_added() {
     let store = bank(corpus(), vec![]);
-    let budget = Arc::new(BankBudget::default());
-    let a = lineage(&[("b", &store)], &budget);
-    let c = lineage(&[("b", &store)], &budget);
-    let q = MemoryQuery::new("gradle").unwrap();
-    a.grip(&q).unwrap();
-    c.grip(&q).unwrap();
-    assert_eq!(budget.held_banks(), 1);
-    assert_eq!(budget.held_memories(), 7);
-    let first = budget.snapshot("b", &store).unwrap();
-    assert!(
-        Arc::ptr_eq(&first, &budget.snapshot("b", &store).unwrap()),
-        "one decoded copy"
-    );
-    // The bank grows: the new snapshot shares every record the first decoded, and recall sees the new memory.
-    assert!(store
-        .commit(
-            1,
-            &MemoryStoreMutation {
-                nodes_to_add: vec![node(
-                    "late",
-                    MemoryNodeKind::Context,
-                    "gradle arrived late",
-                    999
-                )],
-                ..Default::default()
-            }
-        )
-        .unwrap());
-    let grown = budget.snapshot("b", &store).unwrap();
-    assert!(Arc::ptr_eq(&first.nodes[0], &grown.nodes[0]));
+    let r = lineage(&[&store]);
     let mut q = MemoryQuery::new("gradle late").unwrap();
     q.resolution = MemoryResolution::Context;
-    assert!(a
-        .grip(&q)
-        .unwrap()
-        .hits
-        .iter()
-        .any(|h| h.node.id.value == "late"));
-    assert_eq!(budget.held_memories(), 8);
+    assert!(!scores(&r.grip(&q).unwrap()).contains_key("late"));
+    assert_eq!(r.held_bytes(), 0);
+    let late = node("late", MemoryNodeKind::Context, "gradle arrived late", 999);
+    let added = MemoryStoreMutation {
+        nodes_to_add: vec![late],
+        ..Default::default()
+    };
+    assert!(store.commit(1, &added).unwrap());
+    assert!(scores(&r.grip(&q).unwrap()).contains_key("late"));
+    assert_eq!(r.held_bytes(), 0);
 }
 
 #[test]
-fn the_budget_drops_the_least_recently_used_bank_and_deletes_nothing() {
-    let b1 = bank(corpus(), vec![]);
-    let one_bank = snapshot_size(&b1.read().unwrap());
-    let small = BankBudget::new(one_bank * 3 / 2);
-    let b2 = bank(corpus(), vec![]);
-    small.snapshot("one", &b1).unwrap();
-    small.snapshot("two", &b2).unwrap();
-    assert_eq!(
-        small.held_banks(),
-        1,
-        "two banks exceed the room for one and a half: the older is dropped"
-    );
-    assert_eq!(small.evictions(), 1);
-    // Dropped is not lost: recall over both banks still reads every memory of both.
-    let r = lineage(
-        &[("one", &b1), ("two", &b2)],
-        &Arc::new(BankBudget::new(one_bank * 3 / 2)),
-    );
+fn a_memory_two_banks_hold_is_one_memory() {
+    let (one, two) = (bank(corpus(), vec![]), bank(corpus(), vec![]));
     let mut q = MemoryQuery::new("gradle daemon").unwrap();
     q.resolution = MemoryResolution::Context;
     q.max_results = 50;
-    let hits = r.grip(&q).unwrap().hits;
-    assert!(!hits.is_empty());
-    // Shadowed duplicates (the same id in both banks) are one memory: the first bank's copy.
-    let ids: Vec<&str> = hits.iter().map(|h| h.node.id.value.as_str()).collect();
+    let both = lineage(&[&one, &two]).grip(&q).unwrap();
+    assert_eq!(both.hits.len(), scores(&both).len());
+    assert_eq!(scores(&both), scores(&lineage(&[&one]).grip(&q).unwrap()));
     assert_eq!(
-        ids.len(),
-        ids.iter().collect::<std::collections::HashSet<_>>().len()
+        lineage(&[&one, &two]).term_frequency("gradle").unwrap(),
+        lineage(&[&one]).term_frequency("gradle").unwrap()
     );
 }
 
@@ -253,14 +198,7 @@ impl TextEmbedder for Counting {
 fn vectors_are_saved_in_the_own_bank_and_not_made_again() {
     let store = bank(corpus(), vec![]);
     let embedder = Arc::new(Counting(AtomicUsize::new(0)));
-    let first = GraphRecall::new(
-        vec![RecallBank {
-            identity: "b".into(),
-            store: store.clone(),
-        }],
-        Arc::new(BankBudget::default()),
-    )
-    .with_embedder(embedder.clone());
+    let first = lineage(&[&store]).with_embedder(embedder.clone());
     let q = MemoryQuery::new("gradle daemon").unwrap();
     first.grip(&q).unwrap();
     assert_eq!(
@@ -277,14 +215,7 @@ fn vectors_are_saved_in_the_own_bank_and_not_made_again() {
         "saved with the bank"
     );
     // A restart: a new recall over the same bank embeds only the query.
-    let again = GraphRecall::new(
-        vec![RecallBank {
-            identity: "b".into(),
-            store: store.clone(),
-        }],
-        Arc::new(BankBudget::default()),
-    )
-    .with_embedder(embedder.clone());
+    let again = lineage(&[&store]).with_embedder(embedder.clone());
     again.grip(&q).unwrap();
     assert_eq!(embedder.0.load(Ordering::SeqCst), 7 + 1 + 1);
     // A memory whose text changed under the same id is made again; a vector for old text is ignored.
@@ -297,73 +228,15 @@ fn vectors_are_saved_in_the_own_bank_and_not_made_again() {
     assert_eq!(stale.text_hash, hash);
     stale.text_hash = 1;
     store.save_vectors("count@1/4", &[stale]).unwrap();
-    let third = GraphRecall::new(
-        vec![RecallBank {
-            identity: "b".into(),
-            store: store.clone(),
-        }],
-        Arc::new(BankBudget::default()),
-    )
-    .with_embedder(embedder.clone());
+    let third = lineage(&[&store]).with_embedder(embedder.clone());
     third.grip(&q).unwrap();
     assert_eq!(embedder.0.load(Ordering::SeqCst), 7 + 1 + 1 + 1 + 1);
 }
 
 #[test]
-fn the_budget_counts_the_text_of_a_chat_nothing_was_made_of_yet() {
-    let store = bank(vec![], vec![]);
-    let empty = snapshot_size(&store.read().unwrap());
-    let mut snapshot = store.read().unwrap();
-    snapshot.episodes.push(Arc::new(MemoryEpisode {
-        id: MemoryEpisodeId::new("long"),
-        source_session_id: "session".into(),
-        project_id: None,
-        workflow_run_id: None,
-        workflow_definition_id: None,
-        task_run_id: None,
-        task_definition_id: None,
-        role_id: None,
-        user_prompt: "x".repeat(50_000),
-        chunks: vec![],
-        created_at_epoch_millis: 1,
-        occurred_at_epoch_millis: None,
-    }));
-    assert!(snapshot_size(&snapshot) >= empty + 50_000);
-}
-
-#[test]
-fn two_lineages_with_a_bank_in_common_read_one_index_of_it() {
-    let store = bank(corpus(), vec![]);
-    let own = bank(
-        vec![node("own", MemoryNodeKind::Context, "gradle of its own", 5)],
-        vec![],
-    );
-    let budget = Arc::new(BankBudget::default());
-    let shared = Arc::new(SharedBankRecalls::default());
-    let a = lineage(&[("b", &store)], &budget).with_shared_parts(shared.clone());
-    let c = lineage(&[("own", &own), ("b", &store)], &budget).with_shared_parts(shared.clone());
-    let q = MemoryQuery::new("gradle").unwrap();
-    a.grip(&q).unwrap();
-    let index = shared.held("b").unwrap();
-    c.grip(&q).unwrap();
-    assert!(Arc::ptr_eq(&index, &shared.held("b").unwrap()));
-    assert_eq!(
-        Arc::strong_count(&index),
-        3,
-        "both lineages and this test hold the one index"
-    );
-    drop((a, c, index));
-    assert!(
-        shared.held("b").is_none(),
-        "it goes with the last lineage that reads it"
-    );
-}
-
-#[test]
 fn a_memory_hardly_like_the_query_comes_last_but_is_not_left_out() {
     let store = bank(corpus(), vec![]);
-    let r = lineage(&[("b", &store)], &Arc::new(BankBudget::default()))
-        .with_embedder(Arc::new(Counting(AtomicUsize::new(0))));
+    let r = lineage(&[&store]).with_embedder(Arc::new(Counting(AtomicUsize::new(0))));
     let mut q = MemoryQuery::new("zzz").unwrap();
     q.resolution = MemoryResolution::Context;
     q.max_results = 50;
@@ -375,6 +248,7 @@ fn the_outline_above_a_hit_is_its_summary_tree_path() {
     let mut leaf = node("leaf", MemoryNodeKind::Outline, "paragraph one", 5);
     leaf.metadata.insert("outlineLeaf".into(), "true".into());
     leaf.source_section_ids = vec![MemorySectionId::new("sec-1")];
+    leaf.source_episode_ids = vec![MemoryEpisodeId::new("ep-1")];
     let mid = node("mid", MemoryNodeKind::Outline, "segment", 4);
     let root = node(
         "outline:ep-1:0",
@@ -384,6 +258,7 @@ fn the_outline_above_a_hit_is_its_summary_tree_path() {
     );
     let mut memory = node("mem", MemoryNodeKind::Context, "gradle daemon restarts", 6);
     memory.source_section_ids = vec![MemorySectionId::new("sec-1")];
+    memory.source_episode_ids = vec![MemoryEpisodeId::new("ep-1")];
     let edges = vec![
         MemoryEdge::new("o1", "mid", "leaf", MemoryRelationKind::Outlines, 7).unwrap(),
         MemoryEdge::new(
@@ -396,7 +271,7 @@ fn the_outline_above_a_hit_is_its_summary_tree_path() {
         .unwrap(),
     ];
     let store = bank(vec![memory, leaf, mid, root], edges);
-    let r = lineage(&[("b", &store)], &Arc::new(BankBudget::default()));
+    let r = lineage(&[&store]);
     let mut q = MemoryQuery::new("gradle daemon").unwrap();
     q.resolution = MemoryResolution::Context;
     let hit = &r.grip(&q).unwrap().hits[0];
@@ -426,7 +301,7 @@ fn a_divergent_pair_comes_back_as_one_unit_and_ties_are_deterministic() {
         vec![a, b, c1, c2, c0],
         vec![MemoryEdge::new("d", "a", "b", MemoryRelationKind::Diverges, 20).unwrap()],
     );
-    let r = lineage(&[("b", &store)], &Arc::new(BankBudget::default()));
+    let r = lineage(&[&store]);
     let mut q = MemoryQuery::new("blue green deploy").unwrap();
     q.resolution = MemoryResolution::Context;
     let hit = &r.grip(&q).unwrap().hits[0];
@@ -459,4 +334,33 @@ fn a_divergent_pair_comes_back_as_one_unit_and_ties_are_deterministic() {
             .collect();
         assert_eq!(again, order);
     }
+}
+
+#[test]
+fn memories_of_one_group_lead_to_each_other_and_the_group_counts_as_one_link() {
+    let mut nodes = vec![node("seed", MemoryNodeKind::Context, "gradle daemon", 1)];
+    let mut edges = Vec::new();
+    for i in 0..4 {
+        let id = format!("other{i}");
+        nodes.push(node(&id, MemoryNodeKind::Context, "nothing alike", 2 + i));
+        let mut link = MemoryEdge::new(
+            format!("g{i}").as_str(),
+            "seed",
+            id.as_str(),
+            MemoryRelationKind::AssociatedWith,
+            10 + i,
+        )
+        .unwrap();
+        link.weight = 0.8;
+        link.metadata.insert("group".into(), "today".into());
+        edges.push(link);
+    }
+    let r = lineage(&[&bank(nodes, edges)]);
+    let mut q = MemoryQuery::new("gradle daemon").unwrap();
+    q.resolution = MemoryResolution::Context;
+    q.max_results = 50;
+    let found = scores(&r.grip(&q).unwrap());
+    // Every member is found, each as strongly as the others: none is nearer for having been linked first.
+    assert_eq!(found.len(), 5);
+    assert!((1..4).all(|i| found[&format!("other{i}")] == found["other0"]));
 }

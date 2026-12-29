@@ -4,26 +4,24 @@
 //! own read-only connection on each file, runs `aive_memory::recall::GraphRecall` and returns flat hit records. Nothing is written and
 //! nothing is created: a missing file is an error.
 //!
-//! A [`GraphRecall`] is kept per lineage, embedder choice and WordNet choice (a small process-wide cache, least recently used dropped), so
-//! its index is built once and a commit by Kotlin is seen by the next call (the banks' revisions say so). Embedders: none, the built-in
+//! A [`GraphRecall`] is kept per lineage, embedder choice and WordNet choice (a small process-wide cache, least recently used dropped). It
+//! holds open files and the contexts of the memories, no copy of a bank: a question reads what it needs from disk, so it sees every commit
+//! and every vector Kotlin has saved. Embedders: none, the built-in
 //! hashing embedder (made here, with WordNet concepts when the WordNet is loaded, so it equals Kotlin's `MemoryVectorEmbedder`), or a
 //! query vector Kotlin made with a model (the MiniLM catalog model) in a space whose memory vectors Kotlin has saved in the banks.
 
 use crate::FfiError;
-use aive_memory::bank::budget::BankBudget;
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::MemoryNodeId;
 use aive_memory::bank::{MemoryError, MemoryNode};
 use aive_memory::consolidate::language::{Pos, WordNetLexicon};
 use aive_memory::consolidate::pos_tagger::PerceptronTagger;
 use aive_memory::consolidate::wordnet::PackedWordNet;
-use aive_memory::recall::bank_recall::SharedBankRecalls;
 use aive_memory::recall::embedder::BuiltInTextEmbedder;
 use aive_memory::recall::vectors::TextEmbedder;
 use aive_memory::recall::{
-    GraphRecall, MemoryQuery, MemoryRecallHit, MemoryResolution, MemoryTagQuery, RecallBank,
+    GraphRecall, MemoryQuery, MemoryRecallHit, MemoryResolution, MemoryTagQuery,
 };
-use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -109,7 +107,7 @@ pub enum RecallEmbedder {
         wordnet_concepts: bool,
     },
     /// A model's vector for the query, made by Kotlin, in the space `space`. Memories are matched through the vectors the banks have
-    /// saved in that space (Rust makes none), so Kotlin saves them first and bumps [`RecallOptions::vectors_epoch`].
+    /// saved in that space (Rust makes none), so Kotlin saves them first.
     QueryVector {
         /// The embedding space (`id@version/dimension`).
         space: String,
@@ -136,8 +134,6 @@ pub struct RecallOptions {
     pub second: Option<SecondQueryVector>,
     /// Whether keyword matching tries base forms (needs [`load_word_net`]).
     pub word_net: bool,
-    /// Bumped by Kotlin whenever it saves vectors into any bank: a recall by query vector then reads the saved vectors again.
-    pub vectors_epoch: u64,
 }
 
 /// One recalled memory (the fields of Kotlin `MemoryRecallHit` a caller reads; the rest is looked up by id).
@@ -171,8 +167,7 @@ pub struct RecallTermFrequency {
 /// The most hits one call returns.
 pub const MAX_RESULTS: u32 = 10_000;
 
-/// The most lineages whose recall index is kept. They share the index of a bank they have in common ([`shared_parts`]), and past the
-/// budget's size the least recently used go, whatever their number.
+/// The most lineages kept open.
 const MAX_LINEAGES: usize = 16;
 
 fn refused(e: MemoryError) -> FfiError {
@@ -229,20 +224,7 @@ fn capped(max_results: u32) -> usize {
     max_results.min(MAX_RESULTS) as usize
 }
 
-/// The bank indexes every lineage of this process shares.
-fn shared_parts() -> Arc<SharedBankRecalls> {
-    static PARTS: OnceLock<Arc<SharedBankRecalls>> = OnceLock::new();
-    PARTS.get_or_init(Arc::default).clone()
-}
-
 // ---- the process-wide state ---------------------------------------------------------------------------------------------------
-
-fn budget() -> Arc<BankBudget> {
-    static BUDGET: OnceLock<Arc<BankBudget>> = OnceLock::new();
-    BUDGET
-        .get_or_init(|| Arc::new(BankBudget::default()))
-        .clone()
-}
 
 static WORD_NET: OnceLock<Arc<PackedWordNet>> = OnceLock::new();
 
@@ -337,6 +319,10 @@ impl TextEmbedder for QueryVectorEmbedder {
             _ => Vec::new(),
         }
     }
+
+    fn embeds_memories(&self) -> bool {
+        false
+    }
 }
 
 /// Kotlin `MemoryVectorEmbedder`'s concept function: for a word, the first sense of each of its noun and verb base forms, without repeats.
@@ -400,11 +386,8 @@ fn stamp(path: &str) -> Result<(u64, u64), FfiError> {
 
 struct Lineage {
     recall: GraphRecall,
-    stores: Vec<Arc<SqlMemoryStore>>,
     query: Option<Arc<QueryVectorEmbedder>>,
     second: Option<Arc<QueryVectorEmbedder>>,
-    /// The banks' revisions and Kotlin's vectors epoch at the last call that read saved vectors.
-    seen: Option<(Vec<i64>, u64)>,
 }
 
 fn key_of(paths: &[String], o: &RecallOptions) -> String {
@@ -422,7 +405,7 @@ fn key_of(paths: &[String], o: &RecallOptions) -> String {
     format!("{}|{embedder}|{second}|{}", paths.join("\u{0}"), o.word_net)
 }
 
-fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Lineage, FfiError> {
+fn open(paths: &[String], o: &RecallOptions) -> Result<Lineage, FfiError> {
     if paths.is_empty() {
         return Err(invalid("a recall reads at least one bank"));
     }
@@ -432,18 +415,7 @@ fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Li
             SqlMemoryStore::open_read_only(Path::new(p), true).map_err(refused)?,
         ));
     }
-    // The file's stamp is part of the bank's identity, so a replaced file never reads the snapshot the budget holds of
-    // the one before it, even while a call on the old lineage is still running.
-    let banks = paths
-        .iter()
-        .zip(&stores)
-        .zip(stamps)
-        .map(|((p, s), (dev, ino))| RecallBank {
-            identity: format!("{p}\0{dev}:{ino}"),
-            store: s.clone(),
-        })
-        .collect();
-    let mut recall = GraphRecall::new(banks, budget()).with_shared_parts(shared_parts());
+    let mut recall = GraphRecall::new(stores);
     let mut query = None;
     match &o.embedder {
         RecallEmbedder::None => {}
@@ -480,18 +452,9 @@ fn open(paths: &[String], stamps: &[(u64, u64)], o: &RecallOptions) -> Result<Li
     }
     Ok(Lineage {
         recall,
-        stores,
         query,
         second,
-        seen: None,
     })
-}
-
-impl Drop for Lineage {
-    /// Gives back what the budget holds for this lineage once its last call has ended.
-    fn drop(&mut self) {
-        self.recall.drop_indexes();
-    }
 }
 
 /// A held lineage. Its stamps are kept beside its mutex, not inside it: looking one up must never wait for a recall.
@@ -499,8 +462,6 @@ struct Held {
     key: String,
     stamps: Vec<(u64, u64)>,
     lineage: Arc<Mutex<Lineage>>,
-    /// The banks its recall holds and their sizes, as of its last call.
-    sizes: Vec<(String, u64)>,
 }
 
 fn held() -> &'static Mutex<Vec<Held>> {
@@ -525,12 +486,11 @@ fn with_lineage<T>(
         let at = held.iter().position(|h| h.key == key);
         let current = match at.map(|i| held.remove(i)) {
             Some(h) if h.stamps == stamps => h,
-            // Stale or not held. A stale one is let go of when its last call ends (`Drop`).
+            // Stale or not held. A stale one is let go of when its last call ends.
             _ => Held {
-                lineage: Arc::new(Mutex::new(open(paths, &stamps, o)?)),
+                lineage: Arc::new(Mutex::new(open(paths, o)?)),
                 key,
                 stamps,
-                sizes: Vec::new(),
             },
         };
         let entry = current.lineage.clone();
@@ -541,7 +501,7 @@ fn with_lineage<T>(
         entry
     };
     // Calls on one lineage go one at a time: the query vector is set on the embedder for the call.
-    let mut lineage = entry.lock().unwrap_or_else(|p| p.into_inner());
+    let lineage = entry.lock().unwrap_or_else(|p| p.into_inner());
     if let (Some(embedder), RecallEmbedder::QueryVector { vector, .. }) =
         (&lineage.query, &o.embedder)
     {
@@ -550,40 +510,7 @@ fn with_lineage<T>(
     if let (Some(embedder), Some(second)) = (&lineage.second, &o.second) {
         embedder.set(text.unwrap_or_default(), &second.vector);
     }
-    if lineage.query.is_some() {
-        // The vectors a model made are saved by Kotlin into the banks: a recall that cannot make them reads them again when they may have changed.
-        let revisions = lineage
-            .stores
-            .iter()
-            .map(|s| s.revision())
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(refused)?;
-        let now = (revisions, o.vectors_epoch);
-        if lineage.seen.as_ref() != Some(&now) {
-            lineage.recall.rebuild_semantic().map_err(refused)?;
-            lineage.seen = Some(now);
-        }
-    }
-    let answer = f(&lineage.recall).map_err(refused);
-    let sizes = lineage.recall.held_sizes();
-    drop(lineage);
-    let mut held = held().lock().unwrap_or_else(|p| p.into_inner());
-    if let Some(h) = held.iter_mut().find(|h| Arc::ptr_eq(&h.lineage, &entry)) {
-        h.sizes = sizes;
-    }
-    // A bank several lineages hold is one index: it counts once. The last used stays, however large.
-    while held.len() > 1 && held_size(&held) > budget().max_size() {
-        held.remove(0);
-    }
-    answer
-}
-
-fn held_size(held: &[Held]) -> u64 {
-    held.iter()
-        .flat_map(|h| h.sizes.iter().map(|(bank, size)| (bank.as_str(), *size)))
-        .collect::<HashMap<_, _>>()
-        .into_values()
-        .sum()
+    f(&lineage.recall).map_err(refused)
 }
 
 // ---- the exports --------------------------------------------------------------------------------------------------------------
@@ -676,7 +603,6 @@ mod tests {
             embedder: RecallEmbedder::None,
             second: None,
             word_net: false,
-            vectors_epoch: 0,
         }
     }
 
@@ -1214,15 +1140,11 @@ mod tests {
         };
         let c = recall_lineage(path.clone(), q.clone(), elsewhere).unwrap();
         assert_eq!(scores(&c), scores(&lexical));
-        // A memory banked and given a vector afterwards enters the cached index once Kotlin bumps the epoch.
+        // A memory banked and given a vector afterwards is found by the next question.
         let late = "shared compile caches speed incremental builds";
         write(&file, vec![node("late", late, 950)], vec![]);
         save_all(&file, &embedder, &[("late", late)]);
-        let bumped = RecallOptions {
-            vectors_epoch: 1,
-            ..by_vector
-        };
-        let d = recall_lineage(path, q, bumped).unwrap();
+        let d = recall_lineage(path, q, by_vector).unwrap();
         assert!(d.iter().any(|h| h.node_id == "late"));
     }
 

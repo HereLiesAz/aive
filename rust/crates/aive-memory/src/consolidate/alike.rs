@@ -12,7 +12,7 @@ use super::kt::cmp_utf16;
 use super::model::{Bank, Edge, NodeKind, Relation};
 use crate::bank::model::Result;
 use crate::bank::store::SqlMemoryStore;
-use crate::recall::vectors::{rescore_exact, BinaryIndex, VectorIndex, BINARY_RERANK_FACTOR};
+use crate::recall::vectors::{rescore_exact, BinaryIndex, BINARY_RERANK_FACTOR};
 
 /// How near the vector model must find two memories for them to be alike by that alone.
 pub const THRESHOLD: f32 = 0.75;
@@ -81,11 +81,9 @@ pub fn alike(store: &SqlMemoryStore, bank: &Bank) -> Result<Vec<Edge>> {
             let Some((_, index)) = index.filter(|(_, i)| i.dimension() == vector.len()) else {
                 return;
             };
-            let near = index
-                .shortlist(&vector, PER_MEMORY * BINARY_RERANK_FACTOR, &|other| {
-                    other != id
-                })
-                .unwrap_or_default();
+            let near = index.shortlist(&vector, PER_MEMORY * BINARY_RERANK_FACTOR, &|other| {
+                other != id
+            });
             let exact = match store.fetch_vectors(space, &near) {
                 Ok(found) => found.into_iter().map(|(k, v)| (k, v.vector)).collect(),
                 Err(e) => {

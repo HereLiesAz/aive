@@ -51,7 +51,6 @@ private fun NativeRecallOptions.toNative(): RecallOptions = RecallOptions(
     },
     second = second?.let { (space, vector) -> SecondQueryVector(space, vector.toList()) },
     wordNet = wordNet,
-    vectorsEpoch = vectorsEpoch.toULong(),
 )
 
 private fun RecallHit.toKotlin(): NativeRecallHit = NativeRecallHit(

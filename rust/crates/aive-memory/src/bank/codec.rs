@@ -96,6 +96,29 @@ pub fn decode_vector(bytes: &[u8]) -> Result<Vec<f32>> {
     }
 }
 
+/// The cosine of `unit`, of length one, and a saved vector, read as it lies. None when they are of different sizes or it cannot be read.
+pub fn cosine(unit: &[f32], bytes: &[u8]) -> Option<f32> {
+    let (sum, size) = if bytes.first() == Some(&TAG_INT8) {
+        // What one step is worth is no matter to a cosine.
+        let codes = bytes.get(5..).filter(|c| c.len() == unit.len())?;
+        let mut size = 0i32;
+        let mut sum = 0f32;
+        for (x, code) in unit.iter().zip(codes) {
+            let code = *code as i8;
+            sum += x * f32::from(code);
+            size += i32::from(code) * i32::from(code);
+        }
+        (sum, size as f32)
+    } else {
+        let vector = decode_vector(bytes)
+            .ok()
+            .filter(|v| v.len() == unit.len())?;
+        let sum = unit.iter().zip(&vector).map(|(x, y)| x * y).sum();
+        (sum, vector.iter().map(|y| y * y).sum())
+    };
+    Some(if size > 0.0 { sum / size.sqrt() } else { 0.0 })
+}
+
 /// A unit-length copy of `vector`; a zero vector stays zero (`normalized`). The sum is a double, as in Kotlin.
 pub fn normalized(vector: &[f32]) -> Vec<f32> {
     let mut sum = 0.0f64;

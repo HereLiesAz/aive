@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
 import com.hereliesaz.geministrator.persistence.InMemorySettings
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -17,16 +18,16 @@ class BisociateActionTest {
         relation = MemoryRelationKind.Categorizes, weight = 1f, createdAtEpochMillis = 0L,
     )
 
-    private val memory = MemorySnapshot(
+    private val memory = held(MemorySnapshot(
         nodes = listOf(
             node("cat", MemoryNodeKind.Category, "irreversible thresholds"),
             node("loss", MemoryNodeKind.Summary, "loss of trust in a team after a broken promise", "e1"),
             node("hyst", MemoryNodeKind.Summary, "magnets keep their magnetisation after the field is gone", "e2"),
         ),
         edges = listOf(edge("cat", "loss"), edge("cat", "hyst")),
-    )
+    ))
 
-    @Test fun aNoteGetsTheExistingSearchsPairAndAnEnginePrompt() {
+    @Test fun aNoteGetsTheExistingSearchsPairAndAnEnginePrompt() = runTest {
         val lines = BisociateAction.pairLines(memory, "trust broken promise", BisociationReach.Usual)
         assertEquals(1, lines.size)
         val prompts = BisociateAction.prompts(memory, "trust broken promise", BisociationReach.Usual)
@@ -34,7 +35,7 @@ class BisociateActionTest {
         assertTrue(prompts.single().contains("magnet", ignoreCase = true))
     }
 
-    @Test fun aNoteMatchingNothingGetsNothing() {
+    @Test fun aNoteMatchingNothingGetsNothing() = runTest {
         assertTrue(BisociateAction.prompts(memory, "zebra", BisociationReach.Wide).isEmpty())
     }
 

@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
+import com.hereliesaz.geministrator.vector.HeldWhileUsed
+
 /**
  * The model that turns a text into its vector (MiniLM), offered by the platform in the [MemoryMicroAgentRole.AssociationLinker] role. It makes the
  * vectors by which memories and tags are embedded, tags are linked, and memories that may be merged are found; it links nothing itself. Vectors are
@@ -13,6 +15,9 @@ class EmbeddingAssociationLinkerMicroAgent(
     override val role: MemoryMicroAgentRole = MemoryMicroAgentRole.AssociationLinker
     private val embeddingCache = linkedMapOf<EmbeddingCacheKey, List<Float>>()
 
+    /** What is worth keeping is saved in a bank, so the texts embedded are forgotten with the model. */
+    private val cached = HeldWhileUsed { embeddingCache.clear() }
+
     init {
         require(model.requirements.workload == MemoryInferenceWorkload.Embedding)
         require(maxCachedEmbeddings > 0)
@@ -24,9 +29,13 @@ class EmbeddingAssociationLinkerMicroAgent(
     /** Memories are not linked to each other, so no stage hands it a packet. */
     override suspend fun process(packet: MemoryWorkPacket): MemoryMutationBatch = error("The embedder has no packets")
 
-    /** Embeddings of [texts] with this model (cached). */
-    suspend fun embedTexts(texts: List<String>): List<List<Float>> {
-        if (texts.isEmpty()) return emptyList()
+    /** Runs [work] with the model kept loaded, and what it embeds remembered, until it is done. */
+    suspend fun whileLoaded(work: suspend () -> Unit) = cached.use { runtime.whileLoaded(work) }
+
+    /** Embeddings of [texts] with this model; a text is asked for once while the model is loaded. */
+    suspend fun embedTexts(texts: List<String>): List<List<Float>> = if (texts.isEmpty()) emptyList() else cached.use { embedAll(texts) }
+
+    private suspend fun embedAll(texts: List<String>): List<List<Float>> {
         val artifact = selectArtifact()
         val keys = texts.map { EmbeddingCacheKey(model.modelId, artifact.artifactId, it) }
         val missing = keys.indices.filter { keys[it] !in embeddingCache }.distinctBy { texts[it] }

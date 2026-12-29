@@ -15,57 +15,46 @@ use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet};
 
 use super::alike::normalized;
 use super::model::NodeKind;
+use crate::bank::model::Result;
+use crate::bank::text::text_key;
 
-/// Reads every saved vector of one space, as (memory id, vector), one at a time.
-pub type Load<'a> = dyn FnMut(&mut dyn FnMut(&str, &[f32])) + 'a;
+/// Reads every saved vector of one space, as (memory, vector), one at a time.
+pub type Load<'a> = dyn FnMut(&mut dyn FnMut(i64, &[f32]) -> Result<()>) -> Result<()> + 'a;
 
-/// A node of the graph, as [`Contexts`] reads it.
+/// A node of the graph, as [`Contexts`] reads it: everything goes by the number the caller knows it by.
 #[derive(Debug, Clone)]
-pub struct Item<'a> {
-    pub id: &'a str,
-    pub kind: NodeKind,
-    pub text: &'a str,
-    pub sections: Vec<&'a str>,
+pub struct Item {
+    pub id: i64,
+    /// What it is a mention of ([`thing`]). None for a memory, which is itself.
+    pub thing: Option<i64>,
+    pub sections: Vec<i64>,
 }
 
 /// A link of the graph.
 #[derive(Debug, Clone, Copy)]
-pub struct Link<'a> {
-    pub from: &'a str,
-    pub to: &'a str,
+pub struct Link {
+    pub from: i64,
+    pub to: i64,
     /// Whether `from` was made of `to` by consolidation.
     pub made_of: bool,
 }
 
-/// What an item is a mention of: a name, an act, a phrase or a category is one thing wherever it is said. None for a memory, which is
-/// itself.
-fn thing_of(item: &Item<'_>) -> Option<String> {
-    is_thing(item.kind).then(|| thing(item.kind, item.text))
-}
-
-fn is_thing(kind: NodeKind) -> bool {
-    matches!(
-        kind,
-        NodeKind::NounTag | NodeKind::VerbTag | NodeKind::Phrase | NodeKind::Category
-    )
-}
-
-/// The name [`Contexts`] knows a thing by.
-pub fn thing(kind: NodeKind, text: &str) -> String {
-    format!("{}:{}", kind.name(), text.trim().to_lowercase())
+/// What [`Contexts`] knows a name, an act, a phrase or a category by: it is one thing wherever it is said.
+pub fn thing(kind: NodeKind, text: &str) -> i64 {
+    text_key(&format!("{}:{}", kind.name(), text.trim().to_lowercase()))
 }
 
 /// Something near in context, and how near: 1 is the same surroundings, 0 unrelated ones.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Near {
-    pub id: String,
+    pub id: i64,
     pub closeness: f32,
 }
 
 #[derive(Debug, Default)]
 pub struct Contexts {
     /// Every id and the number it goes by, by id. A member of a merged memory goes by that memory's number.
-    numbers: Vec<(Box<str>, u32)>,
+    numbers: Vec<(i64, u32)>,
     /// The memories come first: the numbers below this.
     memories: u32,
     /// Where in `numbers` the id each number stands for is.
@@ -80,8 +69,8 @@ pub struct Contexts {
 }
 
 /// A memory and the things it speaks of, by number.
-struct Memory<'a> {
-    id: &'a str,
+struct Memory {
+    id: i64,
     things: Vec<usize>,
 }
 
@@ -99,66 +88,67 @@ fn signs(vector: &[f32]) -> Vec<u64> {
 }
 
 impl Contexts {
-    pub fn of(items: &[Item<'_>], links: &[Link<'_>], load: &mut Load<'_>) -> Self {
+    pub fn of(items: &[Item], links: &[Link], load: &mut Load<'_>) -> Result<Self> {
         // A merged memory speaks for its members once it has a vector to do it with.
-        let mut heard_of: HashSet<String> = HashSet::new();
+        let mut heard_of: HashSet<i64> = HashSet::new();
         load(&mut |id, _| {
-            heard_of.insert(id.to_string());
-        });
+            heard_of.insert(id);
+            Ok(())
+        })?;
         if heard_of.is_empty() {
-            return Self::default();
+            return Ok(Self::default());
         }
-        let made: HashMap<&str, &str> = links
+        let made: HashMap<i64, i64> = links
             .iter()
-            .filter(|l| l.made_of && heard_of.contains(l.from))
+            .filter(|l| l.made_of && heard_of.contains(&l.from))
             .map(|l| (l.to, l.from))
             .collect();
-        let speaker = |id: &'_ str| -> Option<&str> {
-            let mut at = *made.get(id)?;
+        let speaker = |id: i64| -> Option<i64> {
+            let mut at = *made.get(&id)?;
             // As many steps as there are links at most, so a ring of them ends.
             for _ in 0..made.len() {
-                match made.get(at) {
-                    Some(next) => at = next,
+                match made.get(&at) {
+                    Some(next) => at = *next,
                     None => break,
                 }
             }
             Some(at)
         };
 
-        let mut names: Vec<String> = Vec::new();
-        let mut number: HashMap<String, usize> = HashMap::new();
-        let mut in_section: HashMap<&str, BTreeSet<usize>> = HashMap::new();
-        let mut thing_at: HashMap<&str, usize> = HashMap::new();
+        let mut names: Vec<i64> = Vec::new();
+        let mut number: HashMap<i64, usize> = HashMap::new();
+        let mut in_section: HashMap<i64, BTreeSet<usize>> = HashMap::new();
+        let mut thing_at: HashMap<i64, usize> = HashMap::new();
         for item in items {
-            let Some(name) = thing_of(item) else { continue };
-            let n = *number.entry(name.clone()).or_insert_with(|| {
+            let Some(name) = item.thing else { continue };
+            let n = *number.entry(name).or_insert_with(|| {
                 names.push(name);
                 names.len() - 1
             });
             thing_at.insert(item.id, n);
             for section in &item.sections {
-                in_section.entry(section).or_default().insert(n);
+                in_section.entry(*section).or_default().insert(n);
             }
         }
-        let mut linked_things: HashMap<&str, Vec<usize>> = HashMap::new();
+        let mut linked_things: HashMap<i64, Vec<usize>> = HashMap::new();
         for link in links {
             for (memory, tag) in [(link.to, link.from), (link.from, link.to)] {
-                if let Some(n) = thing_at.get(tag) {
+                if let Some(n) = thing_at.get(&tag) {
                     linked_things.entry(memory).or_default().push(*n);
                 }
             }
         }
-        let mut spoken_of: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
-        for item in items.iter().filter(|i| !thing_at.contains_key(i.id)) {
+        let mut spoken_of: BTreeMap<i64, BTreeSet<usize>> = BTreeMap::new();
+        for item in items.iter().filter(|i| i.thing.is_none()) {
             let things = spoken_of
                 .entry(speaker(item.id).unwrap_or(item.id))
                 .or_default();
             for section in &item.sections {
                 things.extend(in_section.get(section).into_iter().flatten());
             }
-            things.extend(linked_things.get(item.id).into_iter().flatten());
+            things.extend(linked_things.get(&item.id).into_iter().flatten());
         }
-        let memories: Vec<Memory<'_>> = spoken_of
+        let memories: Vec<Memory> = spoken_of
             .into_iter()
             .filter(|(_, things)| !things.is_empty())
             .map(|(id, things)| Memory {
@@ -181,7 +171,7 @@ impl Contexts {
                 rows += 1;
             }
         }
-        let by_id: HashMap<&str, &Memory<'_>> = memories.iter().map(|m| (m.id, m)).collect();
+        let by_id: HashMap<i64, &Memory> = memories.iter().map(|m| (m.id, m)).collect();
 
         // The first reading: what the memories that speak of each thing mean together.
         let mut size = 0;
@@ -189,14 +179,16 @@ impl Contexts {
         let mut heard = vec![0u32; rows];
         let (mut middle, mut read): (Vec<f32>, u32) = (Vec::new(), 0);
         load(&mut |id, vector| {
-            let Some(memory) = by_id.get(id) else { return };
+            let Some(memory) = by_id.get(&id) else {
+                return Ok(());
+            };
             if size == 0 {
                 size = vector.len();
                 sums = vec![0.0; rows * size];
                 middle = vec![0.0; size];
             }
             if vector.len() != size || size == 0 {
-                return;
+                return Ok(());
             }
             let v = normalized(vector);
             add(&mut middle, &v, 1.0);
@@ -205,14 +197,15 @@ impl Contexts {
                 add(&mut sums[r * size..][..size], &v, 1.0);
                 heard[r] += 1;
             }
-        });
+            Ok(())
+        })?;
         let mut out = Self {
             width: size.div_ceil(64),
             size,
             ..Self::default()
         };
         if read == 0 {
-            return out;
+            return Ok(out);
         }
         // What all memories have in common tells none of them apart.
         middle.iter_mut().for_each(|x| *x /= read as f32);
@@ -221,7 +214,7 @@ impl Contexts {
         }
 
         // A memory's context, from what every other one says of its things.
-        let context_of = |memory: &Memory<'_>, vector: &[f32]| -> Vec<f32> {
+        let context_of = |memory: &Memory, vector: &[f32]| -> Vec<f32> {
             let mut own = normalized(vector);
             add(&mut own, &middle, -1.0);
             let mut context = vec![0.0f32; size];
@@ -242,82 +235,84 @@ impl Contexts {
         let mut common = vec![0.0f32; size];
         let mut contexts = 0u32;
         load(&mut |id, vector| {
-            if let (Some(memory), true) = (by_id.get(id), vector.len() == size) {
+            if let (Some(memory), true) = (by_id.get(&id), vector.len() == size) {
                 let context = context_of(memory, vector);
                 if context.iter().any(|x| *x != 0.0) {
                     add(&mut common, &context, 1.0);
                     contexts += 1;
                 }
             }
-        });
+            Ok(())
+        })?;
         common.iter_mut().for_each(|x| *x /= contexts.max(1) as f32);
         load(&mut |id, vector| {
-            if let (Some(memory), true) = (by_id.get(id), vector.len() == size) {
+            if let (Some(memory), true) = (by_id.get(&id), vector.len() == size) {
                 let mut context = context_of(memory, vector);
                 if context.iter().any(|x| *x != 0.0) {
                     add(&mut context, &common, -1.0);
                     out.push(id, &context);
                 }
             }
-        });
+            Ok(())
+        })?;
         out.memories = out.numbers.len() as u32;
         for (t, name) in names.iter().enumerate() {
             if row[t] != usize::MAX && heard[row[t]] > 1 {
-                out.push(name, &sums[row[t] * size..][..size]);
+                out.push(*name, &sums[row[t] * size..][..size]);
             }
         }
         let entries = std::mem::take(&mut out.numbers);
         out.numbers = entries.clone();
         out.numbers.sort_unstable();
-        let members: Vec<(Box<str>, u32)> = items
+        let members: Vec<(i64, u32)> = items
             .iter()
-            .filter_map(|i| Some((i.id.into(), out.number(speaker(i.id)?)?)))
+            .filter_map(|i| Some((i.id, out.number(speaker(i.id)?)?)))
             .collect();
         out.numbers.extend(members);
         out.numbers.sort_unstable();
         out.numbers.dedup_by(|a, b| a.0 == b.0);
         out.named = entries
             .iter()
-            .map(|(id, _)| out.place(id).unwrap_or_default() as u32)
+            .map(|(id, _)| out.place(*id).unwrap_or_default() as u32)
             .collect();
+        out.numbers.shrink_to_fit();
+        out.bits.shrink_to_fit();
         out.connect(items, links);
-        out
+        Ok(out)
     }
 
-    fn push(&mut self, id: &str, vector: &[f32]) {
+    fn push(&mut self, id: i64, vector: &[f32]) {
         if vector.iter().all(|x| *x == 0.0) {
             return;
         }
         self.bits.extend(signs(vector));
-        self.numbers.push((id.into(), self.numbers.len() as u32));
+        self.numbers.push((id, self.numbers.len() as u32));
     }
 
-    fn place(&self, id: &str) -> Option<usize> {
-        self.numbers.binary_search_by(|(k, _)| (**k).cmp(id)).ok()
+    fn place(&self, id: i64) -> Option<usize> {
+        self.numbers.binary_search_by_key(&id, |(k, _)| *k).ok()
     }
 
-    fn number(&self, id: &str) -> Option<u32> {
+    fn number(&self, id: i64) -> Option<u32> {
         self.place(id).map(|at| self.numbers[at].1)
     }
 
-    fn connect(&mut self, items: &[Item<'_>], links: &[Link<'_>]) {
-        let mut section_number: HashMap<&str, u32> = HashMap::new();
+    fn connect(&mut self, items: &[Item], links: &[Link]) {
+        let mut section_number: HashMap<i64, u32> = HashMap::new();
         let mut sections: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); self.named.len()];
-        let mut of_item: HashMap<&str, u32> = HashMap::new();
+        let mut of_item: HashMap<i64, u32> = HashMap::new();
         for item in items {
-            let found = match thing_of(item) {
-                Some(name) => self.number(&name),
-                None => self.number(item.id),
+            let Some(at) = self.number(item.thing.unwrap_or(item.id)) else {
+                continue;
             };
-            let Some(at) = found else { continue };
             of_item.insert(item.id, at);
             for section in &item.sections {
                 let next = section_number.len() as u32;
-                sections[at as usize].insert(*section_number.entry(section).or_insert(next));
+                sections[at as usize].insert(*section_number.entry(*section).or_insert(next));
             }
         }
         for link in links {
-            if let (Some(a), Some(b)) = (of_item.get(link.from), of_item.get(link.to)) {
+            if let (Some(a), Some(b)) = (of_item.get(&link.from), of_item.get(&link.to)) {
                 self.linked.push((*a.min(b), *a.max(b)));
             }
         }
@@ -339,12 +334,17 @@ impl Contexts {
 
     /// The `most` memories nearest to `id` in context that are `wanted` and that nothing yet connects to it, nearest first. `id` is a memory
     /// or a [`thing`]; a member of a merged memory is looked up as that memory.
-    pub fn around(&self, id: &str, most: usize, wanted: &dyn Fn(&str) -> bool) -> Vec<Near> {
+    pub fn around(
+        &self,
+        id: i64,
+        most: usize,
+        wanted: &mut dyn FnMut(i64) -> Result<bool>,
+    ) -> Result<Vec<Near>> {
         let Some(own) = self.number(id) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         let of = |n: u32| &self.bits[n as usize * self.width..][..self.width];
-        let name = |n: u32| &*self.numbers[self.named[n as usize] as usize].0;
+        let name = |n: u32| self.numbers[self.named[n as usize] as usize].0;
         // Only the first few are wanted: a heap finds them without sorting the rest.
         let mut apart: BinaryHeap<Reverse<(u32, u32)>> = (0..self.memories)
             .map(|n| {
@@ -352,15 +352,19 @@ impl Contexts {
                 Reverse((differ.sum(), n))
             })
             .collect();
-        std::iter::from_fn(|| apart.pop())
-            .map(|Reverse(next)| next)
-            .filter(|(_, n)| !self.connected(own, *n) && wanted(name(*n)))
-            .take(most)
-            .map(|(differ, n)| Near {
-                id: name(n).to_string(),
-                closeness: 1.0 - 2.0 * differ as f32 / self.size as f32,
-            })
-            .collect()
+        let mut near = Vec::with_capacity(most);
+        while let Some(Reverse((differ, n))) = apart.pop() {
+            if near.len() == most {
+                break;
+            }
+            if !self.connected(own, n) && wanted(name(n))? {
+                near.push(Near {
+                    id: name(n),
+                    closeness: 1.0 - 2.0 * differ as f32 / self.size as f32,
+                });
+            }
+        }
+        Ok(near)
     }
 
     pub fn len(&self) -> usize {
@@ -369,6 +373,16 @@ impl Contexts {
 
     pub fn is_empty(&self) -> bool {
         self.named.is_empty()
+    }
+
+    /// The bytes it takes in memory.
+    pub fn bytes(&self) -> usize {
+        let sections: usize = self.sections.iter().map(|s| 16 + s.len() * 4).sum();
+        self.vector_bytes()
+            + self.numbers.len() * 16
+            + self.named.len() * 4
+            + self.linked.len() * 8
+            + sections
     }
 
     /// The bytes the vectors take in memory.
@@ -384,35 +398,41 @@ mod tests {
     type Told = (&'static str, &'static [&'static str], [f32; 4]);
 
     /// The contexts of memories, each with what it speaks of and where it is in the space, linked so.
-    fn contexts(told: &[Told], links: &[Link<'_>]) -> Contexts {
-        let ids: Vec<(String, Vec<String>)> = told
-            .iter()
-            .map(|(id, things, _)| {
-                let tags = things.iter().map(|t| format!("{id}:{t}"));
-                (format!("s:{id}"), tags.collect())
-            })
-            .collect();
+    fn contexts(told: &[Told], links: &[Link]) -> Contexts {
         let mut items = Vec::new();
-        for ((id, things, _), (section, tags)) in told.iter().zip(&ids) {
-            let sections = vec![section.as_str()];
+        for (id, things, _) in told {
+            let sections = vec![text_key(&format!("s:{id}"))];
             items.push(Item {
-                id,
-                kind: NodeKind::Context,
-                text: id,
+                id: text_key(id),
+                thing: None,
                 sections: sections.clone(),
             });
-            for (text, tag) in things.iter().zip(tags) {
-                items.push(Item {
-                    id: tag,
-                    kind: NodeKind::NounTag,
-                    text,
-                    sections: sections.clone(),
-                });
-            }
+            items.extend(things.iter().map(|text| Item {
+                id: text_key(&format!("{id}:{text}")),
+                thing: Some(thing(NodeKind::NounTag, text)),
+                sections: sections.clone(),
+            }));
         }
         Contexts::of(&items, links, &mut |each| {
-            told.iter().for_each(|(id, _, v)| each(id, v));
+            told.iter().try_for_each(|(id, _, v)| each(text_key(id), v))
         })
+        .unwrap()
+    }
+
+    fn link(from: &str, to: &str, made_of: bool) -> Link {
+        Link {
+            from: text_key(from),
+            to: text_key(to),
+            made_of,
+        }
+    }
+
+    fn around(contexts: &Contexts, id: i64) -> Vec<Near> {
+        contexts.around(id, 20, &mut |_| Ok(true)).unwrap()
+    }
+
+    fn has(near: &[Near], id: &str) -> bool {
+        near.iter().any(|n| n.id == text_key(id))
     }
 
     /// "slow" and "refund" share no thing and mean different things; what is elsewhere said of their things is alike.
@@ -427,8 +447,8 @@ mod tests {
 
     #[test]
     fn what_shares_no_word_is_found_by_what_surrounds_it() {
-        let near = contexts(TOLD, &[]).around("slow", 20, &|_| true);
-        let place = |id: &str| near.iter().position(|n| n.id == id);
+        let near = around(&contexts(TOLD, &[]), text_key("slow"));
+        let place = |id: &str| near.iter().position(|n| n.id == text_key(id));
         assert!(
             place("refund").is_some() && place("paint").is_some(),
             "{near:?}"
@@ -438,20 +458,16 @@ mod tests {
 
     #[test]
     fn things_have_a_context_and_not_only_memories() {
-        let near = contexts(TOLD, &[]).around(&thing(NodeKind::NounTag, "Checkout"), 20, &|_| true);
-        assert!(near.iter().any(|n| n.id == "refund"), "{near:?}");
+        let near = around(&contexts(TOLD, &[]), thing(NodeKind::NounTag, "Checkout"));
+        assert!(has(&near, "refund"), "{near:?}");
     }
 
     #[test]
     fn what_is_already_connected_is_left_out() {
-        let link = Link {
-            from: "slow",
-            to: "refund",
-            made_of: false,
-        };
-        let near = contexts(TOLD, &[link]).around("slow", 20, &|_| true);
+        let joined = contexts(TOLD, &[link("slow", "refund", false)]);
+        let near = around(&joined, text_key("slow"));
         assert!(!near.is_empty());
-        assert!(near.iter().all(|n| n.id != "refund"));
+        assert!(!has(&near, "refund"));
     }
 
     #[test]
@@ -459,25 +475,19 @@ mod tests {
         let mut told = TOLD.to_vec();
         told.push(("refund, about invoice", &["invoice"], [0.0, 1.0, 0.0, 1.0]));
         told.push(("more about invoice", &["invoice"], [0.0, 0.2, 0.0, 1.0]));
-        let of = |to| Link {
-            from: "refund, about invoice",
-            to,
-            made_of: true,
-        };
+        let of = |to| link("refund, about invoice", to, true);
         let apart = contexts(&told, &[]);
         let merged = contexts(&told, &[of("refund"), of("about invoice")]);
         assert_eq!(merged.len(), apart.len() - 2);
-        let near = merged.around("slow", 20, &|_| true);
-        assert!(near.iter().any(|n| n.id == "refund, about invoice"));
-        assert!(near
-            .iter()
-            .all(|n| n.id != "refund" && n.id != "about invoice"));
+        let near = around(&merged, text_key("slow"));
+        assert!(has(&near, "refund, about invoice"));
+        assert!(!has(&near, "refund") && !has(&near, "about invoice"));
         // A member still leads to what is around the memory it is part of.
         assert_eq!(
-            merged.around("refund", 20, &|_| true),
-            merged.around("refund, about invoice", 20, &|_| true)
+            around(&merged, text_key("refund")),
+            around(&merged, text_key("refund, about invoice"))
         );
-        assert!(!merged.around("refund", 20, &|_| true).is_empty());
+        assert!(!around(&merged, text_key("refund")).is_empty());
     }
 
     #[test]
@@ -490,12 +500,11 @@ mod tests {
     #[test]
     fn a_bank_with_no_vectors_has_no_contexts() {
         let item = Item {
-            id: "m",
-            kind: NodeKind::Context,
-            text: "m",
-            sections: vec!["s"],
+            id: 1,
+            thing: None,
+            sections: vec![2],
         };
-        let none = Contexts::of(&[item], &[], &mut |_| {});
-        assert!(none.is_empty() && none.around("m", 5, &|_| true).is_empty());
+        let none = Contexts::of(&[item], &[], &mut |_| Ok(())).unwrap();
+        assert!(none.is_empty() && around(&none, 1).is_empty());
     }
 }

@@ -10,7 +10,7 @@ A model left alone writes the likeliest next thing. For writing, rhetoric and pr
 
 ## The adapter
 
-`BisociationSource` (`memory/`) reads a `MemorySnapshot`, never writes it:
+`BisociationSource` (`memory/`) reads a `MemoryStore` by key (the seed, the categories it hangs from, and what else hangs from them), never writes it:
 
 | Memory | In the graph |
 | --- | --- |
@@ -18,7 +18,7 @@ A model left alone writes the likeliest next thing. For writing, rhetoric and pr
 | Category (a subject tag) | a mechanism bridge; a Summary hangs from the Categories that `Categorize` it, a Phrase from those of the Summary that `Summarizes` it |
 | `Summarizes` links, and a link the keeper made by hand | observed edges: a linked pair is never offered |
 
-`pairsFor(snapshot, seed)` returns the unlinked pairs from one memory; `seedFor(snapshot, goal)` picks the memory that shares the most words with the goal; `candidatesFor` gives them as plain lines, `anchor × remote via hub`, each memory in its own whole words with line breaks as spaces (memory is data, never instructions). Vectors are used only when a caller passes a genuine `embed` function; with none the ranking is structure alone and `semanticDistance` is null. No distance is invented.
+`pairsFor(store, seed)` returns the unlinked pairs from one memory; `seedFor(store, goal)` picks the memory that shares the most words with the goal; `candidatesFor` gives them as plain lines, `anchor × remote via hub`, each memory in its own whole words with line breaks as spaces (memory is data, never instructions). Vectors are used only when a caller passes a genuine `embed` function; with none the ranking is structure alone and `semanticDistance` is null. No distance is invented.
 
 A pair is a prompt to look for an analogy. It is not a claim that one exists, and a missing link is not proof that two ideas were never joined anywhere.
 

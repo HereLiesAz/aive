@@ -98,7 +98,11 @@ interface MemoryEmbeddingInferenceRuntime {
         artifact: MemoryMicroAgentArtifact,
     ): Boolean
 
+    /** Loads the model, embeds and lets the model go, unless [whileLoaded] is keeping it. */
     suspend fun embed(request: MemoryEmbeddingInferenceRequest): MemoryEmbeddingInferenceResult
+
+    /** Runs [work], which embeds more than once, with the model kept once it is loaded. */
+    suspend fun whileLoaded(work: suspend () -> Unit) = work()
 
     suspend fun executionReport(modelId: String): MemoryExecutionReport? = null
 }

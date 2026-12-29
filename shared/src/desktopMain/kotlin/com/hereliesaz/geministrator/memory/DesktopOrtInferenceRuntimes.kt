@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.memory
 
 import ai.onnxruntime.OrtSession
+import com.hereliesaz.geministrator.vector.HeldWhileUsed
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -36,6 +37,9 @@ class DesktopOrtEmbeddingInferenceRuntime(
     override val computePreference: MemoryComputePreference get() = sessionManager.computePreference
     private val reports = ConcurrentHashMap<String, MemoryExecutionReport>()
 
+    /** The model is in RAM only while something is being embedded. */
+    private val loaded = HeldWhileUsed { sessionManager.unload(MemoryInferenceWorkload.Embedding) }
+
     override suspend fun isAvailable(
         model: MemoryMicroAgentModelSpec,
         artifact: MemoryMicroAgentArtifact,
@@ -44,7 +48,11 @@ class DesktopOrtEmbeddingInferenceRuntime(
         artifactResolver.isAvailable(artifact) &&
         capabilityDetector.discover().any(MemoryComputeDevice::available)
 
-    override suspend fun embed(request: MemoryEmbeddingInferenceRequest): MemoryEmbeddingInferenceResult {
+    override suspend fun whileLoaded(work: suspend () -> Unit) = loaded.use(work)
+
+    override suspend fun embed(request: MemoryEmbeddingInferenceRequest): MemoryEmbeddingInferenceResult = loaded.use { embedLoaded(request) }
+
+    private suspend fun embedLoaded(request: MemoryEmbeddingInferenceRequest): MemoryEmbeddingInferenceResult {
         require(request.artifact.platform == platform)
         val path = artifactResolver.resolvePath(request.artifact)
         val prepared = sessionManager.sessionFor(path, request.model, providerOptions(request.model))

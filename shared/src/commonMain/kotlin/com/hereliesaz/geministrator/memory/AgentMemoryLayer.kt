@@ -138,16 +138,15 @@ class AgentMemoryLayer private constructor(
          */
         fun embedderFor(agents: Collection<MemoryMicroAgent>): com.hereliesaz.geministrator.vector.TextEmbedder =
             agents.filterIsInstance<EmbeddingAssociationLinkerMicroAgent>().firstOrNull()
-                ?.let { linker -> ModelTextEmbedder(linker.model.modelId, linker::embedTexts) }
+                ?.let { linker -> ModelTextEmbedder(linker.model.modelId, linker::embedTexts, hold = linker::whileLoaded) }
                 ?: MemoryVectorEmbedder()
 
         /**
          * The summarizer chain the [agents] support: with the AssociationLinker's embedder when it is a model.
          */
-        fun summarizerChainFor(agents: Collection<MemoryMicroAgent>): MemorySummarizerChain = MemorySummarizerChain(
-            embedder = agents.filterIsInstance<EmbeddingAssociationLinkerMicroAgent>().firstOrNull()?.let { linker ->
-                MemoryTextEmbedder { texts -> linker.embedTexts(texts) }
-            },
-        )
+        fun summarizerChainFor(agents: Collection<MemoryMicroAgent>): MemorySummarizerChain {
+            val linker = agents.filterIsInstance<EmbeddingAssociationLinkerMicroAgent>().firstOrNull() ?: return MemorySummarizerChain()
+            return MemorySummarizerChain(embedder = MemoryTextEmbedder { texts -> linker.embedTexts(texts) }, hold = linker::whileLoaded)
+        }
     }
 }

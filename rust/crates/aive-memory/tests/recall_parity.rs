@@ -3,7 +3,6 @@
 //! `tests/fixtures/generator/GenerateRecallOracle.java`; see tests/fixtures/README.md). The Rust recall runs the same
 //! queries over the same records and must return the same ids in the same order with the same scores.
 
-use aive_memory::bank::budget::BankBudget;
 use aive_memory::bank::codec::java_string_hash;
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::*;
@@ -111,13 +110,7 @@ fn oracle_bank() -> Arc<SqlMemoryStore> {
 }
 
 fn recall(store: &Arc<SqlMemoryStore>, with_embedder: bool) -> GraphRecall {
-    let r = GraphRecall::new(
-        vec![RecallBank {
-            identity: "bank".into(),
-            store: store.clone(),
-        }],
-        Arc::new(BankBudget::default()),
-    );
+    let r = GraphRecall::new(vec![store.clone()]);
     if with_embedder {
         r.with_embedder(Arc::new(Toy))
     } else {
@@ -164,10 +157,12 @@ fn check(case: &Value, hits: &[MemoryRecallHit], exact: &mut usize, total: &mut 
             .collect::<Vec<_>>(),
         "ids/order of {label}"
     );
+    // Kotlin scored by the vectors as they were made; here they are read back from the bank, a byte for each number.
+    let close = if case["embedder"] == true { 1e-2 } else { 1e-6 };
     for (h, e) in hits.iter().zip(expected) {
         let want = e["score"].as_f64().unwrap() as f32;
         assert!(
-            (h.score - want).abs() <= 1e-6,
+            (h.score - want).abs() <= close,
             "score of {} in {label}: rust {} kotlin {}",
             h.node.id.value,
             h.score,

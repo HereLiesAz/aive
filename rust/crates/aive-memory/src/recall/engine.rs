@@ -1,23 +1,20 @@
-//! [`GraphRecall`]: `GraphMemoryTool`'s `grip(MemoryQuery)`, `grip(MemoryTagQuery)`, `expand` and
-//! `termFrequency`, over a lineage of banks.
+//! [`GraphRecall`]: `GraphMemoryTool`'s `grip(MemoryQuery)`, `grip(MemoryTagQuery)`, `expand` and `termFrequency`, over a lineage of banks.
 //!
-//! Not ported (documented, not silently dropped): the keyed subgraph path (`subgraphRecall`, off by default
-//! in Kotlin; its BM25 statistics differ by design), the generations reach (a bound on what is *held*, never on
-//! what is read: this port holds one snapshot per bank under [`BankBudget`] and indexes every bank), and the
-//! workflow-bank `provenance`.
+//! Every question is answered from the banks' files ([`super::index`]). Between questions a recall holds the contexts of the lineage, one bit a
+//! number, and the vectors of memories it could not save; nothing else of a bank is in RAM.
 
 use super::assoc::{fan_damping, weighted_traversal_score};
-use super::bank_recall::{BankRecall, SharedBankRecalls};
-use super::bm25::{self, Bm25Scoring, Fields};
-use super::index::{keyword_forms, RecallIndex};
-use super::vectors::{new_index, rescore_exact, TextEmbedder, VectorIndex, BINARY_RERANK_FACTOR};
-use crate::bank::budget::{snapshot_size, BankBudget};
+use super::bm25::{self, Bm25Scoring, Fields, Lengths};
+use super::index::{keyword_forms, Key, Lineage};
+use super::vectors::{dot, TextEmbedder};
 use crate::bank::codec::{cmp_utf16, java_string_hash, normalized};
 use crate::bank::model::*;
+use crate::bank::reading::{with_readings, Reading};
 use crate::bank::store::SqlMemoryStore;
+use crate::bank::tags::{tag_id, TAG_ID};
 use crate::bank::terms::{memory_terms, query_tokens};
 use crate::consolidate::adapter;
-use crate::consolidate::context::{Contexts, Item, Link};
+use crate::consolidate::context::{thing, Contexts, Item, Link};
 use crate::consolidate::language::WordNetLexicon;
 use indexmap::IndexMap;
 use std::collections::{HashMap, HashSet};
@@ -37,6 +34,8 @@ const SEMANTIC_RELEVANCE: f32 = 0.5;
 const SECOND_RERANK_WEIGHT: f32 = 0.25;
 /// Memories a recall adds for being near the best one in context, as many as the vector links a memory gets.
 const CONTEXT_NEIGHBOURS: usize = crate::consolidate::alike::PER_MEMORY;
+/// The relevance of a memory found by one of its tags.
+const KEYWORD_RELEVANCE: f32 = 0.9;
 const MAX_RECALL_DEPTH: usize = 6;
 const EXPANSION_WEIGHT: f64 = 0.4;
 
@@ -118,11 +117,7 @@ impl MemoryQuery {
         })
     }
 
-    fn has_hard_scope(&self) -> bool {
-        self.scope.project_id.is_some()
-    }
-
-    fn has_affinity(&self) -> bool {
+    pub(crate) fn has_affinity(&self) -> bool {
         let s = &self.scope;
         s.project_id.is_some()
             || s.workflow_run_id.is_some()
@@ -130,10 +125,6 @@ impl MemoryQuery {
             || s.task_run_id.is_some()
             || s.task_definition_id.is_some()
             || s.role_id.is_some()
-    }
-
-    fn matches_hard_scope(&self, episode: &MemoryEpisode) -> bool {
-        self.scope.project_id.is_none() || self.scope.project_id == episode.project_id
     }
 }
 
@@ -195,40 +186,6 @@ pub struct MemoryRecallBundle {
     pub hits: Vec<MemoryRecallHit>,
 }
 
-/// One physical bank in a lineage view.
-#[derive(Clone, Debug)]
-pub struct RecallBank {
-    /// A stable identity: the same bank is the same identity however it is reached.
-    pub identity: String,
-    pub store: Arc<SqlMemoryStore>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-enum IndexKind {
-    Flat,
-    Quantized,
-    Binary,
-}
-
-fn kind_for(active: usize) -> IndexKind {
-    if active <= super::vectors::HNSW_THRESHOLD {
-        IndexKind::Flat
-    } else if active <= super::vectors::QUANTIZED_LIMIT {
-        IndexKind::Quantized
-    } else {
-        IndexKind::Binary
-    }
-}
-
-#[derive(Default)]
-struct SemanticState {
-    space: Option<String>,
-    kind: Option<IndexKind>,
-    index: Option<Box<dyn VectorIndex>>,
-    /// The text each indexed memory was embedded from (as a hash): a bank replaced whole can reuse an id for new text.
-    indexed_text: HashMap<MemoryNodeId, i32>,
-}
-
 /// The contexts of the lineage, and how many vectors they were made from.
 #[derive(Default)]
 struct ContextState {
@@ -236,19 +193,31 @@ struct ContextState {
     vectors: usize,
 }
 
+/// A vector a bank could not be given, of a memory it holds.
+struct Unsaved {
+    id: String,
+    unit: Vec<f32>,
+}
+
+/// The vectors no bank of the lineage took, and what the banks held when they were made.
+#[derive(Default)]
+struct UnsavedState {
+    seen: Vec<(i64, usize)>,
+    vectors: Vec<Unsaved>,
+}
+
 /// Recall over a lineage of banks (own bank first).
 pub struct GraphRecall {
-    banks: Vec<RecallBank>,
-    budget: Arc<BankBudget>,
+    banks: Vec<Arc<SqlMemoryStore>>,
     embedder: Option<Arc<dyn TextEmbedder>>,
     second_embedder: Option<Arc<dyn TextEmbedder>>,
     word_net: Option<Arc<dyn WordNetLexicon + Send + Sync>>,
-    parts: Arc<SharedBankRecalls>,
-    view: Mutex<Option<Arc<RecallIndex>>>,
-    semantic: Mutex<SemanticState>,
     /// The space whose saved vectors contexts are made from; none without a vector model.
     context_space: Option<String>,
     contexts: Mutex<ContextState>,
+    /// How long the lineage's memories are together, and the banks' revisions when that was worked out.
+    lengths: Mutex<Option<(Vec<i64>, Lengths)>>,
+    unsaved: Mutex<UnsavedState>,
 }
 
 impl std::fmt::Debug for GraphRecall {
@@ -259,48 +228,138 @@ impl std::fmt::Debug for GraphRecall {
     }
 }
 
-/// The memories a query may recall: those a hard scope narrowed them to, or every active memory.
-struct ActiveScope<'a> {
-    nodes: Vec<Arc<MemoryNode>>,
-    scoped_ids: Option<HashSet<MemoryNodeId>>,
-    index: &'a RecallIndex,
+/// The memories a query may recall: those of the project it names, or every active memory, and how near each is to what is asked for.
+struct Scope<'l, 'r, 'c> {
+    lineage: &'l Lineage<'r, 'c>,
+    near: HashMap<Key, f32>,
+    narrowed: bool,
 }
 
-impl ActiveScope<'_> {
-    fn contains(&self, id: &MemoryNodeId) -> bool {
-        match &self.scoped_ids {
-            Some(s) => s.contains(id),
-            None => self.index.is_active(id),
-        }
+impl<'l, 'r, 'c> Scope<'l, 'r, 'c> {
+    fn of(lineage: &'l Lineage<'r, 'c>, query: &MemoryQuery) -> Result<Self> {
+        Ok(Self {
+            lineage,
+            near: lineage.affinities(query)?,
+            narrowed: query.scope.project_id.is_some(),
+        })
+    }
+
+    fn admits(&self, key: Key) -> Result<bool> {
+        Ok((!self.narrowed || self.near.contains_key(&key)) && self.lineage.is_active(key)?)
+    }
+
+    fn admits_of(&self, key: Key, kinds: &[MemoryNodeKind]) -> Result<bool> {
+        Ok(self.lineage.is_of(key, kinds)? && self.admits(key)?)
+    }
+
+    fn affinity(&self, key: Key) -> f32 {
+        self.near.get(&key).copied().unwrap_or(0.0)
     }
 }
 
-type Seed = (Arc<MemoryNode>, f32);
+/// A memory the walk starts from.
+#[derive(Clone, Copy, Debug)]
+struct Seed {
+    key: Key,
+    score: f32,
+    salience: f32,
+    confidence: f32,
+}
+
+impl Seed {
+    fn of(lineage: &Lineage<'_, '_>, key: Key, score: f32) -> Result<Self> {
+        let light = lineage.light(key)?;
+        Ok(Self {
+            key,
+            score,
+            salience: light.salience,
+            confidence: light.confidence,
+        })
+    }
+
+    /// Descending salience, then confidence.
+    fn telling(&self, other: &Self) -> std::cmp::Ordering {
+        other
+            .salience
+            .total_cmp(&self.salience)
+            .then_with(|| other.confidence.total_cmp(&self.confidence))
+    }
+}
 
 /// Descending score, then salience, then confidence. Stable: ties stay in candidate order.
 fn sort_seeds(seeds: &mut [Seed]) {
-    seeds.sort_by(|a, b| {
-        b.1.total_cmp(&a.1)
-            .then_with(|| b.0.salience.total_cmp(&a.0.salience))
-            .then_with(|| b.0.confidence.total_cmp(&a.0.confidence))
-    });
+    seeds.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.telling(b)));
+}
+
+/// `keys` in the order their memories were written, own bank first.
+fn as_written(lineage: &Lineage<'_, '_>, keys: HashSet<Key>) -> Result<Vec<Key>> {
+    let mut placed = Vec::with_capacity(keys.len());
+    for key in keys {
+        if let Some(place) = lineage.place(key)? {
+            placed.push(((place.bank, place.row), key));
+        }
+    }
+    placed.sort_unstable();
+    Ok(placed.into_iter().map(|(_, key)| key).collect())
+}
+
+/// `keys` in the order of their memories' ids.
+fn by_id<'k>(lineage: &Lineage<'_, '_>, keys: impl Iterator<Item = &'k Key>) -> Result<Vec<Key>> {
+    let mut named = Vec::new();
+    for key in keys {
+        named.push((lineage.id(*key)?, *key));
+    }
+    named.sort_by(|a, b| cmp_utf16(&a.0, &b.0));
+    Ok(named.into_iter().map(|(_, key)| key).collect())
+}
+
+/// Puts what `alike` says is equal among the first `wanted` of `sorted` in the order of the memories' ids.
+fn settle_ties<T: Copy>(
+    lineage: &Lineage<'_, '_>,
+    sorted: &mut [T],
+    wanted: usize,
+    key: impl Fn(&T) -> Key,
+    alike: impl Fn(&T, &T) -> bool,
+) -> Result<()> {
+    let mut from = 0;
+    while from < wanted.min(sorted.len()) {
+        let run = &sorted[from..];
+        let until = from + run.iter().take_while(|t| alike(&run[0], t)).count().max(1);
+        if until - from > 1 {
+            let mut named = Vec::with_capacity(until - from);
+            for item in &sorted[from..until] {
+                named.push((lineage.id(key(item))?, *item));
+            }
+            named.sort_by(|a, b| cmp_utf16(&a.0, &b.0));
+            for (place, (_, item)) in sorted[from..until].iter_mut().zip(named) {
+                *place = item;
+            }
+        }
+        from = until;
+    }
+    Ok(())
 }
 
 impl GraphRecall {
-    /// Recall over `banks` (the workflow's own bank first, then its ancestors, then read-only neighbours).
-    pub fn new(banks: Vec<RecallBank>, budget: Arc<BankBudget>) -> Self {
+    /// Recall over `banks` (the workflow's own bank first, then its ancestors, then read-only neighbours), each read once however often it is
+    /// named.
+    pub fn new(banks: Vec<Arc<SqlMemoryStore>>) -> Self {
         assert!(!banks.is_empty(), "A recall reads at least one bank");
+        let mut once: Vec<Arc<SqlMemoryStore>> = Vec::with_capacity(banks.len());
+        for bank in banks {
+            if !once.iter().any(|b| Arc::ptr_eq(b, &bank)) {
+                once.push(bank);
+            }
+        }
         Self {
-            banks,
-            budget,
+            banks: once,
             embedder: None,
             second_embedder: None,
             word_net: None,
-            parts: Arc::default(),
-            view: Mutex::new(None),
-            semantic: Mutex::new(SemanticState::default()),
             context_space: None,
-            contexts: Mutex::new(ContextState::default()),
+            contexts: Mutex::default(),
+            lengths: Mutex::default(),
+            unsaved: Mutex::default(),
         }
     }
 
@@ -316,21 +375,6 @@ impl GraphRecall {
         self
     }
 
-    /// Shares the index of each bank with every other recall given `parts`.
-    pub fn with_shared_parts(mut self, parts: Arc<SharedBankRecalls>) -> Self {
-        self.parts = parts;
-        self
-    }
-
-    /// The banks whose indexes this recall holds, each with its size ([`snapshot_size`]).
-    pub fn held_sizes(&self) -> Vec<(String, u64)> {
-        let view = self.view.lock().unwrap_or_else(|p| p.into_inner());
-        view.iter()
-            .flat_map(|v| &v.parts)
-            .map(|p| (p.identity.clone(), snapshot_size(&p.snapshot)))
-            .collect()
-    }
-
     /// A loaded WordNet: keyword matching also tries each single word in its base forms (`keywordForms`).
     pub fn with_word_net(mut self, word_net: Arc<dyn WordNetLexicon + Send + Sync>) -> Self {
         self.word_net = Some(word_net);
@@ -343,325 +387,195 @@ impl GraphRecall {
         self
     }
 
-    /// Gives each hit its place in its episode's summary tree.
-    fn with_outline(
-        &self,
-        index: &RecallIndex,
-        mut bundle: MemoryRecallBundle,
-    ) -> MemoryRecallBundle {
-        for hit in &mut bundle.hits {
-            hit.outline = index.outline_for(&hit.node);
-        }
-        bundle
+    fn lexicon(&self) -> Option<&dyn WordNetLexicon> {
+        self.word_net.as_deref().map(|w| w as &dyn WordNetLexicon)
     }
 
-    /// Drops the held view and similarity index (derived caches); the next recall builds them again. Deletes no memory.
-    pub fn drop_indexes(&self) {
-        *self.view.lock().unwrap_or_else(|p| p.into_inner()) = None;
-        *self.semantic.lock().unwrap_or_else(|p| p.into_inner()) = SemanticState::default();
-        for b in &self.banks {
-            self.budget.let_go(&b.identity);
-        }
-    }
-
-    /// Forgets the similarity index and builds it again from the vectors the banks have saved now (a derived cache: no memory is
-    /// touched). For a caller whose embedder cannot make a memory's vector itself, and who learns that vectors were saved since.
-    pub fn rebuild_semantic(&self) -> Result<()> {
-        *self.semantic.lock().unwrap_or_else(|p| p.into_inner()) = SemanticState::default();
-        let index = self.index(None)?;
-        self.refresh_semantic(&index)
-    }
-
-    /// The banks' stores, in the order of the view's parts.
-    fn stores(&self) -> impl Iterator<Item = &SqlMemoryStore> {
-        self.banks.iter().map(|b| &*b.store)
-    }
-
-    fn own(&self) -> &SqlMemoryStore {
-        &self.banks[0].store
-    }
-
-    /// The saved vectors of `ids` in `space`, from whichever bank of the lineage keeps each.
-    fn saved_vectors(&self, space: &str, ids: &[String]) -> HashMap<String, StoredVector> {
-        let mut found: HashMap<String, StoredVector> = HashMap::new();
-        for bank in &self.banks {
-            let wanted: Vec<String> = ids
+    /// The bytes this recall holds between questions.
+    pub fn held_bytes(&self) -> usize {
+        let contexts = self.contexts.lock().unwrap_or_else(|p| p.into_inner());
+        let unsaved = self.unsaved.lock().unwrap_or_else(|p| p.into_inner());
+        contexts.contexts.bytes()
+            + unsaved
+                .vectors
                 .iter()
-                .filter(|id| !found.contains_key(*id))
-                .cloned()
-                .collect();
-            if wanted.is_empty() {
-                break;
-            }
-            found.extend(bank.store.fetch_vectors(space, &wanted).unwrap_or_default());
-        }
-        found
-    }
-
-    fn index(&self, valid_at: Option<i64>) -> Result<Arc<RecallIndex>> {
-        let revisions: Vec<(String, i64)> = self
-            .banks
-            .iter()
-            .map(|b| Ok((b.identity.clone(), b.store.revision()?)))
-            .collect::<Result<_>>()?;
-        let earlier = self.view.lock().unwrap_or_else(|p| p.into_inner()).clone();
-        if valid_at.is_none() {
-            if let Some(v) = &earlier {
-                if v.is_for(&revisions) {
-                    return Ok(v.clone());
-                }
-            }
-        }
-        let mut parts = Vec::with_capacity(self.banks.len());
-        for (bank, (_, revision)) in self.banks.iter().zip(&revisions) {
-            let held = earlier
-                .as_ref()
-                .and_then(|v| v.parts.iter().find(|p| p.identity == bank.identity))
-                .cloned();
-            // Another lineage may have the bank's index as it is now, or a later one than this lineage's.
-            let held = match self.parts.held(&bank.identity) {
-                Some(shared)
-                    if held.as_ref().is_none_or(|h| {
-                        shared.revision() == *revision || h.revision() < shared.revision()
-                    }) =>
-                {
-                    Some(shared)
-                }
-                _ => held,
-            };
-            if let Some(h) = &held {
-                if h.revision() == *revision {
-                    parts.push(h.clone());
-                    continue;
-                }
-            }
-            let snapshot = self.budget.snapshot(&bank.identity, &bank.store)?;
-            let part = held
-                .as_ref()
-                .and_then(|h| h.advanced(snapshot.clone()))
-                .unwrap_or_else(|| BankRecall::build(snapshot, &bank.identity));
-            let part = Arc::new(part);
-            self.parts.share(&part);
-            parts.push(part);
-        }
-        let index = Arc::new(RecallIndex::new(parts, valid_at));
-        if valid_at.is_none() {
-            *self.view.lock().unwrap_or_else(|p| p.into_inner()) = Some(index.clone());
-            self.refresh_semantic(&index)?;
-        }
-        Ok(index)
+                .map(|v| v.id.len() + v.unit.len() * 4)
+                .sum::<usize>()
     }
 
     // ---- similarity -------------------------------------------------------------------------------------------
 
-    /// Brings the similarity index to the view's active memories: the ones no longer active leave, the ones new or
-    /// whose text changed are embedded (a vector saved for the same text is read, not made again) and saved.
-    fn refresh_semantic(&self, index: &RecallIndex) -> Result<()> {
-        let Some(embedder) = &self.embedder else {
+    /// Makes the vectors the banks' memories lack, when the embedder can: each once. The own bank keeps those of its memories; one that takes none
+    /// (read-only, or an ancestor's) has them held here.
+    fn embed_missing(&self) -> Result<()> {
+        let Some(embedder) = self.embedder.as_ref().filter(|e| e.embeds_memories()) else {
             return Ok(());
         };
-        let active = index.active_list();
-        let mut guard = self.semantic.lock().unwrap_or_else(|p| p.into_inner());
-        let state = &mut *guard;
         let space = embedder.space();
-        let dimension = embedder.dimension();
-        let target = kind_for(active.len());
-        let rebuild = state.space.as_deref() != Some(space.as_str())
-            || state
-                .index
-                .as_ref()
-                .is_some_and(|i| i.dimension() != dimension)
-            || state.kind.is_some_and(|k| target > k);
-        if rebuild || state.index.is_none() {
-            state.index = Some(new_index(dimension, active.len(), true));
-            state.kind = Some(target);
-            state.space = Some(space.clone());
-            state.indexed_text.clear();
-            // A fresh index starts from the vectors the bank saved last time: only ones made from the memory's text as it is now.
-            let wanted: HashMap<&str, i32> = active
-                .iter()
-                .map(|n| (n.id.value.as_str(), java_string_hash(&n.text)))
-                .collect();
-            let mut loaded: Vec<(String, i32, Vec<f32>)> = Vec::new();
-            // Every bank of the lineage keeps the vectors of its own memories; a child's bank holds none for its ancestors'.
-            for bank in &self.banks {
-                let _ = bank.store.load_vectors(&space, |id, hash, v| {
-                    if wanted.get(id) == Some(&hash) && v.len() == dimension {
-                        loaded.push((id.to_string(), hash, v));
-                    }
-                });
-            }
-            let idx = state.index.as_mut().expect("just made");
-            for (id, hash, v) in loaded {
-                idx.upsert(&id, &v);
-                state.indexed_text.insert(MemoryNodeId::new(id), hash);
-            }
+        let mut state = self.unsaved.lock().unwrap_or_else(|p| p.into_inner());
+        let held = |bank: &SqlMemoryStore| Ok((bank.revision()?, bank.vector_count(&space)?));
+        let seen: Vec<_> = self.banks.iter().map(|b| held(b)).collect::<Result<_>>()?;
+        if state.seen == seen {
+            return Ok(());
         }
-        // A memory the view does not hold leaves the index.
-        let gone: Vec<MemoryNodeId> = state
-            .indexed_text
-            .keys()
-            .filter(|id| !index.is_active(id))
-            .cloned()
-            .collect();
-        for id in gone {
-            if let Some(i) = state.index.as_mut() {
-                i.remove(&id.value);
+        let mut kept: Vec<Unsaved> = Vec::new();
+        for (i, bank) in self.banks.iter().enumerate() {
+            let missing = bank.without_vectors(&space)?;
+            let texts: Vec<String> = missing.iter().map(|(_, text)| text.clone()).collect();
+            if texts.is_empty() {
+                continue;
             }
-            state.indexed_text.remove(&id);
-        }
-        // A graph index sheds what it dropped once much of it is gone.
-        if let Some(rebuilt) = state
-            .index
-            .as_ref()
-            .filter(|i| i.needs_compaction(super::vectors::HNSW_COMPACT_MINIMUM))
-            .and_then(|i| i.compacted())
-        {
-            state.index = Some(rebuilt);
-        }
-        let stale: Vec<&Arc<MemoryNode>> = active
-            .iter()
-            .filter(|n| state.indexed_text.get(&n.id) != Some(&java_string_hash(&n.text)))
-            .collect();
-        if !stale.is_empty() {
-            let texts: Vec<String> = stale.iter().map(|n| n.text.clone()).collect();
-            let embedded = embedder.embed(&texts);
-            if embedded.len() == stale.len() {
-                let mut saved = Vec::with_capacity(stale.len());
-                for (node, vector) in stale.iter().zip(&embedded) {
-                    let hash = java_string_hash(&node.text);
-                    if let Some(i) = state.index.as_mut() {
-                        i.upsert(&node.id.value, vector);
-                    }
-                    state.indexed_text.insert(node.id.clone(), hash);
-                    saved.push(StoredVector {
-                        node_id: node.id.value.clone(),
-                        text_hash: hash,
-                        vector: vector.clone(),
-                    });
-                }
-                // Each bank keeps the vectors of its own memories. A bank opened read-only takes none: its vectors are made again next time.
-                if self.own().is_writable() {
-                    saved.retain(|v| {
-                        index.parts[0]
-                            .node(&MemoryNodeId::new(v.node_id.as_str()))
-                            .is_some()
-                    });
-                    self.own().save_vectors(&space, &saved)?;
-                }
+            let vectors = embedder.embed(&texts);
+            if vectors.len() != texts.len() {
+                continue;
+            }
+            let made = missing.into_iter().zip(vectors);
+            if i == 0 && bank.is_writable() {
+                let made: Vec<StoredVector> = made
+                    .map(|((node_id, text), vector)| StoredVector {
+                        text_hash: java_string_hash(&text),
+                        node_id,
+                        vector,
+                    })
+                    .collect();
+                bank.save_vectors(&space, &made)?;
+            } else {
+                kept.extend(made.map(|((id, _), vector)| Unsaved {
+                    id,
+                    unit: normalized(&vector),
+                }));
             }
         }
+        state.vectors = kept;
+        state.seen = self.banks.iter().map(|b| held(b)).collect::<Result<_>>()?;
         Ok(())
     }
 
-    /// The active memories nearest the query, by similarity. None is left out for being less alike: one hardly alike only comes later.
+    /// The active memories nearest the query, by similarity, read from the vectors the banks saved. None is left out for being less alike: one
+    /// hardly alike only comes later. A vector made from another text than the memory's is made again, and put in `remade`.
     fn semantic_matches(
         &self,
+        scope: &Scope<'_, '_, '_>,
         query: &MemoryQuery,
-        active: &ActiveScope<'_>,
-    ) -> Result<HashMap<MemoryNodeId, f32>> {
+        remade: &mut Vec<StoredVector>,
+    ) -> Result<HashMap<Key, f32>> {
         let Some(embedder) = &self.embedder else {
             return Ok(HashMap::new());
         };
         if query.text.trim().is_empty() || query.valid_at_epoch_millis.is_some() {
             return Ok(HashMap::new());
         }
-        let query_vector = embedder
+        let vector = embedder
             .embed(std::slice::from_ref(&query.text))
             .into_iter()
             .next()
             .unwrap_or_default();
-        let state = self.semantic.lock().unwrap_or_else(|p| p.into_inner());
-        let Some(index) = state.index.as_ref() else {
-            return Ok(HashMap::new());
-        };
-        if query_vector.len() != index.dimension()
-            || state.space.as_deref() != Some(embedder.space().as_str())
-        {
+        if vector.is_empty() || vector.len() != embedder.dimension() {
             return Ok(HashMap::new());
         }
-        let k = (query.max_results * 4).max(24);
-        let filter = |id: &str| active.contains(&MemoryNodeId::new(id));
-        let hits = match index.shortlist(&query_vector, k * BINARY_RERANK_FACTOR, &filter) {
-            // A sign-bit index only shortlists: its candidates' exact vectors are re-scored from the bank's saved vectors.
-            Some(shortlist) => {
-                let space = embedder.space();
-                let fetched = self.saved_vectors(&space, &shortlist);
-                let exact: HashMap<String, Vec<f32>> =
-                    fetched.into_iter().map(|(k, v)| (k, v.vector)).collect();
-                rescore_exact(&query_vector, &shortlist, &exact, k)
+        let unit = normalized(&vector);
+        let lineage = scope.lineage;
+        let mut alike: Vec<(Key, Option<i32>, f32)> = Vec::new();
+        for (bank, reading) in lineage.banks.iter().enumerate() {
+            for (name, hash, closeness) in reading.alike(&embedder.space(), &unit)? {
+                if closeness > 0.0 {
+                    alike.push((lineage.key(bank, name)?, Some(hash), closeness));
+                }
             }
-            None => index.search(&query_vector, k, &filter),
-        };
-        Ok(hits
-            .into_iter()
-            .filter(|h| h.score > 0.0)
-            .map(|h| (MemoryNodeId::new(h.id), h.score))
-            .collect())
+        }
+        {
+            let unsaved = self.unsaved.lock().unwrap_or_else(|p| p.into_inner());
+            for v in unsaved
+                .vectors
+                .iter()
+                .filter(|v| v.unit.len() == unit.len())
+            {
+                if let Some(key) = lineage.find(&v.id)? {
+                    alike.push((key, None, dot(&unit, &v.unit)));
+                }
+            }
+        }
+        alike.sort_by(|a, b| b.2.total_cmp(&a.2));
+        let k = (query.max_results * 4).max(24);
+        let mut nearest: HashMap<Key, f32> = HashMap::new();
+        for (key, hash, closeness) in alike {
+            if nearest.len() == k || closeness <= 0.0 {
+                break;
+            }
+            if nearest.contains_key(&key) || !scope.admits(key)? {
+                continue;
+            }
+            let node = lineage.node(key)?;
+            if hash.is_none_or(|h| h == java_string_hash(&node.text)) {
+                nearest.insert(key, closeness);
+            } else if embedder.embeds_memories() {
+                let made = embedder.embed(std::slice::from_ref(&node.text));
+                if let Some(vector) = made.into_iter().next().filter(|v| v.len() == unit.len()) {
+                    let closeness = dot(&unit, &normalized(&vector));
+                    if closeness > 0.0 {
+                        nearest.insert(key, closeness);
+                    }
+                    if lineage.place(key)?.is_some_and(|p| p.bank == 0) {
+                        remade.push(StoredVector {
+                            node_id: node.id.value.clone(),
+                            text_hash: java_string_hash(&node.text),
+                            vector,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(nearest)
     }
+
+    /// `seeds` re-ordered by the second stage's vectors, where it has made any for them.
+    fn reranked(
+        &self,
+        lineage: &Lineage<'_, '_>,
+        seeds: Vec<Seed>,
+        text: &str,
+    ) -> Result<Vec<Seed>> {
+        let Some(second) = &self.second_embedder else {
+            return Ok(seeds);
+        };
+        if seeds.is_empty() || text.trim().is_empty() {
+            return Ok(seeds);
+        }
+        let Some(unit) = second
+            .embed(&[text.to_string()])
+            .into_iter()
+            .next()
+            .map(|v| normalized(&v))
+        else {
+            return Ok(seeds);
+        };
+        let mut out = seeds;
+        for seed in &mut out {
+            if let Some(alike) = lineage.alike_to(&second.space(), seed.key, &unit)? {
+                seed.score += SECOND_RERANK_WEIGHT * alike.max(0.0);
+            }
+        }
+        sort_seeds(&mut out);
+        Ok(out)
+    }
+
+    // ---- what is near without a link ----------------------------------------------------------------------------
 
     /// The contexts of the lineage's memories, made again once a tenth more (or fewer) vectors are saved: a memory newer than that is
     /// recalled in every other way until then.
-    fn contexts(&self, index: &RecallIndex) -> Result<Arc<Contexts>> {
+    fn contexts(&self, lineage: &Lineage<'_, '_>) -> Result<Arc<Contexts>> {
         let Some(space) = &self.context_space else {
             return Ok(Arc::default());
         };
         let mut vectors = 0;
-        for bank in &self.banks {
-            vectors += bank.store.vector_count(space)?;
+        for bank in lineage.banks {
+            vectors += bank.vector_count(space)?;
         }
         let mut state = self.contexts.lock().unwrap_or_else(|p| p.into_inner());
         if vectors.abs_diff(state.vectors) * 10 <= state.vectors {
             return Ok(state.contexts.clone());
         }
-        let mut items: Vec<Item<'_>> = Vec::new();
-        let mut links: Vec<Link<'_>> = Vec::new();
-        for part in &index.parts {
-            let snapshot = &part.snapshot;
-            let mut sections: Vec<Vec<&str>> = snapshot
-                .nodes
-                .iter()
-                .map(|n| n.source_section_ids.iter().map(|s| s.value.as_str()))
-                .map(Iterator::collect)
-                .collect();
-            // A tag is said where the memories that hold it are.
-            for t in &snapshot.tagged {
-                let (tag, memory) = (t.tag as usize, t.memory as usize);
-                let said = snapshot.nodes[memory].source_section_ids.iter();
-                sections[tag].extend(said.map(|s| s.value.as_str()));
-                links.push(Link {
-                    from: &snapshot.nodes[tag].id.value,
-                    to: &snapshot.nodes[memory].id.value,
-                    made_of: false,
-                });
-            }
-            let nodes = snapshot.nodes.iter().zip(sections);
-            items.extend(
-                nodes
-                    .filter(|(n, _)| n.kind.is_clerk_memory())
-                    .map(|(n, sections)| Item {
-                        id: &n.id.value,
-                        kind: adapter::node_kind(n.kind),
-                        text: &n.text,
-                        sections,
-                    }),
-            );
-            links.extend(part.snapshot.edges.iter().map(|e| Link {
-                from: &e.from.value,
-                to: &e.to.value,
-                made_of: e.relation == MemoryRelationKind::ConsolidatedFrom,
-            }));
-        }
-        let mut failed = None;
-        let contexts = Arc::new(Contexts::of(&items, &links, &mut |each| {
-            for bank in &self.banks {
-                let read = bank.store.load_vectors(space, |id, _, v| each(id, &v));
-                failed = read.err().or(failed.take());
-            }
-        }));
-        if let Some(e) = failed {
-            return Err(e);
-        }
+        let contexts = Arc::new(contexts_of(lineage, space)?);
         *state = ContextState {
             contexts: contexts.clone(),
             vectors,
@@ -671,326 +585,273 @@ impl GraphRecall {
 
     /// `bundle` with the few memories nearest to its best one in context that nothing links to it, after everything recall ranked: they take
     /// the place of none.
-    fn with_context(
-        &self,
-        index: &RecallIndex,
-        active: &ActiveScope<'_>,
-        mut bundle: MemoryRecallBundle,
-    ) -> Result<MemoryRecallBundle> {
+    fn with_context(&self, scope: &Scope<'_, '_, '_>, bundle: &mut Found) -> Result<()> {
         let query = &bundle.query;
         let (Some(best), Some(last)) = (bundle.hits.first(), bundle.hits.last()) else {
-            return Ok(bundle);
+            return Ok(());
         };
-        if query.valid_at_epoch_millis.is_some() {
-            return Ok(bundle);
+        if query.valid_at_epoch_millis.is_some() || self.context_space.is_none() {
+            return Ok(());
         }
         let kinds = query.resolution.node_kinds();
-        let recalled: HashSet<&str> = bundle
-            .hits
-            .iter()
-            .map(|h| h.node.id.value.as_str())
-            .collect();
-        let near = self
-            .contexts(index)?
-            .around(&best.node.id.value, CONTEXT_NEIGHBOURS, &|id| {
-                let id = MemoryNodeId::new(id);
-                !recalled.contains(id.value.as_str())
-                    && active.contains(&id)
-                    && index.node(&id).is_some_and(|n| kinds.contains(&n.kind))
-            });
-        let added: Vec<MemoryRecallHit> = near
-            .into_iter()
-            .filter(|n| n.closeness > 0.0)
-            .filter_map(|n| {
-                let node = index.node(&MemoryNodeId::new(n.id))?;
-                let score = (best.score * n.closeness).min(last.score);
-                Some(hit_of(index, query, node, score))
-            })
-            .collect();
-        bundle.hits.extend(added);
-        Ok(bundle)
+        let recalled: HashSet<Key> = bundle.hits.iter().map(|h| h.0).collect();
+        let near =
+            self.contexts(scope.lineage)?
+                .around(best.0, CONTEXT_NEIGHBOURS, &mut |key| {
+                    Ok(!recalled.contains(&key) && scope.admits_of(key, kinds)?)
+                })?;
+        let (best, last) = (best.1, last.1);
+        bundle.hits.extend(
+            near.into_iter()
+                .filter(|n| n.closeness > 0.0)
+                .map(|n| (n.id, (best * n.closeness).min(last))),
+        );
+        Ok(())
     }
 
     /// `bundle` with the few memories nearest to it through the graph of tags: those that hold a tag linked to one the question names, or to
     /// one its best memory holds. Like the ones [`Self::with_context`] adds, they come last and take the place of none.
     fn with_tags(
         &self,
-        index: &RecallIndex,
-        active: &ActiveScope<'_>,
+        scope: &Scope<'_, '_, '_>,
         named: &[String],
-        mut bundle: MemoryRecallBundle,
-    ) -> Result<MemoryRecallBundle> {
+        bundle: &mut Found,
+    ) -> Result<()> {
         let query = &bundle.query;
         let (Some(space), Some(best), Some(last)) =
             (&self.context_space, bundle.hits.first(), bundle.hits.last())
         else {
-            return Ok(bundle);
+            return Ok(());
         };
         if query.valid_at_epoch_millis.is_some() {
-            return Ok(bundle);
+            return Ok(());
         }
-        let mut tags = named.to_vec();
-        let mut near: HashMap<MemoryNodeId, f32> = HashMap::new();
-        for bank in &self.banks {
-            tags.extend(bank.store.tags_of(&best.node.id)?.into_iter().map(|t| t.0));
+        let lineage = scope.lineage;
+        let last = last.1;
+        let mut tags: HashSet<Key> = lineage.tags_of(best.0)?.into_iter().collect();
+        for tag in named {
+            tags.extend(lineage.find(&tag_id(tag))?);
         }
-        for bank in &self.banks {
-            for (id, closeness) in bank.store.memories_near_tags(space, &tags)? {
-                let held = near.entry(id).or_default();
-                *held = held.max(closeness);
-            }
+        let mut near = lineage.near_tags(space, &tags)?;
+        for hit in &bundle.hits {
+            near.remove(&hit.0);
         }
         let kinds = query.resolution.node_kinds();
-        for hit in &bundle.hits {
-            near.remove(&hit.node.id);
+        let mut admitted: Vec<(Key, f32)> = Vec::new();
+        for (key, closeness) in near {
+            if scope.admits_of(key, kinds)? {
+                admitted.push((key, closeness));
+            }
         }
-        let mut near: Vec<(Arc<MemoryNode>, f32)> = near
-            .into_iter()
-            .filter(|(id, _)| active.contains(id))
-            .filter_map(|(id, closeness)| Some((index.node(&id)?, closeness)))
-            .filter(|(node, _)| kinds.contains(&node.kind))
-            .collect();
-        near.sort_by(|a, b| {
-            b.1.total_cmp(&a.1)
-                .then_with(|| cmp_utf16(&a.0.id.value, &b.0.id.value))
-        });
-        let added: Vec<MemoryRecallHit> = near
-            .into_iter()
-            .take(CONTEXT_NEIGHBOURS)
-            .map(|(node, closeness)| hit_of(index, query, node, last.score * closeness.min(1.0)))
-            .collect();
-        bundle.hits.extend(added);
-        Ok(bundle)
-    }
-
-    /// `seeds` re-ordered by the second stage's vectors, where it has made any for them.
-    fn reranked(&self, seeds: Vec<Seed>, text: &str) -> Vec<Seed> {
-        let Some(second) = &self.second_embedder else {
-            return seeds;
-        };
-        if seeds.is_empty() || text.trim().is_empty() {
-            return seeds;
-        }
-        let ids: Vec<String> = seeds.iter().map(|s| s.0.id.value.clone()).collect();
-        let saved = self.saved_vectors(&second.space(), &ids);
-        if saved.is_empty() {
-            return seeds;
-        }
-        let Some(query) = second
-            .embed(&[text.to_string()])
-            .into_iter()
-            .next()
-            .map(|v| normalized(&v))
-        else {
-            return seeds;
-        };
-        let mut out: Vec<Seed> = seeds
-            .into_iter()
-            .map(|(node, score)| {
-                let vector = saved
-                    .get(&node.id.value)
-                    .filter(|s| s.vector.len() == query.len())
-                    .map(|s| normalized(&s.vector));
-                match vector {
-                    None => (node, score),
-                    Some(v) => {
-                        let mut dot = 0f32;
-                        for i in 0..query.len() {
-                            dot += query[i] * v[i];
-                        }
-                        (node, score + SECOND_RERANK_WEIGHT * dot.max(0.0))
-                    }
-                }
-            })
-            .collect();
-        sort_seeds(&mut out);
-        out
+        admitted.sort_by(|a, b| b.1.total_cmp(&a.1));
+        settle_ties(
+            lineage,
+            &mut admitted,
+            CONTEXT_NEIGHBOURS,
+            |n| n.0,
+            |a, b| a.1 == b.1,
+        )?;
+        bundle.hits.extend(
+            admitted
+                .into_iter()
+                .take(CONTEXT_NEIGHBOURS)
+                .map(|(key, closeness)| (key, last * closeness.min(1.0))),
+        );
+        Ok(())
     }
 
     // ---- recall -------------------------------------------------------------------------------------------------
 
-    fn active_nodes<'a>(&self, index: &'a RecallIndex, query: &MemoryQuery) -> ActiveScope<'a> {
-        let all = index.active_list();
-        if !query.has_hard_scope() {
-            return ActiveScope {
-                nodes: all,
-                scoped_ids: None,
-                index,
-            };
+    fn ask<T>(&self, f: impl FnOnce(&[Reading<'_>]) -> Result<T>) -> Result<T> {
+        with_readings(&self.banks, f)
+    }
+
+    /// How long the lineage's memories are together: worked out again when a bank has changed, for what two banks both hold counts once.
+    fn lengths(&self, lineage: &Lineage<'_, '_>, as_of: Option<i64>) -> Result<Lengths> {
+        if as_of.is_some() {
+            return lineage.lengths();
         }
-        let scoped: Vec<Arc<MemoryNode>> = all
-            .into_iter()
-            .filter(|n| {
-                index.episodes_of(n).iter().any(|e| {
-                    index
-                        .episode(e)
-                        .is_some_and(|ep| query.matches_hard_scope(&ep))
-                })
-            })
-            .collect();
-        let ids = scoped.iter().map(|n| n.id.clone()).collect();
-        ActiveScope {
-            nodes: scoped,
-            scoped_ids: Some(ids),
-            index,
+        let revisions: Vec<i64> = lineage
+            .banks
+            .iter()
+            .map(Reading::revision)
+            .collect::<Result<_>>()?;
+        let mut known = self.lengths.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some((of, lengths)) = &*known {
+            if *of == revisions {
+                return Ok(*lengths);
+            }
         }
+        let lengths = lineage.lengths()?;
+        *known = Some((revisions, lengths));
+        Ok(lengths)
     }
 
     /// How many active memories contain `term`, out of how many: the larger of the text frequency and the tag-keyword frequency.
     pub fn term_frequency(&self, term: &str) -> Result<(usize, usize)> {
-        let index = self.index(None)?;
-        let lower = term.to_lowercase();
-        let holders = index.holders(self.stores(), std::slice::from_ref(&lower))?;
-        let memories = holders[&lower].len();
-        Ok((
-            memories.max(index.keyword_memory_count(&lower)),
-            index.active_count(),
-        ))
+        self.ask(|banks| {
+            let lineage = Lineage::new(banks, None);
+            let lower = term.to_lowercase();
+            let memories = lineage.holders(&lower)?.len();
+            Ok((
+                memories.max(lineage.keyword_memory_count(&lower)?),
+                self.lengths(&lineage, None)?.documents.max(0) as usize,
+            ))
+        })
     }
 
     /// Free-text GRIP.
     pub fn grip(&self, query: &MemoryQuery) -> Result<MemoryRecallBundle> {
-        let index = self.index(query.valid_at_epoch_millis)?;
-        let active = self.active_nodes(&index, query);
-        if active.nodes.is_empty() {
-            return Ok(MemoryRecallBundle {
-                query: query.clone(),
-                hits: Vec::new(),
-            });
+        if query.valid_at_epoch_millis.is_none() {
+            self.embed_missing()?;
         }
+        let mut remade = Vec::new();
+        let bundle = self.ask(|banks| {
+            let lineage = Lineage::new(banks, query.valid_at_epoch_millis);
+            self.grip_in(&lineage, query, &mut remade)
+        })?;
+        if let (Some(embedder), true) = (&self.embedder, self.banks[0].is_writable()) {
+            self.banks[0].save_vectors(&embedder.space(), &remade)?;
+        }
+        Ok(bundle)
+    }
+
+    fn grip_in(
+        &self,
+        lineage: &Lineage<'_, '_>,
+        query: &MemoryQuery,
+        remade: &mut Vec<StoredVector>,
+    ) -> Result<MemoryRecallBundle> {
+        let scope = Scope::of(lineage, query)?;
         let query_lower = query.text.trim().to_lowercase();
         let weights = query_term_weights(query);
-        // Only nodes sharing a term, plus exact-phrase matches, are scored.
-        let terms: Vec<String> = weights.iter().map(|w| w.0.clone()).collect();
-        let holders = index.holders(self.stores(), &terms)?;
-        let candidates: HashSet<&MemoryNodeId> = holders.values().flatten().collect();
-        let scoring = index.bm25_scoring(&holders);
-        let long_enough = query_lower.chars().nth(2).is_some();
-        let mut scored: Vec<Seed> = Vec::new();
-        for node in &active.nodes {
-            if !(candidates.contains(&node.id)
-                || (long_enough && index.lower_text(node).contains(&query_lower)))
-            {
+        // Only memories sharing a term, plus those that may say the question word for word, are scored.
+        let mut holders: Vec<(String, usize)> = Vec::with_capacity(weights.len());
+        let mut candidates: HashSet<Key> = HashSet::new();
+        for (term, _) in &weights {
+            let held = lineage.holders(term)?;
+            holders.push((term.clone(), held.len()));
+            candidates.extend(held);
+        }
+        let scoring =
+            Bm25Scoring::new(self.lengths(lineage, query.valid_at_epoch_millis)?, holders);
+        if query_lower.chars().nth(2).is_some() {
+            candidates.extend(lineage.may_say(&query_lower)?);
+        }
+        let mut merged: Vec<Seed> = Vec::new();
+        // How near each is to the question in words.
+        let mut words: HashMap<Key, f32> = HashMap::new();
+        for key in as_written(lineage, candidates)? {
+            if !scope.admits(key)? {
                 continue;
             }
-            let lexical = lexical_score(&weights, &query_lower, node, &index, &scoring);
+            let node = lineage.read(key)?;
+            let lexical = lexical_score(&weights, &query_lower, &node, &scoring);
             if lexical > 0.0 {
-                scored.push((node.clone(), lexical));
+                words.insert(key, lexical);
+                merged.push(Seed {
+                    key,
+                    score: lexical,
+                    salience: node.salience,
+                    confidence: node.confidence,
+                });
             }
         }
-        // The tags the caller's own words name, and what those tags index.
+        // The tags the caller's own words name, and what holds those tags.
         let keyword_terms: Vec<String> = weights
             .iter()
             .filter(|w| w.1 >= 1.0)
             .map(|w| w.0.clone())
             .collect();
-        let keywords = index.keyword_matches(
-            &query.text,
-            &keyword_terms,
-            &|id| active.contains(id),
-            self.word_net.as_deref().map(|w| w as &dyn WordNetLexicon),
-        );
-        let semantic = self.semantic_matches(query, &active)?;
-        let lexical_by_id: HashSet<&MemoryNodeId> = scored.iter().map(|s| &s.0.id).collect();
-        let mut merged: Vec<Seed> = scored
-            .iter()
-            .map(|(n, s)| {
-                (
-                    n.clone(),
-                    s.max(keywords.get(&n.id).copied().unwrap_or(0.0)),
-                )
-            })
-            .collect();
-        let mut keyword_only: Vec<(&MemoryNodeId, f32)> = keywords
-            .iter()
-            .filter(|(id, _)| !lexical_by_id.contains(id))
-            .map(|(id, s)| (id, *s))
-            .collect();
-        keyword_only.sort_by(|a, b| cmp_utf16(&a.0.value, &b.0.value));
-        merged.extend(
-            keyword_only
-                .into_iter()
-                .filter_map(|(id, s)| index.node(id).map(|n| (n, s))),
-        );
+        let tokens = query_tokens(&query.text);
+        let mut keywords: HashMap<Key, f32> = HashMap::new();
+        for key in lineage.keyword_matches(&tokens, &keyword_terms, self.lexicon())? {
+            if scope.admits(key)? {
+                keywords.insert(key, KEYWORD_RELEVANCE);
+            }
+        }
+        for seed in &mut merged {
+            seed.score = seed
+                .score
+                .max(keywords.get(&seed.key).copied().unwrap_or(0.0));
+        }
+        let semantic = self.semantic_matches(&scope, query, remade)?;
+        let by_tag = keywords.keys().filter(|k| !words.contains_key(k));
+        for key in by_id(lineage, by_tag)? {
+            merged.push(Seed::of(lineage, key, KEYWORD_RELEVANCE)?);
+        }
         // Meaning without a shared word: a seed whose relevance is its similarity, scaled down so a lexical match of the same strength ranks first.
-        let mut meaning_only: Vec<(&MemoryNodeId, f32)> = semantic
-            .iter()
-            .filter(|(id, _)| !lexical_by_id.contains(id) && !keywords.contains_key(*id))
-            .map(|(id, s)| (id, *s))
-            .collect();
-        meaning_only.sort_by(|a, b| cmp_utf16(&a.0.value, &b.0.value));
-        merged.extend(
-            meaning_only
-                .into_iter()
-                .filter_map(|(id, s)| index.node(id).map(|n| (n, s * SEMANTIC_RELEVANCE))),
-        );
+        let by_meaning = semantic
+            .keys()
+            .filter(|k| !words.contains_key(k) && !keywords.contains_key(k));
+        for key in by_id(lineage, by_meaning)? {
+            merged.push(Seed::of(lineage, key, semantic[&key] * SEMANTIC_RELEVANCE)?);
+        }
         // One keyword in common scores as much as every word in common, so many tie: of those, the ones nearer the query in words and in
         // meaning are kept.
-        let words: HashMap<&MemoryNodeId, f32> = scored.iter().map(|(n, s)| (&n.id, *s)).collect();
-        let nearer = |n: &MemoryNode| {
-            words.get(&n.id).copied().unwrap_or(0.0) + semantic.get(&n.id).copied().unwrap_or(0.0)
+        let nearer = |s: &Seed| {
+            words.get(&s.key).copied().unwrap_or(0.0) + semantic.get(&s.key).copied().unwrap_or(0.0)
         };
         merged.sort_by(|a, b| {
-            b.1.total_cmp(&a.1)
-                .then_with(|| nearer(&b.0).total_cmp(&nearer(&a.0)))
-                .then_with(|| b.0.salience.total_cmp(&a.0.salience))
-                .then_with(|| b.0.confidence.total_cmp(&a.0.confidence))
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| nearer(b).total_cmp(&nearer(a)))
+                .then_with(|| a.telling(b))
         });
         merged.truncate((query.max_results * 4).max(24));
-        let seeds = self.reranked(merged, &query.text);
-        let bundle = recall_from_seeds(&index, query, &seeds, &active, &keywords, &semantic);
-        let bundle = self.with_context(&index, &active, bundle)?;
-        let word_net = self.word_net.as_deref().map(|w| w as &dyn WordNetLexicon);
+        let seeds = self.reranked(lineage, merged, &query.text)?;
+        let mut found = recall_from_seeds(&scope, query, &seeds, &keywords, &semantic)?;
+        self.with_context(&scope, &mut found)?;
         let mut named = query_tokens_and_runs(&query.text);
         named.extend(
             keyword_terms
                 .iter()
-                .flat_map(|t| keyword_forms(t, word_net)),
+                .flat_map(|t| keyword_forms(t, self.lexicon())),
         );
-        let bundle = self.with_tags(&index, &active, &named, bundle)?;
-        Ok(self.with_outline(&index, bundle))
+        self.with_tags(&scope, &named, &mut found)?;
+        found.told(lineage)
     }
 
     /// Tag-addressed GRIP.
     pub fn grip_tags(&self, tags: &MemoryTagQuery) -> Result<MemoryRecallBundle> {
         let query = tags.as_query();
-        let index = self.index(query.valid_at_epoch_millis)?;
-        let active = self.active_nodes(&index, &query);
-        if active.nodes.is_empty() {
-            return Ok(MemoryRecallBundle {
-                query,
-                hits: Vec::new(),
-            });
-        }
-        let phrases: Vec<String> = tags
-            .tags
-            .iter()
-            .map(|t| t.trim().to_lowercase())
-            .filter(|t| !t.is_empty())
-            .collect();
-        let terms: HashSet<String> = tags.tags.iter().flat_map(|t| memory_terms(t)).collect();
-        let mut seeds: Vec<Seed> = active
-            .nodes
-            .iter()
-            .filter(|n| SEMANTIC_CUE_KINDS.contains(&n.kind))
-            .filter_map(|n| {
-                let m = tag_address_score(&phrases, &terms, n, &index);
-                (m > 0.0).then(|| (n.clone(), m))
-            })
-            .collect();
-        sort_seeds(&mut seeds);
-        seeds.truncate((query.max_results * 4).max(24));
-        let bundle = recall_from_seeds(
-            &index,
-            &query,
-            &seeds,
-            &active,
-            &HashMap::new(),
-            &HashMap::new(),
-        );
-        let bundle = self.with_context(&index, &active, bundle)?;
-        let bundle = self.with_tags(&index, &active, &phrases, bundle)?;
-        Ok(self.with_outline(&index, bundle))
+        self.ask(|banks| {
+            let lineage = &Lineage::new(banks, query.valid_at_epoch_millis);
+            let scope = Scope::of(lineage, &query)?;
+            let phrases: Vec<String> = tags
+                .tags
+                .iter()
+                .map(|t| t.trim().to_lowercase())
+                .filter(|t| !t.is_empty())
+                .collect();
+            let terms: HashSet<String> = tags.tags.iter().flat_map(|t| memory_terms(t)).collect();
+            let mut candidates: HashSet<Key> = HashSet::new();
+            for term in &terms {
+                candidates.extend(lineage.holders(term)?);
+            }
+            for phrase in &phrases {
+                candidates.extend(lineage.may_say(phrase)?);
+                candidates.extend(lineage.tags_within(phrase)?);
+            }
+            candidates.extend(lineage.of_kind(MemoryNodeKind::Category)?);
+            let mut seeds: Vec<Seed> = Vec::new();
+            for key in as_written(lineage, candidates)? {
+                if !scope.admits_of(key, SEMANTIC_CUE_KINDS)? {
+                    continue;
+                }
+                let score = tag_address_score(&phrases, &terms, &*lineage.read(key)?);
+                if score > 0.0 {
+                    seeds.push(Seed::of(lineage, key, score)?);
+                }
+            }
+            sort_seeds(&mut seeds);
+            seeds.truncate((query.max_results * 4).max(24));
+            let none = HashMap::new();
+            let mut found = recall_from_seeds(&scope, &query, &seeds, &none, &none)?;
+            self.with_context(&scope, &mut found)?;
+            self.with_tags(&scope, &phrases, &mut found)?;
+            found.told(lineage)
+        })
     }
 
     /// Explicitly descend or ascend from a known memory when tag cues are insufficient.
@@ -1006,55 +867,140 @@ impl GraphRecall {
                 "expand needs a positive result limit".into(),
             ));
         }
-        let index = self.index(None)?;
-        if index.node(node_id).is_none() {
-            return Err(MemoryError::Invalid(format!(
-                "Memory node {} was not found",
-                node_id.value
-            )));
-        }
-        let paths = project_to_kinds(&index, node_id, resolution.node_kinds(), 6);
-        let mut entries: Vec<(&MemoryNodeId, &(usize, f32))> = paths.iter().collect();
-        entries.sort_by(|a, b| {
-            let (sa, sb) = (
-                weighted_traversal_score(a.1 .1, a.1 .0),
-                weighted_traversal_score(b.1 .1, b.1 .0),
-            );
-            sb.total_cmp(&sa)
-                .then_with(|| a.1 .0.cmp(&b.1 .0))
-                .then_with(|| cmp_utf16(&a.0.value, &b.0.value))
-        });
-        let hits: Vec<MemoryRecallHit> = entries
-            .into_iter()
-            .take(max_results)
-            .filter_map(|(id, (depth, strength))| {
-                index.node(id).map(|node| MemoryRecallHit {
-                    score: weighted_traversal_score(*strength, *depth),
-                    conflicts: if include_conflicts {
-                        index.conflicts_for(id)
-                    } else {
-                        Vec::new()
-                    },
-                    deliberations: if include_conflicts {
-                        index.deliberations_for(id)
-                    } else {
-                        Vec::new()
-                    },
-                    outline: Vec::new(),
-                    node,
-                })
-            })
-            .collect();
-        Ok(self
-            .with_outline(
-                &index,
-                MemoryRecallBundle {
-                    query: MemoryQuery::new(&node_id.value)?,
-                    hits,
-                },
-            )
-            .hits)
+        self.ask(|banks| {
+            let lineage = &Lineage::new(banks, None);
+            let start = match lineage.find(&node_id.value)? {
+                Some(key) if lineage.place(key)?.is_some() => key,
+                _ => {
+                    return Err(MemoryError::Invalid(format!(
+                        "Memory node {} was not found",
+                        node_id.value
+                    )))
+                }
+            };
+            let mut reached: Vec<(Key, usize, f32)> =
+                project_to_kinds(lineage, start, resolution.node_kinds(), MAX_RECALL_DEPTH)?
+                    .into_iter()
+                    .map(|(key, (depth, strength))| {
+                        (key, depth, weighted_traversal_score(strength, depth))
+                    })
+                    .collect();
+            reached.sort_by(|a, b| b.2.total_cmp(&a.2).then_with(|| a.1.cmp(&b.1)));
+            settle_ties(
+                lineage,
+                &mut reached,
+                max_results,
+                |r| r.0,
+                |a, b| a.1 == b.1 && a.2 == b.2,
+            )?;
+            reached.truncate(max_results);
+            let mut query = MemoryQuery::new(&node_id.value)?;
+            query.include_conflicts = include_conflicts;
+            let hits = reached.into_iter().map(|(key, _, score)| (key, score));
+            Found {
+                query,
+                hits: hits.collect(),
+            }
+            .told(lineage)
+            .map(|bundle| bundle.hits)
+        })
     }
+}
+
+/// What a recall found, by number, before it is read whole.
+struct Found {
+    query: MemoryQuery,
+    hits: Vec<(Key, f32)>,
+}
+
+impl Found {
+    /// Reads what was found: each memory with what it conflicts with, and its place in its episode's summary tree.
+    fn told(self, lineage: &Lineage<'_, '_>) -> Result<MemoryRecallBundle> {
+        let mut hits = Vec::with_capacity(self.hits.len());
+        for (key, score) in self.hits {
+            let (conflicts, deliberations) = if self.query.include_conflicts {
+                (lineage.conflicts_for(key)?, lineage.deliberations_for(key)?)
+            } else {
+                Default::default()
+            };
+            hits.push(MemoryRecallHit {
+                node: lineage.node(key)?,
+                score,
+                conflicts,
+                deliberations,
+                outline: lineage.outline_for(key)?,
+            });
+        }
+        Ok(MemoryRecallBundle {
+            query: self.query,
+            hits,
+        })
+    }
+}
+
+/// The contexts of a lineage, read from its banks a memory at a time.
+fn contexts_of(lineage: &Lineage<'_, '_>, space: &str) -> Result<Contexts> {
+    let mut items: Vec<Item> = Vec::new();
+    let mut links: Vec<Link> = Vec::new();
+    for (bank, reading) in lineage.banks.iter().enumerate() {
+        let mut at: HashMap<i64, usize> = HashMap::new();
+        let first = items.len();
+        reading.each_light(|name, kind, light| {
+            let kind = adapter::node_kind(kind);
+            let text = match kind.is_thing() {
+                false => None,
+                true => Some(match reading.text(name)?.strip_prefix(TAG_ID) {
+                    Some(said) => said.to_string(),
+                    None => reading.node(name)?.map(|n| n.text).unwrap_or_default(),
+                }),
+            };
+            let mut sections = Vec::with_capacity(light.sections.len());
+            for section in light.sections {
+                sections.push(lineage.key(bank, section)?);
+            }
+            at.insert(name, items.len());
+            items.push(Item {
+                id: lineage.key(bank, name)?,
+                thing: text.map(|t| thing(kind, &t)),
+                sections,
+            });
+            Ok(())
+        })?;
+        // A tag is said where the memories that hold it are.
+        let mut said: Vec<(i64, i64)> = Vec::new();
+        reading.each_tagged(|tag, memory| said.push((tag, memory)))?;
+        let own: Vec<usize> = items[first..].iter().map(|i| i.sections.len()).collect();
+        for (tag, memory) in said {
+            links.push(Link {
+                from: lineage.key(bank, tag)?,
+                to: lineage.key(bank, memory)?,
+                made_of: false,
+            });
+            if let (Some(tag), Some(memory)) = (at.get(&tag), at.get(&memory)) {
+                let sections = items[*memory].sections[..own[*memory - first]].to_vec();
+                items[*tag].sections.extend(sections);
+            }
+        }
+        let mut joined: Vec<(i64, i64, bool)> = Vec::new();
+        reading.each_link(|from, to, made_of| joined.push((from, to, made_of)))?;
+        for (from, to, made_of) in joined {
+            links.push(Link {
+                from: lineage.key(bank, from)?,
+                to: lineage.key(bank, to)?,
+                made_of,
+            });
+        }
+    }
+    for item in &mut items {
+        item.sections.sort_unstable();
+        item.sections.dedup();
+    }
+    Contexts::of(&items, &links, &mut |each| {
+        for (bank, reading) in lineage.banks.iter().enumerate() {
+            reading.each_vector(space, |name, vector| each(lineage.key(bank, name)?, vector))?;
+        }
+        Ok(())
+    })
 }
 
 /// Everything `text` could name a tag by: its words but the stopwords, and every two and three that stand together.
@@ -1092,16 +1038,19 @@ fn query_term_weights(query: &MemoryQuery) -> Vec<(String, f64)> {
     weights.into_iter().collect()
 }
 
+fn lower_text(node: &MemoryNode) -> String {
+    node.text.trim().to_lowercase()
+}
+
 /// Lexical relevance in 0..1: BM25F normalized by the query's best possible score (0.8) and an exact-phrase match (0.2).
 fn lexical_score(
     weights: &[(String, f64)],
     query_lower: &str,
     node: &MemoryNode,
-    index: &RecallIndex,
     scoring: &Bm25Scoring,
 ) -> f32 {
     let bm25 = bm25::score(&Fields::of(node), weights, scoring);
-    let exact = if !query_lower.is_empty() && index.lower_text(node).contains(query_lower) {
+    let exact = if !query_lower.is_empty() && lower_text(node).contains(query_lower) {
         0.2f32
     } else {
         0.0
@@ -1112,20 +1061,18 @@ fn lexical_score(
     bm25 * 0.8f32 + exact
 }
 
-fn tag_address_score(
-    phrases: &[String],
-    terms: &HashSet<String>,
-    node: &MemoryNode,
-    index: &RecallIndex,
-) -> f32 {
-    let text = index.lower_text(node);
+fn tag_address_score(phrases: &[String], terms: &HashSet<String>, node: &MemoryNode) -> f32 {
+    let text = lower_text(node);
     if phrases.contains(&text) {
         return 1.0;
     }
     if terms.is_empty() {
         return 0.0;
     }
-    let node_terms = index.terms(node);
+    let mut node_terms: HashSet<String> = memory_terms(&node.text).into_iter().collect();
+    for value in node.metadata.values() {
+        node_terms.extend(memory_terms(value));
+    }
     if node_terms.is_empty() {
         return 0.0;
     }
@@ -1142,105 +1089,55 @@ fn tag_address_score(
     (overlap * 0.75f32 + bonus).clamp(0.0, 1.0)
 }
 
-fn scope_affinity(query: &MemoryQuery, node: &MemoryNode, index: &RecallIndex) -> f32 {
-    if !query.has_affinity() {
-        return 0.0;
-    }
-    let s = &query.scope;
-    let mut best: Option<f32> = None;
-    for ep in index
-        .episodes_of(node)
-        .iter()
-        .filter_map(|e| index.episode(e))
-        .filter(|e| query.matches_hard_scope(e))
-    {
-        let mut score = 0f32;
-        if s.project_id.is_some() && s.project_id == ep.project_id {
-            score += 0.05;
-        }
-        if s.role_id.is_some() && s.role_id == ep.role_id {
-            score += 0.08;
-        }
-        if s.workflow_definition_id.is_some()
-            && s.workflow_definition_id == ep.workflow_definition_id
-        {
-            score += 0.12;
-        }
-        if s.workflow_run_id.is_some() && s.workflow_run_id == ep.workflow_run_id {
-            score += 0.16;
-        }
-        if s.task_definition_id.is_some() && s.task_definition_id == ep.task_definition_id {
-            score += 0.18;
-        }
-        if s.task_run_id.is_some() && s.task_run_id == ep.task_run_id {
-            score += 0.25;
-        }
-        best = Some(best.map_or(score, |b| b.max(score)));
-    }
-    best.map_or(0.0, |b| b.min(0.45))
-}
-
 /// Orders recall candidates by weighted reciprocal rank fusion (Cormack et al.): relevance (weight 2), scope
 /// affinity (0.4, when the query is scoped), salience (0.15), confidence (0.1), recency (0.15) and, when
 /// present, keyword weight (0.5) and semantic similarity (1.0), each as Σ w / (k + rank) with k = 10 and
 /// competition ranking (equal values share the better rank). The returned score stays the relevance itself.
-/// Ties end in the memory id, so the order is total.
+/// Ties end in the memory id, so the order is total. The first `query.max_results` are returned.
 fn fused_order(
-    index: &RecallIndex,
+    scope: &Scope<'_, '_, '_>,
     query: &MemoryQuery,
-    candidates: Vec<Seed>,
-    keywords: &HashMap<MemoryNodeId, f32>,
-    semantic: &HashMap<MemoryNodeId, f32>,
-) -> Vec<Seed> {
-    if candidates.len() <= 1 {
-        return candidates;
+    candidates: Vec<(Key, f32)>,
+    keywords: &HashMap<Key, f32>,
+    semantic: &HashMap<Key, f32>,
+) -> Result<Vec<(Key, f32)>> {
+    let mut lights = Vec::with_capacity(candidates.len());
+    for (key, _) in &candidates {
+        lights.push(scope.lineage.light(*key)?);
     }
-    let mut signals: Vec<(f64, Vec<f64>)> = Vec::new();
-    signals.push((
-        FUSION_RELEVANCE,
-        candidates.iter().map(|c| c.1 as f64).collect(),
-    ));
-    if query.has_affinity() {
-        signals.push((
-            FUSION_SCOPE,
-            candidates
-                .iter()
-                .map(|c| scope_affinity(query, &c.0, index) as f64)
-                .collect(),
-        ));
-    }
-    signals.push((
-        FUSION_SALIENCE,
-        candidates.iter().map(|c| c.0.salience as f64).collect(),
-    ));
-    signals.push((
-        FUSION_CONFIDENCE,
-        candidates.iter().map(|c| c.0.confidence as f64).collect(),
-    ));
-    signals.push((
-        FUSION_RECENCY,
+    let of = |held: &HashMap<Key, f32>| -> Vec<f64> {
         candidates
             .iter()
-            .map(|c| c.0.created_at_epoch_millis as f64)
-            .collect(),
-    ));
+            .map(|c| f64::from(held.get(&c.0).copied().unwrap_or(0.0)))
+            .collect()
+    };
+    let mut signals: Vec<(f64, Vec<f64>)> = vec![
+        (
+            FUSION_RELEVANCE,
+            candidates.iter().map(|c| c.1 as f64).collect(),
+        ),
+        (
+            FUSION_SALIENCE,
+            lights.iter().map(|l| l.salience as f64).collect(),
+        ),
+        (
+            FUSION_CONFIDENCE,
+            lights.iter().map(|l| l.confidence as f64).collect(),
+        ),
+        (
+            FUSION_RECENCY,
+            lights.iter().map(|l| l.created_at as f64).collect(),
+        ),
+    ];
+    if query.has_affinity() {
+        let near = candidates.iter().map(|c| scope.affinity(c.0) as f64);
+        signals.insert(1, (FUSION_SCOPE, near.collect()));
+    }
     if !keywords.is_empty() {
-        signals.push((
-            FUSION_KEYWORDS,
-            candidates
-                .iter()
-                .map(|c| keywords.get(&c.0.id).copied().unwrap_or(0.0) as f64)
-                .collect(),
-        ));
+        signals.push((FUSION_KEYWORDS, of(keywords)));
     }
     if !semantic.is_empty() {
-        signals.push((
-            FUSION_SEMANTIC,
-            candidates
-                .iter()
-                .map(|c| semantic.get(&c.0.id).copied().unwrap_or(0.0) as f64)
-                .collect(),
-        ));
+        signals.push((FUSION_SEMANTIC, of(semantic)));
     }
     let mut fused = vec![0f64; candidates.len()];
     for (weight, values) in &signals {
@@ -1255,161 +1152,121 @@ fn fused_order(
         }
     }
     let mut order: Vec<usize> = (0..candidates.len()).collect();
-    order.sort_by(|&a, &b| {
+    let ranked = |a: usize, b: usize| {
         fused[b]
             .total_cmp(&fused[a])
             .then_with(|| candidates[b].1.total_cmp(&candidates[a].1))
-            .then_with(|| cmp_utf16(&candidates[a].0.id.value, &candidates[b].0.id.value))
-    });
-    order.into_iter().map(|i| candidates[i].clone()).collect()
-}
-
-fn hit_of(
-    index: &RecallIndex,
-    query: &MemoryQuery,
-    node: Arc<MemoryNode>,
-    score: f32,
-) -> MemoryRecallHit {
-    MemoryRecallHit {
-        conflicts: if query.include_conflicts {
-            index.conflicts_for(&node.id)
-        } else {
-            Vec::new()
-        },
-        deliberations: if query.include_conflicts {
-            index.deliberations_for(&node.id)
-        } else {
-            Vec::new()
-        },
-        outline: Vec::new(),
-        node,
-        score,
-    }
+    };
+    order.sort_by(|a, b| ranked(*a, *b));
+    settle_ties(
+        scope.lineage,
+        &mut order,
+        query.max_results,
+        |i| candidates[*i].0,
+        |a, b| ranked(*a, *b).is_eq(),
+    )?;
+    let first = order.into_iter().take(query.max_results);
+    Ok(first.map(|i| candidates[i]).collect())
 }
 
 fn recall_from_seeds(
-    index: &RecallIndex,
+    scope: &Scope<'_, '_, '_>,
     query: &MemoryQuery,
     seeds: &[Seed],
-    scoped_active: &ActiveScope<'_>,
-    keywords: &HashMap<MemoryNodeId, f32>,
-    semantic: &HashMap<MemoryNodeId, f32>,
-) -> MemoryRecallBundle {
-    if seeds.is_empty() {
-        return MemoryRecallBundle {
-            query: query.clone(),
-            hits: Vec::new(),
-        };
-    }
+    keywords: &HashMap<Key, f32>,
+    semantic: &HashMap<Key, f32>,
+) -> Result<Found> {
     let target_kinds = query.resolution.node_kinds();
-    let mut walk = index.graph();
-    let mut projected: IndexMap<MemoryNodeId, f32> = IndexMap::new();
-    for (seed, score) in seeds {
-        if target_kinds.contains(&seed.kind) {
-            let cur = projected.get(&seed.id).copied().unwrap_or(0.0);
-            projected.insert(seed.id.clone(), cur.max(*score));
+    let mut walk = scope.lineage.walk();
+    let mut projected: IndexMap<Key, f32> = IndexMap::new();
+    for seed in seeds {
+        if scope.lineage.is_of(seed.key, target_kinds)? {
+            let best = projected.entry(seed.key).or_default();
+            *best = best.max(seed.score);
         }
     }
     // One walk from every seed at once. A path's score is linear in its edge strength, so carrying
-    // seedScore x strength per node and keeping the max per hop equals the best over separate walks.
-    let mut best_path: IndexMap<MemoryNodeId, f32> = IndexMap::new();
-    let mut frontier: IndexMap<MemoryNodeId, f32> = IndexMap::new();
-    for (seed, score) in seeds {
-        let cur = frontier.get(&seed.id).copied().unwrap_or(0.0);
-        frontier.insert(seed.id.clone(), cur.max(*score));
+    // seedScore x strength per memory and keeping the max per hop equals the best over separate walks.
+    let mut best_path: IndexMap<Key, f32> = IndexMap::new();
+    let mut frontier: IndexMap<Key, f32> = IndexMap::new();
+    for seed in seeds {
+        let best = frontier.entry(seed.key).or_default();
+        *best = best.max(seed.score);
     }
     for depth in 0..=MAX_RECALL_DEPTH {
-        for (id, value) in &frontier {
-            let kind_ok = index
-                .node(id)
-                .is_some_and(|n| target_kinds.contains(&n.kind));
-            if scoped_active.contains(id) && kind_ok {
-                let candidate = value * weighted_traversal_score(1.0, depth);
-                if candidate > best_path.get(id).copied().unwrap_or(0.0) {
-                    best_path.insert(id.clone(), candidate);
-                }
+        for (key, value) in &frontier {
+            let candidate = value * weighted_traversal_score(1.0, depth);
+            if candidate > best_path.get(key).copied().unwrap_or(0.0)
+                && scope.admits_of(*key, target_kinds)?
+            {
+                best_path.insert(*key, candidate);
             }
         }
         if depth == MAX_RECALL_DEPTH {
             break;
         }
-        let mut next: IndexMap<MemoryNodeId, f32> = IndexMap::new();
-        for (id, value) in &frontier {
-            let fan = fan_damping(walk.links(id));
-            for neighbor in walk.neighbors(id) {
+        let mut next: IndexMap<Key, f32> = IndexMap::new();
+        for (key, value) in &frontier {
+            let step = walk.step(*key)?;
+            let fan = fan_damping(step.links);
+            for neighbor in &step.neighbors {
                 let carried = value * neighbor.weight * fan;
-                if carried > 0.0 && carried > next.get(&neighbor.id).copied().unwrap_or(0.0) {
-                    next.insert(neighbor.id, carried);
+                if carried > 0.0 && carried > next.get(&neighbor.key).copied().unwrap_or(0.0) {
+                    next.insert(neighbor.key, carried);
                 }
             }
         }
         frontier = next;
     }
-    for (id, path_score) in best_path {
-        let cur = projected.get(&id).copied().unwrap_or(0.0);
-        projected.insert(id, cur.max(path_score));
+    for (key, path_score) in best_path {
+        let best = projected.entry(key).or_default();
+        *best = best.max(path_score);
     }
-    let candidates: Vec<Seed> = projected
-        .iter()
-        .filter_map(|(id, s)| index.node(id).map(|n| (n, *s)))
-        .collect();
-    let hits = fused_order(index, query, candidates, keywords, semantic)
-        .into_iter()
-        .take(query.max_results)
-        .map(|(node, score)| hit_of(index, query, node, score))
-        .collect();
-    MemoryRecallBundle {
+    let candidates = projected.into_iter().collect();
+    Ok(Found {
+        hits: fused_order(scope, query, candidates, keywords, semantic)?,
         query: query.clone(),
-        hits,
-    }
+    })
 }
 
 /// The strongest weighted path to each requested node kind up to `max_depth`: depth is bounded, so the
-/// strongest cumulative edge strength is kept for every node at each depth without a global visited set.
+/// strongest cumulative edge strength is kept for every memory at each depth without a global visited set.
 fn project_to_kinds(
-    index: &RecallIndex,
-    start: &MemoryNodeId,
+    lineage: &Lineage<'_, '_>,
+    start: Key,
     target_kinds: &[MemoryNodeKind],
     max_depth: usize,
-) -> IndexMap<MemoryNodeId, (usize, f32)> {
-    let mut result: IndexMap<MemoryNodeId, (usize, f32)> = IndexMap::new();
-    let mut walk = index.graph();
-    let mut frontier: IndexMap<MemoryNodeId, f32> = IndexMap::from([(start.clone(), 1.0)]);
-    let mut depth = 0;
-    while !frontier.is_empty() && depth <= max_depth {
-        for (id, strength) in &frontier {
-            if index.is_active(id)
-                && index
-                    .node(id)
-                    .is_some_and(|n| target_kinds.contains(&n.kind))
-            {
+) -> Result<IndexMap<Key, (usize, f32)>> {
+    let mut result: IndexMap<Key, (usize, f32)> = IndexMap::new();
+    let mut walk = lineage.walk();
+    let mut frontier: IndexMap<Key, f32> = IndexMap::from([(start, 1.0)]);
+    for depth in 0..=max_depth {
+        for (key, strength) in &frontier {
+            if lineage.is_of(*key, target_kinds)? && lineage.is_active(*key)? {
                 let candidate = weighted_traversal_score(*strength, depth);
                 if result
-                    .get(id)
+                    .get(key)
                     .is_none_or(|(d, s)| candidate > weighted_traversal_score(*s, *d))
                 {
-                    result.insert(id.clone(), (depth, *strength));
+                    result.insert(*key, (depth, *strength));
                 }
             }
         }
         if depth == max_depth {
             break;
         }
-        let mut next: IndexMap<MemoryNodeId, f32> = IndexMap::new();
-        for (id, strength) in &frontier {
-            let fan = fan_damping(walk.links(id));
-            for n in walk.neighbors(id) {
+        let mut next: IndexMap<Key, f32> = IndexMap::new();
+        for (key, strength) in &frontier {
+            let step = walk.step(*key)?;
+            let fan = fan_damping(step.links);
+            for n in &step.neighbors {
                 let cumulative = (strength * n.weight * fan).clamp(0.0, 1.0);
-                if cumulative <= 0.0 {
-                    continue;
-                }
-                if next.get(&n.id).is_none_or(|e| cumulative > *e) {
-                    next.insert(n.id, cumulative);
+                if cumulative > 0.0 && next.get(&n.key).is_none_or(|e| cumulative > *e) {
+                    next.insert(n.key, cumulative);
                 }
             }
         }
         frontier = next;
-        depth += 1;
     }
-    result
+    Ok(result)
 }

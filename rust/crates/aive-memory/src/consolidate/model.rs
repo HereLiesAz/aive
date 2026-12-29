@@ -21,6 +21,14 @@ pub enum NodeKind {
 }
 
 impl NodeKind {
+    /// Whether it is a mention of a thing (a name, an act, a phrase, a category) and not a memory of its own.
+    pub fn is_thing(self) -> bool {
+        matches!(
+            self,
+            NodeKind::NounTag | NodeKind::VerbTag | NodeKind::Phrase | NodeKind::Category
+        )
+    }
+
     /// Every kind, in declaration order.
     pub const ALL: [NodeKind; 11] = [
         NodeKind::Context,

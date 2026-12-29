@@ -5,20 +5,22 @@
 //! needs is a typed column: the kind, the relation, the stage and the status are small integers (`code()` of the enum), the weight is a
 //! real, `clerk` marks the six clerk-made kinds. Rows are append-only except queue entries and the revision, so the rowid of the Nth row written is N and "what was added since"
 //! is a rowid range. A commit is one transaction that inserts only the mutation's rows and bumps the revision; it reads the revision and
-//! the rows the mutation names, by key, never the bank. The store holds no decoded copy of the bank (see [`super::budget`]).
+//! the rows the mutation names, by key, never the bank. The store holds no decoded copy of the bank, and recall reads it by key ([`super::reading`]).
 //!
 //! The file is in WAL mode with `synchronous=NORMAL` (a commit is one append, not two syncs), every statement is prepared once per
 //! connection, and the junction tables (`memory_term`, `memory_node_episode`, `memory_vector`) are `WITHOUT ROWID`, keyed the way they are read.
 //! A bank in the retired Kotlin layout (`user_version` 1) is not migrated (pre-1.0): a writer sets the file aside and starts an empty
 //! bank, and a read-only open is refused with an error asking for a re-import.
-//! A bank of schema 2 or 3 is brought to schema 4 in place when it is opened ([`upgrade`]): every memory stays.
+//! A bank of schema 2 is brought to schema 4 in place when it is opened ([`upgrade`]): every memory stays.
 //! JSON is only the export format: `read_raw` writes the rows as the JSON bodies Kotlin decodes.
 
 use super::codec::{decode_vector, encode_vector_int8, java_string_hash};
 use super::model::*;
+use super::reading::Reading;
 use super::rows::{corrupt, decode, encode, Row};
 use super::terms::memory_index_terms;
 use super::text::{text_key, Name, Texts};
+use crate::recall::bm25::Lengths;
 use rusqlite::{
     params, params_from_iter, Connection, OptionalExtension, Transaction, TransactionBehavior,
 };
@@ -57,9 +59,9 @@ pub const SCHEMA: &[&str] = &[
     "CREATE TABLE memory_node_episode (\n    episode_id INTEGER NOT NULL,\n    node_id INTEGER NOT NULL,\n    PRIMARY KEY (episode_id, node_id)\n) WITHOUT ROWID",
 ];
 
-/// The schema version in `PRAGMA user_version`: 4 keeps one record for each tag. 3 kept one, and a link, for each time a tag was said, and links and
-/// summaries made of pairs of memories; 2 repeated every id and text wherever it was said, and also held
-/// links that hid the memory they pointed at, and declined groups. Version 1 is the retired Kotlin (SQLDelight) layout, refused.
+/// The schema version in `PRAGMA user_version`: 4 holds every text and every tag once (3 was never released). 2 repeated every
+/// id and text wherever it was said, kept a record and a link for each time a tag was said, links and summaries made of pairs of memories, links
+/// that hid the memory they pointed at, and declined groups. Version 1 is the retired Kotlin (SQLDelight) layout, refused.
 pub const SCHEMA_VERSION: i64 = 4;
 
 /// Pragmas of a writable connection: WAL, one sync per checkpoint rather than per commit, temp tables in memory, a 16 MiB page cache.
@@ -216,49 +218,6 @@ fn records_of_2(tx: &Connection) -> Result<MemoryStoreMutation> {
     })
 }
 
-/// The records of a schema 3 bank, and its graph of tags when it had one.
-fn records_of_3(texts: &Texts<'_>) -> Result<(MemoryStoreMutation, super::tags::Graph)> {
-    texts.hold_all()?;
-    let has_graph = texts
-        .conn
-        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'memory_tag_link'")?
-        .exists([])?;
-    let (tagged, graph) = if has_graph {
-        (super::tags::lists(texts)?, super::tags::Graph::read(texts)?)
-    } else {
-        Default::default()
-    };
-    let all = MemoryStoreMutation {
-        episodes_to_add: SqlMemoryStore::bodies(
-            texts,
-            "SELECT body FROM memory_episode ORDER BY rowid",
-            &[],
-        )?,
-        sections_to_add: SqlMemoryStore::bodies(
-            texts,
-            "SELECT body FROM memory_section ORDER BY rowid",
-            &[],
-        )?,
-        nodes_to_add: SqlMemoryStore::bodies(
-            texts,
-            "SELECT body FROM memory_node ORDER BY rowid",
-            &[],
-        )?,
-        edges_to_add: SqlMemoryStore::bodies(
-            texts,
-            "SELECT body FROM memory_edge ORDER BY rowid",
-            &[],
-        )?,
-        tagged_to_add: tagged,
-        queue_upserts: SqlMemoryStore::bodies(
-            texts,
-            "SELECT body FROM memory_queue ORDER BY sequence",
-            &[],
-        )?,
-    };
-    Ok((all, graph))
-}
-
 /// What a link made by the app's keeper by hand has its id begin with.
 const KEEPER_LINK: &str = "bridge:";
 
@@ -298,26 +257,20 @@ fn without_derived(all: &mut MemoryStoreMutation) {
     });
 }
 
-/// Brings a bank of schema 2 or 3 to schema 4, in one transaction: every record is written again in its order, its text and ids once, each tag
+/// Brings a bank of schema 2 to schema 4, in one transaction: every record is written again in its order, its text and ids once, each tag
 /// once ([`super::tags`]), without what was only worked out from the memories ([`without_derived`]). Any other version is left as it is.
 fn upgrade(conn: &Connection) -> Result<()> {
     let version =
         |c: &Connection| c.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0));
-    if !OLDER_VERSIONS.contains(&version(conn)?) {
+    if version(conn)? != OLDER_VERSION {
         return Ok(());
     }
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     // Another opener may have done it while this one waited for the lock.
-    let from = version(&tx)?;
-    if !OLDER_VERSIONS.contains(&from) {
+    if version(&tx)? != OLDER_VERSION {
         return Ok(());
     }
-    let old = Texts::new(&tx);
-    let (mut all, graph) = if from == 2 {
-        (records_of_2(&tx)?, Default::default())
-    } else {
-        records_of_3(&old)?
-    };
+    let mut all = records_of_2(&tx)?;
     without_derived(&mut all);
     let mut vectors: BTreeMap<String, Vec<StoredVector>> = BTreeMap::new();
     {
@@ -326,22 +279,14 @@ fn upgrade(conn: &Connection) -> Result<()> {
         while let Some(row) = rows.next()? {
             // One that cannot be decoded is made again.
             if let Ok(vector) = decode_vector(row.get_ref(3)?.as_blob()?) {
-                let named = |at: usize| -> Result<String> {
-                    if from == 2 {
-                        Ok(row.get(at)?)
-                    } else {
-                        old.string(row.get(at)?)
-                    }
-                };
-                vectors.entry(named(0)?).or_default().push(StoredVector {
-                    node_id: named(1)?,
+                vectors.entry(row.get(0)?).or_default().push(StoredVector {
+                    node_id: row.get(1)?,
                     text_hash: row.get::<_, i64>(2)? as i32,
                     vector,
                 });
             }
         }
     }
-    drop(old);
     let revision = SqlMemoryStore::revision_of(&tx)?;
     let tables: Vec<String> = tx
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'memory\\_%' ESCAPE '\\'")?
@@ -357,7 +302,6 @@ fn upgrade(conn: &Connection) -> Result<()> {
         let texts = Texts::new(&tx);
         let all = super::tags::canonical(&texts, &all)?;
         write_mutation(&texts, &all)?;
-        graph.write(&texts)?;
         // The saved vector of a memory's text, whichever of a tag's records it was made for.
         let hashes: HashMap<&str, i32> = all
             .mutation
@@ -383,8 +327,8 @@ fn upgrade(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// The schemas [`upgrade`] reads.
-const OLDER_VERSIONS: [i64; 2] = [2, 3];
+/// The schema [`upgrade`] reads.
+const OLDER_VERSION: i64 = 2;
 
 /// A stored body as the JSON the export format carries (what Kotlin decodes).
 fn to_json<T: Row + Serialize>(body: &[u8], texts: &Texts<'_>) -> Result<String> {
@@ -427,7 +371,7 @@ impl SqlMemoryStore {
         // Kotlin writes the same file: wait for its lock rather than fail the recall.
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if OLDER_VERSIONS.contains(&version) {
+        if version == OLDER_VERSION {
             let writer =
                 Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
             writer.busy_timeout(std::time::Duration::from_secs(5))?;
@@ -493,7 +437,7 @@ impl SqlMemoryStore {
 
     // ---- reads --------------------------------------------------------------------------------------------
 
-    fn revision_of(conn: &Connection) -> Result<i64> {
+    pub(super) fn revision_of(conn: &Connection) -> Result<i64> {
         let value: Option<String> = conn
             .query_row(
                 "SELECT value FROM memory_meta WHERE key = 'revision'",
@@ -630,24 +574,6 @@ impl SqlMemoryStore {
         .map_err(wrap)
     }
 
-    /// The bank as it is now, given `previous` (an earlier read of this same bank). The bank is
-    /// add-only, so only the rows added since are decoded and every record `previous` holds is shared.
-    /// The result is `previous` itself when the revision has not moved. Equal to [`Self::read`] in content, always.
-    pub fn read_since(&self, previous: &Arc<MemorySnapshot>) -> Result<Arc<MemorySnapshot>> {
-        let conn = self.lock();
-        let revision = Self::revision_of(&conn)?;
-        if revision == previous.revision {
-            return Ok(previous.clone());
-        }
-        if revision < previous.revision {
-            return Ok(Arc::new(Self::load(&conn)?));
-        }
-        match Self::tail(&conn, previous, revision)? {
-            Some(next) => Ok(Arc::new(next)),
-            None => Ok(Arc::new(Self::load(&conn)?)),
-        }
-    }
-
     fn id_at_rowid(texts: &Texts<'_>, table: &str, rowid: i64) -> Result<Option<String>> {
         if table == "memory_edge" {
             let edge = Self::bodies::<MemoryEdge>(
@@ -663,86 +589,6 @@ impl SqlMemoryStore {
             &[&rowid],
         )?
         .pop())
-    }
-
-    fn tail(
-        conn: &Connection,
-        previous: &MemorySnapshot,
-        revision: i64,
-    ) -> Result<Option<MemorySnapshot>> {
-        let texts = &Texts::new(conn);
-        let checks: [(&str, usize, Option<&str>); 4] = [
-            (
-                "memory_episode",
-                previous.episodes.len(),
-                previous.episodes.last().map(|e| e.id.value.as_str()),
-            ),
-            (
-                "memory_section",
-                previous.sections.len(),
-                previous.sections.last().map(|e| e.id.value.as_str()),
-            ),
-            (
-                "memory_node",
-                previous.nodes.len(),
-                previous.nodes.last().map(|e| e.id.value.as_str()),
-            ),
-            (
-                "memory_edge",
-                previous.edges.len(),
-                previous.edges.last().map(|e| e.id.value.as_str()),
-            ),
-        ];
-        for (table, count, last) in checks {
-            if count > 0 && Self::id_at_rowid(texts, table, count as i64)?.as_deref() != last {
-                return Ok(None);
-            }
-        }
-        let after = |table: &str, n: usize| {
-            format!("SELECT body FROM {table} WHERE rowid > {n} ORDER BY rowid")
-        };
-        let mut next = MemorySnapshot {
-            revision,
-            episodes: previous.episodes.clone(),
-            sections: previous.sections.clone(),
-            nodes: previous.nodes.clone(),
-            edges: previous.edges.clone(),
-            tagged: super::tags::snapshot(texts)?,
-            queue: Self::bodies(
-                texts,
-                "SELECT body FROM memory_queue ORDER BY sequence",
-                &[],
-            )?,
-        };
-        next.episodes.extend(
-            Self::bodies::<MemoryEpisode>(
-                texts,
-                &after("memory_episode", previous.episodes.len()),
-                &[],
-            )?
-            .into_iter()
-            .map(Arc::new),
-        );
-        next.sections.extend(
-            Self::bodies::<MemorySection>(
-                texts,
-                &after("memory_section", previous.sections.len()),
-                &[],
-            )?
-            .into_iter()
-            .map(Arc::new),
-        );
-        next.nodes.extend(
-            Self::bodies::<MemoryNode>(texts, &after("memory_node", previous.nodes.len()), &[])?
-                .into_iter()
-                .map(Arc::new),
-        );
-        next.edges.extend(
-            Self::bodies::<MemoryEdge>(texts, &after("memory_edge", previous.edges.len()), &[])?
-                .into_iter()
-                .map(Arc::new),
-        );
-        Ok(Some(next))
     }
 
     /// The bank's rows as the stored JSON bodies, undecoded: the whole bank, or, given where an earlier read of this same bank stopped
@@ -1002,28 +848,6 @@ impl SqlMemoryStore {
         Ok(n as usize)
     }
 
-    /// For each of `terms`, the clerk-made memories that hold it among their indexed words (see `memory_index_terms`), in no
-    /// particular order.
-    pub fn memories_with_terms(&self, terms: &[String]) -> Result<Vec<Vec<MemoryNodeId>>> {
-        let conn = self.lock();
-        // One for all the terms: a memory that holds several is looked up once.
-        let texts = Texts::new(&conn);
-        terms
-            .iter()
-            .map(|term| match texts.find(term)? {
-                Some(name) => Ok(Self::strings(
-                    &texts,
-                    "SELECT node_id FROM memory_term WHERE term = ?",
-                    &[&name],
-                )?
-                .into_iter()
-                .map(MemoryNodeId::new)
-                .collect()),
-                None => Ok(Vec::new()),
-            })
-            .collect()
-    }
-
     /// A page of clerk-made memories, newest first (`limit` from `offset`). `+kind` keeps the planner off the kind index so
     /// the `created_at` index walks newest first and stops at the page.
     pub fn recent_clerk_nodes(&self, limit: usize, offset: usize) -> Result<Vec<MemoryNode>> {
@@ -1158,6 +982,13 @@ impl SqlMemoryStore {
             "SELECT DISTINCT space FROM memory_vector ORDER BY space",
             &[],
         )
+    }
+
+    /// The clerk-made memories with no saved vector in `space`, each as (id, text).
+    pub fn without_vectors(&self, space: &str) -> Result<Vec<(String, String)>> {
+        let conn = self.lock();
+        let reading = Reading::new(&conn);
+        reading.without_vectors(space)
     }
 
     /// How many vectors of `space` the bank has saved.
@@ -1500,6 +1331,29 @@ fn write_revision(tx: &Connection, revision: i64) -> Result<()> {
     Ok(())
 }
 
+/// Where `memory_meta` keeps [`Lengths`].
+const LENGTHS: &str = "lengths";
+
+/// How long the clerk-made memories are together, as every commit keeps it.
+pub(super) fn lengths_of(conn: &Connection) -> Result<Lengths> {
+    let kept: Option<String> = conn
+        .prepare_cached("SELECT value FROM memory_meta WHERE key = ?")?
+        .query_row([LENGTHS], |r| r.get(0))
+        .optional()?;
+    let mut numbers = Vec::new();
+    for n in kept.iter().flat_map(|k| k.split(' ')) {
+        numbers.push(n.parse().map_err(|e| corrupt(LENGTHS, e))?);
+    }
+    Ok(match numbers[..] {
+        [documents, text, meta] => Lengths {
+            documents,
+            text,
+            meta,
+        },
+        _ => Lengths::default(),
+    })
+}
+
 fn write_vectors(texts: &Texts<'_>, space: &str, vectors: &[StoredVector]) -> Result<()> {
     let space = texts.put(space)?;
     let mut insert = texts.conn.prepare_cached(
@@ -1536,10 +1390,12 @@ fn write_mutation(texts: &Texts<'_>, canonical: &super::tags::Canonical<'_>) -> 
         tx.prepare_cached("INSERT INTO memory_section(id, body) VALUES (?, ?)")?
             .execute(params![texts.put_id(&s.id.value)?, body])?;
     }
+    let mut lengths = lengths_of(tx)?;
     for n in &m.nodes_to_add {
         let body = n.pack(texts)?;
         let id = texts.put_id(&n.id.value)?;
         if n.kind.is_clerk_memory() {
+            lengths = lengths.with(n);
             let mut term = tx
                 .prepare_cached("INSERT OR IGNORE INTO memory_term(term, node_id) VALUES (?, ?)")?;
             for t in memory_index_terms(n) {
@@ -1563,6 +1419,11 @@ fn write_mutation(texts: &Texts<'_>, canonical: &super::tags::Canonical<'_>) -> 
             body
         ])?;
     }
+    tx.prepare_cached("INSERT OR REPLACE INTO memory_meta(key, value) VALUES (?, ?)")?
+        .execute(params![
+            LENGTHS,
+            format!("{} {} {}", lengths.documents, lengths.text, lengths.meta)
+        ])?;
     for e in &m.edges_to_add {
         let body = e.pack(texts)?;
         tx.prepare_cached(

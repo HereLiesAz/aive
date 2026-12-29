@@ -30,7 +30,7 @@ Today: a session's text is stored three times (episode, sections, context memori
 - [ ] Measure: stored bytes and resident bytes per 1,000 chat bytes, at 1, 10, 100 sessions
 - [ ] Tests: no record leaves the store; no memory is excluded from recall; the text is stored once
 - [x] Docs: `Memory-layer.md`, `GRAPH_OF_TAGS.md` and the memory docs around them, `CHANGELOG.md`
-- [ ] Recall from disk instead of a snapshot in RAM; the vector model loaded only when it is needed
+- [x] Recall from disk instead of a snapshot in RAM; the vector model loaded only when it is needed
 
 # Menu audit (2026-12-26): three PRs, each merged when its checks pass
 

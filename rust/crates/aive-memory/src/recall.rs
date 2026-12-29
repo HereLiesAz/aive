@@ -1,11 +1,9 @@
-//! Recall: BM25, tag and vector recall composed per bank.
+//! Recall: words, tags, links and meaning, read from the banks' files while a question is asked; between questions no bank is in RAM.
 //!
 //! * [`assoc`]: association strength, hop attenuation and fan damping.
 //! * [`bm25`]: BM25F, and the statistics a lineage's banks share.
-//! * [`bank_recall`]: what recall derives from one physical bank at one revision.
-//! * [`index`]: the lineage view over several banks (BM25 totals, links, hubs, valid time).
-//! * [`vectors`]: the flat, int8 and sign-bit similarity indexes, and the exact re-score.
-//! * [`hnsw`]: the seeded HNSW graph, and the `kotlin.random.Random` it draws levels from.
+//! * [`index`]: a question's view of several banks as one (BM25 totals, tags, links, valid time).
+//! * [`vectors`]: similarity over vectors a caller holds, and the embedder recall asks for a question's.
 //! * [`engine`]: [`engine::GraphRecall`], `grip`, tag grip, `expand` and the fusion.
 //!
 //! **Tie order (deterministic, and the order Kotlin's stable sorts give).** Seeds are ordered by score,
@@ -15,11 +13,9 @@
 //! reaches a result.
 
 pub mod assoc;
-pub mod bank_recall;
 pub mod bm25;
 pub mod embedder;
 pub mod engine;
-pub mod hnsw;
 pub mod index;
 pub mod minilm;
 #[cfg(feature = "minilm")]

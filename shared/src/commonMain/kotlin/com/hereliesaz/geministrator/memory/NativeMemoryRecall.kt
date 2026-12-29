@@ -33,22 +33,7 @@ internal class NativeRecallOptions(
     val second: Pair<String, FloatArray>? = null,
     /** Whether keyword matching tries base forms: only after [loadNativeWordNet]. */
     val wordNet: Boolean = false,
-    /** [NativeVectorsEpoch.value] when the call was made. */
-    val vectorsEpoch: Long = 0,
 )
-
-/**
- * Bumped whenever Kotlin saves vectors into any bank, so a native recall by query vector reads the saved vectors again (it cannot make them).
- * One count for the process: every tool's recall of a bank shares Rust's index of it.
- */
-internal object NativeVectorsEpoch {
-    var value: Long = 0L
-        private set
-
-    fun saved() {
-        value += 1
-    }
-}
 
 /**
  * Slice 2 of docs/RUST-MEMORY-SWITCHOVER.md: recall over a lineage of bank files, read-only, in one call into Rust (`aive_memory::recall`,

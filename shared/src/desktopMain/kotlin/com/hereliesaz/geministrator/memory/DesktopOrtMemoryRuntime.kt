@@ -87,10 +87,13 @@ class DesktopOrtPreparedSession internal constructor(
     val session: OrtSession,
     private val options: OrtSession.SessionOptions,
     val selection: MemoryComputeSelection,
+    val workload: MemoryInferenceWorkload,
     private val discoveredDevices: List<MemoryComputeDevice>,
+    /** What this model's first session was seen to run on; null when it is to be observed. */
+    before: MemoryExecutionReport? = null,
 ) : AutoCloseable {
     @Volatile
-    private var report: MemoryExecutionReport = MemoryExecutionReport(
+    private var report: MemoryExecutionReport = before ?: MemoryExecutionReport(
         selection = selection,
         verification = MemoryExecutionVerification.SessionConfigured,
     )
@@ -162,6 +165,9 @@ class DesktopOrtMemorySessionManager(
     private val environment: OrtEnvironment = capabilityDetector.environment
     private val sessions = ConcurrentHashMap<String, DesktopOrtPreparedSession>()
 
+    /** What ran each model that was let go ([unload]): it is loaded again on the same device, and not profiled again. */
+    private val ranBefore = ConcurrentHashMap<String, MemoryExecutionReport>()
+
     init {
         providerLibraries.forEach { (registrationName, libraryPath) ->
             environment.registerExecutionProviderLibrary(registrationName, libraryPath)
@@ -188,7 +194,8 @@ class DesktopOrtMemorySessionManager(
                 model.requirements.preferredBackends + platform.preferredExecutionProviders()
             ).distinct(),
         )
-        val attempts = MemoryComputeSelector.rank(
+        val before = ranBefore[key]
+        val attempts = listOfNotNull(before?.selection) + MemoryComputeSelector.rank(
             devices = discovered,
             requirements = rankedRequirements,
             preference = computePreference,
@@ -215,7 +222,7 @@ class DesktopOrtMemorySessionManager(
             )
             val options = if (selected.device.deviceType == MemoryComputeDeviceType.CPU) emptyMap() else providerOptions
             try {
-                created = createSessionAttempt(modelPath, model, selected, discovered, options)
+                created = createSessionAttempt(modelPath, model, selected, discovered, options, before?.takeIf { attempt === it.selection })
                 break
             } catch (failure: Throwable) {
                 failures += selected to failure
@@ -240,6 +247,7 @@ class DesktopOrtMemorySessionManager(
         selection: MemoryComputeSelection,
         discovered: List<MemoryComputeDevice>,
         providerOptions: Map<String, String>,
+        before: MemoryExecutionReport?,
     ): DesktopOrtPreparedSession {
         val options = OrtSession.SessionOptions()
         return try {
@@ -247,11 +255,13 @@ class DesktopOrtMemorySessionManager(
             if (!model.requirements.allowCpuFallback && selection.device.deviceType != MemoryComputeDeviceType.CPU) {
                 options.addConfigEntry("session.disable_cpu_ep_fallback", "1")
             }
-            val profilePrefix = File(
-                System.getProperty("java.io.tmpdir"),
-                "aive-ort-${model.modelId.hashCode().toUInt().toString(16)}-${System.nanoTime()}",
-            ).absolutePath
-            options.enableProfiling(profilePrefix)
+            if (before?.verification != MemoryExecutionVerification.ProfiledRun) {
+                val profilePrefix = File(
+                    System.getProperty("java.io.tmpdir"),
+                    "aive-ort-${model.modelId.hashCode().toUInt().toString(16)}-${System.nanoTime()}",
+                ).absolutePath
+                options.enableProfiling(profilePrefix)
+            }
 
             if (selection.device.deviceType != MemoryComputeDeviceType.CPU) {
                 val epDevice = capabilityDetector.epDevices().firstOrNull { candidate ->
@@ -269,7 +279,9 @@ class DesktopOrtMemorySessionManager(
                 session = environment.createSession(modelPath, options),
                 options = options,
                 selection = selection,
+                workload = model.requirements.workload,
                 discoveredDevices = discovered,
+                before = before,
             )
         } catch (failure: Throwable) {
             options.close()
@@ -293,6 +305,16 @@ class DesktopOrtMemorySessionManager(
             "qnn" in backend -> options.addQnn(providerOptions)
             "rocm" in backend -> options.addROCM(id)
             else -> error("ORT provider ${device.backend} cannot be configured by this runtime")
+        }
+    }
+
+    /** Lets go of the loaded models of one kind of work. Only for a caller that knows none of them is running. */
+    fun unload(workload: MemoryInferenceWorkload) {
+        sessions.entries.filter { it.value.workload == workload }.forEach { (key, session) ->
+            if (sessions.remove(key, session)) {
+                ranBefore[key] = session.executionReport()
+                runCatching { session.close() }
+            }
         }
     }
 

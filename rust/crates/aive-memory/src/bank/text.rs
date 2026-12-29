@@ -16,7 +16,7 @@ use std::io::{Read, Write};
 use std::sync::Arc;
 
 /// The number of a text in `memory_text`.
-pub(super) type Name = i64;
+pub(crate) type Name = i64;
 
 /// Text shorter than this is a row of its own, shared by everything that says it, rather than a stretch of a chat.
 const MIN_STRETCH: usize = 16;
@@ -37,7 +37,7 @@ pub(super) struct Stretch {
 pub(super) type Text = Vec<Stretch>;
 
 /// 64-bit FNV-1a: finds a text by what it says without a second copy of it in an index.
-pub(super) fn text_key(text: &str) -> i64 {
+pub(crate) fn text_key(text: &str) -> i64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in text.as_bytes() {
         hash ^= u64::from(*byte);

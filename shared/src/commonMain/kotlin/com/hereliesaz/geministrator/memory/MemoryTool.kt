@@ -42,9 +42,6 @@ interface MemoryTool {
 /** [memories] of [total] active memories contain a term. */
 data class MemoryTermFrequency(val memories: Int, val total: Int)
 
-/** Above this many active memories the semantic index is HNSW rather than exact. */
-internal const val HNSW_THRESHOLD = 5_000
-
 /** Edge metadata naming the shared feature whose members the edge links (read as a hub). */
 internal const val EDGE_GROUP = "group"
 

@@ -1,67 +1,771 @@
-//! What GRIP reads over a lineage (`MemoryRecallIndex`): the physical banks' own indexes
-//! ([`BankRecall`], built once per bank and shared), composed at query time. Nothing here is a copy of a bank.
-//! A memory is found in the first bank that holds it (a lineage's own bank first); BM25's document counts, averages and word frequencies are the banks' sums
-//! less the memories masked (shadowed by an earlier bank's copy), so a score equals the one a
-//! single index over the merged lineage gives; a memory's links are the links of every bank that touches it,
-//! in lineage order.
+//! What GRIP reads over a lineage: the banks' files ([`Reading`]), composed while the question is asked. A [`Lineage`] lasts as long as one
+//! question and keeps only what it has already looked up, by number.
+//!
+//! A memory is found in the first bank that holds it (a lineage's own bank first); BM25's document counts, averages and word frequencies are the
+//! banks' sums less the memories an earlier bank's copy shadows, so a score equals the one a single bank with everything in it would give; a
+//! memory's links are the links of every bank that touches it, in lineage order.
 
 use super::assoc::{accumulate_association_evidence, accumulate_association_strength, fan_damping};
-use super::bank_recall::{group_key_of, BankRecall, EDGE_GROUP};
-use super::bm25::{Bm25Scoring, Lengths};
+use super::bm25::Lengths;
+use super::engine::MemoryQuery;
 use crate::bank::codec::cmp_utf16;
 use crate::bank::model::*;
-use crate::bank::store::SqlMemoryStore;
-use crate::bank::terms::{memory_terms, query_tokens};
+use crate::bank::reading::{group_of, LightLink, Reading};
+use crate::bank::rows::{EpisodeHead, Light};
+use crate::bank::tags::{tag_id, TAG_ID};
+use crate::bank::terms::tag_words;
+use crate::bank::text::Name;
 use crate::consolidate::language::{Pos, WordNetLexicon};
 use indexmap::{IndexMap, IndexSet};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::hash::Hash;
+use std::rc::Rc;
+use std::sync::Arc;
 
 const MAX_OUTLINE_DEPTH: usize = 64;
-/// Members of a hub reached either side of a memory.
-pub const HUB_WINDOW: usize = 32;
-/// The keyword relevance a weight-1 keyword earns.
-const KEYWORD_RELEVANCE: f32 = 0.9;
 
-/// A group of nodes sharing one feature (a session, a time bucket, a tag), joined through a hub.
-#[derive(Debug)]
-pub struct Hub {
-    pub members: Vec<MemoryNodeId>,
-    pub weight: f32,
-    pub family: Option<&'static str>,
-    pub positions: HashMap<MemoryNodeId, usize>,
+/// What a memory goes by for the length of a question: its number in the bank when there is one bank, and what every bank calls it (the hash of its
+/// id) when there are several.
+pub(crate) type Key = i64;
+
+/// Where a memory is: the first bank that holds it, and its number there.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Place {
+    pub(crate) bank: usize,
+    pub(crate) name: Name,
+    pub(crate) kind: MemoryNodeKind,
+    /// Where it stands among the bank's memories in the order they were written.
+    pub(crate) row: i64,
 }
 
-/// A traversal neighbour and the strength of the way to it.
-#[derive(Clone, Debug)]
-pub struct Neighbor {
-    pub id: MemoryNodeId,
-    pub weight: f32,
+/// A memory one step away, and the strength of the way to it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Neighbor {
+    pub(crate) key: Key,
+    pub(crate) weight: f32,
 }
 
-/// A memory's traversal neighbours (links joined pairwise) and the hubs it belongs to.
-#[derive(Debug, Default)]
-pub struct Adjacent {
-    pub direct: Vec<Neighbor>,
-    pub hubs: Vec<Arc<Hub>>,
-}
+type Cache<K, V> = RefCell<HashMap<K, V>>;
 
 /// The lineage view.
-#[derive(Debug)]
-pub struct RecallIndex {
-    pub parts: Vec<Arc<BankRecall>>,
+pub(crate) struct Lineage<'r, 'c> {
+    pub(crate) banks: &'r [Reading<'c>],
     valid_at: Option<i64>,
-    shadowed_nodes: Vec<HashSet<MemoryNodeId>>,
-    shadowed_edges: Vec<HashSet<MemoryEdgeId>>,
-    as_of_nodes: Option<Vec<Arc<MemoryNode>>>,
-    as_of_ids: Option<HashSet<MemoryNodeId>>,
-    lengths: OnceLock<Lengths>,
-    group_rank: OnceLock<HashMap<String, usize>>,
-    hubs: Mutex<HashMap<String, Option<Arc<Hub>>>>,
+    places: Cache<Key, Option<Place>>,
+    lights: Cache<Key, Rc<Light>>,
+    nodes: Cache<Key, Arc<MemoryNode>>,
+    keys: Cache<(usize, Name), Key>,
+    names: Cache<(usize, Key), Option<Name>>,
+    active: Cache<Key, bool>,
+    leaves: Cache<(usize, Name), Rc<HashMap<Name, Key>>>,
 }
 
-fn hub_family(edge: &MemoryEdge) -> Option<&'static str> {
-    let basis = edge.metadata.get("basis").map_or("", String::as_str);
+/// What `make` says of `key`, asked once.
+fn once<K: Eq + Hash + Copy, V: Clone>(
+    cache: &Cache<K, V>,
+    key: K,
+    make: impl FnOnce() -> Result<V>,
+) -> Result<V> {
+    if let Some(known) = cache.borrow().get(&key) {
+        return Ok(known.clone());
+    }
+    let made = make()?;
+    cache.borrow_mut().insert(key, made.clone());
+    Ok(made)
+}
+
+fn gone() -> MemoryError {
+    MemoryError::Corrupt("Memory database lost a memory while it was read".into())
+}
+
+impl<'r, 'c> Lineage<'r, 'c> {
+    /// A view over `banks` (own bank first); as of `valid_at` when given (lexical only).
+    pub(crate) fn new(banks: &'r [Reading<'c>], valid_at: Option<i64>) -> Self {
+        Self {
+            banks,
+            valid_at,
+            places: Cache::default(),
+            lights: Cache::default(),
+            nodes: Cache::default(),
+            keys: Cache::default(),
+            names: Cache::default(),
+            active: Cache::default(),
+            leaves: Cache::default(),
+        }
+    }
+
+    fn alone(&self) -> bool {
+        self.banks.len() == 1
+    }
+
+    // ---- names --------------------------------------------------------------------------------------------
+
+    pub(crate) fn key(&self, bank: usize, name: Name) -> Result<Key> {
+        if self.alone() {
+            return Ok(name);
+        }
+        once(&self.keys, (bank, name), || self.banks[bank].hash(name))
+    }
+
+    /// What `bank` calls `key`, whether or not it holds the memory.
+    fn name(&self, bank: usize, key: Key) -> Result<Option<Name>> {
+        if self.alone() {
+            return Ok(Some(key));
+        }
+        once(&self.names, (bank, key), || self.banks[bank].named(key))
+    }
+
+    /// The key of what every bank calls `text`.
+    pub(crate) fn find(&self, text: &str) -> Result<Option<Key>> {
+        for (bank, reading) in self.banks.iter().enumerate() {
+            if let Some(name) = reading.find(text)? {
+                return self.key(bank, name).map(Some);
+            }
+        }
+        Ok(None)
+    }
+
+    // ---- lookups: the first bank that holds a record answers --------------------------------------------------
+
+    pub(crate) fn place(&self, key: Key) -> Result<Option<Place>> {
+        once(&self.places, key, || {
+            for (bank, reading) in self.banks.iter().enumerate() {
+                let Some(name) = self.name(bank, key)? else {
+                    continue;
+                };
+                if let Some((kind, row)) = reading.kind(name)? {
+                    let place = Place {
+                        bank,
+                        name,
+                        kind,
+                        row,
+                    };
+                    return Ok(Some(place));
+                }
+            }
+            Ok(None)
+        })
+    }
+
+    pub(crate) fn is_of(&self, key: Key, kinds: &[MemoryNodeKind]) -> Result<bool> {
+        Ok(self.place(key)?.is_some_and(|p| kinds.contains(&p.kind)))
+    }
+
+    /// The memory's id.
+    pub(crate) fn id(&self, key: Key) -> Result<Arc<str>> {
+        let at = self.place(key)?.ok_or_else(gone)?;
+        self.banks[at.bank].text(at.name)
+    }
+
+    /// The memory without its words.
+    pub(crate) fn light(&self, key: Key) -> Result<Rc<Light>> {
+        once(&self.lights, key, || {
+            let at = self.place(key)?.ok_or_else(gone)?;
+            let light = self.banks[at.bank].light(at.name)?.ok_or_else(gone)?;
+            Ok(Rc::new(light))
+        })
+    }
+
+    /// The memory, whole.
+    pub(crate) fn node(&self, key: Key) -> Result<Arc<MemoryNode>> {
+        once(&self.nodes, key, || {
+            let at = self.place(key)?.ok_or_else(gone)?;
+            let node = self.banks[at.bank].node(at.name)?.ok_or_else(gone)?;
+            Ok(Arc::new(node))
+        })
+    }
+
+    /// The memory, whole, and not kept: for one that is read to be scored and may never be asked for again.
+    pub(crate) fn read(&self, key: Key) -> Result<Arc<MemoryNode>> {
+        if let Some(known) = self.nodes.borrow().get(&key) {
+            return Ok(known.clone());
+        }
+        let at = self.place(key)?.ok_or_else(gone)?;
+        Ok(Arc::new(
+            self.banks[at.bank].node(at.name)?.ok_or_else(gone)?,
+        ))
+    }
+
+    /// The lineage's memories among what each bank says of itself.
+    fn all(&self, of: impl Fn(&Reading<'c>) -> Result<Vec<Name>>) -> Result<HashSet<Key>> {
+        let mut out = HashSet::new();
+        for (bank, reading) in self.banks.iter().enumerate() {
+            for name in of(reading)? {
+                let key = self.key(bank, name)?;
+                if self.is_active_in(bank, key)? {
+                    out.insert(key);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// The recallable memories of one kind.
+    pub(crate) fn of_kind(&self, kind: MemoryNodeKind) -> Result<HashSet<Key>> {
+        self.all(|bank| bank.of_kind(kind))
+    }
+
+    /// The recallable tags whose words `phrase` may hold.
+    pub(crate) fn tags_within(&self, phrase: &str) -> Result<HashSet<Key>> {
+        self.all(|bank| bank.tags_within(phrase))
+    }
+
+    /// How alike `unit` and the vector saved for the memory in `space` are, from the first bank that keeps one.
+    pub(crate) fn alike_to(&self, space: &str, key: Key, unit: &[f32]) -> Result<Option<f32>> {
+        for (bank, reading) in self.banks.iter().enumerate() {
+            if let (Some(space), Some(name)) = (reading.find(space)?, self.name(bank, key)?) {
+                if let Some(alike) = reading.alike_to(space, name, unit)? {
+                    return Ok(Some(alike));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Recallable: clerk-made, and, as of a time, valid by then in some bank (a tag may be said first in an ancestor's).
+    pub(crate) fn is_active(&self, key: Key) -> Result<bool> {
+        let Some(place) = self.place(key)? else {
+            return Ok(false);
+        };
+        let Some(at) = self.valid_at else {
+            return Ok(place.kind.is_clerk_memory());
+        };
+        if !place.kind.is_clerk_memory() {
+            return Ok(false);
+        }
+        once(&self.active, key, || {
+            for (bank, reading) in self.banks.iter().enumerate() {
+                if let Some(name) = self.name(bank, key)? {
+                    if reading.light(name)?.is_some_and(|l| l.valid_from <= at) {
+                        return Ok(true);
+                    }
+                }
+            }
+            Ok(false)
+        })
+    }
+
+    /// Whether `bank`'s copy of the memory is the one the lineage reads, and recallable.
+    fn is_active_in(&self, bank: usize, key: Key) -> Result<bool> {
+        Ok(self.place(key)?.is_some_and(|p| p.bank == bank) && self.is_active(key)?)
+    }
+
+    // ---- words, from the banks' own word tables ------------------------------------------------------------
+
+    /// How long the recallable memories of the lineage are together.
+    pub(crate) fn lengths(&self) -> Result<Lengths> {
+        let mut all = Lengths::default();
+        if self.valid_at.is_some() {
+            for (bank, reading) in self.banks.iter().enumerate() {
+                let mut then = Vec::new();
+                reading.each_light(|name, _, _| {
+                    then.push(name);
+                    Ok(())
+                })?;
+                for name in then {
+                    if self.is_active_in(bank, self.key(bank, name)?)? {
+                        all = all.with(&reading.node(name)?.ok_or_else(gone)?);
+                    }
+                }
+            }
+            return Ok(all);
+        }
+        for (bank, reading) in self.banks.iter().enumerate() {
+            all = all.plus(reading.lengths()?);
+            for name in self.shadowed(bank)? {
+                let node = reading.node(name)?.ok_or_else(gone)?;
+                all = all.less(Lengths::default().with(&node));
+            }
+        }
+        Ok(all)
+    }
+
+    /// The clerk-made memories of `bank` that an earlier bank holds too: looked for from whichever side has fewer.
+    fn shadowed(&self, bank: usize) -> Result<HashSet<Name>> {
+        let mut out = HashSet::new();
+        let count = |b: usize| -> Result<i64> { Ok(self.banks[b].lengths()?.documents) };
+        for earlier in 0..bank {
+            let (from, to) = if count(earlier)? <= count(bank)? {
+                (earlier, bank)
+            } else {
+                (bank, earlier)
+            };
+            self.banks[from].each_hash(|name, hash| {
+                if let Some(there) = self.banks[to].named(hash)? {
+                    if self.banks[to].kind(there)?.is_some() {
+                        out.insert(if from == bank { name } else { there });
+                    }
+                }
+                Ok(())
+            })?;
+        }
+        Ok(out)
+    }
+
+    /// The recallable memories that hold `term`.
+    pub(crate) fn holders(&self, term: &str) -> Result<HashSet<Key>> {
+        self.all(|bank| bank.holders(term))
+    }
+
+    /// The recallable memories that may hold `phrase` (lowercase) word for word: those that hold its longest word, or when that may be the
+    /// end or the start of a longer one, those that hold a word it is in. Every one of them when the phrase has no word.
+    pub(crate) fn may_say(&self, phrase: &str) -> Result<HashSet<Key>> {
+        let words = crate::bank::terms::phrase_words(phrase);
+        let longest = words
+            .iter()
+            .max_by_key(|(word, whole)| (*whole, word.len()))
+            .cloned();
+        self.all(|bank| match &longest {
+            Some((word, true)) => bank.holders(word),
+            Some((word, false)) => Ok(bank.holders_of_part(word)?.into_iter().collect()),
+            None => {
+                let mut all = Vec::new();
+                bank.each_light(|name, _, _| {
+                    all.push(name);
+                    Ok(())
+                })?;
+                Ok(all)
+            }
+        })
+    }
+
+    // ---- tags by their words --------------------------------------------------------------------------------
+
+    /// What the tag `key` says; none when it is no tag.
+    pub(crate) fn tag_text(&self, key: Key) -> Result<Option<Arc<str>>> {
+        const TAGS: &[MemoryNodeKind] = &[MemoryNodeKind::NounTag, MemoryNodeKind::VerbTag];
+        if !self.is_of(key, TAGS)? {
+            return Ok(None);
+        }
+        let id = self.id(key)?;
+        Ok(id.strip_prefix(TAG_ID).map(Arc::from))
+    }
+
+    /// The tags matched by any of `terms` ([`tag_words`]) and the memories that hold them.
+    fn match_tags(&self, terms: &IndexSet<String>) -> Result<HashSet<Key>> {
+        let mut tags: HashSet<Key> = HashSet::new();
+        for term in terms {
+            if let Some(tag) = self.find(&tag_id(term))? {
+                if self.tag_text(tag)?.is_some() && self.is_active(tag)? {
+                    tags.insert(tag);
+                }
+            }
+            for key in self.holders(term)? {
+                if !tags.contains(&key)
+                    && self
+                        .tag_text(key)?
+                        .is_some_and(|text| tag_words(&text).contains(term))
+                {
+                    tags.insert(key);
+                }
+            }
+        }
+        let mut out = tags.clone();
+        for tag in tags {
+            for (bank, reading) in self.banks.iter().enumerate() {
+                let Some(name) = self.name(bank, tag)? else {
+                    continue;
+                };
+                for holder in reading.tagged(name)? {
+                    let key = self.key(bank, holder)?;
+                    if self.is_active(key)? {
+                        out.insert(key);
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// How many memories `term` finds by tag: the tags and what holds them.
+    pub(crate) fn keyword_memory_count(&self, term: &str) -> Result<usize> {
+        Ok(self.match_tags(&IndexSet::from([term.to_string()]))?.len())
+    }
+
+    /// The memories found by tag for `terms` and for the adjacent pairs and triples of `tokens`. A single word is also tried in its base forms
+    /// ([`keyword_forms`]) when a lexicon is loaded.
+    pub(crate) fn keyword_matches(
+        &self,
+        tokens: &[String],
+        terms: &[String],
+        word_net: Option<&dyn WordNetLexicon>,
+    ) -> Result<HashSet<Key>> {
+        if terms.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let mut tried: IndexSet<String> = IndexSet::new();
+        for term in terms {
+            tried.insert(term.clone());
+            tried.extend(keyword_forms(term, word_net));
+        }
+        for n in 2..=3 {
+            tried.extend(tokens.windows(n).map(|w| w.join(" ")));
+        }
+        self.match_tags(&tried)
+    }
+
+    /// The tags the memory `key` holds, by number in each bank.
+    pub(crate) fn tags_of(&self, key: Key) -> Result<Vec<Key>> {
+        let mut out = Vec::new();
+        for (bank, reading) in self.banks.iter().enumerate() {
+            if let Some(name) = self.name(bank, key)? {
+                for tag in reading.tags(name)? {
+                    out.push(self.key(bank, tag)?);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// The memories that hold a tag linked to one of `tags` in `space`, and how near each is.
+    pub(crate) fn near_tags(&self, space: &str, tags: &HashSet<Key>) -> Result<HashMap<Key, f32>> {
+        let mut near: HashMap<Key, f32> = HashMap::new();
+        for (bank, reading) in self.banks.iter().enumerate() {
+            let mut asked = HashSet::new();
+            for tag in tags {
+                asked.extend(self.name(bank, *tag)?);
+            }
+            for (name, closeness) in reading.near_tags(space, &asked)? {
+                let held = near.entry(self.key(bank, name)?).or_default();
+                *held = held.max(closeness);
+            }
+        }
+        Ok(near)
+    }
+
+    // ---- links, read from every bank that touches a memory, in lineage order -----------------------------------
+
+    /// Every link at `key` in the lineage: each bank's, own bank first, a link an earlier bank holds once. With each, its bank and its two ends.
+    fn links(&self, key: Key) -> Result<Vec<(usize, LightLink, Key, Key)>> {
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for (bank, reading) in self.banks.iter().enumerate() {
+            let Some(name) = self.name(bank, key)? else {
+                continue;
+            };
+            for link in reading.links(name)? {
+                if self.alone() || seen.insert(link.key) {
+                    let (from, to) = (self.key(bank, link.from)?, self.key(bank, link.to)?);
+                    out.push((bank, link, from, to));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn partners_of(&self, key: Key) -> Result<Vec<Key>> {
+        Ok(self
+            .links(key)?
+            .into_iter()
+            .filter(|(_, l, _, _)| l.relation == MemoryRelationKind::Diverges)
+            .map(|(_, _, from, to)| if from == key { to } else { from })
+            .collect())
+    }
+
+    fn held_nodes(&self, keys: &IndexSet<Key>) -> Result<Vec<Arc<MemoryNode>>> {
+        let mut out = Vec::new();
+        for key in keys {
+            if self.place(*key)?.is_some() {
+                out.push(self.node(*key)?);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Every divergent partner of `key`, including out-of-scope ones: a marked pair is one unit.
+    pub(crate) fn conflicts_for(&self, key: Key) -> Result<Vec<Arc<MemoryNode>>> {
+        self.held_nodes(&self.partners_of(key)?.into_iter().collect())
+    }
+
+    /// Deliberations citing `key` or any of its divergent partners, oldest first.
+    pub(crate) fn deliberations_for(&self, key: Key) -> Result<Vec<Arc<MemoryNode>>> {
+        let mut citing: IndexSet<Key> = IndexSet::new();
+        for who in std::iter::once(key).chain(self.partners_of(key)?) {
+            citing.extend(
+                self.links(who)?
+                    .into_iter()
+                    .filter(|(_, l, _, to)| {
+                        l.relation == MemoryRelationKind::Deliberates && *to == who
+                    })
+                    .map(|(_, _, from, _)| from),
+            );
+        }
+        let mut nodes = self.held_nodes(&citing)?;
+        nodes.sort_by_key(|n| n.created_at_epoch_millis);
+        Ok(nodes)
+    }
+
+    // ---- outlines -------------------------------------------------------------------------------------------
+
+    fn outline_parent_of(&self, key: Key) -> Result<Option<Key>> {
+        Ok(self
+            .links(key)?
+            .into_iter()
+            .rfind(|(_, l, _, to)| l.relation == MemoryRelationKind::Outlines && *to == key)
+            .map(|(_, _, from, _)| from))
+    }
+
+    /// The leaf paragraph of each section of `episode`, by the numbers `bank` gives them: of several, the one with the smallest id.
+    fn leaves_of(&self, bank: usize, episode: Name) -> Result<Rc<HashMap<Name, Key>>> {
+        once(&self.leaves, (bank, episode), || {
+            let mut out: HashMap<Name, Key> = HashMap::new();
+            for (leaf, sections) in self.banks[bank].outline_leaves(episode)? {
+                let leaf = self.key(bank, leaf)?;
+                if self.place(leaf)?.is_none_or(|p| p.bank != bank) {
+                    continue;
+                }
+                for section in sections {
+                    let earlier = match out.get(&section) {
+                        Some(held) => cmp_utf16(&*self.id(leaf)?, &*self.id(*held)?).is_lt(),
+                        None => true,
+                    };
+                    if earlier {
+                        out.insert(section, leaf);
+                    }
+                }
+            }
+            Ok(Rc::new(out))
+        })
+    }
+
+    /// The summary-tree levels above `key`, root first: from the leaf paragraph of its first source section up to the root, the leaf
+    /// itself excluded; or just its episode's root.
+    pub(crate) fn outline_for(&self, key: Key) -> Result<Vec<Arc<MemoryNode>>> {
+        let light = self.light(key)?;
+        let home = self.place(key)?.ok_or_else(gone)?.bank;
+        let mut leaf = None;
+        for bank in 0..self.banks.len() {
+            let there = |name: Name| self.name(bank, self.key(home, name)?);
+            for section in &light.sections {
+                let Some(section) = there(*section)? else {
+                    continue;
+                };
+                for episode in &light.episodes {
+                    if let Some(episode) = there(*episode)? {
+                        leaf = leaf.or(self.leaves_of(bank, episode)?.get(&section).copied());
+                    }
+                }
+            }
+        }
+        let mut path: IndexSet<Key> = IndexSet::new();
+        if let Some(leaf) = leaf {
+            let mut at = self.outline_parent_of(leaf)?;
+            while let Some(current) = at.filter(|_| path.len() < MAX_OUTLINE_DEPTH) {
+                if !path.insert(current) {
+                    break;
+                }
+                at = self.outline_parent_of(current)?;
+            }
+            path.reverse();
+        } else if let [episode] = light.episodes[..] {
+            let episode = self.banks[home].text(episode)?;
+            if let Some(root) = self.find(&format!("outline:{episode}:0"))? {
+                if let Some(at) = self.place(root)? {
+                    if !self.banks[at.bank].is_outline_leaf(at.name)? {
+                        path.insert(root);
+                    }
+                }
+            }
+        }
+        self.held_nodes(&path)
+    }
+
+    // ---- scope ----------------------------------------------------------------------------------------------
+
+    /// The memories of the episodes `query`'s scope admits, and how near each is to it: the nearest episode of each counts. A tag is of every
+    /// episode a memory that holds it is of. Without a project to keep to, only those that are nearer than the rest.
+    pub(crate) fn affinities(&self, query: &MemoryQuery) -> Result<HashMap<Key, f32>> {
+        let mut out: HashMap<Key, f32> = HashMap::new();
+        if !query.has_affinity() {
+            return Ok(out);
+        }
+        // The first bank that has an episode says what it is.
+        let mut episodes: HashMap<Key, Option<f32>> = HashMap::new();
+        for (bank, reading) in self.banks.iter().enumerate() {
+            reading.each_episode(|name, head| {
+                episodes
+                    .entry(self.key(bank, name)?)
+                    .or_insert_with(|| affinity(query, &head));
+                Ok(())
+            })?;
+        }
+        let narrowed = query.scope.project_id.is_some();
+        for (episode, near) in episodes {
+            let Some(near) = near.filter(|n| narrowed || *n > 0.0) else {
+                continue;
+            };
+            for (bank, reading) in self.banks.iter().enumerate() {
+                let Some(name) = self.name(bank, episode)? else {
+                    continue;
+                };
+                for memory in reading.in_episode(name)? {
+                    let held = out.entry(self.key(bank, memory)?).or_default();
+                    *held = held.max(near);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    // ---- the walk -------------------------------------------------------------------------------------------
+
+    /// A summary tree or a pair's summary is a way to look at memories, and no way between them.
+    fn is_view(&self, key: Key) -> Result<bool> {
+        self.is_of(key, &[MemoryNodeKind::Outline, MemoryNodeKind::PairSummary])
+    }
+
+    /// What is one step from `key`: a tag is next to the memories that hold it, and links between the same two add up only where they are
+    /// independent evidence. A link that names a `group` is membership of it, and leads to the group's [`Hub`] instead.
+    fn step(&self, key: Key, hubs: &mut Hubs) -> Result<Step> {
+        let mut held: IndexMap<Key, f32> = IndexMap::new();
+        for (bank, reading) in self.banks.iter().enumerate() {
+            let Some(name) = self.name(bank, key)? else {
+                continue;
+            };
+            let mut there: Vec<(Name, f32)> = Vec::new();
+            reading.held(name, |other, weight| there.push((other, weight.min(1.0))))?;
+            for (other, weight) in there {
+                let strength = held.entry(self.key(bank, other)?).or_default();
+                *strength = strength.max(weight);
+            }
+        }
+        let mut direct: Vec<Neighbor> = held
+            .into_iter()
+            .map(|(key, weight)| Neighbor { key, weight })
+            .collect();
+        let mut evidence: IndexMap<Key, Vec<(usize, LightLink)>> = IndexMap::new();
+        let mut groups: IndexSet<String> = IndexSet::new();
+        for (bank, link, from, to) in self.links(key)? {
+            if !link.relation.is_recall_traversable() || self.is_view(from)? || self.is_view(to)? {
+                continue;
+            }
+            if GROUPED.contains(&link.relation) {
+                let whole = self.banks[bank].link(link.row)?;
+                if let Some(group) = group_of(&whole) {
+                    groups.insert(hub_key(&whole, group));
+                    continue;
+                }
+            }
+            let other = if from == key { to } else { from };
+            evidence.entry(other).or_default().push((bank, link));
+        }
+        for (key, links) in evidence {
+            let weight = if let [(_, link)] = links[..] {
+                accumulate_association_strength([link.weight])
+            } else {
+                let whole: Vec<MemoryEdge> = links
+                    .iter()
+                    .map(|(bank, link)| self.banks[*bank].link(link.row))
+                    .collect::<Result<_>>()?;
+                accumulate_association_evidence(&whole.iter().collect::<Vec<_>>())
+            };
+            if weight > 0.0 {
+                direct.push(Neighbor { key, weight });
+            }
+        }
+        if groups.is_empty() {
+            return Ok(Step {
+                links: direct.len(),
+                neighbors: direct,
+            });
+        }
+        let mut of: Vec<(usize, &Hub)> = Vec::new();
+        let hubs = hubs.get(self)?;
+        for group in &groups {
+            of.extend(
+                hubs.get_full(group)
+                    .filter(|(_, _, hub)| hub.members.contains(&key))
+                    .map(|(at, _, hub)| (at, hub)),
+            );
+        }
+        of.sort_unstable_by_key(|(at, _)| *at);
+        Ok(Step {
+            links: direct.len() + of.len(),
+            neighbors: through_hubs(key, &direct, of.into_iter().map(|(_, hub)| hub)),
+        })
+    }
+
+    /// Every group of the lineage, in the order its links first name them.
+    fn hubs(&self) -> Result<IndexMap<String, Hub>> {
+        let mut links: IndexMap<String, Vec<(MemoryEdge, Key, Key)>> = IndexMap::new();
+        let mut seen = HashSet::new();
+        for reading in self.banks {
+            for link in reading.links_of_groups()? {
+                let (Some(from), Some(to)) =
+                    (self.find(&link.from.value)?, self.find(&link.to.value)?)
+                else {
+                    continue;
+                };
+                let group = group_of(&link).map(|g| hub_key(&link, g));
+                if self.is_view(from)? || self.is_view(to)? || !seen.insert(link.id.clone()) {
+                    continue;
+                }
+                let of = links.entry(group.unwrap_or_default()).or_default();
+                of.push((link, from, to));
+            }
+        }
+        let mut out = IndexMap::new();
+        for (key, links) in links {
+            let members: IndexSet<Key> = links.iter().flat_map(|l| [l.1, l.2]).collect();
+            let mut dated = Vec::with_capacity(members.len());
+            for member in members {
+                if self.place(member)?.is_some() {
+                    dated.push((self.light(member)?.created_at, self.id(member)?, member));
+                }
+            }
+            dated.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| cmp_utf16(&a.1, &b.1)));
+            // The newest link's weight stands for the group; ties by id, the later wins.
+            let newest = links.iter().map(|l| &l.0).max_by(|a, b| {
+                a.created_at_epoch_millis
+                    .cmp(&b.created_at_epoch_millis)
+                    .then_with(|| cmp_utf16(&a.id.value, &b.id.value))
+            });
+            if let (Some(newest), true) = (newest, dated.len() > 1) {
+                let hub = Hub {
+                    weight: newest.weight.clamp(0.0, 1.0),
+                    family: hub_family(newest),
+                    members: dated.into_iter().map(|(_, _, member)| member).collect(),
+                };
+                out.insert(key, hub);
+            }
+        }
+        Ok(out)
+    }
+
+    /// A walker over the lineage's links; it remembers each memory's neighbours.
+    pub(crate) fn walk(&self) -> Walk<'_, 'r, 'c> {
+        Walk {
+            lineage: self,
+            hubs: Hubs::default(),
+            steps: HashMap::new(),
+        }
+    }
+}
+
+/// The relations a link that is membership of a group may have.
+const GROUPED: [MemoryRelationKind; 2] = [
+    MemoryRelationKind::SimilarTo,
+    MemoryRelationKind::AssociatedWith,
+];
+/// Members of a hub reached either side of a memory.
+const HUB_WINDOW: usize = 32;
+
+/// Memories that share one feature (a session, a time bucket), joined through it: in the order they were made.
+#[derive(Debug)]
+struct Hub {
+    members: Vec<Key>,
+    weight: f32,
+    family: Option<&'static str>,
+}
+
+fn hub_key(link: &MemoryEdge, group: &str) -> String {
+    let basis = link.metadata.get("basis").map_or("", String::as_str);
+    format!("{basis}|{group}")
+}
+
+fn hub_family(link: &MemoryEdge) -> Option<&'static str> {
+    let basis = link.metadata.get("basis").map_or("", String::as_str);
     if basis.starts_with("scope:") {
         Some("scope")
     } else if basis.starts_with("temporal:") {
@@ -71,619 +775,107 @@ fn hub_family(edge: &MemoryEdge) -> Option<&'static str> {
     }
 }
 
-impl RecallIndex {
-    /// A view over `parts` (own bank first); as of `valid_at` when given (lexical only).
-    pub fn new(parts: Vec<Arc<BankRecall>>, valid_at: Option<i64>) -> Self {
-        let shadowed_nodes: Vec<HashSet<MemoryNodeId>> = parts
-            .iter()
-            .enumerate()
-            .map(|(j, part)| {
-                if j == 0 {
-                    HashSet::new()
-                } else {
-                    part.node_ids()
-                        .filter(|id| parts[..j].iter().any(|p| p.has_node(id)))
-                        .cloned()
-                        .collect()
-                }
-            })
-            .collect();
-        let shadowed_edges: Vec<HashSet<MemoryEdgeId>> = parts
-            .iter()
-            .enumerate()
-            .map(|(j, part)| {
-                if j == 0 {
-                    HashSet::new()
-                } else {
-                    part.edge_ids
-                        .iter()
-                        .filter(|id| parts[..j].iter().any(|p| p.edge_ids.contains(*id)))
-                        .cloned()
-                        .collect()
-                }
-            })
-            .collect();
-        let mut index = Self {
-            parts,
-            valid_at,
-            shadowed_nodes,
-            shadowed_edges,
-            as_of_nodes: None,
-            as_of_ids: None,
-            lengths: OnceLock::new(),
-            group_rank: OnceLock::new(),
-            hubs: Mutex::new(HashMap::new()),
-        };
-        if let Some(at) = valid_at {
-            let nodes: Vec<Arc<MemoryNode>> = index
-                .valid_at_in(at)
-                .into_iter()
-                .filter(|n| n.kind.is_clerk_memory())
-                .collect();
-            index.as_of_ids = Some(nodes.iter().map(|n| n.id.clone()).collect());
-            index.as_of_nodes = Some(nodes);
+/// The groups, read once a walk comes to one.
+#[derive(Debug, Default)]
+struct Hubs(Option<IndexMap<String, Hub>>);
+
+impl Hubs {
+    fn get(&mut self, lineage: &Lineage<'_, '_>) -> Result<&IndexMap<String, Hub>> {
+        if self.0.is_none() {
+            self.0 = Some(lineage.hubs()?);
         }
-        index
-    }
-
-    /// Whether this view reads exactly these banks at exactly these revisions.
-    pub fn is_for(&self, identities: &[(String, i64)]) -> bool {
-        self.valid_at.is_none()
-            && self.parts.len() == identities.len()
-            && self
-                .parts
-                .iter()
-                .zip(identities)
-                .all(|(p, (id, rev))| &p.identity == id && p.revision() == *rev)
-    }
-
-    // ---- lookups: the first bank that holds a record answers --------------------------------------------------
-
-    pub fn node(&self, id: &MemoryNodeId) -> Option<Arc<MemoryNode>> {
-        self.parts.iter().find_map(|p| p.node(id)).cloned()
-    }
-
-    pub fn episode(&self, id: &MemoryEpisodeId) -> Option<Arc<MemoryEpisode>> {
-        self.parts.iter().find_map(|p| p.episode(id)).cloned()
-    }
-
-    // ---- which memories are recallable --------------------------------------------------------------------
-
-    /// [`MemoryValidTime.validAt`] over the lineage these banks make, without merging them.
-    fn valid_at_in(&self, at: i64) -> Vec<Arc<MemoryNode>> {
-        let mut seen = HashSet::new();
-        let mut out = Vec::new();
-        for part in &self.parts {
-            for node in &part.snapshot.nodes {
-                // A tag is one record in every bank, and may be said first in an ancestor's.
-                if node.valid_from_epoch_millis <= at && seen.insert(node.id.clone()) {
-                    out.push(node.clone());
-                }
-            }
-        }
-        out
-    }
-
-    /// Recallable: clerk-made, and, as of a time, valid by then.
-    pub fn is_active(&self, id: &MemoryNodeId) -> bool {
-        if let Some(ids) = &self.as_of_ids {
-            return ids.contains(id);
-        }
-        self.node(id).is_some_and(|n| n.kind.is_clerk_memory())
-    }
-
-    fn is_active_in(&self, part: usize, id: &MemoryNodeId) -> bool {
-        !self.shadowed_nodes[part].contains(id) && self.is_active(id)
-    }
-
-    /// Every recallable memory, own bank first, each bank in rowid order.
-    pub fn active_list(&self) -> Vec<Arc<MemoryNode>> {
-        if let Some(n) = &self.as_of_nodes {
-            return n.clone();
-        }
-        let mut out = Vec::new();
-        for (j, part) in self.parts.iter().enumerate() {
-            for node in &part.snapshot.nodes {
-                if node.kind.is_clerk_memory() && !self.shadowed_nodes[j].contains(&node.id) {
-                    out.push(node.clone());
-                }
-            }
-        }
-        out
-    }
-
-    // ---- BM25 over the lineage's recallable memories, from the banks' own word tables ------------------------
-
-    /// How long the recallable memories are together: the banks' own counts less the memories masked.
-    fn lengths(&self) -> Lengths {
-        *self.lengths.get_or_init(|| {
-            let mut all = Lengths::default();
-            for (j, part) in self.parts.iter().enumerate() {
-                let masked = part
-                    .snapshot
-                    .nodes
-                    .iter()
-                    .filter(|n| n.kind.is_clerk_memory() && !self.is_active_in(j, &n.id))
-                    .fold(Lengths::default(), |sum, n| sum.with(n));
-                all = all.plus(part.lengths.less(masked));
-            }
-            all
-        })
-    }
-
-    /// How many memories can be recalled.
-    pub fn active_count(&self) -> usize {
-        self.lengths().documents.max(0) as usize
-    }
-
-    /// The recallable memories that hold each of `terms`. `stores` are the banks of [`Self::parts`], in the same order: they keep the
-    /// words on disk. A store may be ahead of what this view read, and what it has since is left out.
-    pub fn holders<'s>(
-        &self,
-        stores: impl IntoIterator<Item = &'s SqlMemoryStore>,
-        terms: &[String],
-    ) -> Result<HashMap<String, HashSet<MemoryNodeId>>> {
-        let mut out: HashMap<String, HashSet<MemoryNodeId>> =
-            terms.iter().map(|t| (t.clone(), HashSet::new())).collect();
-        for (j, store) in stores.into_iter().enumerate() {
-            for (term, held) in terms.iter().zip(store.memories_with_terms(terms)?) {
-                let held = held
-                    .into_iter()
-                    .filter(|id| self.parts[j].has_node(id) && self.is_active_in(j, id));
-                out.entry(term.clone()).or_default().extend(held);
-            }
-        }
-        Ok(out)
-    }
-
-    /// What a score of the words in `holders` is measured against: the recallable memories of the whole lineage.
-    pub fn bm25_scoring(&self, holders: &HashMap<String, HashSet<MemoryNodeId>>) -> Bm25Scoring {
-        Bm25Scoring::new(
-            self.lengths(),
-            holders.iter().map(|(t, held)| (t.clone(), held.len())),
-        )
-    }
-
-    // ---- links, read from every bank that touches a memory, in lineage order -----------------------------------
-
-    /// Every link at `id` in the lineage: each bank's, own bank first, a link an earlier bank holds once.
-    pub fn edges_at(&self, id: &MemoryNodeId) -> Vec<Arc<MemoryEdge>> {
-        if self.parts.len() == 1 {
-            return self.parts[0].edges_at(id).cloned().collect();
-        }
-        self.parts
-            .iter()
-            .enumerate()
-            .flat_map(|(j, p)| {
-                p.edges_at(id)
-                    .filter(move |e| !self.shadowed_edges[j].contains(&e.id))
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
-            .collect()
-    }
-
-    fn partners_of(&self, id: &MemoryNodeId) -> Vec<MemoryNodeId> {
-        self.edges_at(id)
-            .iter()
-            .filter(|e| e.relation == MemoryRelationKind::Diverges)
-            .map(|e| e.other(id).clone())
-            .collect()
-    }
-
-    fn deliberations_citing(&self, id: &MemoryNodeId) -> Vec<MemoryNodeId> {
-        self.edges_at(id)
-            .iter()
-            .filter(|e| e.relation == MemoryRelationKind::Deliberates && &e.to == id)
-            .map(|e| e.from.clone())
-            .collect()
-    }
-
-    fn outline_parent_of(&self, id: &MemoryNodeId) -> Option<MemoryNodeId> {
-        self.edges_at(id)
-            .iter()
-            .rfind(|e| e.relation == MemoryRelationKind::Outlines && &e.to == id)
-            .map(|e| e.from.clone())
-    }
-
-    fn outline_leaf_of(&self, section: &MemorySectionId) -> Option<Arc<MemoryNode>> {
-        (0..self.parts.len())
-            .filter_map(|j| {
-                self.parts[j]
-                    .outline_leaf(section)
-                    .filter(|n| !self.shadowed_nodes[j].contains(&n.id))
-                    .cloned()
-            })
-            .min_by(|a, b| cmp_utf16(&a.id.value, &b.id.value))
-    }
-
-    /// The summary-tree levels above `memory`, root first: from the leaf paragraph of its first source
-    /// section up to the root, the leaf itself excluded; or just its episode's root.
-    pub fn outline_for(&self, memory: &MemoryNode) -> Vec<Arc<MemoryNode>> {
-        if let Some(leaf) = memory
-            .source_section_ids
-            .iter()
-            .find_map(|s| self.outline_leaf_of(s))
-        {
-            let mut path = Vec::new();
-            let mut at = self.outline_parent_of(&leaf.id);
-            while let Some(current) = at {
-                if path.len() >= MAX_OUTLINE_DEPTH {
-                    break;
-                }
-                if let Some(n) = self.node(&current) {
-                    path.push(n);
-                }
-                at = self.outline_parent_of(&current);
-            }
-            path.reverse();
-            return path;
-        }
-        if memory.source_episode_ids.len() == 1 {
-            if let Some(root) = self.node(&MemoryNodeId::new(format!(
-                "outline:{}:0",
-                memory.source_episode_ids[0].value
-            ))) {
-                return if root
-                    .metadata
-                    .get(super::bank_recall::OUTLINE_LEAF)
-                    .map(String::as_str)
-                    == Some("true")
-                {
-                    Vec::new()
-                } else {
-                    vec![root]
-                };
-            }
-        }
-        Vec::new()
-    }
-
-    /// The words of a memory for tag-address matching (`terms`): its text and metadata.
-    pub fn terms(&self, node: &MemoryNode) -> HashSet<String> {
-        let mut out: HashSet<String> = memory_terms(&node.text).into_iter().collect();
-        for v in node.metadata.values() {
-            out.extend(memory_terms(v));
-        }
-        out
-    }
-
-    pub fn lower_text(&self, node: &MemoryNode) -> String {
-        node.text.trim().to_lowercase()
-    }
-
-    // ---- tags by their words --------------------------------------------------------------------------------
-
-    /// The memories that hold the tag `tag`, from every bank.
-    fn indexed_from(&self, tag: &MemoryNodeId) -> Vec<MemoryNodeId> {
-        self.parts
-            .iter()
-            .flat_map(|p| p.holders_of(tag))
-            .map(|(n, _)| n.id.clone())
-            .filter(|id| self.is_active(id))
-            .collect()
-    }
-
-    /// The episodes a memory came from; for a tag, those of every memory that holds it.
-    pub fn episodes_of(&self, node: &MemoryNode) -> HashSet<MemoryEpisodeId> {
-        self.parts
-            .iter()
-            .flat_map(|p| p.holders_of(&node.id))
-            .flat_map(|(n, _)| &n.source_episode_ids)
-            .chain(&node.source_episode_ids)
-            .cloned()
-            .collect()
-    }
-
-    /// The tags matched by any of `terms` ([`tag_words`](crate::bank::terms::tag_words)) and the memories they index.
-    fn match_tags<'t>(&self, terms: impl IntoIterator<Item = &'t String>) -> HashSet<MemoryNodeId> {
-        let mut out: HashSet<MemoryNodeId> = HashSet::new();
-        let mut seen = HashSet::new();
-        for term in terms.into_iter().filter(|t| seen.insert(t.as_str())) {
-            for (j, part) in self.parts.iter().enumerate() {
-                for tag in part.tags_named(term) {
-                    if self.is_active_in(j, tag) && out.insert(tag.clone()) {
-                        out.extend(self.indexed_from(tag));
-                    }
-                }
-            }
-        }
-        out
-    }
-
-    /// How many memories `term` finds by tag: the tags and what they index.
-    pub fn keyword_memory_count(&self, term: &str) -> usize {
-        self.match_tags([&term.to_string()]).len()
-    }
-
-    /// The memories of `scoped` found by tag for `terms` and the adjacent pairs and triples of the query, each a little under an exact
-    /// match. A single word is also tried in its base forms (`keyword_forms`) when a lexicon is loaded.
-    pub fn keyword_matches(
-        &self,
-        query_text: &str,
-        terms: &[String],
-        scoped: &dyn Fn(&MemoryNodeId) -> bool,
-        word_net: Option<&dyn WordNetLexicon>,
-    ) -> HashMap<MemoryNodeId, f32> {
-        if terms.is_empty() {
-            return HashMap::new();
-        }
-        let tokens = query_tokens(query_text);
-        let mut tried: Vec<String> = Vec::with_capacity(terms.len());
-        for term in terms {
-            tried.push(term.clone());
-            tried.extend(keyword_forms(term, word_net));
-        }
-        for n in 2..=3 {
-            tried.extend(tokens.windows(n).map(|w| w.join(" ")));
-        }
-        self.match_tags(&tried)
-            .into_iter()
-            .filter(|id| scoped(id))
-            .map(|id| (id, KEYWORD_RELEVANCE))
-            .collect()
-    }
-
-    // ---- divergences, deliberations, valid time ---------------------------------------------------------------
-
-    /// Every divergent partner of `id`, including out-of-scope ones: a marked pair is one unit.
-    pub fn conflicts_for(&self, id: &MemoryNodeId) -> Vec<Arc<MemoryNode>> {
-        let mut seen = HashSet::new();
-        self.partners_of(id)
-            .iter()
-            .filter_map(|p| self.node(p))
-            .filter(|n| seen.insert(n.id.clone()))
-            .collect()
-    }
-
-    /// Deliberations citing `id` or any of its divergent partners, oldest first.
-    pub fn deliberations_for(&self, id: &MemoryNodeId) -> Vec<Arc<MemoryNode>> {
-        let mut ids: IndexSet<MemoryNodeId> = IndexSet::new();
-        for who in std::iter::once(id.clone()).chain(self.partners_of(id)) {
-            ids.extend(self.deliberations_citing(&who));
-        }
-        let mut nodes: Vec<Arc<MemoryNode>> = ids.iter().filter_map(|i| self.node(i)).collect();
-        nodes.sort_by_key(|n| n.created_at_epoch_millis);
-        nodes
-    }
-
-    // ---- traversal graph -----------------------------------------------------------------------------------
-
-    fn is_view(&self, id: &MemoryNodeId) -> bool {
-        matches!(
-            self.node(id).map(|n| n.kind),
-            Some(MemoryNodeKind::Outline | MemoryNodeKind::PairSummary)
-        )
-    }
-
-    /// Hub keys in the order the merged lineage's links first named them.
-    fn group_rank(&self) -> &HashMap<String, usize> {
-        self.group_rank.get_or_init(|| {
-            let mut rank: HashMap<String, usize> = HashMap::new();
-            for (j, part) in self.parts.iter().enumerate() {
-                for edge in part.group_edge_list() {
-                    if self.shadowed_edges[j].contains(&edge.id)
-                        || self.is_view(&edge.from)
-                        || self.is_view(&edge.to)
-                    {
-                        continue;
-                    }
-                    let next = rank.len();
-                    rank.entry(group_key_of(edge)).or_insert(next);
-                }
-            }
-            rank
-        })
-    }
-
-    fn hub(&self, key: &str) -> Option<Arc<Hub>> {
-        if let Some(found) = self.hubs.lock().unwrap_or_else(|p| p.into_inner()).get(key) {
-            return found.clone();
-        }
-        let built = self.build_hub(key).map(Arc::new);
-        self.hubs
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .insert(key.to_string(), built.clone());
-        built
-    }
-
-    fn build_hub(&self, key: &str) -> Option<Hub> {
-        let mut group_edges: Vec<Arc<MemoryEdge>> = Vec::new();
-        for (j, part) in self.parts.iter().enumerate() {
-            for edge in part.group_edges_of(key) {
-                if !self.shadowed_edges[j].contains(&edge.id)
-                    && !self.is_view(&edge.from)
-                    && !self.is_view(&edge.to)
-                {
-                    group_edges.push(edge.clone());
-                }
-            }
-        }
-        let mut members: IndexSet<MemoryNodeId> = IndexSet::new();
-        for e in &group_edges {
-            members.insert(e.from.clone());
-            members.insert(e.to.clone());
-        }
-        let mut members: Vec<MemoryNodeId> = members.into_iter().collect();
-        members.sort_by(|a, b| {
-            let ta = self.node(a).map_or(0, |n| n.created_at_epoch_millis);
-            let tb = self.node(b).map_or(0, |n| n.created_at_epoch_millis);
-            ta.cmp(&tb).then_with(|| cmp_utf16(&a.value, &b.value))
-        });
-        if members.len() < 2 {
-            return None;
-        }
-        // The newest edge's weight stands for the group (rebucketing rewrites weights); ties by id, the later wins.
-        let newest = group_edges.iter().max_by(|a, b| {
-            a.created_at_epoch_millis
-                .cmp(&b.created_at_epoch_millis)
-                .then_with(|| cmp_utf16(&a.id.value, &b.id.value))
-        })?;
-        let positions = members
-            .iter()
-            .enumerate()
-            .map(|(i, id)| (id.clone(), i))
-            .collect();
-        Some(Hub {
-            weight: newest.weight.clamp(0.0, 1.0),
-            family: hub_family(newest),
-            members,
-            positions,
-        })
-    }
-
-    /// Traversal adjacency of `id`: a tag is next to the memories that hold it. Pairwise links between the same pair are accumulated only when they are
-    /// independent evidence; links that record a feature `group` are membership of that group's hub instead.
-    pub fn adjacent_of(&self, id: &MemoryNodeId) -> Adjacent {
-        let mut evidence: IndexMap<MemoryNodeId, Vec<Arc<MemoryEdge>>> = IndexMap::new();
-        let mut keys: IndexSet<String> = IndexSet::new();
-        for edge in self.edges_at(id) {
-            if !edge.relation.is_recall_traversable()
-                || self.is_view(&edge.from)
-                || self.is_view(&edge.to)
-            {
-                continue;
-            }
-            if edge
-                .metadata
-                .get(EDGE_GROUP)
-                .is_some_and(|g| !g.trim().is_empty())
-            {
-                keys.insert(group_key_of(&edge));
-                continue;
-            }
-            evidence
-                .entry(edge.other(id).clone())
-                .or_default()
-                .push(edge);
-        }
-        let mut held: IndexMap<MemoryNodeId, f32> = IndexMap::new();
-        for part in &self.parts {
-            for (other, weight) in part.holders_of(id).chain(part.tags_of(id)) {
-                let strength = held.entry(other.id.clone()).or_default();
-                *strength = strength.max(weight.min(1.0));
-            }
-        }
-        let held = held.into_iter().map(|(id, weight)| Neighbor { id, weight });
-        let direct = held
-            .chain(evidence.into_iter().filter_map(|(target, edges)| {
-                let refs: Vec<&MemoryEdge> = edges.iter().map(|e| &**e).collect();
-                let strength = accumulate_association_evidence(&refs);
-                (strength > 0.0).then_some(Neighbor {
-                    id: target,
-                    weight: strength,
-                })
-            }))
-            .collect();
-        let rank = self.group_rank();
-        let mut ordered: Vec<&String> = keys.iter().collect();
-        ordered.sort_by_key(|k| rank.get(*k).copied().unwrap_or(usize::MAX));
-        let hubs = ordered
-            .into_iter()
-            .filter_map(|k| self.hub(k))
-            .filter(|h| h.positions.contains_key(id))
-            .collect();
-        Adjacent { direct, hubs }
-    }
-
-    /// A walker over the lineage's links; it remembers each memory's adjacency for the length of one recall.
-    pub fn graph(&self) -> RecallGraph<'_> {
-        RecallGraph {
-            index: self,
-            adjacency: HashMap::new(),
-        }
-    }
-
-    /// The whole lineage as one snapshot (distinct by id, own bank first).
-    pub fn merged_snapshot(&self) -> MemorySnapshot {
-        MemorySnapshot::merged(self.parts.iter().map(|p| &*p.snapshot))
+        Ok(self.0.get_or_insert_default())
     }
 }
 
-impl std::fmt::Debug for RecallGraph<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RecallGraph")
-            .field("walked", &self.adjacency.len())
-            .finish()
+/// `direct` and the members near `key` in each of `hubs`: what comes through hubs of one family counts once, at its strongest.
+fn through_hubs<'h>(
+    key: Key,
+    direct: &[Neighbor],
+    hubs: impl Iterator<Item = &'h Hub>,
+) -> Vec<Neighbor> {
+    let mut independent: IndexMap<Key, Vec<f32>> = IndexMap::new();
+    let mut families: IndexMap<Key, IndexMap<&'static str, f32>> = IndexMap::new();
+    for n in direct {
+        independent.entry(n.key).or_default().push(n.weight);
     }
-}
-
-pub struct RecallGraph<'a> {
-    index: &'a RecallIndex,
-    adjacency: HashMap<MemoryNodeId, Arc<Adjacent>>,
-}
-
-impl RecallGraph<'_> {
-    fn adjacent(&mut self, id: &MemoryNodeId) -> Arc<Adjacent> {
-        if let Some(a) = self.adjacency.get(id) {
-            return a.clone();
-        }
-        let a = Arc::new(self.index.adjacent_of(id));
-        self.adjacency.insert(id.clone(), a.clone());
-        a
-    }
-
-    /// Direct links plus hubs, the count the fan damping reads.
-    pub fn links(&mut self, id: &MemoryNodeId) -> usize {
-        let a = self.adjacent(id);
-        a.direct.len() + a.hubs.len()
-    }
-
-    /// The memories one step from `id`, with the strength of the way to each.
-    pub fn neighbors(&mut self, id: &MemoryNodeId) -> Vec<Neighbor> {
-        let adjacent = self.adjacent(id);
-        if adjacent.hubs.is_empty() {
-            return adjacent.direct.clone();
-        }
-        let mut independent: IndexMap<MemoryNodeId, Vec<f32>> = IndexMap::new();
-        let mut families: IndexMap<MemoryNodeId, IndexMap<&'static str, f32>> = IndexMap::new();
-        for n in &adjacent.direct {
-            independent.entry(n.id.clone()).or_default().push(n.weight);
-        }
-        for hub in &adjacent.hubs {
-            let at = hub.positions[id];
-            let weight = hub.weight * fan_damping(hub.members.len() - 1);
-            let lo = at.saturating_sub(HUB_WINDOW);
-            let hi = (hub.members.len() - 1).min(at + HUB_WINDOW);
-            for member in &hub.members[lo..=hi] {
-                if member == id {
-                    continue;
-                }
-                match hub.family {
-                    None => independent.entry(member.clone()).or_default().push(weight),
-                    Some(family) => {
-                        let by = families.entry(member.clone()).or_default();
-                        let cur = by.get(family).copied().unwrap_or(0.0);
-                        by.insert(family, cur.max(weight));
-                    }
+    for hub in hubs {
+        let at = hub.members.iter().position(|m| *m == key).unwrap_or(0);
+        let weight = hub.weight * fan_damping(hub.members.len() - 1);
+        let near = at.saturating_sub(HUB_WINDOW)..=(hub.members.len() - 1).min(at + HUB_WINDOW);
+        for member in hub.members[near].iter().filter(|m| **m != key) {
+            match hub.family {
+                None => independent.entry(*member).or_default().push(weight),
+                Some(family) => {
+                    let strongest = families.entry(*member).or_default();
+                    let held = strongest.entry(family).or_default();
+                    *held = held.max(weight);
                 }
             }
         }
-        let mut targets: IndexSet<MemoryNodeId> = IndexSet::new();
-        targets.extend(independent.keys().cloned());
-        targets.extend(families.keys().cloned());
-        targets
-            .into_iter()
-            .map(|target| {
-                let weights = independent
-                    .get(&target)
-                    .into_iter()
-                    .flatten()
-                    .copied()
-                    .chain(
-                        families
-                            .get(&target)
-                            .into_iter()
-                            .flat_map(|f| f.values().copied()),
-                    );
-                Neighbor {
-                    weight: accumulate_association_strength(weights),
-                    id: target,
-                }
-            })
-            .collect()
     }
+    let targets: IndexSet<Key> = independent.keys().chain(families.keys()).copied().collect();
+    let strength = |key: &Key| {
+        let of_families = families.get(key).into_iter().flat_map(IndexMap::values);
+        let weights = independent.get(key).into_iter().flatten();
+        accumulate_association_strength(weights.chain(of_families).copied())
+    };
+    targets
+        .iter()
+        .map(|key| Neighbor {
+            key: *key,
+            weight: strength(key),
+        })
+        .collect()
+}
+
+/// What is one step from a memory, and how many links lead there: the count its spreading is damped by.
+#[derive(Debug)]
+pub(crate) struct Step {
+    pub(crate) neighbors: Vec<Neighbor>,
+    pub(crate) links: usize,
+}
+
+pub(crate) struct Walk<'l, 'r, 'c> {
+    lineage: &'l Lineage<'r, 'c>,
+    hubs: Hubs,
+    steps: HashMap<Key, Rc<Step>>,
+}
+
+impl Walk<'_, '_, '_> {
+    /// The memories one step from `key`, with the strength of the way to each.
+    pub(crate) fn step(&mut self, key: Key) -> Result<Rc<Step>> {
+        if let Some(known) = self.steps.get(&key) {
+            return Ok(known.clone());
+        }
+        let made = Rc::new(self.lineage.step(key, &mut self.hubs)?);
+        self.steps.insert(key, made.clone());
+        Ok(made)
+    }
+}
+
+/// How near an episode is to what `query` is asked for; none when the scope does not admit it.
+fn affinity(query: &MemoryQuery, episode: &EpisodeHead) -> Option<f32> {
+    let s = &query.scope;
+    if s.project_id.is_some() && s.project_id != episode.project {
+        return None;
+    }
+    let score = [
+        (&s.project_id, &episode.project, 0.05),
+        (&s.role_id, &episode.role, 0.08),
+        (
+            &s.workflow_definition_id,
+            &episode.workflow_definition,
+            0.12,
+        ),
+        (&s.workflow_run_id, &episode.workflow_run, 0.16),
+        (&s.task_definition_id, &episode.task_definition, 0.18),
+        (&s.task_run_id, &episode.task_run, 0.25),
+    ]
+    .into_iter()
+    .filter(|(asked, is, _)| asked.is_some() && asked == is)
+    .fold(0f32, |sum, (_, _, by)| sum + by);
+    Some(score.min(0.45))
 }
 
 /// `keywordForms`: the base forms a keyword is also tried in (single words only, and only when WordNet is loaded): the noun forms, then the verb forms.

@@ -1228,7 +1228,7 @@ class MemoryLayerController(
         if (!secondStage) return null
         openedSecond?.let { return it }
         val linker = engineProvider.localAgent(MemoryMicroAgentRole.AssociationLinker) as? EmbeddingAssociationLinkerMicroAgent ?: return null
-        return SecondModelEmbedder.open(linker.model.modelId, linker::embedTexts)?.also { openedSecond = it }
+        return SecondModelEmbedder.open(linker.model.modelId, linker::whileLoaded, linker::embedTexts)?.also { openedSecond = it }
     }
 
     private val responsibilityLedger = settingsStore.responsibilities.also { MemoryResponsibilityDefaults.ensure(it) }
@@ -3271,7 +3271,7 @@ class MemoryLayerController(
     /** Makes this the app's memory and starts consolidating any backlog. */
     /** The Bisociate action on a note or goal: unlinked pairs from every bank there is, up to the reach, one plain line each. */
     suspend fun bisociate(text: String, reach: BisociationReach): List<String> =
-        banks.known().flatMap { BisociateAction.pairLines(lineageStore(it).read(), text, reach) }.distinct().take(reach.pairs)
+        banks.known().flatMap { BisociateAction.pairLines(lineageStore(it), text, reach) }.distinct().take(reach.pairs)
 
     fun attach() {
         // What a shared report counts of recall, while this is the app's memory.
@@ -3297,9 +3297,8 @@ class MemoryLayerController(
                 val (project, repository) = lineage.heredityLevelsOf(it, projectId)
                 project + repository
             }.distinct().filter { it in known && it !in continued }
-            // One bank or lineage is read and let go at a time, never every snapshot held together.
             BisociateAction.plannerPairsOf(continued + inherited, goal, BisociationReachStore.device.reach) {
-                if (it in continued) lineageStore(it).read() else banks.store(it).read()
+                if (it in continued) lineageStore(it) else banks.store(it)
             }
         }
         MemoryRuntimeBridge.habitLearningOn = { true }

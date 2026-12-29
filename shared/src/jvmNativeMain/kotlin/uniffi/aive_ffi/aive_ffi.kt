@@ -11711,11 +11711,6 @@ data class RecallOptions (
      * Whether keyword matching tries base forms (needs [`load_word_net`]).
      */
     var `wordNet`: kotlin.Boolean
-    , 
-    /**
-     * Bumped by Kotlin whenever it saves vectors into any bank: a recall by query vector then reads the saved vectors again.
-     */
-    var `vectorsEpoch`: kotlin.ULong
     
 ){
     
@@ -11735,22 +11730,19 @@ public object FfiConverterTypeRecallOptions: FfiConverterRustBuffer<RecallOption
             FfiConverterTypeRecallEmbedder.read(buf),
             FfiConverterOptionalTypeSecondQueryVector.read(buf),
             FfiConverterBoolean.read(buf),
-            FfiConverterULong.read(buf),
         )
     }
 
     override fun allocationSize(value: RecallOptions) = (
             FfiConverterTypeRecallEmbedder.allocationSize(value.`embedder`) +
             FfiConverterOptionalTypeSecondQueryVector.allocationSize(value.`second`) +
-            FfiConverterBoolean.allocationSize(value.`wordNet`) +
-            FfiConverterULong.allocationSize(value.`vectorsEpoch`)
+            FfiConverterBoolean.allocationSize(value.`wordNet`)
     )
 
     override fun write(value: RecallOptions, buf: ByteBuffer) {
             FfiConverterTypeRecallEmbedder.write(value.`embedder`, buf)
             FfiConverterOptionalTypeSecondQueryVector.write(value.`second`, buf)
             FfiConverterBoolean.write(value.`wordNet`, buf)
-            FfiConverterULong.write(value.`vectorsEpoch`, buf)
     }
 }
 
@@ -16605,7 +16597,7 @@ sealed class RecallEmbedder {
     
     /**
      * A model's vector for the query, made by Kotlin, in the space `space`. Memories are matched through the vectors the banks have
-     * saved in that space (Rust makes none), so Kotlin saves them first and bumps [`RecallOptions::vectors_epoch`].
+     * saved in that space (Rust makes none), so Kotlin saves them first.
      */
     data class QueryVector(
         /**

@@ -4,8 +4,8 @@ Rust port of the Aive memory layer. The owner ruled (2026-12-20) that the Kotlin
 
 | Module | Role |
 |---|---|
-| `bank` | bank format (SQLite, binary bodies and typed columns, vector bytes), the store and its keyed reads, lineage (heredity), `memory-index.json`, the per-bank snapshot budget |
-| `recall` | BM25F, tag and vector recall composed per bank, the graph of tags, the fusion, the graph walk, the similarity indexes (flat, int8, sign-bit, and the seeded HNSW graph, `hnsw`, parity-tested by `tests/jvm_hnsw_parity.rs`), the built-in hashing embedder (`embedder`, `tests/jvm_embedder_parity.rs`) |
+| `bank` | bank format (SQLite, binary bodies and typed columns, vector bytes), the store and its keyed reads, lineage (heredity), `memory-index.json` |
+| `recall` | BM25F, tag and vector recall read from the banks on disk, the graph of tags, the fusion, the graph walk, the sign-bit shortlist consolidation pairs memories by, the built-in hashing embedder (`embedder`, `tests/jvm_embedder_parity.rs`) |
 | `consolidate` | consolidation: memories alike by their vectors are paired for the pass (`alike`) and merged into one that says what they said (`consolidation`, `context`); the contrast step and variant register, claim signatures, the action fold (`action`, over `habits::json::Jv` and `habits::action::frame_text`), the summary and category clerks (`clerks`, over `synthesis`), sectioning (`section`) with the Sectioner and Salience clerks (`text_clerks`), the technical lexicon (`lexicon`), the text analyzer (`analyzer`, over `code_semantics`, `lexical`, `tagging`) with the noun, verb and phrase clerks (`text_clerks`), the temporal index (`temporal`) and the adapter between the bank's types and the passes' (`adapter`); WordNet (`wordnet`, loaded from the repository's own resource, parity-tested by `tests/jvm_wordnet_parity.rs`) and the tagger are the `language` traits. No link between memories is stored but what a memory was merged from and what it diverges from |
 | `habits` | habits and macros: receipts, formation, offers, sequences, text-habit replay, action bodies and slotted macros, the procedure store (SQLite) with keyed reads, the replay executor's journal; regex-dependent logic runs on the `regex` crate (Unicode classes, `(?-u:\b)` where a boundary must stay ASCII); `tests/jvm_habits_parity.rs` keeps the JVM's outputs as a frozen regression, with the intended changes in `tests/data/jvm_habits_dejava.txt` |
 | `web`, `web_layout`, `bridge`, `pin` | the memory web as a graph, its layout, the gaps the bridge cards are drawn across, and pin on touch |
@@ -17,7 +17,7 @@ Rust port of the Aive memory layer. The owner ruled (2026-12-20) that the Kotlin
 
 ## Bounded RAM
 
-A store holds no copy of its bank. `BankBudget` holds one decoded snapshot per bank, advances it by the rows added since (records shared by `Arc`), and drops the least recently used past its limit; a dropped snapshot deletes nothing and changes no result. Recall composes one `BankRecall` per physical bank at query time and never merges a lineage.
+A store holds no copy of its bank, and neither does recall: `recall::index::Lineage` reads what a question reaches from the banks' files, by key, and lets it go. Between questions it keeps the graph of vectors alone.
 
 ## Recall order (deterministic)
 

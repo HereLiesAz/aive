@@ -6,17 +6,17 @@
 //! * `text`, `rows`: what the file holds, every text once and every record with its text by number.
 //! * [`lineage`]: the add-only workflow lineage (heredity) and the bank file stem.
 //! * [`index_file`]: `memory-index.json`, the settings file that holds the lineage and the bank registry.
-//! * [`budget`]: one decoded snapshot per bank, under one budget of size.
+//! * `reading`: what recall asks of a bank, for the length of one question.
 
-pub mod budget;
 pub mod codec;
 pub mod index_file;
 pub mod lineage;
 pub mod model;
-mod rows;
+pub(crate) mod reading;
+pub(crate) mod rows;
 pub mod store;
 pub mod tags;
 pub mod terms;
-mod text;
+pub(crate) mod text;
 
 pub use model::*;

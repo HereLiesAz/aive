@@ -17,7 +17,7 @@ import com.hereliesaz.geministrator.vector.space
  * [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback for that.
  *
  * Defaults (overrulable, docs/RUST-MEMORY-SWITCHOVER.md): the hashing embedder is Rust's; a model's vector for the query is made here, and the
- * memories' vectors are made and saved here; the recall budget is Rust's own, process-wide.
+ * memories' vectors are made and saved here. Rust reads the banks from disk at each question and holds no copy of them.
  */
 internal class NativeBackedMemoryTool(
     /** The store recalled over: its [MemoryStore.physicalBanks] are the banks Rust reads. */
@@ -87,19 +87,21 @@ internal class NativeBackedMemoryTool(
         var second: Pair<String, FloatArray>? = null
         val embedder = embedder
         if (embedder != null && text != null && text.isNotBlank()) {
-            val vector = embedder.embed(listOf(text)).single()
-            // Recall opens the banks read-only: a vector it makes itself (the hashing embedder's) would be made again at every start.
-            saveMissingVectors(banks, embedder)
-            kind = if (embedder.id.startsWith(HASHING_ID)) {
-                NativeRecallEmbedder.Hashing(embedder.dimension, wordNetConcepts = embedder.id == HASHING_WORDNET_ID)
-            } else {
-                NativeRecallEmbedder.QueryVector(embedder.space, vector)
-            }
-            second = runCatchingCancellable { secondEmbedder() }.getOrNull()?.let { s ->
-                runCatchingCancellable { s.space to s.embed(listOf(text)).single() }.getOrNull()
+            embedder.whileLoaded {
+                val vector = embedder.embed(listOf(text)).single()
+                // Recall opens the banks read-only: a vector it makes itself (the hashing embedder's) would be made again at every start.
+                saveMissingVectors(banks, embedder)
+                kind = if (embedder.id.startsWith(HASHING_ID)) {
+                    NativeRecallEmbedder.Hashing(embedder.dimension, wordNetConcepts = embedder.id == HASHING_WORDNET_ID)
+                } else {
+                    NativeRecallEmbedder.QueryVector(embedder.space, vector)
+                }
+                second = runCatchingCancellable { secondEmbedder() }.getOrNull()?.let { s ->
+                    runCatchingCancellable { s.space to s.embed(listOf(text)).single() }.getOrNull()
+                }
             }
         }
-        return NativeRecallOptions(kind, second, MemoryLanguage.loaded, NativeVectorsEpoch.value)
+        return NativeRecallOptions(kind, second, MemoryLanguage.loaded)
     }
 
     /**
@@ -124,10 +126,9 @@ internal class NativeBackedMemoryTool(
                 runCatchingCancellable {
                     saved.save(space, fresh.mapIndexed { i, node -> StoredVector(node.id.value, node.text.hashCode(), embedded[i]) })
                 }
-                NativeVectorsEpoch.saved()
                 if (budget != Int.MAX_VALUE) budget -= fresh.size
             }
-            if (bank.store.bankFilePath == null && mirrorOf(bank).syncVectors(space)) NativeVectorsEpoch.saved()
+            if (bank.store.bankFilePath == null) mirrorOf(bank).syncVectors(space)
         }
     }
 
