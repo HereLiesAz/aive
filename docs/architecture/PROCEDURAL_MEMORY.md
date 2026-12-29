@@ -1,4 +1,4 @@
-> **Superseded where it conflicts with [Memory-for-agents.md](../Memory-for-agents.md) and the owner's model: memory is not a tool; the only command is a bare `/remindme`; keyword clouds arrive by themselves in the agent's thinking and chat and go deeper the longer it lingers; recall is gist, never exact; a contradiction is reasoned out loud and its resolution is condensed like everything else.** Contradicted here: the Candidate, Tested, Active, Quarantined, Revoked lifecycle and promotion (§5 and §6; retired by [HABITS_AS_MEMORY.md](HABITS_AS_MEMORY.md)), the status text that execution, promotion and automatic recall are not implemented (habits are offered as facts in the prompt, never executed), and any agent-called recall of procedures.
+> **Superseded where it conflicts with [Memory-for-agents.md](../Memory-for-agents.md) and the owner's model: memory is not a tool; the only command is a bare `/remindme`; keyword clouds arrive by themselves in the agent's thinking and chat and go deeper the longer it lingers; recall is gist, never exact; a contradiction is reasoned out loud and its resolution is consolidated like everything else.** Contradicted here: the Candidate, Tested, Active, Quarantined, Revoked lifecycle and promotion (§5 and §6; retired by [HABITS_AS_MEMORY.md](HABITS_AS_MEMORY.md)), the status text that execution, promotion and automatic recall are not implemented (habits are offered as facts in the prompt, never executed), and any agent-called recall of procedures.
 
 # Aive procedural memory: reflexes, habits, and contextual-memory integration
 
@@ -15,7 +15,7 @@ Status: **Architecture proposed; non-executable procedure definitions, contextua
 | Pillar | Responsibility | Output |
 | --- | --- | --- |
 | Recollection | Find relevant episodic/contextual evidence and knowledge by cues, GRIP, and lineage. | Recalled experience and provenance. |
-| Consolidation | Organize, associate, summarize, and condense evidence without independent judgment. | Durable contextual memories and evidence graph. |
+| Consolidation | Organize, summarize, and consolidate evidence without independent judgment. | Durable contextual memories and evidence graph. |
 | Reflexes | Reuse one small, deterministic, verified operation with bounded parameters. | A fast, auditable procedure invocation. |
 | Habits | Reuse a versioned sequence/graph of reflexes and governed executor steps with checkpoints. | A resumable, monitored procedure run. |
 

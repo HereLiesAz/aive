@@ -7,9 +7,11 @@
 Every app bank is a Rust-owned SQLite file (`aive_memory::bank::store::SqlMemoryStore`, held by Kotlin as `RustMemoryBank`). The Kotlin `SqlMemoryStore` and `Memory.sq` are removed, and so are the Kotlin recall indexes (`GraphMemoryTool`, `MemoryRecallIndex`, `BankRecall`, the subgraph path, the generations reach, `RecallIndexBudget`'s index half) with the tests that only measured or compared them.
 
 - **The decoded copy of a bank in Kotlin** (what the consolidators and the screen read) is held once per physical bank under `BankSnapshotBudget` (60,000 memories by default), advanced by the rows added since (`MemoryStore.readSince`) and dropped least recently used first. `MemoryBankSnapshotHeldOnceTest` covers it.
-- **Recall in Rust** holds one snapshot per bank under `BankBudget` (250,000 memories by default, `rust/crates/aive-memory/src/bank/budget.rs`) and keeps the derived indexes of at most 16 lineage and option combinations (`MAX_LINEAGES`, `rust/crates/aive-ffi/src/memory.rs`).
-- **Keyed reads** are used where this paper says (history, episode nodes, condensation clusters, related candidates, revision and episode ids).
-- Still whole: a merge's contrast marking, bisociation and the planner's pairs, the screen's snapshot, and export and restore.
+- **Recall in Rust** holds one snapshot per bank under `BankBudget` (by size, `rust/crates/aive-memory/src/bank/budget.rs`) and keeps the derived indexes of at most 16 lineage and option combinations (`MAX_LINEAGES`, `rust/crates/aive-ffi/src/memory.rs`).
+- **Keyed reads** are used where this paper says (episode nodes, the memories a merge may take, related candidates, the words of a question, a tag's links and holders, revision and episode ids).
+- **Which memories hold a word** is read from the bank's word table for the words of the question; no word index is held in RAM.
+- **No link between memories is stored** but what one was consolidated from and what it diverges from ([The graph of tags](GRAPH_OF_TAGS.md)).
+- Still whole: recall's snapshot of a bank; a merge's contrast marking, bisociation and the planner's pairs, the screen's snapshot, and export and restore.
 
 Dropping a held copy or index deletes nothing. Everything below is history where it names the removed Kotlin classes or tests; its figures were measured on them.
 

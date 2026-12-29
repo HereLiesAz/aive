@@ -1,9 +1,9 @@
-//! Recall: BM25, tag and vector recall composed per bank, with supersession, as `GraphMemoryTool` does.
+//! Recall: BM25, tag and vector recall composed per bank.
 //!
 //! * [`assoc`]: association strength, hop attenuation and fan damping.
 //! * [`bm25`]: BM25F, and the statistics a lineage's banks share.
 //! * [`bank_recall`]: what recall derives from one physical bank at one revision.
-//! * [`index`]: the lineage view over several banks (supersession, BM25 totals, links, hubs, valid time).
+//! * [`index`]: the lineage view over several banks (BM25 totals, links, hubs, valid time).
 //! * [`vectors`]: the flat, int8 and sign-bit similarity indexes, and the exact re-score.
 //! * [`hnsw`]: the seeded HNSW graph, and the `kotlin.random.Random` it draws levels from.
 //! * [`engine`]: [`engine::GraphRecall`], `grip`, tag grip, `expand` and the fusion.

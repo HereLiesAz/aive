@@ -20,7 +20,7 @@ Today: a session's text is stored three times (episode, sections, context memori
 - [x] Graph of tags in the bank, its links decided by the graph, and recall through it (beside the context step: on the real chat 92% with context alone, 92-93% with both, 85% with neither)
 - [x] Merging finds its pairs from saved vectors and stores none
 - [x] Stop making links between memories and summaries of links; delete what made them
-- [ ] Take tag nodes and their `Indexes` links out; words are looked up on disk, not in RAM
+- [x] One record per tag, held in a list by each memory; words are looked up on disk, not in RAM
 - [ ] Fold habits: runs of one action become the habit, with its counts
 - [ ] Keep the graph of vectors between runs instead of making it on the first recall
 - [ ] The lower vector cutoff for linking memories (links need 0.75; the owner's example pair scores 0.43): the owner's to set
@@ -29,7 +29,8 @@ Today: a session's text is stored three times (episode, sections, context memori
 - [ ] Keyword index on disk still reaches a member its representative does not resemble
 - [ ] Measure: stored bytes and resident bytes per 1,000 chat bytes, at 1, 10, 100 sessions
 - [ ] Tests: no record leaves the store; no memory is excluded from recall; the text is stored once
-- [ ] Docs: `Memory-layer.md`, `BOUNDED_MEMORY.md`, `MEMORY_GIT_BANKS.md`, `CHANGELOG.md`
+- [x] Docs: `Memory-layer.md`, `GRAPH_OF_TAGS.md` and the memory docs around them, `CHANGELOG.md`
+- [ ] Recall from disk instead of a snapshot in RAM; the vector model loaded only when it is needed
 
 # Menu audit (2026-12-26): three PRs, each merged when its checks pass
 

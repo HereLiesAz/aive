@@ -1,4 +1,4 @@
-> **Superseded where it conflicts with [Memory-for-agents.md](../Memory-for-agents.md) and the owner's model: memory is not a tool; the only command is a bare `/remindme`; keyword clouds arrive by themselves in the agent's thinking and chat and go deeper the longer it lingers; recall is gist, never exact; a contradiction is reasoned out loud and its resolution is condensed like everything else.** Contradicted here: *Deliberate in-session banking* (an agent banks a note, plan or checkpoint with a scope it chooses; its `MemoryTool.bank` priority), *GRIP and CoTR* (an agent passes cues to `grip` or `expand` and requests deeper memory at any time), *Turning attention down* (an agent lowers its own dial), the explicit triggers that bypass the dial, *Automatic lifecycle banking* (it says the agent's reasoning is banked; thinking is not), "Not presented specially / No reminder engine" (the session-so-far deposit is now `/remindme`, not a note with a scope), and *Which bank* only where it assumes the tool above. Prompt-time passages of full text are not cue-first and are being replaced by gist. What the layer supplies is banked with the session and carries no note on how to treat it (the owner's decision, 2026-12-20).
+> **Superseded where it conflicts with [Memory-for-agents.md](../Memory-for-agents.md) and the owner's model: memory is not a tool; the only command is a bare `/remindme`; keyword clouds arrive by themselves in the agent's thinking and chat and go deeper the longer it lingers; recall is gist, never exact; a contradiction is reasoned out loud and its resolution is consolidated like everything else.** Contradicted here: *Deliberate in-session banking* (an agent banks a note, plan or checkpoint with a scope it chooses; its `MemoryTool.bank` priority), *GRIP and CoTR* (an agent passes cues to `grip` or `expand` and requests deeper memory at any time), *Turning attention down* (an agent lowers its own dial), the explicit triggers that bypass the dial, *Automatic lifecycle banking* (it says the agent's reasoning is banked; thinking is not), "Not presented specially / No reminder engine" (the session-so-far deposit is now `/remindme`, not a note with a scope), and *Which bank* only where it assumes the tool above. Prompt-time passages of full text are not cue-first and are being replaced by gist. What the layer supplies is banked with the session and carries no note on how to treat it (the owner's decision, 2026-12-20).
 
 # Memory banking and associative attention
 
@@ -299,16 +299,15 @@ Memory Clerks still perform clerical work only:
 - phrase synthesis
 - summary synthesis
 - categorization / subject filing
-- neutral semantic association
-- mechanical condensation of redundant representations
+- consolidation of memories that say the same thing
 
 They do not decide what is true, false, correct, incorrect, morally right, strategically preferable, or which competing belief should win.
 
 They do not infer contradiction merely because related memories disagree.
 
-The engine, not a clerk, marks a deterministic **contrast** (two memories with one frame and different fillers) with a `Diverges` marker and records each filler in the variant register. That is a structural fact about the text, not a verdict: it never says which memory is right, and it makes recall bring both to the agent together. A contrast is folded when a later memory says both sides (the agent reasoned it out loud and stated what it found, and that session was banked): the pair and that memory fold into one current memory in the agent's own wording by the ordinary weighted fold, and all of them become history. The layer never picks a side (the bridge fold, `docs/Memory-layer.md`).
+The engine, not a clerk, marks a deterministic **contrast** (two memories with one frame and different fillers) with a `Diverges` marker and records each filler in the variant register. That is a structural fact about the text, not a verdict: it never says which memory is right, and it makes recall bring both to the agent together. The layer never picks a side.
 
-The Association Linker supplies neutral semantic proximity. Related memories can be brought near one another without the memory layer deciding what the relationship means epistemically.
+The vector model supplies nearness of meaning. Memories are related by the tags they hold, without the memory layer deciding what the relationship means.
 
 Any conscious recognition of conflict, interpretation, reconciliation, strategy, or judgment belongs to an ordinary orchestrated agent. If that reasoning occurs, it becomes ordinary session context and is banked through the same memory process. There is no separate record for it: an agent does not write a deliberation, and nothing in memory asks it to.
 
@@ -322,15 +321,14 @@ Memory representations may be:
 
 - summarized
 - grouped
-- condensed
+- consolidated
 - given lower retrieval prominence through ordinary bookkeeping
-- replaced for retrieval by a more compact representation that contains every one of its sentences (`Supersedes`; written only by the engine's coverage check)
 
 but provenance to the underlying experience must remain available.
 
 A deliberately banked note does not disappear because the task was later completed. Completion is another event that may itself be banked and associated with the earlier note.
 
-Representational condensation is not epistemic deletion.
+Consolidation is not epistemic deletion.
 
 ---
 

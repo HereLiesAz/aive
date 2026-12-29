@@ -1,8 +1,7 @@
 //! The seam between the bank's types (`bank::model`, what the store reads and writes) and the consolidation passes' plain structs
 //! ([`model`](super::model), what they compute over).
 //!
-//! The read side: a bank snapshot (or the slice of one a commit sees) as a [`Bank`], and `requireRewritesShrink`
-//! (`MemoryRewrite.kt`), the one commit rule consolidation owns, as a [`MutationGuard`] for `SqlMemoryStore::with_guard`.
+//! The read side: a bank snapshot (or a slice of one) as a [`Bank`].
 //! The write side: what a pass or a clerk returns (a [`Node`], an [`Edge`], a clerk's [`MutationBatch`]) as the bank's
 //! `MemoryNode`, `MemoryEdge`, `MemorySection` and `MemoryStoreMutation`, running Kotlin's `init` checks on the way, so a pass
 //! that built something the bank would refuse gets the same error the Kotlin constructor throws. A pass's metadata is a sorted

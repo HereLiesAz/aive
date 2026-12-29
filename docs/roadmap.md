@@ -72,7 +72,7 @@ Rulings that bound all of it: nothing is deleted or deduplicated, the whole chat
 - OPEN: the `HabitDecisions.INSTRUCTION` default and "must a model have been offered the habit" (section 10, last bullet).
 
 **Responsibilities and sleep** ([`SLEEP.md`](architecture/SLEEP.md)). DONE: the scheduler, `habit-review`, `memory-recollection-link`, `memory-sort`, `procedure-review`, `semantic-associator` (#1703), the drain's gates, Deep REM on Android (`DeepRemWorker`) and the desktop tray.
-- [~] Long-term passes in Deep REM: `SleepState.allowsLongTerm` is now gated in `MemoryLayerController.runLongTermWhileDeepRem` (uncompiled until CI; runs upkeep once per non-empty bank per drain); condensation across old and new / full-lineage pair summaries remain OPEN.
+- [~] Long-term passes in Deep REM: `SleepState.allowsLongTerm` is now gated in `MemoryLayerController.runLongTermWhileDeepRem` (uncompiled until CI; runs upkeep once per non-empty bank per drain); consolidation across old and new remains OPEN.
 - OPEN, device: run the idle responsibilities on a phone with the second embedder installed; no device run of Deep REM or the mycelial layout is recorded.
 - OPEN: `Receipts kept forever` dedup-like rules the owner has not ruled on: `receiptKey` dedup in `procedureTraceSink`, one flag per run, one decision per run, episode-id idempotence for crash recovery (group 8).
 - BLOCKED on the owner: [`MEMORY_GIT_BANKS.md`](architecture/MEMORY_GIT_BANKS.md) (the LLM plugin's banks as encrypted commits): where the key lives, scrub or not, forget and retention, the commit cursor, workflow registration. Nothing built; the plugin's own work is on branch `claude/aive-memory-plugin`.
@@ -164,7 +164,7 @@ Open in some document or in the code, and missing above. Found by search and tar
 
 **Memory**
 - [x] The association index's vectors are saved in the bank and read back after a restart (the index itself is rebuilt from them). Written, not yet compiled or run.
-- [ ] The richer lexicon; role-instruction follow-ons; scheduling covers memory only; `bridgeFolds` and `actionFolds` stay Kotlin; headless git transport and encryption. (`Diverges` edge is implemented in Rust `aive-memory`: `bank/model.rs`, `consolidate/*`, `recall/index.rs`.)
+- [ ] The richer lexicon; role-instruction follow-ons; scheduling covers memory only; headless git transport and encryption. (`Diverges` edge is implemented in Rust `aive-memory`: `bank/model.rs`, `consolidate/*`, `recall/index.rs`.)
 - [x] Repository-level collective memory, which the owner design requires: projects linked to the same repository share it, and recall walks run, project, repository (`MemoryLineage.linkRepository`/`heredityOf`, `bank::lineage`; [`Memory-layer.md`](Memory-layer.md), "Workflow banks and lineage"). Built 2026-12-21; the Kotlin tests wait for CI.
 - [~] Recall before a prompt stops at heredity, as [`Memory-Layer-Owner-Design.md`](Memory-Layer-Owner-Design.md) says (owner's ruling, 2026-12-25; uncompiled until CI). Explicit searches still read every bank.
 - [ ] OPEN, owner: banks outside every project (imported chat archives, role lesson banks, conversations with no run) now reach no prompt but their own lineage's; whether they should be linked into a heredity, and how.

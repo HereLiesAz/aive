@@ -3523,8 +3523,7 @@ public object FfiConverterTypeMyceliumInstances: FfiConverter<MyceliumInstances,
 
 
 /**
- * One bank, owned by Rust (Kotlin `ClosableMemoryStore`): the single connection to the bank file, with the rewrite-shrink commit rule
- * installed (`requireRewritesShrink`). Reads answer the stored records as JSON bodies for Kotlin to decode; a commit takes the mutation's
+ * One bank, owned by Rust (Kotlin `ClosableMemoryStore`): the single connection to the bank file. Reads answer the stored records as JSON bodies for Kotlin to decode; a commit takes the mutation's
  * records the same way. The connection lives until the last reference to the object is dropped, which Kotlin does with `close`/`destroy`.
  */
 public interface NativeBankInterface {
@@ -3670,8 +3669,7 @@ public interface NativeBankInterface {
 }
 
 /**
- * One bank, owned by Rust (Kotlin `ClosableMemoryStore`): the single connection to the bank file, with the rewrite-shrink commit rule
- * installed (`requireRewritesShrink`). Reads answer the stored records as JSON bodies for Kotlin to decode; a commit takes the mutation's
+ * One bank, owned by Rust (Kotlin `ClosableMemoryStore`): the single connection to the bank file. Reads answer the stored records as JSON bodies for Kotlin to decode; a commit takes the mutation's
  * records the same way. The connection lives until the last reference to the object is dropped, which Kotlin does with `close`/`destroy`.
  */
 open class NativeBank: Disposable, AutoCloseable, NativeBankInterface

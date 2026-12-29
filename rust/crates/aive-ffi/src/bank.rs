@@ -188,8 +188,7 @@ fn size(n: u32) -> usize {
     usize::try_from(n).unwrap_or(usize::MAX)
 }
 
-/// One bank, owned by Rust (Kotlin `ClosableMemoryStore`): the single connection to the bank file, with the rewrite-shrink commit rule
-/// installed (`requireRewritesShrink`). Reads answer the stored records as JSON bodies for Kotlin to decode; a commit takes the mutation's
+/// One bank, owned by Rust (Kotlin `ClosableMemoryStore`): the single connection to the bank file. Reads answer the stored records as JSON bodies for Kotlin to decode; a commit takes the mutation's
 /// records the same way. The connection lives until the last reference to the object is dropped, which Kotlin does with `close`/`destroy`.
 #[derive(Debug, uniffi::Object)]
 pub struct NativeBank {

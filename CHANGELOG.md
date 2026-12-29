@@ -15,6 +15,7 @@ All notable changes to **The Aive** are documented here from the current product
 - **Links between memories, and the summaries written for each link, are no longer made.** They were most of what the memory layer held in RAM. A memory keeps what it was merged from and what it diverges from. The Memory Web still counts what sessions recalled. (Kotlin not compiled, tests not run.)
 - **Recall lost memories that said the whole question.** They tied with every memory sharing one keyword and could be cut before ranking; ties now go by words and meaning.
 - **A chat is stored once.** Its sections, the memories in its own words and its prompt point into it, ids are not repeated, long text is compressed, and a vector takes a quarter of the room. Existing banks are rewritten this way when opened.
+- **Memory takes far less room.** Recall reads which memories hold a word from disk instead of keeping an index of every word. One real 172 KB chat took about 187 MB of RAM and 26 MB on disk before; it takes 12 MB and 2.8 MB now, and more questions about it are answered (92%, from 84%), in about 50 ms each.
 - What recall keeps in memory is bounded by its size, not by a count of memories, and runs that share a bank share one index of it.
 - A weak match comes last instead of being left out, and every recalled memory gets a share of the prompt.
 - An on-device task whose adapter cannot run is refused with the reason, instead of being answered by an untrained base model.
