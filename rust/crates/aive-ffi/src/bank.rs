@@ -479,7 +479,7 @@ fn rows_of(rows: aive_memory::bank::store::RawRows) -> BankRows {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use aive_memory::bank::{
         MemoryEdge, MemoryNode, MemoryNodeKind, MemoryRelationKind, MemoryStoreMutation,
@@ -487,7 +487,7 @@ mod tests {
 
     const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../aive-memory/tests/fixtures");
 
-    fn bodies<T: serde::de::DeserializeOwned>(c: &rusqlite::Connection, table: &str) -> Vec<T> {
+    fn bodies(c: &rusqlite::Connection, table: &str) -> Vec<serde_json::Value> {
         let mut s = c
             .prepare(&format!("SELECT body FROM {table} ORDER BY rowid"))
             .unwrap();
@@ -497,19 +497,29 @@ mod tests {
             .collect()
     }
 
+    fn records<T: serde::de::DeserializeOwned>(bodies: Vec<serde_json::Value>) -> Vec<T> {
+        bodies
+            .into_iter()
+            .map(|b| serde_json::from_value(b).unwrap())
+            .collect()
+    }
+
     /// The oracle's rows (episodes, sections, memories, links; the real Kotlin tool's generator wrote them) in a bank file of the current schema.
-    fn oracle_bank(path: &Path) -> SqlMemoryStore {
+    /// Its `Supersedes` links are left out: no memory hides another any more, and there is no such link.
+    pub(crate) fn oracle_bank(path: &Path) -> SqlMemoryStore {
         let kotlin = rusqlite::Connection::open_with_flags(
             format!("{FIXTURES}/recall-oracle/bank.db"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .unwrap();
+        let mut links = bodies(&kotlin, "memory_edge");
+        links.retain(|link| link["relation"] != "Supersedes");
         let store = SqlMemoryStore::open(path, true).unwrap();
         let m = MemoryStoreMutation {
-            episodes_to_add: bodies(&kotlin, "memory_episode"),
-            sections_to_add: bodies(&kotlin, "memory_section"),
-            nodes_to_add: bodies(&kotlin, "memory_node"),
-            edges_to_add: bodies(&kotlin, "memory_edge"),
+            episodes_to_add: records(bodies(&kotlin, "memory_episode")),
+            sections_to_add: records(bodies(&kotlin, "memory_section")),
+            nodes_to_add: records(bodies(&kotlin, "memory_node")),
+            edges_to_add: records(links),
             ..Default::default()
         };
         assert!(store.commit(0, &m).unwrap());

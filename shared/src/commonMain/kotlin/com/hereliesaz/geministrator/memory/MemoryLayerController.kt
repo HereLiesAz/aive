@@ -3089,18 +3089,18 @@ class MemoryLayerController(
             // A word of two letters is only a cue when it is written as a name: AR, UI, CI.
             .filter { it.length > 2 || it == it.uppercase() }
             .map { it.lowercase() }.filter { it !in CLOUD_STOPWORDS && it !in SHORT_STOPWORDS }.distinct().toList()
-        val cueWords = words.filterNot { isCommonWord(tool, it) }.take(MAX_CLOUD_QUERY_WORDS)
+        val cueWords = words.filterNot { isCommonWord(tool, it) }
         // The text's words and 2–3 word phrases looked up in the bank's word index, each firing the tags it names.
         val keywordHits = keywordCueHits(text, tool, tags)
         if (cueWords.isEmpty() && keywordHits.isEmpty()) return emptyList()
-        // Each uncommon word seeds its own cues (a word should not be diluted by its neighbours);
-        // a tag reached by several words, or by a keyword too, keeps its best score.
+        // Each uncommon word seeds its own cues (a word should not be diluted by its neighbours); a long text's share a search with
+        // the words beside them, so none goes unsearched. A tag reached by several searches, or by a keyword too, keeps its best score.
         val best = LinkedHashMap<MemoryNodeId, MemoryRecallHit>()
         keywordHits.forEach { hit -> best[hit.node.id] = hit }
-        cueWords.forEach { word ->
+        cueSearches(cueWords, MAX_CLOUD_SEARCHES).forEach { searched ->
             tool.grip(
                 MemoryQuery(
-                    text = word,
+                    text = searched,
                     resolution = MemoryResolution.Tag,
                     maxResults = attentionPolicy.maximumCueTags,
                 ),
@@ -3380,7 +3380,8 @@ class MemoryLayerController(
         /** Calls events filled that are held until one is proposed. */
         const val MAX_FILLED_BODIES = 1_024
         const val REPLAY_OFF = "Habit replay is off, or its ledger cannot be read."
-        const val MAX_CLOUD_QUERY_WORDS = 12
+        /** Searches one text's cue cloud makes, however many words it has ([cueSearches]). */
+        const val MAX_CLOUD_SEARCHES = 12
         /** Other banks' recall tools kept ready. */
         const val MAX_READ_ONLY_TOOLS = 64
         /** Three-letter function words, which keyword lookup (unlike the searched cue words) would otherwise keep. */
@@ -3482,4 +3483,13 @@ internal fun mostUrgent(a: Pair<String, MemoryQueueEntry>?, b: Pair<String, Memo
     if (a == null) return b
     if (b.second.priority.ordinal != a.second.priority.ordinal) return if (b.second.priority.ordinal > a.second.priority.ordinal) b else a
     return if (b.second.createdAtEpochMillis < a.second.createdAtEpochMillis) b else a
+}
+
+/**
+ * [words] as at most [most] searches, in order and as even as they go: one word each while they fit, else neighbours together. Every word is
+ * in exactly one.
+ */
+internal fun cueSearches(words: List<String>, most: Int): List<String> {
+    val searches = minOf(words.size, most)
+    return words.withIndex().groupBy({ it.index * searches / words.size }, { it.value }).values.map { it.joinToString(" ") }
 }
