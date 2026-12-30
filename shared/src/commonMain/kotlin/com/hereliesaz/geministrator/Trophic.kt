@@ -179,26 +179,39 @@ internal const val TROPHIC_APPROVAL = 800
  */
 internal const val TROPHIC_BARREN_RUN = 1_000
 
+/** What one point of the queen's mark moves a reserve: the unreviewed penalty of 10 is a barren run's worth. */
+internal const val TROPHIC_MARK = 100
+
 internal const val TROPHIC_FED = 5_000
 internal const val TROPHIC_HUNGRY = 2_000
 
 /**
  * Cumulative reserve per role, rebuilt from retained runs and their journals. Replaying a run is a
- * no-op. A role with no downstream evidence has no entry: unreported, not zero and not the start. A run whose result was
- * judged poor fed nobody, whatever passed between its steps: it counts as a barren run for every role with evidence.
+ * no-op. A role with no downstream evidence and no mark has no entry: unreported, not zero and not the start. A run whose
+ * result was judged poor fed nobody, whatever passed between its steps. The queen's marks on a run (SwarmReview.kt) move
+ * each role by [TROPHIC_MARK] a point, so what a poor run takes off a marked role is what its place in her review says; a
+ * poor run from before reviews, which marks nobody, costs each role with evidence a barren run.
  */
 internal data class TrophicHistory(
     val balances: Map<RoleDefinitionId, Int> = emptyMap(),
     private val seen: Set<WorkflowRunId> = emptySet(),
 ) {
-    fun advance(run: WorkflowRun, reports: List<ProviderUsageRecorded>, poor: Boolean = false): TrophicHistory {
+    fun advance(
+        run: WorkflowRun, reports: List<ProviderUsageRecorded>, poor: Boolean = false,
+        marks: Map<RoleDefinitionId, Int> = emptyMap(),
+    ): TrophicHistory {
         if (run.id in seen) return this
         val next = balances.toMutableMap()
-        for ((role, evidence) in trophicEvidence(run, reports)) {
-            val before = next[role] ?: TROPHIC_START
-            val after = if (evidence.barren || poor) before - TROPHIC_BARREN_RUN
-            else before + evidence.credit
-            next[role] = after.coerceIn(0, TROPHIC_MAX)
+        val evidence = trophicEvidence(run, reports)
+        for (role in evidence.keys + marks.keys) {
+            val seenOf = evidence[role]
+            val fed = when {
+                // In a poor run, what a marked role loses is its mark.
+                seenOf == null || (poor && role in marks) -> 0
+                seenOf.barren || poor -> -TROPHIC_BARREN_RUN
+                else -> seenOf.credit
+            }
+            next[role] = ((next[role] ?: TROPHIC_START) + fed + (marks[role] ?: 0) * TROPHIC_MARK).coerceIn(0, TROPHIC_MAX)
         }
         return TrophicHistory(next, seen + run.id)
     }

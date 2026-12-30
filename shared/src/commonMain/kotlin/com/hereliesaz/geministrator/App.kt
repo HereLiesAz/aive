@@ -1530,8 +1530,9 @@ fun App(
                 onLoadSynapseUse = { run -> runtime?.loadSynapseUse(run) ?: emptyMap() },
                 onLoadUsualPace = { run -> runtime?.loadUsualPace(run) ?: emptyMap() },
                 onLoadOperationalProfiles = { run -> runtime?.loadOperationalProfiles(run) ?: emptyMap() },
-                poorSwarms = remember(runtime) { runtime?.poorSwarmChanges() ?: kotlinx.coroutines.flow.flowOf(emptySet()) }
-                    .collectAsState(emptySet()).value,
+                swarmMarks = remember(runtime) {
+                    runtime?.swarmMarkChanges() ?: kotlinx.coroutines.flow.flowOf(com.hereliesaz.geministrator.workflow.improvement.SwarmMarks())
+                }.collectAsState(com.hereliesaz.geministrator.workflow.improvement.SwarmMarks()).value,
                     plan = planDecision?.let { pending -> WorldPlanPrompt(pending.decision) { yes -> pending.answer.complete(yes) } },
                     notice = actionFailure?.notice ?: actionDone ?: launchError,
                     onDismissNotice = { actionFailure = null; actionDone = null; launchError = null },

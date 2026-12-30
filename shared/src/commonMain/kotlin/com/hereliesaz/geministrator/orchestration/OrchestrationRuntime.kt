@@ -91,6 +91,8 @@ data class OrchestrationPacket(
     val instruction: String,
     /** The queen's scores, one entry per earlier run; empty with no ledger. */
     val scoreBreakdown: List<String> = emptyList(),
+    /** The queen's own reviews of earlier swarms, with each creature's mark; empty with no record. */
+    val swarmReviews: List<String> = emptyList(),
 )
 
 interface OrchestrationAgentRuntime {

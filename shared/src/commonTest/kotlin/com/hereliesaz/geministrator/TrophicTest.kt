@@ -107,6 +107,17 @@ class TrophicTest {
     }
 
     @Test
+    fun aMarkMovesTheReserveAndReplacesThePoorRunsCost() {
+        val approved = run(reviewText = "VERDICT: approve")
+        val poor = TrophicHistory().advance(
+            approved, reports(approved, fullDelivery), poor = true, marks = mapOf(engineer.id to -5),
+        )
+        assertEquals(4_500, poor.balances[engineer.id])
+        val good = TrophicHistory().advance(approved, reports(approved, fullDelivery), marks = mapOf(engineer.id to 2))
+        assertEquals(5_000 + 400 + 800 + 200, good.balances[engineer.id])
+    }
+
+    @Test
     fun deliveryAloneIsNeitherCreditNorStarvation() {
         // The consumer failed after reading: delivered, never consumed.
         val failed = run(build = TaskRunStatus.Failed, review = TaskRunStatus.Running)

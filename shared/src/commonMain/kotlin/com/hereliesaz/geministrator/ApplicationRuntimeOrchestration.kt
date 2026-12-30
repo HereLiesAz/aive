@@ -188,7 +188,7 @@ private suspend fun ApplicationRuntime.planInputs(
             ),
             bisociationCandidates = pairs,
         )
-    }.withScores(scoreBreakdownForPlanning())
+    }.withScores(scoreBreakdownForPlanning()).withReviews(swarmReviewsForPlanning())
     return PlanInputs(
         projectName = cleanProjectName,
         objective = cleanObjective,
@@ -281,6 +281,13 @@ internal fun newWorkflowInstruction(objective: String, repository: RepositoryRef
 /** The packet with the queen's scores, when there are any. */
 private fun OrchestrationPacket.withScores(scores: List<String>): OrchestrationPacket =
     if (scores.isEmpty()) this else copy(scoreBreakdown = scores, instruction = instruction + SCORE_INSTRUCTION)
+
+/** The packet with the queen's earlier reviews, which she reads as she sets up a swarm. */
+private fun OrchestrationPacket.withReviews(reviews: List<String>): OrchestrationPacket =
+    if (reviews.isEmpty()) this else copy(swarmReviews = reviews, instruction = instruction + REVIEW_INSTRUCTION)
+
+private const val REVIEW_INSTRUCTION =
+    " swarmReviews are your own reviews of earlier swarms, each creature with its mark. Read them before you set up this one."
 
 private const val SCORE_INSTRUCTION =
     " scoreBreakdown says how your earlier plans and choices of worker scored, run by run and line by line."
@@ -819,7 +826,7 @@ internal suspend fun ApplicationRuntime.draftSwarm(
     val queenInstructions = roles.firstOrNull { it.id == com.hereliesaz.geministrator.domain.BuiltInRoles.Orchestrator.id }?.keeperInstructions.orEmpty()
     val packet = swarmDraftPacket(prompt, staffable).let {
         it.copy(instruction = com.hereliesaz.geministrator.domain.KeeperInstructions.prependTo(it.instruction, queenInstructions))
-    }.withScores(scoreBreakdownForPlanning())
+    }.withScores(scoreBreakdownForPlanning()).withReviews(swarmReviewsForPlanning())
     if (packet.objective.isEmpty()) return SwarmDraftResult.Problem(SwarmDraftProblem.NoPrompt)
     if (packet.availableAgents.isEmpty()) return SwarmDraftResult.Problem(SwarmDraftProblem.NoRoles)
     val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(emptyList(), captureStandalone = true)

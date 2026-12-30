@@ -164,6 +164,9 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="run_verdict_poor">Poor result</string>
     <!-- The verdict that stands on an ended swarm in Past hives; tapping it changes it. -->
     <string name="run_verdict_stands_good">Judged good · Change</string>
+    <string name="card_queen_marks">Queen's marks %1$s</string>
+    <string name="card_queen_last">Last swarm %1$s</string>
+    <string name="card_queen_unreviewed">Last swarm %1$s, not reviewed</string>
     <string name="born_of_poor">Born of a swarm judged poor</string>
     <string name="run_verdict_stands_poor">Judged poor · Change</string>
     <string name="hive_feed_use_suggestion">Use the suggestion</string>

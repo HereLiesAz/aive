@@ -25,7 +25,7 @@ The app has no "hygiene flag" or "culling" lifecycle. The same ideas exist as **
 | Trophic states Fed / Hungry / Starving / Starved | `trophicStateOf` | `trophic_state_of` |
 | Path outcome (Unknown, Ignored, Delivered, Consumed, Accepted, Rejected) | `trophicOutcome` | `trophic_outcome` |
 | A consumer's supply is shared among the producers it accepted, rounded down; barren only when every path is known-bad | `trophicEvidence` | `trophic_evidence` |
-| Reserve history; no evidence, no change | `TrophicHistory.advance` | `advance_trophic` |
+| Reserve history; no evidence, no change. The queen's marks and the poor verdict are Kotlin's alone | `TrophicHistory.advance` | `advance_trophic` |
 | Retire only enabled, hatched, non-Antagonist agents at exactly 0 | `starvedRoles` | `starved_roles` |
 
 The Kotlin tests these were checked against are `EchoEffectsTest`, `TrophicTest`, `CreatureNeedsTest` and `HatcheryTest`; the Rust ports are in `rust/crates/aive-core/tests/kotlin_port.rs` and name the Kotlin test each mirrors.

@@ -382,6 +382,11 @@ data class WorkflowRun(
     val objectiveProvenance: ContextProvenance = ContextProvenance.KeeperWritten,
     /** Separate from task usage: dormant advice does not create a workflow task. */
     val autonomousAdvisoryCharges: List<AutonomousAdvisoryCharge> = emptyList(),
+    /**
+     * The queen owes this run a review when it ends; without one every creature in it takes a penalty
+     * (workflow/improvement/SwarmReview.kt). False on a run saved before reviews existed, which owes none.
+     */
+    val reviewOwed: Boolean = false,
 ) {
     init {
         require(id !in parentWorkflowRunIds) { "A workflow run cannot continue itself" }
