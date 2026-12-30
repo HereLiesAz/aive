@@ -97,16 +97,15 @@ internal fun runClockInputs(
 }
 
 /**
- * One `Availability` input per system-executor task that can be blocked or recovered (`blockUnavailableSystemExecutors`,
- * `recoverAvailableSystemExecutors`): its integration's presence in this runtime. A task the remote compute pool owns is not asked
- * about, as the coordinator does not (the pool polls it; default 35).
+ * One `Availability` input per system-executor task: whether this runtime has its integration. [remoteOwns] leaves out a task that
+ * something other than an integration polls (default 35).
  */
 internal fun runAvailabilityInputs(
     project: Project,
     definition: WorkflowDefinition,
     run: WorkflowRun,
     integrations: TaskExecutorIntegrationRegistry,
-    remoteOwns: (TaskRun) -> Boolean,
+    remoteOwns: (TaskRun) -> Boolean = { false },
 ): List<RunInput.Availability> {
     val tasks = definition.tasks.associateBy { it.id }
     return run.taskRuns.entries.sortedBy { it.key.value }.mapNotNull { (id, taskRun) ->

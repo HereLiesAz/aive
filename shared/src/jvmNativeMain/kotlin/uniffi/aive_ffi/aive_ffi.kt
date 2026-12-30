@@ -943,6 +943,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_retry_backoff_millis(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_route_task_failure(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_run_activity(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_settle_task_readiness(
@@ -1243,7 +1245,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_nativerunmachine_step(`ptr`: Long,`inputs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_method_nativerunmachine_step_passes(`ptr`: Long,`inputs`: RustBuffer.ByValue,`passes`: Int,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_method_nativerunmachine_step_passes(`ptr`: Long,`run`: RustBuffer.ByValue,`inputs`: RustBuffer.ByValue,`passes`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_abi_version(uniffi_out_err: Pointer, 
     ): Int
@@ -1433,6 +1435,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_retry_backoff_millis(`attempt`: Int,`seed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_aive_ffi_fn_func_route_task_failure(`failed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_run_activity(`events`: RustBuffer.ByValue,`buckets`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_settle_task_readiness(`tasks`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1844,6 +1848,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_retry_backoff_millis() and 0xFFFF) != 60014) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_route_task_failure() and 0xFFFF) != 38435) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_run_activity() and 0xFFFF) != 9073) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2012,7 +2019,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_method_nativerunmachine_step() and 0xFFFF) != 15713) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_method_nativerunmachine_step_passes() and 0xFFFF) != 37081) {
+    if ((lib.uniffi_aive_ffi_checksum_method_nativerunmachine_step_passes() and 0xFFFF) != 38489) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_constructor_nativebank_open() and 0xFFFF) != 40334) {
@@ -5865,9 +5872,11 @@ public interface NativeRunMachineInterface {
     fun `step`(`inputs`: List<RunStepInput>): RunStepOutput
     
     /**
-     * [`step`](Self::step) running only the passes in the `passes` mask (`aive_core::workflow::run::passes`).
+     * [`step`](Self::step) running only the passes in the `passes` mask (`aive_core::workflow::run::passes`), after bringing
+     * the machine up to the run as it is now when `run` is given (`RunMachine::reopen`). A refused input leaves the machine
+     * as `run` made it.
      */
-    fun `stepPasses`(`inputs`: List<RunStepInput>, `passes`: kotlin.UInt): RunStepOutput
+    fun `stepPasses`(`run`: RunReopen?, `inputs`: List<RunStepInput>, `passes`: kotlin.UInt): RunStepOutput
     
     companion object
 }
@@ -6018,15 +6027,18 @@ open class NativeRunMachine: Disposable, AutoCloseable, NativeRunMachineInterfac
 
     
     /**
-     * [`step`](Self::step) running only the passes in the `passes` mask (`aive_core::workflow::run::passes`).
+     * [`step`](Self::step) running only the passes in the `passes` mask (`aive_core::workflow::run::passes`), after bringing
+     * the machine up to the run as it is now when `run` is given (`RunMachine::reopen`). A refused input leaves the machine
+     * as `run` made it.
      */
-    @Throws(FfiException::class)override fun `stepPasses`(`inputs`: List<RunStepInput>, `passes`: kotlin.UInt): RunStepOutput {
+    @Throws(FfiException::class)override fun `stepPasses`(`run`: RunReopen?, `inputs`: List<RunStepInput>, `passes`: kotlin.UInt): RunStepOutput {
             return FfiConverterTypeRunStepOutput.lift(
     callWithHandle {
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_method_nativerunmachine_step_passes(
         it,
         
+        FfiConverterOptionalTypeRunReopen.lower(`run`),
         FfiConverterSequenceTypeRunStepInput.lower(`inputs`),
         FfiConverterUInt.lower(`passes`),_status)
 }
@@ -9755,6 +9767,69 @@ public object FfiConverterTypeInputBindingRecord: FfiConverterRustBuffer<InputBi
 
 
 /**
+ * A task that has just failed, as far as [`route_task_failure`] reads it (`aive_core::workflow::failure::JustFailed`).
+ */
+data class JustFailedFacts (
+    /**
+     * `TaskDefinition.optional`.
+     */
+    var `optional`: kotlin.Boolean
+    , 
+    /**
+     * `TaskRun.timedOutAttempts`.
+     */
+    var `timedOutAttempts`: kotlin.UInt
+    , 
+    /**
+     * `blockingReason.code`, empty for none.
+     */
+    var `code`: kotlin.String
+    , 
+    /**
+     * Its status before it failed, when it had a run.
+     */
+    var `was`: TaskRunStatusKind?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeJustFailedFacts: FfiConverterRustBuffer<JustFailedFacts> {
+    override fun read(buf: ByteBuffer): JustFailedFacts {
+        return JustFailedFacts(
+            FfiConverterBoolean.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeTaskRunStatusKind.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: JustFailedFacts) = (
+            FfiConverterBoolean.allocationSize(value.`optional`) +
+            FfiConverterUInt.allocationSize(value.`timedOutAttempts`) +
+            FfiConverterString.allocationSize(value.`code`) +
+            FfiConverterOptionalTypeTaskRunStatusKind.allocationSize(value.`was`)
+    )
+
+    override fun write(value: JustFailedFacts, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`optional`, buf)
+            FfiConverterUInt.write(value.`timedOutAttempts`, buf)
+            FfiConverterString.write(value.`code`, buf)
+            FfiConverterOptionalTypeTaskRunStatusKind.write(value.`was`, buf)
+    }
+}
+
+
+
+/**
  * A body with a translucent part: its opaque vertices and its translucent ones (added to what is behind, never written to
  * depth), each in native memory.
  */
@@ -13171,6 +13246,69 @@ public object FfiConverterTypeRunObservation: FfiConverterRustBuffer<RunObservat
 
 
 /**
+ * What has changed in the run since the machine was last given it (`aive_core::workflow::run::Reopen`).
+ */
+data class RunReopen (
+    /**
+     * The run's status now.
+     */
+    var `status`: WorkflowRunStatusKind
+    , 
+    /**
+     * The tasks whose facts differ from the ones last sent.
+     */
+    var `changed`: List<RunMachineTask>
+    , 
+    /**
+     * Every role's token budget now.
+     */
+    var `roleBudgets`: List<RoleBudgetFact>
+    , 
+    /**
+     * The run's limits and pause now.
+     */
+    var `config`: RunConfigFacts
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRunReopen: FfiConverterRustBuffer<RunReopen> {
+    override fun read(buf: ByteBuffer): RunReopen {
+        return RunReopen(
+            FfiConverterTypeWorkflowRunStatusKind.read(buf),
+            FfiConverterSequenceTypeRunMachineTask.read(buf),
+            FfiConverterSequenceTypeRoleBudgetFact.read(buf),
+            FfiConverterTypeRunConfigFacts.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RunReopen) = (
+            FfiConverterTypeWorkflowRunStatusKind.allocationSize(value.`status`) +
+            FfiConverterSequenceTypeRunMachineTask.allocationSize(value.`changed`) +
+            FfiConverterSequenceTypeRoleBudgetFact.allocationSize(value.`roleBudgets`) +
+            FfiConverterTypeRunConfigFacts.allocationSize(value.`config`)
+    )
+
+    override fun write(value: RunReopen, buf: ByteBuffer) {
+            FfiConverterTypeWorkflowRunStatusKind.write(value.`status`, buf)
+            FfiConverterSequenceTypeRunMachineTask.write(value.`changed`, buf)
+            FfiConverterSequenceTypeRoleBudgetFact.write(value.`roleBudgets`, buf)
+            FfiConverterTypeRunConfigFacts.write(value.`config`, buf)
+    }
+}
+
+
+
+/**
  * Where one task parked by a spend stop goes back to (`PausedTaskSnapshot`).
  */
 data class RunRestore (
@@ -15871,6 +16009,125 @@ public object FfiConverterTypeFailureReasonKind: FfiConverterRustBuffer<FailureR
 
     override fun write(value: FailureReasonKind, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Where a failure goes (`aive_core::workflow::failure::Route`).
+ */
+sealed class FailureRoute {
+    
+    /**
+     * Slow twice: straight to the keeper.
+     */
+    object TimedOut : FailureRoute()
+    
+    
+    /**
+     * Its policy, with no retry and no other creature.
+     */
+    object NoSecondTry : FailureRoute()
+    
+    
+    /**
+     * Its policy, for an output turned back for what it is.
+     */
+    object OutputRejected : FailureRoute()
+    
+    
+    /**
+     * Its policy.
+     */
+    data class Policy(
+        /**
+         * For this reason.
+         */
+        val `reason`: uniffi.aive_ffi.FailureReasonKind) : FailureRoute()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFailureRoute : FfiConverterRustBuffer<FailureRoute>{
+    override fun read(buf: ByteBuffer): FailureRoute {
+        return when(buf.getInt()) {
+            1 -> FailureRoute.TimedOut
+            2 -> FailureRoute.NoSecondTry
+            3 -> FailureRoute.OutputRejected
+            4 -> FailureRoute.Policy(
+                FfiConverterTypeFailureReasonKind.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: FailureRoute): ULong = when(value) {
+        is FailureRoute.TimedOut -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is FailureRoute.NoSecondTry -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is FailureRoute.OutputRejected -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is FailureRoute.Policy -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeFailureReasonKind.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: FailureRoute, buf: ByteBuffer) {
+        when(value) {
+            is FailureRoute.TimedOut -> {
+                buf.putInt(1)
+                Unit
+            }
+            is FailureRoute.NoSecondTry -> {
+                buf.putInt(2)
+                Unit
+            }
+            is FailureRoute.OutputRejected -> {
+                buf.putInt(3)
+                Unit
+            }
+            is FailureRoute.Policy -> {
+                buf.putInt(4)
+                FfiConverterTypeFailureReasonKind.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -20629,6 +20886,38 @@ public object FfiConverterOptionalTypePointRecord: FfiConverterRustBuffer<PointR
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeRunReopen: FfiConverterRustBuffer<RunReopen?> {
+    override fun read(buf: ByteBuffer): RunReopen? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeRunReopen.read(buf)
+    }
+
+    override fun allocationSize(value: RunReopen?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeRunReopen.allocationSize(value)
+        }
+    }
+
+    override fun write(value: RunReopen?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeRunReopen.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeRunStateFacts: FfiConverterRustBuffer<RunStateFacts?> {
     override fun read(buf: ByteBuffer): RunStateFacts? {
         if (buf.get().toInt() == 0) {
@@ -25150,6 +25439,20 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterInt.lower(`attempt`),
         FfiConverterString.lower(`seed`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Which way a task that has just failed goes, before [`handle_task_failure`] applies its policy.
+         */ fun `routeTaskFailure`(`failed`: JustFailedFacts): FailureRoute {
+            return FfiConverterTypeFailureRoute.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_route_task_failure(
+    
+        
+        FfiConverterTypeJustFailedFacts.lower(`failed`),_status)
 }
     )
     }

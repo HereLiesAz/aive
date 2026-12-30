@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.domain.RetryReason
 import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.domain.TaskCondition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
+import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
@@ -35,6 +36,27 @@ internal data class FailureStep(
     /** The tasks that waited on the failure and had not started, now Cancelled, in the run's order. */
     val cancelled: List<TaskDefinitionId>,
 )
+
+/** Where a task that has just failed goes (`aive_core::workflow::failure::Route`). */
+internal sealed interface FailureRoute {
+    /** Slow twice: the keeper decides, whatever the step's escalation policy says. */
+    data object TimedOut : FailureRoute
+
+    /** Its policy with no retry and no other creature: another attempt would spend its allowance again, or repeat an effect. */
+    data object NoSecondTry : FailureRoute
+
+    /** Its policy, for an output turned back for what it is; the blocking message says what to fix. */
+    data object OutputRejected : FailureRoute
+
+    /** Its policy, for [reason]. A [RetryReason.ProviderFailure] may move to another provider first. */
+    data class Policy(val reason: RetryReason) : FailureRoute
+}
+
+/**
+ * Which way [taskRun], which has just failed, goes before its policy is applied ([failureStep]); [previousStatus] is its status
+ * before it failed. One call into Rust, which owns the table; it throws `NativeCoreUnavailable` when the library is missing.
+ */
+internal expect fun failureRoute(taskRun: TaskRun, previousStatus: TaskRunStatus?, optional: Boolean): FailureRoute
 
 /**
  * Decides one task failure (`FailurePolicyEvaluator.decide` and the optional-step and allowance rules of

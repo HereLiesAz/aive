@@ -905,6 +905,75 @@ class NativeCoreParityTest {
         assertTrue(withReasons > 100, "only $withReasons tasks had a blocking reason")
     }
 
+    /** A run machine kept between passes and told only what changed answers what one opened fresh over the same run does. */
+    @Test
+    fun aKeptRunMachineAnswersAsAFreshOneAfterTheRunChangedOutsideIt() {
+        var answered = 0
+        for (seed in 1..300) {
+            val rng = Random(seed)
+            val tasks = (0 until 2 + rng.nextInt(6)).map { i ->
+                TaskDefinition(
+                    id = TaskDefinitionId("t$i"), name = "task $i", objective = "do $i", roleId = RoleDefinitionId("role"),
+                    dependsOn = (0 until i).filter { rng.nextInt(3) == 0 }.map { TaskDefinitionId("t$it") }.toSet(),
+                )
+            }
+            val definition = definitionOf(tasks)
+            fun taskRun(id: TaskDefinitionId) = TaskRun(
+                id = TaskRunId("r${id.value}-$seed"), taskDefinitionId = id, status = TaskRunStatus.entries[rng.nextInt(TaskRunStatus.entries.size)],
+                attempt = 1 + rng.nextInt(3), assignedRoleId = null,
+            )
+            var run = WorkflowRun(
+                id = WorkflowRunId("run"), projectId = ProjectId("p"), workflowDefinitionId = WorkflowDefinitionId("wf"), objective = "o",
+                status = WorkflowRunStatus.Running, taskRuns = tasks.associate { it.id to taskRun(it.id) }, createdAtEpochMillis = 1L, updatedAtEpochMillis = 1L,
+            )
+            val machines = com.hereliesaz.geministrator.workflow.RunMachines()
+            repeat(6) { round ->
+                val undecided = tasks.map { it.id }.filter { rng.nextInt(8) == 0 }.toSet()
+                val opening = com.hereliesaz.geministrator.workflow.RunOpening(definition, run, undecidedFailures = undecided)
+                val tick = listOf(com.hereliesaz.geministrator.workflow.RunInput.Tick(5_000L + round))
+                val fresh = com.hereliesaz.geministrator.workflow.openRunMachine(opening).use { it.step(tick) to it.snapshot() }
+                val before = com.hereliesaz.geministrator.workflow.RunMachineCrossings.count
+                val kept = machines.open(opening).use { machine ->
+                    val answer = machine.step(tick)
+                    assertEquals(
+                        if (round == 0) 2L else 1L, com.hereliesaz.geministrator.workflow.RunMachineCrossings.count - before,
+                        "a pass over a kept machine is one crossing (seed $seed round $round)",
+                    )
+                    answer to machine.snapshot()
+                }
+                assertEquals(fresh, kept, "a kept machine and a fresh one disagree for seed $seed round $round")
+                if (kept.first.persist) answered++
+                // Something other than the machine writes some of the tasks.
+                run = run.copy(taskRuns = run.taskRuns.mapValues { (id, now) -> if (rng.nextInt(3) == 0) taskRun(id) else now })
+            }
+        }
+        assertTrue(answered > 200, "only $answered steps changed anything")
+    }
+
+    @Test
+    fun aFailureIsRoutedByItsCodeThenByWhatTheTaskWasDoing() {
+        fun route(code: String?, was: TaskRunStatus?, timedOut: Int = 0, optional: Boolean = false) = com.hereliesaz.geministrator.workflow.failureRoute(
+            TaskRun(
+                id = TaskRunId("r"), taskDefinitionId = TaskDefinitionId("t"), status = TaskRunStatus.Failed, assignedRoleId = null,
+                blockingReason = code?.let { BlockingReason(it, "why") }, timedOutAttempts = timedOut,
+            ),
+            was, optional,
+        )
+        fun policy(reason: RetryReason) = com.hereliesaz.geministrator.workflow.FailureRoute.Policy(reason)
+        val noSecondTry = com.hereliesaz.geministrator.workflow.FailureRoute.NoSecondTry
+        val outputRejected = com.hereliesaz.geministrator.workflow.FailureRoute.OutputRejected
+
+        assertEquals(policy(RetryReason.VerificationFailed), route(null, TaskRunStatus.Verifying))
+        assertEquals(policy(RetryReason.PlanRejected), route(null, TaskRunStatus.Planning))
+        assertEquals(policy(RetryReason.ProviderFailure), route(null, TaskRunStatus.Running))
+        assertEquals(policy(RetryReason.ProviderFailure), route(null, null))
+        assertEquals(noSecondTry, route(com.hereliesaz.geministrator.workflow.STEP_ALLOWANCE_EXCEEDED, TaskRunStatus.Running))
+        assertEquals(noSecondTry, route(com.hereliesaz.geministrator.distributed.RELAY_LEASE_LOST, TaskRunStatus.Running))
+        assertEquals(outputRejected, route(com.hereliesaz.geministrator.workflow.TASK_OUTPUT_REJECTED, TaskRunStatus.Planning))
+        assertEquals(com.hereliesaz.geministrator.workflow.FailureRoute.TimedOut, route(null, TaskRunStatus.Running, timedOut = 2))
+        assertEquals(policy(RetryReason.ProviderFailure), route(null, TaskRunStatus.Running, timedOut = 2, optional = true))
+    }
+
     @Test
     fun aRunMachineSettlesBlockedTasksAsKotlinsReadinessRuleDoesToAFixedPoint() {
         var released = 0

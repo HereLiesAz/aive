@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use aive_core::workflow::run::{
     Artifact, Caps, Clock, Command, Config, Decision, Effect, Entry, Escalation, Event, Executor,
-    Fresh, Input, Observation, Restore, RunError, RunMachine, SessionStatus, Spec, Spend, SpendCap,
-    StepOutput, StopCause, Takeover, Task, TimeLimit, UsageReport, Verdict,
+    Fresh, Input, Observation, Reopen, Restore, RunError, RunMachine, SessionStatus, Spec, Spend,
+    SpendCap, StepOutput, StopCause, Takeover, Task, TimeLimit, UsageReport, Verdict,
 };
 
 use crate::workflow::{condition_of, ConditionKind, TaskRunStatusKind, WorkflowRunStatusKind};
@@ -286,6 +286,19 @@ pub struct RunFresh {
     pub role: String,
     /// What the session stopped for the rewind spent after the last poll.
     pub stopped_tokens: u64,
+}
+
+/// What has changed in the run since the machine was last given it (`aive_core::workflow::run::Reopen`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct RunReopen {
+    /// The run's status now.
+    pub status: WorkflowRunStatusKind,
+    /// The tasks whose facts differ from the ones last sent.
+    pub changed: Vec<RunMachineTask>,
+    /// Every role's token budget now.
+    pub role_budgets: Vec<RoleBudgetFact>,
+    /// The run's limits and pause now.
+    pub config: RunConfigFacts,
 }
 
 /// One task of a run as the machine is opened with it: its run state and the definition facts it reads.
@@ -816,76 +829,8 @@ impl NativeRunMachine {
         role_budgets: Vec<RoleBudgetFact>,
         config: RunConfigFacts,
     ) -> Arc<Self> {
-        let entries = tasks
-            .into_iter()
-            .map(|t| Entry {
-                spec: Spec {
-                    id: t.id.clone(),
-                    depends_on: t.depends_on,
-                    condition: condition_of(t.condition, t.condition_target),
-                    human_approval: t.human_approval,
-                    release_check: t.release_check,
-                    allowance: t.allowance,
-                    executor: match t.executor {
-                        ExecutorKind::RoleAgent => Executor::RoleAgent,
-                        ExecutorKind::HumanApproval => Executor::HumanApproval,
-                        ExecutorKind::System => Executor::System,
-                        ExecutorKind::Other => Executor::Other,
-                    },
-                    budget_role: t.budget_role,
-                    effectful: t.effectful,
-                    time_limit: match t.time_limit {
-                        TimeLimitKind::Auto => TimeLimit::Auto,
-                        TimeLimitKind::Off => TimeLimit::Off,
-                        TimeLimitKind::Minutes { minutes } => TimeLimit::Minutes(minutes),
-                    },
-                },
-                task: Task {
-                    id: t.id,
-                    status: t.status.into(),
-                    attempt: t.attempt,
-                    code: t.code,
-                    message: t.message,
-                    undecided_failure: t.undecided_failure,
-                    role: t.role,
-                    tokens: t.tokens,
-                    held_attempts: t.held_attempts,
-                    artifacts: t.artifacts.into_iter().map(artifact).collect(),
-                    timed_out_attempts: t.timed_out_attempts,
-                    provider: t.provider,
-                    provider_run: t.provider_run,
-                    retry_not_before: t.retry_not_before,
-                    estimate: t.estimate,
-                    external_run: t.external_run,
-                    unavailable: t.unavailable,
-                    clock: t.clock.map(Into::into),
-                    progress_at: t.progress_at,
-                    auto_millis: t.auto_millis,
-                    auto_hard_millis: t.auto_hard_millis,
-                    awaits: t.awaits,
-                },
-            })
-            .collect();
-        let mut machine = RunMachine::open_with(
-            status.into(),
-            entries,
-            Config {
-                max_concurrent: config.max_concurrent,
-                provider_limits: config
-                    .provider_limits
-                    .into_iter()
-                    .map(|l| (l.provider, l.limit))
-                    .collect(),
-                paused: config.paused,
-                spend_stopped: config.spend_stopped,
-                takeover: config.takeover.map(|k| Takeover {
-                    role: k.role,
-                    host: k.host,
-                    ceiling: k.ceiling,
-                    host_tokens_at_grant: k.host_tokens_at_grant,
-                }),
-            },
-        );
+        let entries = tasks.into_iter().map(entry).collect();
+        let mut machine = RunMachine::open_with(status.into(), entries, config.into());
         // Set, never stepped: a step runs every pass, and what it decided (a task asked about, a gate opened, the
         // tasks released) would be thrown away here while the machine went on believing Kotlin had been told.
         for b in role_budgets {
@@ -898,12 +843,15 @@ impl NativeRunMachine {
 
     /// Advances the run by `inputs`: one crossing per cycle. A refused input leaves the machine as it was.
     pub fn step(&self, inputs: Vec<RunStepInput>) -> Result<RunStepOutput, FfiError> {
-        self.step_passes(inputs, aive_core::workflow::run::passes::ALL)
+        self.step_passes(None, inputs, aive_core::workflow::run::passes::ALL)
     }
 
-    /// [`step`](Self::step) running only the passes in the `passes` mask (`aive_core::workflow::run::passes`).
+    /// [`step`](Self::step) running only the passes in the `passes` mask (`aive_core::workflow::run::passes`), after bringing
+    /// the machine up to the run as it is now when `run` is given (`RunMachine::reopen`). A refused input leaves the machine
+    /// as `run` made it.
     pub fn step_passes(
         &self,
+        run: Option<RunReopen>,
         inputs: Vec<RunStepInput>,
         passes: u32,
     ) -> Result<RunStepOutput, FfiError> {
@@ -1087,12 +1035,25 @@ impl NativeRunMachine {
                 },
             })
             .collect();
-        let out = self
+        let mut machine = self
             .machine
             .lock()
-            .map_err(|_| refused("the run machine's lock was poisoned"))?
-            .step_passes(&inputs, passes)
-            .map_err(run_error)?;
+            .map_err(|_| refused("the run machine's lock was poisoned"))?;
+        if let Some(run) = run {
+            machine
+                .reopen(Reopen {
+                    status: run.status.into(),
+                    changed: run.changed.into_iter().map(entry).collect(),
+                    config: run.config.into(),
+                    budgets: run
+                        .role_budgets
+                        .into_iter()
+                        .map(|b| (b.role, b.budget))
+                        .collect(),
+                })
+                .map_err(run_error)?;
+        }
+        let out = machine.step_passes(&inputs, passes).map_err(run_error)?;
         Ok(output(out))
     }
 
@@ -1103,6 +1064,77 @@ impl NativeRunMachine {
             .lock()
             .map_err(|_| refused("the run machine's lock was poisoned"))?
             .snapshot())
+    }
+}
+
+impl From<RunConfigFacts> for Config {
+    fn from(config: RunConfigFacts) -> Self {
+        Self {
+            max_concurrent: config.max_concurrent,
+            provider_limits: config
+                .provider_limits
+                .into_iter()
+                .map(|l| (l.provider, l.limit))
+                .collect(),
+            paused: config.paused,
+            spend_stopped: config.spend_stopped,
+            takeover: config.takeover.map(|k| Takeover {
+                role: k.role,
+                host: k.host,
+                ceiling: k.ceiling,
+                host_tokens_at_grant: k.host_tokens_at_grant,
+            }),
+        }
+    }
+}
+
+fn entry(t: RunMachineTask) -> Entry {
+    Entry {
+        spec: Spec {
+            id: t.id.clone(),
+            depends_on: t.depends_on,
+            condition: condition_of(t.condition, t.condition_target),
+            human_approval: t.human_approval,
+            release_check: t.release_check,
+            allowance: t.allowance,
+            executor: match t.executor {
+                ExecutorKind::RoleAgent => Executor::RoleAgent,
+                ExecutorKind::HumanApproval => Executor::HumanApproval,
+                ExecutorKind::System => Executor::System,
+                ExecutorKind::Other => Executor::Other,
+            },
+            budget_role: t.budget_role,
+            effectful: t.effectful,
+            time_limit: match t.time_limit {
+                TimeLimitKind::Auto => TimeLimit::Auto,
+                TimeLimitKind::Off => TimeLimit::Off,
+                TimeLimitKind::Minutes { minutes } => TimeLimit::Minutes(minutes),
+            },
+        },
+        task: Task {
+            id: t.id,
+            status: t.status.into(),
+            attempt: t.attempt,
+            code: t.code,
+            message: t.message,
+            undecided_failure: t.undecided_failure,
+            role: t.role,
+            tokens: t.tokens,
+            held_attempts: t.held_attempts,
+            artifacts: t.artifacts.into_iter().map(artifact).collect(),
+            timed_out_attempts: t.timed_out_attempts,
+            provider: t.provider,
+            provider_run: t.provider_run,
+            retry_not_before: t.retry_not_before,
+            estimate: t.estimate,
+            external_run: t.external_run,
+            unavailable: t.unavailable,
+            clock: t.clock.map(Into::into),
+            progress_at: t.progress_at,
+            auto_millis: t.auto_millis,
+            auto_hard_millis: t.auto_hard_millis,
+            awaits: t.awaits,
+        },
     }
 }
 

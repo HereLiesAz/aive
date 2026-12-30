@@ -544,6 +544,30 @@ class WorkflowRuntimeCoordinatorTest {
         assertEquals(20L, fixture.persistence.runs.get(run.id)?.updatedAtEpochMillis)
     }
 
+    /** Parking it would run it again once the integration is back, and it may already have run. */
+    @Test
+    fun aStepThatWasBeingStartedGoesToTheKeeperEvenWhenItsIntegrationIsGone() = runBlocking {
+        val taskId = TaskDefinitionId("ci")
+        val executor = TaskExecutor.GitHubAction("ci.yml")
+        val definition = definition(
+            TaskDefinition(id = taskId, name = "CI", objective = "Run CI", roleId = null, executor = executor),
+        )
+        val starting = taskRun(taskId, TaskRunStatus.Running, executor)
+            .copy(blockingReason = com.hereliesaz.geministrator.domain.BlockingReason("DISPATCH_IN_FLIGHT", "Being started"))
+        val run = run(definition = definition, status = WorkflowRunStatus.Running, taskRuns = mapOf(taskId to starting))
+
+        val result = fixture().coordinator.cycle(
+            project = project(),
+            definition = definition,
+            state = WorkflowRuntimeState(run),
+            nowEpochMillis = 20L,
+            artifactIdFactory = ::artifactId,
+        )
+
+        assertEquals(TaskRunStatus.Escalated, result.run.taskRuns.getValue(taskId).status)
+        assertEquals(WorkflowRunStatus.AwaitingHuman, result.run.status)
+    }
+
     @Test
     fun configuredSystemExecutorDispatchesThenReconcilesToCompletion() = runBlocking {
         val taskId = TaskDefinitionId("ci")
