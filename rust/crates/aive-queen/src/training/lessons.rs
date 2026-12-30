@@ -93,15 +93,12 @@ pub(crate) fn lesson_line(lesson: &Lesson) -> String {
     )
 }
 
-/// A short id-safe word for a domain: lowercase letters and digits joined by hyphens, at most 30 characters.
+/// A short id-safe word for a domain: lowercase letters and digits of any script joined by hyphens, at most 30
+/// characters.
 pub(crate) fn domain_slug(domain: &str) -> String {
     let mut slug = String::new();
     for c in domain.to_lowercase().chars() {
-        let c = if c.is_ascii_lowercase() || c.is_ascii_digit() {
-            c
-        } else {
-            '-'
-        };
+        let c = if c.is_alphanumeric() { c } else { '-' };
         if c != '-' || !slug.ends_with('-') {
             slug.push(c);
         }

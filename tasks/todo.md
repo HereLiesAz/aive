@@ -145,7 +145,7 @@ memory planning the engine also uses) are the queen.
 - [x] The revision gate accepts a proposal that drops a step's dependency on a human approval, turns off `holdOutput`, changes
       a `condition` so an approval or check may never run, swaps the verifier role, criteria, `validatorId` or role-approval
       authority within one policy kind, or adds a `Distributed` placement. Fixed: each is now refused, or put to the keeper (condition, placement).
-- [ ] A training domain with no ASCII letter or digit gives an empty slug: that specialist can never be adopted.
+- [x] A training domain with no ASCII letter or digit gives an empty slug: that specialist can never be adopted.
 - [ ] A later unreadable `LIMIT` line from the trainer wipes an earlier valid one of its kind.
 - [ ] `LIMIT SPEND: Infinity` is accepted.
 - [ ] A bisociation record that starts with "none" counts as `none`, so an anchor like "nonequilibrium" is refused.
