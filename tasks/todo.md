@@ -202,3 +202,36 @@ No Gradle; cargo is fine. One commit per item. No workflow edits.
 - [x] Tests that lock in the old rules replaced
 - [x] Docs; UD English-EWT licence notice
 - [ ] Ask Az: delete the unused files of the `memory-layer-epoch8` release
+
+# Run machine: Rust types in place of strings (plan, 2026-12-30; not started)
+
+What is wrong, in `rust/crates/aive-core/src/workflow/run.rs`:
+- `Event` and `Effect` are a string `kind`, a string `cause`, and fields that are empty unless the kind uses them. Kotlin matches the same strings, so a typo or a missed case compiles. `WorkflowEngine.reconcile` drops an unknown `cause` in silence.
+- What a task waits for is spread over six sets and maps, so a task can be in two. By reading: a task in `dispatching` that `Observed` moves to Running is asked about in `polling` too, one answer clears only the first, and it is not polled again until another answer comes.
+- A step that can be refused clones the whole machine, definitions included; settling copies every id, dependency and condition each round.
+
+The app opens a short-lived machine per pass (five call sites) and never runs the `SYSTEM` pass. So stage 1 pays now; stage 2 pays when one machine lives as long as its run (`docs/RUST-ENGINE-RUNLOOP.md`, slice 8), and the double wait above cannot happen in the app today.
+
+## Stage 1: typed events and effects (ABI 62 to 63)
+- [ ] `Effect` is an enum: `Prepare`, `DraftPlan { provider }`, `StartSession { provider, planning }`, `CancelSession { why: Deadline | RoleBudget | Allowance }`, `CheckRelease { granted }`, `DispatchExecutor`, `PollExecutor`, `NoteSoftDeadline`, `EnsureGate` (each with task and attempt), and `SpendStop(RunCost | RunCostUnknown | Hourly)`
+- [ ] `Event` is an enum: `HumanDecisionRequired { why: HumanApproval | PlanGate | Escalated(why) }`, `TaskEscalated { why: OutcomeUncertain | Given(words) }`, `ProviderUsageRecorded { when: Observed | Stopped }`, and one variant for each other kind with only its own fields
+- [ ] `aive-ffi`: the same enums exported, so Kotlin gets sealed classes; mapped by exhaustive `match`
+- [ ] Kotlin: `RunEffect` and `RunJournalEntry` become sealed interfaces; `when` with no `else` in `RunJournal`, `RunMachineDriver`, `WorkflowEngine` and `WorkflowRunMachine.jvm`
+- [ ] Bindings regenerated with `scripts/generate-ffi-bindings.sh`; `EXPECTED_ABI_VERSION` and `ABI_VERSION` 63
+- [ ] Tests moved to the types: `run.rs`, `run_machine.rs`, `RunJournalTest`, `NativeCoreParityTest`, `RunOracleTest`. `jvm_runloop_parity` writes the old names from the types, so its fixture does not change
+
+## Stage 2: the machine's state
+- [ ] One `waiting: Option<Waiting>` per task (`Release`, `Prepare`, `Draft { provider }`, `Start { provider, planning }`, `Dispatch`, `Poll`) in place of `pending`, `asking`, `drafting`, `starting`, `dispatching`, `polling`; a regression test for the double wait
+- [ ] Definitions apart from state, never copied: only task state is kept to restore after a refused input. Applying inputs is the only part of a step that can be refused, so the passes run in place
+- [ ] The `RunTask` list settling reads is built once at `open`; only its run states are updated, and it replaces the `settled` copy
+- [ ] The idle-step allocation test keeps its bound of none
+
+## Left as they are
+- Lookup by scanning ids: runs are small, and nothing measured says it costs.
+- Blocking codes stay text: Kotlin sends its own in `Veto`, `LiftSpend` and `Rewind`. Repeated literals become constants.
+- `aive-ffi` keeps its mirror types: deriving UniFFI in `aive-core` would add a dependency to a crate that has none.
+
+## Done when
+- [ ] `docs/RUST-ENGINE-RUNLOOP.md` (4.4, 4.5, default 43) and `CHANGELOG.md` say what is there
+- [ ] `cargo check`, `cargo fmt` and clippy pass. Tests are written and not run; Kotlin is first compiled by CI on the merge to main
+- [ ] One pull request, one commit per stage
