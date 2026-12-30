@@ -8,6 +8,7 @@ import kotlin.random.Random
  * `./gradlew :shared:benchAiveFfi`. Prints the median of 25 timed batches after a JIT warm-up. A phone is not measured here.
  */
 fun main() {
+    benchJson()
     benchDrawnMemory()
     benchMycelium()
     val roles = (0 until 12).map { RoleDefinitionId("role-$it") }

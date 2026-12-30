@@ -352,13 +352,14 @@ tasks.matching { it.name == "desktopProcessResources" || it.name == "desktopTest
     dependsOn(buildAiveFfiHost)
 }
 
-// Rust against Kotlin on this JVM (NativeCoreBench.kt). Not part of any test run.
+// Rust against Kotlin on this JVM (NativeCoreBench.kt, NativeJsonBench.kt). Not part of any test run, and it must not start one: the classpath is
+// the test compilation's, because a file taken from the `desktopTest` task makes Gradle run every test first.
 tasks.register<JavaExec>("benchAiveFfi") {
     group = "verification"
-    description = "Times the Rust Echo rule against the Kotlin one on the desktop JVM."
-    val desktopTest = tasks.named<org.gradle.api.tasks.testing.Test>("desktopTest")
-    dependsOn("desktopTestClasses", buildAiveFfiHost)
-    classpath = files(desktopTest.map { it.testClassesDirs }, desktopTest.map { it.classpath })
+    description = "Times the Rust rules against the Kotlin ones, and the JSON between them, on the desktop JVM."
+    val tests = kotlin.targets.getByName("desktop").compilations.getByName("test")
+    dependsOn(buildAiveFfiHost)
+    classpath = files(tests.output.allOutputs, tests.runtimeDependencyFiles)
     mainClass.set("com.hereliesaz.geministrator.NativeCoreBenchKt")
 }
 
