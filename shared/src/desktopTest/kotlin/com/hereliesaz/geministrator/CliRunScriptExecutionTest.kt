@@ -51,7 +51,7 @@ class CliRunScriptExecutionTest {
             val built = CliRunScript.build(
                 CliRunRequest(
                     CliAgentSpecs.Claude, CliRunMode.EditFiles, "https://github.com/acme/app.git", null, "aive/cli-t", "t", "Do it.", nonce,
-                    allowProjectConfig = allowProjectConfig, useRepositoryToken = true,
+                    allowProjectConfig = allowProjectConfig, useRepositoryToken = true, secretNames = setOf("MODE", "DEPLOY_KEY"),
                 ),
             )
             val script = assertIs<CliRunBuild.Ready>(built).script
@@ -65,6 +65,8 @@ class CliRunScriptExecutionTest {
                 environment()["GIT_CONFIG_GLOBAL"] = config.absolutePath
                 environment()["GIT_CONFIG_NOSYSTEM"] = "1"
                 environment()[CliRunScript.TOKEN_VARIABLE] = "sekrit-token"
+                environment()[CliRunScript.SECRET_VARIABLE_PREFIX + "MODE"] = "mode-secret"
+                environment()[CliRunScript.SECRET_VARIABLE_PREFIX + "DEPLOY_KEY"] = "deploy-secret"
             }.start()
             try {
                 process.outputStream.bufferedWriter().use { it.write(script) }
@@ -89,6 +91,12 @@ class CliRunScriptExecutionTest {
         assertTrue(result.commit.isNotBlank())
         assertEquals(5L, assertNotNull(result.usage).inputTokens)
         assertFalse("sekrit-token" in output)
+    }
+
+    @Test
+    fun aSecretReachesTheCliUnderItsNameEvenWhenTheScriptUsesThatNameItself() {
+        val (result, output) = run("[ \"\$DEPLOY_KEY \$MODE\" = 'deploy-secret mode-secret' ] || exit 3\n$answers") ?: return
+        assertEquals(CliRunStatus.Ok, result.status, output)
     }
 
     @Test

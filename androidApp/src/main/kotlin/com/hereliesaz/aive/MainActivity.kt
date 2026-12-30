@@ -122,6 +122,8 @@ class MainActivity : ComponentActivity() {
             elicitation = mcpElicitation,
         )
     }
+    // The same secrets and questions, for vendor CLIs and remote agents.
+    private val agentSecrets by lazy { com.hereliesaz.geministrator.mcp.AgentSecrets(mcpHost.secrets, mcpConsent) }
     // Code execution with MCP: the desktop's script sandbox over the same tools and consent, off until
     // the keeper turns it on; null runtime (not offered) below Android 13 (docs/architecture/MCP_HOST.md).
     private val codeExecution by lazy {
@@ -401,10 +403,11 @@ class MainActivity : ComponentActivity() {
                         repositoryHttpClient = repositoryHttpClient,
                         installedGeminiApi = installedGeminiApi,
                         mcpTools = codeExecution,
+                        secrets = agentSecrets,
                     ) + listOfNotNull(
                         // Small text tasks on the memory clerks' installed model, when the keeper turns it on.
                         onDeviceTextProviderOrNull(onDeviceSmallTasksEnabled, memoryRuntime.onDeviceTextGenerator),
-                    ) + if (cliRuntime == null || cliAgents == null) emptyList() else configuredAndroidCliProviders(cliAgentSettings, cliRuntime, cliAgents) { source ->
+                    ) + if (cliRuntime == null || cliAgents == null) emptyList() else configuredAndroidCliProviders(cliAgentSettings, cliRuntime, cliAgents, agentSecrets) { source ->
                         // The repository token reaches a clone only when the keeper turned on Passing keys for that CLI.
                         when (source) {
                             com.hereliesaz.geministrator.domain.RepositorySource.GitHub -> repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID)
@@ -919,10 +922,12 @@ internal fun configuredAndroidProviders(
     installedGeminiApi: TextGenerationApi? = null,
     /** MCP tools for the text providers; workspace agents get none. */
     mcpTools: com.hereliesaz.geministrator.mcp.McpToolSource? = null,
+    /** The keeper's secrets, for remote agents. */
+    secrets: com.hereliesaz.geministrator.mcp.AgentSecrets? = null,
 ): List<AgentProvider> = buildList {
     val gitlabToken = repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITLAB_ID)
     val githubToken = repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID)
-    addAll(HostedLlmProviders.configured(credentials, mcpTools))
+    addAll(HostedLlmProviders.configured(credentials, mcpTools, secrets))
     // OpenCode on GitHub Actions: the automatic coding agent for GitHub repositories. Free Zen
     // model, no key; needs only the linked GitHub token.
     if (githubToken != null && repositoryHttpClient != null) {

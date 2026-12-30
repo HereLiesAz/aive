@@ -17,6 +17,7 @@ Evolve › Remote agents › **Add an agent** takes the agent's address (a bare 
 
 - A remote agent is never selected automatically: a role must prefer its provider.
 - The URL is kept in Settings (`A2aAgentConnections`). The token goes in the platform credential store under the provider id `a2a:<host>`. A publisher-defined versioned name picked from SearchA2A's ANS results is kept as an **unverified** label after the card validates; it never replaces the local provider ID or becomes authorization. Removing a connection forgets both.
+- Its token can be one of your [secrets](architecture/MCP_HOST.md#secrets) instead: switch the agent on under that secret in Evolve › Tools › **Secrets**.
 - A remote A2A agent is a service hosted by its operator, not an Azphalt package. The remote source cannot approve Aive's gates or gain repository authority. No role is created implicitly.
 
 **Agent directory and suggestions: no screen offers them.** `AgentDirectory` sends only the search phrase, on an explicit request, to [SearchA2A](https://searcha2a.azphalt.store/): embeddings when available, keyword matching (labelled as such) when not, and a keyword filter over SearchA2A's published read-only catalog on GitHub if its API is down. It does not call a2aregistry.org. A result never connects or assigns an agent. `A2aDrifterSeeds.SEEDS` holds two suggested agents; nothing is fetched from a suggestion unless it is connected, and a suggestion can be dismissed. See [Agent directory](architecture/AGENT_DIRECTORY.md).

@@ -165,6 +165,8 @@ fun main() {
         stdioSupported = true,
         elicitation = mcpElicitation,
     )
+    // The same secrets and questions, for vendor CLIs and remote agents.
+    val agentSecrets = com.hereliesaz.geministrator.mcp.AgentSecrets(mcpHost.secrets, mcpConsent)
     // Code execution with MCP: a script sandbox over the same tools and consent, off until the
     // keeper turns it on (docs/architecture/MCP_HOST.md, "Code execution").
     val codeExecution = com.hereliesaz.geministrator.mcp.CodeExecutionToolSource(
@@ -359,9 +361,9 @@ fun main() {
                 var cliAgentsGeneration by remember { mutableStateOf(0) }
                 val cliAgents = remember { DesktopCliAgents(onChanged = { cliAgentsGeneration += 1 }) }
                 val providers = remember(credentials, repositoryCredentials, onDeviceSmallTasksEnabled, cliAgentsGeneration) {
-                    configuredDesktopProviders(credentials, repositoryCredentials, httpClient, entireRecorder, codeExecution) +
+                    configuredDesktopProviders(credentials, repositoryCredentials, httpClient, entireRecorder, codeExecution, agentSecrets) +
                         listOfNotNull(onDeviceTextProviderOrNull(onDeviceSmallTasksEnabled, onDeviceTextGenerator)) +
-                        configuredCliProviders() +
+                        configuredCliProviders(secrets = agentSecrets) +
                         // A role may prefer this one by id: its steps go to a session of another program that you allowed to work in that role.
                         listOf(com.hereliesaz.geministrator.hostbridge.ExternalSessionAgentProvider(hostBridge.board, hostBridge.workspaces))
                 }
@@ -901,10 +903,12 @@ internal fun configuredDesktopProviders(
     entireRecorder: EntireRecorder? = null,
     /** MCP tools for the text providers; workspace agents get none. */
     mcpTools: com.hereliesaz.geministrator.mcp.McpToolSource? = null,
+    /** The keeper's secrets, for remote agents. */
+    secrets: com.hereliesaz.geministrator.mcp.AgentSecrets? = null,
 ): List<AgentProvider> = buildList {
     val gitlabToken = repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITLAB_ID)
     val githubToken = repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID)
-    addAll(HostedLlmProviders.configured(credentials, mcpTools))
+    addAll(HostedLlmProviders.configured(credentials, mcpTools, secrets))
     // OpenCode on GitHub Actions: the automatic coding agent for GitHub repositories. Free Zen
     // model, no key; needs only the linked GitHub token.
     if (githubToken != null && repositoryHttpClient != null) {

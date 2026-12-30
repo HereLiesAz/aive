@@ -81,11 +81,31 @@ These run **inside the CLI process** and are deliberately not control API comman
 
 The headless engine uses the vendor CLIs you enabled as providers (`configuredCliProviders()`; they run only after a person-approved plan, [Local CLI agents](Local-CLI-Agents.md)). It honours the Source switches (`ProviderEnablement`) as the desktop app does: a Source switched off is left out of its providers, planner and queen. Providers are built when the engine starts, so switching one while `serve` is running applies at its next start. Its `aive agents` and `aive sources` listings are real: `aive serve` answers from the same views as the desktop app (`ControlViews`).
 
+## Secrets
+
+Passwords and keys your agents use by name and never see ([how it works](architecture/MCP_HOST.md#secrets)). They are the desktop app's own: the names in the user's settings, the values in the system's protected store (macOS Keychain, Secret Service, Windows DPAPI). With no such store, keeping one fails.
+
+~~~sh
+aive secrets list                                   # names, notes and who may have each; never a value
+aive secrets keep GITHUB_TOKEN "read the issues"    # the value is typed, not shown
+aive secrets allow GITHUB_TOKEN cli-claude          # no question from now on
+aive secrets deny GITHUB_TOKEN cli-claude
+aive secrets remove GITHUB_TOKEN
+~~~
+
+These run inside the CLI process, like the commands above. No HTTP route, MCP tool or token reaches them. Everything but `list` needs a person at a terminal; `allow` and `remove` ask for the name to be typed back.
+
+- **A command-line agent** gets a secret when its task names it: `aive run --objective "Fetch the issues with {{secret:GITHUB_TOKEN}}"`. `aive run` and `aive resume` ask at the terminal (`YES`, `ALWAYS`, or Enter to refuse). `aive serve` has nobody to ask, so there it gets only what you allowed before.
+- **A remote agent** you connected in the desktop app works here once you allow it a secret: `aive secrets allow AGENT_TOKEN a2a:agent.example`. The secret is its token.
+- **A key in the environment** may be a secret's name: `OPENAI_API_KEY='{{secret:OPENAI_KEY}}'`, after `aive secrets allow OPENAI_KEY openai`. This holds for the provider keys, `GITHUB_TOKEN` (`github`) and `GITLAB_TOKEN` (`gitlab`).
+
+Secrets and who may have them are read when an engine starts, so restart `aive serve` after a change.
+
 ## State, secrets, and isolation
 
 The headless engine defaults to `~/.aive/headless/` (override with `AIVE_HEADLESS_HOME`). It stores `workflows.db` (SQLite workflow history and events), `engine.lock` (one live engine per state directory) and `control/control-token` plus `control/control.json` (token file and nonsecret discovery). The desktop database `~/.aive/workflows.db` and desktop control port 41242 remain separate. Only `serve` exposes a local HTTP listener; `run` and `resume` work without one. Two engine processes may not run against the same database simultaneously.
 
-API credentials come from the environment: `OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `XAI_API_KEY`, and the supported hosted-provider keys. `GITHUB_TOKEN` adds the GitHub Actions/OpenCode and repository-operation integrations; `GITLAB_TOKEN` adds GitLab repository operations. Secrets are not stored in the workflow database or passed as command-line flags. Platform-only features (local model installers, desktop file chooser, native rendering) are not launched.
+API credentials come from the environment, as values or as [secrets](#secrets) by name: `OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `XAI_API_KEY`, and the supported hosted-provider keys. `GITHUB_TOKEN` adds the GitHub Actions/OpenCode and repository-operation integrations; `GITLAB_TOKEN` adds GitLab repository operations. Secrets are not stored in the workflow database or passed as command-line flags. Platform-only features (local model installers, desktop file chooser, native rendering) are not launched.
 
 CLI results exit `0` on success, `1` on workflow failure/API refusal, `2` on invalid usage, `3` on transport/runtime failure, and `4` for pending human approval without a terminal. See [MCP](MCP.md), [Threat model](THREAT_MODEL.md), [Architecture](architecture/ARCHITECTURE.md).
 

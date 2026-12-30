@@ -1490,7 +1490,7 @@ fun App(
                             },
                         )) },
                         telemetry = TelemetryActions(com.hereliesaz.geministrator.telemetry.WorkflowTraceExport.durable.store),
-                        agents = if (onConnectFreeProvider != null && onSaveProviderKey != null) AgentsActions(onConnectFreeProvider, onSaveProviderKey, onDisconnectProvider) else null,
+                        agents = if (onConnectFreeProvider != null && onSaveProviderKey != null) AgentsActions(onConnectFreeProvider, onSaveProviderKey, onDisconnectProvider, forgetSecrets = { id -> mcpHost?.secrets?.forgetServer(id) }) else null,
                         chat = com.hereliesaz.geministrator.chat.LocalChatBotHost.current != null,
                         entire = entire?.let { EntireActions(it) },
                         localAgents = com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current != null,

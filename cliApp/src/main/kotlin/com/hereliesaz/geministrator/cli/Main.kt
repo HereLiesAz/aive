@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.cli
 
+import com.hereliesaz.geministrator.mcp.McpConsentGate
 import com.hereliesaz.geministrator.mcpbridge.ControlReply
 import com.hereliesaz.geministrator.mcpbridge.ControlTransport
 import com.hereliesaz.geministrator.mcpbridge.ControlUnreachable
@@ -34,6 +35,8 @@ fun main(args: Array<String>) {
                 require(args.size == 1) { "Usage: aive resume" }
                 runBlocking { resume() }
             }
+            // The keeper's secrets: names, grants and values, at this terminal only (docs/CLI.md, "Secrets").
+            "secrets" -> SecretsCommand(interactiveConsole()?.let(::ConsoleSecretsTerminal)).run(args.drop(1), System.out, System.err)
             "agents", "sources" -> {
                 // Local-only management runs in this process, never through the control API; the read-only listings fall through.
                 val terminal = interactiveConsole()?.let { console -> LocalTerminal { prompt -> console.readLine("%s", prompt) } }
@@ -49,6 +52,7 @@ fun main(args: Array<String>) {
                         "  aive run --objective ...  Plan and run in this terminal\n" +
                         "  aive run --hive <id>      Run a saved hive in this terminal\n" +
                         "  aive resume              Resume an interrupted run in this terminal\n" +
+                        "  aive secrets list|keep|allow|deny|remove  Passwords and keys your agents may use by name\n" +
                         "  aive memory bank|cues|drain  The memory layer on a bank directory (aive memory --help)\n" +
                         "Control commands follow; this is one help listing, printed once.\n")
                 }
@@ -103,22 +107,30 @@ private fun runDesk(args: List<String>): Int {
 }
 
 private fun keeperConsole(): KeeperConsole? =
-    interactiveConsole()?.let { terminal -> KeeperConsole { prompt -> terminal.readLine("%s", prompt) } }
+    interactiveConsole()?.let { terminal -> KeeperConsole { prompt -> synchronized(terminal) { terminal.readLine("%s", prompt) } } }
+
+/** Asks at the terminal, where there is one, whether an agent may have a secret. */
+private fun terminalConsent(console: KeeperConsole?): McpConsentGate =
+    console?.let { TerminalConsentGate(it, System.out) } ?: McpConsentGate.DenyUnasked
 
 private suspend fun runOnce(args: List<String>): Int {
     val options = HeadlessRunArguments.parse(args)
     if (options.hiveId == null && keeperConsole() == null) {
         throw IllegalStateException("Planning a new workflow requires a local interactive keeper terminal")
     }
-    HeadlessEngine.open().use { engine ->
-        val runner = HeadlessForeground(engine, keeperConsole(), System.out)
+    val console = keeperConsole()
+    HeadlessEngine.open(consent = terminalConsent(console)).use { engine ->
+        val runner = HeadlessForeground(engine, console, System.out)
         runner.launch(options)
         return runner.follow()
     }
 }
 
-private suspend fun resume(): Int = HeadlessEngine.open().use { engine ->
-    HeadlessForeground(engine, keeperConsole(), System.out).follow()
+private suspend fun resume(): Int {
+    val console = keeperConsole()
+    return HeadlessEngine.open(consent = terminalConsent(console)).use { engine ->
+        HeadlessForeground(engine, console, System.out).follow()
+    }
 }
 
 private suspend fun serve(): Int = HeadlessEngine.open(poolSettings = HeadlessPoolSettings.fromEnvironment(System.getenv())).use { engine ->

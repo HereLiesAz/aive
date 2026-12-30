@@ -62,6 +62,7 @@ class A2aAgentProviderTest {
         calls: MutableList<Call>,
         cardJson: String = card(),
         token: String? = "tok",
+        secrets: com.hereliesaz.geministrator.mcp.AgentSecrets? = null,
         handle: (String, String) -> String,
     ): Pair<A2aAgentProvider, HttpClient> {
         val client = HttpClient(MockEngine { call ->
@@ -86,6 +87,7 @@ class A2aAgentProviderTest {
             client = client,
             pollIntervalMillis = 250,
             idFactory = { "id-${++n}" },
+            secrets = secrets,
         ) to client
     }
 
@@ -97,6 +99,29 @@ class A2aAgentProviderTest {
             assertTrue(provider.explicitOnly)
             assertContains(provider.draftPlan(request), "Mentions the root cause")
             assertTrue(calls.isEmpty())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun aSecretGivenToTheAgentIsItsTokenAndIsTakenOutOfWhatItSaysBack() = runTest {
+        val kept = com.hereliesaz.geministrator.mcp.KeptSecrets(
+            com.hereliesaz.geministrator.mcp.McpServerStore(com.russhwolf.settings.MapSettings()),
+            com.hereliesaz.geministrator.mcp.InMemoryMcpCredentialVault(),
+        )
+        kept.put("AGENT_TOKEN", "agent-token-value")
+        kept.allow("AGENT_TOKEN", "a2a:agent.example", true)
+        val calls = mutableListOf<Call>()
+        val secrets = com.hereliesaz.geministrator.mcp.AgentSecrets(kept, com.hereliesaz.geministrator.mcp.McpConsentGate.DenyUnasked)
+        val (provider, client) = provider(calls, secrets = secrets) { _, _ ->
+            """"error":{"code":-32000,"message":"bad token agent-token-value"}"""
+        }
+        try {
+            val failure = runCatching { provider.start(request) }.exceptionOrNull()
+            assertEquals("Bearer agent-token-value", calls.last { it.method == "POST" }.auth)
+            assertTrue("agent-token-value" !in failure?.message.orEmpty() && "{{secret:AGENT_TOKEN}}" in failure?.message.orEmpty(), failure?.message)
+            assertTrue(calls.none { "agent-token-value" in it.body })
         } finally {
             client.close()
         }

@@ -52,6 +52,12 @@ class CliRunScriptTest {
     }
 
     @Test
+    fun aSecretUnderAVariableTheRunSetsAnywayIsRefused() {
+        assertIs<CliRunBuild.Refused>(CliRunScript.build(request().copy(secretNames = setOf("HTTPS_PROXY"))))
+        assertTrue("SECRETNAMES=('DEPLOY_KEY')" in ready(request().copy(secretNames = setOf("DEPLOY_KEY"))))
+    }
+
+    @Test
     fun everySpecBuildsInEveryModeAndNeverCarriesAForbiddenFlag() {
         CliAgentSpecs.all.forEach { spec ->
             CliRunMode.entries.forEach { mode ->

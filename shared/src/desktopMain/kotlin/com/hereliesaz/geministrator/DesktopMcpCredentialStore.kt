@@ -10,7 +10,7 @@ import java.io.File
  * macOS Keychain, Linux Secret Service, or a per-user DPAPI file on Windows. One entry per server
  * id; there is no plaintext fallback, so saving fails where no protected store exists.
  */
-internal class DesktopMcpCredentialStore : McpCredentialVault {
+class DesktopMcpCredentialStore : McpCredentialVault {
     override suspend fun read(serverId: String): String? = withContext(Dispatchers.IO) {
         if (!CredentialTool.isSafeAccountId(serverId)) return@withContext null
         val result = when {

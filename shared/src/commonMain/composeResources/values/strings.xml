@@ -60,7 +60,8 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="mcp_consent_deny">Deny</string>
     <string name="secrets_title">Secrets</string>
     <string name="secrets_none">None kept</string>
-    <string name="secrets_lead">Passwords and keys kept on this device for your agents. An agent sees a secret's name and what it is for, never its value. The value goes only to a tool you let have it.</string>
+    <string name="secrets_lead">Passwords and keys kept on this device for your agents. An agent sees a secret's name and what it is for, never its value. The value goes only to a tool or agent you let have it.</string>
+    <string name="secrets_agents_note">A command-line agent gets a secret its task names as an environment variable, which its own tools can read. A remote agent gets the one you give it as its token.</string>
     <string name="secrets_go_to">%1$s may have it</string>
     <string name="secrets_go_to_tool">%1$s on %2$s may have it</string>
     <string name="secrets_add">Keep a secret</string>

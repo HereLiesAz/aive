@@ -21,6 +21,7 @@ import com.hereliesaz.geministrator.domain.ArtifactKind
 import com.hereliesaz.geministrator.domain.CONTEXT_PROVENANCE_METADATA_KEY
 import com.hereliesaz.geministrator.domain.ContextProvenance
 import com.hereliesaz.geministrator.domain.ProviderRunId
+import com.hereliesaz.geministrator.mcp.AgentSecrets
 import com.hereliesaz.geministrator.net.CleartextPolicy
 import com.hereliesaz.geministrator.net.ResponseTooLargeException
 import com.hereliesaz.geministrator.net.boundedText
@@ -77,9 +78,13 @@ class A2aAgentProvider(
     /** A remote task still unfinished after this long is reported as failed, not polled forever. */
     private val maxObserveMillis: Long = A2A_DEFAULT_MAX_OBSERVE_MILLIS,
     private val idFactory: () -> String = ::randomA2aId,
+    /** Holds the secret the keeper gave this agent, which is its bearer token in place of [bearerToken]; null when it can be given none. */
+    private val secrets: AgentSecrets? = null,
 ) : AgentProvider {
     override val workKind: com.hereliesaz.geministrator.workflow.WorkKind get() = com.hereliesaz.geministrator.workflow.WorkKind.ExternalAgent
-    private val api = A2aClientApi(cardUrl, bearerToken, client, idFactory)
+    private val api = A2aClientApi(
+        cardUrl, { secrets?.tokenFor(id.value) ?: bearerToken }, client, idFactory, { secrets?.mask(it, id.value) ?: it },
+    )
     private val sessionsMutex = Mutex()
     private val sessions = mutableMapOf<ProviderRunId, Session>()
 
@@ -430,9 +435,12 @@ private fun AgentTaskRequest.toA2aPrompt(): String = buildString {
 /** The JSON-RPC calls, against the endpoint the Agent Card names. */
 internal class A2aClientApi(
     private val cardUrl: String,
-    private val bearerToken: String?,
+    /** Read for each request, so a secret the keeper takes back is not sent again. */
+    private val bearerToken: suspend () -> String?,
     private val client: HttpClient,
     private val idFactory: () -> String,
+    /** Puts a secret the agent was given back as its reference, before anything of an answer is read. */
+    private val mask: suspend (String) -> String,
 ) {
     private val cardMutex = Mutex()
     private var resolvedEndpoint: Pair<String, A2aVersion>? = null
@@ -504,11 +512,12 @@ internal class A2aClientApi(
     private suspend fun call(operation: A2aOperation, params: kotlinx.serialization.json.JsonObject): JsonElement {
         val (url, version) = endpoint()
         val body = A2aCodec.rpcRequest(JsonPrimitive(idFactory()), A2aMethods.name(operation, version), params).toString()
+        val token = bearerToken()
         val response = client.post(url) {
             contentType(ContentType.Application.Json)
             header(HttpHeaders.Accept, "application/json")
             if (version == A2aVersion.V1_0) header(A2A_VERSION_HEADER, version.header)
-            bearerToken?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+            token?.let { header(HttpHeaders.Authorization, "Bearer $it") }
             setBody(body)
         }
         return A2aCodec.rpcResultOf(Json.parseToJsonElement(response.requireSuccess()))
@@ -517,12 +526,12 @@ internal class A2aClientApi(
     private suspend fun HttpResponse.requireSuccess(): String {
         if (status.value in 200..299) {
             return try {
-                boundedText(MAX_RESPONSE_BYTES)
+                mask(boundedText(MAX_RESPONSE_BYTES))
             } catch (_: ResponseTooLargeException) {
                 throw A2aRpcException(A2aErrorCodes.INVALID_AGENT_RESPONSE, "The agent's response is larger than ${MAX_RESPONSE_BYTES / 1_000_000} MB")
             }
         }
-        val detail = boundedTextOrTruncated(ERROR_BODY_BYTES).redactSecrets().take(300)
+        val detail = mask(boundedTextOrTruncated(ERROR_BODY_BYTES)).redactSecrets().take(300)
         val reason = when (status.value) {
             401, 403 -> "The A2A agent refused the request (HTTP ${status.value}); check its token in Connections"
             else -> "A2A request failed: HTTP ${status.value}"

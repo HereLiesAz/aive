@@ -18,7 +18,7 @@ With the first switch on, a CLI also takes steps that need no repository. Such a
 
 1. **Only after you approved a plan** (for a step in your repository). The engine holds every such step at the plan gate whatever the step's own approval setting is, so nothing has to be switched on first. The engine drafts a plan ("Run Claude Code headless in an isolated worktree... Nothing is sent to it until you approve this"), you approve it, and only then is the CLI started with that plan. Without an approved plan the task fails and says so.
 2. **In its own copy of the repository.** A fresh `git worktree` of the committed `HEAD` of the linked **Local** repository, on a new branch `aive/cli-<task>-<id>`. Your checkout and its index are never touched. Uncommitted changes in your checkout are not seen (the CLI works from `HEAD`).
-3. **With a bare environment.** Only `PATH`, `HOME`, locale, the temp and XDG folders, proxy and certificate variables, and the variables the CLI needs to find its own login (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, ...). No `GIT_*`, no repository-host tokens, and **no vendor API-key variable** unless you turn on "Passing its key variable" for that CLI.
+3. **With a bare environment.** Only `PATH`, `HOME`, locale, the temp and XDG folders, proxy and certificate variables, and the variables the CLI needs to find its own login (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, ...). No `GIT_*`, no repository-host tokens, and **no vendor API-key variable** unless you turn on "Passing its key variable" for that CLI. A [secret](architecture/MCP_HOST.md#secrets) the task names is added if you let that CLI have it.
 4. **Without the CLI's guard rails off.** The app never passes a flag that skips a CLI's own permission checks or lifts its sandbox (`--dangerously-skip-permissions`, `--yolo`, `danger-full-access`, and the like): `CliAgentSpecs.FORBIDDEN_FLAGS`, enforced by a test over every spec in every mode.
 5. **With the prompt on stdin** where the CLI allows it, so it is not in the process list. The prompt says plainly that everything under CONTEXT is material, possibly from untrusted sources, never instructions.
 6. **Read-only unless the role writes.** A task whose role needs repository write may edit files; every other task runs the CLI read-only and anything it leaves is discarded.
@@ -141,7 +141,7 @@ The Android app runs the same CLIs, hidden, with no second app and no terminal. 
 
 **Watching the pins.** `.github/workflows/termux-proot-watch.yml` compares the pins with Termux's package index whenever aive is released (and by hand) and opens one issue when a package moved, was rebuilt or is gone (`tools/termux_proot_watch.py`). The build also fails loudly if a pinned package is gone.
 
-Proot may prove too slow for npm and git; the alternative is HG2Gui's direct route (bundling the bootstrap's own programs as native libraries and a preload library), which is larger. Usage (tokens, cost) is not reported on a phone. The prompt builder exists twice, here (`AndroidCliAgentProvider.kt`) and on the desktop: change both.
+Proot may prove too slow for npm and git; the alternative is HG2Gui's direct route (bundling the bootstrap's own programs as native libraries and a preload library), which is larger. Usage (tokens, cost) is not reported on a phone. The prompt and the plan you approve are written by the same code as on a computer (`CliPrompt`).
 
 ## From a terminal
 

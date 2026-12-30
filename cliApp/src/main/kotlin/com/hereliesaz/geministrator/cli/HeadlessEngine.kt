@@ -9,6 +9,8 @@ import com.hereliesaz.geministrator.control.ControlDraftOutcome
 import com.hereliesaz.geministrator.control.RuntimeControlHost
 import com.hereliesaz.geministrator.control.draftForControl
 import com.hereliesaz.geministrator.domain.AgentProviderId
+import com.hereliesaz.geministrator.mcp.AgentSecrets
+import com.hereliesaz.geministrator.mcp.McpConsentGate
 import com.hereliesaz.geministrator.persistence.desktopSqlWorkflowPersistence
 import com.hereliesaz.geministrator.providers.AgentProvider
 import com.hereliesaz.geministrator.providers.llm.AnthropicProvider
@@ -162,6 +164,8 @@ class HeadlessEngine private constructor(
             env: Map<String, String> = System.getenv(),
             /** The compute pool to join for as long as the engine lives; only `aive serve` passes one. */
             poolSettings: HeadlessPoolSettings? = null,
+            /** Asks the person at the terminal whether an agent may have a secret; with no one to ask, only what was given before is. */
+            consent: McpConsentGate = McpConsentGate.DenyUnasked,
         ): HeadlessEngine {
             require(directory.isDirectory || directory.mkdirs()) { "Cannot create headless state directory" }
             val channel = FileChannel.open(
@@ -195,9 +199,11 @@ class HeadlessEngine private constructor(
                     deskPresent = { gateRef.get()?.attached() == true },
                     declineUnattendedAfterMillis = HeadlessDesk.declineAfterMillis(env),
                 )
-                val providerCredentials = HeadlessCredentials.providers(env)
-                val repositoryCredentials = HeadlessCredentials.repositories(env)
-                val providers = headlessProviders(providerCredentials, repositoryCredentials, httpClient) +
+                val kept = HeadlessSecrets.kept()
+                val agentSecrets = AgentSecrets(kept, consent)
+                val providerCredentials = HeadlessSecrets.resolve(HeadlessCredentials.providers(env), agentSecrets) + HeadlessSecrets.remoteAgents(kept)
+                val repositoryCredentials = HeadlessSecrets.resolve(HeadlessCredentials.repositories(env), agentSecrets)
+                val providers = headlessProviders(providerCredentials, repositoryCredentials, httpClient, agentSecrets) +
                     // A role may prefer this one by id: its steps go to a session of another program that was allowed to work in that role.
                     com.hereliesaz.geministrator.hostbridge.ExternalSessionAgentProvider(bridge.board, bridge.workspaces)
                 val chatPoster = java.util.concurrent.atomic.AtomicReference<com.hereliesaz.geministrator.chat.ChatBotManager?>(null)
@@ -323,6 +329,9 @@ internal object HeadlessCredentials {
         ProviderCatalog.ZAI_ID to "ZAI_API_KEY",
         ProviderCatalog.META_ID to "META_API_KEY",
     )
+    /** Every id an environment credential is for: what a secret can be given to, besides an agent. */
+    val ids: Set<String> get() = providerVars.keys + RepositoryServiceCatalog.GITHUB_ID + RepositoryServiceCatalog.GITLAB_ID
+
     fun providers(env: Map<String, String>): Map<String, String> =
         providerVars.mapNotNull { (id, variable) ->
             env[variable]?.trim()?.takeIf(String::isNotEmpty)?.let { id to it }
@@ -345,15 +354,16 @@ internal fun headlessProviders(
     credentials: Map<String, String>,
     repositories: Map<String, String>,
     client: HttpClient,
+    secrets: AgentSecrets? = null,
     enabled: (String) -> Boolean = ProviderEnablement::isEnabled,
 ): List<AgentProvider> = buildList {
-    addAll(HostedLlmProviders.configured(credentials))
+    addAll(HostedLlmProviders.configured(credentials, secrets = secrets))
     credentials[ProviderCatalog.OPENAI_ID]?.let { key -> add(OpenAiProvider(LlmApiKeyProvider { key })) }
     credentials[ProviderCatalog.ANTHROPIC_ID]?.let { key -> add(AnthropicProvider(LlmApiKeyProvider { key })) }
     credentials[ProviderCatalog.GEMINI_ID]?.let { key -> add(GeminiProvider(LlmApiKeyProvider { key })) }
     credentials[ProviderCatalog.XAI_ID]?.let { key -> add(XaiProvider(LlmApiKeyProvider { key })) }
     // The vendor CLIs the owner turned on with `aive agents enable`; they run only after a person-approved plan (docs/Local-CLI-Agents.md).
-    addAll(com.hereliesaz.geministrator.configuredCliProviders())
+    addAll(com.hereliesaz.geministrator.configuredCliProviders(secrets = secrets))
     repositories[RepositoryServiceCatalog.GITHUB_ID]?.let { token ->
         add(OpenCodeActionsAgentProvider(GitHubRestOpenCodeRunnerClient(GitHubTokenProvider { token }, client)))
     }
