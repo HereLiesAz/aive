@@ -490,7 +490,14 @@ mod tests {
         assert_eq!(replicated["claimId"], "dispute:k");
         assert_eq!(replicated["by"], "research findings");
         assert_eq!(replicated["entries"][0]["result"], "Failed");
-        assert_eq!(replicated["entries"][0]["note"], "nanny first held pass");
+        // By name: the state goes through a `Value` here, which sorts its keys.
+        let notes: Vec<&Value> = replicated["entries"]
+            .as_array()
+            .expect("entries")
+            .iter()
+            .map(|e| &e["note"])
+            .collect();
+        assert!(notes.contains(&&json!("nanny first held pass")));
         assert_eq!(
             all.last().expect("done")["resolution"]["outcome"]["optionId"],
             "refine"

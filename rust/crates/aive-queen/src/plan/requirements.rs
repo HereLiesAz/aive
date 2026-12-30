@@ -610,7 +610,8 @@ mod tests {
             step("a", "engineer", &["b"]),
             step("b", "researcher", &["a"]),
         ];
-        assert_eq!(unmet(ask("Go", false), cycle), ["R-gates"]);
+        // Its first step also depends on a later one.
+        assert_eq!(unmet(ask("Go", false), cycle), ["R-structure", "R-gates"]);
     }
 
     #[test]
