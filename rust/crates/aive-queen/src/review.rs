@@ -215,6 +215,68 @@ fn owed(run: &EndedRun) -> Review {
     }
 }
 
+/// An ended run and how it ended, for a queen with no model.
+#[derive(Debug, Deserialize)]
+struct ByRules {
+    run: EndedRun,
+    status: String,
+}
+
+/// What one creature's steps came to: lost, completed, all of them, and tries past the first.
+#[derive(Default, Clone, Copy)]
+struct Tally {
+    lost: usize,
+    done: usize,
+    steps: usize,
+    retries: i64,
+}
+
+fn tally(tasks: &[Task], role_id: &str) -> Tally {
+    let mut tally = Tally::default();
+    for task in tasks
+        .iter()
+        .filter(|t| t.role_id.as_deref() == Some(role_id))
+    {
+        let lost = task.quarantined || matches!(task.status.as_str(), "Failed" | "Escalated");
+        tally.lost += usize::from(lost);
+        tally.done += usize::from(!lost && task.status == "Completed");
+        tally.steps += 1;
+        tally.retries += (task.attempt - 1).max(0);
+    }
+    tally
+}
+
+/// The review of a queen with no model. Fewest lost steps first, then the larger share completed, then the
+/// fewest retries, then the role id, so no two creatures share a place. A swarm that did not finish is poor.
+fn by_rules(ask: &ByRules) -> Review {
+    let mut review = owed(&ask.run);
+    let mut ranked: Vec<(String, Tally)> = review
+        .creatures
+        .iter()
+        .map(|role| (role.clone(), tally(&ask.run.tasks, role)))
+        .collect();
+    ranked.sort_by(|(a_id, a), (b_id, b)| {
+        a.lost
+            .cmp(&b.lost)
+            // done / steps, compared without division.
+            .then_with(|| (b.done * a.steps).cmp(&(a.done * b.steps)))
+            .then_with(|| a.retries.cmp(&b.retries))
+            .then_with(|| utf16_order(a_id, b_id))
+    });
+    review.order = ranked
+        .into_iter()
+        .map(|(role_id, t)| Reviewed {
+            role_id,
+            why: format!(
+                "Judged by rules: {} of {} steps completed, {} lost, {} retried.",
+                t.done, t.steps, t.lost, t.retries
+            ),
+        })
+        .collect();
+    review.poor = ask.status != "Completed";
+    review
+}
+
 /// A review on record, by the ending it is of.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -686,6 +748,7 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
         "creatures" => write(&creatures(&read::<Vec<Task>>(json)?)),
         "owed" => write(&owed(&read(json)?)),
         "due" => write(&due(&read(json)?)),
+        "byRules" => write(&by_rules(&read(json)?)),
         "nested" => write(&nested(&read(json)?)),
         "asks" => write(&asks(&read(json)?)),
         "parse" => write(&parse(&read(json)?)),
@@ -780,6 +843,28 @@ mod tests {
             [("builder", -10), ("checker", -10), ("planner", -10)]
         );
         assert!(marks.swarms[0].marks.iter().all(|mark| mark.why.is_none()));
+    }
+
+    #[test]
+    fn a_queen_with_no_model_places_every_creature_by_its_steps() {
+        let mut ended = run();
+        ended.tasks = vec![
+            step("a", "planner", 1),
+            step("b", "builder", 3),
+            step("c", "checker", 1),
+        ];
+        ended.tasks[2].status = "Failed".to_owned();
+        let review = by_rules(&ByRules {
+            run: ended,
+            status: "Failed".to_owned(),
+        });
+        let placed: Vec<&str> = review.order.iter().map(|r| r.role_id.as_str()).collect();
+        assert_eq!(placed, ["planner", "builder", "checker"]);
+        assert!(review.poor);
+        assert_eq!(
+            review.order[1].why,
+            "Judged by rules: 1 of 1 steps completed, 0 lost, 2 retried."
+        );
     }
 
     #[test]

@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
  * The queen's review of an ended swarm, and the mark each creature takes from it (the owner, 2026-12-30): a swarm that
  * performed poorly is scored harshly, with smaller penalties for the creatures that did well in it; no two creatures of a
  * reviewed swarm get the same mark; and a swarm that ends, finished or stopped, without her completing its review costs every
- * creature 10. She gives an order, never numbers, so two marks cannot be equal. The keeper's verdict is a score of its own,
+ * creature 10. A queen with no model reviews by rules instead. She gives an order, never numbers, so two marks cannot be equal. The keeper's verdict is a score of its own,
  * added beside hers: it never replaces her judgment or changes her marks, and she is told it as something she did not know
  * (the owner, 2026-12-30). Closing the app is no ending: an unfinished swarm is paused, and a review cut off, or one no host
  * was there to ask her for, is taken up at the next opening with nothing marked until then. The penalty is written only once
@@ -91,6 +91,18 @@ private fun WorkflowRun.reviewEnded(): ReviewEndedRun = ReviewEndedRun(id.value,
 
 /** The review [run] owes, as it is kept when she cannot complete it. */
 internal fun owedReview(run: WorkflowRun): SwarmReview = askQueenRules("review.owed", run.reviewEnded())
+
+@Serializable
+private data class ReviewByRules(val run: ReviewEndedRun, val status: String)
+
+/** The review a queen with no model gives [run]: every creature placed by what its steps came to. */
+internal fun reviewByRules(run: WorkflowRun): SwarmReview {
+    val tasks = run.taskRuns.values.map {
+        ReviewTask(it.taskDefinitionId.value, it.assignedRoleId?.value, it.status.name, it.attempt, it.isQuarantined)
+    }
+    val ended = ReviewEndedRun(run.id.value, run.updatedAtEpochMillis, run.objective, tasks)
+    return askQueenRules("review.byRules", ReviewByRules(ended, run.status.name))
+}
 
 /** What decides whether a run owes a review. */
 @Serializable
