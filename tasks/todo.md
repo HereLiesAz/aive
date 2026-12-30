@@ -31,3 +31,9 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 - [x] Ten arrangements on equal tokens, one kind of prompt, wrong claims removed on request. `queen/ArrangementExperiment.kt`.
 - [x] `aive eval --arrangements`; tests; docs.
 - [ ] Owner: run it on real Sources (costs money).
+
+## Stage 2: positions (first part built 2026-12-30, not compiled or run)
+- [x] Built-in role instructions: what is put to it, limits, required forms. `domain/Roles.kt`, `BuiltInRoleScriptsTest.kt`.
+- [ ] Owner: the rules sent to every role agent first (`workflow/SwarmInstructions.kt`).
+- [ ] Owner: the Antagonist's script (design section 8).
+- [ ] A run's steps argued as claims, as the chat path does (design section A, rows 1, 4 and 5).
