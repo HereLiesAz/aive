@@ -41,7 +41,7 @@ internal actual fun spatialFrameParts(
         buildRenderFrame(
             bodies.map { FrameBodyRecord(it.id, it.position.record(), it.morphologySeed, it.form.ordinal.toUInt(), it.growth, it.genome?.tailSeed) },
             scene.connections.map { FrameConnectionRecord(it.from, it.to, knotNumber(it.knot), it.activeTransfer) },
-            scene.attacked?.let { FrameTetherRecord(it.from, it.to, it.stage == AntagonistStage.Assessing) },
+            scene.attacked.map { FrameTetherRecord(it.from, it.to, it.stage == AntagonistStage.Assessing) },
             previewStrand?.let { FrameTetherRecord(it.first, it.second, false) },
             branches.map { FrameBranchRecord(it.id, it.from.organismId, it.from.branchId, it.to.organismId, it.to.branchId) },
             spores.map { SporeRecord(it.id, it.weight, it.position.x, it.position.y, it.position.z) },

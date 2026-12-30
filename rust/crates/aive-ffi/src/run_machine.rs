@@ -185,8 +185,8 @@ pub struct RunConfigFacts {
     pub paused: bool,
     /// A spend cap stopped the run.
     pub spend_stopped: bool,
-    /// The run's takeover, when it has one (`WorkflowRun.takeover`).
-    pub takeover: Option<RunTakeoverFact>,
+    /// The run's takeovers (`WorkflowRun.takeovers`).
+    pub takeovers: Vec<RunTakeoverFact>,
 }
 
 /// `RoleTakeover` as the machine's budgets read it (`aive_core::workflow::run::Takeover`).
@@ -1078,12 +1078,16 @@ impl From<RunConfigFacts> for Config {
                 .collect(),
             paused: config.paused,
             spend_stopped: config.spend_stopped,
-            takeover: config.takeover.map(|k| Takeover {
-                role: k.role,
-                host: k.host,
-                ceiling: k.ceiling,
-                host_tokens_at_grant: k.host_tokens_at_grant,
-            }),
+            takeovers: config
+                .takeovers
+                .into_iter()
+                .map(|k| Takeover {
+                    role: k.role,
+                    host: k.host,
+                    ceiling: k.ceiling,
+                    host_tokens_at_grant: k.host_tokens_at_grant,
+                })
+                .collect(),
         }
     }
 }
@@ -1358,7 +1362,7 @@ mod tests {
             provider_limits: Vec::new(),
             paused: false,
             spend_stopped: false,
-            takeover: None,
+            takeovers: Vec::new(),
         }
     }
 
@@ -1371,12 +1375,12 @@ mod tests {
         next.executor = ExecutorKind::RoleAgent;
         next.budget_role = "host".into();
         let mut config = config();
-        config.takeover = Some(RunTakeoverFact {
+        config.takeovers = vec![RunTakeoverFact {
             role: "antagonist".into(),
             host: "host".into(),
             ceiling: Some(50),
             host_tokens_at_grant: 0,
-        });
+        }];
         let machine = NativeRunMachine::open(
             WorkflowRunStatusKind::Running,
             vec![done, next],

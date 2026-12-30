@@ -361,11 +361,13 @@ data class WorkflowRun(
      */
     val definitionSnapshot: WorkflowDefinition? = null,
     val globalPause: WorkflowGlobalPause? = null,
-    /** The Antagonist's takeover of one role in this run, if the queen or the keeper was persuaded; never carried to another run. */
-    val takeover: RoleTakeover? = null,
-    /** The Antagonist's case against one role while it is being made; null when it is making none, and once a takeover is granted or the case fails. */
-    val antagonistAttack: AntagonistAttack? = null,
-    /** The Antagonist's own reviews of this run, oldest first, bounded (see [com.hereliesaz.geministrator.queen.MAX_ANTAGONIST_REVIEWS]). */
+    /** The roles the Antagonists have taken over in this run, at most one each; never carried to another run. */
+    val takeovers: List<RoleTakeover> = emptyList(),
+    /** The cases being made against roles now; one leaves when its takeover is granted or the case fails. */
+    val antagonistAttacks: List<AntagonistAttack> = emptyList(),
+    /** The seat of each case put to the queen, oldest first: each Antagonist may put two. */
+    val antagonistCases: List<Int> = emptyList(),
+    /** The Antagonists' own reviews of this run, oldest first, bounded by the native core (`aive_core::antagonist::records_kept`). */
     val antagonistReviews: List<AntagonistReviewRecord> = emptyList(),
     /**
      * Workflow runs this run continues: one parent for a continuation, several for a merge that

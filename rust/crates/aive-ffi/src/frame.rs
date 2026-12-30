@@ -213,7 +213,7 @@ fn index(n: usize) -> u32 {
 pub fn build_render_frame(
     bodies: Vec<FrameBodyRecord>,
     connections: Vec<FrameConnectionRecord>,
-    attacked: Option<FrameTetherRecord>,
+    attacked: Vec<FrameTetherRecord>,
     preview: Option<FrameTetherRecord>,
     branches: Vec<FrameBranchRecord>,
     spores: Vec<SporeRecord>,
@@ -255,11 +255,14 @@ pub fn build_render_frame(
                 })
             })
             .collect::<Result<_, FfiError>>()?,
-        attacked: attacked.map(|t| frame::AttackedIn {
-            from: t.from,
-            to: t.to,
-            burrowed: t.burrowed,
-        }),
+        attacked: attacked
+            .into_iter()
+            .map(|t| frame::AttackedIn {
+                from: t.from,
+                to: t.to,
+                burrowed: t.burrowed,
+            })
+            .collect(),
         branches: branches
             .into_iter()
             .map(|b| frame::BranchIn {
@@ -382,7 +385,7 @@ mod tests {
         let out = build_render_frame(
             vec![body("n", 0)],
             vec![],
-            None,
+            vec![],
             None,
             vec![],
             vec![],
@@ -412,7 +415,7 @@ mod tests {
                     knot,
                     active_transfer: false,
                 }],
-                None,
+                vec![],
                 None,
                 vec![],
                 vec![],

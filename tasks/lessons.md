@@ -150,3 +150,7 @@ Rules learned from corrections. Quoted words are the owner's.
 ## Changing built-in text
 
 - A test that quotes a built-in prompt breaks when the prompt changes (#2051 broke `StarterWorkflowEndToEndTest` this way). Search every test file for each old sentence, not only for the constant's name.
+
+## New rules go in Rust (2026-12-30)
+
+The owner: "kotlin? why? we've migrated to rust". The several-Antagonists rules were written in the Kotlin queen because the old code was there, and `RUST-ENGINE-RUNLOOP.md` said the queen stays Kotlin. Rule: a new or changed decision is written in a Rust crate and Kotlin calls it. Before editing Kotlin logic, ask whether it belongs in Rust; only model calls, storage, screens and words people read stay Kotlin.

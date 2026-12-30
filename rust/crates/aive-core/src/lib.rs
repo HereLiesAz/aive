@@ -5,6 +5,7 @@
 //! `docs/RUST-CENTRIC-BLUEPRINT.md` for the architecture.
 #![forbid(unsafe_code)]
 
+pub mod antagonist;
 pub mod arena;
 pub mod frame;
 pub mod hash;

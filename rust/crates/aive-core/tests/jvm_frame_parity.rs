@@ -75,7 +75,7 @@ fn the_frame_matches_the_kotlin_transcription() {
         let mut input = FrameIn {
             bodies: vec![],
             connections: vec![],
-            attacked: None,
+            attacked: Vec::new(),
             branches: vec![],
             spores: vec![],
             associations: vec![],
@@ -112,13 +112,11 @@ fn the_frame_matches_the_kotlin_transcription() {
                         [v[3].parse::<usize>().unwrap()],
                     active_transfer: v[4] == "1",
                 }),
-                "T" => {
-                    input.attacked = Some(AttackedIn {
-                        from: v[1].to_owned(),
-                        to: v[2].to_owned(),
-                        burrowed: v[3] == "1",
-                    })
-                }
+                "T" => input.attacked.push(AttackedIn {
+                    from: v[1].to_owned(),
+                    to: v[2].to_owned(),
+                    burrowed: v[3] == "1",
+                }),
                 "P" => input.preview = Some((v[1].to_owned(), v[2].to_owned())),
                 "R" => input.branches.push(BranchIn {
                     id: v[1].parse().unwrap(),

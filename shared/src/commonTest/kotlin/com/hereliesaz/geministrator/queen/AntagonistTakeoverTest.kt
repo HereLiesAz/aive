@@ -11,24 +11,24 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** One takeover per hive run, only of work not yet begun, never carried to another run. */
+/** One takeover for each Antagonist, only of work not yet begun, never carried to another run. */
 class AntagonistTakeoverTest {
     private val host = engineerRole
     private val antagonist = BuiltInRoles.Antagonist
 
     @Test
-    fun aRunHoldsOneTakeoverOnlyAndItEndsWithTheRun() {
+    fun anAntagonistHoldsOneTakeoverOnlyAndItEndsWithTheRun() {
         val run = qRun(qTaskRun("a", TaskRunStatus.Blocked), qTaskRun("b", TaskRunStatus.Ready))
         assertNull(takeoverRefusal(run, host))
         val taken = assertNotNull(grantTakeover(run, host, TakeoverApprover.Queen, "plea", 5))
-        assertEquals(host.id, taken.takeover?.hostRoleId)
-        assertEquals(TakeoverApprover.Queen, taken.takeover?.approvedBy)
+        assertEquals(host.id, taken.takeovers.single().hostRoleId)
+        assertEquals(TakeoverApprover.Queen, taken.takeovers.single().approvedBy)
         // A second is refused, even for the same role, and a settled run takes none.
-        assertEquals("This run already has its one takeover.", takeoverRefusal(taken, host))
+        assertEquals("You already have your one takeover.", takeoverRefusal(taken, host))
         assertNull(grantTakeover(taken, host, TakeoverApprover.Keeper, "again", 6))
         assertEquals("This run has ended.", takeoverRefusal(taken.copy(status = WorkflowRunStatus.Completed), host))
         // A rerun is a new run: copying nothing forward, it starts without one.
-        assertNull(qRun(qTaskRun("a", TaskRunStatus.Ready)).takeover)
+        assertEquals(emptyList(), qRun(qTaskRun("a", TaskRunStatus.Ready)).takeovers)
     }
 
     @Test
@@ -72,36 +72,59 @@ class AntagonistTakeoverTest {
         val run = qRun(qTaskRun("done", TaskRunStatus.Completed, tokens = 300), qTaskRun("next", TaskRunStatus.Ready))
         val taken = grantTakeover(run, budgeted, TakeoverApprover.Queen, "p", 1)!!
         // Its own allowance, plus the 700 the role has left: not a fresh 1000, and not only the remainder.
-        assertEquals(own + 700L, taken.takeover?.antagonistTokenCeiling)
-        assertEquals(300L, taken.takeover?.hostTokensSpentAtGrant) // what the role had spent when it was granted
+        assertEquals(own + 700L, taken.takeovers.single().antagonistTokenCeiling)
+        assertEquals(300L, taken.takeovers.single().hostTokensSpentAtGrant) // what the role had spent when it was granted
         // What the Antagonist already spent stays counted against the same total; the ceiling does not move with it.
         val spentBefore = qRun(
             qTaskRun("done", TaskRunStatus.Completed, tokens = 300),
             qTaskRun("watch", TaskRunStatus.Completed, role = antagonist.id, tokens = 50),
             qTaskRun("next", TaskRunStatus.Ready),
         )
-        assertEquals(own + 700L, grantTakeover(spentBefore, budgeted, TakeoverApprover.Queen, "p", 1)?.takeover?.antagonistTokenCeiling)
+        assertEquals(own + 700L, grantTakeover(spentBefore, budgeted, TakeoverApprover.Queen, "p", 1)?.takeovers?.single()?.antagonistTokenCeiling)
         // A role that has spent everything adds nothing; the Antagonist keeps what it had.
         val spentAll = qRun(qTaskRun("done", TaskRunStatus.Completed, tokens = 1_200), qTaskRun("next", TaskRunStatus.Ready))
-        assertEquals(own, grantTakeover(spentAll, budgeted, TakeoverApprover.Queen, "p", 1)?.takeover?.antagonistTokenCeiling)
+        assertEquals(own, grantTakeover(spentAll, budgeted, TakeoverApprover.Queen, "p", 1)?.takeovers?.single()?.antagonistTokenCeiling)
         // A role with no budget of any kind adds none, so the Antagonist spends under its own allowance alone.
         val unbudgeted = com.hereliesaz.geministrator.domain.RoleDefinition(
             com.hereliesaz.geministrator.domain.RoleDefinitionId("plain"), "Plain", "d", "i",
         )
         val plainRun = qRun(qTaskRun("a", TaskRunStatus.Ready, role = unbudgeted.id))
-        assertNull(grantTakeover(plainRun, unbudgeted, TakeoverApprover.Queen, "p", 1)?.takeover?.antagonistTokenCeiling)
+        assertNull(grantTakeover(plainRun, unbudgeted, TakeoverApprover.Queen, "p", 1)?.takeovers?.single()?.antagonistTokenCeiling)
         // A role on a class allowance leaves what remains of that.
-        val classed = grantTakeover(run, host, TakeoverApprover.Queen, "p", 1)?.takeover?.antagonistTokenCeiling
+        val classed = grantTakeover(run, host, TakeoverApprover.Queen, "p", 1)?.takeovers?.single()?.antagonistTokenCeiling
         assertEquals(own + host.effectiveTokenBudget()!! - 300L, classed)
     }
 
     @Test
     fun theAntagonistIsToldTheRules() {
-        assertTrue("once" in ANTAGONIST_TAKEOVER_RULES && "rerun" in ANTAGONIST_TAKEOVER_RULES && "persuaded" in ANTAGONIST_TAKEOVER_RULES)
+        assertTrue("once" in ANTAGONIST_TAKEOVER_RULES && "twice" in ANTAGONIST_TAKEOVER_RULES &&
+            "rerun" in ANTAGONIST_TAKEOVER_RULES && "persuaded" in ANTAGONIST_TAKEOVER_RULES)
     }
 
     @Test
-    fun theAntagonistMakesThreePleasToTheQueenAndHoldsOneTakeover() {
-        assertEquals(3, MAX_TAKEOVER_PLEAS)
+    fun eachAntagonistPutsItsCaseTwiceAndTheSecondCanStillWin() {
+        val run = qRun(qTaskRun("a", TaskRunStatus.Ready))
+        assertNull(takeoverRefusal(run.copy(antagonistCases = listOf(0, 1)), host))
+        val twice = run.copy(antagonistCases = listOf(0, 0))
+        assertEquals("You have put your case twice.", takeoverRefusal(twice, host))
+        assertNull(takeoverRefusal(twice, host, seat = 1))
+        // It is the second case that was heard, so it can still be granted.
+        assertNotNull(grantTakeover(twice, host, TakeoverApprover.Queen, "p", 1))
+    }
+
+    @Test
+    fun aSwarmHasOneAntagonistForEveryFiveCreaturesAndNoTwoGoAfterOneRole() {
+        val architect = BuiltInRoles.Architect
+        assertEquals(1, antagonistCount(qRun(qTaskRun("a", TaskRunStatus.Ready))))
+        val six = (1..6).map { qTaskRun("t$it", TaskRunStatus.Ready, role = com.hereliesaz.geministrator.domain.RoleDefinitionId("r$it")) }
+        assertEquals(2, antagonistCount(qRun(*six.toTypedArray())))
+
+        var run = qRun(qTaskRun("a", TaskRunStatus.Ready), qTaskRun("b", TaskRunStatus.Ready, role = architect.id))
+        run = withAttack(run, host.id, com.hereliesaz.geministrator.domain.AntagonistStage.Auditing, 1)
+        assertEquals("Another Antagonist has that role.", takeoverRefusal(run, host, seat = 1))
+        run = grantTakeover(run, host, TakeoverApprover.Queen, "p", 2)!!
+        assertEquals("Another Antagonist has that role.", takeoverRefusal(run, host, seat = 1))
+        val both = assertNotNull(grantTakeover(run, architect, TakeoverApprover.Queen, "p", 3, seat = 1))
+        assertEquals(listOf(0, 1), both.takeovers.map { it.seat })
     }
 }

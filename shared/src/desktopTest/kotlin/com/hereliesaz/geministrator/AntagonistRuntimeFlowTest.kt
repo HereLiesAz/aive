@@ -87,19 +87,19 @@ class AntagonistRuntimeFlowTest {
         var sawAuditing = false
         var sawAssessing = false
         val end = cycles(runtime, WorkflowRuntimeState(start)) { state ->
-            sawAuditing = sawAuditing || state.run.antagonistAttack?.stage == AntagonistStage.Auditing
-            sawAssessing = sawAssessing || state.run.antagonistAttack?.stage == AntagonistStage.Assessing
-            state.run.takeover != null
+            sawAuditing = sawAuditing || state.run.antagonistAttacks.firstOrNull()?.stage == AntagonistStage.Auditing
+            sawAssessing = sawAssessing || state.run.antagonistAttacks.firstOrNull()?.stage == AntagonistStage.Assessing
+            state.run.takeovers.isNotEmpty()
         }
-        val taken = assertNotNull(end.run.takeover, "the queen was persuaded and said it was hers")
+        val taken = assertNotNull(end.run.takeovers.firstOrNull(), "the queen was persuaded and said it was hers")
         assertEquals(host.id, taken.hostRoleId)
         assertEquals(TakeoverApprover.Queen, taken.approvedBy)
-        assertNull(end.run.antagonistAttack, "a granted takeover ends the case")
+        assertEquals(emptyList(), end.run.antagonistAttacks, "a granted takeover ends the case")
         assertEquals(host.id, end.run.antagonistReviews.single().askedToTake)
         assertTrue("incompetent" in taken.plea)
         assertTrue(sawAuditing, "the case was recorded while it audited")
         assertTrue(sawAssessing, "and while the queen heard both sides")
-        assertEquals(taken, persistence.runs.get(start.id)?.takeover, "and it is persisted")
+        assertEquals(taken, persistence.runs.get(start.id)?.takeovers?.firstOrNull(), "and it is persisted")
     }
 
     @Test
@@ -108,14 +108,14 @@ class AntagonistRuntimeFlowTest {
         val start = run().also { persistence.runs.put(it) }
         val waiting = cycles(runtime, WorkflowRuntimeState(start)) { runtime.takeoverPleas.containsKey(start.id.value) }
         assertTrue(runtime.takeoverPleas.containsKey(start.id.value), "the keeper is asked, in Messages")
-        assertNull(waiting.run.takeover, "nothing is granted by asking")
-        assertEquals(AntagonistStage.Assessing, waiting.run.antagonistAttack?.stage, "it stays burrowed while the keeper decides")
+        assertEquals(emptyList(), waiting.run.takeovers, "nothing is granted by asking")
+        assertEquals(AntagonistStage.Assessing, waiting.run.antagonistAttacks.firstOrNull()?.stage, "it stays burrowed while the keeper decides")
         assertEquals(1, persistence.approvalGates.unresolved(start.id).count { it.kind == ApprovalGateKind.AntagonistTakeover })
 
         assertTrue(runtime.decideAntagonistTakeover(start.id.value, approved = true))
-        val granted = cycles(runtime, waiting) { it.run.takeover != null }
-        assertEquals(TakeoverApprover.Keeper, assertNotNull(granted.run.takeover).approvedBy)
-        assertNull(granted.run.antagonistAttack)
+        val granted = cycles(runtime, waiting) { it.run.takeovers.isNotEmpty() }
+        assertEquals(TakeoverApprover.Keeper, granted.run.takeovers.single().approvedBy)
+        assertEquals(emptyList(), granted.run.antagonistAttacks)
         cycles(runtime, granted) { !runtime.takeoverPleas.containsKey(start.id.value) }
         assertTrue(!runtime.takeoverPleas.containsKey(start.id.value), "the note leaves Messages once decided")
     }
@@ -126,9 +126,9 @@ class AntagonistRuntimeFlowTest {
         val start = run().also { persistence.runs.put(it) }
         val waiting = cycles(runtime, WorkflowRuntimeState(start)) { runtime.takeoverPleas.containsKey(start.id.value) }
         assertTrue(runtime.decideAntagonistTakeover(start.id.value, approved = false))
-        val after = cycles(runtime, waiting) { it.run.antagonistAttack == null && !runtime.takeoverPleas.containsKey(start.id.value) }
-        assertNull(after.run.takeover)
-        assertNull(after.run.antagonistAttack, "a declined plea ends the case")
+        val after = cycles(runtime, waiting) { it.run.antagonistAttacks.isEmpty() && !runtime.takeoverPleas.containsKey(start.id.value) }
+        assertEquals(emptyList(), after.run.takeovers)
+        assertEquals(emptyList(), after.run.antagonistAttacks, "a declined plea ends the case")
     }
 
     @Test
@@ -148,6 +148,6 @@ class AntagonistRuntimeFlowTest {
         val ended = run(WorkflowRunStatus.Completed).also { persistence.runs.put(it) }
         val end = cycles(runtime, WorkflowRuntimeState(ended)) { state -> state.run.antagonistReviews.any { it.final } }
         assertTrue(end.run.antagonistReviews.single().final, "the review made when it ended is applied")
-        assertNull(end.run.takeover, "a run that ended takes nothing")
+        assertEquals(emptyList(), end.run.takeovers, "a run that ended takes nothing")
     }
 }

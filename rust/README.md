@@ -21,6 +21,7 @@ The standalone crates in `native/` (`bitcos`, `djl-tokenizer`) are not part of i
 
 - **Runs:** `workflow` (`run` is the run machine, [`docs/RUST-ENGINE-RUNLOOP.md`](../docs/RUST-ENGINE-RUNLOOP.md); beside it the graph validator, readiness, status, failure, backoff, cancelling, the journal's hash chain and the timeline).
 - **The world:** `frame` (what is drawn), `live` (the per-frame state), `signals` (what a run's records say to the light), `lights`, `memory_draw` (which memories are drawn), `mesh` (bodies, mycelium, cords, biosphere; [`docs/RUST-FLOAT-PARITY.md`](../docs/RUST-FLOAT-PARITY.md)), `kotlin_random` (Kotlin's `Random(seed)`).
+- **The Antagonists:** `antagonist` (how many, when they look, who may put a case for a takeover, what one brings).
 - **The simulation:** `arena`, `lifecycle`, `hygiene` ([`docs/RUST-HYGIENE-RULES.md`](../docs/RUST-HYGIENE-RULES.md)), `sim`, `synth`, `replay`, `snapshot`, `ring`, `rng`, `hash`.
 
 Where a crate replaced Kotlin, the `jvm_*_parity` tests hold the JVM's answers as frozen fixtures. The rule for changing one is in [`docs/RUST-DE-JAVA.md`](../docs/RUST-DE-JAVA.md).

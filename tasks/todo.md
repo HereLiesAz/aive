@@ -95,3 +95,14 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [ ] Guest scorer (perhaps): an agent scored only by the keeper.
 - [x] The Antagonist is not a creature: out of the queen's ranking.
 
+
+## Several Antagonists (ruled 2026-12-30)
+
+- [x] One per five creatures, rounded up; two cases each; one takeover each; no two on one role. Rules in `aive-core::antagonist`, Kotlin calls them.
+- [x] Records as lists, one body per Antagonist, one token total (ABI 69).
+- [ ] Second-compiler findings, then merge; CI on main is the first compile of the Kotlin.
+
+## Port the queen to Rust (the owner, 2026-12-30: "No, port the rest of the queen. This was supposed to be done already.")
+
+- [ ] Map every queen file: pure, needs a sans-IO machine, or stays (screens, storage, model calls).
+- [ ] Port in slices, each merged on its own; delete the Kotlin each one replaces.

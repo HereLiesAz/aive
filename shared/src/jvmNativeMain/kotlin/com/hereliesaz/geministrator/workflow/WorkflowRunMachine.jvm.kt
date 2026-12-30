@@ -79,7 +79,7 @@ private fun nativeConfig(opening: RunOpening): RunConfigFacts {
         providerLimits = policy.perProviderLimits.map { (id, limit) -> ProviderLimitFact(id.value, limit.toUInt()) },
         paused = opening.paused,
         spendStopped = opening.spendStopped,
-        takeover = opening.run.takeover?.let {
+        takeovers = opening.run.takeovers.map {
             RunTakeoverFact(BuiltInRoles.Antagonist.id.value, it.hostRoleId.value, it.antagonistTokenCeiling?.toULong(), it.hostTokensSpentAtGrant.toULong())
         },
     )

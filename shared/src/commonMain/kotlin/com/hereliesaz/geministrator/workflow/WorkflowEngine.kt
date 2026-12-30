@@ -124,16 +124,19 @@ class WorkflowEngine(
      * so raising (or clearing) a budget in the role editor applies to a run already under way.
      */
     fun roleTokenBudget(run: WorkflowRun, roleId: RoleDefinitionId): Long? {
-        // The Antagonist acting for a role it took over spends what that role had left, no more.
-        if (roleId == BuiltInRoles.Antagonist.id) run.takeover?.let { takeover ->
-            // What the taken role's own running work has spent since the grant comes out of the same total.
-            takeover.antagonistTokenCeiling?.let { ceiling ->
-                return (ceiling - (run.roleTokensSpent(takeover.hostRoleId) - takeover.hostTokensSpentAtGrant).coerceAtLeast(0L)).coerceAtLeast(0L)
-            }
-        }
         val current = rolesById[roleId]
-        if (current != null) return current.effectiveTokenBudget()
-        return run.roleSnapshot.firstOrNull { it.id == roleId }?.effectiveTokenBudget()
+        val own = if (current != null) current.effectiveTokenBudget()
+        else run.roleSnapshot.firstOrNull { it.id == roleId }?.effectiveTokenBudget()
+        // Antagonists acting for roles they took over spend one total, by the native core's rule.
+        if (roleId != BuiltInRoles.Antagonist.id || run.takeovers.isEmpty()) return own
+        return com.hereliesaz.geministrator.queen.antagonistTokenBudgetNatively(
+            own,
+            run.takeovers.map {
+                com.hereliesaz.geministrator.queen.BroughtTokens(
+                    it.antagonistTokenCeiling, run.roleTokensSpent(it.hostRoleId), it.hostTokensSpentAtGrant,
+                )
+            },
+        )
     }
 
     /** Whether [roleId] has spent its whole token budget in [run]. False when it has no budget. */
@@ -313,7 +316,8 @@ class WorkflowEngine(
                     } else if (change.status == TaskRunStatus.Blocked && change.code == ROLE_BUDGET_SPENT && taskRun.status != TaskRunStatus.Blocked) {
                         val countedRoleId = taskRun.assignedRoleId ?: task.roleId ?: continue
                         // Work that passes to a takeover is held under the Antagonist's ceiling, as the machine counted it.
-                        val budgetRoleId = if (countedRoleId == nextRun.takeover?.hostRoleId && executor is TaskExecutor.RoleAgent && taskRun.canPassToTakeover()) {
+                        val taken = nextRun.takeovers.any { it.hostRoleId == countedRoleId }
+                        val budgetRoleId = if (taken && executor is TaskExecutor.RoleAgent && taskRun.canPassToTakeover()) {
                             BuiltInRoles.Antagonist.id
                         } else {
                             countedRoleId

@@ -10,6 +10,7 @@ use super::graph::Condition;
 use super::readiness::{self, Definition, RunState, RunStatus, RunTask, Settlement, Why};
 use super::status::{self, TaskFact, WorkflowStatus};
 use super::transitions::can_transition;
+use crate::antagonist::{self, Brought};
 use std::collections::BTreeMap;
 
 /// The passes of a step, as a mask for [`RunMachine::step_passes`]. A step runs them in this order.
@@ -117,8 +118,8 @@ pub struct Config {
     pub paused: bool,
     /// A spend cap stopped the run: nothing new starts.
     pub spend_stopped: bool,
-    /// The run's one takeover, when another role acts for a role's unstarted work.
-    pub takeover: Option<Takeover>,
+    /// The run's takeovers, when another role acts for roles' unstarted work: one for each Antagonist that has one.
+    pub takeovers: Vec<Takeover>,
 }
 
 /// `RoleTakeover` as the budgets read it: the acting role (the Antagonist) does the host role's work that has not begun, under
@@ -142,7 +143,7 @@ impl Default for Config {
             provider_limits: BTreeMap::new(),
             paused: false,
             spend_stopped: false,
-            takeover: None,
+            takeovers: Vec::new(),
         }
     }
 }
@@ -2111,7 +2112,12 @@ impl RunMachine {
     /// Whether `e` is work a takeover hands to the acting role: the host's, an agent's, and not begun
     /// (`TaskRun.canPassToTakeover`), or already the acting role's.
     fn passes_to_takeover(&self, e: &Entry) -> bool {
-        self.config.takeover.as_ref().is_some_and(|k| {
+        self.takeover_of(e).is_some()
+    }
+
+    /// The takeover `e` falls under, if any.
+    fn takeover_of(&self, e: &Entry) -> Option<&Takeover> {
+        self.config.takeovers.iter().find(|k| {
             e.task.role == k.role
                 || (e.spec.budget_role == k.host
                     && e.spec.executor == Executor::RoleAgent
@@ -2124,23 +2130,27 @@ impl RunMachine {
 
     /// The role whose budget `e` counts against as things stand (`actingRole`), empty for none.
     fn budget_role<'a>(&'a self, e: &'a Entry) -> &'a str {
-        match &self.config.takeover {
-            Some(k) if self.passes_to_takeover(e) => &k.role,
-            _ => &e.spec.budget_role,
+        match self.takeover_of(e) {
+            Some(k) => &k.role,
+            None => &e.spec.budget_role,
         }
     }
 
-    /// `roleTokenBudget`: a takeover's ceiling, less what the host has spent since the grant, else the role's own budget.
+    /// `roleTokenBudget`: a role acting for others spends the one total its takeovers brought
+    /// ([`antagonist::token_budget`]); any other role, its own budget.
     fn budget_of(&self, role: &str) -> Option<u64> {
-        if let Some(k) = self.config.takeover.as_ref().filter(|k| k.role == role) {
-            if let Some(ceiling) = k.ceiling {
-                let host_since = self
-                    .role_tokens(&k.host)
-                    .saturating_sub(k.host_tokens_at_grant);
-                return Some(ceiling.saturating_sub(host_since));
-            }
-        }
-        self.budgets.get(role).copied()
+        let brought: Vec<Brought> = self
+            .config
+            .takeovers
+            .iter()
+            .filter(|k| k.role == role)
+            .map(|k| Brought {
+                ceiling: k.ceiling,
+                host_spent: self.role_tokens(&k.host),
+                host_spent_at_grant: k.host_tokens_at_grant,
+            })
+            .collect();
+        antagonist::token_budget(self.budgets.get(role).copied(), &brought)
     }
 
     /// `roleBudgetSpent`.
@@ -3793,12 +3803,12 @@ mod tests {
 
     fn taken(ceiling: Option<u64>) -> Config {
         Config {
-            takeover: Some(Takeover {
+            takeovers: vec![Takeover {
                 role: "antagonist".into(),
                 host: "host".into(),
                 ceiling,
                 host_tokens_at_grant: 100,
-            }),
+            }],
             ..Config::default()
         }
     }
@@ -3880,6 +3890,24 @@ mod tests {
         machine.entries[0].task.tokens = 120;
         let out = machine.step_passes(&[], passes::STOPS).expect("over");
         assert_eq!(cancelled(&out), ["taken"]);
+    }
+
+    #[test]
+    fn two_takeovers_spend_one_total_of_both_ceilings() {
+        let mut config = taken(Some(50));
+        config.takeovers.push(Takeover {
+            role: "antagonist".into(),
+            host: "other".into(),
+            ceiling: Some(30),
+            host_tokens_at_grant: 0,
+        });
+        let entries = vec![
+            hosted("done", RunStatus::Completed, "antagonist", 60),
+            hosted("next", RunStatus::Ready, "host", 0),
+        ];
+        let mut machine = RunMachine::open_with(WorkflowStatus::Running, entries, config);
+        let out = machine.step(&[]).expect("step");
+        assert_eq!(asked(&out), ["next"]);
     }
 
     #[test]
