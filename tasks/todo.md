@@ -149,6 +149,6 @@ memory planning the engine also uses) are the queen.
 - [x] A later unreadable `LIMIT` line from the trainer wipes an earlier valid one of its kind.
 - [x] `LIMIT SPEND: Infinity` is accepted.
 - [x] A bisociation record that starts with "none" counts as `none`, so an anchor like "nonequilibrium" is refused.
-- [ ] `R-structure` says steps depend only on earlier ones; only unknown ids and self-dependency are rejected.
+- [x] `R-structure` says steps depend only on earlier ones; only unknown ids and self-dependency are rejected.
 - [x] After the keeper asks for the other plan size, the planning-call count starts again, so earlier calls escape the limit.
 - [x] A plan round that code rejects makes no review call but counts as two at the next review gate.
