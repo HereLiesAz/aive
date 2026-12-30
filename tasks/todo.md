@@ -69,7 +69,8 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] Stage 0, rest: a first clue marks a score doubted (section B).
 - [x] Stage 3, places: several lines to one place (section C). Defaults: wait for every working line; a line never writes code or needs approval.
 - [x] Stage 4, claims and feeding, in the dish (sections D, E). Default: fallen when nobody who held its answer still does; fed by being quoted.
-- [ ] Stage 5, generator and store (sections 3, G).
+- [x] Stage 5, generator and store (sections 3, G): seeded cultures in `aive-queen` (`dish`), run by `aive eval --arrangements`, with `--store`. Not compiled (Kotlin) or tested. Left out: crowding, use, late vindication, app settings.
+  - Defaults to change: the detour family and oddity are held back; area, richness and drought shares are the generator's own numbers.
 - [ ] Stage 6, evolution (sections 4, F).
 - [ ] Stage 7, return: release, fossils.
 - [x] Private repository by GitHub sign-in: produced files, backups, archived hives (§2). Defaults: `aive-keep`, off until switched on.

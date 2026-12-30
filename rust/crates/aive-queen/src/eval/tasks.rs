@@ -4,6 +4,7 @@
 
 use std::sync::LazyLock;
 
+use aive_core::DetRng;
 use indexmap::IndexMap;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,8 @@ pub(crate) const ANSWER_LINE: &str = "ANSWER:";
 /// A small generator of its own, so the tasks of a seed never change with a library.
 pub(crate) struct Draw {
     state: i64,
+    /// When set, the numbers come from this and not from `state`: the dish draws from the core's generator.
+    seeded: Option<DetRng>,
 }
 
 impl Draw {
@@ -25,11 +28,24 @@ impl Draw {
 
     pub(crate) fn new(seed: i64) -> Self {
         let state = seed.wrapping_mul(2_654_435_761).wrapping_add(12_345) & Self::MASK;
-        Self { state }
+        Self {
+            state,
+            seeded: None,
+        }
+    }
+
+    pub(crate) fn seeded(rng: DetRng) -> Self {
+        Self {
+            state: 0,
+            seeded: Some(rng),
+        }
     }
 
     /// A number from 0 up to, not with, `bound`.
     pub(crate) fn up_to(&mut self, bound: i64) -> i64 {
+        if let Some(rng) = &mut self.seeded {
+            return (rng.next_u64() % bound as u64) as i64;
+        }
         self.state = (self.state * 1_103_515_245 + 12_345) & Self::MASK;
         (self.state >> 12) % bound
     }

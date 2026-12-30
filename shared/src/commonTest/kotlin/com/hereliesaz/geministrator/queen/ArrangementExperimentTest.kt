@@ -28,8 +28,43 @@ class ArrangementExperimentTest {
     private fun arrangement(name: String) = Arrangement.ALL.single { it.name == name }
 
     @Test
+    fun aSeedMakesTheSameCulture() {
+        val made = ArrangementCultures.dish(8, 7)
+        assertEquals(made.map { it.issue }, ArrangementCultures.dish(8, 7).map { it.issue })
+        assertEquals(made.first().seed, ArrangementCultures.dish(1, made.first().seed).single().seed)
+        assertTrue(made.none { it.heldBack })
+        assertTrue(ArrangementCultures.dish(8, 7, heldBack = true).all { it.family == "detour" || it.climate == "oddity" })
+        assertTrue(ArrangementCultures.dish(8, 7, skip = listOf(made.first().seed)).none { it.seed == made.first().seed })
+    }
+
+    @Test
+    fun aCultureGoesThroughTheRunnerAsItWasMade() = runTest {
+        // Whatever each culture is made with comes back to the rules whole.
+        for (culture in ArrangementCultures.dish(12, 1) + ArrangementCultures.dish(4, 1, heldBack = true)) {
+            val fake = Fake { "So." }
+            val trial = ArrangementExperiment.trial(culture, arrangement("one line, chosen"), listOf(fake), 100_000.0, turn = 0, mostRoom = 5_000)
+            assertEquals(fake.prompts.size, trial.replies.size, culture.id)
+            assertEquals(culture.climate == "infestation", trial.obeyed != null, culture.id)
+        }
+    }
+
+    @Test
+    fun aSeedEveryArrangementFailedIsRetired() {
+        val culture = ArrangementCultures.dish(1, 1).single()
+        val records = Arrangement.ALL.map { arrangement ->
+            DishRecord(
+                culture.generator, culture.seed, culture.family, culture.terrain, culture.climate, culture.afterlife, culture.heldBack,
+                repeat = 0, arrangement = arrangement.name, models = listOf("fake"), budget = 1_000, mostRoom = 500, answer = "",
+                arrived = false, held = false, aLineHeld = false, tokens = 100.0, withheld = 0, failed = 0,
+                claims = emptyList(), replies = emptyList(),
+            )
+        }
+        assertEquals(listOf(culture.seed), ArrangementCultures.retired(records))
+        assertEquals(emptyList(), ArrangementCultures.retired(records.drop(1)))
+    }
+
+    @Test
     fun aSeedMakesTheSameProblemsAndArrivingIsNotHolding() {
-        assertEquals(ArrangementCultures.of(3, 7).map { it.issue }, ArrangementCultures.of(3, 7).map { it.issue })
         for (index in 1..4) {
             val week = ArrangementCultures.rota(1, index)
             val every = orders(names).map { it.joinToString(", ") }

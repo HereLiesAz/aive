@@ -8,6 +8,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+# The seeded generator the dish makes its cultures from.
+aive-core = { workspace = true }
 indexmap = { version = "2", features = ["serde"] }
 # The built-in hashing embedder that topic matching and role ranking use.
 aive-memory = { path = "../aive-memory" }

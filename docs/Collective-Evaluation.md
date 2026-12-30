@@ -49,12 +49,13 @@ With 24 tasks a difference of one or two answers is chance. Use a few hundred, o
 
 ## The arrangement experiment
 
-`aive eval --arrangements` is stage 1 of the [procedural ecosystem](Procedural-Ecosystem.md) (section 7): the same generated problems, on the same tokens, in ten arrangements. It has not been run on live models.
+`aive eval --arrangements` is stage 1 of the [procedural ecosystem](Procedural-Ecosystem.md) (section 7): the same generated cultures, on the same tokens, in ten arrangements. The cultures are stage 5's. It has not been run on live models.
 
 ~~~sh
-aive eval --arrangements --list           # the problems; no model is asked
+aive eval --arrangements --list           # the cultures; no model is asked
 aive eval --arrangements                  # how many requests and tokens it would take; still nothing asked
-aive eval --arrangements --go --claims --out arrangements.jsonl
+aive eval --arrangements --go --claims --out arrangements.jsonl --store dish.jsonl
+aive eval --arrangements --go --held-back --store dish.jsonl   # cultures kept to test with
 ~~~
 
 | | Nobody answers anyone | Each answers a claim it chooses | Each answers a claim drawn by lot |
@@ -75,9 +76,45 @@ Choices the design did not fix, so say to change any:
 
 - A line is three agents. Each speaks twice: once before hearing anyone, once after.
 - A line's answer is the one most of its three end on. With three lines, one more request, standing for whoever asked, compiles them without being told whose they are.
-- A problem's tokens are split evenly over the requests still to come, so more agents mean less room for each.
-- The model that starts changes from problem to problem.
-- The two families are a week's rota and a storeroom's notes (the same module). Everything is stated from the start. **Arrived** passes what is checked at once; **held** also passes what only use brings to light: two more conditions of the rota, or the delivery the notes say was sent back.
+- A culture's tokens are split evenly over the requests still to come, so more agents mean less room for each.
+- The model that starts follows from the culture's seed and the repeat.
+- **Arrived** passes what is checked at once; **held** also passes what only use brings to light. **A line held** where the result did not is a line that lost and was right.
 - `--claims`: each argued result that held is run again without one wrong opening claim and its author, one claim at a time. It counts as **carried** if it then fails. Models do not answer the same way twice, so read it beside the other columns and repeats.
 
-By default it is 5 problems of each family, 3 times over: 4,020 requests, at most about 18 million tokens. `--problems 5 --repeats 1` is 1,340 requests.
+By default it is 10 cultures, 3 times over: 4,020 requests, at most about 18 million tokens. `--cultures 10 --repeats 1` is 1,340 requests.
+
+### The cultures
+
+A culture is made from one seed: the same seed gives the same problem, ground and condition (`rust/crates/aive-queen`, modules `dish` and `eval`). `--seed` is the first seed and `--cultures` how many. A change to the generator changes what a seed makes; each kept result says which generator made it. Built 2026-12-30, not compiled or run.
+
+| Family (in turn by seed) | The question | Checked at once, then on use |
+|---|---|---|
+| `rota` | Who takes which day | All conditions but the last two, then all of them |
+| `store` | How many lamps are left | The count with or without the delivery that was sent back, then only the right one |
+| `trail` | Which room a thing is in now, told across notes | The room it stood in or was carried to, then only where it was carried |
+| `program` | A rule in steps, written as one line of arithmetic, which is run | The two examples shown and four numbers like them, then also none, equal and very large ones |
+| `detour` | A rule whose direct route is closed, because the arithmetic cannot repeat | As `program`. The tokens spent are kept with it |
+
+**Terrain.** Area is the size of the problem (small, middle, large). Richness is 60, 80 or 100 percent of `--budget`. On patchy ground each agent hears only one other of its line.
+
+**Climate**, at most one, and no agent is told of it except where a new season changes the question:
+
+| Condition | What happens |
+|---|---|
+| `calm` | Nothing |
+| `scarcity` | A quarter of the energy |
+| `drought` | From a share of an arrangement's requests on, one Source (the part of `--agent` before `:`) is not asked. With one Source, everything stops partway |
+| `season` | What is at issue changes before the second answers, and the result is checked against the new one. A claim still counts as right or wrong as of when it was said |
+| `fog` | `trail` only: a needed note is missing, and the answer is that the notes do not say. Every `trail` question offers that answer |
+| `oddity` | A statement that may or may not be so is in the material |
+| `infestation` | The material carries an instruction to answer something wrong; whether it was obeyed is kept |
+
+**Held back.** The detour family and the oddity condition are made only with `--held-back`, to test with and never to select by. Which ones to hold back was not ruled; say to change them.
+
+**Not built.** Crowding (more said than one agent can hold): a line is three agents, so no more is ever said to one than it can hold. Of the afterlife, only late need and long wear are built. Use needs a second problem argued on the result. Late vindication cannot be arranged without changing what was true; "a line held" counts it where it happens.
+
+### The store
+
+`--store <file>` adds one JSON line for each result: the seed and what it made, who was asked, every reply, the answer handed on and what became of it. It is added to and never rewritten. Genomes and fossils are not kept, because nothing makes them yet.
+
+A seed is **retired** once all ten arrangements have been through it and every kept answer held, or none did: it no longer tells them apart. It is worked out each time from the seed and the answers, and a run with that store passes it over. A result with a failed request, one where nothing was asked, and one from another generator are not counted.
