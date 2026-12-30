@@ -127,6 +127,7 @@ internal fun projectLife(
     val tasks = definition.tasks.mapNotNull { task -> run.taskRuns[task.id]?.let { task to it } }
     val byId = tasks.associate { (task, taskRun) -> task.id to (task to taskRun) }
     val rolesById = roles.associateBy { it.id }
+    val failures = tasks.map { it.first.id }.zip(failedAttempts(tasks.map { it.second })).toMap()
     fun ids(which: (TaskDefinition, TaskRun) -> Boolean): Set<String> =
         tasks.filter { (task, taskRun) -> which(task, taskRun) }.mapTo(mutableSetOf()) { (task, _) -> task.id.value }
 
@@ -138,7 +139,7 @@ internal fun projectLife(
             taskRun.status !in ENDED &&
                 (taskRun.failedProviders.isNotEmpty() || (taskRun.status == TaskRunStatus.Retrying && taskRun.retryNotBefore != null))
         },
-        refiring = ids { _, taskRun -> taskRun.status !in ENDED && failedAttempts(taskRun) >= 2 },
+        refiring = ids { task, taskRun -> taskRun.status !in ENDED && (failures[task.id] ?: 0) >= 2 },
         overdriven = ids { task, _ ->
             val producers = task.dependsOn.mapNotNull(byId::get).filter { (source, sourceRun) ->
                 (sourceRun.executor ?: source.effectiveExecutor()).isAgent && sourceRun.status == TaskRunStatus.Completed && sourceRun.artifacts.isNotEmpty()

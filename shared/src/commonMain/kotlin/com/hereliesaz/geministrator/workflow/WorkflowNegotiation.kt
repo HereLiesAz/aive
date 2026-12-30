@@ -2,7 +2,9 @@ package com.hereliesaz.geministrator.workflow
 
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.queen.askQueenRules
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.Serializable
 
 /** What the negotiation hands back to the proposer after a round that did not end it. */
 data class WorkflowNegotiationFeedback(val round: Int, val reasons: List<String>)
@@ -28,6 +30,9 @@ sealed interface WorkflowNegotiationOutcome {
  * A Reject goes back to the proposer with the gate's reasons for a revised attempt, up to [maxRounds]; a NeedsKeeper stops
  * the loop at once, since widening authority is not something negotiation may settle; an Accept ends it. The proposer
  * never sees more than the gate's reasons, and it cannot change the gate. A proposer that returns null gives up.
+ *
+ * Where each round leaves the negotiation is the queen's rule, in Rust (`aive-queen`, `revision.negotiation`); the proposer is
+ * called from here.
  */
 object WorkflowNegotiation {
     const val DEFAULT_MAX_ROUNDS = 3
@@ -40,24 +45,50 @@ object WorkflowNegotiation {
     ): WorkflowNegotiationOutcome {
         val baseHash = WorkflowRevisionGate.hashOf(base)
         var feedback: WorkflowNegotiationFeedback? = null
-        var last = listOf("No proposal was made.")
-        for (round in 1..maxRounds.coerceAtLeast(1)) {
+        var last = emptyList<String>()
+        var round = 1
+        while (true) {
+            var failed = false
             val proposal = try {
                 proposer(base, baseHash, feedback)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                return WorkflowNegotiationOutcome.Failed(listOf("The proposer failed."), round)
-            } ?: return WorkflowNegotiationOutcome.Failed(last, round - 1)
-            when (val verdict = WorkflowRevisionGate.check(base, proposal, roles)) {
-                WorkflowRevisionVerdict.Accept -> return WorkflowNegotiationOutcome.Accepted(proposal, round)
-                is WorkflowRevisionVerdict.NeedsKeeper -> return WorkflowNegotiationOutcome.NeedsKeeper(proposal, verdict.findings, round)
+                failed = true
+                null
+            }
+            val verdict = proposal?.let { WorkflowRevisionGate.check(base, it, roles) }
+            val heard = when (verdict) {
+                null -> if (failed) "failed" else "gaveUp"
+                WorkflowRevisionVerdict.Accept -> "accept"
+                is WorkflowRevisionVerdict.NeedsKeeper -> "needsKeeper"
                 is WorkflowRevisionVerdict.Reject -> {
                     last = verdict.reasons
-                    feedback = WorkflowNegotiationFeedback(round, verdict.reasons)
+                    "reject"
                 }
             }
+            val standing: RevisionNegotiationStanding = askQueenRules("revision.negotiation", RevisionNegotiationTurn(round, maxRounds, heard))
+            when (standing.end) {
+                "accepted" -> return WorkflowNegotiationOutcome.Accepted(checkNotNull(proposal), standing.rounds)
+                "needsKeeper" -> {
+                    val findings = (verdict as WorkflowRevisionVerdict.NeedsKeeper).findings
+                    return WorkflowNegotiationOutcome.NeedsKeeper(checkNotNull(proposal), findings, standing.rounds)
+                }
+                "failed" -> return WorkflowNegotiationOutcome.Failed(standing.reason?.let { listOf(it) } ?: last, standing.rounds)
+                "again" -> {
+                    feedback = WorkflowNegotiationFeedback(round, last)
+                    round++
+                }
+                else -> error("Unknown negotiation standing '${standing.end}'")
+            }
         }
-        return WorkflowNegotiationOutcome.Failed(last, maxRounds.coerceAtLeast(1))
     }
 }
+
+/** A round of the negotiation and what it brought. */
+@Serializable
+private data class RevisionNegotiationTurn(val round: Int, val maxRounds: Int, val heard: String)
+
+/** Where the negotiation stands: [reason] is why it failed, when that is not the gate's last reasons. */
+@Serializable
+private data class RevisionNegotiationStanding(val end: String, val rounds: Int, val reason: String?)

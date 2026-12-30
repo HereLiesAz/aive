@@ -125,7 +125,7 @@ pub(crate) struct Verdict {
 }
 
 /// The swarms whose latest verdict calls the result poor.
-fn judged_poor(verdicts: &[Verdict]) -> Vec<&str> {
+pub(crate) fn judged_poor(verdicts: &[Verdict]) -> Vec<&str> {
     let latest: IndexMap<&str, bool> = verdicts
         .iter()
         .map(|verdict| (verdict.run_id.as_str(), verdict.approved))
@@ -138,7 +138,7 @@ fn judged_poor(verdicts: &[Verdict]) -> Vec<&str> {
 }
 
 /// The keeper's verdict that stands on `run_id`: the latest one given, `None` when there is none.
-fn verdict_on(verdicts: &[Verdict], run_id: &str) -> Option<bool> {
+pub(crate) fn verdict_on(verdicts: &[Verdict], run_id: &str) -> Option<bool> {
     verdicts
         .iter()
         .rfind(|verdict| verdict.run_id == run_id)

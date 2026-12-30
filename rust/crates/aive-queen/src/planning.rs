@@ -4,10 +4,12 @@
 use crate::{read, unknown, write};
 
 mod gate;
-mod keeper;
-mod missing;
+pub(crate) mod keeper;
+pub(crate) mod missing;
 mod record;
 mod wiring;
+
+pub(crate) use keeper::{keeper_situation, needs_keeper};
 
 pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
     match op {

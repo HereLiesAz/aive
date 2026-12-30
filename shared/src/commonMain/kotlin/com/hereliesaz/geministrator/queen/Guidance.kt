@@ -69,7 +69,7 @@ fun checkHive(definition: WorkflowDefinition, run: WorkflowRun, signs: List<Hive
 
 /**
  * The hive is reached (pure, observable): the run completed, every sign shows and no blocker is open. A run that finishes with a sign unmet is
- * finished but not reached, and she says so (see [finishNote]).
+ * finished but not reached, and she says so (see [queenUpdate]).
  */
 fun hiveReached(
     definition: WorkflowDefinition,

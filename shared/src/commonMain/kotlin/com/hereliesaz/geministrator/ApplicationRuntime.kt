@@ -111,8 +111,8 @@ import com.hereliesaz.geministrator.workflow.improvement.ProposalStatus
 import com.hereliesaz.geministrator.queen.QueenAction
 import com.hereliesaz.geministrator.queen.queenAcceptRefused
 import com.hereliesaz.geministrator.queen.queenCandidates
-import com.hereliesaz.geministrator.queen.queenIsMoot
 import com.hereliesaz.geministrator.queen.queenNewProposals
+import com.hereliesaz.geministrator.queen.queenSettledRows
 import com.hereliesaz.geministrator.queen.queenSignals
 import com.hereliesaz.geministrator.queen.queenSuggestionNotes
 import com.hereliesaz.geministrator.workflow.liftSpendPause
@@ -326,10 +326,11 @@ class ApplicationRuntime private constructor(
             try {
                 val kept = store.state().reviews.mapTo(mutableSetOf()) { "${it.runId}|${it.ended}" }
                 val live = liveRuns.value.mapTo(mutableSetOf()) { it.id }
-                settledRunsBefore(null)
-                    .filter { owesReview(it) && it.id !in live && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
-                    .filter { endingKey(it) !in kept }
-                    .forEach { queenReviewLocked(it) }
+                val waiting = com.hereliesaz.geministrator.workflow.improvement.owingReview(settledRunsBefore(null))
+                    .filter { it.id !in live && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
+                waiting.zip(endingKeys(waiting))
+                    .filter { (_, ending) -> ending !in kept }
+                    .forEach { (run, _) -> queenReviewLocked(run) }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (failure: Exception) {
@@ -362,8 +363,10 @@ class ApplicationRuntime private constructor(
         return true
     }
 
-    private fun endingKey(run: WorkflowRun): String =
-        "${run.id.value}|${com.hereliesaz.geministrator.workflow.improvement.endedSignature(run)}"
+    private fun endingKey(run: WorkflowRun): String = endingKeys(listOf(run)).single()
+
+    private fun endingKeys(runs: List<WorkflowRun>): List<String> =
+        runs.zip(com.hereliesaz.geministrator.workflow.improvement.endedSignatures(runs)) { run, ended -> "${run.id.value}|$ended" }
 
     /**
      * Whether an ended swarm's review is still being written or still to be sent for. Until it is in, nothing is retired,
@@ -371,9 +374,7 @@ class ApplicationRuntime private constructor(
      */
     fun reviewsPending(): Boolean {
         if (queenScoreStore == null || !queenAttached) return false
-        val ended = liveRuns.value.map { it.current.state.run }
-            .filter { it.reviewOwed && it.definitionSnapshot != null && it.status.isTerminal() }
-            .map(::endingKey)
+        val ended = endingKeys(com.hereliesaz.geministrator.workflow.improvement.owingReview(liveRuns.value.map { it.current.state.run }))
         return withPlatformLock(reviewsSent) { reviewsUnderWay.isNotEmpty() || ended.any { it !in reviewsSent } }
     }
 
@@ -2827,10 +2828,8 @@ class ApplicationRuntime private constructor(
             val rows = ledger.state().proposals.filter { it.source == ImprovementSource.Queen }
             // Rows left over from a run that is no longer live are settled; a row for this run is settled once it no longer stands.
             val going = liveRunIds()
-            for (row in rows.filter { it.status == ProposalStatus.Proposed }) {
-                if (WorkflowRunId(row.cycleRunId) !in going || row.cycleRunId == run.id.value && queenIsMoot(row, definition, run, candidates)) {
-                    ledger.decide(row.id) { it.copy(status = ProposalStatus.Superseded, decidedAtEpochMillis = now) }
-                }
+            for (row in queenSettledRows(rows, going.map { it.value }, definition, run, candidates)) {
+                ledger.decide(row.id) { it.copy(status = ProposalStatus.Superseded, decidedAtEpochMillis = now) }
             }
             val fresh = ledger.state().proposals.filter { it.source == ImprovementSource.Queen }
             val made = queenNewProposals(definition, run, candidates, fresh, queenLevel(), now)

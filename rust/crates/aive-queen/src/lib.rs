@@ -8,22 +8,38 @@
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
+mod collective;
+mod eval;
 mod evidence;
+mod improvement;
 mod lifecycle;
 mod nanny;
+mod plan;
 mod planning;
+mod review;
+mod revision;
 mod scoring;
+mod signals;
 mod text;
+mod training;
 
 /// Runs `op` on `json`. The error says what was wrong with the call; nothing is kept between calls.
 pub fn call(op: &str, json: &str) -> Result<String, String> {
     match op.split_once('.') {
+        Some(("collective", name)) => collective::call(name, json),
         Some(("planning", name)) => planning::call(name, json),
+        Some(("revision", name)) => revision::call(name, json),
         Some(("lifecycle", name)) => lifecycle::call(name, json),
+        Some(("improvement", name)) => improvement::call(name, json),
         Some(("scoring", name)) => scoring::call(name, json),
         Some(("evidence", name)) => evidence::call(name, json),
+        Some(("signals", name)) => signals::call(name, json),
         Some(("text", name)) => text::call(name, json),
         Some(("nanny", name)) => nanny::call(name, json),
+        Some(("review", name)) => review::call(name, json),
+        Some(("training", name)) => training::call(name, json),
+        Some(("plan", name)) => plan::call(name, json),
+        Some(("eval", name)) => eval::call(name, json),
         _ => Err(unknown(op)),
     }
 }

@@ -2,6 +2,7 @@ package com.hereliesaz.geministrator.queen
 
 import com.hereliesaz.geministrator.domain.keeperName
 import com.hereliesaz.geministrator.domain.RoleDefinition
+import kotlinx.serialization.Serializable
 
 /** One finished use of a role in a run: [domain] is the project the run belonged to (the one place the app already groups work by). */
 data class RoleUse(val roleId: String, val runId: String, val domain: String)
@@ -25,19 +26,35 @@ const val TRAIN_SUGGEST_MIN_RUNS: Int = 2
  * keeper's approval.
  */
 internal fun trainingCandidates(uses: List<RoleUse>, roles: Collection<RoleDefinition>): List<QueenCandidate> {
-    val byId = roles.associateBy { it.id.value }
-    return uses.groupBy { it.roleId }.mapNotNull { (roleId, ofRole) ->
-        val role = byId[roleId] ?: return@mapNotNull null
-        val generic = role.enabled && role.parents.isEmpty() && role.hatchedFromRunId == null && !roleId.endsWith(TRAINING_DRAFT_SUFFIX)
-        // A hatchling from a run is disabled until the keeper adopts it, so only an enabled child counts as a specialist.
-        val hasSpecialist = roles.any { other -> other.enabled && other.parents.any { it.value == roleId } }
-        if (!generic || hasSpecialist) return@mapNotNull null
-        val best = ofRole.groupBy { it.domain }.values
-            .filter { it.size >= TRAIN_SUGGEST_MIN_USES && it.map { u -> u.runId }.distinct().size >= TRAIN_SUGGEST_MIN_RUNS }
-            .maxOfOrNull { it.size } ?: return@mapNotNull null
-        best to QueenCandidate(
-            QueenAction.TrainSpecialist, roleId, QueenVoice.SuggestTrainSpecialist,
-            listOf(queenSlot(role.keeperName()), best.toString()), outside = false,
-        )
-    }.sortedWith(compareByDescending<Pair<Int, QueenCandidate>> { it.first }.thenBy { it.second.subject }).map { it.second }
+    if (uses.isEmpty()) return emptyList()
+    val ask = TrainingSuggestionAsk(
+        uses = uses.map { TrainingUseWire(it.roleId, it.runId, it.domain) },
+        roles = roles.map { role ->
+            TrainingRoleWire(role.id.value, role.enabled, role.parents.map { it.value }, role.hatchedFromRunId != null, role.keeperName())
+        },
+        minUses = TRAIN_SUGGEST_MIN_USES,
+        minRuns = TRAIN_SUGGEST_MIN_RUNS,
+        draftSuffix = TRAINING_DRAFT_SUFFIX,
+    )
+    return askQueenRules<TrainingSuggestionAsk, List<TrainingCandidateWire>>("training.candidates", ask).map {
+        QueenCandidate(QueenAction.TrainSpecialist, it.roleId, QueenVoice.SuggestTrainSpecialist, it.args, outside = false)
+    }
 }
+
+@Serializable
+private data class TrainingUseWire(val roleId: String, val runId: String, val domain: String)
+
+@Serializable
+private data class TrainingRoleWire(val id: String, val enabled: Boolean, val parents: List<String>, val hatched: Boolean, val keeperName: String)
+
+@Serializable
+private data class TrainingSuggestionAsk(
+    val uses: List<TrainingUseWire>,
+    val roles: List<TrainingRoleWire>,
+    val minUses: Int,
+    val minRuns: Int,
+    val draftSuffix: String,
+)
+
+@Serializable
+private data class TrainingCandidateWire(val roleId: String, val args: List<String>)

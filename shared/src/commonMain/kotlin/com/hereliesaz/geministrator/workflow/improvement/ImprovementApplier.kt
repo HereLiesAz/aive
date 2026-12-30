@@ -1,7 +1,11 @@
 package com.hereliesaz.geministrator.workflow.improvement
 
 import com.hereliesaz.geministrator.domain.RoleDefinition
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.queen.DecisionRules
+import com.hereliesaz.geministrator.queen.askQueenRules
 import com.hereliesaz.geministrator.template.BuiltInTemplates
 import com.hereliesaz.geministrator.template.RevisionMode
 import com.hereliesaz.geministrator.template.TemplateCatalog
@@ -10,7 +14,85 @@ import com.hereliesaz.geministrator.template.TemplateRevisionDraft
 import com.hereliesaz.geministrator.template.TemplateRevisionRules
 import com.hereliesaz.geministrator.template.TemplateStatus
 import com.hereliesaz.geministrator.template.TemplateTarget
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+
+@Serializable
+private data class ImprovementPlanRole(val id: String, val instructions: String)
+
+@Serializable
+private data class ImprovementPlanStep(val id: TaskDefinitionId)
+
+@Serializable
+private data class ImprovementPlanHive(val id: WorkflowDefinitionId, val tasks: List<ImprovementPlanStep>)
+
+/** The decision rule a proposal may name; [current] is null when the caller has no rules at hand. */
+@Serializable
+private data class ImprovementPlanRule(val name: String, val current: Int?, val min: Int, val max: Int)
+
+/** What the template rules found for a proposed template change. */
+@Serializable
+private data class ImprovementPlanTemplate(
+    val readable: Boolean,
+    val targetKey: String?,
+    val kindLabel: String,
+    val templateId: String,
+    val targetVersion: Int,
+    val baseVersion: Int?,
+    val refused: List<String>?,
+    val loosens: List<String>,
+    val hasIntent: Boolean,
+    val genetic: Boolean,
+    val parentGeneration: Int,
+    val nextVersion: Int,
+)
+
+@Serializable
+private data class ImprovementPlanAsk(
+    val kind: ImprovementKind,
+    val target: String,
+    val newText: String,
+    val roles: List<ImprovementPlanRole>,
+    val hives: List<ImprovementPlanHive>,
+    val rule: ImprovementPlanRule,
+    val template: ImprovementPlanTemplate?,
+)
+
+@Serializable
+private data class ImprovementPlanAnswer(
+    val plan: String,
+    val why: String = "",
+    val roleId: String = "",
+    val after: String = "",
+    val hiveId: String = "",
+    val taskId: String = "",
+    val value: Int = 0,
+    val version: Int = 0,
+    val parentVersion: Int = 0,
+    val generation: Int = 0,
+    val candidate: Boolean = false,
+    val stale: Boolean = false,
+)
+
+/** A template proposal as read: what is sent to be judged, and what an accepted revision is built from. */
+private class ImprovementTemplateRead(
+    val facts: ImprovementPlanTemplate,
+    val draft: TemplateRevisionDraft?,
+    val target: TemplateTarget?,
+    val base: com.hereliesaz.geministrator.template.TemplateBase?,
+    val check: TemplateRevisionRules.Check?,
+)
+
+@Serializable
+private data class ImprovementAdopting(
+    val definition: WorkflowDefinition,
+    val roles: List<RoleDefinition>,
+    val taskId: String,
+    val objective: String,
+)
+
+@Serializable
+private data class ImprovementRevert(val status: ProposalStatus, val appliedAfter: String?, val currentText: String?)
 
 /**
  * What adopting a proposal would change, worked out purely so the keeper can see the exact text before
@@ -49,19 +131,16 @@ object ImprovementApplier {
         data class Cannot(val why: String) : Plan
     }
 
-    const val ADOPTED_MARK = "Adopted improvement:"
+    val ADOPTED_MARK: String get() = improvementLimits.adoptedMark
 
     /**
      * The most characters adopted improvements may add to one role's instructions in total (everything from the first
      * [ADOPTED_MARK] on), so a role's prompt does not grow without limit as proposals are adopted over time.
      */
-    const val MAX_ADOPTED_CHARS = 4_000
+    val MAX_ADOPTED_CHARS: Int get() = improvementLimits.maxAdoptedChars
 
     /** The characters adopted improvements have added to [instructions] so far. */
-    fun adoptedChars(instructions: String): Int {
-        val at = instructions.indexOf("\n\n$ADOPTED_MARK")
-        return if (at < 0) 0 else instructions.length - at
-    }
+    fun adoptedChars(instructions: String): Int = askQueenRules("improvement.adoptedChars", instructions)
 
     fun plan(
         proposal: ImprovementProposal,
@@ -71,94 +150,86 @@ object ImprovementApplier {
         templateRevisions: List<com.hereliesaz.geministrator.template.TemplateRevision> = emptyList(),
         nowEpochMillis: Long = 0L,
         /** The decision rules in force; null when the caller has none at hand. */
-        decisionRules: com.hereliesaz.geministrator.queen.DecisionRules? = null,
-    ): Plan = when (proposal.kind) {
-        ImprovementKind.TaskTemplate -> planTemplate(proposal, roles, templateRevisions, nowEpochMillis)
-        ImprovementKind.RoleInstruction -> {
-            val role = roles.firstOrNull { it.id.value == proposal.target }
-            when {
-                proposal.newText.isBlank() -> Plan.Cannot("The proposal has no text to add.")
-                role == null -> Plan.Cannot("No role '${proposal.target}' is installed.")
-                else -> {
-                    val after = role.instructions.trimEnd() + "\n\n$ADOPTED_MARK ${proposal.newText}"
-                    if (adoptedChars(after) > MAX_ADOPTED_CHARS) {
-                        Plan.Cannot("Adopted improvements already add ${adoptedChars(role.instructions)} characters to '${role.id.value}'; this would take it past $MAX_ADOPTED_CHARS. Remove some of what was added first.")
-                    } else {
-                        Plan.RoleInstructions(role.id.value, role.instructions, after)
-                    }
-                }
+        decisionRules: DecisionRules? = null,
+    ): Plan {
+        val template = if (proposal.kind == ImprovementKind.TaskTemplate) readTemplate(proposal, roles, templateRevisions) else null
+        val range = DecisionRules.DISPUTE_ROUNDS_RANGE
+        val answer = askQueenRules<ImprovementPlanAsk, ImprovementPlanAnswer>(
+            "improvement.plan",
+            ImprovementPlanAsk(
+                kind = proposal.kind,
+                target = proposal.target,
+                newText = proposal.newText,
+                // Only the role it names: the rules read no other's instructions.
+                roles = roles.filter { it.id.value == proposal.target }.map { ImprovementPlanRole(it.id.value, it.instructions) },
+                hives = hives.map { hive -> ImprovementPlanHive(hive.id, hive.tasks.map { ImprovementPlanStep(it.id) }) },
+                rule = ImprovementPlanRule(DecisionRules.DISPUTE_ROUNDS, decisionRules?.disputeRounds, range.first, range.last),
+                template = template?.facts,
+            ),
+        )
+        return when (answer.plan) {
+            "RoleInstructions" -> {
+                val role = roles.first { it.id.value == answer.roleId }
+                Plan.RoleInstructions(answer.roleId, role.instructions, answer.after)
             }
-        }
-        ImprovementKind.HiveStep, ImprovementKind.LoopDefinition -> {
-            val hiveId = proposal.target.substringBefore('/')
-            val taskId = proposal.target.substringAfter('/', "")
-            val hive = hives.firstOrNull { it.id.value == hiveId }
-            val task = hive?.tasks?.firstOrNull { it.id.value == taskId }
-            when {
-                proposal.newText.isBlank() -> Plan.Cannot("The proposal has no text.")
-                taskId.isEmpty() -> Plan.Manual("It names a hive, not one of its steps (<hive id>/<task id>); change it by hand.")
-                hive == null -> Plan.Cannot("No hive '$hiveId' is on this device.")
-                task == null -> Plan.Cannot("Hive '$hiveId' has no step '$taskId'.")
-                else -> Plan.HiveStepObjective(hiveId, taskId, task.objective, proposal.newText)
+            "HiveStepObjective" -> {
+                val task = hives.first { it.id.value == answer.hiveId }.tasks.first { it.id.value == answer.taskId }
+                Plan.HiveStepObjective(answer.hiveId, answer.taskId, task.objective, proposal.newText)
             }
-        }
-        // It names no hive: the keeper chooses one, and the step is added there (`ImprovementAdoption.adoptHabit`).
-        ImprovementKind.HabitTask -> Plan.Cannot("Choose the hive to add it to.")
-        ImprovementKind.DecisionRule -> planDecisionRule(proposal, decisionRules)
-        ImprovementKind.Schedule, ImprovementKind.EvidenceRule, ImprovementKind.Other ->
-            Plan.Manual("The app does not apply this kind by itself; it is recorded as noted, and you change it by hand.")
-    }
-
-    private fun planDecisionRule(proposal: ImprovementProposal, rules: com.hereliesaz.geministrator.queen.DecisionRules?): Plan {
-        val range = com.hereliesaz.geministrator.queen.DecisionRules.DISPUTE_ROUNDS_RANGE
-        val next = proposal.newText.trim().toIntOrNull()
-        return when {
-            proposal.target != com.hereliesaz.geministrator.queen.DecisionRules.DISPUTE_ROUNDS -> Plan.Cannot("There is no decision rule '${proposal.target}'.")
-            rules == null -> Plan.Cannot("The decision rules are not available.")
-            next == null || next !in range -> Plan.Cannot("The value must be a number from ${range.first} to ${range.last}.")
-            next == rules.disputeRounds -> Plan.Cannot("It is already $next.")
-            else -> Plan.DecisionRule(proposal.target, rules.disputeRounds, next)
+            "TemplateRevision" -> revisionPlan(proposal, checkNotNull(template), answer, nowEpochMillis)
+            "DecisionRule" -> Plan.DecisionRule(proposal.target, checkNotNull(decisionRules).disputeRounds, answer.value)
+            "Manual" -> Plan.Manual(answer.why)
+            else -> Plan.Cannot(answer.why)
         }
     }
 
     /**
-     * The revision a template proposal asks for, worked out on the DATA: the draft is decoded, the version it targets is
-     * resolved, and [TemplateRevisionRules] compares every locked field and limit. Anything refused says why and applies nothing.
+     * A template proposal worked out on the DATA: the draft is decoded, the version it targets is resolved, and
+     * [TemplateRevisionRules] compares every locked field and limit. What that comes to is decided by the queen's rules.
      */
-    private fun planTemplate(
+    private fun readTemplate(
         proposal: ImprovementProposal,
         roles: Collection<RoleDefinition>,
         revisions: List<com.hereliesaz.geministrator.template.TemplateRevision>,
-        now: Long,
-    ): Plan {
+    ): ImprovementTemplateRead {
         val draft = try {
             Json { ignoreUnknownKeys = true }.decodeFromString(TemplateRevisionDraft.serializer(), proposal.newText)
         } catch (_: Exception) {
-            return Plan.Cannot("The proposal is not a readable change to a template.")
+            null
         }
-        val target = TemplateTarget.parse(draft.target)
-            ?: return Plan.Cannot("The proposal does not name a template version.")
-        if (target.key != proposal.target) return Plan.Cannot("The proposal names a different template than its row.")
+        val target = draft?.let { TemplateTarget.parse(it.target) }
         val catalog = TemplateCatalog(BuiltInTemplates.bases(roles), revisions)
-        val base = catalog.at(target.kind, target.id, target.version)
-            ?: return Plan.Cannot("No ${target.kind.label} template '${target.id}' is installed.")
-        // Siblings coexist: a version that is still valid is not stale because a sibling was adopted beside it.
-        val stale = base.version != target.version
-        val check = TemplateRevisionRules.check(base, draft)
-        if (check is TemplateRevisionRules.Check.Refused) return Plan.Cannot(check.reasons.joinToString(" "))
-        check as TemplateRevisionRules.Check.Accepted
-        if (check.loosens.isNotEmpty()) {
-            return Plan.Cannot("It would loosen ${check.loosens.joinToString(", ")}, which needs a confirmation this version cannot ask for.")
-        }
-        val intent = draft.intent ?: return Plan.Cannot("A revision must say what it aims to improve.")
-        val genetic = draft.mode == RevisionMode.Genetic
-        val parentGeneration = catalog.generationOf(target.kind, target.id, target.version)
+        val base = target?.let { catalog.at(it.kind, it.id, it.version) }
+        val check = if (draft != null && base != null) TemplateRevisionRules.check(base, draft) else null
+        val facts = ImprovementPlanTemplate(
+            readable = draft != null,
+            targetKey = target?.key,
+            kindLabel = target?.kind?.label.orEmpty(),
+            templateId = target?.id.orEmpty(),
+            targetVersion = target?.version ?: 0,
+            baseVersion = base?.version,
+            refused = (check as? TemplateRevisionRules.Check.Refused)?.reasons,
+            loosens = (check as? TemplateRevisionRules.Check.Accepted)?.loosens.orEmpty(),
+            hasIntent = draft?.intent != null,
+            genetic = draft?.mode == RevisionMode.Genetic,
+            parentGeneration = target?.let { catalog.generationOf(it.kind, it.id, it.version) } ?: 0,
+            nextVersion = target?.let { catalog.nextVersion(it.kind, it.id) } ?: 0,
+        )
+        return ImprovementTemplateRead(facts, draft, target, base, check)
+    }
+
+    /** The revision the queen's rules accepted, built as the store records it. */
+    private fun revisionPlan(proposal: ImprovementProposal, read: ImprovementTemplateRead, answer: ImprovementPlanAnswer, now: Long): Plan {
+        val draft = checkNotNull(read.draft)
+        val target = checkNotNull(read.target)
+        val base = checkNotNull(read.base)
+        val check = read.check as TemplateRevisionRules.Check.Accepted
         val revision = com.hereliesaz.geministrator.template.TemplateRevision(
             kind = target.kind,
             templateId = target.id,
-            version = catalog.nextVersion(target.kind, target.id),
-            parentVersion = target.version,
-            generation = if (genetic) parentGeneration + 1 else parentGeneration,
+            version = answer.version,
+            parentVersion = answer.parentVersion,
+            generation = answer.generation,
             mutation = check.changed,
             body = check.body,
             locked = base.locked,
@@ -166,13 +237,13 @@ object ImprovementApplier {
             after = check.body.wording,
             fitness = proposal.evidence,
             proposalId = proposal.id,
-            status = if (genetic) TemplateStatus.Candidate else TemplateStatus.Approved,
+            status = if (answer.candidate) TemplateStatus.Candidate else TemplateStatus.Approved,
             adoptedAtEpochMillis = now,
             mode = draft.mode,
-            intent = intent,
+            intent = checkNotNull(draft.intent),
             donor = draft.donor,
         )
-        return Plan.TemplateRevision(target.kind, target.id, target.version, base.body.wording, check.body.wording, revision, stale)
+        return Plan.TemplateRevision(target.kind, target.id, target.version, base.body.wording, check.body.wording, revision, answer.stale)
     }
 
     /**
@@ -192,7 +263,7 @@ object ImprovementApplier {
 
     /** What the loop's integrity ([LoopIntegrity]) says of [hive] once [plan] is applied; empty for any hive that is not the loop. */
     fun loopViolations(hive: WorkflowDefinition, plan: Plan.HiveStepObjective, roles: Collection<RoleDefinition>): List<String> =
-        if (hive.id.value == SelfImprovementLoop.HIVE_ID) LoopIntegrity.violations(applyTo(hive, plan), roles) else emptyList()
+        askQueenRules("improvement.adoptionViolations", ImprovementAdopting(hive, roles.toList(), plan.taskId, plan.after))
 
     /** The hive with [plan]'s step objective replaced. */
     fun applyTo(hive: WorkflowDefinition, plan: Plan.HiveStepObjective): WorkflowDefinition =
@@ -200,5 +271,5 @@ object ImprovementApplier {
 
     /** Whether the text is still as it was when adopted, so a revert will not undo a later edit. */
     fun canRevert(proposal: ImprovementProposal, currentText: String?): Boolean =
-        proposal.status == ProposalStatus.Adopted && proposal.appliedAfter != null && currentText == proposal.appliedAfter
+        askQueenRules("improvement.canRevert", ImprovementRevert(proposal.status, proposal.appliedAfter, currentText))
 }

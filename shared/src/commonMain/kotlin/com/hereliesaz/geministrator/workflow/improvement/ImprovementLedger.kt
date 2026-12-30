@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator.workflow.improvement
 import com.hereliesaz.geministrator.persistence.refuseIfUnreadable
 import com.hereliesaz.geministrator.persistence.readQuarantining
 import com.hereliesaz.geministrator.persistence.ChunkedStringSettings
+import com.hereliesaz.geministrator.queen.askQueenRules
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,11 +26,6 @@ enum class ImprovementKind(val label: String) {
     /** A number in how the swarm decides ([com.hereliesaz.geministrator.queen.DecisionRules]); the target names it, the new text is the value. */
     DecisionRule("decision-rule"),
     Other("other"),
-    ;
-
-    companion object {
-        fun of(text: String): ImprovementKind = entries.firstOrNull { it.label == text.trim().lowercase() } ?: Other
-    }
 }
 
 @Serializable
@@ -122,6 +118,24 @@ data class CycleRecord(
     val examinedLoop: Boolean get() = metaProposals > 0 || MetaNoChange.isExamination(metaNoChange)
 }
 
+/** The fixed numbers and marks of the improvement rules (`rust/crates/aive-queen`, `improvement`). */
+@Serializable
+internal data class ImprovementLimits(
+    val minNoChangeChars: Int,
+    val maxNewText: Int,
+    val maxGapMillis: Long,
+    val maxProposals: Int,
+    val maxQueenProposals: Int,
+    val maxBackfill: Int,
+    val adoptedMark: String,
+    val maxAdoptedChars: Int,
+    val escaping: String,
+    /** The statuses a proposal may be adopted from. */
+    val adoptable: Set<ProposalStatus>,
+)
+
+internal val improvementLimits: ImprovementLimits by lazy { askQueenRules<Unit, ImprovementLimits>("improvement.limits", Unit) }
+
 /**
  * What a `META-NO-CHANGE` line has to carry to count as the loop having examined itself
  * (SELF_IMPROVEMENT.md §4, point 2). The reason is a model's word, so the check is only that it is more than
@@ -130,12 +144,9 @@ data class CycleRecord(
  * finding to re-examine ([SwarmEvidence]) and the keeper reads it.
  */
 object MetaNoChange {
-    const val MIN_CHARS = 60
+    val MIN_CHARS: Int get() = improvementLimits.minNoChangeChars
 
-    fun isExamination(reason: String?): Boolean {
-        val text = reason?.trim().orEmpty()
-        return text.length >= MIN_CHARS && text.any { it.isDigit() }
-    }
+    fun isExamination(reason: String?): Boolean = askQueenRules("improvement.isExamination", reason)
 }
 
 @Serializable
@@ -160,116 +171,51 @@ data class ImprovementState(
     }
 }
 
+@Serializable
+private data class ImprovementCycleText(val text: String, val cycleRunId: String, val nowEpochMillis: Long)
+
+@Serializable
+private data class ImprovementAim(val kind: ImprovementKind, val target: String)
+
 /** The proposal lines of a cycle's last step, read into records. Deterministic; no model. */
 object ImprovementParser {
+    @Serializable
     data class Parsed(val proposals: List<ImprovementProposal>, val metaNoChange: String?, val malformed: Int)
 
-    private const val SUMMARY = 200
-    private const val TEXT = 1_200
-
     /** The longest new text a proposal line may carry. A longer one is applied whole or not at all, so it is not read. */
-    const val MAX_NEW_TEXT = TEXT
-    private const val FIELD = 300
+    val MAX_NEW_TEXT: Int get() = improvementLimits.maxNewText
 
-    fun parse(text: String, cycleRunId: String, nowEpochMillis: Long): Parsed {
-        val proposals = mutableListOf<ImprovementProposal>()
-        var noChange: String? = null
-        var malformed = 0
-        for (raw in text.lineSequence()) {
-            val line = raw.trim()
-            when {
-                line.startsWith(NO_CHANGE_PREFIX) -> {
-                    val reason = line.substringAfter('|', "").trim()
-                    if (reason.isNotEmpty()) noChange = clean(reason, TEXT) else malformed += 1
-                }
-                line.startsWith(LINE_PREFIX) -> {
-                    val parts = fields(line)
-                    if (parts.size != FIELDS || parts[3].isBlank() || parts[5].isBlank()) {
-                        malformed += 1
-                        continue
-                    }
-                    // The new text replaces or extends what is there, so a cut one would be applied as if it were whole.
-                    val newText = clean(parts[4].takeIf { it != "-" }.orEmpty(), Int.MAX_VALUE)
-                    if (newText.length > MAX_NEW_TEXT) {
-                        malformed += 1
-                        continue
-                    }
-                    val kind = ImprovementKind.of(parts[1])
-                    val target = clean(parts[2], FIELD)
-                    proposals += ImprovementProposal(
-                        id = "$cycleRunId-${proposals.size + 1}",
-                        cycleRunId = cycleRunId,
-                        kind = kind,
-                        target = target,
-                        summary = clean(parts[3], SUMMARY),
-                        newText = newText,
-                        expectedEffect = clean(parts[5], FIELD),
-                        undo = clean(parts[6], FIELD),
-                        meta = isMeta(kind, target),
-                        createdAtEpochMillis = nowEpochMillis,
-                    )
-                }
-            }
-        }
-        return Parsed(proposals, noChange, malformed)
-    }
-
-    /** What a proposal line, and the line that says the loop needs no change, start with. */
-    const val LINE_PREFIX = "IMPROVEMENT"
-    const val NO_CHANGE_PREFIX = "META-NO-CHANGE"
-
-    /** A proposal line has exactly this many fields: the word IMPROVEMENT, then the six of [SelfImprovementLoop.GRAMMAR]. */
-    const val FIELDS = 7
-
-    /**
-     * The fields of a proposal line. They are separated by space, pipe, space; a pipe that belongs to a field's text
-     * is written `\|` (as [SelfImprovementLoop.GRAMMAR] tells the writer), so it cannot shift the fields after it.
-     * A line with more or fewer separators than the grammar has comes back with the wrong number of fields and is
-     * counted as malformed by the caller, never read with its fields moved. Lines written without any escape, as
-     * every line was before the escape existed, read exactly as they did.
-     */
-    internal fun fields(line: String): List<String> {
-        val out = mutableListOf<String>()
-        val current = StringBuilder()
-        var i = 0
-        while (i < line.length) {
-            if (line.startsWith(SEPARATOR, i)) {
-                out += current.toString()
-                current.clear()
-                i += SEPARATOR.length
-            } else {
-                current.append(line[i])
-                i += 1
-            }
-        }
-        out += current.toString()
-        return out.map { it.replace("\\|", "|").trim() }
-    }
-
-    private const val SEPARATOR = " | "
+    fun parse(text: String, cycleRunId: String, nowEpochMillis: Long): Parsed =
+        askQueenRules("improvement.parse", ImprovementCycleText(text, cycleRunId, nowEpochMillis))
 
     /** About the loop: by kind or by target, and never by how the proposal is worded. */
-    fun isMeta(kind: ImprovementKind, target: String): Boolean =
-        kind == ImprovementKind.LoopDefinition || kind == ImprovementKind.EvidenceRule || SelfImprovementLoop.isOwn(target)
-
-    /** Agent text is untrusted: bounded, with control characters dropped. */
-    private fun clean(text: String, max: Int): String =
-        text.filter { it == '\n' || it == '\t' || !it.isISOControl() }.trim().take(max)
+    fun isMeta(kind: ImprovementKind, target: String): Boolean = askQueenRules("improvement.isMeta", ImprovementAim(kind, target))
 }
+
+@Serializable
+private data class ImprovementCycleView(val atEpochMillis: Long, val metaProposals: Int, val metaNoChange: String?)
+
+@Serializable
+private data class ImprovementObligation(val cycles: List<ImprovementCycleView>, val now: Long, val maxGapMillis: Long)
 
 /** The loop's obligation to examine itself (SELF_IMPROVEMENT.md §4, point 2). */
 object LoopObligation {
-    const val MAX_GAP_MILLIS = 21L * 24 * 3_600_000
+    val MAX_GAP_MILLIS: Long get() = improvementLimits.maxGapMillis
 
     enum class Standing { Examined, NeverRan, Overdue, LastCycleSkippedItself }
 
     fun standing(state: ImprovementState, now: Long, maxGapMillis: Long = MAX_GAP_MILLIS): Standing {
-        val last = state.cycles.maxByOrNull { it.atEpochMillis } ?: return Standing.NeverRan
-        if (!last.examinedLoop) return Standing.LastCycleSkippedItself
-        val lastExamined = state.cycles.filter { it.examinedLoop }.maxOf { it.atEpochMillis }
-        return if (now - lastExamined > maxGapMillis) Standing.Overdue else Standing.Examined
+        val cycles = state.cycles.map { ImprovementCycleView(it.atEpochMillis, it.metaProposals, it.metaNoChange) }
+        return Standing.valueOf(askQueenRules<ImprovementObligation, String>("improvement.standing", ImprovementObligation(cycles, now, maxGapMillis)))
     }
 }
+
+/** One proposal as retention reads it; [same] is the place of the first proposal equal to it in every field. */
+@Serializable
+private data class ImprovementHeld(val source: ImprovementSource, val status: ProposalStatus, val same: Int)
+
+@Serializable
+private data class ImprovementRetention(val rows: List<ImprovementHeld>, val max: Int)
 
 /**
  * What the ledger forgets when it is full. An adopted proposal is never forgotten: it holds the text it replaced
@@ -277,45 +223,19 @@ object LoopObligation {
  * first, oldest first, then ones still waiting; so the cap may be exceeded by adopted ones, never by anything else.
  */
 object ProposalRetention {
-    const val MAX = 500
+    val MAX: Int get() = improvementLimits.maxProposals
 
     /** The queen's rows are per run and short-lived: at most this many are kept, the oldest dropped first. */
-    const val MAX_QUEEN = 100
-
-    private val dropOrder = listOf(ProposalStatus.Dismissed, ProposalStatus.Superseded, ProposalStatus.Reverted, ProposalStatus.Proposed)
-
-    /** [proposals] with the queen's oldest rows dropped beyond [MAX_QUEEN]; every other source is left alone. */
-    internal fun boundQueen(proposals: List<ImprovementProposal>): List<ImprovementProposal> {
-        var surplus = proposals.count { it.source == ImprovementSource.Queen } - MAX_QUEEN
-        if (surplus <= 0) return proposals
-        val kept = mutableListOf<ImprovementProposal>()
-        for (proposal in proposals) {
-            if (proposal.source == ImprovementSource.Queen && surplus > 0) {
-                surplus -= 1
-            } else {
-                kept += proposal
-            }
-        }
-        return kept
-    }
+    val MAX_QUEEN: Int get() = improvementLimits.maxQueenProposals
 
     /**
      * The queen's rows keep their own budget ([MAX_QUEEN], oldest first) and never count against [max]; the eviction
      * pass over [max] looks only at the other sources, so adding a queen row can never drop another source's proposal.
      */
     fun bound(all: List<ImprovementProposal>, max: Int = MAX): List<ImprovementProposal> {
-        val proposals = boundQueen(all)
-        val others = proposals.filter { it.source != ImprovementSource.Queen }
-        var excess = others.size - max
-        if (excess <= 0) return proposals
-        val drop = hashSetOf<ImprovementProposal>()
-        for (status in dropOrder) {
-            for (proposal in others) {
-                if (excess <= 0) break
-                if (proposal.status == status && drop.add(proposal)) excess -= 1
-            }
-        }
-        return proposals.filter { it !in drop }
+        val first = HashMap<ImprovementProposal, Int>()
+        val rows = all.mapIndexed { place, p -> ImprovementHeld(p.source, p.status, first.getOrPut(p) { place }) }
+        return askQueenRules<ImprovementRetention, List<Int>>("improvement.retain", ImprovementRetention(rows, max)).map { all[it] }
     }
 }
 

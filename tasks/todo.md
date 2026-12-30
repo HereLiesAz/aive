@@ -110,22 +110,22 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
       Kotlin signatures stay, so the existing Kotlin tests check the port.
 - [x] 0. `aive-queen`, the export, `askQueenRules`, her text rules.
 - [x] 1. planning: PlanningGate, NeedsKeeper, Missing, PlanningRecord, DisputeWiring, QueenCallContext.
-- [ ] 2. plan: PlanReview, Requirements, PlanSizing, PlanParents, PlanningStage, QueenStaffing, ResearchInvestigation, QueenRevisionProposer.
+- [x] 2. plan: PlanReview, Requirements, PlanSizing, PlanParents, PlanningStage, QueenStaffing, ResearchInvestigation, QueenRevisionProposer.
 - [x] 3. nanny: NannyRelay, NannyFindings, NannyTemplateFindings, QuarantineReview, the queen's part of HallMonitorGovernanceService.
 - [x] 4. lifecycle: Blockers, Guidance, HiveLifecycle, TutorialNotes, TutorialFailures, RevisionAdvisoryNotes, SwarmQueen.
-- [ ] 5. signals: QueenSignals, QueenSuggestions, QueenUpdate.
-- [ ] 6. training: TrainingLoop, TrainingSwarm, TrainingSuggestion, SpecialistAdoption.
+- [x] 5. signals: QueenSignals, QueenSuggestions, QueenUpdate.
+- [x] 6. training: TrainingLoop, TrainingSwarm, TrainingSuggestion, SpecialistAdoption.
 - [x] 7. scoring: QueenScoring, ScoreValues, QueenScoreLedger, SettingsQueenScoreStore.
-- [ ] 8. improvement: ImprovementLedger, CycleIngest, ProposalMirrors, ImprovementApplier, SelfImprovementLoop, ImprovementAdoption.
-- [ ] 9. review: SwarmReview, SwarmEvidence.
+- [x] 8. improvement: ImprovementLedger, CycleIngest, ProposalMirrors, ImprovementApplier, SelfImprovementLoop, ImprovementAdoption.
+- [x] 9. review: SwarmReview, SwarmEvidence.
 - [x] 10. evidence: CollectiveEvidenceLedger, ExternalAnchors, CollectiveSpecialists, CollectiveConversationStore, SpecialistProfileStore, QueenWording, DecisionRules.
-- [ ] 11. revision: WorkflowRevision, WorkflowNegotiation.
+- [x] 11. revision: WorkflowRevision, WorkflowNegotiation.
 - [ ] 12. dispute (step function): Disputes, DeliberationRecord, DeliberationNotes, ReplicationRecord, DisputeTestSwarm.
-- [ ] 13. collective (step function): CollectiveAnswer. After 10.
+- [x] 13. collective (step function): CollectiveAnswer. After 10.
 - [ ] 14. plan loop (step function): reviewUntilApproved, planAndDecide. After 2.
 - [ ] 15. training loop (step function): TrainingDriver and its runtime files. After 6 and 12.
 - [ ] 16. residual: the decisions still inline in ApplicationRuntime*.kt, QueenMending, OrchestrationRepairActions, PlanRejectionActions.
-- [ ] 17. eval harness: CollectiveEvaluation, CollectiveEvalHarness, ArrangementCultures, CollectiveEvalTasks, ArrangementExperiment.
+- [x] 17. eval harness: CollectiveEvaluation, CollectiveEvalHarness, ArrangementCultures, CollectiveEvalTasks, ArrangementExperiment.
 
 Traps for every slice: lengths are UTF-16 units; the JVM's `\s \d \b \w (?i)` are ASCII, Rust's are not; `round` is
 ties-to-even; keep insertion order and stable sorts; ids are `{"value":…}`; a map with id keys is a flat array; sealed
@@ -142,3 +142,11 @@ memory planning the engine also uses) are the queen.
 - [ ] The gate matches `VERDICT:` case-sensitively and the relay does not: `verdict: approve` is refused, then reported unreadable.
 - [ ] An Antagonist `pass` naming no report counts for the relay but not for the pause: she says nothing and no pause opens.
 - [ ] Two Nanny findings with one id carry two rows with that id; a template draft uses the first one's solutions for both.
+- [ ] The revision gate accepts a proposal that drops a step's dependency on a human approval, turns off `holdOutput`, changes
+      a `condition` so an approval or check may never run, swaps the verifier role, criteria, `validatorId` or role-approval
+      authority within one policy kind, or adds a `Distributed` placement.
+- [ ] A training domain with no ASCII letter or digit gives an empty slug: that specialist can never be adopted.
+- [ ] A later unreadable `LIMIT` line from the trainer wipes an earlier valid one of its kind.
+- [ ] `LIMIT SPEND: Infinity` is accepted.
+- [ ] A bisociation record that starts with "none" counts as `none`, so an anchor like "nonequilibrium" is refused.
+- [ ] `R-structure` says steps depend only on earlier ones; only unknown ids and self-dependency are rejected.

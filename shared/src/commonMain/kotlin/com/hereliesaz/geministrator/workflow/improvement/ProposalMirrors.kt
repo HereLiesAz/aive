@@ -1,10 +1,65 @@
 package com.hereliesaz.geministrator.workflow.improvement
 
+import com.hereliesaz.geministrator.domain.RoleDefinitionId
 import com.hereliesaz.geministrator.memory.procedural.FormedHabit
 import com.hereliesaz.geministrator.memory.procedural.HabitStrength
-import com.hereliesaz.geministrator.memory.procedural.RoleInstructionProposal
+import com.hereliesaz.geministrator.memory.procedural.RoleInstructionEvidenceKind
 import com.hereliesaz.geministrator.memory.procedural.RoleInstructionProposalState
 import com.hereliesaz.geministrator.memory.procedural.RoleInstructionProposalStatus
+import com.hereliesaz.geministrator.memory.procedural.RoleObservationKind
+import com.hereliesaz.geministrator.queen.askQueenRules
+import kotlinx.serialization.Serializable
+
+@Serializable
+private data class ImprovementExisting(val id: String, val status: ProposalStatus)
+
+@Serializable
+private data class ImprovementObservation(val kind: RoleObservationKind, val detail: String)
+
+@Serializable
+private data class ImprovementChange(val line: String, val kind: RoleInstructionEvidenceKind, val evidence: List<ImprovementObservation>)
+
+@Serializable
+private data class ImprovementRoleProposal(
+    val id: String,
+    val roleId: RoleDefinitionId,
+    val status: RoleInstructionProposalStatus,
+    val changes: List<ImprovementChange>,
+    val createdAtEpochMillis: Long,
+    val decidedAtEpochMillis: Long?,
+)
+
+@Serializable
+private data class ImprovementMirrorRoles(
+    val existing: List<ImprovementExisting>,
+    val proposals: List<ImprovementRoleProposal>,
+    val nowEpochMillis: Long,
+)
+
+/** What one role-instruction proposal does to the ledger: [drafted] when new or drafted again, else the decision made. */
+@Serializable
+private data class ImprovementMirrorRow(
+    val index: Int,
+    val id: String,
+    val drafted: ImprovementProposal?,
+    val status: ProposalStatus?,
+    val decidedAtEpochMillis: Long?,
+    val note: String?,
+)
+
+@Serializable
+private data class ImprovementHabit(
+    val bank: String,
+    val operation: String,
+    val strength: HabitStrength,
+    val uses: Int,
+    val completedUses: Int,
+    val failedUses: Int,
+    val lastUsedAtEpochMillis: Long,
+)
+
+@Serializable
+private data class ImprovementHabits(val offered: List<String>, val habits: List<ImprovementHabit>, val nowEpochMillis: Long)
 
 /**
  * Keeps the one ledger in step with the other two mechanisms that propose (docs/architecture/SELF_IMPROVEMENT.md
@@ -15,89 +70,53 @@ import com.hereliesaz.geministrator.memory.procedural.RoleInstructionProposalSta
  * Pure.
  */
 object ProposalMirrors {
-    private const val EVIDENCE_CHARS = 600
-
-    fun roleHistoryId(proposalId: String) = "role-history:$proposalId"
-
-    /**
-     * One habit is one proposal, however many banks (workflows) can see it: a bank also reads its neighbours' runs,
-     * so keying by bank offered the same operation once per bank. Ledgers written before that keep their
-     * `habit:<bank>:<operation>` ids; [habits] finds those by their target, not their id.
-     */
-    fun habitId(operation: String) = "habit:$operation"
-
-    /** A habit offered while this share of its uses failed is mostly a habit of failing, and is not offered as a step. */
-    const val MAX_HABIT_FAILURE_SHARE = 1.0 / 3.0
-
     /** [current] with the role-instruction proposals of [roles] mirrored in, and every mirrored one's status brought up to date. */
     fun roleHistory(current: ImprovementState, roles: RoleInstructionProposalState, nowEpochMillis: Long): ImprovementState {
+        val asked = ImprovementMirrorRoles(
+            existing = current.proposals.map { ImprovementExisting(it.id, it.status) },
+            proposals = roles.proposals.map { p ->
+                ImprovementRoleProposal(
+                    p.id, p.roleId, p.status,
+                    p.changes.map { c -> ImprovementChange(c.line, c.kind, c.evidence.map { ImprovementObservation(it.kind, it.detail) }) },
+                    p.createdAtEpochMillis, p.decidedAtEpochMillis,
+                )
+            },
+            nowEpochMillis = nowEpochMillis,
+        )
         val byId = current.proposals.associateBy { it.id }.toMutableMap()
         val order = current.proposals.map { it.id }.toMutableList()
-        roles.proposals.forEach { p ->
-            val id = roleHistoryId(p.id)
-            val existing = byId[id]
-            if (existing == null) {
-                if (p.status != RoleInstructionProposalStatus.Pending) return@forEach
-                byId[id] = drafted(id, p)
-                order += id
-            } else if (existing.status == ProposalStatus.Proposed) {
-                // Decided, or drafted again, in the mechanism itself: follow it.
-                val next = when (p.status) {
-                    RoleInstructionProposalStatus.Pending -> drafted(id, p)
-                    RoleInstructionProposalStatus.Approved -> existing.copy(
-                        status = ProposalStatus.Adopted, decidedAtEpochMillis = p.decidedAtEpochMillis ?: nowEpochMillis,
-                        appliedBefore = p.baseInstructions, appliedAfter = p.proposedInstructions,
-                        note = "Approved on the creature's own panel.",
-                    )
-                    RoleInstructionProposalStatus.Dismissed -> existing.copy(status = ProposalStatus.Dismissed, decidedAtEpochMillis = p.decidedAtEpochMillis ?: nowEpochMillis, note = "Dismissed on the creature's own panel.")
+        askQueenRules<ImprovementMirrorRoles, List<ImprovementMirrorRow>>("improvement.roleHistory", asked).forEach { row ->
+            val drafted = row.drafted
+            if (drafted != null) {
+                if (row.id !in byId) order += row.id
+                byId[row.id] = drafted
+            } else {
+                val decided = byId.getValue(row.id).copy(status = checkNotNull(row.status), decidedAtEpochMillis = row.decidedAtEpochMillis, note = row.note)
+                byId[row.id] = if (decided.status == ProposalStatus.Adopted) {
+                    val made = roles.proposals[row.index]
+                    decided.copy(appliedBefore = made.baseInstructions, appliedAfter = made.proposedInstructions)
+                } else {
+                    decided
                 }
-                byId[id] = next
             }
         }
         return current.copy(proposals = order.mapNotNull { byId[it] })
     }
 
-    private fun drafted(id: String, p: RoleInstructionProposal): ImprovementProposal {
-        val evidence = p.changes.joinToString("; ") { c ->
-            c.kind.name + ": " + c.evidence.take(3).joinToString(" / ") { o -> o.detail.ifBlank { o.kind.name } }
-        }
-        return ImprovementProposal(
-            id = id, cycleRunId = "role-history", kind = ImprovementKind.RoleInstruction, target = p.roleId.value,
-            summary = "Add ${p.changes.size} lesson${if (p.changes.size == 1) "" else "s"} to ${p.roleId.value}'s instructions",
-            newText = p.changes.joinToString("\n") { it.line },
-            expectedEffect = "Fewer repeats of the same failures; measure the role's failed and retried steps over the next seven days",
-            undo = "Revert restores the instructions as they were",
-            meta = ImprovementParser.isMeta(ImprovementKind.RoleInstruction, p.roleId.value),
-            createdAtEpochMillis = p.createdAtEpochMillis,
-            source = ImprovementSource.RoleHistory, sourceRef = p.id, evidence = evidence.take(EVIDENCE_CHARS),
-            appliedBefore = null,
-        )
-    }
-
     /**
      * [current] with each formed habit offered once as a step to add to a hive; one already offered (by any bank, under
      * any id the ledger has used) is never offered again, and one that mostly failed is not offered at all.
+     * One habit is one proposal, however many banks (workflows) can see it.
      */
     fun habits(current: ImprovementState, habits: List<Pair<String, FormedHabit>>, nowEpochMillis: Long): ImprovementState {
-        val have = current.proposals.filter { it.source == ImprovementSource.Habit }.mapTo(hashSetOf()) { it.target }
-        val added = habits.mapNotNull { (bank, habit) ->
-            // Only a habit used often enough to be offered; one still forming is not a proposal.
-            if (habit.strength == HabitStrength.Forming) return@mapNotNull null
-            // "Done N times" must not describe an operation that mostly failed.
-            if (habit.failedUses > habit.uses * MAX_HABIT_FAILURE_SHARE) return@mapNotNull null
-            if (!have.add(habit.operation)) return@mapNotNull null
-            val id = habitId(habit.operation)
-            ImprovementProposal(
-                id = id, cycleRunId = "habits", kind = ImprovementKind.HabitTask, target = habit.operation,
-                summary = "Make ${habit.operation} a step in a hive: done ${habit.uses} times",
-                newText = "",
-                expectedEffect = "The operation becomes a step of a hive instead of being done by hand; measure its uses outside a hive",
-                undo = "Revert takes the added step out of the hive, with the approval in front of it when it has one",
-                meta = false, createdAtEpochMillis = nowEpochMillis,
-                source = ImprovementSource.Habit, sourceRef = bank,
-                evidence = "${habit.uses} uses (${habit.completedUses} completed, ${habit.failedUses} failed), last used ${habit.lastUsedAtEpochMillis}.".take(EVIDENCE_CHARS),
-            )
-        }
+        val asked = ImprovementHabits(
+            offered = current.proposals.filter { it.source == ImprovementSource.Habit }.map { it.target },
+            habits = habits.map { (bank, h) ->
+                ImprovementHabit(bank, h.operation, h.strength, h.uses, h.completedUses, h.failedUses, h.lastUsedAtEpochMillis)
+            },
+            nowEpochMillis = nowEpochMillis,
+        )
+        val added = askQueenRules<ImprovementHabits, List<ImprovementProposal>>("improvement.habits", asked)
         return if (added.isEmpty()) current else current.copy(proposals = current.proposals + added)
     }
 }

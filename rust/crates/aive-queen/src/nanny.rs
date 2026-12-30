@@ -13,6 +13,8 @@ mod relay;
 mod review;
 mod template;
 
+pub(crate) use relay::{has_nanny, phase, Phase};
+
 pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
     match op {
         "hasNanny" => write(&relay::has_nanny(&read(json)?)),
@@ -40,10 +42,10 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
 }
 
 /// The Nanny's role id.
-const NANNY_ROLE: &str = "hall-monitor";
+pub(crate) const NANNY_ROLE: &str = "hall-monitor";
 
 /// The Antagonist's role id.
-const ANTAGONIST_ROLE: &str = "antagonist";
+pub(crate) const ANTAGONIST_ROLE: &str = "antagonist";
 
 /// One step of the swarm, as far as these rules read it.
 #[derive(Deserialize, Default)]
@@ -106,20 +108,20 @@ pub(crate) struct Scene {
 }
 
 /// Whitespace as the app counts it: it differs from Rust's at U+001C to U+001F and U+0085.
-fn space(c: char) -> bool {
+pub(crate) fn space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || matches!(c, '\u{1C}'..='\u{1F}')
 }
 
-fn trim(text: &str) -> &str {
+pub(crate) fn trim(text: &str) -> &str {
     text.trim_matches(space)
 }
 
-fn blank(text: &str) -> bool {
+pub(crate) fn blank(text: &str) -> bool {
     text.chars().all(space)
 }
 
 /// The lines of `text`, broken at `\r\n`, `\n` or `\r`.
-fn lines(text: &str) -> Vec<String> {
+pub(crate) fn lines(text: &str) -> Vec<String> {
     text.replace("\r\n", "\n")
         .split(['\n', '\r'])
         .map(str::to_owned)
@@ -127,7 +129,7 @@ fn lines(text: &str) -> Vec<String> {
 }
 
 /// The first `max` UTF-16 units of `text`; a character cut in half becomes U+FFFD, as it does at the boundary.
-fn take(text: &str, max: usize) -> String {
+pub(crate) fn take(text: &str, max: usize) -> String {
     let mut out = String::new();
     let mut used = 0;
     for c in text.chars() {
@@ -141,7 +143,7 @@ fn take(text: &str, max: usize) -> String {
 }
 
 /// Equality ignoring case, one character against one, as the app compares.
-fn same_ignoring_case(a: &str, b: &str) -> bool {
+pub(crate) fn same_ignoring_case(a: &str, b: &str) -> bool {
     fn single(mut mapped: impl Iterator<Item = char>, otherwise: char) -> char {
         match (mapped.next(), mapped.next()) {
             (Some(one), None) => one,
@@ -248,10 +250,11 @@ mod tests {
 
     #[test]
     fn a_call_crosses_as_json() {
-        let scene =
-            r#"{"steps":[],"run":{"id":"r","status":"Running","frozen":false,"taskRuns":[]}}"#;
-        assert_eq!(call("phase", scene), Ok("\"None\"".to_owned()));
-        assert_eq!(call("latestReport", scene), Ok("null".to_owned()));
+        // The phase is asked of a swarm and its plan; a report is looked for in the swarm alone.
+        let run = r#"{"id":"r","status":"Running","frozen":false,"taskRuns":[]}"#;
+        let scene = format!(r#"{{"steps":[],"run":{run}}}"#);
+        assert_eq!(call("phase", &scene), Ok("\"None\"".to_owned()));
+        assert_eq!(call("latestReport", run), Ok("null".to_owned()));
         assert!(call("nothing", "null").is_err());
     }
 }
