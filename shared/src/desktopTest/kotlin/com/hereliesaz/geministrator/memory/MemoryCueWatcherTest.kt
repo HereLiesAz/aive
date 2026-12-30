@@ -83,13 +83,13 @@ class MemoryCueWatcherTest {
         }
         val recall = sent.single()
         assertTrue(recall.startsWith(MEMORY_MESSAGE_MARKER) && "#settingsmemorystore" in recall, recall)
-        assertTrue("append-only log" in recall, recall)
+        assertTrue("replace SettingsMemoryStore" in recall, recall)
 
         // Rejected mid-session: it arrives with the next turn, under the protocol block.
         val request = AgentTaskRequest(TaskRunId("agent-1"), "Continue", "", emptyList())
         val blocks = controller.promptContextProvider.recallFor(request, MemoryQueryPlan(emptyList(), enoughEvidence = false)).blocks
         assertEquals("Memory protocol", blocks.first().label)
-        assertTrue(blocks.any { it.label == "Recalled on request" && "append-only log" in it.content }, "$blocks")
+        assertTrue(blocks.any { it.label == "Recalled on request" && "replace SettingsMemoryStore" in it.content }, "$blocks")
         // The protocol is starting context only; later prompts and cue clouds do not repeat it.
         val later = controller.promptContextProvider.recallFor(request, MemoryQueryPlan(emptyList(), enoughEvidence = false)).blocks
         assertTrue(later.none { it.label == "Memory protocol" }, "$later")
@@ -137,7 +137,7 @@ class MemoryCueWatcherTest {
                 ProviderActionResult.Accepted
             }
         }
-        assertTrue(sent.first().startsWith(MEMORY_MESSAGE_MARKER) && "append-only log" in sent.first(), sent.first())
+        assertTrue(sent.first().startsWith(MEMORY_MESSAGE_MARKER) && "replace SettingsMemoryStore" in sent.first(), sent.first())
         // Each follow is recorded at the level it brought back: a summary first, then deeper, never shallower.
         val levels = controller.deliveries().filter { it.level > MemoryDeliveryLevel.Tag }.map { it.level }
         assertEquals(MemoryDeliveryLevel.Gist, levels.first(), "$levels")

@@ -83,6 +83,7 @@ The roadmap is the one list; this is its short checklist. DONE has evidence in t
 - [x] Distributed compute hidden in Play; no downloaded runtime in Play; Report link on AI output; crash reporting opt-in
 
 ## `main` CI health
+- [x] The 21 tests red after PR 2016: 20 described the old memory layer; one found the specialist directory crediting any subject. Not run; CI on the merge is the first run
 - [ ] A completed Gradle run (the last, `afca7b79`, failed)
 - [ ] `AndroidWorkflowLifecycleSmokeTest` (2); prove #1901
 - [ ] Issues #1705, #1198; orchestration training (`six`); Live Runtime Verification

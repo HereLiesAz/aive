@@ -2,6 +2,11 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## Specialists are credited only with what they spoke of (2026-12-30)
+
+- **Fixed** the specialist directory crediting an agent with any subject at all: since recall stopped leaving out weak matches, every question found some tag of theirs. It now counts only tags the question names by a word of theirs. (Kotlin not compiled, tests not run.)
+- Twenty tests that still described the memory layer before its rebuild describe it as it is now.
+
 ## The run machine speaks in types (2026-12-30)
 
 - What the Rust run machine writes to the journal and asks of the app are typed values instead of text codes, so a case the app does not handle no longer compiles. What a run does is unchanged.

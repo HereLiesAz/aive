@@ -17,10 +17,10 @@ class MemoryGistTest {
     }
 
     @Test
-    fun divergenceIsNotedWithoutScoresOrIds() {
+    fun whatDivergesIsShownInItsOwnWordsWithoutScoresOrIds() {
         val hit = MemoryRecallHit(node("c1", "I chose Postgres for the database."), 0.87f, conflicts = listOf(node("c2", "I chose MySQL for the database.")))
         val notes = hit.gistNotes()
-        assertTrue("↔ diverges" in notes && "MySQL" in notes, notes)
+        assertEquals("\n  I chose MySQL for the database.", notes)
         assertFalse("c2" in notes || "0.87" in notes || "memory-node" in notes || "memory-history" in notes, notes)
         assertEquals("", MemoryRecallHit(node("c3", "Alone."), 0.5f).gistNotes())
     }

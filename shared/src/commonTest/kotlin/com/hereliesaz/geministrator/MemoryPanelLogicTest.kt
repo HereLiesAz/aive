@@ -44,7 +44,7 @@ class MemoryPanelLogicTest {
         val waiting = listOf(entry("a", 1, MemoryQueueStatus.Pending))
         val none = emptyList<MemoryQueueEntry>()
         val working = MemoryActivity(working = MemoryConsolidationStage.Tags)
-        assertEquals(ActivityLine.Working(3, 8), activityLine(working, waiting, 0L))
+        assertEquals(ActivityLine.Working(3, 7), activityLine(working, waiting, 0L))
         assertEquals(ActivityLine.Waiting(1), activityLine(MemoryActivity(), waiting, 0L))
         val since = activityLine(MemoryActivity(lastConsolidatedAtEpochMillis = 0L), none, 2 * 60 * 60_000L) as ActivityLine.Since
         assertEquals(MemoryElapsedUnit.Hours, since.elapsed.unit)

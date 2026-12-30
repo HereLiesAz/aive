@@ -51,7 +51,9 @@ class RustBankFixtureTest {
         assertEquals("ctx-1", store.firstNodeId()?.value)
         assertTrue(store.candidatesByTerms(listOf("gradle", "daemon"), 5).map { it.value }.contains("ctx-1"))
         val vector = assertNotNull(store.vectors!!.fetch("hash:test:4", listOf("ctx-1"))["ctx-1"])
-        assertEquals(listOf(1f, 0f, 0.5f, -0.25f), vector.toList())
+        // Kept at length 1 and one byte a number, so it points where the fixture's (1, 0, 0.5, -0.25) does, to a hundredth.
+        assertEquals(4, vector.size)
+        listOf(0.8729f, 0f, 0.4364f, -0.2182f).forEachIndexed { i, expected -> assertEquals(expected, vector[i], 0.01f, "${vector.toList()}") }
         // And it can be written to: the revision moves, the old rows stay.
         val episode = MemoryEpisode(MemoryEpisodeId("kotlin-added"), "s", userPrompt = "p", chunks = emptyList(), createdAtEpochMillis = 9)
         assertTrue(store.commit(3, MemoryStoreMutation(episodesToAdd = listOf(episode))))

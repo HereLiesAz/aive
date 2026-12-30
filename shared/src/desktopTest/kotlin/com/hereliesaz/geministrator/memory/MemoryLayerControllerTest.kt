@@ -51,7 +51,8 @@ class MemoryLayerControllerTest {
         assertEquals(store.read().nodes.filter { it.kind.isClerkMemory }.mapTo(hashSetOf()) { it.id }, memories.mapTo(hashSetOf()) { it.id })
         assertTrue(memories.isNotEmpty())
         assertEquals(null, controller.activity.value.working)
-        assertEquals<MemoryConsolidationResult?>(MemoryConsolidationResult.Idle, controller.activity.value.last, "the drain ended cleanly")
+        val last = controller.activity.value.last
+        assertTrue(last is MemoryConsolidationResult.Completed, "the drain ended cleanly: $last")
     }
 
     @Test
@@ -176,12 +177,14 @@ class MemoryLayerControllerTest {
         assertTrue(once.episodes.containsAll(held.episodes))
         assertTrue(once.nodes.containsAll(held.nodes))
         assertTrue(once.edges.containsAll(held.edges))
-        assertEquals(held.nodes.size * 2, once.nodes.size)
+        // A tag is one record however many memories it is on.
+        val tags = held.nodes.count { it.id.isTag }
+        assertEquals(held.nodes.size * 2 - tags, once.nodes.size)
 
         // The same export brought in again is held again: no repeat is detected or dropped.
         controller.importJson(exported)
         assertEquals(3, store.read().episodes.size)
-        assertEquals(held.nodes.size * 3, store.read().nodes.size)
+        assertEquals(held.nodes.size * 3 - tags * 2, store.read().nodes.size)
     }
 
     @Test

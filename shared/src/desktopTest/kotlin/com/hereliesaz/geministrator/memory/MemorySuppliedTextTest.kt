@@ -92,7 +92,7 @@ class MemorySuppliedTextTest {
         val chunks = seeded.read().episodes.flatMap { it.chunks }
         val recollections = chunks.filter { it.label == RECOLLECTION_LABEL }
         assertEquals(3, recollections.size, "each cloud once: ${recollections.map { it.text }}")
-        for ((cloud, id) in clouds.zip(listOf("tag-keystore", "tag-gateway", "tag-nonce"))) {
+        for ((cloud, id) in clouds.zip(listOf("tag:keystore", "tag:gateway", "tag:nonce"))) {
             val banked = recollections.filter { it.text == cloud }
             assertEquals(1, banked.size, "banked once: $cloud")
             assertEquals(listOf(id), banked.single().recalled)

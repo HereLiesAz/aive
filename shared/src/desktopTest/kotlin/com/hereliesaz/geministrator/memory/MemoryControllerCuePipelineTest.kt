@@ -422,7 +422,8 @@ class MemoryControllerCuePipelineTest {
         // The tag the agent wrote is followed (a header naming it, then "- gist" lines) and that is all: no cloud beside it.
         assertEquals(1, sent.size, "$sent")
         assertTrue(sent.single().startsWith("$MEMORY_MESSAGE_MARKER #settingsmemorystore\n- "), sent.single())
-        assertTrue(sent.any { "append-only log" in it }, "$sent")
+        // A gist is at most half of what it covers, with something of every sentence of it.
+        assertTrue("memory store off JSON settings" in sent.single() && "replace SettingsMemoryStore" in sent.single(), "$sent")
         assertTrue(sent.none { "memory-node:" in it || "memory-history:" in it }, "gist rendering shows no ids: $sent")
         assertEquals(before, store.read(), "surfacing writes nothing to a stored memory")
     }
@@ -761,6 +762,7 @@ class MemoryControllerCuePipelineTest {
         assertEquals(setOf(CollectiveExpertiseMatch("reviewer", id, 1),
             CollectiveExpertiseMatch("reviewer", privateId, 1)), lookup().toSet())
         assertTrue(bank.read().episodes.any { it.roleId == "reviewer" })
+        assertTrue(provider.collectiveExpertise(listOf(destination), "turnip orchard").isEmpty(), "nobody spoke of it")
         assertTrue(other.read().episodes.any { it.roleId == "reviewer" })
     }
 

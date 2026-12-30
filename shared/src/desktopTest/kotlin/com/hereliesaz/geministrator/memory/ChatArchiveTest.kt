@@ -89,8 +89,8 @@ class ChatArchiveTest {
         controller.registerWorkflow("reader", "project")
         controller.setDefaultAttentionLevel(1f)
         val tags = controller.promptContextProvider.directChatTags(listOf("reader"), "reviewer", "zirconium")
-        assertTrue("#zirconium" in tags, "$tags")
-        assertTrue(tags.none { it.startsWith("#unrelated") }, "$tags")
+        // None is left out for being less alike: what the message names comes first and the rest after it.
+        assertEquals("#zirconium", tags.first(), "$tags")
     }
 
     @Test
