@@ -87,3 +87,11 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [ ] Sync across devices through it, encrypted on the device (§2). Defaults: a passphrase you type; keys do not sync.
 - [ ] Controller: Play build steps audited; Play publishing waits for CI (§5).
 - [ ] Memory plugin and bank measurement leftovers (§2), where no device or live session is needed.
+
+### Agent queen's authority and scoring (ruled 2026-12-30, docs/architecture/REWARD_LEARNING.md)
+- [ ] A programmatic queen's swarm review, by rules. Today with no model every creature takes -10.
+- [ ] An agent queen changes the ecology and the swarm herself (today: plans, rulings, review; the rest is code or the keeper).
+- [ ] Deny list for her: the owner's rules (not their values), all scoring, approvals, permissions, tool ceilings, spend caps (last four: default, not ruled).
+- [ ] Guest scorer (perhaps): an agent scored only by the keeper.
+- [x] The Antagonist is not a creature: out of the queen's ranking.
+

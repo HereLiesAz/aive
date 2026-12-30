@@ -131,11 +131,13 @@ internal fun reviewsForPlanning(state: QueenScoreState): List<String> =
         head + hers + keeper
     }
 
-/** The creatures a swarm owes a review: every role that had a step, and the Antagonist where it reviewed. Never the queen. */
-internal fun reviewCreatures(run: WorkflowRun): List<String> = buildList {
-    run.taskRuns.values.sortedBy { it.taskDefinitionId.value }.mapNotNullTo(this) { it.assignedRoleId?.value }
-    if (run.antagonistReviews.isNotEmpty()) add(BuiltInRoles.Antagonist.id.value)
-}.distinct().filter { it != BuiltInRoles.Orchestrator.id.value }
+/**
+ * The creatures a swarm owes a review: every role that had a step. Never the queen, and never the Antagonist, which is not a
+ * creature (the owner, 2026-12-30), even where it took a step over.
+ */
+internal fun reviewCreatures(run: WorkflowRun): List<String> =
+    run.taskRuns.values.sortedBy { it.taskDefinitionId.value }.mapNotNull { it.assignedRoleId?.value }.distinct()
+        .filter { it != BuiltInRoles.Orchestrator.id.value && it != BuiltInRoles.Antagonist.id.value }
 
 private const val REVIEW_OBJECTIVE_MAX = 400
 private const val REVIEW_STEP_MAX = 400
@@ -160,18 +162,27 @@ internal fun swarmReviewPrompt(run: WorkflowRun, roles: List<RoleDefinition>, cr
             append("Creature ").append(creature)
             roles.firstOrNull { it.id.value == creature }?.let { append(" (").append(clean(it.name, 60)).append(')') }
             append('\n')
-            if (creature == BuiltInRoles.Antagonist.id.value) {
-                run.antagonistReviews.lastOrNull()?.let { append("  its review: ").append(clean(it.findings, REVIEW_STEP_MAX)).append('\n') }
-            }
-            run.taskRuns.values.filter { it.assignedRoleId?.value == creature }.sortedBy { it.taskDefinitionId.value }.forEach { task ->
-                append("  step ").append(task.taskDefinitionId.value).append(": ").append(task.status.name).append(", attempt ").append(task.attempt)
-                val made = task.artifacts.firstOrNull { it.textContent != null && !task.isQuarantined }?.textContent
-                    ?: task.blockingReason?.message
-                made?.let { append(": ").append(clean(it, REVIEW_STEP_MAX)) }
-                append('\n')
-            }
+            appendSteps(run, creature)
+        }
+        // What the Antagonist found, and any step it took over: hers to read, not to order.
+        val found = run.antagonistReviews.lastOrNull()?.findings
+        val took = run.taskRuns.values.any { it.assignedRoleId == BuiltInRoles.Antagonist.id }
+        if (found != null || took) {
+            append("The Antagonist (not a creature; give it no place)\n")
+            found?.let { append("  its review: ").append(clean(it, REVIEW_STEP_MAX)).append('\n') }
+            appendSteps(run, BuiltInRoles.Antagonist.id.value)
         }
     }
+
+private fun StringBuilder.appendSteps(run: WorkflowRun, roleId: String) {
+    run.taskRuns.values.filter { it.assignedRoleId?.value == roleId }.sortedBy { it.taskDefinitionId.value }.forEach { task ->
+        append("  step ").append(task.taskDefinitionId.value).append(": ").append(task.status.name).append(", attempt ").append(task.attempt)
+        val made = task.artifacts.firstOrNull { it.textContent != null && !task.isQuarantined }?.textContent
+            ?: task.blockingReason?.message
+        made?.let { append(": ").append(clean(it, REVIEW_STEP_MAX)) }
+        append('\n')
+    }
+}
 
 private fun clean(text: String, max: Int): String = ControlRedaction.scrub(text).replace('\n', ' ').replace('\r', ' ').take(max)
 
