@@ -470,7 +470,7 @@ The original text stays in the session's record and is banked whole. A fallen cl
 | Today | Change |
 |---|---|
 | Echo comes from a formula. Two roles on one provider and model with different instructions score 50 to 70 kinship, which *lowers* Echo (`K/CreatureNeeds.kt`) | Measure **shared fate**: how often two lines fall to the same answer. With instructions gone, two agents on one model differ only by memory and what they have heard |
-| **Backwards.** Parents 75% alike or more always breed, and the *most* alike pair is chosen. Below 60% they are refused unless three genera took part (`fertilityAllowsPair`, `hatchFromRun` in `K/Hatchery.kt`) | The owner's rule, below. Unlike parents breed freely |
+| Unlike parents breed freely, and the pair that did the most work is used (`hatchFromRun` in `K/Hatchery.kt`). How alike they are changes nothing. Until 2026-12-30 it was backwards: the *most* alike pair was chosen, and those under 60% were refused | Above 60%, the rising risk in the owner's rule, below |
 | The chance of a mutation comes from Echo (2% to 8%), never from how alike the parents are. Its changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | The generator sets the rate. How alike the parents are decides how likely a mutation is to be harmful |
 | Culling is implemented but cannot be switched on (`trophic.prune` is read in `K/App.kt` and set nowhere) | Dormancy, and a spore bank |
 
@@ -570,7 +570,7 @@ Then take the winners, remove each false claim, and run the rest again. If the a
 
 If built, these documented rules change. Until then they stand.
 
-- [`Node-Creature-Genome.md`](Node-Creature-Genome.md): phagocytes attacking weak creatures, where here only claims are taken; producers splitting a consumer's meal; a child coming from the two most alike, with their joined instructions; Echo's rates.
+- [`Node-Creature-Genome.md`](Node-Creature-Genome.md): phagocytes attacking weak creatures, where here only claims are taken; producers splitting a consumer's meal; a child being given its parents' joined instructions; Echo's rates.
 - [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md): the binding rule gains the clause about the dish; integrity lost to a reviewer's rejection.
 - [`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md): its "one end point scores a whole run" becomes the first score and not the last. Its Queen reads her own scores, which this design would not give an agent. The two need reconciling.
 - [`architecture/COLLECTIVE_COGNITION.md`](architecture/COLLECTIVE_COGNITION.md): not replaced. This is one way to build what it describes.

@@ -147,20 +147,6 @@ class EvolvePanelTest {
         onNodeWithTag("evolve-open-waiting").performClick()
         onNodeWithText("It could not be adopted.").assertDoesNotExist()
     }
-
-    @Test
-    fun aHatchingIsBrokenIntoItsParts() {
-        val catalog = BreedCatalog(listOf(Breed("sentinel", "Sentinel", "orb", "common"), Breed("weaver", "Weaver", "web", "common"), Breed("kraken", "Kraken", "deep", "mythic")))
-        assertEquals(
-            HatchingParts(3, listOf("Sentinel", "Weaver"), HatchedChild.Breed("Weaver"), null),
-            hatchingParts(Hatching(3, listOf("sentinel", "weaver"), "weaver"), catalog),
-        )
-        assertEquals(
-            HatchingParts(1, listOf("Sentinel"), HatchedChild.NewKind, "Kraken"),
-            hatchingParts(Hatching(1, listOf("sentinel"), "bred-1", stranger = "kraken"), catalog),
-        )
-        assertEquals(HatchingParts(2, emptyList(), HatchedChild.Nothing, null), hatchingParts(Hatching(2, emptyList(), null), catalog))
-    }
 }
 
 private fun com.hereliesaz.geministrator.domain.RoleDefinition.keeperName2(): String = keeperName()

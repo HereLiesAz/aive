@@ -2,7 +2,7 @@ package com.hereliesaz.geministrator.domain
 
 /*
  * The starting role templates (docs/Step-Templates.md): 37 roles a keeper can bring into a swarm without writing one,
- * 29 new and the 8 built-ins listed beside them so the set is whole. They are ordinary roles in the roster (Breeds, the
+ * 29 new and the 8 built-ins listed beside them so the set is whole. They are ordinary roles in the roster (the
  * tray, Add creature), each with plain instructions, no domain knowledge, a class of token budget and no tool ceiling:
  * only a step's contract narrows tools. Every one has a role template record at generation 1 like any role, so the
  * Nanny can propose a better wording, a budget or (with evidence, and only if the keeper selects it) a tool ceiling.

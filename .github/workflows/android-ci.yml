@@ -88,7 +88,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s tools -p 'test_*.py'
-          python3 -m unittest discover -s tools/creature-genome -p 'test_*.py'
           python3 -m unittest discover -s tools/app_integration_training -p 'test_*.py'
           python3 -m unittest discover -s site -p 'test_*.py'
 

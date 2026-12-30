@@ -24,7 +24,6 @@ The app is already in the Play Console and each release reaches the internal and
 - **Open.** Compare the built Play bundle's merged manifest with `store-assets/google-play/PERMISSIONS.md`. That file was written from the source manifests.
 - **Open.** Update `fastlane/metadata/android/en-US/changelogs/whatsnew-en-US` (500 characters) before each release that needs its own wording.
 - **Open.** At 1.0, check that the GitHub build's update check finds it: 0.x releases are marked prereleases and 1.0 will not be.
-- **Open.** Delete the painted creatures, breeds and shop, in one pull request of its own. The plan is `tasks/painted-creatures-removal.md` on branch `claude/affectionate-bell-o4g0fn`; the pull request it waited for (#2022) has merged. Hatching needs a new fertility rule in the same change: pairs under 60% alike need three breed genera today, and could never hatch without breeds.
 
 ## 2. Memory
 Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).

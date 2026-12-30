@@ -4,8 +4,6 @@ How agents inherit, vary and fade in the app: what a child config takes from its
 
 A child is always a disabled role until the keeper adopts it (Evolve › Decisions). No event here gives a role an authority, a wider tool ceiling or a provider permission its parents lacked. Unknown evidence is never read as zero: it leaves a value unreported or refuses the birth.
 
-The breeds, their 2D bodies and the breed shop are still in the app and are due to be removed (see [Breeds](#breeds)).
-
 ## The body
 
 The 3D world draws an agent from its role (`spatialAgentGenome`, `SpatialOrganismMorphology.kt`). Three seeds, for body, tendrils and tail, choose among the nine bodies in [Creature and world art](Creature-Art-Spec.md). Two roles configured alike look alike, whatever they are called. The seed is visual only: it is not a measure of kinship and not an identifier.
@@ -32,11 +30,11 @@ Thirds rank against the roster, so no absolute threshold is invented; fewer than
 
 ## Wiring
 
-Every dependency in a workflow is a synapse: one creature's task reads another's output. In the retired 2D rigs, the parts named `tendril…` are the limbs creatures join by.
+Every dependency in a workflow is a synapse: one creature's task reads another's output.
 
 ## Kinship
 
-`configurationKinship` (`CreatureNeeds.kt`) compares two roles as they were in the run: same provider 20, same reported model 30, identical instructions 30, identical declared contract (capabilities, authorities, tool ceiling, surfaces) 20. **95 or more is a near-clone.** Role names, IDs and breeds do not count. Without a provider and a reported model for both, kinship is unknown. The weights are provisional. What counts as a reported model is in [the ecology page](Ecology-and-the-Swarm.md#reported-model-kinship-evidence).
+`configurationKinship` (`CreatureNeeds.kt`) compares two roles as they were in the run: same provider 20, same reported model 30, identical instructions 30, identical declared contract (capabilities, authorities, tool ceiling, surfaces) 20. **95 or more is a near-clone.** Role names and IDs do not count. Without a provider and a reported model for both, kinship is unknown. The weights are provisional. What counts as a reported model is in [the ecology page](Ecology-and-the-Swarm.md#reported-model-kinship-evidence).
 
 ## Echo: feedback from the self
 
@@ -62,15 +60,15 @@ The remedy is offspring and strangers, not rest: a role's configuration does not
 `Hatchery.kt`. A run that completes hatches one child (`hatch-<run id>`) from the agents that did its work. Programmatic steps are never parents. Contributors are read from the run's own role snapshot.
 
 - **One contributor** gives a clone, "<name> · clone", with whatever mutation the draws below give it.
-- **Several** give the most closely related viable pair (below), "<a> × <b>". Their instructions are joined, their capabilities and surfaces united, and their tool ceilings intersected.
+- **Several** give the pair that did the most work and can combine (below), "<a> × <b>". Their instructions are joined, their capabilities and surfaces united, and their tool ceilings intersected.
 - **Each other contributor** may add one functional locus, drawn from the run and the contributor so a retry hatches the same child: instructions, required capabilities, surfaces or preferred source. A contributor whose completed work needs an authority the child lacks is passed over, and only one that changed the child is recorded as a parent. A child has at most 8 parents. If the child with its extra parents cannot do its parents' work, the birth is retried as the pair alone.
 - **A run that fails** hatches nothing.
 
-### Kinship-based functional fertility and Echo inheritance
+### Which pair, and Echo inheritance
 
-**Ruled 2026-12-30, not built:** the rule below, and the code that follows it, are backwards. Parents with *more* than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations; unlike parents are not refused. See [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md), "Inbreeding".
+**Unlike parents are never refused, and likeness does not choose the pair** (the owner, 2026-12-30). Contributors are taken in order of completed tasks, then ID, and the first pair that can combine is used. *Proposed:* choosing by work done; the ruling only says that being unlike is no reason to refuse.
 
-A pair is viable at a kinship of 75 or more. From 60 to 74 it needs a bridge (a third contributor with 75 or more to both) or at least four comparable contributors. Below 60 it needs at least three comparable contributors from three genera. A genus is the one in the catalog for the breed the role wears at the time of the hatch, never one inferred from a name or a colour.
+**Ruled, not built:** parents with *more* than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations. Today nothing about a birth's risk depends on how alike the parents are. See [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md), "Inbreeding".
 
 Every completed session of a parent must name the same provider and model, or that parent cannot be compared. Two finite tool ceilings with nothing in common, or one surface alias bound two ways, make no child: an empty ceiling means unrestricted, so an empty intersection would widen authority.
 
@@ -109,17 +107,6 @@ Before a child is saved, `hatchCanExecute` checks it against its parents' comple
 ## Competition
 
 Trophic factor is limited. A consumer releases one read's worth (4), or one approval's (8) if it is a reviewer, however many producers fed it. It is shared among the producers whose output it accepted, rounded down to a whole hundredth. Redundant producers thin each other out, and a sole producer is paid in full.
-
-## Breeds
-
-Old design, due to be removed. Until then:
-
-- The keeper picks one starter breed, which every agent without another creature wears. Every other creature is owned one at a time (`Stable`, `Breeds.kt`). A breed is cosmetic and changes nothing a role may do. Its 2D body is drawn in the Evolve picker and on the card's Role tab, not in the world.
-- Cleared runs count toward the stable's next generation, which needs Fibonacci(*n*) of them, swung earlier or later by the parents' mutation score. The hatch takes body, tendrils and tail from up to three parents, chosen by fit and by how seldom the pair has been bred (`BreedParents.kt`). One lottery draw a hatch: 1 in 1000, 1 in 100, 1 in 20. Programmatic work counts as a cleared run and is never a parent.
-- Evolve says what hatched until it is marked **Seen**. Mutation, pairing, pace and odds are never shown.
-- Android can buy a breed through Google Play (`PlayBreedPurchases`), and a purchase is claimed at launch. The Store section sells none.
-
-The stable's count is separate from a role's hereditary generation.
 
 ## What the queen, the Nanny and the Antagonist can read
 

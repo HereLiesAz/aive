@@ -130,7 +130,6 @@
     <string name="card_keep">Keep</string>
     <string name="card_kept">Kept</string>
     <string name="card_not_kept">Could not be kept</string>
-    <string name="card_body">Body</string>
     <string name="card_linked">%1$d linked</string>
     <string name="card_more_notes">and %1$d more</string>
     <string name="compute_save">Save</string>
@@ -228,8 +227,6 @@
     <string name="places_done">Done</string>
     <string name="places_drop">Drop</string>
     <string name="places_not_added_it_is_already_ther">NOT ADDED: IT IS ALREADY THERE, OR THE LIST IS FULL</string>
-    <string name="places_choose_your_first_creature">Choose your first creature</string>
-    <string name="places_every_agent_wears_it_until_y">Every agent wears it until you give it another.</string>
     <string name="startup_please_wait">Please wait</string>
     <string name="startup_opening_your_saved_hives">Opening your saved hives…</string>
     <string name="startup_are_you_sure">Are you sure?</string>
@@ -959,13 +956,6 @@
     <string name="repo_service_gitlab_id_description">Repository branches and merge requests for linked GitLab neighborhoods. Create a token with the api scope.</string>
     <string name="repo_service_github_id_credential">GitHub personal access token</string>
     <string name="repo_service_gitlab_id_credential">GitLab personal access token</string>
-    <string name="hatch_join">%1$s and %2$s</string>
-    <string name="hatch_the_swarm">the swarm</string>
-    <string name="hatch_a_breed">a %1$s</string>
-    <string name="hatch_new_kind">a new kind of creature</string>
-    <string name="hatch_nothing">nothing</string>
-    <string name="hatch_stranger">, and a stranger came: %1$s</string>
-    <string name="hatch_line">Generation %1$d: %2$s hatched %3$s%4$s.</string>
     <string name="schedules_monday">Mondays</string>
     <string name="schedules_tuesday">Tuesdays</string>
     <string name="schedules_wednesday">Wednesdays</string>

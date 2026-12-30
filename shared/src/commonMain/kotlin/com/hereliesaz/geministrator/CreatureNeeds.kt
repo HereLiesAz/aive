@@ -193,7 +193,7 @@ internal val LocalOperationalTraits = staticCompositionLocalOf<Map<RoleDefinitio
 /** Shared trophic reserve per agent role (Trophic.kt), rebuilt the same way as Echo. */
 internal val LocalCumulativeTrophic = staticCompositionLocalOf<Map<RoleDefinitionId, Int>> { emptyMap() }
 
-/** Shared cumulative projection, keyed by actual agent role rather than task or visual breed. */
+/** Shared cumulative projection, keyed by actual agent role rather than task. */
 internal val LocalCumulativeEcho = staticCompositionLocalOf<Map<RoleDefinitionId, Int>> { emptyMap() }
 
 /**

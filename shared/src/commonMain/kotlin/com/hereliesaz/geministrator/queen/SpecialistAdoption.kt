@@ -58,7 +58,7 @@ internal fun adoptionRefusal(adoption: SpecialistAdoption, approval: SpecialistA
 }
 
 /**
- * Adopts [adoption] through [apply] (the store of lineage and Breed, when it exists) only if [adoptionRefusal] allows it.
+ * Adopts [adoption] through [apply] (the store of lineage, when it exists) only if [adoptionRefusal] allows it.
  * Refuses, and never calls [apply], without the keeper's recorded approval. An [apply] that fails or says no is a refusal too.
  * A cancelled call propagates.
  */

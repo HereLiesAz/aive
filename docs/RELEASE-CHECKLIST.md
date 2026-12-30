@@ -22,7 +22,6 @@ The app is in the Play Console and each release reaches the internal and alpha t
    - Privacy policy URL `https://hereliesaz.github.io/aive/privacy` (confirm it loads after the Pages deploy).
    - Data safety: [`DATA_SAFETY.md`](../store-assets/google-play/DATA_SAFETY.md).
    - Content rating questionnaire, Target audience (18+), Ads (none), App access, Financial features, Government, Health: [`LISTING.md`](../store-assets/google-play/LISTING.md).
-   - **In-app products**: create consumable products named `breed_<breed id with dashes as underscores>` (`BreedPurchases.productId`) and activate them; set prices. Needs a merchant (payments) profile.
    - Foreground services: none declared (the Play build has none).
 7. **Store listing**: paste the text from `LISTING.md`; upload `play-icon-512.png` and `feature-graphic-1024x500.png`; capture the screenshots and run `tools/play_store_assets.py` as `store-assets/google-play/README.md` says; upload them.
 8. **Contact details**: a support email (and phone/website per the Console).
