@@ -18,7 +18,7 @@ The app has no "hygiene flag" or "culling" lifecycle. The same ideas exist as **
 | Memory the role wrote itself: +60, one step per task | `memoryEchoSteps` | `ECHO_SELF_READ`, `EchoStepKind::Memory` |
 | Returned criticism: `-15*max(0, 90-k)`; nothing for a near-clone reviewer | `criticismEchoSteps` | `criticism_delta` |
 | Step order `(time, a, b, kind)`; fevered ignores criticism; septic producer adds +300 to a read; clamp `0..=10000` | `applyEchoStepsInKotlin` | `advance_echo` |
-| Inherited Echo at hatching: solo copies, near-clone pair sums (capped), other hybrids take `sum/(n*4)`, extra parents add nothing | `EchoBirthSeed.inherited` | `EchoBirthSeed::inherited` |
+| Inherited Echo at hatching: solo copies, near-clone pair sums (capped), other hybrids take `sum/(n*4)`, either pair adds 1.5 for each point of match over 60, extra parents add nothing | `EchoBirthSeed.inherited` | `EchoBirthSeed::inherited` |
 | Echo exposure: percent of delivered voices that are near-clones | `creatureNeeds` | `echo_exposure_percent` |
 | Integrity: `100 - 15*(attempt-1) - 40 if failed - 2*septic - 2*synapse excess`, clamped | `creatureNeeds` | `integrity` |
 | Trophic constants (start 5000, max 10000, read 400, approval 800, barren -1000, fed 5000, hungry 2000) | `TROPHIC_*` | `TROPHIC_*` |

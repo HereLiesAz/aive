@@ -467,8 +467,8 @@ The original text stays in the session's record and is banked whole. A fallen cl
 | Today | Change |
 |---|---|
 | Echo comes from a formula. Two roles on one provider and model with different instructions score 50 to 70 kinship, which *lowers* Echo (`K/CreatureNeeds.kt`) | Measure **shared fate**: how often two lines fall to the same answer. With instructions gone, two agents on one model differ only by memory and what they have heard |
-| Unlike parents breed freely, and the pair that did the most work is used (`hatchFromRun` in `K/Hatchery.kt`). How alike they are changes nothing. | Above 60%, the rising risk in the owner's rule, below |
-| The chance of a mutation is a fixed 2%, and Echo adds up to 6% more (`mutationDraw`). It counts the parents' own Echo, not what the child gets from their being alike, and stops rising at Echo 60. The changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | The generator sets the amount, and echo adds to it. Parents above a 60% match give their child more echo, rising with the match, and so more mutations |
+| Unlike parents breed freely, and the pair that did the most work is used (`hatchFromRun` in `K/Hatchery.kt`). How alike they are does not choose the pair. | Unchanged |
+| The chance of a mutation is a fixed 2%, and the child's own Echo at birth adds up to 6% more (`mutationChance`), no higher past Echo 60. Parents above a 60% match give their child more Echo, rising with the match (`inbreedingEcho`); the match compares configurations, not genes. The changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | The generator sets the amount, and echo adds to it. The match is of shared genes |
 | A creature whose Echo reaches 85 has its output held until the queen checks it, and her prompt says the work may be wrong (`K/workflow/OutputQuarantine.kt`) | Nothing is held. Echo lowers confidence, and marks a place to look first |
 | Culling is off until the keeper switches it on (Evolve › Decisions › Starved roles, `trophic.prune`) | Dormancy, and a spore bank |
 
