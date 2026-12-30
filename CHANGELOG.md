@@ -4,6 +4,11 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## What the swarm shows (2026-12-30)
+
+- **Added** a creature shows when its Source is much slower than usual or is failing other steps, and when part of its request did not fit. Its card says which.
+- **Added** every Source's time is recorded, leaving out waits for a person, even when the Source reports none.
+
 ## The command line and other programs (2026-12-30)
 
 - **Added** plugins from a git repository can be looked inside and installed on a phone, for the agents in its Linux runtime.

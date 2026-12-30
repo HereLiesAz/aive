@@ -35,7 +35,7 @@ New controls need the keeper's agreement first.
 - **Owner.** Account sign-in for Hugging Face and Pollinations needs each site's public client ID, given to the build as `aive.huggingfaceOAuthClientId` and `aive.pollinationsOAuthClientId`. Until then only OpenRouter offers it. The desktop has no account sign-in.
 - **Open.** One run is active at a time: forking a live run cancels it (`ApplicationRuntime.forkFromTick`). Parallel live runs are not built.
 - **Owner.** Two of the queen's suggestions still say "Keeper's room" (`strings.xml`). That place is now Settings and Evolve; choose the words.
-- **Partly.** Three events in the ecology ledger are not drawn ([ecology](Ecology-and-the-Swarm.md), "The ledger"): capillaries need a design from the owner, and nothing records a provider's delay (fever) or how crowded a prompt was.
+- **Owner.** One event in the ecology ledger is not drawn: capillaries need a design from you ([ecology](Ecology-and-the-Swarm.md), "The ledger").
 
 ## 4. Providers, agents and integrations
 - **Owner.** Finish the Claude connector. The Worker is deployed, but `GOOGLE_CLIENT_ID` is empty in `connector/wrangler.toml`, so nobody can sign in. Create the Google OAuth client, set the id, add `GOOGLE_CLIENT_SECRET` and `CONNECTOR_KEK` to `HereLiesAz/workflows`, then submit it to the directory ([steps](../connector/README.md)).
