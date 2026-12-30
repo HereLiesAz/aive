@@ -288,7 +288,7 @@ class ApplicationRuntime private constructor(
 
     /** What every swarm's verdict and the queen's reviews come to now; empty with no record or one that cannot be read. */
     internal suspend fun swarmMarks(): com.hereliesaz.geministrator.workflow.improvement.SwarmMarks = try {
-        queenScoreStore?.state()?.swarmMarks(settledRunsBefore(null)) ?: com.hereliesaz.geministrator.workflow.improvement.SwarmMarks()
+        queenScoreStore?.state()?.swarmMarks() ?: com.hereliesaz.geministrator.workflow.improvement.SwarmMarks()
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (_: Exception) {
@@ -305,8 +305,7 @@ class ApplicationRuntime private constructor(
 
     /** The queen's earlier reviews, for when she sets up a swarm; empty with no record or one that cannot be read. */
     internal suspend fun swarmReviewsForPlanning(): List<String> = try {
-        queenScoreStore?.state()
-            ?.let { com.hereliesaz.geministrator.workflow.improvement.reviewsForPlanning(it, settledRunsBefore(null)) }.orEmpty()
+        queenScoreStore?.state()?.let(com.hereliesaz.geministrator.workflow.improvement::reviewsForPlanning).orEmpty()
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (_: Exception) {
@@ -317,6 +316,28 @@ class ApplicationRuntime private constructor(
     private val reviewsSent = mutableSetOf<String>()
     private val reviewsUnderWay = mutableSetOf<String>()
 
+    /** Whether there is anyone to ask: a host that has not attached her, or has no way to, leaves reviews for the next one. */
+    private val queenAttached: Boolean get() = disputeModelSource != null || disputeModels != null
+
+    /** Sends her to the swarms that ended when nobody could ask her, or whose review the app's closing cut off. */
+    private fun reviewWaitingSwarms() {
+        val store = queenScoreStore ?: return
+        runtimeScope.launch {
+            try {
+                val kept = store.state().reviews.mapTo(mutableSetOf()) { "${it.runId}|${it.ended}" }
+                val live = liveRuns.value.mapTo(mutableSetOf()) { it.id }
+                settledRunsBefore(null)
+                    .filter { owesReview(it) && it.id !in live && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
+                    .filter { endingKey(it) !in kept }
+                    .forEach { queenReviewLocked(it) }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Exception) {
+                appLog("Runtime", "Waiting reviews could not be read: ${failure.message ?: failure::class.simpleName}")
+            }
+        }
+    }
+
     private fun reviewUnderWay(runId: String): Boolean = withPlatformLock(reviewsSent) { runId in reviewsUnderWay }
 
     /**
@@ -324,7 +345,7 @@ class ApplicationRuntime private constructor(
      * for each ending while the app is open. False while it waits for the Antagonist, when the run is not to be let go.
      */
     private suspend fun queenReviewLocked(run: WorkflowRun): Boolean {
-        if (queenScoreStore == null || !run.status.isTerminal()) return true
+        if (queenScoreStore == null || !queenAttached || !run.status.isTerminal()) return true
         if (antagonistWatch.hasWork(run.id.value)) return false
         val id = run.id.value
         val ending = endingKey(run)
@@ -345,11 +366,11 @@ class ApplicationRuntime private constructor(
         "${run.id.value}|${com.hereliesaz.geministrator.workflow.improvement.endedSignature(run)}"
 
     /**
-     * Whether an ended swarm's review is still being written or still to be sent for. Until then its creatures carry the
-     * unreviewed penalty: nothing is retired on it, and a host with no screen stays for the review.
+     * Whether an ended swarm's review is still being written or still to be sent for. Until it is in, nothing is retired,
+     * and a host with no screen stays for it.
      */
     fun reviewsPending(): Boolean {
-        if (queenScoreStore == null) return false
+        if (queenScoreStore == null || !queenAttached) return false
         val ended = liveRuns.value.map { it.current.state.run }
             .filter { it.reviewOwed && it.definitionSnapshot != null && it.status.isTerminal() }
             .map(::endingKey)
@@ -633,6 +654,10 @@ class ApplicationRuntime private constructor(
      * sets it. Null, or a source that returns null, leaves her away. Wins over [disputeModels].
      */
     var disputeModelSource: com.hereliesaz.geministrator.queen.DisputeModelSource? = null
+        set(value) {
+            field = value
+            if (value != null) reviewWaitingSwarms()
+        }
 
     /** Where an adopted specialist's lessons are banked (the memory layer's per-role bank); null where there is no memory layer. */
     internal var roleLessonBank: RoleLessonBank? = null

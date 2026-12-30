@@ -383,7 +383,7 @@ data class WorkflowRun(
     /** Separate from task usage: dormant advice does not create a workflow task. */
     val autonomousAdvisoryCharges: List<AutonomousAdvisoryCharge> = emptyList(),
     /**
-     * The queen owes this run a review when it ends; without one every creature in it takes a penalty
+     * The queen owes this run a review when it ends; one she cannot complete costs every creature in it
      * (workflow/improvement/SwarmReview.kt). False on a run saved before reviews existed, which owes none.
      */
     val reviewOwed: Boolean = false,
