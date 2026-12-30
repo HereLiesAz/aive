@@ -1,7 +1,7 @@
 package com.hereliesaz.geministrator.memory.procedural
 
 import com.hereliesaz.geministrator.memory.MemoryLineage
-import com.hereliesaz.geministrator.memory.memoryBankFileStem
+import com.hereliesaz.geministrator.memory.memoryBankFile
 import java.io.File
 
 /**
@@ -14,7 +14,7 @@ fun desktopProcedureStore(
     directory: File = File(System.getProperty("user.home"), ".aive/memory/procedures"),
 ): ProcedureStore {
     directory.mkdirs()
-    val file = File(directory, "${memoryBankFileStem(workflowId)}.db")
+    val file = memoryBankFile(directory, workflowId)
     val store = checkNotNull(openNativeProcedureStore(workflowId, file.absolutePath)) { "The desktop has a native core" }
     com.hereliesaz.geministrator.persistence.OwnerOnlyFiles.restrict(file)
     return store

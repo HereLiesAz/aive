@@ -3,6 +3,7 @@
 //! `SqlMemoryStore`; see tests/fixtures/README.md for its provenance and its one known difference).
 
 use aive_memory::bank::codec::*;
+use aive_memory::bank::former;
 use aive_memory::bank::index_file::*;
 use aive_memory::bank::lineage::*;
 use aive_memory::bank::store::{SqlMemoryStore, SCHEMA, SCHEMA_VERSION};
@@ -316,10 +317,10 @@ fn vector_blobs_are_the_bytes_kotlin_wrote() {
     assert_eq!(rows[0].0, "ctx-1");
     assert_eq!(
         rows[0].1 as i32,
-        java_string_hash("The gradle build takes four minutes because daemon startup repeats.")
+        former::text_hash("The gradle build takes four minutes because daemon startup repeats.")
     );
     assert_eq!(rows[0].2, encode_vector(&[1.0, 0.0, 0.5, -0.25]));
-    assert_eq!(rows[1].1 as i32, java_string_hash("gradle"));
+    assert_eq!(rows[1].1 as i32, former::text_hash("gradle"));
     assert_eq!(decode_vector(&rows[1].2).unwrap(), vec![0.0, 1.0, 0.0, 0.0]);
 
     let store = rust_written_copy();
@@ -708,6 +709,19 @@ fn index_file_holds_the_lineage_and_bank_registry() {
     assert_eq!(ro.get_string("anything").unwrap(), None);
 }
 
+/// U+FF5E comes before U+1F600 as a character, and came after it as a UTF-16 unit.
+#[test]
+fn a_supplementary_character_sorts_after_every_character_below_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut index = IndexFile::open(&dir.path().join("memory-index.json"), false).unwrap();
+    for key in ["\u{1F600}", "\u{FF5E}", "a"] {
+        index.put_string(key, "x").unwrap();
+    }
+    let written = index.to_json();
+    let at = |key: &str| written.find(key).unwrap();
+    assert!(at("\"k\":\"a\"") < at("\u{FF5E}") && at("\u{FF5E}") < at("\u{1F600}"));
+}
+
 #[test]
 fn bank_file_stem() {
     assert_eq!(
@@ -717,6 +731,11 @@ fn bank_file_stem() {
     assert_eq!(
         memory_bank_file_stem("session:Task 7 / Ünï").unwrap(),
         format!("w-{}-session-task-7-n", stable_hash("session:Task 7 / Ünï"))
+    );
+    // Over the bytes of the id (Kotlin `StableHashTest` pins the same name).
+    assert_eq!(
+        memory_bank_file_stem("Ünï \u{1F600}").unwrap(),
+        "w-33745479f3c658cb-n"
     );
     assert!(memory_bank_file_stem("   ").is_err());
     let long = "a".repeat(40);

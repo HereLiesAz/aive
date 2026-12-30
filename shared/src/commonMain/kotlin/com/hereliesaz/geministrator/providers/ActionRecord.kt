@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.providers
 
+import com.hereliesaz.geministrator.memory.characterCount
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -48,7 +49,7 @@ data class ActionRecord(
      * True when [args] is small enough to keep as a replayable body in the sidecar (a content-addressed artifact holds at most
      * [MAX_REPLAY_ARGS_CHARS]). The record keeps the arguments whole either way; this only says whether a body can be made from them.
      */
-    val replayable: Boolean get() = args.toString().length <= MAX_REPLAY_ARGS_CHARS
+    val replayable: Boolean get() = args.toString().characterCount() <= MAX_REPLAY_ARGS_CHARS
 
     companion object {
         /** The size of the sidecar's procedure artifact (64 KiB), counted in characters of the arguments' JSON. */

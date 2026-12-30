@@ -1868,7 +1868,7 @@ class MemoryLayerController(
     ): Boolean {
         if (!operation.matches(com.hereliesaz.geministrator.memory.procedural.ProcedureTrace.OPERATION)) return false
         val quote = com.hereliesaz.geministrator.control.ControlRedaction.scrub(text.trim())
-        if (quote.isBlank() || author.isBlank() || author.length > 128) return false
+        if (quote.isBlank() || author.isBlank() || author.characterCount() > 128) return false
         val isOverride = outcome == com.hereliesaz.geministrator.memory.procedural.ProcedureDeliberationOutcome.Overrides
         val instead = alternative?.let {
             com.hereliesaz.geministrator.control.ControlRedaction.scrub(it.trim())

@@ -11,7 +11,7 @@ from an installed `memoryServer` build:
 of 2026-12-19) is older than `Memory.sq` on the default branch: its file has `PRAGMA user_version` 4, no
 `memory_node_episode` table, and episode bodies carry a `purged` field the current source no longer has. So the
 fixture proves row-body parity (every node, edge, section and queue body, the `memory_term` words, vector blobs and
-`text_hash`), which are unchanged; it cannot prove the current schema. The current schema is proven against
+`text_hash`, now `bank::former::text_hash`), which are otherwise unchanged; it cannot prove the current schema. The current schema is proven against
 the Rust-native schema (the `a_fresh_bank_holds_exactly_the_rust_native_schema` test; `Memory.sq` is deleted, and these Kotlin-layout
 fixtures are only read directly as JSON rows, never opened as banks), and the other direction, Kotlin reading a Rust-written
 bank, by `shared/src/desktopTest/.../RustBankFixtureTest.kt` over `rust-bank/memory.db`, which only Gradle CI can run.

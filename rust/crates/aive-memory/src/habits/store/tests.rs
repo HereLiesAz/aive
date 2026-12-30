@@ -576,6 +576,56 @@ fn counts_since_a_decline_and_the_order_of_steps_survive_folding() {
     );
 }
 
+/// A bank of version 0 named what was said by a hash over UTF-16 units: opened, it is held under today's key, and saying it again adds nothing.
+#[test]
+fn a_bank_of_version_0_holds_what_was_said_under_todays_key() {
+    let (_, file) = dir();
+    let mut said = with(
+        decision(5, CI, ProcedureDeliberationOutcome::Stands, None, None),
+        |t| t.workflow_id = "root".into(),
+    );
+    said.deliberation.as_mut().unwrap().text = "Doğru \u{1F600}".into();
+    let run = receipt_in_root(1);
+    let mut bank = sql("root", &file);
+    let cited = definition("root", 1, ProcedureKind::Habit);
+    let mut cites = evidence(&cited.reference, "ev-1");
+    cites.receipt_id = said.receipt_key();
+    cites.task_run_id = said.task_run_id.clone();
+    let all = ProcedureMutation {
+        definitions_to_add: vec![cited],
+        evidence_to_add: vec![cites.clone()],
+        ..trs(vec![said.clone(), run.clone()])
+    };
+    assert!(bank.commit(0, &all).unwrap());
+    let held = bank.read().unwrap();
+    drop(bank);
+    let was = said.receipt_key_with(former::text_hash_hex);
+    assert_ne!(was, said.receipt_key());
+    cites.receipt_id = was.clone();
+    let c = Connection::open(&file).unwrap();
+    c.execute(
+        "UPDATE procedure_trace SET receipt_key = ? WHERE receipt_key = ?",
+        [&was, &said.receipt_key()],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE procedure_evidence SET receipt_id = ?, body = ?",
+        [&was, &serde_json::to_string(&cites).unwrap()],
+    )
+    .unwrap();
+    c.execute_batch("PRAGMA user_version = 0").unwrap();
+    drop(c);
+
+    let mut bank = sql("root", &file);
+    assert_eq!(bank.read().unwrap(), held);
+    assert!(!bank.add_missing(&trs(vec![said, run])).unwrap());
+    let version: i64 = bank
+        .conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, SCHEMA_VERSION);
+}
+
 #[test]
 fn what_is_said_about_a_habit_stays_whole() {
     let mut bank = SqlProcedureStore::open_in_memory("root").unwrap();

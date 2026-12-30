@@ -15,5 +15,5 @@ suspend fun MemoryStore.historyOfKeyed(nodeId: MemoryNodeId): List<MemoryNode> {
             .filter { it != nodeId && seen.add(it) }
             .forEach(queue::addLast)
     }
-    return nodesByIds(seen).sortedWith(compareBy<MemoryNode> { it.createdAtEpochMillis }.thenBy { it.id.value })
+    return nodesByIds(seen).sortedWith(compareBy<MemoryNode> { it.createdAtEpochMillis }.thenBy(CHARACTER_ORDER) { it.id.value })
 }

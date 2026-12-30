@@ -3,6 +3,7 @@
 //! alike, and the hidden memory is a memory again.
 //! The Kotlin test `RustBankFixtureTest` opens the same file.
 
+use aive_memory::bank::codec::text_hash;
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::*;
 use std::path::Path;
@@ -70,7 +71,7 @@ fn build(store: &SqlMemoryStore) {
             "hash:test:4",
             &[StoredVector {
                 node_id: "ctx-1".into(),
-                text_hash: aive_memory::bank::codec::java_string_hash(
+                text_hash: text_hash(
                     "The gradle build takes four minutes because daemon startup repeats.",
                 ),
                 vector: vec![1.0, 0.0, 0.5, -0.25],
@@ -96,6 +97,12 @@ fn a_schema_2_bank_opens_with_every_memory_in_it() {
             SqlMemoryStore::open_read_only(&path, false).unwrap()
         };
         assert_eq!(store.read().unwrap(), fresh.read().unwrap());
+        // The saved vector is still its memory's, by today's hash of the text.
+        let of = ["ctx-1".to_string()];
+        assert_eq!(
+            store.fetch_vectors("hash:test:4", &of).unwrap(),
+            fresh.fetch_vectors("hash:test:4", &of).unwrap()
+        );
         // The relation column says what the bodies say.
         assert_eq!(
             store

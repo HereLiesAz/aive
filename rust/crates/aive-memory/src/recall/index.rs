@@ -8,7 +8,6 @@
 use super::assoc::{accumulate_association_evidence, accumulate_association_strength, fan_damping};
 use super::bm25::Lengths;
 use super::engine::MemoryQuery;
-use crate::bank::codec::cmp_utf16;
 use crate::bank::model::*;
 use crate::bank::reading::{group_of, LightLink, Reading};
 use crate::bank::rows::{EpisodeHead, Light};
@@ -517,7 +516,7 @@ impl<'r, 'c> Lineage<'r, 'c> {
                 }
                 for section in sections {
                     let earlier = match out.get(&section) {
-                        Some(held) => cmp_utf16(&self.id(leaf)?, &self.id(*held)?).is_lt(),
+                        Some(held) => self.id(leaf)? < self.id(*held)?,
                         None => true,
                     };
                     if earlier {
@@ -714,12 +713,12 @@ impl<'r, 'c> Lineage<'r, 'c> {
                     dated.push((self.light(member)?.created_at, self.id(member)?, member));
                 }
             }
-            dated.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| cmp_utf16(&a.1, &b.1)));
+            dated.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
             // The newest link's weight stands for the group; ties by id, the later wins.
             let newest = links.iter().map(|l| &l.0).max_by(|a, b| {
                 a.created_at_epoch_millis
                     .cmp(&b.created_at_epoch_millis)
-                    .then_with(|| cmp_utf16(&a.id.value, &b.id.value))
+                    .then_with(|| a.id.value.cmp(&b.id.value))
             });
             if let (Some(newest), true) = (newest, dated.len() > 1) {
                 let hub = Hub {

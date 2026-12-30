@@ -13,7 +13,7 @@ use super::salience::{idf, score, terms};
 use super::section::sections;
 use super::synthesis::memory_semantic_key;
 use crate::bank::tags::tag_id;
-use crate::text::{is_blank, is_letter_or_digit, take16, trim};
+use crate::text::{is_blank, is_letter_or_digit, take_chars, trim};
 
 const MAX_SECTION_CHARS: usize = 1_200;
 const SECTION_ORDINAL_STRIDE: i32 = 1_000;
@@ -144,7 +144,7 @@ fn id_part(text: &str) -> String {
             _ => '-',
         })
         .collect();
-    let part = take16(mapped.trim_matches('-'), 48);
+    let part = take_chars(mapped.trim_matches('-'), 48);
     if part.is_empty() { "tag" } else { part }.to_string()
 }
 

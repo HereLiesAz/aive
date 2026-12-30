@@ -12,6 +12,9 @@ fun androidMemoryBank(context: Context, name: String, allowExternalReferences: B
 
 /** Every workflow's memory bank on Android: one database per workflow run (`aive-memory-<workflow>.db`), each owned by Rust ([androidMemoryBank]). */
 fun androidSqlMemoryBanks(context: Context): MemoryBanks = MemoryBanks(
-    openBank = { workflowId -> androidMemoryBank(context, "aive-memory-${memoryBankFileStem(workflowId)}.db", allowExternalReferences = true) },
+    openBank = { workflowId ->
+        val directory = checkNotNull(context.getDatabasePath("aive-memory").parentFile)
+        androidMemoryBank(context, memoryBankFile(directory, workflowId, prefix = "aive-memory-").name, allowExternalReferences = true)
+    },
     registry = SettingsMemoryBankRegistry(com.russhwolf.settings.Settings()),
 )

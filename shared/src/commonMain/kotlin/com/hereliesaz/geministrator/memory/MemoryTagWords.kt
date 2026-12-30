@@ -17,7 +17,7 @@ internal object MemoryTagWords {
     /** What the tag [text] is found by. */
     fun of(text: String): List<String> {
         val words = tokens(text)
-        return if (words.isEmpty()) emptyList() else words.filter { it.length > 1 } + words.joinToString(" ")
+        return if (words.isEmpty()) emptyList() else words.filter { it.characterCount() > 1 } + words.joinToString(" ")
     }
 
     /** What [text] asks for: its words (minus [dropWord], the stopword/common-word filter) and every adjacent 2- and 3-word phrase, as-is. */

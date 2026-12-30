@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.memory.procedural
 
+import com.hereliesaz.geministrator.memory.characterCount
+
 /**
  * Parameter schema generalization uses explicit typed declarations from a trusted executor
  * adapter. A redacted trace contains no argument values, so values are never reconstructed
@@ -40,8 +42,8 @@ data class ProcedureOperationDescriptor(
     val parameterSchemas: List<List<ProcedureParameter>> = listOf(emptyList()),
 ) {
     init {
-        require(taskDefinitionId.isNotBlank() && taskDefinitionId.length <= 256)
-        require(executorKind.isNotBlank() && executorKind.length <= 64)
+        require(taskDefinitionId.isNotBlank() && taskDefinitionId.characterCount() <= 256)
+        require(executorKind.isNotBlank() && executorKind.characterCount() <= 64)
         require(operationId.matches(Regex("[a-z][a-z0-9.-]{0,127}"))) {
             "A procedure operation must be a registered symbolic identifier, never a command"
         }

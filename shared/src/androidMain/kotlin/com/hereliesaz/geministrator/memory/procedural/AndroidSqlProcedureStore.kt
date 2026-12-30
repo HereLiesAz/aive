@@ -2,7 +2,7 @@ package com.hereliesaz.geministrator.memory.procedural
 
 import android.content.Context
 import com.hereliesaz.geministrator.memory.MemoryLineage
-import com.hereliesaz.geministrator.memory.memoryBankFileStem
+import com.hereliesaz.geministrator.memory.memoryBankFile
 
 /**
  * Android: procedure storage is separate from the per-workflow contextual-memory graph. Each workflow's bank is the database
@@ -14,7 +14,8 @@ fun androidSqlProcedureCatalog(
     context: Context,
     lineage: MemoryLineage,
 ): ProcedureBankCatalog = ProcedureBankCatalog(lineage) { workflowId ->
-    val file = context.getDatabasePath("aive-procedure-${memoryBankFileStem(workflowId)}.db")
-    file.parentFile?.mkdirs()
+    val directory = checkNotNull(context.getDatabasePath("aive-procedure").parentFile)
+    directory.mkdirs()
+    val file = memoryBankFile(directory, workflowId, prefix = "aive-procedure-")
     checkNotNull(openNativeProcedureStore(workflowId, file.absolutePath)) { "Android has a native core" }
 }

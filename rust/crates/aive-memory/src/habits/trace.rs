@@ -4,8 +4,8 @@
 
 use super::hit;
 use super::invalid::Invalid;
-use crate::bank::codec::string_hash_hex;
-use crate::text::{is_blank, len16};
+use crate::bank::codec::stable_hash;
+use crate::text::{char_count, is_blank};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -145,7 +145,7 @@ impl ProcedureTraceDeliberation {
     }
 
     pub fn validate(&self) -> Result<(), Invalid> {
-        if is_blank(&self.author) || len16(&self.author) > 128 {
+        if is_blank(&self.author) || char_count(&self.author) > 128 {
             return Err(Invalid::Value("Invalid deliberation author"));
         }
         if is_blank(&self.text) {
@@ -199,7 +199,7 @@ impl ProcedureTraceFlag {
     }
 
     pub fn validate(&self) -> Result<(), Invalid> {
-        if is_blank(&self.author) || len16(&self.author) > 128 {
+        if is_blank(&self.author) || char_count(&self.author) > 128 {
             return Err(Invalid::Value("Invalid flag author"));
         }
         if is_blank(&self.text) {
@@ -223,7 +223,7 @@ pub const MAX_SLOTS: usize = 16;
 
 /// A long run with no separator reads as a key, not a name.
 pub fn looks_like_key(value: &str) -> bool {
-    len16(value) >= 20 && !value.chars().any(|c| matches!(c, '.' | '-' | '_' | '/'))
+    char_count(value) >= 20 && !value.chars().any(|c| matches!(c, '.' | '-' | '_' | '/'))
 }
 
 impl ProcedureTraceSlot {
@@ -468,6 +468,11 @@ impl ProcedureTrace {
     /// The key a receipt is stored under: one receipt per workflow, task run, attempt and kind of record. What an agent
     /// says of a habit is one per habit and text: the same words about two habits are two receipts.
     pub fn receipt_key(&self) -> String {
+        self.receipt_key_with(stable_hash)
+    }
+
+    /// [`Self::receipt_key`], with `hash` for what was said.
+    pub(super) fn receipt_key_with(&self, hash: impl Fn(&str) -> String) -> String {
         let mut key = format!(
             "{}:{}:{}:{}:{}",
             self.workflow_id,
@@ -484,21 +489,13 @@ impl ProcedureTrace {
             ProcedureTracePhase::Flag => {
                 if let Some(f) = &self.flag {
                     let about = self.operation.as_deref().unwrap_or("");
-                    key.push_str(&format!(
-                        ":{}:{about}:{}",
-                        f.source.name(),
-                        string_hash_hex(&f.text)
-                    ));
+                    key.push_str(&format!(":{}:{about}:{}", f.source.name(), hash(&f.text)));
                 }
             }
             ProcedureTracePhase::Deliberation => {
                 if let Some(d) = &self.deliberation {
                     let about = self.operation.as_deref().unwrap_or("");
-                    key.push_str(&format!(
-                        ":{}:{about}:{}",
-                        d.outcome.name(),
-                        string_hash_hex(&d.text)
-                    ));
+                    key.push_str(&format!(":{}:{about}:{}", d.outcome.name(), hash(&d.text)));
                 }
             }
             _ => {}

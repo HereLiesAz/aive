@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use aive_memory::bank::codec::java_string_hash;
+use aive_memory::bank::former;
 use aive_memory::recall::embedder::BuiltInTextEmbedder;
 use aive_memory::recall::minilm::{normalize, pool_embeddings};
 use aive_memory::recall::model_embedder::{Clock, EmbedModel, ModelTextEmbedder};
@@ -24,7 +24,7 @@ fn dec(h: &str) -> String {
 }
 
 fn model_value(text: &str, j: usize) -> f32 {
-    (((java_string_hash(text)
+    (((former::text_hash(text)
         .wrapping_mul(31)
         .wrapping_add(j as i32))
         % 17)

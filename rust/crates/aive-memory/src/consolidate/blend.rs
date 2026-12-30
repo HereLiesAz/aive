@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::sentences::{memory_sentences, WB, WS};
-use crate::text::{len16, take16, trim};
+use crate::text::{char_count, take_chars, trim};
 
 /// The least room a part is given: a few words. A shorter part needs only its own length.
 pub const MIN_SHARE: usize = 24;
@@ -66,13 +66,13 @@ pub fn shares(lengths: &[usize], weights: &[f64], limit: usize, separator: usize
 /// One sentence in at most `limit` characters: whole, without its small words, or as far as the room goes, cut at a word.
 pub fn shorten(sentence: &str, limit: usize) -> String {
     let text = trim(sentence);
-    if len16(text) <= limit {
+    if char_count(text) <= limit {
         return text.to_string();
     }
     let plain = FUNCTION_WORDS.replace_all(text, "");
     let spaced = SPACES.replace_all(&plain, " ");
     let terse = trim(&spaced);
-    let head = take16(terse, limit);
+    let head = take_chars(terse, limit);
     if head.len() == terse.len() {
         return terse.to_string();
     }
@@ -88,10 +88,10 @@ pub fn blend(
     separator: &str,
     say: &dyn Fn(&str, usize) -> String,
 ) -> (String, Vec<usize>) {
-    let lengths: Vec<usize> = parts.iter().map(|p| len16(p)).collect();
+    let lengths: Vec<usize> = parts.iter().map(|p| char_count(p)).collect();
     let mut said = Vec::new();
     let mut used = Vec::new();
-    for (i, share) in shares(&lengths, weights, limit, len16(separator))
+    for (i, share) in shares(&lengths, weights, limit, char_count(separator))
         .into_iter()
         .enumerate()
     {
@@ -117,7 +117,7 @@ pub fn shorten_text(
         .into_iter()
         .map(str::to_string)
         .collect();
-    if len16(text) <= limit || sentences.is_empty() {
+    if char_count(text) <= limit || sentences.is_empty() {
         return (shorten(text, limit), Vec::new());
     }
     let weights: Vec<f64> = sentences.iter().map(|s| weight(s)).collect();
@@ -148,7 +148,7 @@ mod tests {
             });
             assert!(said.contains("build failed"), "{said}");
             assert!(said.contains("deploy was"), "{said}");
-            assert!(len16(&said) <= 70 && left_out.is_empty());
+            assert!(char_count(&said) <= 70 && left_out.is_empty());
             let words: Vec<&str> = text.split(' ').collect();
             assert!(said.split(' ').all(|w| words.contains(&w)), "{said}");
         }

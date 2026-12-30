@@ -14,7 +14,7 @@ use super::action::ActionIndex;
 use super::contrast::{self, ContrastLexicon};
 use super::model::Batch;
 use super::model::{Bank, Edge, Episode, Node, NodeKind, Relation};
-use crate::bank::codec::{cmp_utf16, stable_hash};
+use crate::bank::codec::stable_hash;
 use crate::text::is_blank;
 
 pub const FRAME_KEY: &str = "frameKey";
@@ -244,9 +244,9 @@ fn contrast_mutation(
             }
         }
         let mut others: Vec<(&Node, usize)> = shared.into_values().collect();
-        others.sort_by(|a, b| b.1.cmp(&a.1).then(cmp_utf16(&a.0.id, &b.0.id)));
+        others.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.id.cmp(&b.0.id)));
         for (other, in_common) in others {
-            let (left, right) = if cmp_utf16(&node.id, &other.id).is_le() {
+            let (left, right) = if node.id <= other.id {
                 (node, other)
             } else {
                 (other, node)

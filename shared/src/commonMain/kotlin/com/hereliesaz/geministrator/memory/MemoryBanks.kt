@@ -231,10 +231,15 @@ fun memoryWorkflowOf(workflowRunId: String?, taskRunId: String?, sessionId: Stri
         }
 
 /** A file- and key-safe, collision-free stem: `w-` plus the id's stable hash and a readable prefix. */
-fun memoryBankFileStem(workflowId: String): String {
+fun memoryBankFileStem(workflowId: String): String = bankFileStem(workflowId, ::stableHash)
+
+/** What [memoryBankFileStem] was before the hash was taken over UTF-8: another name only where the id is not ASCII. */
+internal fun formerMemoryBankFileStem(workflowId: String): String = bankFileStem(workflowId, ::formerStableHash)
+
+private fun bankFileStem(workflowId: String, hash: (String) -> String): String {
     val key = requireNotNull(memoryBankKey(workflowId)) { "A memory bank belongs to a workflow" }
     val readable = key.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(32)
-    return "w-${stableHash(key)}" + if (readable.isEmpty()) "" else "-$readable"
+    return "w-${hash(key)}" + if (readable.isEmpty()) "" else "-$readable"
 }
 
 /** One workflow's own bank. Refuses to store an episode of any other workflow (commit and replace). */

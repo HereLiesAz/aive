@@ -4,7 +4,7 @@
 //! same queries and must return the same ids in the same order with the same scores, for the cases where both still mean the same: the bank is
 //! without the memories Kotlin hid (`hidden`), and cases about one of those, or asked within one project, are left out.
 
-use aive_memory::bank::codec::java_string_hash;
+use aive_memory::bank::former;
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::*;
 use aive_memory::recall::vectors::TextEmbedder;
@@ -30,10 +30,10 @@ impl TextEmbedder for Toy {
             .map(|t| {
                 let mut v = vec![0f32; 8];
                 for w in t.to_lowercase().split(|c: char| !c.is_alphanumeric()) {
-                    if w.encode_utf16().count() < 2 {
+                    if w.chars().count() < 2 {
                         continue;
                     }
-                    let h = java_string_hash(w);
+                    let h = former::text_hash(w);
                     v[h.rem_euclid(8) as usize] += 1.0;
                     v[(((h as u32) >> 3) as i32).rem_euclid(8) as usize] += 0.5;
                 }

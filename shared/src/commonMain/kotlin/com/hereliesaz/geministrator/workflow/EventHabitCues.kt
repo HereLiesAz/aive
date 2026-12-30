@@ -76,7 +76,7 @@ class EventHabitCues(
             emptyList()
         }
         if (refs.isEmpty()) return
-        val identity = "keeper:${runId.value}:${text.hashCode()}:$atEpochMillis"
+        val identity = "keeper:${runId.value}:${com.hereliesaz.geministrator.memory.stableHash(text)}:$atEpochMillis"
         lock.withLock {
             for (ref in refs.distinct()) {
                 if (!seen.add("$identity|$ref")) continue
@@ -111,7 +111,7 @@ class EventHabitCues(
 
         /** A habit reference as it can appear in a task id: its name made safe, and for a sequence (many long names) a short hash of them. */
         fun refTag(ref: String): String =
-            if (ref.startsWith(com.hereliesaz.geministrator.memory.procedural.HabitSequences.REF_PREFIX)) "seq-" + ref.hashCode().toUInt().toString(16)
+            if (ref.startsWith(com.hereliesaz.geministrator.memory.procedural.HabitSequences.REF_PREFIX)) "seq-" + com.hereliesaz.geministrator.memory.stableHash(ref)
             else ref.removePrefix("proc:").map { if (it.isLetterOrDigit() || it == '.' || it == '_') it else '-' }.joinToString("")
 
         /** The id prefix of every task a habit adds to a run ([HabitLiveFiring], [HabitLaunching]). */

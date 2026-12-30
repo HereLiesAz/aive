@@ -5,7 +5,6 @@
 use super::formation::{executions, Execution, HabitSettings};
 use super::group_by;
 use super::trace::ProcedureTrace;
-use crate::bank::codec::cmp_utf16;
 use crate::text::is_blank;
 use std::collections::{HashMap, HashSet};
 
@@ -139,7 +138,7 @@ fn tally(
         ordered.sort_by(|a, b| {
             a.at_epoch_millis
                 .cmp(&b.at_epoch_millis)
-                .then_with(|| cmp_utf16(&a.operation, &b.operation))
+                .then_with(|| a.operation.cmp(&b.operation))
         });
         let whole: Vec<Step> = ordered.into_iter().map(step_of).collect();
         for start in 0..whole.len() {
@@ -206,7 +205,7 @@ fn maximal(
     out.sort_by(|a, b| {
         b.1.cmp(&a.1)
             .then(b.0.len().cmp(&a.0.len()))
-            .then_with(|| cmp_utf16(&a.0.join(">"), &b.0.join(">")))
+            .then_with(|| a.0.join(">").cmp(&b.0.join(">")))
     });
     out
 }

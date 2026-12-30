@@ -20,7 +20,8 @@ use super::sequences;
 use super::trace::{
     ProcedureTrace, ProcedureTraceOutcome, ProcedureTracePhase, ProcedureTraceVerification,
 };
-use crate::text::{is_blank, len16};
+use crate::bank::former;
+use crate::text::{char_count, is_blank};
 use rusqlite::{params, Connection, OptionalExtension, ToSql, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
@@ -62,6 +63,10 @@ CREATE TABLE IF NOT EXISTS procedure_artifact (
 );
 ";
 
+/// The version in `PRAGMA user_version`: 1 ends the key of what was said of a habit in [`crate::bank::codec::stable_hash`]. 0, with the same
+/// tables, ended it in a hash over UTF-16 units ([`former`]).
+pub const SCHEMA_VERSION: i64 = 1;
+
 /// Workflow identity is part of the address; names alone cannot identify trusted code.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -73,7 +78,7 @@ pub struct ProcedureReference {
 
 impl ProcedureReference {
     pub fn validate(&self) -> Result<(), Invalid> {
-        if is_blank(&self.workflow_id) || len16(&self.workflow_id) > 256 {
+        if is_blank(&self.workflow_id) || char_count(&self.workflow_id) > 256 {
             return Err(Invalid::Value("Invalid procedure workflow"));
         }
         if !hit(full!("[a-z][a-z0-9.-]{0,127}"), &self.name) {
@@ -167,7 +172,7 @@ pub struct EpisodeId {
 impl ProcedureDefinition {
     pub fn validate(&self) -> Result<(), Invalid> {
         self.reference.validate()?;
-        if is_blank(&self.summary) || len16(&self.summary) > 240 {
+        if is_blank(&self.summary) || char_count(&self.summary) > 240 {
             return Err(Invalid::Value("A summary is 1..240 characters"));
         }
         if !hit(full!("sha256:[0-9a-f]{64}"), &self.content_digest) {
@@ -209,17 +214,16 @@ impl ProcedureDefinition {
                 return Err(Invalid::Value("Step ids are unique"));
             }
             if is_blank(&step.executor_kind)
-                || len16(&step.executor_kind) > 64
+                || char_count(&step.executor_kind) > 64
                 || is_blank(&step.operation_id)
-                || len16(&step.operation_id) > 128
+                || char_count(&step.operation_id) > 128
             {
                 return Err(Invalid::Value("Invalid step executor or operation"));
             }
             if step.parameter_bindings.len() > 32
-                || step
-                    .parameter_bindings
-                    .iter()
-                    .any(|(k, v)| !hit(full!("[A-Za-z][A-Za-z0-9_]{0,63}"), k) || len16(v) > 256)
+                || step.parameter_bindings.iter().any(|(k, v)| {
+                    !hit(full!("[A-Za-z][A-Za-z0-9_]{0,63}"), k) || char_count(v) > 256
+                })
                 || step.depends_on.len() > 32
             {
                 return Err(Invalid::Value("Invalid step bindings"));
@@ -235,7 +239,7 @@ impl ProcedureDefinition {
                 .preconditions
                 .iter()
                 .chain(&self.verification_checks)
-                .any(|t| is_blank(t) || len16(t) > 256)
+                .any(|t| is_blank(t) || char_count(t) > 256)
         {
             return Err(Invalid::Value("Invalid preconditions or checks"));
         }
@@ -266,7 +270,7 @@ pub struct ProcedureEvidence {
 
 impl ProcedureEvidence {
     pub fn validate(&self) -> Result<(), Invalid> {
-        if is_blank(&self.id) || len16(&self.id) > 128 {
+        if is_blank(&self.id) || char_count(&self.id) > 128 {
             return Err(Invalid::Value("Invalid evidence id"));
         }
         self.procedure.validate()?;
@@ -274,9 +278,9 @@ impl ProcedureEvidence {
             return Err(Invalid::Value("Evidence names its source episode"));
         }
         if is_blank(&self.task_run_id)
-            || len16(&self.task_run_id) > 256
+            || char_count(&self.task_run_id) > 256
             || is_blank(&self.receipt_id)
-            || len16(&self.receipt_id) > 256
+            || char_count(&self.receipt_id) > 256
         {
             return Err(Invalid::Value("Invalid evidence receipt"));
         }
@@ -307,7 +311,7 @@ impl ProcedureArtifact {
     }
 
     pub fn validate(&self) -> Result<(), Invalid> {
-        if is_blank(&self.workflow_id) || len16(&self.workflow_id) > 256 {
+        if is_blank(&self.workflow_id) || char_count(&self.workflow_id) > 256 {
             return Err(Invalid::Value("Invalid artifact workflow"));
         }
         if !hit(full!("sha256:[0-9a-f]{64}"), &self.digest) {
@@ -645,10 +649,57 @@ impl SqlProcedureStore {
         bank_key(workflow_id)?;
         conn.execute_batch(SCHEMA)
             .map_err(|e| StoreError::Corrupt(corrupt(e)))?;
-        Ok(Self {
+        let mut store = Self {
             workflow_id: workflow_id.into(),
             conn,
-        })
+        };
+        store.upgrade()?;
+        Ok(store)
+    }
+
+    /// Brings a bank of version 0 to [`SCHEMA_VERSION`], in one transaction: a receipt whose key ended in a hash of what was said is named
+    /// by today's key, and so is what cites it. No receipt changes. A row that cannot be read is left for the reader to report.
+    fn upgrade(&mut self) -> Result<(), StoreCorruption> {
+        let version =
+            |c: &Connection| c.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0));
+        if version(&self.conn).map_err(corrupt)? != 0 {
+            return Ok(());
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(corrupt)?;
+        // Another opener may have done it while this one waited for the lock.
+        if version(&tx).map_err(corrupt)? != 0 {
+            return Ok(());
+        }
+        let bodies: Vec<String> = tx
+            .prepare("SELECT body FROM procedure_trace")
+            .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
+            .map_err(corrupt)?;
+        for body in bodies {
+            let Ok(trace) = serde_json::from_str::<ProcedureTrace>(&body) else {
+                continue;
+            };
+            let key = trace.receipt_key();
+            let was = trace.receipt_key_with(former::text_hash_hex);
+            if was == key {
+                continue;
+            }
+            tx.execute(
+                "UPDATE procedure_trace SET receipt_key = ? WHERE receipt_key = ?",
+                [&key, &was],
+            )
+            .map_err(corrupt)?;
+            tx.execute(
+                "UPDATE procedure_evidence SET receipt_id = ?1, body = json_set(body, '$.receiptId', ?1) WHERE receipt_id = ?2",
+                [&key, &was],
+            )
+            .map_err(corrupt)?;
+        }
+        tx.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))
+            .map_err(corrupt)?;
+        tx.commit().map_err(corrupt)
     }
 
     pub fn open_in_memory(workflow_id: &str) -> Result<Self, StoreError> {

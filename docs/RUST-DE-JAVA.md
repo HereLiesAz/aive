@@ -181,7 +181,7 @@ The embedder version is **3** (was 2): vectors with non-ASCII words move, so a b
 
 Kotlin agrees, so a bank and a query still meet in one space: `BuiltInTextEmbedder` hashes `encodeToByteArray()` bytes, cuts trigrams and stems over `BuiltInTextEmbedder.characters(word)` (a surrogate pair is one character; no code-point API, so common Kotlin compiles), its version is 3; `MemoryMinHash` shingles the same `characters` and hashes the UTF-8 bytes. A lone surrogate in a Kotlin string becomes `?` in `encodeToByteArray`, and a Rust `&str` cannot hold one: text that reaches Rust is already UTF-8, so the old lone-surrogate rule has no case left. Kotlin was edited, not compiled (no Gradle; CI is the compile).
 
-Left as is, because they are the bank format Kotlin still reads and writes and changing them needs the bank rewrite (item (d)): `java_string_hash` (the stored text hash), `stable_hash` (FNV over UTF-16 units, in node ids such as `frame:`, `variant:`, `w-`), `cmp_utf16`, `java_hash_code`, and the `len16`/`units` lengths in the consolidation passes.
+The rest of the UTF-16 code (the bank's hashes, lengths and orders) is gone too: next section, "Bank hashes, lengths and order".
 
 ### Golden rule applied
 
@@ -200,6 +200,31 @@ Left as is, because they are the bank format Kotlin still reads and writes and c
 | `minhash::candidates`, 120 texts | 7,874,678 / 6,861,003 | 4,900,217 / 4,776,528 |
 
 The embedder is about 2.2 times faster (no `Vec<u16>` per word, stem, trigram and bigram feature, no per-feature `Vec<u16>` prefix copy; the hash walks bytes) and MinHash about 1.5 times (shingles hash a byte slice instead of a `Vec<u16>` of the whole text). Before is `origin/main` at the rebase (first-seen order already in); the first measurement before the rebase read 3.86 ms and 6.8 ms for the same two.
+
+## Bank hashes, lengths and order (`aive-memory`, bank schema 5, procedure store version 1; Kotlin agrees)
+
+| Place | Was | Now |
+| --- | --- | --- |
+| `bank::codec::stable_hash` (ids `frame:`, `variant:`; file stems `w-`) | FNV-1a/64 over UTF-16 units | FNV-1a/64 over UTF-8 bytes; the same for ASCII |
+| `bank::codec::text_hash` (a saved vector's text) | `java_string_hash`, Java's `String.hashCode` | the same FNV-1a/64 folded into 32 bits |
+| Keys of flag and deliberation receipts, `seq-` tags | end in `String.hashCode` in hex | end in `stable_hash` |
+| Order of ids, tags, words, operations | `cmp_utf16` | `str` order (they differ only where a character above U+FFFF meets one from U+E000) |
+| Lengths and cuts | `len16`, `take16`, indexes into `Vec<u16>` | `text::char_count`, `take_chars`, `char` boundaries |
+| `bank::terms` words | split at each half of a surrogate pair | a letter outside the Basic Multilingual Plane is a letter |
+
+**Kotlin.** Changed with Rust where both work out the value: `StableHash.kt` (`stableHash`, `memoryTextHash`), `Characters.kt` (`characterCount`, `takeCharacters`, `CHARACTER_ORDER`) and their callers, `memoryTermCounts`, `ProcedureTrace.receiptKey`, `EventHabitCues.refTag`. `StableHashTest` pins the values Rust pins. Kotlin was edited, not compiled (no Gradle; CI is the compile).
+
+**Old banks.** Opening a bank of schema 2 or 4 brings it to 5 in one transaction: words and lengths are worked out again; a vector whose old hash matches its memory's text gets the new hash, any other vector is dropped and embedded again. Records and ids are not changed, so a non-ASCII `frame:` or `variant:` id keeps its old hash and the next contrast of that key writes a second record beside it. A procedure store of version 0 gets its flag and deliberation keys rewritten. A bank file named for a non-ASCII workflow id is renamed when it is opened (`memoryBankFile`; a read-only open reads it where it is). No file is deleted. Schema 1 is set aside as before, and a Kotlin-made file with `user_version` 4 is refused untouched.
+
+**What still reads UTF-16, and why.**
+
+- `bank::former`: the two old hashes, only to recognise them in a bank being upgraded.
+- `habits::json`: `\u` escapes of JSON are UTF-16 by its specification; half a pair becomes `?`.
+- `aive_core` `workflow::backoff`, `hygiene`, `kotlin_random`, `memory_draw`: each must give the value live Kotlin code still works out for the same input, with Java goldens for it; they move when that Kotlin goes.
+- `tests/jvm_embedder_parity.rs`: its concept function is the Java generator's, which was made from `String.hashCode`.
+- Kotlin's own hashes and cuts that Rust never works out again (episode ids, `MemoryConsolidation` slices, `MemoryCompactTables`).
+
+**Goldens.** No golden file changed and none was retired. The JVM values of the old hashes now test `bank::former` (the "H" lines of the habits fixture, the vector hashes of the Kotlin bank fixture); the new hashes are pinned to the published FNV-1a vectors.
 
 ## Run machine: one question at a time
 

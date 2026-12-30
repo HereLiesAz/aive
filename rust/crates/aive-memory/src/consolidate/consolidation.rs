@@ -17,8 +17,8 @@ use super::names::{Names, Reading};
 use super::sentences::memory_sentences;
 use super::time::{occurrences, time_range_metadata, version_valid_from, MEMORY_OCCURRENCES};
 use super::writer;
-use crate::bank::codec::{cmp_utf16, stable_hash};
-use crate::text::len16;
+use crate::bank::codec::stable_hash;
+use crate::text::char_count;
 
 /// The vectors a pass chooses sentences by. It cannot make one itself: it asks for those it lacks ([`Vectors::wanted`]), and is run again
 /// with them until it lacks none.
@@ -158,7 +158,7 @@ fn groups<'a>(
         }
     }
     for links in similar.values_mut() {
-        links.sort_by(|a, b| b.1.total_cmp(&a.1).then(cmp_utf16(a.0, b.0)));
+        links.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
     }
 
     let mut starts: Vec<&Node> = similar.keys().map(|id| open[id]).collect();
@@ -191,9 +191,7 @@ fn by_vectors(edge: &Edge) -> bool {
 }
 
 fn arrival(a: &Node, b: &Node) -> std::cmp::Ordering {
-    a.created_at
-        .cmp(&b.created_at)
-        .then(cmp_utf16(&a.id, &b.id))
+    a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id))
 }
 
 /// Most cells of the table that lines two sentences up: past it (a log with no sentence ends) they are left as they are.
@@ -300,7 +298,7 @@ fn join(a: &str, b: &str) -> Option<String> {
     }
     let end = if a_end.is_empty() { b_end } else { a_end };
     let one = format!("{}{end}", out.join(" ").trim_end_matches([',', ';', ':']));
-    (len16(&one) < len16(a) + len16(b)).then_some(one)
+    (char_count(&one) < char_count(a) + char_count(b)).then_some(one)
 }
 
 /// The sentences of `text`, each with what stands before it.
@@ -351,11 +349,14 @@ fn merge(a: &str, b: &str, judges: &Judges<'_>) -> Option<String> {
             .filter_map(|(at, (_, own))| {
                 judges
                     .one_sentence(own, &sentence)
-                    .map(|one| (at, len16(own), one))
+                    .map(|one| (at, char_count(own), one))
             })
             .max_by_key(|(at, own, one)| {
                 // The most said once; the earliest of equals.
-                (own + len16(&sentence) - len16(one), usize::MAX - at)
+                (
+                    own + char_count(&sentence) - char_count(one),
+                    usize::MAX - at,
+                )
             });
         match best {
             Some((at, _, one)) => {
@@ -369,7 +370,7 @@ fn merge(a: &str, b: &str, judges: &Judges<'_>) -> Option<String> {
         .iter()
         .flat_map(|(before, s)| [before, s.as_str()])
         .collect();
-    (merged && len16(&one) < len16(a) + len16(b)).then_some(one)
+    (merged && char_count(&one) < char_count(a) + char_count(b)).then_some(one)
 }
 
 /// The members of a group whose texts overlap, with the text each lot makes. A memory that overlaps none of the others is in no lot.
@@ -445,7 +446,7 @@ pub fn consolidate(
 
 fn memory_of(bank: &Bank, members: &[&Node], text: String, ids: &[String], now: i64) -> Node {
     let mut sorted: Vec<&str> = ids.iter().map(String::as_str).collect();
-    sorted.sort_by(|a, b| cmp_utf16(a, b));
+    sorted.sort();
     let distinct = |of: &dyn Fn(&Node) -> Vec<String>| {
         let mut seen = HashSet::new();
         members
@@ -492,7 +493,7 @@ fn carried_links(bank: &Bank, into: &HashMap<&str, String>, now: i64) -> Vec<Edg
         if from == to {
             continue;
         }
-        if undirected && cmp_utf16(from, to).is_gt() {
+        if undirected && from > to {
             std::mem::swap(&mut from, &mut to);
         }
         let id = format!("carried:{:?}:{from}|{to}", edge.relation);
@@ -641,7 +642,7 @@ mod tests {
                 let words = |t: &str| t.split_whitespace().map(key).collect::<HashSet<_>>();
                 let theirs: HashSet<String> = words(a).union(&words(b)).cloned().collect();
                 assert_eq!(words(&made), theirs, "{made}");
-                assert!(len16(&made) < len16(a) + len16(b), "{made}");
+                assert!(char_count(&made) < char_count(a) + char_count(b), "{made}");
             }
         }
     }

@@ -1,6 +1,6 @@
 //! What the memory layer means by white space, a digit, a line and a length. Every function borrows: a piece of a text is a `&str` into it.
 //!
-//! Lengths are UTF-16 units ([`len16`]), as the app's limits are.
+//! Lengths are characters ([`char_count`]), as the app's limits are.
 
 use unicode_general_category::{get_general_category, GeneralCategory};
 
@@ -42,18 +42,14 @@ pub fn is_blank(text: &str) -> bool {
     text.chars().all(is_space)
 }
 
-/// The number of UTF-16 units of `text`.
-pub fn len16(text: &str) -> usize {
-    text.chars().map(char::len_utf16).sum()
+/// The number of characters (Unicode scalar values) of `text`.
+pub fn char_count(text: &str) -> usize {
+    text.chars().count()
 }
 
-/// The start of `text`, at most `most` UTF-16 units long; a character is never cut in two.
-pub fn take16(text: &str, most: usize) -> &str {
-    let mut length = 0;
-    let end = text.char_indices().find(|(_, c)| {
-        length += c.len_utf16();
-        length > most
-    });
+/// The start of `text`, at most `most` characters long.
+pub fn take_chars(text: &str, most: usize) -> &str {
+    let end = text.char_indices().nth(most);
     &text[..end.map_or(text.len(), |(at, _)| at)]
 }
 
@@ -110,11 +106,12 @@ mod tests {
 
     #[test]
     fn a_cut_never_splits_a_character() {
-        assert_eq!(len16("a\u{1f600}b"), 4);
-        assert_eq!(take16("a\u{1f600}b", 2), "a");
-        assert_eq!(take16("a\u{1f600}b", 3), "a\u{1f600}");
-        assert_eq!(take16("ab", 9), "ab");
-        assert_eq!(take16("ab", 0), "");
+        assert_eq!(char_count("a\u{1f600}b"), 3);
+        assert_eq!(take_chars("a\u{1f600}b", 1), "a");
+        assert_eq!(take_chars("a\u{1f600}b", 2), "a\u{1f600}");
+        assert_eq!(take_chars("日本語", 2), "日本");
+        assert_eq!(take_chars("ab", 9), "ab");
+        assert_eq!(take_chars("ab", 0), "");
     }
 
     #[test]

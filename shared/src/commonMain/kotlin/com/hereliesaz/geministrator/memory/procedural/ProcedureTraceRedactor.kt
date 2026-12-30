@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator.memory.procedural
 import com.hereliesaz.geministrator.control.ControlRedaction
 import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.memory.characterCount
 import com.hereliesaz.geministrator.workflow.TaskExecutorContext
 import com.hereliesaz.geministrator.workflow.TaskExecutorExecution
 
@@ -134,7 +135,7 @@ object ProcedureTraceRedactor {
         if (!name.matches(ProcedureTraceSlot.NAME) || sensitiveName.containsMatchIn(name)) return null
         if (ControlRedaction.scrub(value) != value) return null
         // A long value with path separators is a path or a URL, whatever the input is called.
-        if ('/' in value && value.length > MAX_SLASH_VALUE_CHARS) return null
+        if ('/' in value && value.characterCount() > MAX_SLASH_VALUE_CHARS) return null
         val type = when {
             value.matches(ProcedureTraceSlot.INTEGER) -> ProcedureParameterType.Integer
             value == "true" || value == "false" -> ProcedureParameterType.Boolean

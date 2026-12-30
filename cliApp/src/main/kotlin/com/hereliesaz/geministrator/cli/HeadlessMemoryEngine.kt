@@ -15,7 +15,7 @@ import com.hereliesaz.geministrator.memory.MemorySessionEnvelope
 import com.hereliesaz.geministrator.memory.MemorySessionPart
 import com.hereliesaz.geministrator.memory.SettingsMemoryBankRegistry
 import com.hereliesaz.geministrator.memory.desktopMemoryBank
-import com.hereliesaz.geministrator.memory.memoryBankFileStem
+import com.hereliesaz.geministrator.memory.memoryBankFile
 import com.hereliesaz.geministrator.persistence.InMemorySettings
 import com.hereliesaz.geministrator.providers.AgentOrchestrationContext
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
@@ -87,7 +87,7 @@ class HeadlessMemoryEngine(
     val lineage = MemoryLineage(index)
     val banks = MemoryBanks(
         openBank = { workflowId ->
-            val file = File(bankDir, memoryBankFileStem(workflowId) + ".db")
+            val file = memoryBankFile(bankDir, workflowId, readOnly = readOnly)
             // Every bank is Rust's (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7). A read-only engine opens a scratch copy (or an empty scratch bank where there is
             // no file), so nothing under [bankDir] is created or changed and recall still has a file to read.
             desktopMemoryBank(if (readOnly) scratchCopyOf(file) else file, allowExternalReferences = true)
@@ -132,7 +132,7 @@ class HeadlessMemoryEngine(
 
     /** True when [run]'s bank already holds a session with this source id. */
     suspend fun alreadyBanked(run: String, sessionId: String): Boolean =
-        File(bankDir, memoryBankFileStem(run) + ".db").isFile && banks.store(run).episodesBySource(sessionId).isNotEmpty()
+        memoryBankFile(bankDir, run, readOnly = readOnly).isFile && banks.store(run).episodesBySource(sessionId).isNotEmpty()
 
     /** Consolidates every bank's queue until the layer is idle (deep REM: nothing is running, so all upkeep may run). */
     suspend fun drain(): DrainReport {

@@ -11,7 +11,7 @@ use indexmap::IndexSet;
 use regex::Regex;
 
 use super::sentences::{WB, WS};
-use crate::text::{is_blank, len16, trim};
+use crate::text::{char_count, is_blank, trim};
 
 /// `MemoryCodeSemanticHints`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -115,7 +115,7 @@ fn identifier_terms(identifier: &str) -> Vec<String> {
     let mut from = 0;
     let mut push = |piece: &str| {
         let t = trim(piece);
-        if len16(t) > 1 {
+        if char_count(t) > 1 {
             out.push(t.to_string());
         }
     };

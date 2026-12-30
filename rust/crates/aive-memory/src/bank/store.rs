@@ -1,4 +1,4 @@
-//! [`SqlMemoryStore`]: a bank in SQLite in the Rust-native layout (schema 4).
+//! [`SqlMemoryStore`]: a bank in SQLite in the Rust-native layout (schema 5).
 //!
 //! Text is stored once ([`super::text`]): an id, a word or a stretch of a chat is the number of a row of `memory_text` wherever it is said. A
 //! record's body is its `postcard` encoding (compact binary, not JSON) with those numbers in it ([`super::rows`]), and everything a query
@@ -11,10 +11,11 @@
 //! connection, and the junction tables (`memory_term`, `memory_node_episode`, `memory_vector`) are `WITHOUT ROWID`, keyed the way they are read.
 //! A bank in the retired Kotlin layout (`user_version` 1) is not migrated (pre-1.0): a writer sets the file aside and starts an empty
 //! bank, and a read-only open is refused with an error asking for a re-import.
-//! A bank of schema 2 is brought to schema 4 in place when it is opened ([`upgrade`]): every memory stays.
+//! A bank of schema 2 or 4 is brought to schema 5 in place when it is opened ([`upgrade`]): every memory stays.
 //! JSON is only the export format: `read_raw` writes the rows as the JSON bodies Kotlin decodes.
 
-use super::codec::{decode_vector, encode_vector_int8, java_string_hash};
+use super::codec::{decode_vector, encode_vector_int8, text_hash};
+use super::former;
 use super::model::*;
 use super::reading::Reading;
 use super::rows::{corrupt, decode, encode, Row};
@@ -63,10 +64,11 @@ pub const SCHEMA: &[&str] = &[
     "CREATE TABLE memory_node_episode (\n    episode_id INTEGER NOT NULL,\n    node_id INTEGER NOT NULL,\n    PRIMARY KEY (episode_id, node_id)\n) WITHOUT ROWID",
 ];
 
-/// The schema version in `PRAGMA user_version`: 4 holds every text and every tag once (3 was never released). 2 repeated every
+/// The schema version in `PRAGMA user_version`: 5 hashes text and splits it into words by its characters. 4, the first that holds every text
+/// and every tag once (3 was never released), has the same tables and did both by UTF-16 unit ([`former`]). 2 repeated every
 /// id and text wherever it was said, kept a record and a link for each time a tag was said, links and summaries made of pairs of memories, links
 /// that hid the memory they pointed at, and declined groups. Version 1 is the retired Kotlin (SQLDelight) layout, refused.
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 
 /// Pragmas of a writable connection: WAL, one sync per checkpoint rather than per commit, temp tables in memory, a 16 MiB page cache.
 const PRAGMAS: &str = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -16384";
@@ -240,20 +242,43 @@ fn without_derived(all: &mut MemoryStoreMutation) {
     });
 }
 
-/// Brings a bank of schema 2 to schema 4, in one transaction: every record is written again in its order, its text and ids once, each tag
-/// once ([`super::tags`]), without what was only worked out from the memories ([`without_derived`]). Any other version is left as it is.
+/// The schema of a bank [`upgrade`] can bring up: 2 or 4. The retired Kotlin layout also had a version 4, without `memory_text`; it is none.
+fn older_version(conn: &Connection) -> Result<Option<i64>> {
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    Ok(match version {
+        2 => Some(version),
+        4 if conn.table_exists(None, "memory_text")? => Some(version),
+        _ => None,
+    })
+}
+
+/// Brings a bank of an older schema ([`older_version`]) to this one, in one transaction. Any other bank is left as it is.
 fn upgrade(conn: &Connection) -> Result<()> {
-    let version =
-        |c: &Connection| c.query_row::<i64, _, _>("PRAGMA user_version", [], |r| r.get(0));
-    if version(conn)? != OLDER_VERSION {
+    if older_version(conn)?.is_none() {
         return Ok(());
     }
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     // Another opener may have done it while this one waited for the lock.
-    if version(&tx)? != OLDER_VERSION {
+    let Some(from) = older_version(&tx)? else {
         return Ok(());
+    };
+    if from == 2 {
+        from_2_to_4(&tx)?;
     }
-    let mut all = records_of_2(&tx)?;
+    from_4_to_5(&tx)?;
+    tx.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))?;
+    tx.commit()?;
+    if from == 2 {
+        // Gives back the room the repeated text took. A reader in the way only leaves it for the next rows.
+        let _ = conn.execute_batch("VACUUM");
+    }
+    Ok(())
+}
+
+/// Writes every record of a schema 2 bank again in its order, its text and ids once, each tag once ([`super::tags`]), without what was only
+/// worked out from the memories ([`without_derived`]).
+fn from_2_to_4(tx: &Connection) -> Result<()> {
+    let mut all = records_of_2(tx)?;
     without_derived(&mut all);
     let mut vectors: BTreeMap<String, Vec<StoredVector>> = BTreeMap::new();
     {
@@ -270,7 +295,7 @@ fn upgrade(conn: &Connection) -> Result<()> {
             }
         }
     }
-    let revision = SqlMemoryStore::revision_of(&tx)?;
+    let revision = SqlMemoryStore::revision_of(tx)?;
     let tables: Vec<String> = tx
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'memory\\_%' ESCAPE '\\'")?
         .query_map([], |r| r.get(0))?
@@ -282,7 +307,7 @@ fn upgrade(conn: &Connection) -> Result<()> {
         tx.execute_batch(ddl)?;
     }
     {
-        let texts = Texts::new(&tx);
+        let texts = Texts::new(tx);
         let all = super::tags::canonical(&texts, &all)?;
         write_mutation(&texts, &all)?;
         // The saved vector of a memory's text, whichever of a tag's records it was made for.
@@ -290,7 +315,7 @@ fn upgrade(conn: &Connection) -> Result<()> {
             .mutation
             .nodes_to_add
             .iter()
-            .map(|n| (n.id.value.as_str(), text_hash(&n.text)))
+            .map(|n| (n.id.value.as_str(), former::text_hash(&n.text)))
             .collect();
         for (space, of_space) in &mut vectors {
             of_space.retain_mut(|v| {
@@ -302,16 +327,46 @@ fn upgrade(conn: &Connection) -> Result<()> {
             write_vectors(&texts, space, of_space)?;
         }
     }
-    write_revision(&tx, revision)?;
-    tx.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))?;
-    tx.commit()?;
-    // Gives back the room the repeated text took. A reader in the way only leaves it for the next rows.
-    let _ = conn.execute_batch("VACUUM");
-    Ok(())
+    write_revision(tx, revision)
 }
 
-/// The schema [`upgrade`] reads.
-const OLDER_VERSION: i64 = 2;
+/// Works out again what a schema 4 bank keeps of its memories' text by UTF-16 unit: the words each is found by, how long they are together,
+/// and the hash of the text a saved vector was made from. A vector made from another text is dropped, to be made again. No record changes: an
+/// id that ends in a former hash is a name like any other, and other banks may name it.
+fn from_4_to_5(tx: &Connection) -> Result<()> {
+    let texts = Texts::new(tx);
+    let mut lengths = Lengths::default();
+    let mut hashes: HashMap<Name, (i32, i32)> = HashMap::new();
+    tx.execute_batch("DELETE FROM memory_term")?;
+    {
+        let mut stmt = tx.prepare("SELECT id, body FROM memory_node ORDER BY rowid")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let id: Name = row.get(0)?;
+            let node = MemoryNode::unpack(row.get_ref(1)?.as_blob()?, &texts)?;
+            hashes.insert(id, (former::text_hash(&node.text), text_hash(&node.text)));
+            if node.kind.is_clerk_memory() {
+                lengths = lengths.with(&node);
+                write_terms(&texts, id, &node)?;
+            }
+        }
+    }
+    write_lengths(tx, lengths)?;
+    let vectors: Vec<(Name, Name, i64)> = tx
+        .prepare("SELECT space, node_id, text_hash FROM memory_vector")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<std::result::Result<_, _>>()?;
+    let mut keep =
+        tx.prepare("UPDATE memory_vector SET text_hash = ? WHERE space = ? AND node_id = ?")?;
+    let mut drop = tx.prepare("DELETE FROM memory_vector WHERE space = ? AND node_id = ?")?;
+    for (space, node, held) in vectors {
+        match hashes.get(&node) {
+            Some((was, is)) if i64::from(*was) == held => keep.execute(params![is, space, node])?,
+            _ => drop.execute([space, node])?,
+        };
+    }
+    Ok(())
+}
 
 /// A stored body as the JSON the export format carries (what Kotlin decodes).
 fn to_json<T: Row + Serialize>(body: &[u8], texts: &Texts<'_>) -> Result<String> {
@@ -353,8 +408,7 @@ impl SqlMemoryStore {
         )?;
         // Kotlin writes the same file: wait for its lock rather than fail the recall.
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        if version == OLDER_VERSION {
+        if older_version(&conn)?.is_some() {
             let writer =
                 Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
             writer.busy_timeout(std::time::Duration::from_secs(5))?;
@@ -1433,6 +1487,26 @@ pub(super) fn lengths_of(conn: &Connection) -> Result<Lengths> {
     })
 }
 
+fn write_lengths(tx: &Connection, lengths: Lengths) -> Result<()> {
+    tx.prepare_cached("INSERT OR REPLACE INTO memory_meta(key, value) VALUES (?, ?)")?
+        .execute(params![
+            LENGTHS,
+            format!("{} {} {}", lengths.documents, lengths.text, lengths.meta)
+        ])?;
+    Ok(())
+}
+
+/// The words the memory `node`, named `id`, is found by.
+fn write_terms(texts: &Texts<'_>, id: Name, node: &MemoryNode) -> Result<()> {
+    let mut term = texts
+        .conn
+        .prepare_cached("INSERT OR IGNORE INTO memory_term(term, node_id) VALUES (?, ?)")?;
+    for word in memory_index_terms(node) {
+        term.execute(params![texts.put(&word)?, id])?;
+    }
+    Ok(())
+}
+
 fn write_vectors(texts: &Texts<'_>, space: &str, vectors: &[StoredVector]) -> Result<()> {
     let space = texts.put(space)?;
     let mut insert = texts.conn.prepare_cached(
@@ -1479,11 +1553,7 @@ fn write_mutation(texts: &Texts<'_>, canonical: &super::tags::Canonical<'_>) -> 
         let id = texts.put_id(&n.id.value)?;
         if n.kind.is_clerk_memory() {
             lengths = lengths.with(n);
-            let mut term = tx
-                .prepare_cached("INSERT OR IGNORE INTO memory_term(term, node_id) VALUES (?, ?)")?;
-            for t in memory_index_terms(n) {
-                term.execute(params![texts.put(&t)?, id])?;
-            }
+            write_terms(texts, id, n)?;
         }
         let mut source = tx.prepare_cached(
             "INSERT OR IGNORE INTO memory_node_episode(episode_id, node_id) VALUES (?, ?)",
@@ -1502,11 +1572,7 @@ fn write_mutation(texts: &Texts<'_>, canonical: &super::tags::Canonical<'_>) -> 
             body
         ])?;
     }
-    tx.prepare_cached("INSERT OR REPLACE INTO memory_meta(key, value) VALUES (?, ?)")?
-        .execute(params![
-            LENGTHS,
-            format!("{} {} {}", lengths.documents, lengths.text, lengths.meta)
-        ])?;
+    write_lengths(tx, lengths)?;
     for e in &m.edges_to_add {
         let body = e.pack(texts)?;
         tx.prepare_cached(
@@ -1534,9 +1600,4 @@ fn write_mutation(texts: &Texts<'_>, canonical: &super::tags::Canonical<'_>) -> 
         ])?;
     }
     Ok(())
-}
-
-/// `text_hash` for a memory's text, as recall's vector cache stores it.
-pub fn text_hash(text: &str) -> i32 {
-    java_string_hash(text)
 }

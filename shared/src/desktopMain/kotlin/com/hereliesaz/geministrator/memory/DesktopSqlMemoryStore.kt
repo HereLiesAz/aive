@@ -19,7 +19,7 @@ fun desktopSqlMemoryBanks(
     settings: com.russhwolf.settings.Settings = com.russhwolf.settings.Settings(),
 ): MemoryBanks = MemoryBanks(
     openBank = { workflowId ->
-        desktopMemoryBank(File(directory, "banks/${memoryBankFileStem(workflowId)}.db"), allowExternalReferences = true)
+        desktopMemoryBank(memoryBankFile(File(directory, "banks"), workflowId), allowExternalReferences = true)
     },
     registry = SettingsMemoryBankRegistry(settings),
 )

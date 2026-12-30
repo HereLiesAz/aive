@@ -1,6 +1,6 @@
 //! Recall over a lineage of banks and vectors, on records built here.
 
-use aive_memory::bank::codec::java_string_hash;
+use aive_memory::bank::codec::text_hash;
 use aive_memory::bank::store::SqlMemoryStore;
 use aive_memory::bank::*;
 use aive_memory::recall::vectors::TextEmbedder;
@@ -187,7 +187,7 @@ impl TextEmbedder for Counting {
             .iter()
             .map(|t| {
                 (0..4)
-                    .map(|i| ((java_string_hash(t).wrapping_add(i * 7919)) % 17) as f32 + 1.0)
+                    .map(|i| ((text_hash(t).wrapping_add(i * 7919)) % 17) as f32 + 1.0)
                     .collect()
             })
             .collect()
@@ -219,7 +219,7 @@ fn vectors_are_saved_in_the_own_bank_and_not_made_again() {
     again.grip(&q).unwrap();
     assert_eq!(embedder.0.load(Ordering::SeqCst), 7 + 1 + 1);
     // A memory whose text changed under the same id is made again; a vector for old text is ignored.
-    let hash = java_string_hash("gradle build daemon restarts every run");
+    let hash = text_hash("gradle build daemon restarts every run");
     let mut stale = store
         .fetch_vectors("count@1/4", &["m0".into()])
         .unwrap()
