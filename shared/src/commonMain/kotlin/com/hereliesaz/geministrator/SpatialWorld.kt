@@ -158,6 +158,8 @@ internal fun SpatialWorld(
     onRetryStore: () -> Unit = {},
     /** Erases the damaged saved hives and opens again, after the keeper has said yes; null where the platform cannot. */
     onStartFresh: (() -> Unit)? = null,
+    /** A saved file found with no hives here that this device did not sign; null when none waits for an answer. */
+    heldProject: HeldProjectAsk? = null,
     modifier: Modifier = Modifier,
 ) {
         val liveWorkflow = (runtimeState as? ApplicationRuntimeState.Live)?.presentation
@@ -513,6 +515,7 @@ internal fun SpatialWorld(
                 Box(Modifier.fillMaxSize().tourTarget(TourTargetId.HIVE_CREATURES)) { world() }
                 // The saved hives are being opened, or could not be: said in the glass, with a way on.
                 StartupNoticeCard(runtimeState, onRetryStore, onStartFresh, Modifier.align(Alignment.Center))
+                heldProject?.let { HeldProjectCard(it, Modifier.align(Alignment.Center)) }
                 // The run's timeline: a rail down the left edge, under the breadcrumbs. On a phone or tablet it stops at the top of the chat and fades behind it
                 // (promptsTop is where the prompts end, from the screen's bottom); on a desktop window the chat is a column of its own, so it runs the full edge.
                 // On a phone or tablet an open panel has the whole width, so the rail stands aside for it.

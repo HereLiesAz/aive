@@ -74,8 +74,19 @@ This document identifies the trust boundaries, threat actors, attack surfaces, a
 
 **Remaining gaps**
 - The prompt-injection scanner is a labeller with fixed phrase rules: it misses a phrase it has no rule for, another language, an instruction split across paragraphs and anything in an image, and it flags some innocent text. A clean result is not a safe one. It does not gate: a flagged artifact is warned about and labelled, and the existing taint gate still decides what may run.
-- Nothing detects a fabricated or replayed provider response: per-session digests are computed in memory, and nothing checks them.
+- A fabricated response cannot be told from a real one: no provider signs its answers. The record below shows only what changed after an answer arrived.
 - Because keyless sources are on by default, a task the keeper left to the app can reach one when no keyed source is available (or all have failed); nothing else stops confidential tasks from being routed to a keyless or free-tier provider. Provider failover (docs/Orchestration_layer.md) can also move a task to a keyless provider the keeper linked when the others fail; it only ever picks linked providers, never changes approval gates, and leaves pinned creatures where they are. The only safeguard is the catalog description.
+
+**Provider response record** (`ProviderResponseRecord`, `ResponseDigestChain`)
+
+What it is for: to say when what a run keeps of its providers' answers is no longer what arrived. It is a record, not a gate.
+
+- *Written.* Each message and artifact of a session that belongs to a run adds one `ProviderResponseRecorded` event to the run's journal, as digests and never as text: the answer's number in the session, its SHA-256, a digest of an artifact's kind, label and address, and a link that commits to the link before it. Each run's journal is itself hash-chained (see "Event log tamper-evidence"), which covers answers cut from the end.
+- *Checked when a session is resumed.* The session's chain is verified and continues from its last link. Two providers deliver a finished answer again from a store of their own after a restart (OpenCode on GitHub Actions, and joined sessions: `AgentProvider.redeliversAnswers`). From them, the same answer again is their copy of it and is not added twice; another text under the same artifact name is a finding. Every other provider may write its answer anew after a restart, so a new text from one is a new answer.
+- *Checked when a run is read*: at startup, on opening a project, and on opening an earlier run. The journal's chain, each session's chain, and each artifact against the answers recorded under its name.
+- *A finding* is a `ResponseRecordMismatch` event, written once for each thing found. The run's chat and the Log say it in words. The run opens and goes on.
+- *A repeat is never refused.* A provider may say the same thing twice, and a session that is watched again after a dropped connection delivers what it already delivered. A repeat is therefore neither an error nor a finding.
+- *Limits.* An artifact whose name was never recorded (the app or the keeper made it, or its record could not be written) is not judged, and a missing artifact is not reported. A session outside a run (a plan review, Ask The Aive) keeps no record. Someone who can rewrite the whole store can recompute every chain; only the SQL store keeps the journal's own chain.
 
 ### GitHub Actions executor
 
@@ -720,7 +731,7 @@ The keeper can read status, start and stop a run, and be told what needs them, f
 
 **Threats**
 - Malicious import: an exported run bundle contains crafted events that corrupt workflow state or inject false history.
-- Forged approvals: a crafted `.ive` project file carries a workflow that skips `HumanApproval`, a run whose approval task is already `Completed`, pre-approved gates, or a `Ready` repository operation. The app imports a detected `.ive` file on first launch and opens its latest run.
+- Forged approvals: a crafted `.ive` project file carries a workflow that skips `HumanApproval`, a run whose approval task is already `Completed`, pre-approved gates, or a `Ready` repository operation. The app looks for `.ive` files on first launch and can open the latest run of one.
 - Credential leakage: provider tokens stored in Settings are included in exported bundles.
 
 **Mitigations in place**
@@ -728,10 +739,11 @@ The keeper can read status, start and stop a run, and be told what needs them, f
   - **Android:** AES-GCM with an Android Keystore key; ciphertext in SharedPreferences.
   - **Desktop:** macOS Keychain, Linux Secret Service, or Windows DPAPI. Storage is refused when none is available. The OS tools run as fixed argument lists (never a shell string) with a 20-second bound and stderr discarded, so a locked keyring cannot hang the app; account ids that are not plain catalog-style ids are never passed to them.
 - Schema migrations validate field types and reject unknown executor kinds.
-- `.ive` project files are untrusted input (`decodeProjectFile`, used by every backend). Every workflow definition in the file must pass `WorkflowGraphValidator`, or the import is refused and nothing is written. Imported runs arrive as history: a run that had not finished is imported `Cancelled` (unfinished tasks cancelled, finished ones kept), and every pending or applying gate is imported `Rejected`. Nothing from the file resumes or executes on its own, including after the first-launch auto-import; continuing the work takes a new run that a person starts and approves.
+- `.ive` project files are untrusted input (`decodeProjectFile`, used by every backend). Every workflow definition in the file must pass `WorkflowGraphValidator`, or the import is refused and nothing is written. Imported runs arrive as history: a run that had not finished is imported `Cancelled` (unfinished tasks cancelled, finished ones kept), and every pending or applying gate is imported `Rejected`. Nothing from the file resumes or executes on its own, including after an import at first launch; continuing the work takes a new run that a person starts and approves.
+- Exported `.ive` files carry an HMAC-SHA256 signature under a key of the device that saved them (`ExportedBundleSignature`; 32 random bytes from the platform's secure generator, in private settings). At first launch only a file with this device's own valid signature is imported without asking. An unsigned file, one signed with a key this device does not hold, and one changed after signing are named as such on a card, and are imported only when the keeper opens them.
 
 **Remaining gaps**
-- Imported run bundles are not cryptographically signed. A tampered bundle is accepted if it passes schema validation.
+- The signature is symmetric: only the device that saved a file can check it. Another device can say "signed elsewhere", not by whom, and an attacker who re-signs a changed file with a key of their own gets the same words. The keeper can still open any of them.
 - An imported `.ive` file's history (finished runs, their approved gates and artifacts) is shown as the file states it; it is not evidence that those approvals happened.
 - Whole-store JSON restore (`importJson`) is treated as the user's own backup and is not re-validated.
 
@@ -804,7 +816,7 @@ The log (`WorldLog`) holds the keeper's prompts and agent output. It is in memor
 
 ## Event log tamper-evidence
 
-A run's event journal is hash-chained (`events/EventChain.kt`): each write hashes the previous tip with the event's payload and stores `count:tip` under `chain:<runId>` in the workflow store's `meta` table. The store recomputes the chain from the stored events and can say whether it still matches (no screen shows that result). An edited, removed or reordered event changes the tip or the count. Limits: only the SQL store (Android, desktop) chains; settings-backed and in-memory stores report no chain; a run whose events pre-date the chain reports no chain, never "altered"; a person who can rewrite both the events and the `meta` row defeats it, so this shows accidents and casual edits, not a determined attacker with the store; exported `.ive` bundles do not carry the tip.
+A run's event journal is hash-chained (`events/EventChain.kt`): each write hashes the previous tip with the event's payload and stores `count:tip` under `chain:<runId>` in the workflow store's `meta` table. The store recomputes the chain from the stored events when the run is opened; if it no longer matches, the run's chat and the Log say so (see "Provider response record"). An edited, removed or reordered event changes the tip or the count. Limits: only the SQL store (Android, desktop) chains; settings-backed and in-memory stores report no chain; a run whose events pre-date the chain reports no chain, never "altered"; a person who can rewrite both the events and the `meta` row defeats it, so this shows accidents and casual edits, not a determined attacker with the store; exported `.ive` bundles do not carry the tip.
 
 ## Scheduled launches
 

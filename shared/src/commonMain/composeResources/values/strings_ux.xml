@@ -237,6 +237,13 @@
     <string name="startup_your_saved_hives_could_not_b">Your saved hives could not be opened.</string>
     <string name="startup_try_again">Try again</string>
     <string name="startup_start_fresh">Start fresh</string>
+    <string name="startup_file_found">Saved file found</string>
+    <string name="startup_file_open_this">Open “%1$s”?</string>
+    <string name="startup_file_unsigned">%1$s is not signed, so there is no telling who made it or whether it was changed. Its history may not have happened. Nothing in it starts by itself.</string>
+    <string name="startup_file_unknown_signer">%1$s was signed on another device, or before The Aive was installed again here, so this device cannot check the signature. Open it only if you know where it came from. Nothing in it starts by itself.</string>
+    <string name="startup_file_altered">%1$s was changed after it was signed, so its signature is worth nothing. Its history may not have happened. Nothing in it starts by itself.</string>
+    <string name="startup_file_open">Open it</string>
+    <string name="startup_file_leave">Leave it</string>
     <string name="mailbox_needs_you">Alert</string>
     <string name="mailbox_nothing_is_waiting_for_you">Nothing is waiting for you.</string>
     <string name="more_finished_runs_as_opentelemet">Finished swarms, as OpenTelemetry traces, sent to a collector you name. Only swarms that end after you turn it on.</string>

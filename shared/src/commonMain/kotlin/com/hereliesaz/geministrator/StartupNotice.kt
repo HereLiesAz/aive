@@ -10,6 +10,14 @@ import com.hereliesaz.geministrator.resources.startup_something_went_wrong
 import com.hereliesaz.geministrator.resources.startup_your_saved_hives_could_not_b
 import com.hereliesaz.geministrator.resources.startup_try_again
 import com.hereliesaz.geministrator.resources.startup_start_fresh
+import com.hereliesaz.geministrator.resources.startup_file_altered
+import com.hereliesaz.geministrator.resources.startup_file_found
+import com.hereliesaz.geministrator.resources.startup_file_leave
+import com.hereliesaz.geministrator.resources.startup_file_open
+import com.hereliesaz.geministrator.resources.startup_file_open_this
+import com.hereliesaz.geministrator.resources.startup_file_unknown_signer
+import com.hereliesaz.geministrator.resources.startup_file_unsigned
+import com.hereliesaz.geministrator.workflow.BundleTrust
 import com.hereliesaz.geministrator.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
@@ -96,6 +104,40 @@ internal fun StartupNoticeCard(
                         if (notice.canReset && onStartFresh != null) HudAction(stringResource(Res.string.startup_start_fresh), { confirming = true }, tag = "startup-reset")
                     }
                 }
+            }
+        }
+    }
+}
+
+/** A saved file found at the start that this device did not sign, and the keeper's two answers. */
+internal class HeldProjectAsk(val file: HeldProjectFile, val open: () -> Unit, val leave: () -> Unit)
+
+/**
+ * The startup card for a file that was found with no saved hives here: whose it is, as far as this device can tell, before anything in it
+ * is imported. A file this device signed is opened without asking.
+ */
+@Composable
+internal fun HeldProjectCard(ask: HeldProjectAsk, modifier: Modifier = Modifier) {
+    val file = ask.file
+    val warning = when (file.trust) {
+        BundleTrust.ThisDevice -> null
+        BundleTrust.Unsigned -> stringResource(Res.string.startup_file_unsigned, file.fileName)
+        BundleTrust.UnknownSigner -> stringResource(Res.string.startup_file_unknown_signer, file.fileName)
+        BundleTrust.Altered -> stringResource(Res.string.startup_file_altered, file.fileName)
+    }
+    Box(modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        HudCard(Modifier.widthIn(max = DialogWidths.Startup)) {
+            HudCaption(stringResource(Res.string.startup_file_found))
+            Text(
+                stringResource(Res.string.startup_file_open_this, file.projectName),
+                style = TextStyle(fontFamily = hudSerif(), fontSize = 21.sp, color = HudInk),
+            )
+            if (warning != null) {
+                Text(warning, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 15.sp, lineHeight = 22.sp, color = HudDim))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                HudAction(stringResource(Res.string.startup_file_open), ask.open, tag = "startup-file-open")
+                HudAction(stringResource(Res.string.startup_file_leave), ask.leave, tag = "startup-file-leave")
             }
         }
     }

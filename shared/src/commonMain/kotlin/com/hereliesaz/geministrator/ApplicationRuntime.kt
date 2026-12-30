@@ -210,6 +210,9 @@ class ApplicationRuntime private constructor(
     /** Append-only reward score and choice-outcome ledger for the Queen and app (docs/architecture/REWARD_LEARNING.md). */
     internal val queenScoreStore: com.hereliesaz.geministrator.workflow.improvement.QueenScoreStore? = null,
 ) {
+    /** This device's key for signing the project files it exports. */
+    private val bundleKeys = com.hereliesaz.geministrator.workflow.BundleSigningKeyStore()
+
     /** What of each run was last scored, so an unchanged run is not read again. */
     private val scoredSignatures = mutableMapOf<String, Int>()
 
@@ -1122,6 +1125,7 @@ class ApplicationRuntime private constructor(
             }
             // The run follows the hive it started with, not a later save under the same id.
             val definition = run.definitionSnapshot?.let(::repairKnownNodeCreatureRigCycle) ?: repairedDefinition
+            checkProviderAnswers(run)
             val runtimeState = try {
                 coordinator.resume(run.id)
             } catch (cancellation: CancellationException) {
@@ -1175,6 +1179,7 @@ class ApplicationRuntime private constructor(
                 val project = persistence.projects.get(run.projectId)
                     ?: error("Project ${run.projectId.value} not found")
                 val stored = persistence.definitions.get(run.workflowDefinitionId)
+                checkProviderAnswers(run)
                 viewingRun = ViewingRun(project, stored ?: deletedHiveStandIn(run, getString(Res.string.hive_deleted_name), getString(Res.string.hive_deleted_description)), run, deleted = stored == null)
                 publishCurrent()
             } catch (cancellation: CancellationException) {
@@ -3233,13 +3238,23 @@ class ApplicationRuntime private constructor(
             projectId = project.id.value,
             projectName = project.name,
             fileName = (project.name + "-" + project.id.value.takeLast(8)).asIveFileName(),
-            content = encoded,
+            content = com.hereliesaz.geministrator.workflow.ExportedBundleSignature.seal(encoded, bundleKeys.keyBytes()),
         )
     }
 
-    suspend fun importProjectFile(encoded: String): Project {
+    /** Reads [content] without importing it: the project it holds and whether this device signed it. Throws when it is no project file. */
+    fun describeProjectFile(fileName: String, content: String): HeldProjectFile {
+        val opened = com.hereliesaz.geministrator.workflow.ExportedBundleSignature.open(content, bundleKeys.keyBytes())
+        val snapshot = com.hereliesaz.geministrator.persistence.decodeProjectFile(opened.payload,
+            com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence.defaultJson)
+        return HeldProjectFile(fileName, snapshot.projects.single().name, opened.trust, content)
+    }
+
+    /** Imports a `.ive` file, signed or not; the caller has shown the keeper [describeProjectFile]'s answer for one this device did not sign. */
+    suspend fun importProjectFile(content: String): Project {
         val settingsPersistence = persistence as? DurableWorkflowPersistence
             ?: error(".ive project import requires durable persistence")
+        val encoded = com.hereliesaz.geministrator.workflow.ExportedBundleSignature.open(content, bundleKeys.keyBytes()).payload
         val incoming = com.hereliesaz.geministrator.persistence.decodeProjectFile(encoded,
             com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence.defaultJson)
         providerRegistry.peerMailbox.forgetProject(incoming.projects.single().id.value)
@@ -3266,6 +3281,7 @@ class ApplicationRuntime private constructor(
 
                 val definition = persistence.definitionFor(run)
                     ?: error("Workflow definition ${run.workflowDefinitionId.value} was not found")
+                checkProviderAnswers(run)
                 val runtimeState = try {
                     coordinator.resume(run.id)
                 } catch (cancellation: CancellationException) {
@@ -3294,6 +3310,17 @@ class ApplicationRuntime private constructor(
         clearCollectiveConversations()
         durable.importJson(encoded)
         loadLatest()
+    }
+
+    /**
+     * Before a stored run is opened: what it keeps of its providers' answers against what was recorded when they arrived.
+     * A difference becomes an event of the run, which the chat and the Log say; the run opens either way.
+     */
+    private suspend fun checkProviderAnswers(run: WorkflowRun) {
+        val gateway = sessionGateway as? ProviderBackedManagedSessionGateway ?: return
+        val journal = runCatchingCancellable { persistence.eventChainStatus(run.id) }
+            .getOrDefault(com.hereliesaz.geministrator.events.ChainStatus.NoChain)
+        gateway.checkResponseRecord(run, journal)
     }
 
     /** Whether the current run's events still match the hash chain recorded as they were written. */
@@ -3715,6 +3742,7 @@ class ApplicationRuntime private constructor(
                 contextRetriever = contextRetriever,
                 duplexAttachment = duplexAttachment,
                 peerRoster = { resolveRoleCollection(persistence.roles.all()) },
+                responseJournal = persistence.events,
                 peerClaimSink = { run, sender, text, basis, refs ->
                     collectiveEvidence.recordPeerClaim("peer:$run", "Peer note in run $run", text, sender,
                         com.hereliesaz.geministrator.queen.DeclaredBasis.valueOf(basis), refs)

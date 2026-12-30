@@ -54,8 +54,8 @@ One stored definition is repaired on resume. A `node-creature-rig-pipeline` whos
 
 A project file has the extension **`.ive`**. It is a versioned wrapper around the workflow format for one project: its definitions, runs, events, artifacts, gates and the roles it needs. It never holds credentials.
 
-- **Export:** Settings › Setup file writes the current project to a file. The same section exports and imports the app's setup, which is a different file.
-- **Import:** when the app starts with no project, it takes the first project file that imports from the platform's Aive project directory, or one it remembers (`ProjectFileService.detected`, `ApplicationRuntime.importProjectFile`). There is no control that picks a project file to import.
+- **Export:** Settings › Setup file writes the current project to a file, signed with this device's key (`ExportedBundleSignature`, HMAC-SHA256; the key never leaves the device's private settings). The same section exports and imports the app's setup, which is a different file.
+- **Import:** when the app starts with no project, it looks at the project files in the platform's Aive project directory and the ones it remembers (`ProjectFileService.detected`). The first one this device signed, unchanged, is imported (`ApplicationRuntime.importProjectFile`). Any other is held: a startup card says that it is unsigned, signed on another device, or changed after it was signed, and the keeper opens it or leaves it (`HeldProjectCard`). Nothing from a held file is stored before that. The signature is symmetric, so only the device that made it can check it, and reinstalling the app makes a new key. There is no control that picks a project file to import.
 
 An import merges the project into the local store and leaves other projects alone. The runtime is then rebuilt, so the imported roles and workflows are active before the project opens.
 
