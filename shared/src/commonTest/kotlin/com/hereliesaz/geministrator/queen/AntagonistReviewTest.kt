@@ -28,7 +28,7 @@ class AntagonistReviewTest {
     @Test
     fun liveReviewsAreBoundedAndTheEndGetsOneMore() {
         var run = qRun(qTaskRun("a", TaskRunStatus.Completed))
-        repeat(MAX_LIVE_ANTAGONIST_REVIEWS) {
+        repeat(3) {
             run = withReview(run, reply, false, it.toLong())
             run = run.copy(taskRuns = run.taskRuns + (com.hereliesaz.geministrator.domain.TaskDefinitionId("n$it") to qTaskRun("n$it", TaskRunStatus.Completed)))
         }
@@ -37,7 +37,7 @@ class AntagonistReviewTest {
         assertTrue(antagonistReviewDue(ended))
         val finalised = withReview(ended, reply, true, 9)
         assertFalse(antagonistReviewDue(finalised))
-        assertEquals(MAX_ANTAGONIST_REVIEWS, finalised.antagonistReviews.size)
+        assertEquals(4, finalised.antagonistReviews.size)
     }
 
     @Test
@@ -62,8 +62,8 @@ class AntagonistReviewTest {
         assertFalse("VERDICT" in prompt)
         // It argues incompetence; it is not a list of mistakes.
         assertTrue("argue that an agent is incompetent" in prompt)
-        val spent = antagonistReviewPrompt(run, emptyList(), "This run already has its one takeover.", final = true)
-        assertTrue("You cannot attack a role" in spent && "already has its one takeover" in spent)
+        val spent = antagonistReviewPrompt(run, emptyList(), "You already have your one takeover.", final = true)
+        assertTrue("You cannot attack a role" in spent && "already have your one takeover" in spent)
     }
 
     @Test
@@ -128,9 +128,10 @@ class AntagonistReviewTest {
     }
 
     @Test
-    fun theKeepersGateIsOnePerRunAndRoleAndNamesItsHost() {
+    fun theKeepersGateIsOnePerRunAntagonistAndRoleAndNamesItsHost() {
         val id = antagonistTakeoverGateId("run-1", "implementation-engineer")
-        assertEquals("antagonist-takeover:run-1:implementation-engineer", id.value)
+        assertEquals("antagonist-takeover:run-1:0:implementation-engineer", id.value)
+        assertEquals(1, takeoverGateSeat(antagonistTakeoverGateId("run-1", "implementation-engineer", 1).value, "run-1"))
         assertEquals("implementation-engineer", takeoverGateHost(id.value, "run-1"))
         assertNull(takeoverGateHost(id.value, "run-2"))
         assertNull(takeoverGateHost("plan:run-1:x", "run-1"))
@@ -152,15 +153,15 @@ class AntagonistReviewTest {
         val engineer = engineerRole
         val run = qRun(qTaskRun("a", TaskRunStatus.Ready))
         val auditing = withAttack(run, engineer.id, com.hereliesaz.geministrator.domain.AntagonistStage.Auditing, 10)
-        assertEquals(com.hereliesaz.geministrator.domain.AntagonistStage.Auditing, auditing.antagonistAttack?.stage)
+        assertEquals(com.hereliesaz.geministrator.domain.AntagonistStage.Auditing, auditing.antagonistAttacks.single().stage)
         val assessing = withAttack(auditing, engineer.id, com.hereliesaz.geministrator.domain.AntagonistStage.Assessing, 20)
-        assertEquals(com.hereliesaz.geministrator.domain.AntagonistStage.Assessing, assessing.antagonistAttack?.stage)
-        assertEquals(10L, assessing.antagonistAttack?.sinceEpochMillis) // the same case: when it began does not move
+        assertEquals(com.hereliesaz.geministrator.domain.AntagonistStage.Assessing, assessing.antagonistAttacks.single().stage)
+        assertEquals(10L, assessing.antagonistAttacks.single().sinceEpochMillis) // the same case: when it began does not move
         // A granted takeover ends the case; none can be recorded after it, nor in a run that has ended.
         val granted = grantTakeover(assessing, engineer, com.hereliesaz.geministrator.domain.TakeoverApprover.Queen, "p", 30)!!
-        assertNull(granted.antagonistAttack)
-        assertNull(withAttack(granted, engineer.id, com.hereliesaz.geministrator.domain.AntagonistStage.Auditing, 40).antagonistAttack)
-        assertNull(withAttack(run.copy(status = WorkflowRunStatus.Completed), engineer.id, com.hereliesaz.geministrator.domain.AntagonistStage.Auditing, 40).antagonistAttack)
-        assertNull(withoutAttack(assessing).antagonistAttack)
+        assertEquals(emptyList(), granted.antagonistAttacks)
+        assertEquals(emptyList(), withAttack(granted, engineer.id, com.hereliesaz.geministrator.domain.AntagonistStage.Auditing, 40).antagonistAttacks)
+        assertEquals(emptyList(), withAttack(run.copy(status = WorkflowRunStatus.Completed), engineer.id, com.hereliesaz.geministrator.domain.AntagonistStage.Auditing, 40).antagonistAttacks)
+        assertEquals(emptyList(), withoutAttack(assessing).antagonistAttacks)
     }
 }

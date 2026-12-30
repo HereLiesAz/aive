@@ -123,7 +123,7 @@ internal fun runBudgetInputs(engine: WorkflowEngine, definition: WorkflowDefinit
     val tasks = definition.tasks.associateBy { it.id }
     // A takeover's acting role is counted before any task is assigned to it, so it is always sent with one.
     val counted = run.taskRuns.entries.mapNotNull { (id, taskRun) -> (taskRun.assignedRoleId ?: tasks[id]?.roleId)?.value }
-    val acting = listOfNotNull(run.takeover?.let { BuiltInRoles.Antagonist.id.value })
+    val acting = listOfNotNull(BuiltInRoles.Antagonist.id.value.takeIf { run.takeovers.isNotEmpty() })
     val roles = (counted + acting).distinct().sorted()
     return roles.map { RunInput.RoleBudget(it, engine.roleTokenBudget(run, RoleDefinitionId(it))) }
 }

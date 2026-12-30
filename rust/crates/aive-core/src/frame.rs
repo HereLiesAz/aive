@@ -123,8 +123,8 @@ pub struct FrameIn {
     pub bodies: Vec<BodyIn>,
     /// The tether list.
     pub connections: Vec<ConnectionIn>,
-    /// The tissue under attack.
-    pub attacked: Option<AttackedIn>,
+    /// The tissues under attack, one for each Antagonist making a case.
+    pub attacked: Vec<AttackedIn>,
     /// The journal's branches, in order.
     pub branches: Vec<BranchIn>,
     /// The whole memory's spores (id, strength, position).
@@ -383,8 +383,9 @@ pub fn build_frame(input: &FrameIn) -> FrameOut {
         let end = input.bodies[to].position;
         let tissue = input
             .attacked
-            .as_ref()
-            .filter(|t| t.from == link.from && t.to == link.to);
+            .iter()
+            .filter(|t| t.from == link.from && t.to == link.to)
+            .max_by_key(|t| t.burrowed);
         let previewed = input
             .preview
             .as_ref()
@@ -447,7 +448,7 @@ mod tests {
         FrameIn {
             bodies: vec![body("n", Form::Nucleus, 1), body("a", Form::Site, 2)],
             connections: vec![],
-            attacked: None,
+            attacked: Vec::new(),
             branches: vec![],
             spores: vec![],
             associations: vec![],

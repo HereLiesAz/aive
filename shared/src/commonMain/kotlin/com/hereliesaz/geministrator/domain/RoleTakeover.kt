@@ -7,8 +7,9 @@ import kotlinx.serialization.Serializable
 enum class TakeoverApprover { Queen, Keeper }
 
 /**
- * The Antagonist acting as [hostRoleId] for the rest of one run. A fact about that run: the run holds at most one (one per hive), and a
- * rerun is a new run, so it starts without it. Only the role's work that has not started passes, and it passes to the Antagonist itself:
+ * An Antagonist acting as [hostRoleId] for the rest of one run. A fact about that run: a swarm has one Antagonist for every five
+ * creatures (`antagonistCount`), each [seat] holds at most one takeover, no two take the same role, and a rerun is a new run, so it
+ * starts without them. Only the role's work that has not started passes, and it passes to the Antagonist itself:
  * the task run is assigned to the Antagonist's own id (it stays the Antagonist), with the role's authorities, capabilities, surfaces,
  * tool ceiling and provider, so it can do nothing the role could not. Work already begun never moves.
  */
@@ -30,6 +31,8 @@ data class RoleTakeover(
      * Antagonist's own allowance.
      */
     val hostTokensSpentAtGrant: Long = 0L,
+    /** Which of the swarm's Antagonists took it, from 0. */
+    val seat: Int = 0,
 )
 
 /**
@@ -44,6 +47,8 @@ data class AntagonistReviewRecord(
     val settledTasks: Int,
     val final: Boolean,
     val atEpochMillis: Long,
+    /** Which of the swarm's Antagonists looked, from 0. */
+    val seat: Int = 0,
 )
 
 /**
@@ -55,4 +60,4 @@ data class AntagonistReviewRecord(
 enum class AntagonistStage { Auditing, Assessing }
 
 @Serializable
-data class AntagonistAttack(val hostRoleId: RoleDefinitionId, val stage: AntagonistStage, val sinceEpochMillis: Long)
+data class AntagonistAttack(val hostRoleId: RoleDefinitionId, val stage: AntagonistStage, val sinceEpochMillis: Long, val seat: Int = 0)

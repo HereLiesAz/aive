@@ -774,6 +774,22 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_func_drawn_memory_indices(
     ): Int
+    external fun uniffi_aive_ffi_checksum_func_antagonist_case_refusal(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_antagonist_ceiling(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_antagonist_count(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_antagonist_grant_refusal(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_antagonist_records_kept(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_antagonist_review_due(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_antagonist_spent(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_func_antagonist_token_budget(
+    ): Int
     external fun uniffi_aive_ffi_checksum_func_pin_hold(
     ): Int
     external fun uniffi_aive_ffi_checksum_func_pin_resolve(
@@ -1352,6 +1368,22 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_aive_ffi_fn_func_drawn_memory_indices(`spores`: RustBuffer.ByValue,`associations`: RustBuffer.ByValue,`focus`: RustBuffer.ByValue,`maxSpores`: Int,`maxAssociations`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_antagonist_case_refusal(`seat`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_antagonist_ceiling(`hostBudget`: RustBuffer.ByValue,`hostSpent`: Long,`ownBudget`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_antagonist_count(`roles`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_aive_ffi_fn_func_antagonist_grant_refusal(`seat`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_antagonist_records_kept(`antagonists`: Int,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_aive_ffi_fn_func_antagonist_review_due(`ended`: Byte,`settled`: Int,`reviews`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_aive_ffi_fn_func_antagonist_spent(`seat`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_func_antagonist_token_budget(`own`: RustBuffer.ByValue,`takeovers`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_pin_hold(`centerX`: Float,`centerY`: Float,`radius`: Float,`settleMs`: Long,`current`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_pin_resolve(`pin`: RustBuffer.ByValue,`incoming`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: Pointer, 
@@ -1683,6 +1715,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_drawn_memory_indices() and 0xFFFF) != 14020) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_case_refusal() and 0xFFFF) != 15762) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_ceiling() and 0xFFFF) != 43804) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_count() and 0xFFFF) != 9614) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_grant_refusal() and 0xFFFF) != 28439) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_records_kept() and 0xFFFF) != 29966) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_review_due() and 0xFFFF) != 53115) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_spent() and 0xFFFF) != 6011) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_func_antagonist_token_budget() and 0xFFFF) != 30718) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_func_pin_hold() and 0xFFFF) != 36820) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1761,7 +1817,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_build_tissue_cords_mesh() and 0xFFFF) != 10786) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_build_render_frame() and 0xFFFF) != 727) {
+    if ((lib.uniffi_aive_ffi_checksum_func_build_render_frame() and 0xFFFF) != 42252) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_habit_descriptions() and 0xFFFF) != 49840) {
@@ -8211,6 +8267,242 @@ public object FfiConverterTypeActionFoldRecord: FfiConverterRustBuffer<ActionFol
             FfiConverterBoolean.write(value.`effectHint`, buf)
             FfiConverterSequenceTypeFoldSlotRecord.write(value.`slots`, buf)
             FfiConverterOptionalString.write(value.`filled`, buf)
+    }
+}
+
+
+
+/**
+ * One takeover, as far as tokens are concerned.
+ */
+data class AntagonistBrought (
+    /**
+     * Its ceiling.
+     */
+    var `ceiling`: kotlin.ULong?
+    , 
+    /**
+     * What the role's own work has spent by now.
+     */
+    var `hostSpent`: kotlin.ULong
+    , 
+    /**
+     * What it had spent when it was taken over.
+     */
+    var `hostSpentAtGrant`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAntagonistBrought: FfiConverterRustBuffer<AntagonistBrought> {
+    override fun read(buf: ByteBuffer): AntagonistBrought {
+        return AntagonistBrought(
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AntagonistBrought) = (
+            FfiConverterOptionalULong.allocationSize(value.`ceiling`) +
+            FfiConverterULong.allocationSize(value.`hostSpent`) +
+            FfiConverterULong.allocationSize(value.`hostSpentAtGrant`)
+    )
+
+    override fun write(value: AntagonistBrought, buf: ByteBuffer) {
+            FfiConverterOptionalULong.write(value.`ceiling`, buf)
+            FfiConverterULong.write(value.`hostSpent`, buf)
+            FfiConverterULong.write(value.`hostSpentAtGrant`, buf)
+    }
+}
+
+
+
+/**
+ * What a case is made against.
+ */
+data class AntagonistHost (
+    /**
+     * It is the Antagonist itself.
+     */
+    var `antagonist`: kotlin.Boolean
+    , 
+    /**
+     * It is the Nanny.
+     */
+    var `nanny`: kotlin.Boolean
+    , 
+    /**
+     * An agent fills it.
+     */
+    var `agent`: kotlin.Boolean
+    , 
+    /**
+     * It is switched on.
+     */
+    var `enabled`: kotlin.Boolean
+    , 
+    /**
+     * Another Antagonist has it or is arguing against it.
+     */
+    var `spokenFor`: kotlin.Boolean
+    , 
+    /**
+     * Some of its work has not started.
+     */
+    var `unstartedWork`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAntagonistHost: FfiConverterRustBuffer<AntagonistHost> {
+    override fun read(buf: ByteBuffer): AntagonistHost {
+        return AntagonistHost(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AntagonistHost) = (
+            FfiConverterBoolean.allocationSize(value.`antagonist`) +
+            FfiConverterBoolean.allocationSize(value.`nanny`) +
+            FfiConverterBoolean.allocationSize(value.`agent`) +
+            FfiConverterBoolean.allocationSize(value.`enabled`) +
+            FfiConverterBoolean.allocationSize(value.`spokenFor`) +
+            FfiConverterBoolean.allocationSize(value.`unstartedWork`)
+    )
+
+    override fun write(value: AntagonistHost, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`antagonist`, buf)
+            FfiConverterBoolean.write(value.`nanny`, buf)
+            FfiConverterBoolean.write(value.`agent`, buf)
+            FfiConverterBoolean.write(value.`enabled`, buf)
+            FfiConverterBoolean.write(value.`spokenFor`, buf)
+            FfiConverterBoolean.write(value.`unstartedWork`, buf)
+    }
+}
+
+
+
+/**
+ * One recorded review.
+ */
+data class AntagonistLook (
+    /**
+     * How many tasks had ended when it looked.
+     */
+    var `settled`: kotlin.UInt
+    , 
+    /**
+     * Whether it was the look at the ended swarm.
+     */
+    var `last`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAntagonistLook: FfiConverterRustBuffer<AntagonistLook> {
+    override fun read(buf: ByteBuffer): AntagonistLook {
+        return AntagonistLook(
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AntagonistLook) = (
+            FfiConverterUInt.allocationSize(value.`settled`) +
+            FfiConverterBoolean.allocationSize(value.`last`)
+    )
+
+    override fun write(value: AntagonistLook, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`settled`, buf)
+            FfiConverterBoolean.write(value.`last`, buf)
+    }
+}
+
+
+
+/**
+ * What the swarm records of one Antagonist.
+ */
+data class AntagonistSeat (
+    /**
+     * The swarm has ended.
+     */
+    var `ended`: kotlin.Boolean
+    , 
+    /**
+     * It holds its takeover.
+     */
+    var `taken`: kotlin.Boolean
+    , 
+    /**
+     * The cases it has put.
+     */
+    var `cases`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAntagonistSeat: FfiConverterRustBuffer<AntagonistSeat> {
+    override fun read(buf: ByteBuffer): AntagonistSeat {
+        return AntagonistSeat(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AntagonistSeat) = (
+            FfiConverterBoolean.allocationSize(value.`ended`) +
+            FfiConverterBoolean.allocationSize(value.`taken`) +
+            FfiConverterUInt.allocationSize(value.`cases`)
+    )
+
+    override fun write(value: AntagonistSeat, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`ended`, buf)
+            FfiConverterBoolean.write(value.`taken`, buf)
+            FfiConverterUInt.write(value.`cases`, buf)
     }
 }
 
@@ -14777,9 +15069,9 @@ data class RunConfigFacts (
     var `spendStopped`: kotlin.Boolean
     , 
     /**
-     * The run's takeover, when it has one (`WorkflowRun.takeover`).
+     * The run's takeovers (`WorkflowRun.takeovers`).
      */
-    var `takeover`: RunTakeoverFact?
+    var `takeovers`: List<RunTakeoverFact>
     
 ){
     
@@ -14800,7 +15092,7 @@ public object FfiConverterTypeRunConfigFacts: FfiConverterRustBuffer<RunConfigFa
             FfiConverterSequenceTypeProviderLimitFact.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
-            FfiConverterOptionalTypeRunTakeoverFact.read(buf),
+            FfiConverterSequenceTypeRunTakeoverFact.read(buf),
         )
     }
 
@@ -14809,7 +15101,7 @@ public object FfiConverterTypeRunConfigFacts: FfiConverterRustBuffer<RunConfigFa
             FfiConverterSequenceTypeProviderLimitFact.allocationSize(value.`providerLimits`) +
             FfiConverterBoolean.allocationSize(value.`paused`) +
             FfiConverterBoolean.allocationSize(value.`spendStopped`) +
-            FfiConverterOptionalTypeRunTakeoverFact.allocationSize(value.`takeover`)
+            FfiConverterSequenceTypeRunTakeoverFact.allocationSize(value.`takeovers`)
     )
 
     override fun write(value: RunConfigFacts, buf: ByteBuffer) {
@@ -14817,7 +15109,7 @@ public object FfiConverterTypeRunConfigFacts: FfiConverterRustBuffer<RunConfigFa
             FfiConverterSequenceTypeProviderLimitFact.write(value.`providerLimits`, buf)
             FfiConverterBoolean.write(value.`paused`, buf)
             FfiConverterBoolean.write(value.`spendStopped`, buf)
-            FfiConverterOptionalTypeRunTakeoverFact.write(value.`takeover`, buf)
+            FfiConverterSequenceTypeRunTakeoverFact.write(value.`takeovers`, buf)
     }
 }
 
@@ -24342,6 +24634,38 @@ public object FfiConverterOptionalTypeActionBodyRecord: FfiConverterRustBuffer<A
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeAntagonistHost: FfiConverterRustBuffer<AntagonistHost?> {
+    override fun read(buf: ByteBuffer): AntagonistHost? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeAntagonistHost.read(buf)
+    }
+
+    override fun allocationSize(value: AntagonistHost?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeAntagonistHost.allocationSize(value)
+        }
+    }
+
+    override fun write(value: AntagonistHost?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeAntagonistHost.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeClockFact: FfiConverterRustBuffer<ClockFact?> {
     override fun read(buf: ByteBuffer): ClockFact? {
         if (buf.get().toInt() == 0) {
@@ -24652,38 +24976,6 @@ public object FfiConverterOptionalTypeRunStateFacts: FfiConverterRustBuffer<RunS
         } else {
             buf.put(1)
             FfiConverterTypeRunStateFacts.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeRunTakeoverFact: FfiConverterRustBuffer<RunTakeoverFact?> {
-    override fun read(buf: ByteBuffer): RunTakeoverFact? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeRunTakeoverFact.read(buf)
-    }
-
-    override fun allocationSize(value: RunTakeoverFact?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeRunTakeoverFact.allocationSize(value)
-        }
-    }
-
-    override fun write(value: RunTakeoverFact?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeRunTakeoverFact.write(value, buf)
         }
     }
 }
@@ -25278,6 +25570,62 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeAntagonistBrought: FfiConverterRustBuffer<List<AntagonistBrought>> {
+    override fun read(buf: ByteBuffer): List<AntagonistBrought> {
+        val len = buf.getInt()
+        return List<AntagonistBrought>(len) {
+            FfiConverterTypeAntagonistBrought.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AntagonistBrought>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAntagonistBrought.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AntagonistBrought>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAntagonistBrought.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeAntagonistLook: FfiConverterRustBuffer<List<AntagonistLook>> {
+    override fun read(buf: ByteBuffer): List<AntagonistLook> {
+        val len = buf.getInt()
+        return List<AntagonistLook>(len) {
+            FfiConverterTypeAntagonistLook.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AntagonistLook>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAntagonistLook.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AntagonistLook>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAntagonistLook.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeAssociationRecord: FfiConverterRustBuffer<List<AssociationRecord>> {
     override fun read(buf: ByteBuffer): List<AssociationRecord> {
         val len = buf.getInt()
@@ -25772,6 +26120,34 @@ public object FfiConverterSequenceTypeFrameSporeRecord: FfiConverterRustBuffer<L
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFrameSporeRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFrameTetherRecord: FfiConverterRustBuffer<List<FrameTetherRecord>> {
+    override fun read(buf: ByteBuffer): List<FrameTetherRecord> {
+        val len = buf.getInt()
+        return List<FrameTetherRecord>(len) {
+            FfiConverterTypeFrameTetherRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FrameTetherRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFrameTetherRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FrameTetherRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFrameTetherRecord.write(it, buf)
         }
     }
 }
@@ -26780,6 +27156,34 @@ public object FfiConverterSequenceTypeRunRestore: FfiConverterRustBuffer<List<Ru
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeRunRestore.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRunTakeoverFact: FfiConverterRustBuffer<List<RunTakeoverFact>> {
+    override fun read(buf: ByteBuffer): List<RunTakeoverFact> {
+        val len = buf.getInt()
+        return List<RunTakeoverFact>(len) {
+            FfiConverterTypeRunTakeoverFact.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RunTakeoverFact>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRunTakeoverFact.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RunTakeoverFact>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRunTakeoverFact.write(it, buf)
         }
     }
 }
@@ -27959,6 +28363,125 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
+         * Why this Antagonist cannot put a case against `host`.
+         */ fun `antagonistCaseRefusal`(`seat`: AntagonistSeat, `host`: AntagonistHost?): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_antagonist_case_refusal(
+    
+        
+        FfiConverterTypeAntagonistSeat.lower(`seat`),
+        FfiConverterOptionalTypeAntagonistHost.lower(`host`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * What one takeover brings in tokens.
+         */ fun `antagonistCeiling`(`hostBudget`: kotlin.ULong?, `hostSpent`: kotlin.ULong, `ownBudget`: kotlin.ULong?): kotlin.ULong? {
+            return FfiConverterOptionalULong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_antagonist_ceiling(
+    
+        
+        FfiConverterOptionalULong.lower(`hostBudget`),
+        FfiConverterULong.lower(`hostSpent`),
+        FfiConverterOptionalULong.lower(`ownBudget`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * How many Antagonists a swarm with these roles at work has.
+         */ fun `antagonistCount`(`roles`: List<kotlin.String>): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_antagonist_count(
+    
+        
+        FfiConverterSequenceString.lower(`roles`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Why `host` cannot be granted to this Antagonist.
+         */ fun `antagonistGrantRefusal`(`seat`: AntagonistSeat, `host`: AntagonistHost?): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_antagonist_grant_refusal(
+    
+        
+        FfiConverterTypeAntagonistSeat.lower(`seat`),
+        FfiConverterOptionalTypeAntagonistHost.lower(`host`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The most review records a swarm with this many Antagonists keeps.
+         */ fun `antagonistRecordsKept`(`antagonists`: kotlin.UInt): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_antagonist_records_kept(
+    
+        
+        FfiConverterUInt.lower(`antagonists`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether the Antagonists look now.
+         */ fun `antagonistReviewDue`(`ended`: kotlin.Boolean, `settled`: kotlin.UInt, `reviews`: List<AntagonistLook>): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_antagonist_review_due(
+    
+        
+        FfiConverterBoolean.lower(`ended`),
+        FfiConverterUInt.lower(`settled`),
+        FfiConverterSequenceTypeAntagonistLook.lower(`reviews`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Why this Antagonist has no takeover left to ask for.
+         */ fun `antagonistSpent`(`seat`: AntagonistSeat): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_antagonist_spent(
+    
+        
+        FfiConverterTypeAntagonistSeat.lower(`seat`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The one total the Antagonists spend from.
+         */ fun `antagonistTokenBudget`(`own`: kotlin.ULong?, `takeovers`: List<AntagonistBrought>): kotlin.ULong? {
+            return FfiConverterOptionalULong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_func_antagonist_token_budget(
+    
+        
+        FfiConverterOptionalULong.lower(`own`),
+        FfiConverterSequenceTypeAntagonistBrought.lower(`takeovers`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Begins a hold: freezes the notes of `current` within `radius` of (`center_x`, `center_y`). Pure (`aive_memory::pin::hold`).
          */ fun `pinHold`(`centerX`: kotlin.Float, `centerY`: kotlin.Float, `radius`: kotlin.Float, `settleMs`: kotlin.Long, `current`: List<WebPointRecord>): PinRecord {
             return FfiConverterTypePinRecord.lift(
@@ -28484,7 +29007,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
          * of the memory is drawn (`max_spores` and `max_associations` are the budget, 1,200 and 3,000 in the app), the cords in drawing order
          * and the substrate seed. One crossing per build of the world.
          */
-    @Throws(FfiException::class) fun `buildRenderFrame`(`bodies`: List<FrameBodyRecord>, `connections`: List<FrameConnectionRecord>, `attacked`: FrameTetherRecord?, `preview`: FrameTetherRecord?, `branches`: List<FrameBranchRecord>, `spores`: List<SporeRecord>, `associations`: List<FrameAssociationRecord>, `focus`: PointRecord?, `workflowId`: kotlin.String, `maxSpores`: kotlin.UInt, `maxAssociations`: kotlin.UInt): FrameRecord {
+    @Throws(FfiException::class) fun `buildRenderFrame`(`bodies`: List<FrameBodyRecord>, `connections`: List<FrameConnectionRecord>, `attacked`: List<FrameTetherRecord>, `preview`: FrameTetherRecord?, `branches`: List<FrameBranchRecord>, `spores`: List<SporeRecord>, `associations`: List<FrameAssociationRecord>, `focus`: PointRecord?, `workflowId`: kotlin.String, `maxSpores`: kotlin.UInt, `maxAssociations`: kotlin.UInt): FrameRecord {
             return FfiConverterTypeFrameRecord.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_build_render_frame(
@@ -28492,7 +29015,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterSequenceTypeFrameBodyRecord.lower(`bodies`),
         FfiConverterSequenceTypeFrameConnectionRecord.lower(`connections`),
-        FfiConverterOptionalTypeFrameTetherRecord.lower(`attacked`),
+        FfiConverterSequenceTypeFrameTetherRecord.lower(`attacked`),
         FfiConverterOptionalTypeFrameTetherRecord.lower(`preview`),
         FfiConverterSequenceTypeFrameBranchRecord.lower(`branches`),
         FfiConverterSequenceTypeSporeRecord.lower(`spores`),

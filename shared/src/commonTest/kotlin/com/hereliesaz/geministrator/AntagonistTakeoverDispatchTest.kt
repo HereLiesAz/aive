@@ -105,7 +105,7 @@ class AntagonistTakeoverDispatchTest {
             // A spent ceiling parks the taken work under the Antagonist, and nothing else.
             val spentCeiling = budgeted.copy(taskRuns = budgeted.taskRuns + (TaskDefinitionId("antagonist-spent") to TaskRun(
                 TaskRunId("r-antagonist-spent"), TaskDefinitionId("antagonist-spent"), TaskRunStatus.Completed, assignedRoleId = antagonist.id,
-                usage = com.hereliesaz.geministrator.domain.TaskUsage(inputTokens = requireNotNull(budgeted.takeover?.antagonistTokenCeiling)),
+                usage = com.hereliesaz.geministrator.domain.TaskUsage(inputTokens = requireNotNull(budgeted.takeovers.single().antagonistTokenCeiling)),
             )))
             provider.requests.clear()
             val parked = engine.dispatchReadyTasks(project, definition, spentCeiling, nowEpochMillis = 2)

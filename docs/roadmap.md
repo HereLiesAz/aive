@@ -120,9 +120,6 @@ Each needs one real run. Write the result in the changelog and delete the line.
 ## 11. Owner's decisions
 Each line gives the question, then what happens until it is answered.
 
-**Ecology**
-- More than one Antagonist per swarm, by the swarm's size (the owner is considering it, 2026-12-30)? Proposed: one for every five creatures, rounded up, each with its own case and at most one takeover, no two against one creature. One per swarm until answered.
-
 **Memory and habits**
 - Should banks outside every project (imported chats, role lessons, conversations with no run) reach other prompts? They reach only their own lineage.
 - May the unused files of the `memory-layer-epoch8` release be deleted? All 54 files are still published.

@@ -226,7 +226,7 @@ class ApplicationRuntime private constructor(
     private fun scoreAsItHappens(definition: WorkflowDefinition, run: WorkflowRun) {
         if (queenScoreStore == null) return
         val signature = listOf(
-            run.status, run.takeover?.approvedBy, run.knownCostUsd(),
+            run.status, run.takeovers.map { it.approvedBy }, run.knownCostUsd(),
             run.taskRuns.values.map { Triple(it.taskDefinitionId.value, it.status, it.attempt) },
         ).hashCode()
         if (withPlatformLock(scoredSignatures) { scoredSignatures.put(run.id.value, signature) } == signature) return
@@ -3365,7 +3365,7 @@ class ApplicationRuntime private constructor(
             val review = liveRun(run.id)?.queenReview?.state
             val plea = takeoverPleas[run.id.value]?.let { host ->
                 com.hereliesaz.geministrator.queen.QueenNote(
-                    id = com.hereliesaz.geministrator.queen.queenNoteId(run.id.value, "antagonist", "takeover"),
+                    id = com.hereliesaz.geministrator.queen.queenNoteId(run.id.value, "antagonist", "takeover:$host"),
                     voice = com.hereliesaz.geministrator.queen.QueenVoice.AntagonistAsks,
                     args = listOf(com.hereliesaz.geministrator.queen.queenSlot(host)),
                     takeover = com.hereliesaz.geministrator.queen.QueenTakeoverRef(run.id.value),
@@ -3470,7 +3470,7 @@ class ApplicationRuntime private constructor(
         val snapshot = run.current
         val ended = snapshot.state.run
         queenQuarantineLocked(snapshot.definition, ended)
-        if (com.hereliesaz.geministrator.queen.antagonistReviewDue(ended) || ended.antagonistAttack != null ||
+        if (com.hereliesaz.geministrator.queen.antagonistReviewDue(ended) || ended.antagonistAttacks.isNotEmpty() ||
             takeoverPleas.containsKey(ended.id.value) || antagonistWatch.hasWork(ended.id.value)) {
             try {
                 val settled = antagonistWatchLocked(snapshot.state, nowEpochMillis())

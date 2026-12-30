@@ -483,15 +483,14 @@ internal fun runScores(
             ScoreArea.RunEnd, ScoreSignalSource.RunOutcome, "run:$runId", points, runId,
             "$words, $retried retr${if (retried == 1) "y" else "ies"}, cost $$cost", finished, retried,
         )
-        // Her own ruling only: a takeover the keeper allowed was not hers. It shows its outcome when the run finishes or fails.
-        val takeover = run.takeover
-        if (takeover != null && takeover.approvedBy == TakeoverApprover.Queen && status != WorkflowRunStatus.Cancelled &&
-            !providerEnded
-        ) {
+        // Her own rulings only: a takeover the keeper allowed was not hers. Each shows its outcome when the run finishes or fails.
+        val hersTaken = run.takeovers.filter { it.approvedBy == TakeoverApprover.Queen }
+        if (status != WorkflowRunStatus.Cancelled && !providerEnded) for (takeover in hersTaken) {
             val held = status == WorkflowRunStatus.Completed
             val host = takeover.hostRoleId.value
             settle(
-                ScoreArea.AntagonistPlea, ScoreSignalSource.AntagonistRulingOutcome, "plea:$runId",
+                ScoreArea.AntagonistPlea, ScoreSignalSource.AntagonistRulingOutcome,
+                if (takeover.seat == 0) "plea:$runId" else "plea:$runId:${takeover.seat}",
                 values[if (held) ScoreValue.PleaHeld else ScoreValue.PleaFailed], host,
                 "takeover you allowed, the run ${if (held) "finished" else "failed"} " +
                     "(let the Antagonist take over ${scoreWord(host)})",

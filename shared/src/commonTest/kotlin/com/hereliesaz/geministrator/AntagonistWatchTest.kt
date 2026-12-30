@@ -34,15 +34,15 @@ class AntagonistWatchTest {
     fun theWatchKnowsWhatIsStillWaitingToBeApplied() = runTest {
         val watch = AntagonistWatch()
         assertFalse(watch.hasWork("r"))
-        watch.leaveAttack("r", RoleDefinitionId("x"), AntagonistStage.Auditing)
+        watch.leaveAttack("r", 0, RoleDefinitionId("x"), AntagonistStage.Auditing)
         assertTrue(watch.hasWork("r"))
-        watch.takeAttack("r")
+        watch.take("r")
         assertFalse(watch.hasWork("r"))
         watch.begin("r", 1, false)
         assertTrue(watch.hasWork("r")) // in flight
         watch.end("r")
         assertFalse(watch.hasWork("r"))
-        watch.leaveEscalation("r", RoleDefinitionId("x"), "plea")
+        watch.leaveEscalation("r", Escalation(0, RoleDefinitionId("x"), "plea"))
         assertTrue(watch.hasWork("r"))
     }
 }

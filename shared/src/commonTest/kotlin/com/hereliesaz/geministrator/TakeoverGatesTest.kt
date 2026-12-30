@@ -28,19 +28,19 @@ class TakeoverGatesTest {
         val gates = TakeoverGates(persistence, watch)
         val run = run().also { persistence.runs.put(it) }
 
-        watch.leaveEscalation(run.id.value, host.id, "I would do it better.")
-        watch.leaveEscalation(run.id.value, host.id, "I would do it better.") // sent up twice: still one gate
+        watch.leaveEscalation(run.id.value, Escalation(0, host.id, "I would do it better."))
+        watch.leaveEscalation(run.id.value, Escalation(0, host.id, "I would do it better.")) // sent up twice: still one gate
         val waiting = gates.apply(run, 10)
-        assertNull(waiting.takeover) // nothing is granted by asking
+        assertNull(waiting.takeovers.firstOrNull()) // nothing is granted by asking
         val open = persistence.approvalGates.unresolved(run.id)
         assertEquals(1, open.size)
         assertEquals(ApprovalGateKind.AntagonistTakeover, open.single().kind)
         assertTrue(open.single().requiresHuman)
         assertTrue("I would do it better." in open.single().reason)
-        assertNull(gates.apply(waiting, 11).takeover) // still waiting; no cycle grants it
+        assertNull(gates.apply(waiting, 11).takeovers.firstOrNull()) // still waiting; no cycle grants it
 
         assertTrue(gates.decide(run, approved = true, nowEpochMillis = 12))
-        val granted = assertNotNull(gates.apply(run, 13).takeover)
+        val granted = assertNotNull(gates.apply(run, 13).takeovers.firstOrNull())
         assertEquals(host.id, granted.hostRoleId)
         assertEquals(TakeoverApprover.Keeper, granted.approvedBy)
         assertFalse(gates.decide(run, approved = true, nowEpochMillis = 14)) // nothing left waiting
@@ -52,13 +52,13 @@ class TakeoverGatesTest {
         val watch = AntagonistWatch()
         val gates = TakeoverGates(persistence, watch)
         val run = run().also { persistence.runs.put(it) }
-        watch.leaveEscalation(run.id.value, host.id, "plea")
+        watch.leaveEscalation(run.id.value, Escalation(0, host.id, "plea"))
         gates.apply(run, 1)
         assertTrue(gates.decide(run, approved = false, nowEpochMillis = 2))
-        assertNull(gates.apply(run, 3).takeover)
+        assertNull(gates.apply(run, 3).takeovers.firstOrNull())
         assertEquals(ApprovalGateStatus.Rejected, persistence.approvalGates.get(com.hereliesaz.geministrator.queen.antagonistTakeoverGateId(run.id.value, host.id.value))?.status)
         // Sent up again, the same gate is still the keeper's earlier no: it is not reopened.
-        watch.leaveEscalation(run.id.value, host.id, "plea")
+        watch.leaveEscalation(run.id.value, Escalation(0, host.id, "plea"))
         gates.apply(run, 4)
         assertTrue(persistence.approvalGates.unresolved(run.id).isEmpty())
     }
@@ -68,14 +68,14 @@ class TakeoverGatesTest {
         val persistence = InMemoryWorkflowPersistence()
         val run = run().also { persistence.runs.put(it) }
         val before = AntagonistWatch()
-        before.leaveEscalation(run.id.value, host.id, "plea")
+        before.leaveEscalation(run.id.value, Escalation(0, host.id, "plea"))
         TakeoverGates(persistence, before).apply(run, 1)
         // The app restarts: a new watch knows nothing, and the gate is found again from the store.
         val after = AntagonistWatch()
         val gates = TakeoverGates(persistence, after)
-        assertNull(gates.apply(run, 2).takeover)
+        assertNull(gates.apply(run, 2).takeovers.firstOrNull())
         gates.decide(run, approved = true, nowEpochMillis = 3)
-        assertEquals(TakeoverApprover.Keeper, gates.apply(run, 4).takeover?.approvedBy)
+        assertEquals(TakeoverApprover.Keeper, gates.apply(run, 4).takeovers.firstOrNull()?.approvedBy)
     }
 
     @Test
@@ -83,7 +83,7 @@ class TakeoverGatesTest {
         val persistence = InMemoryWorkflowPersistence()
         val watch = AntagonistWatch()
         val taken = com.hereliesaz.geministrator.queen.grantTakeover(run(), host, TakeoverApprover.Queen, "p", 1)!!
-        watch.leaveEscalation(taken.id.value, host.id, "second try")
+        watch.leaveEscalation(taken.id.value, Escalation(0, host.id, "second try"))
         TakeoverGates(persistence, watch).apply(taken, 2)
         assertTrue(persistence.approvalGates.unresolved(taken.id).isEmpty())
     }

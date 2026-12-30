@@ -96,8 +96,8 @@ internal data class SpatialHiveScene(
     val creatures: List<SpatialCreature>,
     val connections: List<SpatialConnection>,
     val memory: SpatialMemoryProjection,
-    /** The connecting tissue the Antagonist is attacking or burrowed into, from the run's record of its case; null when none. */
-    val attacked: SpatialAttackedTissue? = null,
+    /** The connecting tissues the Antagonists are attacking or burrowed into, from the run's record of their cases. */
+    val attacked: List<SpatialAttackedTissue> = emptyList(),
     /** The bodies of shared creatures (`CreatureRoam.kt`), each with the task it came from; null when it has not moved. */
     val riders: Map<String, String?> = emptyMap(),
     /** Who consulted whom, as (asker, asked) creature ids: a strand of its own, never a dependency. */
@@ -185,35 +185,51 @@ internal fun projectSpatialHive(
             synapseStrength(tissue.synapses[link.from to link.to]))
     }
     val everywhere = positions + (nucleus.id to SpatialPoint.Origin)
-    val attacked = attackedTissue(run, connections, everywhere)
-    val antagonist = SpatialCreature(SPATIAL_ANTAGONIST_ID, "Antagonist", null,
-        antagonistSite(run, positions.getValue(SPATIAL_ANTAGONIST_ID), everywhere, attacked),
-        spatialSeed(SPATIAL_ANTAGONIST_ID), H2g2WorkflowState.Pending, SpatialForm.Antagonist)
-    val atWork = attacked != null || run.takeover != null
+    val attacked = attackedTissues(run, connections, everywhere)
+    // One body for each Antagonist the run records at work.
+    val antagonists = (attacked.map { it.seat } + run.takeovers.map { it.seat }).distinct().sorted().map { seat ->
+        val id = antagonistBodyId(seat)
+        val resting = positions.getValue(SPATIAL_ANTAGONIST_ID) + SpatialPoint(seat * ANTAGONIST_SEAT_SPACING, 0f, 0f)
+        SpatialCreature(id, "Antagonist", null,
+            antagonistSite(run, resting, everywhere, attacked.firstOrNull { it.seat == seat }, seat),
+            spatialSeed(id), H2g2WorkflowState.Pending, SpatialForm.Antagonist)
+    }
     val riders = creatures.mapNotNull { creature ->
         (tissue.roaming.roam[creature.id] as? CreatureRoam.Rider)?.let { creature.id to it.from?.takeIf(visible::contains) }
     }.toMap()
-    return SpatialHiveScene(run.id.value, run.workflowDefinitionId.value, nucleus, if (atWork) creatures + antagonist else creatures, connections, memory, attacked, riders,
+    return SpatialHiveScene(run.id.value, run.workflowDefinitionId.value, nucleus, creatures + antagonists, connections, memory, attacked, riders,
         tissue.consultations.filter { (asker, asked) -> asker in visible && asked in visible })
 }
 
 /** How far from a host creature's centre the Antagonist's body lies once it has taken the creature's role. */
 internal val ANTAGONIST_HOST_OFFSET = SpatialPoint(1.3f, 0.8f, 0f)
 
-/** The connecting tissue the Antagonist's case is against: [from] to [to], and how far it has got. */
-internal data class SpatialAttackedTissue(val from: String, val to: String, val stage: com.hereliesaz.geministrator.domain.AntagonistStage)
+/** The connecting tissue the case of the Antagonist in [seat] is against: [from] to [to], and how far it has got. */
+internal data class SpatialAttackedTissue(
+    val from: String, val to: String, val stage: com.hereliesaz.geministrator.domain.AntagonistStage, val seat: Int = 0,
+)
+
+/** How far apart the resting sites of two Antagonists are. */
+internal const val ANTAGONIST_SEAT_SPACING = 1.6f
+
+/** The body of the Antagonist in [seat]; the first keeps the plain identity. */
+internal fun antagonistBodyId(seat: Int): String = if (seat == 0) SPATIAL_ANTAGONIST_ID else "$SPATIAL_ANTAGONIST_ID:$seat"
 
 /**
- * The connection the run's record of the Antagonist's case is about: one of the connecting tissues attached to the creature of the
- * role it is attacking (the first, by id, of the connections touching that role's tasks). Null when the run records no case, or the
- * scene holds no such connection.
+ * For each case the run records, one of the connecting tissues attached to the creature of the role it is against: the first, by id,
+ * of the connections touching that role's tasks that no earlier case lies over (the first at all when they all do). A case whose
+ * creature has no connection in the scene is left out.
  */
-internal fun attackedTissue(run: WorkflowRun, connections: List<SpatialConnection>, positions: Map<String, SpatialPoint>): SpatialAttackedTissue? {
-    val attack = run.antagonistAttack ?: return null
-    val nodes = run.taskRuns.values.filter { it.assignedRoleId == attack.hostRoleId }.map { it.taskDefinitionId.value }.toSet()
-    val link = connections.filter { (it.from in nodes || it.to in nodes) && it.from in positions && it.to in positions }
-        .minWithOrNull(compareBy({ it.from }, { it.to })) ?: return null
-    return SpatialAttackedTissue(link.from, link.to, attack.stage)
+internal fun attackedTissues(run: WorkflowRun, connections: List<SpatialConnection>, positions: Map<String, SpatialPoint>): List<SpatialAttackedTissue> {
+    val found = mutableListOf<SpatialAttackedTissue>()
+    for (attack in run.antagonistAttacks.sortedBy { it.seat }) {
+        val nodes = run.taskRuns.values.filter { it.assignedRoleId == attack.hostRoleId }.map { it.taskDefinitionId.value }.toSet()
+        val links = connections.filter { (it.from in nodes || it.to in nodes) && it.from in positions && it.to in positions }
+            .sortedWith(compareBy({ it.from }, { it.to }))
+        val link = links.firstOrNull { link -> found.none { it.from == link.from && it.to == link.to } } ?: links.firstOrNull() ?: continue
+        found += SpatialAttackedTissue(link.from, link.to, attack.stage, attack.seat)
+    }
+    return found
 }
 
 /** The point on the attacked tissue's own cord that the Antagonist attacks and burrows at: its middle. */
@@ -227,23 +243,26 @@ internal fun tissuePoint(tissue: SpatialAttackedTissue, positions: Map<String, S
 internal val ANTAGONIST_ATTACK_OFFSET = SpatialPoint(0f, .75f, 0f)
 
 /**
- * Where the Antagonist's body is, drawn only from the run's records. Once a takeover is recorded, against the creature whose work it
+ * Where the body of the Antagonist in [seat] is, drawn only from the run's records. Once a takeover is recorded, against the creature whose work it
  * acts for (the first task it has started in the taken role, else the first of that role's work not yet begun). Before that, while the
  * run records a case: attacking one of the connecting tissues of the creature (writing its audit), then burrowed into that tissue
  * (the queen hearing both sides); it does not enter the creature until a takeover is accepted. Otherwise at its own resting site.
  * Anything the runtime has not recorded (searching, approaching) moves nothing, so the scene never shows more than happened.
  */
 internal fun antagonistSite(
-    run: WorkflowRun, resting: SpatialPoint, positions: Map<String, SpatialPoint>, attacked: SpatialAttackedTissue? = null,
+    run: WorkflowRun, resting: SpatialPoint, positions: Map<String, SpatialPoint>, attacked: SpatialAttackedTissue? = null, seat: Int = 0,
 ): SpatialPoint {
-    val takeover = run.takeover
+    val takeover = run.takeovers.firstOrNull { it.seat == seat }
     if (takeover == null) {
         val tissue = attacked ?: return resting
         val at = tissuePoint(tissue, positions) ?: return resting
         return if (tissue.stage == com.hereliesaz.geministrator.domain.AntagonistStage.Auditing) at + ANTAGONIST_ATTACK_OFFSET else at
     }
+    // With several takeovers, the steps this one acts in are those the run's own copy of the hive gave its host.
+    val given = run.definitionSnapshot?.tasks.orEmpty().filter { it.roleId == takeover.hostRoleId }.map { it.id }.toSet()
     val acting = run.taskRuns.values.filter {
-        it.assignedRoleId == com.hereliesaz.geministrator.domain.BuiltInRoles.Antagonist.id
+        it.assignedRoleId == com.hereliesaz.geministrator.domain.BuiltInRoles.Antagonist.id &&
+            (run.takeovers.size == 1 || it.taskDefinitionId in given)
     }.sortedBy { it.taskDefinitionId.value }
     val waiting = run.taskRuns.values.filter {
         it.assignedRoleId == takeover.hostRoleId && it.canPassToTakeover()

@@ -115,20 +115,22 @@ Trophic factor is limited. A consumer releases one read's worth (4), or one appr
 
 ## The Antagonist
 
+**How many.** A swarm has one Antagonist for every five creatures, or part of five, and at least one (ruled 2026-12-30). Each puts its case for a takeover at most twice and holds at most one takeover; what is said back and forth within one hearing is part of that one case. No two take, or argue against, the same role. They share the one role (its instructions and its model) and look in turn, each told what the others already have. The rules are `aive_core::antagonist`.
+
 A required agent, alongside the queen. It is always in the active roster, even when a saved roster leaves it out or marks it disabled; the keeper's edits to its instructions stand. It is known by its role ID as well as its name, so renaming it changes nothing here.
 
 **What it does not do.** It does not mutate, give birth, starve or die. It is never a parent or a pollinator, is never retired, and builds no Echo.
 
 **What it does.** It looks for all weak spots, so it sees every creature in the hive and the numbers it has earned. A criticism it returns lowers a producer's Echo by the same rule as any reviewer's.
 
-**Unasked reviews.** While a run is live and new work has ended since its last look (three times at most), and once more when the run ends, it makes a review nobody asked for. It reads the run and every role's session as scrubbed, read-only text, thinking included, which is sent to its configured model. The run keeps its findings and the role it asked to act for, if any (`WorkflowRun.antagonistReviews`). There is no grade: it begins from the principle that no role is capable until its work shows it.
+**Unasked reviews.** While a run is live and new work has ended since its last look (three times at most), and once more when the run ends, each makes a review nobody asked for. It reads the run and every role's session as scrubbed, read-only text, thinking included, which is sent to its configured model. The run keeps its findings and the role it asked to act for, if any (`WorkflowRun.antagonistReviews`). There is no grade: it begins from the principle that no role is capable until its work shows it.
 
-**The case.** It argues incompetence: that an agent cannot be trusted with its job and that the Antagonist could do it better. The run records the case (`WorkflowRun.antagonistAttack`): Auditing while it writes, Assessing while the queen hears both sides. If the queen or the keeper is not persuaded, the record is cleared.
+**The case.** It argues incompetence: that an agent cannot be trusted with its job and that the Antagonist could do it better. The run records the case (`WorkflowRun.antagonistAttacks`): Auditing while it writes, Assessing while the queen hears both sides. If the queen or the keeper is not persuaded, the record is cleared.
 
-**The plea.** It is put to the queen as a conversation ([Collective cognition](architecture/COLLECTIVE_COGNITION.md)). Nobody scores it. Only the queen's own report of being persuaded grants the takeover. At most three pleas a run; one that persuades nobody spends nothing.
+**The plea.** It is put to the queen as a conversation ([Collective cognition](architecture/COLLECTIVE_COGNITION.md)). Nobody scores it. Only the queen's own report of being persuaded grants the takeover. Each Antagonist puts at most two cases to her (`WorkflowRun.antagonistCases`); one that persuades nobody does not use its takeover.
 
 **Who decides.** The queen grants it herself only when she was persuaded and says it is hers to decide. If she says it is the keeper's, or her answer cannot be read, it becomes an approval gate the keeper alone can answer, on a card with **Let it take over** and **No**. That gate is never delegated and is found again after a restart.
 
-**The takeover.** One per run; a rerun starts without it. Only work that has not begun passes, and it passes to the Antagonist itself: the task run carries the Antagonist's ID, with the role's authorities, capabilities, surfaces, tool ceiling and provider and no more. Its budget is its own plus what the role had left when the takeover was granted. Work already begun never moves, so nothing runs twice, and a retry of work the Antagonist began stays with it. What it then does, earns or breaks is its own, never the role's.
+**The takeover.** One for each Antagonist; a rerun starts without them. Only work that has not begun passes, and it passes to the Antagonist itself: the task run carries the Antagonist's ID, with the role's authorities, capabilities, surfaces, tool ceiling and provider and no more. A takeover brings the Antagonists their own budget plus what the role had left when it was granted, and they spend from one total. Work already begun never moves, so nothing runs twice, and a retry of work the Antagonist began stays with it. What it then does, earns or breaks is its own, never the role's.
 
 How each stage is drawn is in [Light in the spatial hive](Ecology-and-the-Swarm.md#light-in-the-spatial-hive).
