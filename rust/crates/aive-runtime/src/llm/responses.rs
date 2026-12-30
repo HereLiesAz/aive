@@ -3,7 +3,7 @@
 
 use super::chat::{ChatFailure, ChatResult, LlmChunk, Usage};
 use super::client::ChatRequest;
-use super::decode::{require_terminated, OutputCap, StreamDecoder};
+use super::decode::{parse_event, require_terminated, OutputCap, StreamDecoder};
 use serde_json::Value;
 
 /// A request for `{base_url}/responses` with a bearer key. The caller supplies
@@ -13,7 +13,7 @@ pub fn responses_request(base_url: &str, api_key: &str, body: Value) -> ChatRequ
         url: format!("{}/responses", base_url.trim_end_matches('/')),
         api_key: Some(api_key.into()),
         headers: vec![],
-        body,
+        body: body.to_string().into_bytes(),
     }
 }
 
@@ -86,8 +86,7 @@ impl StreamDecoder for ResponsesDecoder {
         data: &str,
         out: &mut Vec<LlmChunk>,
     ) -> Result<(), ChatFailure> {
-        let v: Value = serde_json::from_str(data)
-            .map_err(|e| ChatFailure(format!("OpenAI stream sent unreadable data: {e}")))?;
+        let v: Value = parse_event(data, "OpenAI")?;
         let delta = v
             .get("delta")
             .and_then(Value::as_str)
@@ -118,14 +117,18 @@ impl StreamDecoder for ResponsesDecoder {
                     .and_then(|r| r.get("incomplete_details"))
                     .and_then(|d| d.get("reason"))
                     .and_then(Value::as_str);
-                return Err(ChatFailure(if reason == Some("max_output_tokens") {
-                    "OpenAI response was truncated at the output-token limit (max_output_tokens); output is incomplete".into()
+                let usage = usage_of(response);
+                return Err(if reason == Some("max_output_tokens") {
+                    ChatFailure::truncated("OpenAI response was truncated at the output-token limit (max_output_tokens); output is incomplete", usage)
                 } else {
-                    format!("OpenAI response incomplete: {}", detail(response))
-                }));
+                    ChatFailure::spent(
+                        format!("OpenAI response incomplete: {}", detail(response)),
+                        usage,
+                    )
+                });
             }
             "response.failed" => {
-                return Err(ChatFailure(format!(
+                return Err(ChatFailure::plain(format!(
                     "OpenAI response failed: {}",
                     detail(v.get("response"))
                 )))
@@ -135,7 +138,7 @@ impl StreamDecoder for ResponsesDecoder {
                     .get("message")
                     .and_then(Value::as_str)
                     .map_or_else(|| data.chars().take(300).collect(), String::from);
-                return Err(ChatFailure(format!("OpenAI stream error: {msg}")));
+                return Err(ChatFailure::plain(format!("OpenAI stream error: {msg}")));
             }
             _ => {}
         }
@@ -145,8 +148,9 @@ impl StreamDecoder for ResponsesDecoder {
     fn finish(self: Box<Self>, _out: &mut Vec<LlmChunk>) -> Result<ChatResult, ChatFailure> {
         require_terminated(self.completed, "OpenAI")?;
         if self.text.trim().is_empty() {
-            return Err(ChatFailure(
-                "OpenAI response did not contain output text".into(),
+            return Err(ChatFailure::spent(
+                "OpenAI response did not contain output text",
+                self.usage,
             ));
         }
         let thinking = self.thinking.trim();
@@ -161,6 +165,7 @@ impl StreamDecoder for ResponsesDecoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::llm::chat::FailureNature::{Plain, Spent, Truncated};
 
     fn run(events: &[&str]) -> (Vec<LlmChunk>, Result<ChatResult, ChatFailure>) {
         let mut d: Box<dyn StreamDecoder> = Box::new(ResponsesDecoder::new(1000));
@@ -214,30 +219,33 @@ mod tests {
         ]);
         assert!(trunc
             .unwrap_err()
-            .0
+            .message
             .contains("truncated at the output-token limit"));
         let (_, other) = run(&[
             r#"{"type":"response.incomplete","response":{"incomplete_details":{"reason":"content_filter"}}}"#,
         ]);
         assert_eq!(
-            other.unwrap_err().0,
+            other.unwrap_err().message,
             "OpenAI response incomplete: content_filter"
         );
         let (_, failed) =
             run(&[r#"{"type":"response.failed","response":{"error":{"message":"server_error"}}}"#]);
         assert_eq!(
-            failed.unwrap_err().0,
+            failed.unwrap_err().message,
             "OpenAI response failed: server_error"
         );
         let (_, nodetail) = run(&[r#"{"type":"response.failed","response":{}}"#]);
-        assert_eq!(nodetail.unwrap_err().0, "OpenAI response failed: no detail");
+        assert_eq!(
+            nodetail.unwrap_err().message,
+            "OpenAI response failed: no detail"
+        );
         let (_, err) = run(&[r#"{"type":"error","message":"rate"}"#]);
-        assert_eq!(err.unwrap_err().0, "OpenAI stream error: rate");
+        assert_eq!(err.unwrap_err().message, "OpenAI stream error: rate");
         let (_, cut) = run(&[r#"{"type":"response.output_text.delta","delta":"x"}"#]);
-        assert!(cut.unwrap_err().0.contains("output is incomplete"));
+        assert!(cut.unwrap_err().message.contains("output is incomplete"));
         let (_, empty) = run(&[DONE]);
         assert_eq!(
-            empty.unwrap_err().0,
+            empty.unwrap_err().message,
             "OpenAI response did not contain output text"
         );
     }
@@ -247,5 +255,26 @@ mod tests {
         let r = responses_request("https://api.openai.com/v1", "k", serde_json::json!({}));
         assert_eq!(r.url, "https://api.openai.com/v1/responses");
         assert_eq!(r.api_key.as_deref(), Some("k"));
+    }
+
+    #[test]
+    fn a_failure_says_its_kind_and_what_was_billed() {
+        let billed = Usage {
+            prompt_tokens: Some(9),
+            completion_tokens: Some(3),
+            cached_tokens: None,
+        };
+        for (reason, nature) in [("max_output_tokens", Truncated), ("content_filter", Spent)] {
+            let event = format!(
+                r#"{{"type":"response.incomplete","response":{{"usage":{{"input_tokens":9,"output_tokens":3}},"incomplete_details":{{"reason":"{reason}"}}}}}}"#
+            );
+            let f = run(&[&event]).1.unwrap_err();
+            assert_eq!((f.nature, f.usage), (nature, billed), "{reason}");
+        }
+        assert_eq!(run(&[DONE]).1.unwrap_err().nature, Spent);
+        let f = run(&[r#"{"type":"response.failed","response":{}}"#])
+            .1
+            .unwrap_err();
+        assert_eq!((f.nature, f.usage), (Plain, Usage::default()));
     }
 }

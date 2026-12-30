@@ -31,6 +31,13 @@ import java.nio.charset.CodingErrorAction
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 // This is a helper for safely working with byte buffers returned from the Rust code.
 // A rust-owned buffer is represented by its capacity, its current length, and a
@@ -967,6 +974,18 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_method_myceliuminstances_tuft_bytes(
     ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativellmstream_next(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativemcpserver_exchange(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativemcpserver_stop(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativeruntime_shutdown(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativeruntime_start_mcp_server(
+    ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativeruntime_stream_llm(
+    ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_candidates_by_terms(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativebank_clerk_nodes_without_vectors(
@@ -1057,6 +1076,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativerunmachine_step_passes(
     ): Int
+    external fun uniffi_aive_ffi_checksum_constructor_nativeruntime_new(
+    ): Int
     external fun uniffi_aive_ffi_checksum_constructor_nativebank_open(
     ): Int
     external fun uniffi_aive_ffi_checksum_constructor_nativehabitobservers_new(
@@ -1113,6 +1134,32 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_method_myceliuminstances_tuft_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_aive_ffi_fn_clone_nativellmstream(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_free_nativellmstream(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aive_ffi_fn_method_nativellmstream_next(`ptr`: Long,
+    ): Long
+    external fun uniffi_aive_ffi_fn_clone_nativemcpserver(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_free_nativemcpserver(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aive_ffi_fn_method_nativemcpserver_exchange(`ptr`: Long,`message`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_aive_ffi_fn_method_nativemcpserver_stop(`ptr`: Long,
+    ): Long
+    external fun uniffi_aive_ffi_fn_clone_nativeruntime(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_free_nativeruntime(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aive_ffi_fn_constructor_nativeruntime_new(uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_method_nativeruntime_shutdown(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_aive_ffi_fn_method_nativeruntime_start_mcp_server(`ptr`: Long,`command`: RustBuffer.ByValue,`workingDirectory`: RustBuffer.ByValue,`environment`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_method_nativeruntime_stream_llm(`ptr`: Long,`format`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_aive_ffi_fn_clone_nativebank(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_aive_ffi_fn_free_nativebank(`handle`: Long,uniffi_out_err: Pointer, 
@@ -1880,6 +1927,24 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_method_myceliuminstances_tuft_bytes() and 0xFFFF) != 6967) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativellmstream_next() and 0xFFFF) != 55591) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativemcpserver_exchange() and 0xFFFF) != 58990) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativemcpserver_stop() and 0xFFFF) != 32588) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativeruntime_shutdown() and 0xFFFF) != 51058) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativeruntime_start_mcp_server() and 0xFFFF) != 20919) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativeruntime_stream_llm() and 0xFFFF) != 45627) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_method_nativebank_candidates_by_terms() and 0xFFFF) != 45981) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2015,6 +2080,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_method_nativerunmachine_step_passes() and 0xFFFF) != 37081) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_constructor_nativeruntime_new() and 0xFFFF) != 22544) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_constructor_nativebank_open() and 0xFFFF) != 40334) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2046,6 +2114,50 @@ public fun uniffiEnsureInitialized() {
 }
 
 // Async support
+// Async return type handlers
+
+internal const val UNIFFI_RUST_FUTURE_POLL_READY = 0.toByte()
+internal const val UNIFFI_RUST_FUTURE_POLL_WAKE = 1.toByte()
+
+internal val uniffiContinuationHandleMap = UniffiHandleMap<CancellableContinuation<Byte>>()
+
+// FFI type for Rust future continuations
+internal object uniffiRustFutureContinuationCallbackImpl: UniffiRustFutureContinuationCallback {
+    override fun callback(data: Long, pollResult: Byte) {
+        uniffiContinuationHandleMap.remove(data).resume(pollResult)
+    }
+}
+
+internal suspend fun<T, F, E: kotlin.Exception> uniffiRustCallAsync(
+    rustFuture: Long,
+    pollFunc: (Long, UniffiRustFutureContinuationCallback, Long) -> Unit,
+    // Takes a pointer to the call status, see `UniffiRustCallStatusBuffer`.
+    completeFunc: (Long, Pointer) -> F,
+    freeFunc: (Long) -> Unit,
+    liftFunc: (F) -> T,
+    errorHandler: UniffiRustCallStatusErrorHandler<E>
+): T {
+    try {
+        do {
+            val pollResult = suspendCancellableCoroutine<Byte> { continuation ->
+                pollFunc(
+                    rustFuture,
+                    uniffiRustFutureContinuationCallbackImpl,
+                    uniffiContinuationHandleMap.insert(continuation)
+                )
+            }
+        } while (pollResult != UNIFFI_RUST_FUTURE_POLL_READY);
+
+        // Polling takes no call status. Completing does, and runs on whichever thread resumed
+        // this coroutine. That's fine: the call doesn't suspend, so it acquires and releases a
+        // status buffer of that thread around a single synchronous FFI call.
+        return liftFunc(
+            uniffiRustCallWithError(errorHandler, { status -> completeFunc(rustFuture, status) })
+        )
+    } finally {
+        freeFunc(rustFuture)
+    }
+}
 
 // Public interface members begin here.
 
@@ -5082,6 +5194,602 @@ public object FfiConverterTypeNativeLiveSwarm: FfiConverter<NativeLiveSwarm, Lon
 
 
 /**
+ * One request in progress. Releasing it (Kotlin's `close`) abandons the request and its connection.
+ */
+public interface NativeLlmStreamInterface {
+    
+    /**
+     * Waits for the next pieces, or the end. Every piece that arrived comes before the result or
+     * the failure. Cancelling a call loses nothing.
+     */
+    suspend fun `next`(): LlmStreamStep
+    
+    companion object
+}
+
+/**
+ * One request in progress. Releasing it (Kotlin's `close`) abandons the request and its connection.
+ */
+open class NativeLlmStream: Disposable, AutoCloseable, NativeLlmStreamInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aive_ffi_fn_free_nativellmstream(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aive_ffi_fn_clone_nativellmstream(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * Waits for the next pieces, or the end. Every piece that arrived comes before the result or
+     * the failure. Cancelling a call loses nothing.
+     */
+    @Throws(LlmStreamException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `next`() : LlmStreamStep {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_aive_ffi_fn_method_nativellmstream_next(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_aive_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_aive_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_aive_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeLlmStreamStep.lift(it) },
+        // Error FFI converter
+        LlmStreamException.ErrorHandler,
+    )
+    }
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNativeLlmStream: FfiConverter<NativeLlmStream, Long> {
+    override fun lower(value: NativeLlmStream): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): NativeLlmStream {
+        return NativeLlmStream(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): NativeLlmStream {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: NativeLlmStream) = 8UL
+
+    override fun write(value: NativeLlmStream, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * A running local MCP server. Releasing it without [`stop`](Self::stop) kills it at once.
+ */
+public interface NativeMcpServerInterface {
+    
+    /**
+     * Sends one JSON-RPC message (one line of UTF-8). A request returns the server's answer as it
+     * was written; a notification returns nothing. Cancelling tells the server to stop working on it.
+     */
+    suspend fun `exchange`(`message`: kotlin.ByteArray): kotlin.String?
+    
+    /**
+     * Closes the server's input, gives it time to end, then ends it and all it started. Runs to its
+     * end even when the caller is cancelled.
+     */
+    suspend fun `stop`()
+    
+    companion object
+}
+
+/**
+ * A running local MCP server. Releasing it without [`stop`](Self::stop) kills it at once.
+ */
+open class NativeMcpServer: Disposable, AutoCloseable, NativeMcpServerInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aive_ffi_fn_free_nativemcpserver(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aive_ffi_fn_clone_nativemcpserver(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * Sends one JSON-RPC message (one line of UTF-8). A request returns the server's answer as it
+     * was written; a notification returns nothing. Cancelling tells the server to stop working on it.
+     */
+    @Throws(McpServerException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `exchange`(`message`: kotlin.ByteArray) : kotlin.String? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_aive_ffi_fn_method_nativemcpserver_exchange(
+                uniffiHandle,
+                
+        FfiConverterByteArray.lower(`message`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_aive_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_aive_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_aive_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalString.lift(it) },
+        // Error FFI converter
+        McpServerException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Closes the server's input, gives it time to end, then ends it and all it started. Runs to its
+     * end even when the caller is cancelled.
+     */
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `stop`() {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_aive_ffi_fn_method_nativemcpserver_stop(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_aive_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_aive_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_aive_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNativeMcpServer: FfiConverter<NativeMcpServer, Long> {
+    override fun lower(value: NativeMcpServer): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): NativeMcpServer {
+        return NativeMcpServer(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): NativeMcpServer {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: NativeMcpServer) = 8UL
+
+    override fun write(value: NativeMcpServer, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * The native procedure store of one workflow bank (Kotlin `ProcedureStore`).
  */
 public interface NativeProcedureStoreInterface {
@@ -6085,6 +6793,345 @@ public object FfiConverterTypeNativeRunMachine: FfiConverter<NativeRunMachine, L
     override fun allocationSize(value: NativeRunMachine) = 8UL
 
     override fun write(value: NativeRunMachine, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * The one tokio runtime. Making the object starts nothing; the first stream or server does.
+ */
+public interface NativeRuntimeInterface {
+    
+    /**
+     * Ends every server and stream and stops the threads, waiting a bounded few seconds; everything
+     * asked for afterwards is refused. Blocks, so not for a UI thread.
+     */
+    fun `shutdown`()
+    
+    /**
+     * Starts a local MCP server from a fixed argument list, never through a shell, with exactly
+     * `environment`. Without a usable `working_directory` it starts in this process's own.
+     */
+    fun `startMcpServer`(`command`: List<kotlin.String>, `workingDirectory`: kotlin.String?, `environment`: Map<kotlin.String, kotlin.String>): NativeMcpServer
+    
+    /**
+     * POSTs `body` to `url` and reads the answer as a stream of `format`. Returns at once: a refusal
+     * arrives from [`NativeLlmStream::next`]. `headers` carry the key; `body` is sent as it is.
+     */
+    fun `streamLlm`(`format`: LlmStreamFormat, `url`: kotlin.String, `headers`: Map<kotlin.String, kotlin.String>, `body`: kotlin.ByteArray): NativeLlmStream
+    
+    companion object
+}
+
+/**
+ * The one tokio runtime. Making the object starts nothing; the first stream or server does.
+ */
+open class NativeRuntime: Disposable, AutoCloseable, NativeRuntimeInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    /**
+     * A runtime that has not started.
+     */
+    constructor() :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_constructor_nativeruntime_new(
+    
+        _status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_aive_ffi_fn_free_nativeruntime(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_aive_ffi_fn_clone_nativeruntime(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * Ends every server and stream and stops the threads, waiting a bounded few seconds; everything
+     * asked for afterwards is refused. Blocks, so not for a UI thread.
+     */override fun `shutdown`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativeruntime_shutdown(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Starts a local MCP server from a fixed argument list, never through a shell, with exactly
+     * `environment`. Without a usable `working_directory` it starts in this process's own.
+     */
+    @Throws(McpServerException::class)override fun `startMcpServer`(`command`: List<kotlin.String>, `workingDirectory`: kotlin.String?, `environment`: Map<kotlin.String, kotlin.String>): NativeMcpServer {
+            return FfiConverterTypeNativeMcpServer.lift(
+    callWithHandle {
+    uniffiRustCallWithError(McpServerException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativeruntime_start_mcp_server(
+        it,
+        
+        FfiConverterSequenceString.lower(`command`),
+        FfiConverterOptionalString.lower(`workingDirectory`),
+        FfiConverterMapStringString.lower(`environment`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * POSTs `body` to `url` and reads the answer as a stream of `format`. Returns at once: a refusal
+     * arrives from [`NativeLlmStream::next`]. `headers` carry the key; `body` is sent as it is.
+     */
+    @Throws(LlmStreamException::class)override fun `streamLlm`(`format`: LlmStreamFormat, `url`: kotlin.String, `headers`: Map<kotlin.String, kotlin.String>, `body`: kotlin.ByteArray): NativeLlmStream {
+            return FfiConverterTypeNativeLlmStream.lift(
+    callWithHandle {
+    uniffiRustCallWithError(LlmStreamException) { _status ->
+    UniffiLib.uniffi_aive_ffi_fn_method_nativeruntime_stream_llm(
+        it,
+        
+        FfiConverterTypeLlmStreamFormat.lower(`format`),
+        FfiConverterString.lower(`url`),
+        FfiConverterMapStringString.lower(`headers`),
+        FfiConverterByteArray.lower(`body`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNativeRuntime: FfiConverter<NativeRuntime, Long> {
+    override fun lower(value: NativeRuntime): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): NativeRuntime {
+        return NativeRuntime(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): NativeRuntime {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: NativeRuntime) = 8UL
+
+    override fun write(value: NativeRuntime, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -10428,6 +11475,77 @@ public object FfiConverterTypeLiveSnapshotRecord: FfiConverterRustBuffer<LiveSna
             FfiConverterSequenceTypeLightValueRecord.write(value.`pulseRates`, buf)
             FfiConverterSequenceTypeLightValueRecord.write(value.`blue`, buf)
             FfiConverterSequenceTypeLightRecord.write(value.`lights`, buf)
+    }
+}
+
+
+
+/**
+ * The finished generation.
+ */
+data class LlmStreamEnd (
+    /**
+     * The whole answer.
+     */
+    var `text`: kotlin.String
+    , 
+    /**
+     * The whole reasoning, if there was any.
+     */
+    var `thinking`: kotlin.String?
+    , 
+    /**
+     * Prompt tokens billed.
+     */
+    var `inputTokens`: kotlin.Long?
+    , 
+    /**
+     * Output tokens billed.
+     */
+    var `outputTokens`: kotlin.Long?
+    , 
+    /**
+     * Prompt tokens read from the provider's cache.
+     */
+    var `cachedTokens`: kotlin.Long?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLlmStreamEnd: FfiConverterRustBuffer<LlmStreamEnd> {
+    override fun read(buf: ByteBuffer): LlmStreamEnd {
+        return LlmStreamEnd(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LlmStreamEnd) = (
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterOptionalString.allocationSize(value.`thinking`) +
+            FfiConverterOptionalLong.allocationSize(value.`inputTokens`) +
+            FfiConverterOptionalLong.allocationSize(value.`outputTokens`) +
+            FfiConverterOptionalLong.allocationSize(value.`cachedTokens`)
+    )
+
+    override fun write(value: LlmStreamEnd, buf: ByteBuffer) {
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterOptionalString.write(value.`thinking`, buf)
+            FfiConverterOptionalLong.write(value.`inputTokens`, buf)
+            FfiConverterOptionalLong.write(value.`outputTokens`, buf)
+            FfiConverterOptionalLong.write(value.`cachedTokens`, buf)
     }
 }
 
@@ -16354,6 +17472,605 @@ public object FfiConverterTypeInjectionVerdict: FfiConverterRustBuffer<Injection
 }
 
 
+
+
+
+
+
+/**
+ * Why a stream failed. Each variant is one of Kotlin's failures; `reason` and `body` are
+ * already scrubbed of credentials.
+ */
+sealed class LlmStreamException: kotlin.Exception() {
+    
+    /**
+     * Refused before any output: Kotlin's `StreamRejected`, which the option retries read.
+     */
+    class Rejected(
+        
+        /**
+         * HTTP status.
+         */
+        val `status`: kotlin.Int, 
+        
+        /**
+         * The start of the response body.
+         */
+        val `body`: kotlin.String, 
+        
+        /**
+         * The server's `Retry-After`, capped.
+         */
+        val `retryAfterMillis`: kotlin.Long?
+        ) : LlmStreamException() {
+        override val message
+            get() = "status=${ `status` }, body=${ `body` }, retryAfterMillis=${ `retryAfterMillis` }"
+    }
+    
+    /**
+     * Cut at an output limit: `OutputTruncatedException`.
+     */
+    class Truncated(
+        
+        /**
+         * What happened.
+         */
+        val `reason`: kotlin.String, 
+        
+        /**
+         * Prompt tokens billed.
+         */
+        val `inputTokens`: kotlin.Long?, 
+        
+        /**
+         * Output tokens billed.
+         */
+        val `outputTokens`: kotlin.Long?, 
+        
+        /**
+         * Prompt tokens read from the cache.
+         */
+        val `cachedTokens`: kotlin.Long?
+        ) : LlmStreamException() {
+        override val message
+            get() = "reason=${ `reason` }, inputTokens=${ `inputTokens` }, outputTokens=${ `outputTokens` }, cachedTokens=${ `cachedTokens` }"
+    }
+    
+    /**
+     * Billed and unusable: `SpentGenerationFailure`.
+     */
+    class Spent(
+        
+        /**
+         * What happened.
+         */
+        val `reason`: kotlin.String, 
+        
+        /**
+         * Prompt tokens billed.
+         */
+        val `inputTokens`: kotlin.Long?, 
+        
+        /**
+         * Output tokens billed.
+         */
+        val `outputTokens`: kotlin.Long?, 
+        
+        /**
+         * Prompt tokens read from the cache.
+         */
+        val `cachedTokens`: kotlin.Long?
+        ) : LlmStreamException() {
+        override val message
+            get() = "reason=${ `reason` }, inputTokens=${ `inputTokens` }, outputTokens=${ `outputTokens` }, cachedTokens=${ `cachedTokens` }"
+    }
+    
+    /**
+     * The connection could not be made, broke, or timed out.
+     */
+    class Connection(
+        
+        /**
+         * What happened, worded so the failure classifier reads it.
+         */
+        val `reason`: kotlin.String
+        ) : LlmStreamException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    /**
+     * Anything else, `IllegalStateException` in Kotlin: an error the provider sent mid-stream, a
+     * cut-off stream, unreadable data, or a device whose processor the TLS library cannot use.
+     */
+    class Failed(
+        
+        /**
+         * What happened.
+         */
+        val `reason`: kotlin.String
+        ) : LlmStreamException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    /**
+     * The runtime was shut down.
+     */
+    class Stopped(
+        ) : LlmStreamException() {
+        override val message
+            get() = ""
+    }
+    
+
+    
+
+
+    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<LlmStreamException> {
+        override fun lift(error_buf: RustBuffer.ByValue): LlmStreamException = FfiConverterTypeLlmStreamError.lift(error_buf)
+    }
+
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLlmStreamError : FfiConverterRustBuffer<LlmStreamException> {
+    override fun read(buf: ByteBuffer): LlmStreamException {
+        
+
+        return when(buf.getInt()) {
+            1 -> LlmStreamException.Rejected(
+                FfiConverterInt.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterOptionalLong.read(buf),
+                )
+            2 -> LlmStreamException.Truncated(
+                FfiConverterString.read(buf),
+                FfiConverterOptionalLong.read(buf),
+                FfiConverterOptionalLong.read(buf),
+                FfiConverterOptionalLong.read(buf),
+                )
+            3 -> LlmStreamException.Spent(
+                FfiConverterString.read(buf),
+                FfiConverterOptionalLong.read(buf),
+                FfiConverterOptionalLong.read(buf),
+                FfiConverterOptionalLong.read(buf),
+                )
+            4 -> LlmStreamException.Connection(
+                FfiConverterString.read(buf),
+                )
+            5 -> LlmStreamException.Failed(
+                FfiConverterString.read(buf),
+                )
+            6 -> LlmStreamException.Stopped()
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: LlmStreamException): ULong {
+        return when(value) {
+            is LlmStreamException.Rejected -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterInt.allocationSize(value.`status`)
+                + FfiConverterString.allocationSize(value.`body`)
+                + FfiConverterOptionalLong.allocationSize(value.`retryAfterMillis`)
+            )
+            is LlmStreamException.Truncated -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+                + FfiConverterOptionalLong.allocationSize(value.`inputTokens`)
+                + FfiConverterOptionalLong.allocationSize(value.`outputTokens`)
+                + FfiConverterOptionalLong.allocationSize(value.`cachedTokens`)
+            )
+            is LlmStreamException.Spent -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+                + FfiConverterOptionalLong.allocationSize(value.`inputTokens`)
+                + FfiConverterOptionalLong.allocationSize(value.`outputTokens`)
+                + FfiConverterOptionalLong.allocationSize(value.`cachedTokens`)
+            )
+            is LlmStreamException.Connection -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is LlmStreamException.Failed -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is LlmStreamException.Stopped -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: LlmStreamException, buf: ByteBuffer) {
+        when(value) {
+            is LlmStreamException.Rejected -> {
+                buf.putInt(1)
+                FfiConverterInt.write(value.`status`, buf)
+                FfiConverterString.write(value.`body`, buf)
+                FfiConverterOptionalLong.write(value.`retryAfterMillis`, buf)
+                Unit
+            }
+            is LlmStreamException.Truncated -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`reason`, buf)
+                FfiConverterOptionalLong.write(value.`inputTokens`, buf)
+                FfiConverterOptionalLong.write(value.`outputTokens`, buf)
+                FfiConverterOptionalLong.write(value.`cachedTokens`, buf)
+                Unit
+            }
+            is LlmStreamException.Spent -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`reason`, buf)
+                FfiConverterOptionalLong.write(value.`inputTokens`, buf)
+                FfiConverterOptionalLong.write(value.`outputTokens`, buf)
+                FfiConverterOptionalLong.write(value.`cachedTokens`, buf)
+                Unit
+            }
+            is LlmStreamException.Connection -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is LlmStreamException.Failed -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is LlmStreamException.Stopped -> {
+                buf.putInt(6)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+
+}
+
+
+
+/**
+ * The stream format an endpoint speaks.
+ */
+
+enum class LlmStreamFormat {
+    
+    /**
+     * OpenAI Responses, which xAI speaks too.
+     */
+    RESPONSES,
+    /**
+     * Anthropic Messages.
+     */
+    ANTHROPIC,
+    /**
+     * Gemini `streamGenerateContent`.
+     */
+    GEMINI,
+    /**
+     * Chat Completions.
+     */
+    CHAT;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLlmStreamFormat: FfiConverterRustBuffer<LlmStreamFormat> {
+    override fun read(buf: ByteBuffer) = try {
+        LlmStreamFormat.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: LlmStreamFormat) = 4UL
+
+    override fun write(value: LlmStreamFormat, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * One piece of a generation, in arrival order.
+ */
+sealed class LlmStreamPiece {
+    
+    /**
+     * Visible reasoning.
+     */
+    data class Thinking(
+        /**
+         * The words.
+         */
+        val `text`: kotlin.String) : LlmStreamPiece()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The answer.
+     */
+    data class Text(
+        /**
+         * The words.
+         */
+        val `text`: kotlin.String) : LlmStreamPiece()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLlmStreamPiece : FfiConverterRustBuffer<LlmStreamPiece>{
+    override fun read(buf: ByteBuffer): LlmStreamPiece {
+        return when(buf.getInt()) {
+            1 -> LlmStreamPiece.Thinking(
+                FfiConverterString.read(buf),
+                )
+            2 -> LlmStreamPiece.Text(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: LlmStreamPiece): ULong = when(value) {
+        is LlmStreamPiece.Thinking -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`text`)
+            )
+        }
+        is LlmStreamPiece.Text -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`text`)
+            )
+        }
+    }
+
+    override fun write(value: LlmStreamPiece, buf: ByteBuffer) {
+        when(value) {
+            is LlmStreamPiece.Thinking -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`text`, buf)
+                Unit
+            }
+            is LlmStreamPiece.Text -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`text`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * What [`NativeLlmStream::next`] returns.
+ */
+sealed class LlmStreamStep {
+    
+    /**
+     * The pieces that have arrived since the last call; never empty.
+     */
+    data class Pieces(
+        /**
+         * In order.
+         */
+        val `pieces`: List<uniffi.aive_ffi.LlmStreamPiece>) : LlmStreamStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The stream is complete; there is nothing after it.
+     */
+    data class Done(
+        /**
+         * The whole result.
+         */
+        val `end`: uniffi.aive_ffi.LlmStreamEnd) : LlmStreamStep()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLlmStreamStep : FfiConverterRustBuffer<LlmStreamStep>{
+    override fun read(buf: ByteBuffer): LlmStreamStep {
+        return when(buf.getInt()) {
+            1 -> LlmStreamStep.Pieces(
+                FfiConverterSequenceTypeLlmStreamPiece.read(buf),
+                )
+            2 -> LlmStreamStep.Done(
+                FfiConverterTypeLlmStreamEnd.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: LlmStreamStep): ULong = when(value) {
+        is LlmStreamStep.Pieces -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceTypeLlmStreamPiece.allocationSize(value.`pieces`)
+            )
+        }
+        is LlmStreamStep.Done -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeLlmStreamEnd.allocationSize(value.`end`)
+            )
+        }
+    }
+
+    override fun write(value: LlmStreamStep, buf: ByteBuffer) {
+        when(value) {
+            is LlmStreamStep.Pieces -> {
+                buf.putInt(1)
+                FfiConverterSequenceTypeLlmStreamPiece.write(value.`pieces`, buf)
+                Unit
+            }
+            is LlmStreamStep.Done -> {
+                buf.putInt(2)
+                FfiConverterTypeLlmStreamEnd.write(value.`end`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
+
+/**
+ * Why a local MCP server could not be started or did not answer: `McpProtocolException` in Kotlin.
+ */
+sealed class McpServerException: kotlin.Exception() {
+    
+    /**
+     * The server, or the command, failed.
+     */
+    class Failed(
+        
+        /**
+         * What happened, in the words the app shows.
+         */
+        val `reason`: kotlin.String
+        ) : McpServerException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    /**
+     * The runtime was shut down.
+     */
+    class Stopped(
+        ) : McpServerException() {
+        override val message
+            get() = ""
+    }
+    
+
+    
+
+
+    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<McpServerException> {
+        override fun lift(error_buf: RustBuffer.ByValue): McpServerException = FfiConverterTypeMcpServerError.lift(error_buf)
+    }
+
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMcpServerError : FfiConverterRustBuffer<McpServerException> {
+    override fun read(buf: ByteBuffer): McpServerException {
+        
+
+        return when(buf.getInt()) {
+            1 -> McpServerException.Failed(
+                FfiConverterString.read(buf),
+                )
+            2 -> McpServerException.Stopped()
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: McpServerException): ULong {
+        return when(value) {
+            is McpServerException.Failed -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is McpServerException.Stopped -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: McpServerException, buf: ByteBuffer) {
+        when(value) {
+            is McpServerException.Failed -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is McpServerException.Stopped -> {
+                buf.putInt(2)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+
+}
 
 
 
@@ -23313,6 +25030,34 @@ public object FfiConverterSequenceTypeFailureReasonKind: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeLlmStreamPiece: FfiConverterRustBuffer<List<LlmStreamPiece>> {
+    override fun read(buf: ByteBuffer): List<LlmStreamPiece> {
+        val len = buf.getInt()
+        return List<LlmStreamPiece>(len) {
+            FfiConverterTypeLlmStreamPiece.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LlmStreamPiece>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLlmStreamPiece.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LlmStreamPiece>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLlmStreamPiece.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeRunEffect: FfiConverterRustBuffer<List<RunEffect>> {
     override fun read(buf: ByteBuffer): List<RunEffect> {
         val len = buf.getInt()
@@ -23513,6 +25258,14 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         }
     }
 }
+
+
+
+
+
+
+
+
         /**
          * The ABI version this library was built with.
          */ fun `abiVersion`(): kotlin.UInt {

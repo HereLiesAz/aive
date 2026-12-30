@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 pub mod assoc_web;
+pub mod async_runtime;
 pub mod bank;
 pub mod consolidate;
 pub mod habits;
