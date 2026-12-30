@@ -124,7 +124,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] 13. collective (step function): CollectiveAnswer. After 10.
 - [x] 14. plan loop (step function): reviewUntilApproved, planAndDecide. After 2.
 - [x] 15. training loop (step function): TrainingDriver and its runtime files. After 6 and 12.
-- [ ] 16. residual: the decisions still inline in ApplicationRuntime*.kt, QueenMending, OrchestrationRepairActions, PlanRejectionActions.
+- [x] 16. residual: the decisions still inline in ApplicationRuntime*.kt, QueenMending, OrchestrationRepairActions, PlanRejectionActions.
 - [x] 17. eval harness: CollectiveEvaluation, CollectiveEvalHarness, ArrangementCultures, CollectiveEvalTasks, ArrangementExperiment.
 
 Traps for every slice: lengths are UTF-16 units; the JVM's `\s \d \b \w (?i)` are ASCII, Rust's are not; `round` is
