@@ -28,7 +28,7 @@ struct Decided {
     rounds: i32,
     findings: Vec<String>,
     scores: Option<(Score, Score)>,
-    /// The reason of the ruling as first settled: what is carried to the next swarm.
+    /// The reason of the ruling that stood after the challenge: what is carried to the next swarm.
     reason: Option<String>,
     /// The ruling that stood, or was disputed, after the challenge.
     in_force: Option<Ruling>,
@@ -227,7 +227,10 @@ pub(super) fn step(ask: Ask) -> Result<Step, String> {
                 rounds,
                 findings,
                 scores,
-                reason: ruled.map(|r| r.reason),
+                reason: in_force
+                    .as_ref()
+                    .map(|r| r.reason.clone())
+                    .or_else(|| ruled.map(|r| r.reason)),
                 in_force,
             };
             let next = ruling::next(NextAsk {
@@ -433,8 +436,8 @@ mod tests {
         };
         let effects = settled(ruled("uphold"));
         assert_eq!(kinds(&effects)[3], "Launch");
-        // What is carried is the reason first settled on, not the revised one.
-        assert_eq!(effects[2]["reason"], "Won [f2]");
+        // What is carried is the reason that stood, not the one first settled on.
+        assert_eq!(effects[2]["reason"], "Again [f2]");
         assert_eq!(
             kinds(&settled(ruled("stop"))),
             ["Notes", "Cancel", "Carry", "Republish"]

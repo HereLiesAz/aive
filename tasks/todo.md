@@ -152,7 +152,7 @@ memory planning the engine also uses) are the queen.
 - [x] `R-structure` says steps depend only on earlier ones; only unknown ids and self-dependency are rejected.
 - [x] After the keeper asks for the other plan size, the planning-call count starts again, so earlier calls escape the limit.
 - [x] A plan round that code rejects makes no review call but counts as two at the next review gate.
-- [ ] The training report line carried to the next swarm uses the Nanny's first reason, even when her answer revised the
+- [x] The training report line carried to the next swarm uses the Nanny's first reason, even when her answer revised the
       ruling or the queen settled a dispute.
 - [ ] The training driver starts only at launch and `trainingOffered` is held in memory: after a restart a round is no longer
       driven, and approving a pending offer adopts nothing.
