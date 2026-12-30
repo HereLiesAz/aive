@@ -385,8 +385,18 @@ The original text stays in the session's record and is banked whole. A fallen cl
 | Today | Change |
 |---|---|
 | Echo comes from a formula. Two roles on one provider and model with different instructions score 50 to 70 kinship, which *lowers* Echo (`K/CreatureNeeds.kt`) | Measure **shared fate**: how often two lines fall to the same answer. With instructions gone, two agents on one model differ only by memory and what they have heard |
-| A hatch takes the *most* alike eligible pair (`K/Hatchery.kt`) | Let unlike parents breed. This changes a documented rule |
+| **Backwards.** Parents 75% alike or more always breed, and the *most* alike pair is chosen. Below 60% they are refused unless three genera took part (`fertilityAllowsPair`, `hatchFromRun` in `K/Hatchery.kt`) | The owner's rule, below. Unlike parents breed freely |
+| The chance of a mutation comes from Echo (2% to 8%), never from how alike the parents are. Its changes are one of three added lines of advice, one tool fewer, or, for a clone, another model | It comes from how alike the parents are, and it can do harm |
 | Culling is implemented but cannot be switched on (`trophic.prune` is read in `K/App.kt` and set nowhere) | Dormancy, and a spore bank |
+
+**The owner's rule (2026-12-30):** parents with more than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations.
+
+- **Up to 60%:** no added risk. Being unlike is never a reason to refuse.
+- **Above 60%:** the risk starts and rises with the match. A clone, a 100% match, has the most.
+- **It is a risk, not a ban.** Close parents may still breed, and the child may be fine.
+- *Proposed:* the match is the share of genes the parents have in common, replacing today's score, which is mostly model and instructions.
+- *Proposed:* the harm is real and in the genes: a tool lost, a shorter reach, less room. Nobody is told to do worse. Whether a mutation *was* harmful is known only from what becomes of the child's results.
+- What still refuses a child, whoever its parents are: it cannot do the work they did (`hatchCanExecute`), or their limits contradict each other.
 
 ### G. The generator and the dish
 

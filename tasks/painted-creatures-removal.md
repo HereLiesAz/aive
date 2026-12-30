@@ -20,5 +20,5 @@ The owner, 2026-12-30: the painted set is "an old design. All of that needs to b
 The nine 3D bodies, the queen, the clerks, the Antagonist, the mycelium, `docs/references/`, and hatching from runs.
 
 ## To watch
-- Hatching passes breed genera to its fertility rule: pairs under 60% alike need three genera. With no breeds that rule can never pass, so such pairs will not hatch until heredity is redesigned.
+- Hatching refuses parents under 60% alike unless three breed genera took part (`fertilityAllowsPair`). The owner has ruled that backwards: it is *more* than 60% that carries risk. Remove the refusal with the breeds; do not keep it with the genera gone, or unlike parents could never breed.
 - Any breed products live in the Play Console are the owner's to turn off.

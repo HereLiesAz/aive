@@ -186,6 +186,8 @@ Every egg is a **run**. Every creature that works on it grows its tail to it and
 
 ## Inheritance
 
+**Ruled 2026-12-30, not built:** the Fertility row below, and the code that follows it, are backwards. Parents with *more* than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations; unlike parents are not refused. See [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md), "Inbreeding".
+
 | Locus | Rule |
 |---|---|
 | **Fertility** | A recombination is a config, and it has to validate. Kinship 75% and up always does; at 95% and up the child inherits both parents' Echo, summed (see the clone trap). A parent and its own clone are never exactly alike, since every clone carries mutation, so perfect inbreeding cannot occur. 60–75% validates only with a bridge or at least two more contributors. Below 60% is invalid unless three or more genera contributed (**hybrid vigour**); the child often founds a new genus. |
