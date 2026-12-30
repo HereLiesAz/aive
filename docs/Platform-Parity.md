@@ -47,7 +47,7 @@ Notes.
 - **Play remote access** needs the Play Console foreground-service (`specialUse`) declaration with a video; then `REMOTE_ACCESS_AVAILABLE = true` in `androidApp/src/play`, with the manifest entries moved.
 - **Relay host on desktop and CLI.** `RelayHostLink` and `RelayHostRouter` are plain JVM code in the Android module; a source set the hosts share would have to hold them.
 - **A2A server.** The core is shared (`a2a/A2aServer.kt`); only desktop hosts it. Android would need a foreground service.
-- **CLI pool worker.** `aive serve` joins a pool ([CLI](CLI.md#compute-pool)), but its worker runs work only for repositories linked to a project in the headless store, and nothing in the CLI links one.
+- **CLI pool worker.** `aive serve` joins a pool ([CLI](CLI.md#compute-pool)), but its worker runs work only for repositories linked to a project in the headless store (`aive run --repository` links one).
 - **Workflows over the relay** run on the runtime tied to the app's UI, so a `launch` is queued in memory and starts when the app is next opened on that device (Remote API, "Limitation"). Prompts run at once.
 
 ## Local CLI agents

@@ -25,7 +25,7 @@ fun main(args: Array<String>) {
                 runBlocking { serve() }
             }
             "run" -> if (args.drop(1) == listOf("--help")) {
-                println("aive run --objective <text> [--project <name>] | --hive <id> [--objective <text>]")
+                println("aive run --objective <text> [--project <name>] [--repository <folder|address|owner/name>] | --hive <id> [--objective <text>] [--repository ...]")
                 0
             } else runBlocking { runOnce(args.drop(1)) }
             // The memory layer on a directory of bank files: this process only, no control API (docs/architecture/HEADLESS_MEMORY_ENGINE.md).

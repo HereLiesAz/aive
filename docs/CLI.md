@@ -17,10 +17,13 @@ Requires JDK 21.
 export OPENAI_API_KEY=...           # or GEMINI_API_KEY, ANTHROPIC_API_KEY, XAI_API_KEY, etc.
 aive run --objective "Audit the documentation" --project Docs
 aive run --hive my-hive --objective "Prepare release notes"
+aive run --objective "Fix the failing build" --repository .
 aive resume
 ~~~
 
 `run` plans a fresh objective with a connected LLM, or executes a saved hive. It stays alive while the coordinator dispatches agents, polls work, retries, verifies artifacts, and persists state. `resume` reopens the last run after interruption. Planning a new objective requires an attached interactive terminal; human decisions are confirmed there. Without a terminal, workflows waiting on a person remain pending and exit with code `4` rather than auto-approving.
+
+A run has no repository unless you name one. `--repository` links it to the run's project, and takes a folder on this computer (`.`, `~/work/app` or a full path; the top folder of a Git repository), a `github.com` or `gitlab.com` address, or `owner/name` on GitHub. A saved hive runs in it too. The control API and MCP cannot name one: only this command, typed on this computer, does.
 
 ## Long-running daemon and API
 
@@ -66,7 +69,7 @@ When the *daemon itself* has a real terminal, its in-process keeper console supp
 
 The engine is its own node: its node ID is kept in `compute.json` in the headless state directory and its signing key in the system store, apart from the desktop app's. With no system store (no `secret-tool`, for example) it refuses to join unless `AIVE_ALLOW_PLAINTEXT_SECRETS=1`, because a key lost at exit would have the relay refuse the next start.
 
-It takes only read-only repository operations (`status`, `fetch`), needs `GITHUB_TOKEN` or `GITLAB_TOKEN`, and runs them only for repositories linked to a project in the headless store. **No CLI command links a repository**, so an engine whose store has none says so and takes no work.
+It takes only read-only repository operations (`status`, `fetch`), needs `GITHUB_TOKEN` or `GITLAB_TOKEN`, and runs them only for repositories linked to a project in the headless store. `aive run --repository` links one; an engine whose store has none says so and takes no work.
 
 ## Local-only management of Sources and CLI agents
 

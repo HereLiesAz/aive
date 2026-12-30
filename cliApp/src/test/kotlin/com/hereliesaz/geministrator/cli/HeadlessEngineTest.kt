@@ -33,6 +33,25 @@ class HeadlessEngineTest {
         assertFailsWith<IllegalArgumentException> { HeadlessRunArguments.parse(listOf("--objective", "x", "--objective", "y")) }
         assertFailsWith<IllegalArgumentException> { HeadlessRunArguments.parse(listOf("--hive")) }
         assertFailsWith<IllegalArgumentException> { HeadlessRunArguments.parse(listOf("--secret", "no")) }
+        assertEquals(null, HeadlessRunArguments.parse(listOf("--objective", "Ship")).repository, "unlinked unless one is named")
+    }
+
+    @Test
+    fun aRunLinksTheRepositoryThePersonNames() {
+        fun named(text: String) = HeadlessRunArguments.parse(listOf("--objective", "Ship", "--repository", text)).repository
+        val github = checkNotNull(named("octo/hello"))
+        assertEquals(listOf("octo", "hello", "https://github.com/octo/hello"), listOf(github.owner, github.name, github.remoteUrl))
+        assertEquals("https://gitlab.com/group/sub/app", named("https://user:tok@gitlab.com/group/sub/app.git")?.remoteUrl)
+        assertEquals(com.hereliesaz.geministrator.domain.RepositorySource.GitLab, named("git@gitlab.com:group/app.git")?.source)
+        assertFailsWith<IllegalArgumentException> { named("https://example.com/a/b") }
+        val folder = Files.createTempDirectory("aive-linked-").toFile()
+        try {
+            assertFailsWith<IllegalArgumentException> { named(folder.path) }
+            java.io.File(folder, ".git").mkdir()
+            assertEquals(folder.canonicalPath, named(folder.path)?.localPath)
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 
     @Test fun providerSecretsComeOnlyFromEnvironmentAndNeverFromAConfigFile() {
