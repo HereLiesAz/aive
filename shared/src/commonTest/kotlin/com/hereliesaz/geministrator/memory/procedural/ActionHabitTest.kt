@@ -114,10 +114,30 @@ class ActionHabitTest {
     }
 
     @Test
-    fun aFailedCallBlocksTheHabitUntilItIsOutOfTheRecentUses() = runBlocking {
+    fun aFailedCallBlocksTheHabitWhileItIsRecentAndThenUntilTheContrastIsAnswered(): Unit = runBlocking {
         val address = actionBodyOf(action())!!.address()
-        val habit = formHabitsNatively(receipts(address, 4, failedAt = 3)).single()
-        assertFalse(HabitStepReplay.eligible(habit, ReplayLedgerState()))
+        fun eligible(habit: FormedHabit) = HabitStepReplay.eligible(habit, ReplayLedgerState())
+        val stands = ProcedureTrace(
+            workflowId = "run-1", projectId = "p", taskRunId = "decide", taskDefinitionId = "decide", attempt = 1,
+            phase = ProcedureTracePhase.Deliberation, executorKind = "ExternalService",
+            outcome = ProcedureTraceOutcome.Completed, recordedAtEpochMillis = 100L, operation = ActionHabits.operationOf(address),
+            deliberation = ProcedureTraceDeliberation(ProcedureDeliberationOutcome.Stands, "keeper", "It stands."),
+        )
+
+        // The failure is the newest of its uses: a written decision does not outweigh it.
+        val fresh = formHabitsNatively(receipts(address, 4, failedAt = 3) + stands).single()
+        assertEquals(1, fresh.recentFailedUses)
+        assertFalse(eligible(fresh))
+
+        // Three completed uses later it is not recent, and the same call has still both completed and failed.
+        val later = formHabitsNatively(receipts(address, 7, failedAt = 3)).single()
+        assertEquals(0, later.recentFailedUses)
+        assertEquals(1, later.openContrasts.size)
+        assertFalse(eligible(later))
+
+        val answered = formHabitsNatively(receipts(address, 7, failedAt = 3) + stands).single()
+        assertEquals(emptyList(), answered.openContrasts)
+        assertTrue(eligible(answered))
     }
 
     @Test

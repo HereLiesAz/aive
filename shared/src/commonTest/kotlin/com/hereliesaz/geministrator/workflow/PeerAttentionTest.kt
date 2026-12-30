@@ -19,6 +19,7 @@ class PeerAttentionTest {
     @Test fun saturatedRecipientIsDropped() {
         val r = PeerAttention.rank(note, listOf(PeerAttentionCandidate("db", "sqlite schema", pendingNotes = 4)))
         assertTrue(r.isEmpty())
+        assertEquals(listOf("db"), PeerAttention.rank(note, listOf(PeerAttentionCandidate("db", "sqlite schema", pendingNotes = 3))).map { it.id })
     }
 
     @Test fun historyAndCapacityBreakEqualRelevance() {

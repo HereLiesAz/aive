@@ -450,9 +450,15 @@ class MemoryControllerCuePipelineTest {
         val sent = mutableListOf<String>()
         controller.observer.onSessionEvent(
             handle("agent-2"),
-            AgentEvent.Message(ProviderRunId("run-agent-2"), "$MEMORY_MESSAGE_MARKER #keystore"),
+            AgentEvent.Message(ProviderRunId("run-agent-2"), "$MEMORY_MESSAGE_MARKER The keystore needs checking."),
         ) { sent += it; ProviderActionResult.Accepted }
         assertTrue(sent.isEmpty(), "$sent")
+        // The agent's own words, the same ones, are read.
+        controller.observer.onSessionEvent(
+            handle("agent-2"),
+            AgentEvent.Message(ProviderRunId("run-agent-2"), "The keystore needs checking."),
+        ) { sent += it; ProviderActionResult.Accepted }
+        assertEquals(1, sent.size, "$sent")
     }
 
     @Test

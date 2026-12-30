@@ -91,6 +91,7 @@ import com.hereliesaz.geministrator.resources.hud_hint_pan
 import com.hereliesaz.geministrator.resources.hud_hint_zoom
 import com.hereliesaz.geministrator.resources.hud_memory_label
 import com.hereliesaz.geministrator.resources.hud_memory_notes
+import com.hereliesaz.geministrator.resources.hud_memory_notes_drawn
 import com.hereliesaz.geministrator.resources.hud_needs_you
 import com.hereliesaz.geministrator.resources.hud_place_swarm
 import com.hereliesaz.geministrator.resources.hud_place_evolve
@@ -693,4 +694,5 @@ internal fun IdleHud(places: List<HudPlace>, active: HudPlace, onPlace: (HudPlac
 
 /** The label the memory network wears in the world. */
 @Composable
-internal fun hudMemoryLabel(notes: Int): Pair<String, String> = stringResource(Res.string.hud_memory_label) to stringResource(Res.string.hud_memory_notes, notes)
+internal fun hudMemoryLabel(notes: Int, drawn: Int): Pair<String, String> = stringResource(Res.string.hud_memory_label) to
+    if (drawn < notes) stringResource(Res.string.hud_memory_notes_drawn, notes, drawn) else stringResource(Res.string.hud_memory_notes, notes)

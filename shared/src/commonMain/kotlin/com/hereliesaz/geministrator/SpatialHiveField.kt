@@ -193,6 +193,8 @@ internal fun SpatialHiveField(
         DisposableEffect(swarm) { onDispose { swarm.close() } }
         var snapshot by remember { mutableStateOf(SwarmSnapshot.Rest) }
         var swarmFailure by remember { mutableStateOf<String?>(null) }
+        // Where a note stands, drawn or not: one looked at from a list may be among those the drawing budget left out until the world looks there.
+        fun standingAt(note: String): SpatialPoint? = memory?.geometry?.spores?.firstOrNull { it.id == note }?.position
         // The memory clerks (tardigrades) have two animations: collecting a finished creature's spores, and walking up and down the network
         // otherwise. The renderer places each every frame from the clock; the world is rebuilt only when the set of clerks changes.
         // Reduced motion shows none.
@@ -439,7 +441,7 @@ internal fun SpatialHiveField(
                 val sporeSpots = frame.spores.map { it.position }
                 if (sporeSpots.isNotEmpty()) {
                     val centre = SpatialPoint(sporeSpots.map { it.x }.average().toFloat(), sporeSpots.map { it.y }.average().toFloat(), sporeSpots.map { it.z }.average().toFloat())
-                    val (memoryTitle, memorySubtitle) = hudMemoryLabel(memory?.geometry?.spores?.size ?: sporeSpots.size)
+                    val (memoryTitle, memorySubtitle) = hudMemoryLabel(memory?.size ?: sporeSpots.size, drawn = sporeSpots.size)
                     renderCamera.screenOf(centre, aspect)?.takeIf { it.first in .03f..0.97f && it.second in .06f..0.94f }?.let { (x, y) -> labels += HudLabel("memory", x, y, memoryTitle, memorySubtitle) }
                 }
                 val waitingNow = creatureActionsFor(marked?.let { run.taskRuns[TaskDefinitionId(it.id)] })
@@ -502,7 +504,7 @@ internal fun SpatialHiveField(
                         closeCard = { memoryId = null; swarmFocusId = null; queenSelection?.open = false; camera = camera.clearFocus(); onEmpty() },
                         openNote = { id ->
                             memoryId = id
-                            frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
+                            standingAt(id)?.let { camera = camera.focus(it, explicit = true) }
                         },
                         quality = { quality = if (quality == SpatialQuality.Cinematic) normalQuality else SpatialQuality.Cinematic },
                         act = { action ->
@@ -596,7 +598,7 @@ internal fun SpatialHiveField(
             if (camera.mode == SpatialCameraMode.Memory && controller != null && (memory?.size ?: 0) > 0 && !searchYields) {
                 val pickNote: (String) -> Unit = { id ->
                     memoryId = id
-                    frame.spores.firstOrNull { it.id == id }?.let { camera = camera.focus(it.position, explicit = true) }
+                    standingAt(id)?.let { camera = camera.focus(it, explicit = true) }
                 }
                 // On a desktop window it is one of the popup windows in the left column (with the note, the places and the card); the phone's stands over its header.
                 val size = memory?.size ?: 0

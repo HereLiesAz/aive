@@ -33,15 +33,22 @@ class MemoryCueWatcherTest {
         val watcher = MemoryCueWatcher()
         watcher.offered(listOf("rollback"))
         assertTrue(MemoryRecallTrigger.Echo("rollback") in watcher.read("A rollback might be safer here."))
-        // Long after the cue, the same word is no longer an echo.
-        watcher.read(List(60) { "filler$it" }.joinToString(" "))
-        assertTrue(watcher.read("rollback again").none { it is MemoryRecallTrigger.Echo })
+        // The cue stands for [MemoryAttentionPolicy.echoWindowTokens] words and no longer, whether or not it was followed before.
+        fun after(words: Int): List<MemoryRecallTrigger> {
+            val waiting = MemoryCueWatcher(MemoryAttentionPolicy(echoWindowTokens = 40))
+            waiting.offered(listOf("rollback"))
+            waiting.read(List(words) { "filler$it" }.joinToString(" "))
+            return waiting.read("rollback again")
+        }
+        assertEquals(listOf<MemoryRecallTrigger>(MemoryRecallTrigger.Echo("rollback")), after(39))
+        assertEquals(emptyList(), after(41))
     }
 
     @Test
     fun aWordUsedTwiceCallsItUpHoweverCommonItIs() = runBlocking {
         val doubled = MemoryCueWatcher().read("The build failed, so the build must be rerun.")
         assertTrue(MemoryRecallTrigger.Doubled("build") in doubled, "$doubled")
+        assertEquals(emptyList(), MemoryCueWatcher().read("The build failed, so it must be rerun."), "one use is not two")
         val watcher = MemoryCueWatcher()
         watcher.offered(listOf("build"))
         assertTrue(MemoryRecallTrigger.Echo("build") in watcher.read("A build might be safer here."))

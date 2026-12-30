@@ -57,4 +57,6 @@ Every memory put in front of a model is recorded once per delivery (`MemoryDeliv
 - **Uptake:** `confirmed` (the provider accepted the message, or reported that it rendered the whole prompt), `followed` (the agent's later words took up the delivered tag), or `unknown`. Nothing shows that a memory was not used.
 - **Outcome:** how the session ended (completed or failed), else unknown. It is the session's status, not a score of the work.
 
+A delivery keeps a record of its own for at least 35 days. Older records are added up, by month and by the four things above, so the counts stay whole and the device's settings do not grow by a record for every memory ever delivered.
+
 Settings › Memory › Memories delivered shows the counts by size and origin; an opt-in shared report carries the aggregate rows ([Privacy](../PRIVACY.md#sharing-with-the-maintainer)). Limits: what a host tool reads for itself (`recallForHost`) and habit offers are not counted, and a message that waits through a restart is lost with its records.

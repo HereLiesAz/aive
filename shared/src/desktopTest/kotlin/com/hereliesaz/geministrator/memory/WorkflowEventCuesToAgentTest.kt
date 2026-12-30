@@ -83,6 +83,10 @@ class WorkflowEventCuesToAgentTest {
         val sent = mutableListOf<String>()
         controller.observer.onSessionEvent(h, silent(h), { sent += it; ProviderActionResult.Accepted })
         assertTrue(sent.isEmpty(), sent.toString())
+        // The same event of its own run does.
+        controller.cueAgentsOfRun(TaskFailed(WorkflowRunId("wf-keys"), TaskDefinitionId("sign"), "keystore signing failed", 5L))
+        controller.observer.onSessionEvent(h, silent(h), { sent += it; ProviderActionResult.Accepted })
+        assertTrue(sent.any { "#keystore" in it }, sent.toString())
     }
 
     @Test
