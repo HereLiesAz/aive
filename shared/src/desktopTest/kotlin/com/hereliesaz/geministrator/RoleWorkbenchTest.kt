@@ -44,7 +44,7 @@ class RoleWorkbenchTest {
         BudgetClassesInUse.current = com.hereliesaz.geministrator.domain.BudgetClassSettings.Defaults
     }
 
-    private fun ComposeUiTest.open(role: RoleDefinition = BuiltInRoles.Worker) {
+    private fun ComposeUiTest.show(role: RoleDefinition = BuiltInRoles.Worker) {
         kept = role
         setContent {
             LoadAzphaltFonts()
@@ -67,7 +67,7 @@ class RoleWorkbenchTest {
 
     @Test
     fun aRoleIsGivenAScriptToDoItsWork() = runComposeUiTest {
-        open()
+        show()
         tap("role-work")
         tap("role-work-javascripthere")
         onNodeWithTag("role-work-keep").assertDoesNotExist()
@@ -78,14 +78,14 @@ class RoleWorkbenchTest {
 
     @Test
     fun theQueenStaysAnAgent() = runComposeUiTest {
-        open(BuiltInRoles.Orchestrator)
+        show(BuiltInRoles.Orchestrator)
         onNodeWithTag("role-surfaces").assertExists()
         onNodeWithTag("role-work").assertDoesNotExist()
     }
 
     @Test
     fun aSurfaceIsAddedAndRemoved() = runComposeUiTest {
-        open()
+        show()
         tap("role-surfaces")
         tap("role-surface-add-flowchart")
         onNodeWithTag("role-surface-keep").assertDoesNotExist()
@@ -101,7 +101,7 @@ class RoleWorkbenchTest {
 
     @Test
     fun aBudgetClassIsChosenAndItsNumberSet() = runComposeUiTest {
-        open()
+        show()
         tap("role-budget")
         tap("role-budget-large")
         assertEquals(BudgetClass.Large, kept.budgetClass)

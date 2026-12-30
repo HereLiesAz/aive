@@ -131,6 +131,10 @@ internal class StoreActions(
     val pendingImport: AzphaltPackageImportRequest? = null,
     /** Told the id of an import once it has been taken up, so the platform does not hand it over again. */
     val importHandled: (Long) -> Unit = {},
+    /** What was filled in on the screens packages bring. */
+    val addonValues: AddonValueStore = AddonValueStore(),
+    /** Starts an installed hive by its ID, with what a package's screen was filled in with; false when it could not be started. */
+    val startHive: suspend (hiveId: String, filledIn: String?) -> Boolean = { _, _ -> false },
 )
 
 /** The host permissions the keeper approves by installing: what the package asks for that this app can grant. */
@@ -155,13 +159,18 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
     val installedKinds by produceState<Map<String, String>>(emptyMap(), reload) {
         value = runCatching { store.service.installed().associate { it.packageId to it.kind } }.getOrDefault(emptyMap())
     }
+    // The screens those packages bring and may show, and the one that is open.
+    val addons by produceState<Map<String, AddonScreenHost>>(emptyMap(), reload) {
+        value = runCatching { store.service.installed().associate { it.packageId to AddonScreenHost(it, store.addonValues) } }.getOrDefault(emptyMap())
+    }
+    var openAddon by remember { mutableStateOf<Pair<String, String>?>(null) }
     // What is to be removed, from a listing or from Installed: asked about once, on one view, before anything goes.
     var asked by remember { mutableStateOf<StoreRemoval?>(null) }
     val openScreen = remember { mutableStateOf<String?>(null) }
     // What a tap came to, and a question not answered, are the screen's own: neither follows the keeper to another.
     var lastScreen by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(openScreen.value) {
-        if (openScreen.value != lastScreen) { lastScreen = openScreen.value; said = null; asked = null }
+        if (openScreen.value != lastScreen) { lastScreen = openScreen.value; said = null; asked = null; openAddon = null }
     }
     // Where this device can run a GGUF model (docs/Local-GGUF.md), the installed packages that hold one and what each run is doing.
     val runner = com.hereliesaz.geministrator.providers.gguf.LocalModelRunnerHost.runner
@@ -226,6 +235,7 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                     }
                     StoreRemovalKind.Workflow -> {
                         val hives = store.service.uninstall(target.id)
+                        store.addonValues.forget(target.id)
                         getPluralString(Res.plurals.settings_store_removed_hives, hives, target.name, hives)
                     }
                 }
@@ -310,6 +320,9 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("$id $version", style = storeDim, modifier = Modifier.weight(1f))
                     HudAction(stringResource(Res.string.common_remove), { said = null; asked = StoreRemoval(StoreRemovalKind.Workflow, id, id) }, tag = "store-remove-package-$id")
+                }
+                addons[id]?.screens.orEmpty().forEach { screen ->
+                    HudAction(screen.name ?: screen.id, { said = null; openAddon = id to screen.id }, tag = "store-screen-$id-${screen.id}")
                 }
             }
         }
@@ -456,7 +469,10 @@ internal fun StoreSection(store: StoreActions, sources: SourcesActions? = null) 
                         "store-open-installed",
                     ) {
                         val question = asked
+                        val addon = openAddon?.let { addons[it.first] }
+                        val addonScreen = addon?.screens?.firstOrNull { it.id == openAddon?.second }
                         if (question != null) RemoveQuestion(question, onKeep = { asked = null }, onRemove = { remove(question) })
+                        else if (addon != null && addonScreen != null) AddonScreenPage(addon, addonScreen, onBack = { openAddon = null }, startHive = store.startHive)
                         else StoreInstalled(total)
                     },
                 ),

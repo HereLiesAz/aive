@@ -1595,7 +1595,19 @@ fun App(
                                 mailAvailable = mcpHost != null,
                             )
                         },
-                        store = azphaltStoreService?.let { StoreActions(it, pendingImport = azphaltPackageImportRequest, importHandled = onAzphaltPackageImportHandled) },
+                        store = azphaltStoreService?.let {
+                            StoreActions(
+                                it, pendingImport = azphaltPackageImportRequest, importHandled = onAzphaltPackageImportHandled,
+                                startHive = { hiveId, filledIn ->
+                                    val hive = workflowPersistence.definitions.get(com.hereliesaz.geministrator.domain.WorkflowDefinitionId(hiveId))
+                                    // One start at a time: a second would be dropped without a word (runLaunch).
+                                    if (hive == null || launching) false else {
+                                        libraryHost.run(hive, filledIn?.let { "${hive.name}\n\n$it" })
+                                        true
+                                    }
+                                },
+                            )
+                        },
                         device = DeviceActions(
                             localPlannerSetting, localOrchestrationSpecialistSetting, onDeviceSmallTaskSetting,
                             a2aServerSetting, remoteAccessSetting, crashReportingSetting, platformLimits,

@@ -376,7 +376,7 @@
     {
      "id": "evolve.store",
      "symbol": "StoreSection",
-     "what": "Store: search, install and remove packages"
+     "what": "Store: search, install and remove packages, and open the screens a package brings"
     }
    ]
   },

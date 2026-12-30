@@ -427,7 +427,7 @@ class AzphaltWorkflowPackageInstaller(
     }
 
     companion object {
-        val SUPPORTED_HOST_PERMISSIONS: Set<String> = setOf("WorkflowRegister", "WorkflowLaunch")
+        val SUPPORTED_HOST_PERMISSIONS: Set<String> = setOf("WorkflowRegister", "WorkflowLaunch", "UiScreen", "ScopedSettings")
 
         fun isSafePackagePath(path: String): Boolean =
             path.isNotBlank() &&

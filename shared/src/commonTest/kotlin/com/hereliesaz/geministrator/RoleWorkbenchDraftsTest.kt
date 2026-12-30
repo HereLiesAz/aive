@@ -69,7 +69,7 @@ class RoleWorkbenchDraftsTest {
         assertEquals(Res.string.bench_problem_inline_xlsx, sheet.copy(from = SurfaceFrom.Inline, format = SpreadsheetFormat.Xlsx).problem(emptySet()))
         for (rows in listOf("", "0", "10001", "many")) assertEquals(Res.string.bench_problem_rows, sheet.copy(maxRows = rows).problem(emptySet()))
         assertEquals(Res.string.bench_problem_query, SurfaceDraft(SurfaceKind.Database, "db", location = "jobs").problem(emptySet()))
-        assertEquals(Res.string.bench_problem_chart, SurfaceDraft(SurfaceKind.Flowchart, "process", chart = "not a chart").problem(emptySet()))
+        assertEquals(Res.string.bench_problem_chart, SurfaceDraft(SurfaceKind.Flowchart, "process", chart = "").problem(emptySet()))
     }
 
     @Test

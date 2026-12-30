@@ -154,7 +154,6 @@
     <string name="bench_language_input">Input that receives the language</string>
     <string name="bench_surfaces">What it can read and write</string>
     <string name="bench_surfaces_none">Nothing attached</string>
-    <string name="bench_surfaces_row">%1$s</string>
     <string name="bench_surfaces_lead">Data it is given with every step. Its scripts and prompts call each by its name.</string>
     <string name="bench_surface_spreadsheet">Spreadsheet</string>
     <string name="bench_surface_database">SQLite database</string>
@@ -1300,6 +1299,12 @@
     <string name="store_menu_search_summary">Find packages to install</string>
     <string name="store_menu_installed_count">%1$d installed</string>
     <string name="store_menu_nothing_installed">Nothing installed</string>
+    <string name="addon_screen_unreadable">This screen cannot be read by this version of the app.</string>
+    <string name="addon_values_not_kept">What you fill in here is not kept when you leave.</string>
+    <string name="addon_action_unknown">%1$s: this app does not know how to do this.</string>
+    <string name="addon_action_not_allowed">%1$s: the package was not allowed to start its hives.</string>
+    <string name="addon_started">Starting</string>
+    <string name="addon_not_started">Could not start. Another swarm may be starting, or the hive is gone.</string>
     <string name="store_nothing_installed">Nothing from the store is installed.</string>
     <string name="confirm_remove_schedule">Remove the schedule “%1$s”?</string>
     <string name="confirm_discard_schedules">Discard the saved schedules that could not be read? They cannot be brought back.</string>

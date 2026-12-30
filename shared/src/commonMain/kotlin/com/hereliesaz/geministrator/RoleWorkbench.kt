@@ -69,7 +69,6 @@ import com.hereliesaz.geministrator.resources.bench_script_input
 import com.hereliesaz.geministrator.resources.bench_surfaces
 import com.hereliesaz.geministrator.resources.bench_surfaces_lead
 import com.hereliesaz.geministrator.resources.bench_surfaces_none
-import com.hereliesaz.geministrator.resources.bench_surfaces_row
 import com.hereliesaz.geministrator.resources.bench_work
 import com.hereliesaz.geministrator.resources.bench_work_agent_lead
 import com.hereliesaz.geministrator.resources.bench_work_unfinished
@@ -149,7 +148,7 @@ internal fun RoleWorkbenchPages(roleId: String, bench: RoleWorkbench, openTag: M
             }.takeIf { now.id != BuiltInRoles.Orchestrator.id },
             MenuScreen(
                 stringResource(Res.string.bench_surfaces),
-                if (now.surfaces.isEmpty()) stringResource(Res.string.bench_surfaces_none) else stringResource(Res.string.bench_surfaces_row, now.surfaces.joinToString { it.alias }),
+                if (now.surfaces.isEmpty()) stringResource(Res.string.bench_surfaces_none) else now.surfaces.joinToString { it.alias },
                 "role-surfaces",
             ) { SurfacesPage(now, bench.files, keep); said() },
             MenuScreen(
