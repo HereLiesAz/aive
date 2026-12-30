@@ -62,8 +62,8 @@ step (the `Diverges` marker, the variant register, recall returning both partner
 consolidation and stays: it only notices and brings both to the agent. The layer never decides which
 memory holds; the agent's own words, banked as chat, do.
 
-A model-backed clerk may write only `Indexes`, `Summarizes` and `Categorizes` (`MODEL_WRITABLE_RELATIONS`). Both model decoders
-(`StructuredMemoryMicroAgent`, `TextGenerationMemoryManagerAgent`) reject an answer with any other relation or an engine-owned kind.
+A model-backed clerk may write only `Indexes`, `Summarizes` and `Categorizes` (`MODEL_WRITABLE_RELATIONS`). The model
+decoder (`StructuredMemoryMicroAgent`) rejects an answer with any other relation or an engine-owned kind.
 
 The engine enforces the boundary; it does not trust a clerk to keep it. Whatever runs a stage
 (programmatic, local model, hosted provider), `MemoryConsolidator` validates the answer in code:

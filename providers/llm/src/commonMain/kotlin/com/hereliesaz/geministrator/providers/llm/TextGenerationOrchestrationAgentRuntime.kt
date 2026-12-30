@@ -34,7 +34,7 @@ class TextGenerationOrchestrationAgentRuntime(
         val response = generatePlanText(buildPrompt(instruction, packet))
         reportModelReply(response)
         reportLaunchProgress("Reading the plan…")
-        val plan = json.decodeFromString(OrchestrationPlan.serializer(), response.extractJsonObject("Planner"))
+        val plan = json.decodeFromString(OrchestrationPlan.serializer(), response.extractJsonObject())
         return plan.validateAgainst(packet)
     }
 
@@ -86,4 +86,17 @@ class TextGenerationOrchestrationAgentRuntime(
         const val PLAN_SCHEMA =
             """{"steps":[{"id":"step-id","name":"short name","objective":"bounded worker objective","roleId":"available-role-id","dependsOn":["prior-step-id"],"requiresHumanApproval":false}],"hiveSigns":["done:last-step-id"]}"""
     }
+}
+
+/** The outermost JSON object in a model reply, tolerating markdown fences and surrounding prose. */
+private fun String.extractJsonObject(): String {
+    val trimmed = trim()
+        .removePrefix("```json")
+        .removePrefix("```")
+        .removeSuffix("```")
+        .trim()
+    val start = trimmed.indexOf('{')
+    val end = trimmed.lastIndexOf('}')
+    require(start >= 0 && end > start) { "Planner did not return a JSON object" }
+    return trimmed.substring(start, end + 1)
 }

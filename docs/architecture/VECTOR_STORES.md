@@ -34,18 +34,9 @@ Each embedder is its own vector space, named by `TextEmbedder.space` (id, versio
 
 Chunk vectors are held in memory by the retriever, bounded, in a `FlatVectorIndex`.
 
-## Kotlin indexes
+## The Kotlin index
 
-`shared/.../vector/` holds pure Kotlin indexes behind `VectorIndex` (`upsert`, `remove`, `search(query, k, filter)`), scoring L2-normalized vectors by cosine.
-
-| Index | Storage per 384-dim vector | Search |
-|---|---|---|
-| `FlatVectorIndex` | 1.5 KB (float32) | exact, linear |
-| `QuantizedVectorIndex` | 388 B (int8 + scale), optional floats for re-rank | linear on bytes, exact re-rank |
-| `BinaryVectorIndex` | 48 B (1 bit/dim) | Hamming shortlist, exact re-rank |
-| `HnswVectorIndex` | floats and graph links | approximate; seeded, so the same inserts give the same graph |
-
-Only `FlatVectorIndex` has a caller in the app. `VectorIndexTest` asserts recall@10 of the others against it on clustered data: HNSW ≥ 0.95, int8 ≥ 0.98, binary ≥ 0.80 with re-rank.
+`FlatVectorIndex` (`shared/.../vector/`) is exact and linear: L2-normalized float vectors, scored by cosine (`upsert`, `remove`, `search(query, k, filter)`). It holds the chunks above and nothing of memory's.
 
 ## Routing ties
 
