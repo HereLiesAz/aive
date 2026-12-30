@@ -280,7 +280,7 @@ internal class CliAgentProvider(
                 send(
                     AgentEvent.ArtifactProduced(
                         runId,
-                        ProviderArtifact(kind = kind, label = "${spec.displayName}: ${kind.name}", textContent = answer.ifBlank { "(no message)" }, mediaType = "text/markdown", metadata = mapOf("provider" to id.value, "mode" to "cli-worktree", "headCommit" to (head ?: base))),
+                        ProviderArtifact(kind = kind, label = "${spec.displayName}: ${kind.name}", textContent = answer.ifBlank { "(no message)" }, mediaType = "text/markdown", metadata = mapOf("provider" to id.value, "mode" to "cli-worktree")),
                     ),
                 )
             }

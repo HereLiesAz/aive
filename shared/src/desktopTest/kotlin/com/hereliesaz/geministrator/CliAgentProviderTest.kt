@@ -321,8 +321,10 @@ class CliAgentProviderTest {
         assertTrue("two.txt" in change.textContent!! && "one.txt" !in change.textContent!!, "the diff shows this step's work only")
         assertFalse(File(root, "one.txt").exists(), "the keeper's checkout is untouched")
 
-        val reader = events(provider(FakeCli(), tmp = tmp), request(root, write = false).copy(upstreamCommit = head))
-        assertEquals(head, reader.filterIsInstance<AgentEvent.ArtifactProduced>().first().artifact.metadata["headCommit"], "a review names the commit it read")
+        var readerSaw = false
+        val reader = events(provider(FakeCli(edit = { readerSaw = File(it, "one.txt").exists() }), tmp = tmp), request(root, write = false).copy(upstreamCommit = head))
+        assertTrue(readerSaw, "a reviewer reads the change it reviews")
+        assertTrue(reader.filterIsInstance<AgentEvent.ArtifactProduced>().none { "headCommit" in it.artifact.metadata }, "a step that only reads makes no commit to build on")
     }
 
     @Test
