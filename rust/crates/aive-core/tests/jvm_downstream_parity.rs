@@ -1,5 +1,5 @@
 //! `downstreamOf` against Kotlin's `downstreamOfInKotlin`
-//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it): 1,500 random
+//! (deleted since: the fixture holds what it answered and is frozen): 1,500 random
 //! definitions (repeated ids, missing ids, self edges, cycles). Every case must give Kotlin's tasks in Kotlin's order.
 
 use aive_core::workflow::downstream::{downstream_of, Node};

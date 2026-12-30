@@ -8,7 +8,7 @@ The `jvm_*_parity` tests hold what the JVM answered, frozen. Never regenerate th
 
 - Where Rust's output is equivalent, the golden line is untouched.
 - Where it differs on purpose, the expected line changes and carries a comment with the old value: `# de-Java'd: was <old>` (or `# de-Java'd (UTF-8): was ...`, `# de-Java'd (first-seen order): was ...`).
-- Where the Kotlin rule still lives in the app, `RustFixtureTest` (desktop tests) reads the inputs in the fixture, asks that Kotlin, and fails when the file says something else. Run it with `AIVE_WRITE_RUST_FIXTURES=1` to write Kotlin's answers, for a new case or a changed rule. It covers backoff, cancel, chain, cords, downstream, failure, frame, graph, hypha, marker, queen, readiness, spore, status, substrate, substrate_deep, tardigrade and trig in `aive-core`, and memory_embedder and memory_model_embedder in `aive-memory`. Every other fixture is frozen.
+- Where the Kotlin rule still lives in the app, `RustFixtureTest` (desktop tests) reads the inputs in the fixture, asks that Kotlin (`StrictMath` for trig), and fails when the file says something else. Run it with `AIVE_WRITE_RUST_FIXTURES=1` to write those answers, for a new case or a changed rule. It covers hypha and trig in `aive-core`, and memory_embedder and memory_model_embedder in `aive-memory`. Every other fixture is frozen.
 - The readers skip `#` lines. The habits cases are overridden from a second file, `tests/data/jvm_habits_dejava.txt`, and its test fails when an override is stale.
 
 ## Hash-map order
@@ -88,7 +88,7 @@ Kotlin works out the first two as well (`memory/StableHash.kt`). `StableHashTest
 **What still reads UTF-16, and why.**
 
 - `habits::json`: `\u` escapes of JSON are UTF-16 by its specification; half a pair becomes `?`.
-- `aive_core` `workflow::backoff`, `hygiene`, `kotlin_random`, `memory_draw`: each gives the value Kotlin code still works out for the same input, with goldens for it.
+- `aive_core` `workflow::backoff`, `hygiene`, `kotlin_random`, `memory_draw`: each gives the value the Kotlin it ports gave for the same input, with goldens for it.
 - `tests/jvm_embedder_parity.rs`: its concept function is the Java generator's, made from `String.hashCode`.
 
 ## Run machine: one question at a time

@@ -1,5 +1,5 @@
 //! The graph validator against Kotlin's `WorkflowGraphValidator.validateInKotlin`
-//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it): 600 random definitions
+//! (deleted since: the fixture holds what it answered and is frozen): 600 random definitions
 //! (repeated ids, missing ids, self and forward edges, cycles, approval ancestors, chat posts, repository mutations). Every
 //! case must give Kotlin's errors in Kotlin's order.
 

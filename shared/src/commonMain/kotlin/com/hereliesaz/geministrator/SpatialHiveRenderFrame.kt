@@ -73,16 +73,6 @@ internal data class SpatialRenderInput(val type: String, val id: String = "", va
     /** A drag that takes hold of the world: "grabStart" is the touch-down at ([x], [y]); "grab" is the finger now at ([x2], [y2]) (x and y unused), in height units (see [spatialGrabPoint]). */
     val x2: Float = 0f, val y2: Float = 0f)
 
-/** The radius a body is drawn with, by its form (the rule [spatialFramePartsInKotlin] and `aive_core::frame` share). */
-private fun SpatialCreature.renderRadius(): Float = when (form) {
-    SpatialForm.Nucleus -> .42f
-    SpatialForm.Site -> .19f
-    SpatialForm.Antagonist -> .5f
-    SpatialForm.Egg -> .26f + .15f * growth.coerceIn(0f, 1f)
-    SpatialForm.WitheredEgg -> .29f
-    else -> (.43f + (morphologySeed and 255) / 255f * .2f) * .65f
-}
-
 /** The nucleus, then the creatures, as the renderer's bodies, each with the [radii] the frame worked out. */
 private fun SpatialHiveScene.renderBodies(radii: List<Float>): List<SpatialRenderBody> = (listOf(nucleus) + creatures).mapIndexed { i, body ->
     SpatialRenderBody(body.id, body.position, body.morphologySeed, body.form.name, body.state.name, body.growth, radii[i], genome = body.genome,
@@ -101,50 +91,10 @@ internal class SpatialFrameParts(val radii: List<Float>, val spores: List<Spatia
  * On Android and the desktop this is one call into Rust (`aive_core::frame::build_frame` through `rust/crates/aive-ffi`): the scene's flat
  * lists go across in one batch and numbers and indices come back; if the native library cannot be loaded it throws [NativeCoreUnavailable]
  * and does not fall back.
- * `NativeFrameParityTest` keeps them equal.
  */
 internal expect fun spatialFrameParts(
     scene: SpatialHiveScene, branches: List<SpatialTissueBranch>, previewStrand: Pair<String, String>?, focus: SpatialPoint?,
 ): SpatialFrameParts
-
-/** The Kotlin rule, kept as the oracle the Rust port is tested against. */
-internal fun spatialFramePartsInKotlin(
-    scene: SpatialHiveScene, branches: List<SpatialTissueBranch>, previewStrand: Pair<String, String>?, focus: SpatialPoint?,
-    selectMemory: (List<SpatialSpore>, List<SpatialAssociation>, SpatialPoint?) -> DrawnMemory = { spores, links, at -> drawnMemoryInKotlin(spores, links, at) },
-): SpatialFrameParts = with(scene) {
-    val radii = (listOf(nucleus) + creatures).map { it.renderRadius() }
-    val bodies = renderBodies(radii)
-    // A long-lived memory holds tens of thousands of notes and associations; drawing them all exhausts the heap. The world draws a budget of
-    // them (the memory itself is untouched): those nearest where the keeper is looking, and the strongest overall (see drawnMemory).
-    val (drawn, drawnAssociations) = selectMemory(memory.spores, memory.associations, focus)
-    val spores = drawn.map { spore ->
-        SpatialRenderBody(spore.id, spore.position, spatialSeed(spore.id), "Spore", spore.group.name, 0f,
-            .055f + .09f * kotlin.math.sqrt(spore.weight.coerceIn(0f, 1.5f)))
-    }
-    val bodyById = bodies.associateBy { it.id }
-    val cords = branches.withoutAntagonist().map { SpatialRenderCord(it.points, .065f, it.style.name) } +
-        connections.mapNotNull { link ->
-            val source = bodyById[link.from] ?: return@mapNotNull null
-            val a = source.outgoingTissueOrigin()
-            val b = bodyById[link.to]?.position ?: return@mapNotNull null
-            val tissue = attacked?.takeIf { it.from == link.from && it.to == link.to }
-            SpatialRenderCord(spatialHyphaPoints("link:" + link.from + ":" + link.to, a, b),
-                if (previewStrand == (link.from to link.to)) .095f else .06f,
-                when {
-                    // The tissue the Antagonist is attacking, then the one it has burrowed into: recorded in the run, drawn here.
-                    tissue?.stage == com.hereliesaz.geministrator.domain.AntagonistStage.Assessing -> "Burrowed"
-                    tissue != null -> "Attacked"
-                    // A tether that waits for failure or for any outcome, not success: dashed, in the colour of what it waits for.
-                    link.knot == TerrariumKnot.OnFailure.name -> "ConditionalFailure"
-                    link.knot == TerrariumKnot.OnAnyOutcome.name -> "ConditionalAny"
-                    link.activeTransfer -> "Transfer"
-                    else -> "Dependency"
-                },
-                startsAtTail = a != source.position,
-            )
-        } + drawnAssociations.map { SpatialRenderCord(it.points, .015f + .032f * it.weight, "Memory", hypha = (it.points as? LazyHyphaPoints)?.hypha()) }
-    SpatialFrameParts(radii, spores, cords, spatialSeed(workflowId))
-}
 
 internal fun SpatialHiveScene.renderFrame(
     journal: SpatialTissueJournal, movers: List<SpatialMover> = emptyList(),

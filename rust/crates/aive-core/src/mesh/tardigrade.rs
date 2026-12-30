@@ -1,4 +1,4 @@
-//! The memory clerk: Kotlin `SpatialMeshBuilder.tardigrade` (`SpatialHiveMesh.kt`), a six-legged gummy body with a soft belly, a
+//! The memory clerk: a six-legged gummy body with a soft belly, a
 //! blunt muzzle and neon-orange fuzz. One call builds the whole clerk; the vertices are opaque.
 
 use super::mycelium::blur_scale;

@@ -73,7 +73,7 @@ pub struct Body {
     pub cinematic: bool,
 }
 
-/// The portrait roster (`SpatialNeuronModel`); the order is Kotlin's, so `ordinal` is the builder's `variant`.
+/// The portrait roster; `ordinal` is the builder's `variant`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
     /// `Pear`.
@@ -97,7 +97,7 @@ pub enum Model {
 }
 
 impl Model {
-    /// Kotlin `SpatialNeuronModel.forSeed`.
+    /// The model a seed draws.
     pub fn for_seed(seed: i32) -> Model {
         let slot = (seed as u32 % 32) as usize;
         match slot {
@@ -209,7 +209,7 @@ impl Tail {
     }
 }
 
-/// Kotlin `outgoingTissueOrigin` for a plumed creature: the end of its short tail stub.
+/// Where outgoing tissue leaves a plumed creature: the end of its short tail stub.
 pub fn outgoing_tissue_origin(body: &Body) -> P3 {
     let r = body.radius * 1.5;
     let tail = Tail::of(body, Model::Plumed);

@@ -6,6 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Several swarms, learning and remote hosts (2026-12-30)
 
+- **Changed** the Kotlin copies of rules that Rust had taken over are gone, with the tests that compared the two. The frozen Rust fixtures stay.
 - **Added** several swarms can run at the same time. Starting, forking, opening or stopping one no longer touches another, and after a restart every one that was live goes on. A swarm left behind now goes on spending; hourly caps are shared and per-swarm caps still hold.
 - **Added** a swarm in the background that waits for you is now in Messages and counts in the badge. An agent's question can be answered there; for anything else, "Show it" puts that swarm on show.
 - **Added** Android, GitHub version: with Remote access or Agent server on, swarms that were still going when you closed the app go on, also after Android ended the process. A notification names each swarm that waits for you, once.
@@ -23,7 +24,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 - **Added** closing the desktop app's window while Remote access or the Agent server is on, or a swarm is working, keeps The Aive in the system tray. Swarms go on and new ones can start. The tray menu opens the window or quits, and a notification says when a plan or a swarm waits for you. Where the system has no tray (common on GNOME), closing the window still quits. Not yet tried on a real desktop.
 - **Changed** starting the desktop app again shows the window that is already open, or in the tray, instead of opening a second copy on the same data. On macOS the Dock icon does this too.
 - **Changed** agents whose parents are more than 60% alike are born with more Echo, and more often with a mutation, the closer the match. A new agent's own Echo now sets how much is added to its chance of mutating, from the first point instead of from 30.
-- **Fixed** the live Android check now lets the verifier's output in at both steps that wait for it, as a person would.
+- **Fixed** the live Android check now lets the verifier's output in at both steps that wait for it, as a person would. It passed for the first time (2026-12-30).
 - **Fixed** a swarm that ended in the background was kept live for good when no model could give the Antagonist's last review.
 - **Fixed** the memory setting for how alike two memories must be did nothing. It now decides which memories are merged for their likeness alone, and starts at 75 percent, the number that was used all along. A value set before is not carried over.
 - **Added** desktop: Evolve › Local agents › Agent for a local folder › Read only. The app's own coding agent then reads and plans, and changes nothing. The mode existed without a switch.

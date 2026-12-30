@@ -50,7 +50,7 @@ AIVE_LIVE_RUNTIME_VERIFICATION=1 AIVE_LIVE_PROVIDER=kilo \
   -Pandroid.testInstrumentationRunnerArguments.class=com.hereliesaz.geministrator.providers.llm.ProviderNeutralLiveRuntimeVerificationTest
 ~~~
 
-A manual dispatch of *Android CI* runs this on an emulator, in the non-blocking `android-live-acceptance` job. It has not passed yet.
+A manual dispatch of *Android CI* runs this on an emulator, in the non-blocking `android-live-acceptance` job. It passed on 2026-12-30.
 
 **Centrally**, which is the evidence that counts: dispatch *Live Runtime Verification* (`live-runtime-verification.yml`), with `provider` set to `kilo` for a keyless run. The file here only hands off; the run is in `HereLiesAz/workflows`. When no provider is named and no credential is available, the central run uses a local Ollama server.
 

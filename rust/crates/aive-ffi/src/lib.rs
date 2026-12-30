@@ -428,7 +428,7 @@ fn mycelium_instances(
     Ok(Arc::new(MyceliumInstances { made }))
 }
 
-/// Builds the memory network's mycelium (`aive_core::mesh::mycelium`, Kotlin `SpatialMeshBuilder.mycelium`) for strands whose
+/// Builds the memory network's mycelium (`aive_core::mesh::mycelium`) for strands whose
 /// points the caller already has, in one call: `points` is x, y, z for every point of every strand one after another,
 /// `point_counts` how many points each strand has, `widths` one per strand. `keep_every` is the builder's detail (1, 2 or 3);
 /// `cinematic` the quality's spacing.

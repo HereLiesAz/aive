@@ -1,4 +1,4 @@
-//! The tissue between the bodies: Kotlin `SpatialMeshBuilder.cord` (`SpatialHiveMesh.kt`) for every kind but `Memory` (the mycelium,
+//! The tissue between the bodies, for every cord kind but `Memory` (the mycelium,
 //! `mycelium.rs`): the dependency and transfer stalks (`axon`), the dashed conditional tethers, the inflamed and burrowed tissue, and the
 //! decorative neurite with its two twining strands. All of it is opaque, built in the order the cords were given.
 
@@ -119,7 +119,7 @@ pub struct Cord<'a> {
     pub starts_at_tail: bool,
 }
 
-/// Kotlin `spatialNeuriteProfile`: the radius of a neurite along it, thick at the ends and thin through the neck.
+/// The radius of a neurite along it, thick at the ends and thin through the neck.
 pub fn neurite_profile(fraction: f32, phase: f32) -> f32 {
     let t = fraction.clamp(0.0, 1.0);
     let a = 0.14 + 0.045 * sinf(phase);

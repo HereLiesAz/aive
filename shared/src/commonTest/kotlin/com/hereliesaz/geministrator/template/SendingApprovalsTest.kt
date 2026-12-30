@@ -3,9 +3,10 @@ package com.hereliesaz.geministrator.template
 import com.hereliesaz.geministrator.domain.ApprovalPolicy
 import com.hereliesaz.geministrator.domain.StepEffect
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
-import com.hereliesaz.geministrator.policy.ApprovalEvidence
-import com.hereliesaz.geministrator.policy.isAllowed
-import com.hereliesaz.geministrator.workflow.decideStepEffect
+import com.hereliesaz.geministrator.domain.WorkflowDefinition
+import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
+import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
+import com.hereliesaz.geministrator.workflow.WorkflowValidationError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -63,7 +64,9 @@ class SendingApprovalsTest {
 
     @Test
     fun aSendingStepWithoutApprovalEvidenceIsNotAllowed() {
-        assertFalse(decideStepEffect(TaskDefinitionId("mail"), task("a@x.org"), ApprovalEvidence.None).isAllowed)
+        val ungated = task("a@x.org").copy(approvalPolicy = ApprovalPolicy.None)
+        val errors = WorkflowGraphValidator.validate(WorkflowDefinition(WorkflowDefinitionId("w"), "w", tasks = listOf(ungated)))
+        assertTrue(WorkflowValidationError.MissingStepApproval(ungated.id) in errors, errors.toString())
     }
 
     @Test

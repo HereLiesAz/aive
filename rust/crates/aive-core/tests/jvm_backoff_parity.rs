@@ -1,7 +1,7 @@
 //! `retryBackoffMillis` against Kotlin's `retryBackoffMillisInKotlin`
-//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it):
+//! (deleted since: the fixture holds what it answered and is frozen):
 //! 2,000 attempts (including 0, negatives and the 32-bit extremes) and seeds (including non-ASCII text and
-//! surrogate pairs). Every case must wait exactly as long as Kotlin does.
+//! surrogate pairs). Every case must wait exactly as long as Kotlin did.
 
 use aive_core::workflow::backoff::retry_backoff_millis;
 

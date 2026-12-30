@@ -46,7 +46,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`RUST-RUNTIME-DESIGN.md`](RUST-RUNTIME-DESIGN.md) (**current**): `aive-runtime`: processes, MCP servers and model streams, and which of them the app uses.
 - [`architecture/REWARD_LEARNING.md`](architecture/REWARD_LEARNING.md) (**current**): how the Queen and the app are scored and learn from it, and what is missing.
 - [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md) (**current**): `aive-ffi`, the boundary between Kotlin and Rust: what crosses it, the build, the committed bindings, and why there is no fallback.
-- [`RUST-FLOAT-PARITY.md`](RUST-FLOAT-PARITY.md) (**current**): how far Rust's `sin`/`cos` and `substrateNoise` may sit from the JVM's (measured), and the tolerance rule the Rust-against-Kotlin parity tests follow.
+- [`RUST-FLOAT-PARITY.md`](RUST-FLOAT-PARITY.md) (**current**): how far Rust's `sin`/`cos` and `substrateNoise` may sit from the JVM's (measured), and the tolerance rule the parity tests follow.
 - [`RUST-HYGIENE-RULES.md`](RUST-HYGIENE-RULES.md) (**current**): the Echo, trophic and retirement rules `aive-core` holds.
 - [`RUST-DE-JAVA.md`](RUST-DE-JAVA.md) (**current**): the rule for changing a frozen fixture, and what still imitates the JVM.
 - [`architecture/ARCHITECTURE.md`](architecture/ARCHITECTURE.md) (**current**): product boundaries, modules, runtime, executors, the world, providers, delivery.

@@ -76,7 +76,7 @@ An exported method must not be named `close`: the generated Kotlin object has it
 
 ### The Kotlin side
 
-A call site is a top-level `expect`/`actual`: the `actual` in `shared/src/jvmNativeMain` calls Rust. For some rules a Kotlin version named `...InKotlin` is still in `commonMain`, for the parity tests (`NativeCoreParityTest`, `NativeFrameParityTest`). It is no fallback for a missing library. The memory layer and the habits have no Kotlin version.
+A call site is a top-level `expect`/`actual`: the `actual` in `shared/src/jvmNativeMain` calls Rust. A rule Rust took over has no Kotlin copy. What Kotlin used to answer is held by the frozen `jvm_*_parity` fixtures in `rust/crates/*/tests`; `NativeCoreParityTest` and `NativeMeshParityTest` check the library from Kotlin's side.
 
 ## No fallback
 
@@ -115,7 +115,7 @@ rustup target add aarch64-linux-android x86_64-linux-android
 cargo install cargo-ndk                   # Android only; ANDROID_NDK_HOME must name an NDK
 ./gradlew :shared:desktopTest             # builds the host library first
 ./gradlew :androidApp:buildAndroidAiveFfiNative
-./gradlew :shared:benchAiveFfi            # Rust against Kotlin on this JVM (starts no test)
+./gradlew :shared:benchAiveFfi            # what the native calls cost on this JVM (starts no test)
 ~~~
 
 **The records stay JSON.** Typed records would take 21 ms off a 290 ms read of 20,000 memories, and less than a tenth of a millisecond off the everyday calls. A small rule over a long list costs more to cross than to run.

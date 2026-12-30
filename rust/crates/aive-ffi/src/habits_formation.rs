@@ -10,8 +10,7 @@
 //! uses since the decline; it never disqualifies a habit for good, and what was approved before it stays as
 //! `verified_uses_before_decline`, history shown and not counted.
 //!
-//! Oracles: Kotlin `HabitFormation.form`, `HabitSequences.form`, `HabitOffers.offerText` and `HabitOffers.describe`;
-//! `NativeCoreParityTest` keeps them equal.
+//! The Kotlin oracles of these rules are deleted; `NativeCoreParityTest` checks what crosses.
 
 use crate::FfiError;
 use aive_memory::habits::formation::{

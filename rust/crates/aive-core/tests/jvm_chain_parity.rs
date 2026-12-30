@@ -1,5 +1,5 @@
 //! `EventChain.fold` against Kotlin's `EventChain.foldInKotlin`
-//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it):
+//! (deleted since: the fixture holds what it answered and is frozen):
 //! 400 random journals (empty, JSON-shaped, non-ASCII, surrogate pairs, empty and long payloads). Every case must fold to
 //! Kotlin's count and tip.
 

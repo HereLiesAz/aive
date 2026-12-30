@@ -1,11 +1,36 @@
 package com.hereliesaz.geministrator
 
+import com.hereliesaz.conveyance.h2g2.H2g2TerrariumRelationshipKind
+import com.hereliesaz.conveyance.h2g2.H2g2WorkflowState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.math.abs
+
+/** The portrait roster, by a creature's seed. Additional forms use reserved slots within their closest families. */
+private enum class SpatialNeuronModel {
+    Pear, Saucer, Cluster, TwinEye, Eyestalk, ManyEye, Plumed, Sail, Fan;
+
+    companion object {
+        fun forSeed(seed: Int): SpatialNeuronModel {
+            val slot = (seed.toUInt() % 32u).toInt()
+            return when (slot) {
+                21 -> Sail
+                22 -> Fan
+                else -> legacySlot(slot % 16)
+            }
+        }
+
+        private fun legacySlot(slot: Int): SpatialNeuronModel = when (slot) {
+            13 -> Eyestalk
+            14 -> ManyEye
+            15 -> Plumed
+            else -> entries[slot % 4]
+        }
+    }
+}
 
 class SpatialHiveMeshTest {
     private fun body(id: String,z: Float,r: Float,form: String="Site") =
@@ -86,23 +111,34 @@ class SpatialHiveMeshTest {
         }
     }
 
+    /** A creature of [seed] and [form] as the frame builds it, and where its tether to the queen leaves it. */
+    private fun tethered(seed: Int, form: SpatialForm = SpatialForm.Creature): Pair<SpatialRenderBody, SpatialPoint> {
+        val queen = SpatialCreature("queen", "Queen", null, SpatialPoint.Origin, 1, H2g2WorkflowState.Pending, SpatialForm.Nucleus)
+        val creature = SpatialCreature("tethered", "Agent", null, SpatialPoint(0f, 0f, 2f), seed, H2g2WorkflowState.Pending, form)
+        val tether = SpatialConnection(creature.id, queen.id, H2g2TerrariumRelationshipKind.Dependency, false)
+        val scene = SpatialHiveScene("run", "workflow", queen, listOf(creature), listOf(tether), SpatialMemoryProjection(emptyList(), emptyList()))
+        val frame = scene.renderFrame(SpatialTissueJournal("run"))
+        return frame.bodies.single { it.id == creature.id } to frame.cords.single().points.first()
+    }
+
     /** The tail is connecting tissue, not a limb: the tissue's root sits a short stub below the body, however the seed grows. */
     @Test fun creatureTailIsOnlyAStubWhereTissueEmerges() {
         for (seed in listOf(13, 14, 15, 21, 22)) {
-            val creature = body("stub", 2f, .5f, "Creature").copy(seed = seed)
-            val reach = (creature.outgoingTissueOrigin() - creature.position).length()
+            val (creature, origin) = tethered(seed)
+            val reach = (origin - creature.position).length()
             assertTrue(reach < creature.radius * 1.5f * 3.2f, "seed $seed tail reaches $reach")
         }
     }
 
     @Test fun connectingNeuronTailsAnchorOutgoingTissue() {
         for (seed in listOf(13, 14, 15, 21, 22)) {
-            val creature = body("connecting-neuron", 2f, .5f, "Creature").copy(seed = seed)
-            val end = creature.outgoingTissueOrigin()
+            val (creature, end) = tethered(seed)
             assertTrue(end.y < creature.position.y)
-            assertEquals(end, creature.copy(form = "ProgrammaticNeuron").outgoingTissueOrigin())
-            assertEquals(creature.position, creature.copy(form = "Egg").outgoingTissueOrigin())
-            assertEquals(creature.position, creature.copy(seed = 3).outgoingTissueOrigin())
+            assertEquals(end, tethered(seed, SpatialForm.ProgrammaticNeuron).second)
+            val (egg, fromEgg) = tethered(seed, SpatialForm.Egg)
+            assertEquals(egg.position, fromEgg)
+            val (tailless, fromTailless) = tethered(3)
+            assertEquals(tailless.position, fromTailless)
             val mesh = SpatialRenderFrame(listOf(creature), emptyList(), emptyList()).staticMesh().vertices
             assertTrue((0 until mesh.size step SPATIAL_VERTEX_FLOATS).any { i ->
                 (SpatialPoint(mesh[i], mesh[i + 1], mesh[i + 2]) - end).length() < creature.radius * .24f

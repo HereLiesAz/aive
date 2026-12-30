@@ -36,13 +36,13 @@ pub enum ErrorKind {
     Other,
 }
 
-/// Longest wait a `Retry-After` may ask for: 5 minutes. `RetryAfter.kt:16`.
+/// Longest wait a `Retry-After` may ask for: 5 minutes.
 pub const MAX_RETRY_AFTER_MILLIS: u64 = 5 * 60 * 1000;
-/// Longest a provider is passed over: an hour. `ProviderFailover.kt:86`.
+/// Longest a provider is passed over: an hour.
 pub const MAX_COOLDOWN_MILLIS: u64 = 60 * 60_000;
 
 /// `Retry-After` as delta-seconds, in milliseconds, capped at 5 minutes. A date,
-/// a negative or a missing value is `None`. `RetryAfter.kt:23-27`.
+/// a negative or a missing value is `None`.
 pub fn parse_retry_after_millis(header: Option<&str>) -> Option<u64> {
     let seconds: i64 = header?.trim().parse().ok()?;
     if seconds < 0 {
@@ -53,7 +53,7 @@ pub fn parse_retry_after_millis(header: Option<&str>) -> Option<u64> {
 
 /// Wait before the next attempt after `consecutive_failures` failures in a
 /// row: exponential from `base`, capped at `cap`, never shorter than the
-/// server's `Retry-After` (itself capped). `RetryAfter.kt:46-56`.
+/// server's `Retry-After` (itself capped).
 pub fn backoff_millis(
     consecutive_failures: u32,
     retry_after_millis: Option<u64>,
@@ -83,7 +83,7 @@ fn any(text: &str, needles: &[&str]) -> bool {
 }
 
 /// Text of a failure to an [`ErrorKind`]; a status or code outranks a word.
-/// Branch order is Kotlin's. `UserFacingError.kt:40-109`.
+/// The branches are tried in order; the first that matches wins.
 pub fn classify_error(raw: Option<&str>) -> ErrorKind {
     let text = raw.unwrap_or("").to_lowercase();
     if text.trim().is_empty() {
@@ -226,7 +226,7 @@ pub fn classify_error(raw: Option<&str>) -> ErrorKind {
     ErrorKind::Other
 }
 
-/// Whether another provider could do the same work. `ProviderFailover.kt:45-59`.
+/// Whether another provider could do the same work.
 pub fn should_fail_over(kind: ErrorKind) -> bool {
     use ErrorKind::*;
     matches!(
@@ -243,7 +243,7 @@ pub fn should_fail_over(kind: ErrorKind) -> bool {
     )
 }
 
-/// Will fail the same way until the keeper acts. `ProviderFailover.kt:67`.
+/// Will fail the same way until the keeper acts.
 pub fn is_conclusive(kind: ErrorKind) -> bool {
     matches!(kind, ErrorKind::KeyRejected | ErrorKind::OutOfCredit)
 }
@@ -262,7 +262,6 @@ fn base_cooldown_millis(kind: ErrorKind) -> u64 {
 
 /// How long the provider asked to be left alone, read from failure text:
 /// `retry-after 30s`, a `retry_after` field, or "retry in N seconds".
-/// `ProviderFailover.kt:88-100`.
 pub fn retry_after_millis_in(raw: Option<&str>) -> Option<u64> {
     // ASCII-only folding, as Kotlin's `RegexOption.IGNORE_CASE` does: it keeps the length, so `\D{0,6}` counts the same characters.
     let text = raw?.to_ascii_lowercase();
@@ -319,7 +318,7 @@ fn retry_in_seconds(text: &str) -> Option<u64> {
 /// How long to pass a provider over after a `kind` failure with text `raw`:
 /// the cooldown its kind earns, stretched to what it asked (rate limit or
 /// server error only), capped at an hour, plus up to a quarter more by
-/// `jitter` (0..=1). Zero stays zero. `ProviderFailover.kt:107-113`.
+/// `jitter` (0..=1). Zero stays zero.
 pub fn cooldown_millis(kind: ErrorKind, raw: Option<&str>, jitter: f64) -> u64 {
     let base = base_cooldown_millis(kind);
     if base == 0 {

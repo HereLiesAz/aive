@@ -5,7 +5,7 @@
 //! derives (see [`TaskNode`]) because each is a closed rule over them:
 //!
 //! - A step that declares an effect is refused when it has no plan gate and no unconditional approval ancestor
-//!   (`decideStepEffect` is `RequireApproval` only when the approval evidence is `None`).
+//!   (the effect requires approval only when the approval evidence is `None`).
 //! - A chat-post step is refused when it has no unconditional approval ancestor.
 //! - A mutating repository operation is refused when it has no unconditional approval ancestor (the decision is
 //!   `Deny` for evidence `None`, `RequireApproval` for `Declared`, which is not an error).
