@@ -107,6 +107,7 @@ The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). T
 ## 7. Models and training
 None of this blocks 1.0.
 
+- **Open, later.** A collection of models in the Azphalt Store that run on the keeper's own phone or laptop, and the app able to use them (asked for by the owner on 2026-12-30). Today a Store GGUF model runs only in the Android GitHub build ([local GGUF](Local-GGUF.md)); the desktop has no model installer, and the Google Play build does not have that runtime. To settle first: which models, and what the Play build may run.
 - **Open.** Capture for refinement training has no control and no notebook.
 - **Open.** A release pipeline for small specialist models. No specialist is released: exact code does those jobs. Prompts 12 to 18 of [the orchestration layer](Orchestration_layer.md) were never run.
 - **Open.** BITCOS: the last push run of its workflow failed (2026-12-21, "Shared planner tests"). Fix it or retire `native/bitcos`. Its fused kernels and tokenizer are not built, and no model uses it ([BITCOS](architecture/BITCOS.md)).
