@@ -89,21 +89,24 @@ class ScheduleClockTest {
         val late = schedule("late", ScheduleCadence.everyHours(1), created = sunday)
         val later = schedule("later", ScheduleCadence.everyHours(24), created = sunday)
         val now = sunday + 5 * day
-        val first = decideSchedules(listOf(later, late), now, runActive = false)
+        val first = decideSchedules(listOf(later, late), now)
         assertEquals("late", assertIs<ScheduleDecision.Start>(first).schedule.id)
         // Once started, its next slot is counted from now: one start, not one per missed slot.
         val after = late.copy(lastStartedAtEpochMillis = now)
-        assertEquals("later", assertIs<ScheduleDecision.Start>(decideSchedules(listOf(after, later), now, false)).schedule.id)
+        assertEquals("later", assertIs<ScheduleDecision.Start>(decideSchedules(listOf(after, later), now)).schedule.id)
         assertEquals(now + hour, ScheduleClock.nextDue(after))
     }
 
     @Test
-    fun anActiveRunHoldsEverythingAndNothingDueIsIdle() {
+    fun aRunOfTheSameHiveHoldsItsScheduleOnlyAndNothingDueIsIdle() {
         val due = schedule(created = sunday)
-        val hold = decideSchedules(listOf(due), sunday + 3 * day, runActive = true)
+        val hold = decideSchedules(listOf(due), sunday + 3 * day, running = setOf(due.id))
         assertEquals(HoldReason.RunActive, assertIs<ScheduleDecision.Hold>(hold).reason)
-        assertEquals(ScheduleDecision.Idle, decideSchedules(listOf(due), sunday + hour, runActive = false))
-        assertEquals(ScheduleDecision.Idle, decideSchedules(emptyList(), sunday, runActive = false))
+        val other = schedule("other", ScheduleCadence.everyHours(24), created = sunday)
+        val beside = decideSchedules(listOf(due, other), sunday + 3 * day, running = setOf(due.id))
+        assertEquals("other", assertIs<ScheduleDecision.Start>(beside).schedule.id)
+        assertEquals(ScheduleDecision.Idle, decideSchedules(listOf(due), sunday + hour))
+        assertEquals(ScheduleDecision.Idle, decideSchedules(emptyList(), sunday))
     }
 
     @Test

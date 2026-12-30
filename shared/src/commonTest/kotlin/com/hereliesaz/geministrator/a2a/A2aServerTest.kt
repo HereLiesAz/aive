@@ -35,12 +35,10 @@ import kotlin.test.assertTrue
 
 class A2aServerTest {
     private class FakeHost : A2aWorkflowHost {
-        var busy = false
         val runs = mutableMapOf<String, Pair<WorkflowRun, WorkflowDefinition?>>()
         val cancelled = mutableListOf<String>()
 
         override suspend fun run(runId: String) = runs[runId]
-        override suspend fun busy() = busy
         override suspend fun cancel(runId: String): Boolean {
             val (run, definition) = runs[runId] ?: return false
             if (run.status == WorkflowRunStatus.Completed) return false
@@ -145,14 +143,6 @@ class A2aServerTest {
         assertEquals("submitted", result["status"]!!.jsonObject["state"]!!.jsonPrimitive.content)
         val got = rpc("tasks/get", buildJsonObject { put("id", result["id"]!!.jsonPrimitive.content) })
         assertEquals("submitted", got["result"]!!.jsonObject["status"]!!.jsonObject["state"]!!.jsonPrimitive.content)
-    }
-
-    @Test
-    fun busyRuntimeRejectsInsteadOfReplacingTheRun() = runTest {
-        host.busy = true
-        val task = A2aCodec.decodeTask(rpc("SendMessage", sendParams("Another thing"))["result"])!!
-        assertEquals(A2aTaskState.Rejected, task.status.state)
-        assertTrue(server.pendingLaunches.value.isEmpty())
     }
 
     @Test

@@ -48,7 +48,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
- * Loading and switching: a cancelled caller is not a failed load, a run left behind stops spending, and a
+ * Loading and switching: a cancelled caller is not a failed load, a run left behind goes on, and a
  * decision is built on the newest copy of the run and settles the gate it belongs to.
  */
 class ApplicationRuntimeSwitchTest {
@@ -175,10 +175,10 @@ class ApplicationRuntimeSwitchTest {
         }
     }
 
-    // ---- A run left behind stops spending ----
+    // ---- A run left behind goes on ----
 
     @Test
-    fun openingAnotherProjectStopsTheRunLeftBehind() = runBlocking<Unit> {
+    fun openingAnotherProjectLeavesTheRunLeftBehindGoing() = runBlocking<Unit> {
         val fixture = Fixture().seed()
         try {
             assertEquals(WorkflowRunId("run-a"), fixture.liveRun().id)
@@ -186,16 +186,17 @@ class ApplicationRuntimeSwitchTest {
             fixture.runtime.openProject(fixture.projectB.id)
 
             assertEquals(WorkflowRunId("run-b"), fixture.liveRun().id)
-            // Before: run A stayed Running with its session billing, cycled and capped by nobody.
-            assertEquals(WorkflowRunStatus.Cancelled, fixture.persistence.inner.runs.get(WorkflowRunId("run-a"))?.status)
-            assertEquals(listOf(ProviderRunId("session-a")), fixture.provider.cancelled)
+            // It is still live, so its cycle follows its session and its caps hold.
+            assertEquals(setOf(WorkflowRunId("run-a"), WorkflowRunId("run-b")), fixture.runtime.liveRunIds())
+            assertEquals(WorkflowRunStatus.Running, fixture.persistence.inner.runs.get(WorkflowRunId("run-a"))?.status)
+            assertEquals(emptyList(), fixture.provider.cancelled)
         } finally {
             fixture.scope.cancel()
         }
     }
 
     @Test
-    fun openingAProjectWithNoRunsAlsoStopsTheRunLeftBehind() = runBlocking<Unit> {
+    fun openingAProjectWithNoRunsAlsoLeavesTheRunLeftBehindGoing() = runBlocking<Unit> {
         val fixture = Fixture().seed()
         try {
             val empty = project("c")
@@ -204,8 +205,8 @@ class ApplicationRuntimeSwitchTest {
             fixture.runtime.openProject(empty.id)
 
             assertIs<ApplicationRuntimeState.NoRun>(fixture.runtime.state.value)
-            assertEquals(WorkflowRunStatus.Cancelled, fixture.persistence.inner.runs.get(WorkflowRunId("run-a"))?.status)
-            assertEquals(listOf(ProviderRunId("session-a")), fixture.provider.cancelled)
+            assertEquals(WorkflowRunStatus.Running, fixture.persistence.inner.runs.get(WorkflowRunId("run-a"))?.status)
+            assertEquals(emptyList(), fixture.provider.cancelled)
         } finally {
             fixture.scope.cancel()
         }

@@ -16,9 +16,7 @@ import kotlin.test.assertTrue
 
 class A2aServerLanTest {
     private class Host : A2aWorkflowHost {
-        var busy = false
         override suspend fun run(runId: String): Pair<WorkflowRun, WorkflowDefinition?>? = null
-        override suspend fun busy() = busy
         override suspend fun cancel(runId: String) = false
         override suspend fun roles(): List<RoleDefinition> = emptyList()
     }
@@ -110,7 +108,6 @@ class A2aServerLanTest {
 
     @Test
     fun sendMessageIsRateLimitedPerClient() = runTest {
-        host.busy = true
         allowed += neighbour.address
         repeat(2) { assertEquals(200, server.handle("POST", "/a2a", lanHeaders, send("n$it"), neighbour).status) }
         val limited = server.handle("POST", "/a2a", lanHeaders, send("again"), neighbour)

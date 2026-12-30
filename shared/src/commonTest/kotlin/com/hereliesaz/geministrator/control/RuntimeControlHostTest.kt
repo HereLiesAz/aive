@@ -1,8 +1,7 @@
 package com.hereliesaz.geministrator.control
 
-import com.hereliesaz.geministrator.ActiveRunUnfinishedException
 import com.hereliesaz.geministrator.ApplicationRuntime
-import com.hereliesaz.geministrator.launchSavedWorkflow
+import com.hereliesaz.geministrator.ApplicationRuntimeState
 import com.hereliesaz.geministrator.azphalt.AuthoredWorkflowStore
 import com.hereliesaz.geministrator.domain.AgentCapability
 import com.hereliesaz.geministrator.domain.AgentProviderId
@@ -55,6 +54,7 @@ import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -258,7 +258,7 @@ class RuntimeControlHostTest {
     }
 
     @Test
-    fun aLaunchWithNoKeeperBehindItNeverReplacesAnUnfinishedRun() = runBlocking<Unit> {
+    fun aRunStartedOverTheControlApiGoesOnBesideTheOthersAndCanBeStoppedByItsId() = runBlocking<Unit> {
         val persistence = InMemoryWorkflowPersistence()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
@@ -266,15 +266,20 @@ class RuntimeControlHostTest {
             val host = RuntimeControlHost({ runtime }, Authored())
             val queen = buildJsonObject { put("id", "queen"); put("name", "Queen"); put("roleId", "orchestrator") }
             val id = host.makeHive("Go", agent("a"), queen)["id"]!!.jsonPrimitive.content
-            val definition = persistence.definitions.get(WorkflowDefinitionId(id))!!
+            suspend fun start(objective: String) = WorkflowRunId(
+                host.startRun(buildJsonObject { put("hiveId", id); put("objective", objective) })["id"]!!.jsonPrimitive.content,
+            )
 
-            runtime.launchSavedWorkflow(definition = definition, objective = "One", onlyWhenIdle = true)
-            assertFailsWith<ActiveRunUnfinishedException> {
-                runtime.launchSavedWorkflow(definition = definition, objective = "Two", onlyWhenIdle = true)
-            }
+            val one = start("One")
+            val two = start("Two")
+            assertEquals("Two", persistence.runs.get(two)?.objective, "it answers with the run it started")
+            assertEquals(setOf(one, two), runtime.liveRunIds())
+            // The one on show stays there.
+            assertEquals(one, assertIs<ApplicationRuntimeState.Live>(runtime.state.value).presentation.run.id)
 
-            val run = persistence.projects.all().flatMap { persistence.runs.byProject(it.id) }.single()
-            assertEquals("One", run.objective)
+            host.stopRun(two.value)
+            assertEquals(WorkflowRunStatus.Cancelled, persistence.runs.get(two)?.status)
+            assertTrue(persistence.runs.get(one)?.status != WorkflowRunStatus.Cancelled)
         } finally {
             scope.cancel()
         }
