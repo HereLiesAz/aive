@@ -63,11 +63,12 @@ This has a price: where no spare was in place, some of your real work will come 
 
 The owner, 2026-12-30: "Mutation is necessary for both advancement and detriment. Mutation, itself, is a genetically inherited trait that has served us well, but at the cost of trillions of lives."
 
+- **It happens to genes, never to work** (the owner). What an agent produces is not a mutation and is not good or bad for having come from one. Three things are kept apart: the **genes** of whoever did the work, the **echo** around it, and the **work** itself, which is scored only on what becomes of it.
 - **One process, both ends.** There is no good mutation and bad mutation to tell apart when it happens. What it was is known only from what becomes of it.
 - **The generator does it, to every hive** (the owner): "We're keeping it in the generator because stagnation, for this app, looks like a bunch of agents doing as well as they normally do." Every hive inherits mutation because every hive comes from the generator. No line can lose it or breed it away.
 - **Stagnation raises no alarm.** Nothing fails and no score falls, so nothing in the ledger would ever ask for a change. That is why mutation cannot wait for a failure. *Proposed:* repairing what went wrong and mutating are two separate jobs of the generator, and the second goes on when there is nothing to repair.
 - **It is constant.** Nothing tries to detect stagnation: results that have stopped moving can also mean the work is easy and well done, and the two look the same.
-- **One spare worth trying is the old way** (approved by the owner). A second line does the mutated step as it was done before, so both ways meet the same real task on the same day and the mutation brings its own comparison. It costs about double on that step, and reads clearly only with one mutation to the step. The generator tries it where it may raise the score; it is not automatic.
+- **One spare worth trying is the old way** (approved by the owner). Where the generator has changed how a step is arranged, a second line does it as it was arranged before, so both arrangements meet the same real task on the same day and can be compared. It costs about double on that step, and reads clearly only with one change to it. The generator tries it where it may raise the score; it is not automatic.
 - **It is judged over generations, not by one child.** *Proposed:* most mutations will do worse than usual. What matters is whether the line is ever better than it used to be.
 - **The cost is paid in lives, and here they can be remembered.** Nature keeps no account of why the dead died, so it pays for the same lesson over and over. *Proposed:* the ledger keeps every line that failed, with its genes and its environment. The deaths are still necessary. Fewer of them need to be repeats.
 
@@ -130,7 +131,7 @@ Conflict is not there to improve the claims. It is there so that a place can out
 
 When more than one line arrives, **whoever requested the work judges, as they compile it into its final form** (the owner). That is the step waiting on it, or the queen, or you. They may use one, or parts of several.
 
-- *Proposed:* they are shown the answers, and not which one is a mutation or a spare. That is the ecology's business.
+- *Proposed:* they are shown the answers, and not which arrangement or whose line each came from. That is the ecology's business.
 - *Proposed:* what they used is recorded, and so is what they left out. Their choice is not the score. The world still gives that, and it may later show that they left out the better one.
 
 ### How many lines
@@ -431,9 +432,11 @@ The original text stays in the session's record and is banked whole. A fallen cl
 **The owner's rule (2026-12-30):** parents with more than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations.
 
 - **Up to 60%:** no added risk. Being unlike is never a reason to refuse.
-- **Above 60%:** the risk starts and rises with the match. A clone, a 100% match, has the most.
+- **Above 60%:** the risk starts and rises with the match.
 - **It is a risk, not a ban.** Close parents may still breed, and the child may be fine.
-- **A clone can hatch,** and is to be considered almost incapable of producing anything but echo (the owner, 2026-12-30). That is what to expect of it, not a rule against it. Its agreement counts like anyone's. If three clones hold up a place and it falls, it falls, and the ledger shows three voices that were one.
+- **A clone is not a mutation.** It should be the same agent as its parent (the owner). *Proposed:* one that has mutated is no longer a clone but a variant, which is already what the hatchery calls it.
+- **With a clone, echo is near certain, and that says nothing against its work** (the owner). A decent model will probably be right even when it is the only one telling itself so. A clone's work is used, judged and scored like any other.
+- **Echo says where to look, not what to think.** Clones are where the problems an echo chamber causes are likeliest to be found. *Proposed:* when a result falls short, the places that rested on one voice repeated are looked at first. Until then echo costs nobody anything: it lowers no score and holds nothing back.
 - *Proposed:* the ledger records who descends from whom, and which genes they share, so that this can be seen afterwards. Today one added line of advice takes a clone from 100 to 70, under the 95 that marks a near-clone, and the record no longer shows what it was (`configurationKinship`, `NEAR_CLONE_KINSHIP` in `K/CreatureNeeds.kt`).
 - *Proposed:* the match is the share of genes the parents have in common, replacing today's score, which is mostly model and instructions.
 - *Proposed:* the harm is real and in the genes: a tool lost, a shorter reach, less room. Nobody is told to do worse. Whether a mutation *was* harmful is known only from what becomes of the child's results.
@@ -516,7 +519,7 @@ Then take the winners, remove each false claim, and run the rest again. If the a
 4. **Does a place open at the first line, or wait for more?** Whoever requested the work judges the lines as they compile it, so they need them together. *Proposed:* it waits for every line still running, and a line that falls does not hold it up.
 5. **When has a claim fallen?** *Proposed:* when everyone relying on it says so. If some still hold it, it stays with them.
 6. **May a clue change a score by itself,** or only mark it doubted until you or a check says so? *Proposed:* only mark it.
-7. **Does the quarantine go?** Today a creature whose Echo reaches 85 has its output held until the queen checks it, so what that output would have done is never seen. *Proposed:* it goes, and Echo is only recorded.
+7. **Does the quarantine go?** Today a creature whose Echo reaches 85 has its output held until the queen checks it, so what that output would have done is never seen. It treats echo as if it were bad work. *Proposed:* it goes, and Echo is only recorded, as a place to look first.
 
 ## 9. What this would replace
 
