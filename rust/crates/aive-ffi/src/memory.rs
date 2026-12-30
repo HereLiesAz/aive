@@ -606,42 +606,6 @@ mod tests {
         }
     }
 
-    fn bodies<T: serde::de::DeserializeOwned>(c: &rusqlite::Connection, table: &str) -> Vec<T> {
-        let mut s = c
-            .prepare(&format!("SELECT body FROM {table} ORDER BY rowid"))
-            .unwrap();
-        s.query_map([], |r| r.get::<_, String>(0))
-            .unwrap()
-            .map(|b| serde_json::from_str(&b.unwrap()).unwrap())
-            .collect()
-    }
-
-    /// The oracle's rows (written by the real Kotlin tool's generator) in a bank file of the schema the store writes.
-    fn oracle_bank(dir: &tempfile::TempDir) -> String {
-        let kotlin = rusqlite::Connection::open_with_flags(
-            format!("{FIXTURES}/recall-oracle/bank.db"),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .unwrap();
-        let path = dir.path().join("bank.db");
-        let store = SqlMemoryStore::open(&path, false).unwrap();
-        let m = MemoryStoreMutation {
-            episodes_to_add: bodies(&kotlin, "memory_episode"),
-            sections_to_add: bodies(&kotlin, "memory_section"),
-            nodes_to_add: bodies(&kotlin, "memory_node"),
-            edges_to_add: bodies(&kotlin, "memory_edge"),
-            ..Default::default()
-        };
-        assert!(store.commit(0, &m).unwrap());
-        // The Rust-native layout's schema version.
-        let c = rusqlite::Connection::open(&path).unwrap();
-        let v: i64 = c
-            .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(v, aive_memory::bank::store::SCHEMA_VERSION);
-        path.to_string_lossy().into_owned()
-    }
-
     fn resolution(name: &str) -> RecallResolution {
         match name {
             "Category" => RecallResolution::Category,
@@ -649,26 +613,6 @@ mod tests {
             "Phrase" => RecallResolution::Phrase,
             "Tag" => RecallResolution::Tag,
             _ => RecallResolution::Context,
-        }
-    }
-
-    fn ids(v: &Value) -> Vec<String> {
-        v.as_array()
-            .unwrap()
-            .iter()
-            .map(|x| x.as_str().unwrap().to_string())
-            .collect()
-    }
-
-    fn check(case: &Value, hits: &[RecallHit]) {
-        let want = case["hits"].as_array().unwrap();
-        assert_eq!(hits.len(), want.len(), "{case}");
-        for (h, e) in hits.iter().zip(want) {
-            assert_eq!(h.node_id, e["id"].as_str().unwrap(), "{case}");
-            assert!((h.score - e["score"].as_f64().unwrap() as f32).abs() <= 1e-6);
-            assert_eq!(h.conflict_ids, ids(&e["conflicts"]));
-            assert_eq!(h.deliberation_ids, ids(&e["deliberations"]));
-            assert_eq!(h.outline_ids, ids(&e["outline"]));
         }
     }
 
@@ -684,98 +628,116 @@ mod tests {
         }
     }
 
+    /// The ids of what Kotlin wrote as `tag-x` are `tag:x` here.
+    fn kept_id(id: &str) -> String {
+        match id.strip_prefix("tag-") {
+            Some(tag) => format!("tag:{tag}"),
+            None => id.to_string(),
+        }
+    }
+
+    fn words(list: &Value) -> Vec<String> {
+        let words = list.as_str().unwrap().split(',');
+        words
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Each question of the oracle asked across the boundary and of the engine itself: the same answer, field for field. What the answers
+    /// should be is `aive-memory`'s to say (`tests/recall_parity.rs`).
     #[test]
-    fn every_recall_answers_as_the_kotlin_tool_did_over_the_oracle_bank() {
+    fn every_recall_across_the_boundary_is_the_engines_own_answer() {
         let oracle: Value = serde_json::from_str(
             &std::fs::read_to_string(format!("{FIXTURES}/recall-oracle/expected.json")).unwrap(),
         )
         .unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let path = vec![oracle_bank(&dir)];
-        let mut checked = 0;
+        let file = dir.path().join("bank.db");
+        let engine = GraphRecall::new(vec![Arc::new(crate::bank::tests::oracle_bank(&file))]);
+        let path = vec![file.to_string_lossy().into_owned()];
+        let of_engine =
+            |hits: &[MemoryRecallHit]| -> Vec<RecallHit> { hits.iter().map(hit).collect() };
+        let (mut checked, mut told) = (0, 0);
         for case in oracle["cases"].as_array().unwrap() {
-            match case["op"].as_str().unwrap() {
+            let asked = case["resolution"].as_str().map(resolution);
+            let max = case["max"].as_u64().unwrap_or_default() as u32;
+            let (got, want) = match case["op"].as_str().unwrap() {
                 "grip" if !case["embedder"].as_bool().unwrap() => {
-                    let hits = recall_lineage(
-                        path.clone(),
-                        RecallQuery {
-                            text: case["text"].as_str().unwrap().to_string(),
-                            resolution: resolution(case["resolution"].as_str().unwrap()),
-                            max_results: case["max"].as_u64().unwrap() as u32,
-                            include_conflicts: case["conflicts"].as_bool().unwrap(),
-                            scope: RecallScope {
-                                project_id: case["project"].as_str().map(str::to_string),
-                                ..Default::default()
-                            },
-                            expansion_terms: case["expansion"]
-                                .as_str()
-                                .unwrap()
-                                .split(',')
-                                .filter(|s| !s.is_empty())
-                                .map(str::to_string)
-                                .collect(),
-                            valid_at_epoch_millis: case["validAt"].as_i64(),
+                    let mut q = MemoryQuery::new(case["text"].as_str().unwrap()).unwrap();
+                    q.resolution = asked.unwrap().into();
+                    q.max_results = max as usize;
+                    q.include_conflicts = case["conflicts"].as_bool().unwrap();
+                    q.scope.project_id = case["project"].as_str().map(str::to_string);
+                    q.expansion_terms = words(&case["expansion"]);
+                    q.valid_at_epoch_millis = case["validAt"].as_i64();
+                    let across = RecallQuery {
+                        text: q.text.clone(),
+                        resolution: asked.unwrap(),
+                        max_results: max,
+                        include_conflicts: q.include_conflicts,
+                        scope: RecallScope {
+                            project_id: q.scope.project_id.clone(),
+                            ..Default::default()
                         },
-                        none(),
+                        expansion_terms: q.expansion_terms.clone(),
+                        valid_at_epoch_millis: q.valid_at_epoch_millis,
+                    };
+                    (
+                        recall_lineage(path.clone(), across, none()).unwrap(),
+                        of_engine(&engine.grip(&q).unwrap().hits),
                     )
-                    .unwrap();
-                    check(case, &hits);
                 }
                 "tags" => {
-                    let hits = recall_lineage_tags(
-                        path.clone(),
-                        RecallTagQuery {
-                            tags: case["tags"]
-                                .as_str()
-                                .unwrap()
-                                .split(',')
-                                .map(str::to_string)
-                                .collect(),
-                            resolution: resolution(case["resolution"].as_str().unwrap()),
-                            max_results: case["max"].as_u64().unwrap() as u32,
-                            include_conflicts: true,
-                            scope: RecallScope::default(),
-                            valid_at_epoch_millis: None,
-                        },
-                        none(),
+                    let tags = words(&case["tags"]);
+                    let mut q =
+                        MemoryTagQuery::new(&tags.iter().map(String::as_str).collect::<Vec<_>>())
+                            .unwrap();
+                    q.resolution = asked.unwrap().into();
+                    q.max_results = max as usize;
+                    let across = RecallTagQuery {
+                        tags,
+                        resolution: asked.unwrap(),
+                        max_results: max,
+                        include_conflicts: true,
+                        scope: RecallScope::default(),
+                        valid_at_epoch_millis: None,
+                    };
+                    (
+                        recall_lineage_tags(path.clone(), across, none()).unwrap(),
+                        of_engine(&engine.grip_tags(&q).unwrap().hits),
                     )
-                    .unwrap();
-                    check(case, &hits);
                 }
                 "expand" => {
-                    let hits = expand_lineage_node(
-                        path.clone(),
-                        case["node"].as_str().unwrap().to_string(),
-                        resolution(case["resolution"].as_str().unwrap()),
-                        case["max"].as_u64().unwrap() as u32,
-                        true,
-                        none(),
+                    let id = kept_id(case["node"].as_str().unwrap());
+                    let known = MemoryNodeId::new(&id);
+                    let hits = engine
+                        .expand(&known, asked.unwrap().into(), max as usize, true)
+                        .unwrap();
+                    (
+                        expand_lineage_node(path.clone(), id, asked.unwrap(), max, true, none())
+                            .unwrap(),
+                        of_engine(&hits),
                     )
-                    .unwrap();
-                    check(case, &hits);
                 }
                 "frequency" => {
-                    let f = lineage_term_frequency(
-                        path.clone(),
-                        case["term"].as_str().unwrap().to_string(),
-                        none(),
-                    )
-                    .unwrap();
-                    assert_eq!(
-                        (f.memories as i64, f.total as i64),
-                        (
-                            case["memories"].as_i64().unwrap(),
-                            case["total"].as_i64().unwrap()
-                        ),
-                        "frequency of {}",
-                        case["term"]
-                    );
+                    let term = case["term"].as_str().unwrap();
+                    let f = lineage_term_frequency(path.clone(), term.into(), none()).unwrap();
+                    let (memories, total) = engine.term_frequency(term).unwrap();
+                    assert_eq!((f.memories, f.total), (memories as u64, total as u64));
+                    checked += 1;
+                    continue;
                 }
                 _ => continue,
-            }
+            };
+            assert_eq!(got, want, "{case}");
+            told += got.len();
             checked += 1;
         }
-        assert!(checked >= 28, "only {checked} cases ran");
+        assert!(
+            checked >= 28 && told > 100,
+            "only {checked} cases ran, with {told} hits"
+        );
     }
 
     #[test]
