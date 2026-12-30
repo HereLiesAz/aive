@@ -77,7 +77,7 @@ internal fun projectLife(
             }
         },
         crowded = if (!noPlace) emptySet() else ids { _, taskRun -> taskRun.status == TaskRunStatus.Ready },
-        cleared = tasks.mapNotNullTo(mutableSetOf()) { (task, taskRun) ->
+        cleared = tasks.mapNotNullTo(mutableSetOf<String>()) { (task, taskRun) ->
             val failed = (task.condition as? TaskCondition.OnFailure)?.ofTask ?: return@mapNotNullTo null
             failed.value.takeIf { taskRun.status == TaskRunStatus.Completed && run.taskRuns[failed]?.status == TaskRunStatus.Failed }
         },
@@ -93,7 +93,7 @@ internal fun projectLife(
  */
 internal fun projectConsultations(run: WorkflowRun, events: List<CognitiveEvent>): Set<Pair<String, String>> {
     val taskOfRun = run.taskRuns.values.associate { it.id.value to it.taskDefinitionId.value }
-    return events.mapNotNullTo(linkedSetOf()) { event ->
+    return events.mapNotNullTo(linkedSetOf<Pair<String, String>>()) { event ->
         if (event.run != run.id.value || (event.kind != CognitiveEventKind.NoteSent && event.kind != CognitiveEventKind.NoteAcknowledged)) return@mapNotNullTo null
         val asker = event.fromTaskRun?.let(taskOfRun::get) ?: return@mapNotNullTo null
         val asked = run.taskRuns.values.filter { it.assignedRoleId?.value == event.toRole }.map { it.taskDefinitionId.value }

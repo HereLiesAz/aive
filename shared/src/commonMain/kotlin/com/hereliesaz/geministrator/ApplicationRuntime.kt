@@ -3262,7 +3262,7 @@ class ApplicationRuntime private constructor(
             com.hereliesaz.geministrator.persistence.SettingsWorkflowPersistence.defaultJson)
         val here = com.hereliesaz.geministrator.persistence.PersistenceIds(
             definitions = persistence.definitions.all().mapTo(hashSetOf()) { it.id.value },
-            runs = incoming.runs.mapNotNullTo(hashSetOf()) { run -> persistence.runs.get(run.id)?.id?.value },
+            runs = incoming.runs.mapNotNullTo(hashSetOf<String>()) { run -> persistence.runs.get(run.id)?.id?.value },
             roles = persistence.roles.all().mapTo(hashSetOf()) { it.id.value },
         )
         return incoming.previewBeside(here, encoded)
