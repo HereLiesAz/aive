@@ -4,6 +4,20 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## The collective learns from its own record (2026-12-30)
+
+- **Added** work left to the app goes mostly to the Source that has done best in that role, and sometimes to another. A result you take back stops counting at once.
+- **Added** a program that joined The Aive can ask your creatures for advice (`aive_session_ask`), in one conversation that continues when it rejoins, from this computer or another. The join request says so before you allow it.
+- **Added** the world shows notes passing between creatures, a creature chosen for its skill, and a dispute being settled. A thin strand marks exactly which creature heard a note, even where two share a role.
+- **Added** Settings ranks creatures by how their finished work held up, and keeps the history of settled objections and of what was checked again.
+- **Added** tests run again on the same commit, and what each side of a dispute first held, are kept as checked-again records. When disputes keep ending without agreement, the app can suggest one more round; you adopt it and can put it back.
+- **Added** paid advice between creatures also works with OpenAI, Gemini, DeepSeek and Claude Sonnet 5.5, each with its own limit check.
+- **Added** a note can cite causes from other runs, and its extra causes are shown. When a creature looks for a skill, the app also checks the project's other runs, and how a dormant specialist's finished work turned out.
+- **Added** if a step's answers shared sources, the improvement list says so. Nothing is blocked.
+- **Changed** the app checks a structured ladder level's document and sends a bad one back before a reviewer is paid.
+- **Changed** command-line agents and joined programs start from the finished work their step builds on, through reviews and approvals, not always from `HEAD`. If that commit is missing, the step fails and says so.
+- **Fixed** Gemini's thinking counts as billed output, and a dispute's ruling after an investigation is no longer always recorded as a failed replication.
+
 ## The Claude Code plugin remembers (2026-12-30)
 
 - **Added** the Claude Code plugin keeps each session's chat, and its subagents' chats, in memory and brings up cues from earlier sessions as you write. Everything is encrypted and kept as commits on a git branch of its own, `aive-banks`. Nothing leaves your computer unless you choose a remote.

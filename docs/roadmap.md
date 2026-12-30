@@ -83,17 +83,9 @@ New controls need the keeper's agreement first.
 ## 6. Collective intelligence and learning
 The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). The engine parts are built; these are what is left.
 
-- **Open.** Let the app choose from its own record: `ChoiceOutcomeLedger.rankedCandidates` and `selectCandidate` are called only by tests ([reward learning](architecture/REWARD_LEARNING.md)). Training a local model on accepted and rejected work is not built either.
-- **Open.** Causes that link notes across runs, and drawing a note's extra causes. Reliability ranking between creatures, which needs closed results from live runs.
-- **Open.** Peer consultation through more paid providers; each needs its own accounting check. A step a peer proposes does not depend on its proposer unless the keeper adds the link.
+- **Open.** The app picks a Source by its own record, but not a role, a model, a procedure or a habit ([reward learning](architecture/REWARD_LEARNING.md)). Training a local model on accepted and rejected work is not built either.
+- **Open.** A step a peer proposes does not depend on its proposer unless the keeper adds the link. xAI is left out of paid peer advice, because its output limit does not cover reasoning.
 - **Open.** Passive memory for the direct chats that still lack it: planning and review before a run, and capture of a reply that is cut off ([audit table](passive-memory-tag-audit.md)).
-- **Open.** The specialist directory does not find expertise in another run's bank, or check the skill of a dormant specialist.
-- **Open.** One conversational identity across managed sessions and remote clients. Today it covers Ask The Aive and the local endpoint.
-- **Open.** Replication records come only from disputes ruled again. Other sources, and proposed changes to how the swarm decides with a way back, are not built.
-- **Open.** Show attention, recruitment and deliberation in the world, and the history of settled dissent.
-- **Open.** A worktree for each specialist. It needs a real checkout and a provider that can be started in a folder.
-- **Open.** Genealogy findings are recorded and trigger nothing (`GenealogyGovernance.kt`).
-- **Open.** The refinement ladder's artifact check is only text in the prompt; it does not stop a bad artifact (`LadderArtifactContract`).
 - **Open.** Compare isolated, centralized and collective work on real providers at equal budgets. The runner exists (`CollectiveEvalHarness.kt`); it needs a task set, money and live models. World models and active inference wait for this.
 
 ## 7. Models and training

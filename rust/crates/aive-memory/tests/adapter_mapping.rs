@@ -165,14 +165,43 @@ fn what_the_clerks_write_commits_to_a_real_store_and_reads_back_as_written() {
     let store = SqlMemoryStore::in_memory(false).unwrap();
     let text_a = "The build failed after the latest commit on the CI runner.";
     let text_b = text_a;
+    // Only memories whose episode is known are consolidated.
+    let heard = MemoryEpisodeId::new("heard");
+    let episode = MemoryEpisode {
+        id: heard.clone(),
+        source_session_id: "s".into(),
+        project_id: None,
+        workflow_run_id: None,
+        workflow_definition_id: None,
+        task_run_id: None,
+        task_definition_id: None,
+        role_id: None,
+        user_prompt: String::new(),
+        chunks: vec![MemorySourceChunk {
+            id: MemoryChunkId::new("heard:0"),
+            episode_id: heard.clone(),
+            ordinal: 0,
+            kind: MemorySourceKind::Message,
+            label: "l".into(),
+            text: text_a.into(),
+            recalled: Vec::new(),
+        }],
+        created_at_epoch_millis: 1,
+        occurred_at_epoch_millis: None,
+    };
     let seed: Vec<MemoryNode> = [("a", text_a), ("b", text_b)]
         .iter()
-        .map(|(id, t)| MemoryNode::new(id, MemoryNodeKind::Context, t, 1).unwrap())
+        .map(|(id, t)| {
+            let mut node = MemoryNode::new(id, MemoryNodeKind::Context, t, 1).unwrap();
+            node.source_episode_ids = vec![heard.clone()];
+            node
+        })
         .collect();
     assert!(store
         .commit(
             0,
             &MemoryStoreMutation {
+                episodes_to_add: vec![episode],
                 nodes_to_add: seed,
                 ..Default::default()
             }
