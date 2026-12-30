@@ -58,7 +58,8 @@ Az: "Score the swarm harshly, smaller penalties for well performing creatures. F
 
 - [x] Review at the end of every swarm (completed, failed, stopped, nested), after the Antagonist.
 - [x] An order, not numbers: marks cannot tie. Good +1 upward; poor -5, -10, -15 …
-- [x] No complete review: -10 each, derived from the ended swarm (`WorkflowRun.reviewOwed`).
+- [x] No complete review: -10 each, written once she has been asked.
+- [x] Az: "If the app closes, the swarm should be paused." / "That's not a swarm ending." A cut-off or unaskable review marks nothing and is taken up at the next opening.
 - [x] Marks move reserve (100 a point); card shows them; planning packet carries her last 8 reviews.
 - [x] Tests (`SwarmReviewTest`, `TrophicTest`), docs.
 

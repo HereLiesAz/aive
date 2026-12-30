@@ -15,11 +15,12 @@ import kotlinx.serialization.Serializable
  * reviewed swarm get the same mark; and a swarm that ends, finished or stopped, without her completing its review costs every
  * creature 10. She gives an order, never numbers, so two marks cannot be equal. The keeper's verdict is a score of its own,
  * added beside hers: it never replaces her judgment or changes her marks, and she is told it as something she did not know
- * (the owner, 2026-12-30). What is owed is never stored: it is read off the ended swarm itself, so closing the app cannot lose the penalty. A swarm that is
- * taken up again and ends differently owes a new review.
+ * (the owner, 2026-12-30). Closing the app is no ending: an unfinished swarm is paused, and a review cut off, or one no host
+ * was there to ask her for, is taken up at the next opening with nothing marked until then. The penalty is written only once
+ * she was asked and could not complete it. A swarm that is taken up again and ends differently owes a new review.
  */
 
-/** What every creature of a swarm takes while its review is not complete. */
+/** What every creature of a swarm takes when she could not complete its review. */
 internal const val UNREVIEWED_MARK = -10
 
 /** In a poor swarm the best creature takes this much off, and each one after it as much again. */
@@ -29,7 +30,7 @@ internal const val POOR_MARK_STEP = 5
 @Serializable
 data class ReviewedCreature(val roleId: String, val why: String)
 
-/** A swarm's review. [order] is best first, and empty until she completes it. */
+/** A swarm's review. [order] is best first, and empty where she could not complete it. */
 @Serializable
 data class SwarmReview(
     val runId: String,
@@ -75,7 +76,7 @@ internal fun endedSignature(run: WorkflowRun): String =
     run.taskRuns.values.sortedBy { it.taskDefinitionId.value }
         .joinToString(";") { "${it.taskDefinitionId.value}:${it.attempt}:${it.status.name}" }
 
-/** The review [run] owes, not yet completed. */
+/** The review [run] owes, as it is kept when she cannot complete it. */
 internal fun owedReview(run: WorkflowRun): SwarmReview = SwarmReview(
     runId = run.id.value,
     atEpochMillis = run.updatedAtEpochMillis,
@@ -84,22 +85,12 @@ internal fun owedReview(run: WorkflowRun): SwarmReview = SwarmReview(
     objective = queenText(run.objective, 120),
 )
 
-/**
- * One review per swarm, oldest first: the completed one where it is of the swarm as it ended, else what is owed. [ended] is the
- * swarms that have ended; one that ran before reviews existed owes nothing.
- */
-internal fun QueenScoreState.reviewsStanding(ended: List<WorkflowRun>): List<SwarmReview> {
-    val standing = reviews.associateBy { it.runId }.toMutableMap()
-    for (run in ended) {
-        if (!run.reviewOwed || standing[run.id.value]?.ended == endedSignature(run)) continue
-        val owed = owedReview(run)
-        if (owed.creatures.isNotEmpty()) standing[run.id.value] = owed
-    }
-    return standing.values.sortedWith(compareBy({ it.atEpochMillis }, { it.runId }))
-}
+/** The latest review of each swarm, oldest first. */
+internal fun QueenScoreState.reviewsStanding(): List<SwarmReview> =
+    reviews.associateBy { it.runId }.values.sortedWith(compareBy({ it.atEpochMillis }, { it.runId }))
 
-internal fun QueenScoreState.swarmMarks(ended: List<WorkflowRun> = emptyList()): SwarmMarks {
-    val latest = reviewsStanding(ended)
+internal fun QueenScoreState.swarmMarks(): SwarmMarks {
+    val latest = reviewsStanding()
     return SwarmMarks(
         keeperPoor = runsJudgedPoor(),
         queenPoor = latest.filter { it.complete && it.poor }.mapTo(mutableSetOf()) { it.runId },
@@ -125,8 +116,8 @@ private fun QueenScoreState.newsAt(review: SwarmReview): Long =
  * Her earlier reviews as her planning packet carries them, oldest news first: what she gave, and after it, apart from it, what
  * the keeper judged. A verdict on an older swarm brings that swarm back to her.
  */
-internal fun reviewsForPlanning(state: QueenScoreState, ended: List<WorkflowRun> = emptyList()): List<String> =
-    state.reviewsStanding(ended).sortedBy { state.newsAt(it) }.takeLast(REVIEWS_READ).map { review ->
+internal fun reviewsForPlanning(state: QueenScoreState): List<String> =
+    state.reviewsStanding().sortedBy { state.newsAt(it) }.takeLast(REVIEWS_READ).map { review ->
         val head = "swarm ${review.runId}, \"${review.objective}\": "
         val hers = if (!review.complete) {
             "not reviewed, every creature ${signed(UNREVIEWED_MARK)} (" + review.creatures.joinToString(", ") { scoreWord(it) } + ")."
