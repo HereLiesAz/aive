@@ -1,0 +1,24 @@
+{
+  "repository": "HereLiesAz/aive",
+  "repository_id": "1031039591",
+  "workflow_path": ".github/workflows/connector-deploy.yml",
+  "execution_repository": "HereLiesAz/workflows",
+  "run_id": "52522119983",
+  "attempt": "1",
+  "created_at": "2026-12-29T12:37:18Z",
+  "conclusion": "success",
+  "target_sha": "e87314d8d8ec45d6e493d9388b594e0fdb381be0",
+  "target_ref": "main",
+  "event": "workflow_dispatch",
+  "archive": {
+    "status": "complete",
+    "bytes": 21420,
+    "parts": [
+      {
+        "name": "logs.zip",
+        "bytes": 21420,
+        "sha": "c9bf5a73872da6ddebb0fd2a460951e97f6956bc"
+      }
+    ]
+  }
+}
