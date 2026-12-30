@@ -2,8 +2,6 @@
 //! pacing moved: what a failed or abandoned generation still owes in billed tokens, and the rule that lets memory
 //! interrupt a generation and restart it. Ported from `InterruptibleGeneration` (`StreamingTextGeneration.kt`) and the
 //! tool loop's `spend` (`ToolCalling.kt`). Pure.
-//!
-//! `docs/RUST-RUNTIME-DESIGN.md` 3.5: "carrying billed tokens on a failure, the memory-interrupt restart of a generation".
 
 /// What starts a message from memory. A generation takes only messages that begin with it
 /// (`MEMORY_MESSAGE_MARKER`, `MemorySessionObserver.kt`).

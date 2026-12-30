@@ -11,7 +11,7 @@ when they were written, and the page driver reads each page's own markup. Either
 ## What it is
 
 - **Sites.** Claude, ChatGPT and Gemini (private route, then the page); Grok, Perplexity, Le Chat (Mistral) and Kimi (the page only). Each is one
-  `WebVendor` entry: addresses, session cookie, page selectors and the API Source it stands in for. DeepSeek, Qwen, Z.ai and Copilot are not there: they
+  `WebVendor` entry: addresses, session cookie, page selectors and the API Source it stands in for (Kimi has none here). DeepSeek, Qwen, Z.ai and Copilot are not there: they
   keep their login in the page's local storage, which this design does not keep.
 - **Instead of the API.** A signed-in, enabled account takes its company's API key's place for every step it can do, including a role set to that
   key's Source. The key is the fallback: for a step that needs more than chat, and when the account fails or is benched.
@@ -53,9 +53,9 @@ another Source and benches this one); the page is never used to get around it.
 
 ## Model and thinking
 
-A signed-in account's row on its Source page opens **Model and thinking**. Type names as the site's page shows them ("Opus 5.6", "Extended").
+A signed-in account's row on its Source page opens **Model and thinking**. Type names as the site's page shows them.
 
-- An id as the service writes it ("claude-opus-5-6"), with no thinking chosen, goes with the question by the private route (Claude and ChatGPT).
+- An id as the service writes it, with no thinking chosen, goes with the question by the private route (Claude and ChatGPT).
 - Anything else goes by the hidden page: it opens the site's model menu, picks the entry by its name, then looks for the thinking in that menu, on the
   page and in a thinking menu. Capitals, spaces and punctuation do not count.
 - A name the page does not show is passed over: the site's own choice answers, the row says which name was missing, and the log says so once.
@@ -100,7 +100,7 @@ Brave or Firefox (127 or later); Safari is not covered.
    - Firefox: `about:debugging`, This Firefox, "Load Temporary Add-on", pick `browser-extension/manifest.json`. Firefox drops it at
      restart; a permanent install needs the add-on signed by Mozilla.
 2. On the site's row in Sources choose "Use my browser sign-in".
-3. Paste the code shown into the extension's button popup and press Send.
+3. Paste the code shown into the extension's button popup and press **Send my sign-in to Aive**.
 
 The receiver listens on 127.0.0.1 only, for one sign-in, and answers only the code. The extension can read only the sites in its manifest,
 and only sends when pressed. Not tried against a live site: a site may tie its cookie to the browser that got it and refuse the replay.

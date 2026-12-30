@@ -62,7 +62,7 @@
     {
      "id": "world.mailbox",
      "symbol": "MailboxButton",
-     "what": "the mailbox: a badge of what waits on the keeper; a tap opens the chat filtered to it"
+     "what": "the mailbox: a badge of what waits on the keeper; a tap opens the chat, filtered to it while anything waits"
     },
     {
      "id": "world.view",
@@ -346,7 +346,7 @@
     {
      "id": "evolve.decisions",
      "symbol": "EvolvePanel",
-     "what": "Decisions: adopt, dismiss, use or revert a proposal, adopt a hatched child, choose the first creature, take back a standing approval of a creature's plans, read the Queen's score"
+     "what": "Decisions: adopt, dismiss, use or revert a proposal, adopt a hatched child, take back a standing approval of a creature's plans, read the Queen's score, switch off roles that starve"
     },
     {
      "id": "evolve.sources",
@@ -486,7 +486,7 @@
    "area": "World",
    "label": "Asks: cards that wait on an answer",
    "source": "WorldAsks.kt",
-   "reachable_via": "an MCP server asks, or the platform has a notice",
+   "reachable_via": "an MCP server or an agent asks, or the app has something to decide",
    "files": [
     "WorldAsks.kt"
    ],
@@ -513,7 +513,7 @@
     {
      "id": "asks.platform",
      "symbol": "PlatformAsk",
-     "what": "the Android update and crash notices"
+     "what": "the app's own asks: a proposed step, the offer to stop asking about a role's plans, a frozen swarm, another swarm that waits, the first-run offer, the Android crash notice"
     }
    ]
   },
@@ -658,7 +658,7 @@
   {
    "from": "world.hive",
    "to": "world.asks",
-   "trigger": "a tool needs consent, or the platform has a notice",
+   "trigger": "a tool needs consent, an agent asks, or the app has something to decide",
    "callback": "",
    "source": "",
    "kind": "user",

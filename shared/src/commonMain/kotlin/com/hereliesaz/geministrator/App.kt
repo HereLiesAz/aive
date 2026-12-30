@@ -593,7 +593,7 @@ fun App(
 
     // Where an adopted specialist's lessons are banked: the memory layer's per-role bank.
     LaunchedEffect(runtime, memoryLayer) { runtime?.attachRoleLessonBank(memoryLayer) }
-    // Idle creatures weighting memories (default off in Settings > Memory): the pass uses the queen's own model and the paged note source.
+    // Idle creatures weighting memories (default off in the Memory place): the pass uses the queen's own model and the paged note source.
     DisposableEffect(runtime, memoryLayer) {
         memoryLayer?.creatureSort = runtime?.let { rt -> { store, candidates -> rt.sortMemoryWithQueenModel(store, candidates) } }
         onDispose { memoryLayer?.creatureSort = null }

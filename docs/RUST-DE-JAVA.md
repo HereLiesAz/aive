@@ -1,6 +1,6 @@
 # Where the Rust ports differ from the JVM on purpose
 
-**Status: current.** The memory and core crates replaced Kotlin code. Where the JVM's behaviour was an accident of the JVM (hash-table order, UTF-16 units, `java.util.regex` classes), Rust does what is natural in Rust instead, and its answers differ. This document says where.
+The memory and core crates replaced Kotlin code. Where the JVM's behaviour was an accident of the JVM (hash-table order, UTF-16 units, `java.util.regex` classes), Rust does what is natural in Rust instead, and its answers differ. This document says where.
 
 ## The golden rule
 
@@ -18,14 +18,12 @@ Floating-point sums depend on their order, so no result may depend on a hash tab
 | Place | Order |
 |---|---|
 | `recall::embedder` `BuiltInTextEmbedder::embed_one` | words are added in first-seen order |
-| `consolidate::synthesis` `CategoryLexicon::classify` | grams sorted by text; a tie among categories goes to the alphabetically first name |
 
 The embedder's components stay within 1e-5 of the JVM's where only the order differs. Everything else keyed by hash is looked up, never iterated for output.
 
 ## Mesh builders: f32 order and vectorisation
 
 - Trigonometry is `f32` (`sinf`, `cosf`, `powf`, `expf`, `atan2f`, `sqrtf` in `mesh.rs`), not the double function rounded to `f32`. The worst differences from the Kotlin goldens are agent 8.5e-6, antagonist 1.66e-5, queen 2.9e-6, lights 3e-7 and substrate 7e-7, all inside the 2e-5 of [`RUST-FLOAT-PARITY.md`](RUST-FLOAT-PARITY.md).
-- The Kotlin builders of the agent and the Antagonist are gone, with the Java scripts that transcribed them. `jvm_agents_fixture.txt`, `jvm_parts_fixture.txt`, `jvm_prims_fixture.txt` and `jvm_antagonist_fixture.txt` are the frozen reference; nothing regenerates them.
 - A tube's per-side `cos`/`sin` are taken once per tube, the radius once per ring, and a sphere's trigonometry once per band and turn.
 - Rayon is not used: a creature is built once and drawn instanced, and the cost left is memory bandwidth.
 
@@ -50,7 +48,7 @@ Rust holds the one connection to a bank's file (`aive_memory::bank::store`), so 
 - None is migrated. `open` moves the file of schema N to `<name>.schemaN` with its WAL files and starts an empty bank. `open_read_only`, and `open` when that name is taken, refuse it with `MemoryError::Corrupt`.
 - A file with tables but no version, or with a later version, is refused.
 
-Bench: `cargo bench -p aive-memory --bench bank`. On a synthetic bank of 10,000 memories the newest 50 take about 0.03 ms, a three-term candidate read 0.8 ms and the whole bank 9 ms (cloud machine, release build, schema 5). Sizes: `--bench bank_size`, in [The graph of tags](architecture/GRAPH_OF_TAGS.md).
+Bench: `cargo bench -p aive-memory --bench bank`. Sizes: `--bench bank_size`, in [The graph of tags](architecture/GRAPH_OF_TAGS.md).
 
 ## Java regex emulation
 
@@ -59,7 +57,7 @@ There is none: the habit and consolidation patterns are the `regex` crate's own,
 - `\s`, `\S`, `\w` and `(?i)` are Unicode. `.`, `^` and `$` stop at `\n`; `(?R)` is used where CRLF lines are read.
 - What a look-around would do is checked in code on the match: `redact::scrub_keyed`, `caution::split_sentences`, the character after a slash command, `may_follow` in `analyzer`.
 - `(?-u:\b)`, the ASCII word boundary, is kept on purpose in the redaction patterns and replay guards, so a key or URL glued to a letter of another script is still found. `[0-9]` is used where digits are parsed as numbers.
-- 58 of 16,207 habit cases differ from the JVM, all over non-ASCII white space: a command after U+00A0 is a slash command, a URL ends at U+00A0, `token<U+1680>:value` is redacted.
+- 58 of 15,258 habit cases differ from the JVM, all over non-ASCII white space: a command after U+00A0 is a slash command, a URL ends at U+00A0, `token<U+1680>:value` is redacted.
 
 `aive-runtime` keeps `fancy-regex` for `llm::redact`.
 

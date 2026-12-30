@@ -9,7 +9,7 @@ import com.hereliesaz.geministrator.memory.MemorySnapshot
 import com.hereliesaz.geministrator.memory.MemorySummaryMetricsView
 
 /*
- * Pure pieces of the inspection section of Settings > Memory (SettingsMemoryInspect.kt): one memory's history, links and the summary
+ * Pure pieces of the inspection section of the Memory place (SettingsMemoryInspect.kt): one memory's history, links and the summary
  * levels of its session, and what the summarizer cost.
  */
 

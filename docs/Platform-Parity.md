@@ -59,9 +59,9 @@ Notes.
 | Vendor CLIs as agent providers (Claude Code, Codex, Gemini CLI, ...) | decision: not in the Play build (`CLI_RUNTIME_AVAILABLE = false`); Settings › This device says so in one line | yes, the same | yes (the programs the keeper installed) | yes (the ones turned on with `aive agents enable`; the headless engine runs them only after a person-approved plan, `HeadlessEngine.kt`) |
 | Where they run | n/a | the app's private runtime (Termux bootstrap under proot), `arm64-v8a` only | the keeper's own computer | n/a |
 | Install a CLI | n/a | built (`CliAgentHost`: apt or npm in the runtime; the first install downloads the runtime), Evolve › Local agents (Install, switch, Test, Sign in with a pasted token or key) | same (npm) | yes (`aive agents install`) |
-| Repository | n/a | cloned by address (GitHub or GitLab; private only with Passing keys); returned as a patch | a worktree of the linked Local repository, on a branch | n/a |
+| Repository | n/a | cloned by address (GitHub or GitLab; private only with **Pass its key variable** on); returned as a patch | a worktree of the linked Local repository, on a branch | n/a |
 | Remove the runtime | n/a | Evolve › Local agents | n/a | n/a |
-| Not offered on a phone | n/a | Grok Build, Cursor, OpenCode, Aider (no known Android route) | n/a | n/a |
+| Not offered on a phone | n/a | Grok Build, GitHub Copilot CLI, Cursor, Muse Code, Kilo Code, Aider, Goose, Crush (no known Android route) | n/a | n/a |
 
 Notes. **Play has no Linux runtime** (a default the owner may overrule: set `CLI_RUNTIME_AVAILABLE = true` in `androidApp/src/play` and put the `github` source set's proot `jniLibs` back on `main`). Google Play's Device and Network Abuse policy forbids an app from downloading executable code from outside Play, and the runtime fetches a Termux bootstrap, packages and vendor CLIs after install. The Play build therefore packages no proot libraries, never constructs the runtime, offers no Local agents section and no "Run on this device" for GGUF models from the Store, and says so in one line under This device. The GitHub build, the desktop and the CLI keep them.
 

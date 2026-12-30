@@ -10,7 +10,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * The controller's whole-memory controls behind Settings > Memory: the plain export and its restore, which only ever ADD. There is
+ * The controller's whole-memory controls behind the Memory place: the plain export and its restore, which only ever ADD. There is
  * no forgetting, clearing or trimming of memory, so none is tested but its absence (MemoryNeverDeletesTest).
  */
 class MemoryKeeperControlsTest {

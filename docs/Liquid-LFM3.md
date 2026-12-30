@@ -10,7 +10,7 @@ docs, read 2026-11-22. None of this has been run on a device.
 | `LiquidAI/LFM3-1.7B` | text, 16 languages | `litert-community/LFM3-1.7B-LiteRT`, `LFM3-1.7B_mixed_int4_ekv2048.litertlm` | 1,441,620,928 B | 2,048 (a 4,096 file exists) |
 | `LiquidAI/LFM3-VL-2B` | text + one image | `litert-community/LFM3-VL-2B-LiteRT`, `LFM3-VL-2B_int4.litertlm` | 2,071,658,496 B | 2,048 |
 
-Both need LiteRT-LM 0.19 or newer (the app is on 0.20.0, `gradle/libs.versions.toml`) and are licensed under the LFM Open License v1.0, which does not allow
+Both need LiteRT-LM 0.19 or newer (the app is on 0.21.0, `gradle/libs.versions.toml`) and are licensed under the LFM Open License v1.0, which does not allow
 commercial use by an organisation with annual revenue of 10 million US dollars or more. Both think in a `<think>` block by
 default. Liquid says they are not meant for agentic coding or complex multi-step reasoning. Known runtime problems (from the
 cards): one `Engine` per conversation (LiteRT-LM issue 3165: a short-convolution state carries over), a failed oversize message
@@ -110,7 +110,7 @@ like any hosted model.
 - **Where it shows:** `ProviderCatalog` lists it as "<name> (on this device)", keyless, never chosen automatically (the keeper links
   it on purpose).
 
-Not built: image input for `lfm3-vl-2b` (the profile records `imageInput`; the text path ignores images).
+Not built: image input for `lfm3-vl-2b`.
 
 ## Liquid's hosted API (the "Liquid AI" Source)
 

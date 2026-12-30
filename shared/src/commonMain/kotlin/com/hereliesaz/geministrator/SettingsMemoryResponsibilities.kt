@@ -41,7 +41,7 @@ internal fun responsibilityRows(all: List<MemoryResponsibility>, now: Long): Lis
             r.lastRunAtEpochMillis?.let { ((now - it).coerceAtLeast(0L)) / 60_000L }, r.lastUnitsSpent)
     }.sortedWith(compareBy<ResponsibilityRow> { it.lastRanMinutesAgo == null }.thenBy { it.lastRanMinutesAgo ?: 0L }.thenBy { it.id })
 
-/** Settings > Memory: what the memory does on its own while the swarm is idle (read only; the Keeper's switches are elsewhere). */
+/** The Memory place: what the memory does on its own while the swarm is idle (read only; the Keeper's switches are elsewhere). */
 @Composable
 internal fun MemoryResponsibilitiesPanel(keeper: MemoryKeeperActions) {
     val sleep by keeper.controller.sleep.collectAsState()

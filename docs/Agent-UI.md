@@ -1,8 +1,8 @@
 # Agent questions: declarative UI
 
-An agent can ask the keeper for more than text: a choice, a confirmation, a short value, with a table to decide from. It sends a declarative request shaped like [A2UI](https://a2ui.org) v0.8 (a flat list of components that refer to each other by id), and the host draws it only from its own fixed catalog of Azphalt controls. The request is data: nothing in it is executed, fetched, or rendered as HTML, a link or an image.
+An agent can ask the keeper for more than text: a choice, a confirmation, a short value, with a table to decide from. It sends a declarative request shaped like [A2UI](https://a2ui.org) v0.8 (a flat list of components that refer to each other by id), and the host draws it only from its own fixed catalog of HUD controls. The request is data: nothing in it is executed, fetched, or rendered as HTML, a link or an image.
 
-An agent's question is a card in the world's Asks stack (`AgentQuestionCards.kt`): its lead prose, then the form drawn from the host's own components, **Send** (the host's own, when it names no button) answering through `answerKeeperQuestion`; a question that is only words gets a line to answer in. The creature waits on the keeper meanwhile (the mailbox counts it), and the card goes when the answer is taken (a stale one is refused in words). A question from a swarm in the background is asked there too, names its swarm, and its answer goes to that run (`agentQuestionsOf`).
+An agent's question is a card among the asks (`AgentQuestionCards.kt`): its lead prose, then the form drawn from the host's own components, **Send answer** (the host's own, when it names no button) answering through `answerKeeperQuestion`; a question that is only words gets a line to answer in. The creature waits on the keeper meanwhile (the mailbox counts it), and the card goes when the answer is taken (a stale one is refused in words). A question from a swarm in the background is asked there too, names its swarm, and its answer goes to that run (`agentQuestionsOf`).
 
 Source: `shared/.../agentui/AgentUi.kt` (parsing, validation, answers, the prompt), `ApplicationRuntimeMessaging.kt` (`answerKeeperQuestion`), `ProviderBackedManagedSessionGateway` and `WorkflowEngine.reconcile` (the wait).
 
@@ -34,10 +34,10 @@ I need a decision before deploying.
 | A2UI | Drawn as | Accepted properties |
 |---|---|---|
 | `Text` | plain text | `text` (literal), `usageHint` h1–h5, caption, body |
-| `Column`, `Row` | a stack, a scrolling row | `children.explicitList`, `alignment`, `distribution` |
-| `MultipleChoice` | pills; a single choice when `maxAllowedSelections` is 1 | `selections`, `options` (label, value), `maxAllowedSelections`, `variant`, `filterable` |
+| `Column`, `Row` | a stack, a row | `children.explicitList`, `alignment`, `distribution` |
+| `MultipleChoice` | a list of choices with a check mark; a single choice when `maxAllowedSelections` is 1 | `selections`, `options` (label, value), `maxAllowedSelections`, `variant`, `filterable` |
 | `TextField` | a short text or number field | `label` (literal), `text`, `textFieldType` `shortText` or `number` |
-| `Button` | a pill: a confirm or other answer | `child` (a Text), `primary`, `action.name` |
+| `Button` | a bordered button: a confirm or other answer | `child` (a Text), `primary`, `action.name` |
 | `Table` (host extension) | a read-only table | `columns.literalArray`, `rows[].literalArray` |
 
 Messages: `surfaceUpdate` and `beginRendering` only (one surface). The root defaults to `root`. A question with no Button gets the host's own **Send answer** (action `submit`).
@@ -57,7 +57,7 @@ The gateway keeps an agent's latest question for its session; the engine copies 
 
 ## The answer
 
-The keeper's answer goes back through the session's ordinary messaging (`ApplicationRuntime.answerKeeperQuestion`), as an A2UI `userAction`. The card's **Send** calls it.
+The keeper's answer goes back through the session's ordinary messaging (`ApplicationRuntime.answerKeeperQuestion`), as an A2UI `userAction`. The card's button calls it.
 
 ~~~text
 The user answered your question (A2UI userAction):

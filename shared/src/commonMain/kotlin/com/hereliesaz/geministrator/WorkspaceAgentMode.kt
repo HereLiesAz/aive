@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.StateFlow
  * Whether the workspace agent (the coding agent that works a linked local repository) may change files. Off by
  * default: it plans, applies its change in an isolated worktree and commits a checkpoint, as it always has. While
  * read-only is on it still reads the repository and plans, and stops before anything is written or committed.
- * The state is shown in the Keeper's room under Local agents.
  */
 object WorkspaceAgentMode {
     const val READ_ONLY_KEY: String = "aive.workspace-agent.read-only.v1"

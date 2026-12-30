@@ -28,7 +28,7 @@ Desktop command operations are parsed into fixed `ProcessBuilder` argument lists
 
 **Two runs never work in the linked folder at once.** `pull`, `add-all`, `push`, `checkout`, `create-branch`, `commit`, `entire-trail` and an `export` of the current branch use the folder's own checkout, and each goes on from what the last one left. So the first live run to reach one of them keeps the folder until that run ends (`LinkedFolderTurns`; kept across a restart), and such steps of any other run on the same folder wait, saying so. The other operations, and agents, which work in worktrees of their own, do not wait. A nested run works in its parent's turn. Test steps that run in the linked folder itself run one after another.
 
-Each operation emits a `CommandOutput` artifact carrying repository metadata used by the orchestration UI:
+Each operation emits a `CommandOutput` artifact carrying repository metadata:
 
 - repository source
 - operation

@@ -98,7 +98,7 @@ internal fun runClockInputs(
 
 /**
  * One `Availability` input per system-executor task: whether this runtime has its integration. [remoteOwns] leaves out a task that
- * something other than an integration polls (default 35).
+ * something other than an integration polls.
  */
 internal fun runAvailabilityInputs(
     project: Project,

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Settings > Memory: what is held, exporting, and sealed backups. Nothing here removes or overwrites memory. -->
+    <!-- The Memory place: what is held, exporting, and sealed backups. Nothing here removes or overwrites memory. -->
     <string name="memctl_held">%1$d episodes held.</string>
     <string name="memctl_held_none">Nothing is held.</string>
     <string name="memctl_delivered_none">No memory has been delivered to a model yet.</string>

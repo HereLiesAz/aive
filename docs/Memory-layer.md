@@ -87,10 +87,8 @@ The engine enforces the boundary; it does not trust a clerk to keep it. Whatever
   said counts once, and the graph has one entry where it had several. Its members lead to what it leads to, and are recalled like any other.
 - **Recall adds what the graph of vectors finds.** After the ranked results come up to three memories nearest in context to the best one;
   they displace none. On the same 1,400 memories, asked with
-  one half, the other half is recalled 59 times in 200 with them and 43 without. Made on the first recall (about 0.1 s for 1,400), kept in a
-  file beside the bank for later runs, and made again once a tenth more vectors are saved or one is replaced; needs a vector model. Code: `GraphRecall::with_context`.
-- **Tied memories are kept by how much of the question they share.** One keyword in common scores as much as all of them, and recall ranks
-  only the first 24 or more; ties go by words and meaning. Asked in a memory's own words, it comes first 195 times in 200.
+  one half, the other half is recalled 59 times in 200 with them and 43 without. It needs a vector model;
+  when it is made again is in [Bounded memory](architecture/BOUNDED_MEMORY.md). Code: `GraphRecall::with_context`.
 - There is no forgetting. No episode, memory, link or register entry is ever removed; what changes is how
   memories are weighted and blended with new context, never whether they exist.
 
@@ -118,7 +116,6 @@ the same for every clerk engine, and none of it judges which memory is right.
 - **Recall unit**: a recalled memory with a divergence brings its divergent partners with it
   ([GRIP](architecture/GRIP.md#divergent-partners-travel-together)).
 - **What the agent makes of it** is chat like any other, banked and consolidated like the rest. No deliberation record is written.
-  `Deliberation` nodes and `Deliberates` edges in banks from older releases are still read.
 
 ### What an agent sees in its chat (passive recall)
 
@@ -147,22 +144,6 @@ the same for every clerk engine, and none of it judges which memory is right.
   what diverges from it; no scores, no node ids, no full stored text. Storage is unchanged.
 - **What was delivered is saved with the session** as a recollection that names the memories it recalled
   ([Remembering is part of the memory](architecture/RECONSOLIDATION.md)).
-
-### Why not a self-edited knowledge wiki
-
-Google Research's WikiSkill (arXiv:2608.27454) keeps agent experience as wiki pages that a maintainer
-LLM edits in place, and walls the acting agent off from them. This layer is the inverse, for these reasons:
-
-- **The curator does the thinking there.** A disagreement is settled by whoever edits the page, and the losing evidence is
-  gone. Here clerks only file; reasoning about a conflict belongs to an ordinary agent, and clashing memories both reach it.
-- **Conclusions replace experience there.** Here an agent's conclusion is one more episode, stored beside the evidence it reasoned about.
-- **Knowledge outlives its evidence there.** Here every derived memory carries provenance, and nothing is
-  destroyed because a curator judged it obsolete, wrong or contradictory.
-- **Free-form pages cannot be validated.** Here every clerk answer is a typed, add-only mutation checked before it is stored.
-
-Run history can change how an agent is instructed in one place, outside this layer: heuristics over failures, fixes and the
-keeper's corrections propose an edit of a role's instructions, applied only when the keeper approves it
-([Procedural memory](architecture/PROCEDURAL_MEMORY.md)).
 
 ## Workflow banks and lineage
 
@@ -220,6 +201,8 @@ Memory is organised like version-control history.
 | A nested workflow node starting its child run (`WorkflowRunNestedWorkflowClient`) | the dispatching run | continuation |
 | A Nanny solution trial (counterfactual of a paused run) | the paused source run | continuation |
 | Running a finished run again from a task (`ApplicationRuntime.rerunFromTask`, `TaskRerunPlanner`) | the finished run | continuation |
+| Running a run again from a point of its journal (`TimelineFork`) | that run | continuation |
+| A training round, and the run that tests a dispute | the run it came from | continuation |
 | A plan repair after a failure escalation | the run's own parents, unchanged (the same run, rebuilt) | — |
 | Resume after restart, task retry, approve/reject, pause/resume | unchanged (the same run) | — |
 | An inlined sub-workflow (`WorkflowComposer.inline`) | none: it becomes part of the parent's definition and runs in the parent run | — |
@@ -408,7 +391,7 @@ The tree's algorithm, and the chain of on-device summarizers that writes it, are
 
 - **The Memory place** in the world shows the shown run's memory as a network, and a tapped note opens in a panel
   ([The Memory Web](Memory-Web.md)).
-- **Settings › Memory** has no on/off switch: the layer and habit learning are always on. It holds:
+- **The Memory place's tabs** have no on/off switch: the layer and habit learning are always on. They hold:
   - export (**Export as notes**, **Export as one file**), a passphrase-sealed backup and **Restore from a file** (`MemoryBackup`; a restore
     adds the file's memory to what is held). There is no forget and no wipe, by the owner's decision;
   - the queue: retry, retry all and the activity line. A chat that failed too often stays parked until it is retried
@@ -431,7 +414,7 @@ Every stage runs on one of three engines, chosen per stage in `MemoryLayerSettin
 | Engine | What runs | Notes |
 |---|---|---|
 | Programmatic (default) | `ProgrammaticMemoryClerks` | Deterministic, nothing downloaded |
-| Local model | The vector model (`MemoryEmbeddingModel`) | The `AssociationLinker` role only, which makes the vectors, on Android and desktop; used as soon as it is installed from Settings > Memory |
+| Local model | The vector model (`MemoryEmbeddingModel`) | The `AssociationLinker` role only, which makes the vectors, on Android and desktop; used as soon as it is installed from the Memory place |
 | Hosted model | A configured provider's text API, through `StructuredMemoryMicroAgent` | Any clerk |
 
 `assembleAgents` builds the clerks; a stage whose engine is unavailable on the platform runs
@@ -509,40 +492,11 @@ No trial on a device has been recorded for any of it.
 - **Prompt-prefix reuse.** A role's instructions repeat for every task, so the runtime keeps one primed copy of the leading part and reads
   only the rest (`LiteRtLmPrefixReuse`, `OrtPrefixReuse`). The copy is keyed by adapter and text. Any failure runs that call whole and turns
   reuse off for the process; a call never fails because of it. Counts are in `OnDeviceSmallTaskSetting.promptReuse`; no screen shows them.
-- **The app-integration adapter** (`tools/app_integration_training`) is a catalog entry of its own
-  (`OrchestrationSpecialistCatalog.appIntegration`), installed under Settings › This device › Local orchestration and used once
-  installed. `AppIntegrationAdapterSelector` runs the plain model, and says why, when the adapter or its base is missing, unreadable or does
-  not match. LiteRT-LM cannot take an adapter, so it runs a merged model instead (`LiteRtLmModelCatalog.adapterModel`) when that is installed.
+- **The app-integration adapter** (`tools/app_integration_training`). LiteRT-LM cannot take an adapter, so it runs the merged model
+  (`LiteRtLmModelCatalog.adapterModel`) once that is installed. The ONNX adapter is not offered: the catalog has no `appIntegration`
+  entry. `AppIntegrationAdapterSelector` runs the plain model, and says why, when an adapter or its base is missing, unreadable or does
+  not match.
 
-## End-to-end validation
+## Import external chat history
 
-Run realistic completed-agent sessions through:
-
-session
-→ `Sectioner`
-→ `SalienceFilter`
-→ `NounTagger`
-→ `VerbTagger`
-→ `PhraseSynthesizer`
-→ `SummarySynthesizer`
-→ `CategoryClassifier`
-→ contrast step
-→ consolidation
-→ vectors and the graph of tags
-
-Verify that every section becomes a memory, code is indexed correctly, provenance remains navigable, related memories are retrievable together, differing memories remain independently represented, and the bank grows by its text and its new tags only.
-
-To validate conscious conflict reasoning:
-
-1. Store two semantically related memories containing differing information.
-2. When they share a frame and differ in filler, the engine's contrast step marks them `Diverges` and records both fillers in the variant register.
-3. A normal orchestrated Aive agent recalls both, as one unit.
-4. That agent may consciously notice and reason about the discrepancy.
-5. Its reasoning becomes ordinary session context.
-6. The resulting episode later passes through the same clerical pipeline, and its stated resolution is consolidated like everything else.
-
-Contradiction awareness belongs to the ordinary agent, not to the memory clerks.
-
-### Import external chat history
-
-The chat-history import (`MemoryLayerController.importChatArchives`) is reached from Settings > Memory (**Import chat history**, `SettingsMemoryWrite.kt`), which reports messages imported and the failure cases. It appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. All imported text is stored as it is in the file in a bank of its own, and is processed by the normal clerks. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. Every import adds all of its messages, each under its own import run, so the same document imported again is held again and weighs again. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; importing again adds the document again.
+The chat-history import (`MemoryLayerController.importChatArchives`) is reached from the Memory place › Write and import (**Import chat history**, `SettingsMemoryWrite.kt`), which reports messages imported and the failure cases. It appends messages from extracted ChatGPT conversation JSON, Claude chat JSON, generic message JSON, JSON Lines, Markdown or plain text. All imported text is stored as it is in the file in a bank of its own, and is processed by the normal clerks. Sender labels and available original timestamps are preserved; non-text attachments and unsupported JSON structures are not decoded. Every import adds all of its messages, each under its own import run, so the same document imported again is held again and weighs again. The import is bounded to 32 MiB of decoded text and 20,000 messages per operation; large exports may be split. A failed or interrupted import may have queued some utterances; importing again adds the document again.

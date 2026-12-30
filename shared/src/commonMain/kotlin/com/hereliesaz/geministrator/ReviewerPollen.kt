@@ -22,7 +22,7 @@ internal fun heritable(role: RoleDefinition): Boolean =
     role.executionSource == RoleExecutionSource.Agent && !isAntagonist(role)
 
 /**
- * The Antagonist is the hive's built-in cure for feedback loops, so it has none of its own: it does not mutate, give
+ * The Antagonist makes no feedback loops of its own: it does not mutate, give
  * birth, starve or die, and it builds no Echo. It is known by its id as well as its name, so a rename does not change that.
  * When it takes over a task it does so still as the Antagonist: what that task does is the Antagonist's, never the
  * role it stood in for.

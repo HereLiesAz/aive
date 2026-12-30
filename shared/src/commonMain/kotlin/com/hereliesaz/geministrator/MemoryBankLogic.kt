@@ -3,7 +3,7 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.memory.MemoryLineageLog
 
 /*
- * Pure pieces of the bank section of Settings > Memory (SettingsMemoryBanks.kt): the banks to choose from, which one is shown,
+ * Pure pieces of the bank section of the Memory place (SettingsMemoryBanks.kt): the banks to choose from, which one is shown,
  * which cannot be read, and the neighborhoods a swarm belongs to, for widening one neighborhood to include another.
  */
 

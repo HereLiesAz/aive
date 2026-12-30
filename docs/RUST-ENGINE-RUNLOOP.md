@@ -2,7 +2,7 @@
 
 A live workflow run is decided in Rust and carried out in Kotlin. `aive_core::workflow::run::RunMachine` is one state machine per run: it is fed what the world reported, applies the scheduling rules, and answers with what changed, what to write in the journal and what to do. It never calls out, reads no clock and does no I/O. Kotlin gathers the facts, runs the sessions and executors, writes the stores, and words what people read.
 
-Code comments cite this document by section and by **default** number (section 10). Keep both when you edit it. Where a comment says "slice 0" it means the crossing counter (section 9), and "slice 1" the failure step (section 6).
+Code comments cite this document by section and by **default** number (section 10). Keep both when you edit it. Where a comment says "slice 1" it means the failure step (section 6), and "slice 4" the keeper's commands (section 4.3).
 
 Related: [`RUST-RUNTIME-DESIGN.md`](RUST-RUNTIME-DESIGN.md) (the generation rule and the async runtime), [`NATIVE-LIBRARIES.md`](NATIVE-LIBRARIES.md) (what else crosses into Rust).
 
@@ -156,7 +156,7 @@ Records cross flat and by copy, one call per step and never one per task. A refu
 
 A failure is decided by two calls outside the machine. `route_task_failure` (`failure::route`) says what kind of failure it is: slow twice, no second try, output turned back, or the policy and its reason. `handle_task_failure` (`failure::handle_failure`) runs the policy: retry and its wait, escalate, reassign, or fail the run and cancel what waited. `failureStep` applies the answer.
 
-The `…InKotlin` rules and `WorkflowRunFactory.refreshReadiness` remain as the oracle of the parity tests. `refreshReadiness` also builds launched, forked and rewound runs.
+`WorkflowRunFactory.refreshReadiness` settles launched, forked, rewound and amended runs through the same Rust rule.
 
 ## 7. The parity tests
 
@@ -178,22 +178,16 @@ There are two drivers.
 
 | # | Criterion | State |
 |---|---|---|
-| a, b, c | Few crossings, and records in proportion to what changed | one machine per run sends only changed tasks (default 60); the numbers per cycle have not been measured |
-| d | Kotlin's allocations per idle cycle | not measured |
 | e | A step with nothing to do allocates nothing in Rust | held by `rust/crates/aive-core/tests/runmachine_alloc.rs` |
-| f | Rust and Kotlin agree at every step | section 7 |
 | g | A recorded input stream replays to identical answers | held by `a_recorded_input_stream_replays_to_identical_outputs` |
-| h | Cycle time for a run of 200 tasks | not measured |
 
-`RunMachineCrossings` counts the calls into the machine. No baseline has been taken, so nothing here claims that the machine is faster than the Kotlin loop was.
+`RunMachineCrossings` counts the calls into the machine.
 
 ## 10. Defaults the owner may overrule
 
 These are the author's choices, not rulings. The numbers are cited in code, so they are kept; a missing number is a default that no longer applies.
 
 3\. **Kotlin keeps the wording** of blocking reasons and messages. Rust returns codes and arguments.
-
-8\. **The Kotlin rules stay as the parity oracle** until the owner says otherwise.
 
 16\. **The failure step takes tasks that have no run as chain carriers**, so a chain through a task added by a live edit is still found.
 
@@ -229,7 +223,7 @@ These are the author's choices, not rulings. The numbers are cited in code, so t
 
 39\. **Spend caps are compared in whole micro-dollars** that Kotlin sums, so a cost within a micro-dollar of a cap can differ from a comparison of doubles.
 
-41\. **What the switch to the machine needed.** (b) The oracle driver of section 7, `RunOracleTest`. (d) The facts the machine reads each cycle, gathered in `RunFacts.kt`: `Flags`, `Spending`, `Clock`, `Availability` and `RoleBudget`.
+41\. (b) The oracle driver of section 7, `RunOracleTest`. (d) The facts the machine reads each cycle, gathered in `RunFacts.kt`: `Flags`, `Spending`, `Clock`, `Availability` and `RoleBudget`.
 
 43\. **A journal entry carries what Kotlin cannot recover from the task**: what is to be decided, why a task was escalated, which usage report, the verdict's message, the acting role, the attempt, the artifact's id, and the provider's words when it refuses a cancel. Kotlin fills the rest from the definition, the observation it sent and its session handle. Entries that are not the machine's stay Kotlin's: the failure path, the gates, policy decisions, reruns, and the usage of a plan draft.
 
@@ -241,7 +235,7 @@ These are the author's choices, not rulings. The numbers are cited in code, so t
 
 48\. **A step runs a chosen set of passes** (`step_passes`). A pass Kotlin does itself is left out of the mask.
 
-49\. **Deadlines** are `RunMachineDriver.deadlines`. The creatures it stopped are the `CancelSession` effects whose cause is `Deadline`; Kotlin stops their sessions and words the timeout. `DeadlineReducer` stays as the rule behind `slowCreatureAllowedMinutes` and as the oracle.
+49\. **Deadlines** are `RunMachineDriver.deadlines`. The creatures it stopped are the `CancelSession` effects whose cause is `Deadline`; Kotlin stops their sessions and words the timeout. `DeadlineReducer` is the rule behind `slowCreatureAllowedMinutes`.
 
 50\. **Budget holds** are `RunMachineDriver.releaseBudgetHolds`. The run goes back to Running unless it waits on the keeper or ended.
 

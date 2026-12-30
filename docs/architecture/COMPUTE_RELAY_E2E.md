@@ -1,6 +1,6 @@
 # computeRelay: end-to-end encrypted leases
 
-Every lease, progress report and result that [distributed compute](DISTRIBUTED_COMPUTE.md) sends through `computeRelay` is sealed end to end between devices the user paired. No run between two real devices is recorded yet.
+Every lease, progress report and result that [distributed compute](DISTRIBUTED_COMPUTE.md) sends through `computeRelay` is sealed end to end between devices the user paired.
 
 The owner's rulings: only chosen devices; Android 31 and up; progress shown in place (2026-12-15); the relay must not be able to read task contents (2026-12-25).
 

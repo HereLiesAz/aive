@@ -58,8 +58,8 @@ listed because The Aive does not provision their GitHub sandbox.
 
 ## Models from the Store
 
-On Android, The Aive accepts every model asset type defined by Azphalt:
-`onnx`, `tflite`, `litert`, `task`, `sherpa-bundle`, `vosk-bundle`, and generic `model`.
+On Android, The Aive accepts the model asset types `onnx`, `tflite`, `litert`, `gguf`, `task`, `sherpa-bundle`, `vosk-bundle`, and
+generic `model`. A computer accepts `gguf` and `model`.
 Generic model packages are routed from their materialized contents when a known concrete format is
 detectable.
 
@@ -69,7 +69,7 @@ header) installs as a generic `model` asset that declares `requirements.runtime:
 tell the runtime how to talk to it: `chatFormat`, `toolFormat`, `contextTokens`, `modalities`. A model whose
 `modelLicense.commercialUse` is anything but `true` shows its licence terms and must be accepted before the install
 proceeds. The two LFM3 packages (`lfm3-1-7b`, `lfm3-vl-2b`, in `docs/azphalt-packages/`) are examples; see
-[`docs/Liquid-LFM3.md`](../Liquid-LFM3.md). An installed LFM3 text model can be linked as a Source and run on the phone (`InstalledLocalLlms`, `LocalLiteRtLmHost`), and a GGUF package offers **Run on this phone** ([Local GGUF](../Local-GGUF.md)). No other store-installed model type is offered as a Source.
+[`docs/Liquid-LFM3.md`](../Liquid-LFM3.md). An installed LiteRT-LM model in the LFM3 or Qwen3 chat format can be linked as a Source and run on a phone or a computer (`InstalledLocalLlms`, `LocalLiteRtLmHost`), and a GGUF package offers **Run on this device** ([Local GGUF](../Local-GGUF.md)). No other store-installed model type is offered as a Source.
 
 Model installation:
 - verifies the signed `.azp` package and revocation state before mutation;
@@ -87,17 +87,8 @@ Model-license metadata is surfaced in the install review before mutation. Model 
 the Azphalt model installer; the inference registry stores identity and resolution metadata rather than
 duplicating weights.
 
-A failed repository request must surface as an error. A legitimately empty compatible catalog is
-reported separately from transport/server failure; whatever surface draws the Store must not quietly translate a failed refresh
-into "0 installed" or "no packages."
-
-Store failures are observable. `AzphaltStoreService.snapshot()` runs each phase (catalogue index, search,
-installed packages, updates, withdrawn-package check) under `storeStep`, which logs the exception class,
-message and stack through `platformDebugLog` and rethrows an `AzphaltStoreStepException` that names the
-phase and keeps the original cause. The screen should show a plain-language message that names the step
-and offer the exception class, message and causes as details, so
-a failure with no message of its own is never shown as a bare generic (`AzphaltStoreDiagnostics.kt`). Cancellation is never reported as a
-failure. The repository publishes package size as `bytes`; `AzphaltPackageSummary.sizeInBytes` reads
+A failed repository request must surface as an error. The Store screen says why a search failed instead of "Nothing found."
+The repository publishes package size as `bytes`; `AzphaltPackageSummary.sizeInBytes` reads
 `bytes` or the older `byteSize`.
 
 Azphalt package verification checks the exact archived `manifest.json` bytes against the detached Ed25519 signature before considering publisher trust. On Android, the verifier explicitly selects the bundled BouncyCastle JDK provider (`AzphaltCryptographyProvider.android.kt`), as Android's default provider is not a portable Ed25519 implementation across the supported API levels. `AzphaltPackageRuntimeTest` checks the published independent Azphalt signature vector and rejects even a one-byte manifest change. The release R8 rules preserve BouncyCastle's reflectively registered EdEC mapping and signature/key factories rather than removing the verifier's implementation. Signature verification remains mandatory; publisher pinning and revocation checks are unchanged.

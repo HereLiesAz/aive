@@ -40,11 +40,7 @@ A provider that documents no cache controls must not invent cache telemetry.
 
 Implicit caching cannot be switched off from the request, so `DisableCache` changes nothing for those adapters. Prefixes below a provider's minimum cacheable length are simply not cached. APIs that implement only `generate(prompt: String)` receive `CacheablePrompt.text` and keep the default `Unsupported` capability.
 
-## Other providers
-
-A future provider may map the same neutral structure onto explicit cached-content resources, cache keys, or session-scoped reuse.
-
-Those mappings belong inside provider adapters. Provider cache IDs never become domain identity.
+The mapping to a provider's own cache belongs inside its adapter. Provider cache IDs never become domain identity.
 
 ## What belongs where
 

@@ -4,9 +4,9 @@ The keeper can reach The Aive from a direct message to a Telegram bot or a Disco
 
 1. **Notifications.** What needs the keeper (the creatures that wait on them, the ones the mailbox lists) and how a run ended are sent to the keeper's paired chat as short plain text.
 2. **Status and control.** `/status`, `/hives`, `/runs`, `/run <hive> <objective>`, `/stop` then `/stop confirm`, `/help`.
-3. **A creature that talks to chat** (engine only, [no screen adds it](#post-to-my-chat)). The step **Post to my chat** sends a bounded, scrubbed text from an earlier step to the paired chat, after the keeper allows it in the app.
+3. **A creature that talks to chat.** The step **Post to my chat** sends a bounded, scrubbed text from an earlier step to the paired chat, after the keeper allows it in the app.
 
-**Never offered: approving from chat.** No message, command or button in a chat approves, rejects or releases a plan, a gate or a spend stop. A run started from chat stops at its plan approval, in the app. Every reply that could suggest otherwise says "Open The Aive to approve." ([Threat model](THREAT_MODEL.md), invariant 8).
+**Never offered: approving from chat.** No message, command or button in a chat approves, rejects or releases a plan, a gate or a spend stop. A run started from chat stops at the gates its steps have, in the app. Every reply that could suggest otherwise says "Open The Aive to approve." ([Threat model](THREAT_MODEL.md), invariant 8).
 
 ## Where it runs
 
@@ -50,8 +50,8 @@ The pairing code is printed on the daemon's own output (the headless counterpart
 
 - `/pair` starts a challenge for **that chat only**. A second chat cannot replace a waiting challenge or use its code, and while paired nobody can start another.
 - The code works once, ends after 5 minutes, and ends after three wrong tries. A replayed code does nothing. After nine wrong tries in all, from any number of accounts, pairing is off until the keeper turns Listen off and on (or restarts a headless engine).
-- Once paired, a message from any other account, any group or channel, or any bot gets **no reply at all**. It is counted ("Ignored messages from others" and "Held back by the rate limit") and rate limited.
-- The keeper's own messages are rate limited too (20 a minute).
+- Once paired, a message from any other account, any group or channel, or any bot gets **no reply at all**. It is rate limited too.
+- The keeper's own messages are rate limited (20 a minute).
 - **Unpair** forgets the keeper. Removing or replacing a token also unpairs.
 
 ## Commands
@@ -63,7 +63,7 @@ Parsed strictly: an exact command word, no extra arguments, at most 2,000 charac
 | `/status` | Version, number of hives and runs, live runs, how many things wait on you. |
 | `/hives` | The hives with their ids. |
 | `/runs` | The six latest runs. |
-| `/run <hive> <objective>` | Starts a run of a saved hive (the id, or its exact name if unique), through the same `startRun` the control API uses: same validation, same refusals, same context-taint marking. It goes on beside the runs that are already live. The objective is marked as external content, as for any run started from outside the app, so a step that can change something waits at a context-taint gate. The run stops at its plan approval, in the app. |
+| `/run <hive> <objective>` | Starts a run of a saved hive (the id, or its exact name if unique), through the same `startRun` the control API uses: same validation, same refusals, same context-taint marking. It goes on beside the runs that are already live. The objective is marked as external content, as for any run started from outside the app, so a step that can change something waits at a context-taint gate. The run stops at the gates its steps have, in the app. |
 | `/stop` or `/stop <run id>` | Names the newest live run, or the one you give (ids are in `/runs`), and asks for `/stop confirm` within 60 seconds. Nothing stops yet. |
 | `/stop confirm` | Stops the run it named, once, if it is still live and the 60 seconds have not passed. |
 | `/help` | The list. |
@@ -81,7 +81,7 @@ Pacing: at Quiet at least 60 seconds between messages and six an hour; at Helpfu
 
 ## Post to my chat
 
-**No screen adds this step.** The code that makes it is `TerrariumNewcomer.PostToChat`; the hive editor (Swarm › Orchestrate › Edit a copy) adds steps from agent roles only. A hive that carries it has two creatures: **Allow posting to my chat?** (a human-approval gate, the keeper's consent for this run, asked in the app like any outward step) and **Post to my chat**, which waits for it. Wire the creature that writes the text to the post step.
+In the hive editor (Swarm › Orchestrate › Edit a copy) choose **Add a step**, then **Post to my chat, after I approve** (`TerrariumNewcomer.PostToChat`). It adds two creatures: **Allow posting to my chat?** (a human-approval gate, the keeper's consent for this run, asked in the app like any outward step) and **Post to my chat**, which waits for it. Wire the creature that writes the text to the post step.
 
 - It sends the text of the creatures it waits for, scrubbed, with links removed, at most 3,000 characters, to the paired chat of each platform that is on, and to no other chat.
 - The graph validator refuses a post step with no unconditional approval before it, and the executor refuses to send unless that gate was approved in this run.

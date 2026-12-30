@@ -4,7 +4,7 @@ A **step** made from a template is an ordinary creature's task with a contract a
 
 A template is a starting point, not a role. Each step runs as an existing role, and the wording of the step arrives as the task. Templates and roles become more specific as the Nanny learns what works.
 
-**Who makes steps.** The queen and the planner make them when a goal is fed, from any template that changes nothing outside its own output. No control in the world adds a step from a template, so the templates that change something are not reachable by hand, and a hive saved through [MCP](MCP.md) cannot carry one either. The hive editor (Swarm › Orchestrate › Edit a copy) adds steps from roles, not templates.
+**Who makes steps.** The queen and the planner make them when a goal is fed, from any template that changes nothing outside its own output. No control in the world adds a step from a template, so the templates that change something are not reachable by hand, and a hive saved through [MCP](MCP.md) cannot carry one either. The hive editor (Swarm › Orchestrate › Edit a copy) adds steps from roles and a few ready ones, not templates.
 
 ## The base steps
 

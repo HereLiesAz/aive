@@ -66,7 +66,7 @@ The remedy is offspring and strangers, not rest: a role's configuration does not
 
 ### Which pair, and Echo inheritance
 
-**Unlike parents are never refused, and likeness does not choose the pair** (the owner, 2026-12-30). Contributors are taken in order of completed tasks, then ID, and the first pair that can combine is used. *Proposed:* choosing by work done; the ruling only says that being unlike is no reason to refuse.
+**Unlike parents are never refused, and likeness does not choose the pair** (the owner, 2026-12-30). Contributors are taken in order of completed tasks, then ID, and the first pair that can combine is used. Taking them by work done is not part of the ruling, which says only that being unlike is no reason to refuse.
 
 **Ruled, not built:** parents with *more* than a 60% genetic match have offspring with potentially, and increasingly likely, detrimental mutations. Today nothing about a birth's risk depends on how alike the parents are. See [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md), "Inbreeding".
 
@@ -114,7 +114,7 @@ Trophic factor is limited. A consumer releases one read's worth (4), or one appr
 
 ## The Antagonist
 
-A required agent, alongside the queen, and the hive's cure for feedback loops. It is always in the active roster, even when a saved roster leaves it out or marks it disabled; the keeper's edits to its instructions stand. It is known by its role ID as well as its name, so renaming it changes nothing here.
+A required agent, alongside the queen. It is always in the active roster, even when a saved roster leaves it out or marks it disabled; the keeper's edits to its instructions stand. It is known by its role ID as well as its name, so renaming it changes nothing here.
 
 **What it does not do.** It does not mutate, give birth, starve or die. It is never a parent or a pollinator, is never retired, and builds no Echo.
 

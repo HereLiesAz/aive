@@ -17,20 +17,21 @@ The saved vectors are a cache of work, not memory. A restart embeds only what is
 Each embedder is its own vector space, named by `TextEmbedder.space` (id, version, dimension). Vectors are saved and read by space, so spaces never mix.
 
 - **Built-in (always available).** Deterministic, no download: hashed word and character n-gram features, expanded through the shipped WordNet synonym groups, projected to a fixed dimension. Closer to concept-aware keyword matching than to a neural model.
-- **MiniLM (optional).** The `AssociationLinker` role's int8 sentence-embedding ONNX model, a SHA-verified release asset. Settings > Memory > On-device models installs and removes it (`MemoryModelsPanel.kt`), and installing sets that stage to the local model. It is tokenized with its own `tokenizer.json` and mean-pooled. Text longer than the model's 512 tokens is read in several rows and averaged (`EmbeddingBatch`), so nothing is cut off. See [`MEMORY_LOCAL_INFERENCE.md`](MEMORY_LOCAL_INFERENCE.md).
+- **MiniLM (optional).** The `AssociationLinker` role's int8 sentence-embedding ONNX model, a SHA-verified release asset. The Memory place › On-device models installs and removes it (`MemoryModelsPanel.kt`), and installing sets that stage to the local model. It is tokenized with its own `tokenizer.json` and mean-pooled. Text longer than the model's 512 tokens is read in several rows and averaged (`EmbeddingBatch`), so nothing is cut off. See [`MEMORY_LOCAL_INFERENCE.md`](MEMORY_LOCAL_INFERENCE.md).
 
 `ModelTextEmbedder` reports the model's space while the model answers and the built-in space when it cannot (not installed, removed, runtime failure). It tries the model again every five minutes, so one installed mid-session is picked up. The model is in RAM only while something is being embedded: `whileLoaded` keeps it for work that embeds more than once.
 
 ## Retrieval for agents
 
-`SimilarityContextRetriever` (`retrieval/`, called from `ProviderBackedManagedSessionGateway.withRecalledMemory`) ranks chunks by similarity to the task's objective and acceptance criteria. `chunkText` packs paragraphs to 1,200 characters. The best 8 at cosine 0.2 or more go to the Context Packer as `ContextEvidence`, below memory and within their own budget. Text already in the prompt is not repeated. It runs even when memory recalls nothing.
+`SimilarityContextRetriever` (`retrieval/`, called from `ProviderBackedManagedSessionGateway.withRecalledMemory`) ranks chunks by similarity to the task's objective and acceptance criteria. `chunkText` packs paragraphs to 1,200 characters. The best 8 at cosine 0.2 or more, or the best 3 when none reaches that, go to the Context Packer as `ContextEvidence`, below memory and within their own budget. Text already in the prompt is not repeated. It runs even when memory recalls nothing.
 
 | Source | Reads |
 | --- | --- |
 | `ArtifactChunkSource` | The upstream artifacts' text, always. |
 | `GitHubRepositoryChunkSource` | With a linked GitHub account: text files whose paths share words with the task, plus READMEs. Build, vendor and generated paths are skipped, and chunks are cached by blob SHA. |
 | `GitLabRepositoryChunkSource` | With a linked GitLab account (gitlab.com only): the same choice of files. |
-| `LocalRepositoryChunkSource` | Desktop: the commit the agent's worktree branch starts from (the nearest finished commit upstream, else HEAD), never the uncommitted working copy. |
+| `LocalRepositoryChunkSource` | Desktop and Android, for a local folder: the commit the agent's worktree branch starts from (the nearest finished commit upstream, else HEAD), never the uncommitted working copy. A folder that is not a Git repository is read from disk. |
+| `AiveDocsChunkSource` | The app's own docs, only for a task the queen gave them to (`TaskResource.AiveDocs`). |
 
 Chunk vectors are held in memory by the retriever, bounded, in a `FlatVectorIndex`.
 

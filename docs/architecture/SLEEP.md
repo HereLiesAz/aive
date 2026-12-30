@@ -44,7 +44,7 @@ This is deep REM's work, as in the owner's model. A run's bank and its ancestors
 
 ## Deep REM's process
 
-`MemoryLayerController.pendingSleepWork()` reports what is left: queued packets, banks waiting for upkeep, memories the second stage has not vectored (counted to 1,000 a bank) banks with no mycelial layout, and lineages that changed since they were last consolidated. `PendingSleepWork.schedule()` says whether a process is needed, and that long heavy work waits for charging and idle.
+`MemoryLayerController.pendingSleepWork()` reports what is left: queued packets, banks waiting for upkeep, memories the second stage has not vectored (counted to 1,000 a bank), banks with no mycelial layout, and lineages that changed since they were last consolidated. `PendingSleepWork.schedule()` says whether a process is needed, and that long heavy work waits for charging and idle.
 
 - **Android.** `MainActivity.onStop` calls `AndroidMemoryLayerRuntime.scheduleDeepRemIfNeeded()`, which enqueues one unique WorkManager job (`DeepRemScheduler`: battery not low; charging and device idle for long heavy work) or cancels any. `DeepRemWorker` builds the memory layer with no screen and drains. While a screen of the app is open, or a swarm is worked on with the app closed (`ClosedAppSwarms`, which schedules the same work when it ends), it does nothing and asks to be retried, so two layers never consolidate the same banks. A process killed before `onStop` schedules nothing.
 - **Desktop.** The owner: "A tray process is fine, unless an OS scheduler is better." A tray process is one implementation instead of cron, launchd and Task Scheduler, and the layer is already loaded. Quitting (closing the window, or **Quit The Aive** in the tray when the app [stayed there](../Remote-API.md#with-the-window-closed)) with work left hides the window, shows a tray icon ("Quit now" ends the process at once), drains and exits. Opening the app again in that time shows the window and calls the quit off. With nothing left it exits. A process killed mid-drain resumes at the next launch.
@@ -53,7 +53,7 @@ This is deep REM's work, as in the owner's model. A run's bank and its ancestors
 
 `MemoryReembedder` gives memories and tags a second vector from a better embedder (MiniLM), in that embedder's own space, 32 a batch, one batch per idle step on the first bank with some left. A waiting packet stops it between batches. The embedder is `MemoryLayerController`'s `secondEmbedder`, or the installed model through `SecondModelEmbedder`; without one, nothing runs.
 
-Recall re-orders its top seeds with the second vectors where they exist: a seed gains a quarter of its similarity to the query, and one without keeps its score. Tags are linked by theirs ([The graph of tags](GRAPH_OF_TAGS.md)); memories are not linked.
+Recall adds the second vectors' ranking where they exist: every seed gains a quarter of its similarity to the query, and one without keeps its score. Tags are linked by theirs ([The graph of tags](GRAPH_OF_TAGS.md)); memories are not linked.
 
 ## The 3D mycelial network
 

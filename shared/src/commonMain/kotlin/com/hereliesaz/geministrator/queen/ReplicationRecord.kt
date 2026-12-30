@@ -1,7 +1,7 @@
 package com.hereliesaz.geministrator.queen
 
 /*
- * Pure records for institutional adaptation (docs/roadmap.md): replication and negative results are kept beside the
+ * Pure records for institutional adaptation: replication and negative results are kept beside the
  * claim they test, and a settlement is paced so it cannot close before everyone has assessed independently and the
  * exchange has run its minimum rounds. Nothing here calls a model or touches storage: the caller decides when to record.
  * Two sources exist: what a party held before an investigation, against the ruling its findings led to (kept in ReplicationStore), and the same test step run again

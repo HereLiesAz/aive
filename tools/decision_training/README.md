@@ -24,17 +24,16 @@ the heuristic stands. Escalation flags only turn on, never off.
 |---|---|
 | `teacher/*.jsonl` | The labelled rows the model trains and is gated on (below) |
 | `teacher/SPEC.md` | The label definitions and writing rules the teacher rows follow |
-| `generate_corpus.py` | Builds the corpus: the teacher rows plus the hand-written adversarial split (`--templates` adds the older template rows to train). Templates are split by index and slot vocabulary is split too, so the test split is unseen phrasings about unseen things; `adversarial` is hand-written near misses |
+| `generate_corpus.py` | Builds the corpus: the teacher rows plus the hand-written adversarial split (`--templates` adds template rows to train). Templates are split by index and slot vocabulary is split too, so the test split is unseen phrasings about unseen things; `adversarial` is hand-written near misses |
 | `make_notebook.py` | Writes `decisions.ipynb`; edit it, never the notebook |
 | `decisions.ipynb` | Trains each candidate encoder (smallest first), gates it, exports INT8 ONNX, checks INT8 against float, releases the smallest that passes |
 
 ## Where the rows come from
 
-Contradictory acceptance criteria were asked at first and dropped: tiny encoders could not compare
-criteria pairwise (41–63% on real contradictions), and the question was not needed.
+Do not add a question about contradictory acceptance criteria: tiny encoders could not compare criteria pairwise (41–63% on real
+contradictions). Do not train on template rows alone: every tiny encoder that did scored 58–66% on unseen phrasings.
 
-Template-generated rows were not enough: every tiny encoder trained on them scored 58–66% on
-unseen phrasings. The rows in `teacher/` were written by agents following `teacher/SPEC.md`,
+The rows in `teacher/` were written by agents following `teacher/SPEC.md`,
 then relabelled by separate agents that saw only the shuffled texts and the definitions; a row is kept
 only where both agree (4,421 of 4,432 kept). Writer and checker are the same model, so agreement shows
 the labels follow the definitions consistently, not that a human would agree with every one.

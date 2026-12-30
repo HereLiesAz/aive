@@ -2,7 +2,7 @@
  * The MCP tools. All are read-only: each is backed by a request the device really answers
  * (`ping`, `watch`; docs/Remote-API.md). There is deliberately no tool that approves, rejects,
  * edits, prompts or launches anything: a pairing code is a bearer secret, so decisions stay on
- * the device (docs/THREAT_MODEL.md, Remote connector).
+ * the device (docs/THREAT_MODEL.md, Claude connector).
  */
 import { DeviceError } from "./device.js";
 import { truncateUtf8, utf8Length } from "./util.js";

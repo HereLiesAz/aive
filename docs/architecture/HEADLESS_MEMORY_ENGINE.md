@@ -2,7 +2,7 @@
 
 `aive memory bank | cues | drain`, in the JVM CLI (`cliApp`). It is the app's own memory layer over a directory instead of the app's settings: the same `MemoryLayerController`, banks, lineage, queue and Rust store, with no display, no Android, no model download and no network. No memory logic is copied. It uses the programmatic clerks and the built-in embedder (`secondStage = false`).
 
-It exists for the LLM plugin. The app keeps its own in-process layer; the two share results through the same bank files. These three commands use no git and no encryption. `aive memory git` and `aive memory hook` are built on this engine and add both: [`MEMORY_GIT_BANKS.md`](MEMORY_GIT_BANKS.md).
+It exists for the LLM plugin. The app keeps its own in-process layer. Both write the same bank file format, but nothing carries a bank from one to the other. These three commands use no git and no encryption. `aive memory git` and `aive memory hook` are built on this engine and add both: [`MEMORY_GIT_BANKS.md`](MEMORY_GIT_BANKS.md).
 
 It calls one method the app's own paths do not: `MemoryLayerController.bankFinishedSession(envelope, parents, repositoryId)`, which registers the run and enqueues a finished chat.
 
@@ -23,7 +23,7 @@ Banks a finished chat as **one episode** of the run, then consolidates until idl
 - **Staging across calls.** `--stage` stores this shard as the next numbered file in `<dir>/shards/<bank-stem>/<session-stem>/` and processes nothing. The next `bank` call for the same run and session without `--stage` takes every staged shard, in order, before its own input, then moves them to `banked/` below that folder. A shard file is never overwritten.
 - **Run, project, repository, parents.** `--run` is the workflow run whose bank this is. Each `--parent` is added to the lineage (one continues it, several marry them; one that would make it cyclic is refused). `--project` is the run's project. `--repository` links that project to a repository collective; with no `--project` the repository is used as the project.
 - **Session.** `--session` is the episode's source id (default: the run id). A run banked once under a session id is not banked again under it (exit 5).
-- **Prompt.** The episode's user prompt is the first `UserPrompt` line of the first shard, or `--prompt` (then every `UserPrompt` line is an ordinary part, except a first one that says the same text: the prompt is held once). With neither, exit 3.
+- **Prompt.** The episode's user prompt is the first `UserPrompt` line, or `--prompt` (then every `UserPrompt` line is an ordinary part, except a first one that says the same text: the prompt is held once). With neither, exit 3.
 - **`--closed-at`** is the close time (default now). With the session id it fixes the episode id, which makes fixtures reproducible.
 - **`--no-drain`** leaves the queue for `aive memory drain`.
 - `--json`: `command, run, session, shards, parts, chars, episodes, drained, unfinished, memories, bankFile, elapsedMs, parents`.
@@ -86,7 +86,7 @@ What memory supplied to the agent (the `⟦memory⟧` lines) is part of the chat
   .aive-memory.lock             held while a writing command runs
 ~~~
 
-A bank file written here opens in the app and the other way round. `memory-index.json` has the keys and values the app keeps in its Settings, and **it must travel with the banks**: a file's name carries a hash of the run id, so run ids are recoverable only from the index. An episode id embeds `String.hashCode()` of the session id (`episode-<closedAt>-<hex hash>`), which any second implementation must match.
+A bank file written here is in the format the app opens, and the other way round. `memory-index.json` has the keys and values the app keeps in its Settings, and **it must travel with the banks**: a file's name carries a hash of the run id, so run ids are recoverable only from the index. An episode id embeds `String.hashCode()` of the session id (`episode-<closedAt>-<hex hash>`), which any second implementation must match.
 
 Nothing is deleted or overwritten: banks are append-only, staged shards use create-new, and a repeated `bank` is refused.
 

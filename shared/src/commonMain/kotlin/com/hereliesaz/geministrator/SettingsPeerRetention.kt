@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/* Settings > Memory: how long notes between agents are kept before they count as expired (docs/roadmap.md, durable asynchronous mailboxes). */
+/* The Memory place: how long notes between agents are kept before they count as expired. */
 
 /** Reads and sets the retention choice; null where no workflow runtime is at hand. */
 internal class PeerRetentionActions(val current: suspend () -> PeerRetentionChoice, val choose: suspend (PeerRetentionChoice) -> Unit)

@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /*
- * Settings > Memory: which swarm's memory the other lists show (selectBank), the banks that cannot be read, the record of widened
+ * The Memory place: which swarm's memory the other lists show (selectBank), the banks that cannot be read, the record of widened
  * neighborhoods (lineageLog) and widening one to include another (expandProject, appended to the record, never removing).
  */
 
