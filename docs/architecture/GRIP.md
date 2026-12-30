@@ -78,6 +78,10 @@ Memory watches an agent's own output and plans (and its reasoning, from provider
   - "Let me see what I remember about …" (for agents whose thinking is not visible),
   - an echo: a just-offered cue's word used within `echoWindowTokens` (40),
   - doubling: a word used twice within `doublingWindowTokens` (60).
+
+  They are read in any script. A language written without spaces has no words to compare, so there a run of characters that repeats counts
+  as the word (`MemoryWords`), and a tag matches a memory whose text holds it anywhere.
+
   Explicit tags, the phrase and echoes are deliberate and bypass the dial; doubling is gated by it. At most 3 triggers are answered per
   thought, with 3 summaries each (5 once the agent has lingered). What was already shown at the same depth is held back either way.
 - **Frequency filter.** A word found in more than `commonWordShare` (5%) of memories, and more than `commonWordMinimumMemories` (20) of them, cannot seed a cue cloud ("build", "test" in a codebase that says them everywhere). Doubling, an echo, explicit tags and the phrase are never filtered.

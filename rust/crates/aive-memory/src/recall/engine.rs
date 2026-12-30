@@ -1034,9 +1034,27 @@ fn lexical_score(
     bm25 * 0.8f32 + exact
 }
 
+/// Whether `phrase` (longer than one character) is of a script whose words the index does not hold whole: one written without spaces (Chinese,
+/// Japanese, Korean with its joined particles, Thai, Lao, Burmese, Khmer), or one with vowel signs, where the index parts a word.
+fn missed_by_words(phrase: &str) -> bool {
+    use unicode_general_category::{get_general_category, GeneralCategory as Gc};
+    phrase.chars().nth(1).is_some()
+        && phrase.chars().any(|c| {
+            matches!(c,
+                '\u{3005}'..='\u{3007}' | '\u{3040}'..='\u{30FF}' | '\u{31F0}'..='\u{31FF}' | '\u{3400}'..='\u{4DBF}'
+                | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{AC00}'..='\u{D7A3}' | '\u{0E00}'..='\u{0EFF}'
+                | '\u{1000}'..='\u{109F}' | '\u{1780}'..='\u{17FF}' | '\u{20000}'..='\u{323AF}')
+                || matches!(get_general_category(c), Gc::NonspacingMark | Gc::SpacingMark)
+        })
+}
+
 fn tag_address_score(phrases: &[String], terms: &HashSet<String>, node: &MemoryNode) -> f32 {
     let text = lower_text(node);
-    if phrases.contains(&text) {
+    // A phrase the word index cannot hold whole is said where it stands in the text.
+    if phrases
+        .iter()
+        .any(|p| *p == text || (missed_by_words(p) && text.contains(p.as_str())))
+    {
         return 1.0;
     }
     if terms.is_empty() {
@@ -1248,4 +1266,23 @@ fn project_to_kinds(
         frontier = next;
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_phrase_the_word_index_cannot_hold_whole_is_found_where_it_stands() {
+        for (phrase, whole) in [
+            ("\u{7F13}\u{5B58}", true),
+            ("\u{938}\u{930}\u{94D}\u{935}\u{930}", true),
+            ("\u{BE4C}\u{B4DC}", true),
+            ("cache", false),
+            ("\u{43A}\u{44D}\u{448}", false),
+            ("\u{7F13}", false),
+        ] {
+            assert_eq!(missed_by_words(phrase), whole, "{phrase}");
+        }
+    }
 }

@@ -48,6 +48,30 @@ class MemoryCueWatcherTest {
     }
 
     @Test
+    fun aLanguageWithoutLatinLettersTriggersRecallToo(): Unit = runBlocking {
+        fun doubled(text: String) = MemoryCueWatcher().read(text).filterIsInstance<MemoryRecallTrigger.Doubled>().map { it.subject }
+        assertEquals(listOf("сборка"), doubled("Сборка упала, поэтому сборка нужна снова."))
+        assertEquals(listOf("सर्वर"), doubled("सर्वर बंद है, सर्वर फिर चलाओ।"))
+        // Written without spaces: the run that repeats is the word, without the grammar at its ends.
+        assertEquals(listOf("构建缓存"), doubled("构建缓存失败了，所以要清理构建缓存。"))
+        assertEquals(listOf("ビルド"), doubled("ビルドは失敗した。ビルドは遅い。"))
+        assertEquals(listOf("빌드"), doubled("빌드가 실패해서 빌드를 다시 했다."))
+        // A run inside itself is one use, and grammar names no topic.
+        assertEquals(emptyList(), doubled("哈哈哈"))
+        assertEquals(emptyList(), doubled("我们走，我们去。"))
+    }
+
+    @Test
+    fun aTagInAnyScriptIsFollowed(): Unit = runBlocking {
+        assertEquals(MemoryRecallTrigger.Explicit("кэш сборки"), MemoryCueWatcher().read("Смотрю #кэш-сборки сейчас").first())
+        assertEquals(MemoryRecallTrigger.Explicit("构建缓存"), MemoryCueWatcher().read("先看#构建缓存，再说").first())
+        val watcher = MemoryCueWatcher()
+        watcher.offered(listOf("构建缓存", "откат"))
+        val followed = watcher.read("откат опасен，构建缓存也许坏了")
+        assertTrue(MemoryRecallTrigger.Echo("构建缓存") in followed && MemoryRecallTrigger.Echo("откат") in followed, "$followed")
+    }
+
+    @Test
     fun aTagInTheAgentsThoughtRecallsSummariesAndFallsBackToTheNextTurn() = runBlocking {
         val store = rustMemoryStore()
         MemoryConsolidationQueue(store).enqueueSession(

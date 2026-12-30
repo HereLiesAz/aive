@@ -130,7 +130,10 @@ object BisociationSource {
         val wanted = words(goal)
         if (wanted.isEmpty()) return null
         // Every memory that holds one of the words, from the bank's word index, which cuts words where [memoryQueryTerms] does.
-        return store.relatedCandidates(wanted.flatMapTo(linkedSetOf()) { memoryQueryTerms(it) }, emptyList()).asSequence().filter { it.kind in conceptKinds }
+        val held = store.relatedCandidates(wanted.flatMapTo(linkedSetOf()) { memoryQueryTerms(it) }, emptyList())
+        // That index has no words for a script written without spaces and parts words at vowel signs: there the memories are read, a page at a time.
+        val candidates = if (!MemoryWords.mayMissIndex(goal)) held else held + readByPage(store, wanted)
+        return candidates.asSequence().distinctBy { it.id }.filter { it.kind in conceptKinds }
             .map { it to words(it.text).count { w -> w in wanted } }
             .filter { it.second > 0 }
             .sortedWith(compareByDescending<Pair<MemoryNode, Int>> { it.second }.thenByDescending { it.first.salience }.thenBy { it.first.id.value })
@@ -149,13 +152,26 @@ object BisociationSource {
         }
     }
 
+    /** The memories that hold a word of [wanted]; no more than a page is held besides them. */
+    private suspend fun readByPage(store: MemoryStore, wanted: Set<String>): List<MemoryNode> {
+        val out = mutableListOf<MemoryNode>()
+        var offset = 0
+        while (true) {
+            val page = store.recentClerkNodes(BISOCIATION_PAGE, offset)
+            page.filterTo(out) { it.kind in conceptKinds && words(it.text).any { word -> word in wanted } }
+            if (page.size < BISOCIATION_PAGE) return out
+            offset += page.size
+        }
+    }
+
     private fun words(text: String): Set<String> =
-        text.lowercase().split(BISOCIATION_WORD_BREAK).filter { it.length > 3 }.toSet()
+        MemoryWords.of(text.lowercase(), BISOCIATION_WORD).filter { it.piece || it.text.length > 3 }.mapTo(linkedSetOf()) { it.text }
 
     private fun oneLine(text: String): String =
         text.map { if (it.isISOControl()) ' ' else it }.joinToString("").replace(BISOCIATION_WHITESPACE, " ").trim()
 }
 
 /** Compiled once: these are called for every memory and every word of a large bank, and a regex built per call was most of the time. */
-private val BISOCIATION_WORD_BREAK = Regex("[^a-z0-9']+")
+private val BISOCIATION_WORD = Regex("[\\p{L}\\p{M}\\p{N}']+")
+private const val BISOCIATION_PAGE = 1_000
 private val BISOCIATION_WHITESPACE = Regex("\\s+")
