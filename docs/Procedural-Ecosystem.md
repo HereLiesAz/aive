@@ -53,7 +53,7 @@ A failure that is prevented leaves no record. The hive cannot learn from it, and
 - **Watch everything; warn of nothing.** That two agents are clones, or that a line has failed before, is written down where the generator can read it. It does not change what they are allowed to do.
 - **A habit points both ways** (the owner): to its failures, what went wrong, and to its successes, what went well. *Proposed:* each pointer leads to the environment it happened in, so a habit with both also shows *where* it works and where it does not. One that can point to neither is a superstition, and goes.
 - **What has been avoided comes back, and often. This is mutation** (the owner). Without it, the hive could never find out that a reason has gone.
-- **Focused redundancy quells it** (the owner). *Proposed:* where a mutation touches something that has fallen before, that place is given spare lines, and the habit's own pointers say which places those are. The mutation runs in full; it is the damage that is contained, not the event.
+- **Focused redundancy quells it** (the owner). *Proposed:* every mutated step has one spare, the old way (see "Mutation belongs to the generator"). Where a mutation touches something that has fallen before, that place is given more, and the habit's own pointers say which places those are. The mutation runs in full; it is the damage that is contained, not the event.
 - **A quelled failure is still a failure.** *Proposed:* when a line falls and a spare carries the place, the ledger keeps both facts. If it kept only "the place held", redundancy would hide what the mutation was there to show.
 - **Mutation happens in your real work too,** since every hive's environment is generated from the ledger. It changes the arrangement: who is asked, who hears whom, how many lines. It never fakes an event. Made-up weather, such as a Source withheld on purpose, stays in the dish.
 
@@ -66,7 +66,8 @@ The owner, 2026-12-30: "Mutation is necessary for both advancement and detriment
 - **One process, both ends.** There is no good mutation and bad mutation to tell apart when it happens. What it was is known only from what becomes of it.
 - **The generator does it, to every hive** (the owner): "We're keeping it in the generator because stagnation, for this app, looks like a bunch of agents doing as well as they normally do." Every hive inherits mutation because every hive comes from the generator. No line can lose it or breed it away.
 - **Stagnation raises no alarm.** Nothing fails and no score falls, so nothing in the ledger would ever ask for a change. That is why mutation cannot wait for a failure. *Proposed:* repairing what went wrong and mutating are two separate jobs of the generator, and the second goes on when there is nothing to repair.
-- **Doing as well as usual is a reading, not a success.** *Proposed:* the generator watches for results that stop moving, up or down, and mutates more there. A hive that is holding steady keeps its spares while it does.
+- **It is constant.** Nothing tries to detect stagnation: results that have stopped moving can also mean the work is easy and well done, and the two look the same.
+- **The spare is the old way** (approved by the owner). When the generator mutates a step, a spare line does that step as it was done before. The work is protected, and both ways meet the same real task on the same day, so every mutation brings its own comparison. One mutation to a step at a time, or the comparison says nothing. It costs about double on that step.
 - **It is judged over generations, not by one child.** *Proposed:* most mutations will do worse than usual. What matters is whether the line is ever better than it used to be.
 - **The cost is paid in lives, and here they can be remembered.** Nature keeps no account of why the dead died, so it pays for the same lesson over and over. *Proposed:* the ledger keeps every line that failed, with its genes and its environment. The deaths are still necessary. Fewer of them need to be repeats.
 
@@ -303,7 +304,7 @@ One generation:
 8. **Thicken.** The connections that carried a result that is holding become easier to use again. The rest thin.
 9. **Live with it.** The result is put to use. What comes to light changes its score, and everything step 8 did on the strength of it.
 10. **Repeat** on the same seeds, because models vary and one win may be luck.
-11. **Breed** from what is holding, and **mutate, often**: bring back what has been avoided, with spare lines where it has done harm before.
+11. **Breed** from what is holding, and **mutate, often**: bring back what has been avoided, one change to a step, with the old way running beside it as the spare.
 12. **Test** on the held-back cultures.
 13. **Release.** You decide what enters the wild. Outcomes and fossils come back, for as long as the work is in use.
 
