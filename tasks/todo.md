@@ -116,7 +116,7 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [ ] 5. signals: QueenSignals, QueenSuggestions, QueenUpdate.
 - [x] 6. training: TrainingLoop, TrainingSwarm, TrainingSuggestion, SpecialistAdoption.
 - [x] 7. scoring: QueenScoring, ScoreValues, QueenScoreLedger, SettingsQueenScoreStore.
-- [ ] 8. improvement: ImprovementLedger, CycleIngest, ProposalMirrors, ImprovementApplier, SelfImprovementLoop, ImprovementAdoption.
+- [x] 8. improvement: ImprovementLedger, CycleIngest, ProposalMirrors, ImprovementApplier, SelfImprovementLoop, ImprovementAdoption.
 - [x] 9. review: SwarmReview, SwarmEvidence.
 - [x] 10. evidence: CollectiveEvidenceLedger, ExternalAnchors, CollectiveSpecialists, CollectiveConversationStore, SpecialistProfileStore, QueenWording, DecisionRules.
 - [x] 11. revision: WorkflowRevision, WorkflowNegotiation.
