@@ -1118,6 +1118,12 @@ fun App(
             ),
         )
     }
+    val standingState by delegations.state.collectAsState()
+    val standingAsk = standingApprovalAsk(
+        standingState, { sourceNameOf(it) },
+        accept = { standingState.pendingOffer?.let { delegations.accept(it, currentEpochMillis()) } },
+        decline = { standingState.pendingOffer?.let { delegations.decline(it) } },
+    )
     // A swarm the Nanny froze goes on only once the keeper has answered her report. The report just answered is not asked about again while the answer is recorded.
     val live = (runtimeState as? ApplicationRuntimeState.Live)?.presentation
     val frozenOver = live?.run?.globalPause?.reportArtifactId?.value
@@ -1170,7 +1176,7 @@ fun App(
             Box(modifier = Modifier.fillMaxSize()) {
                 SpatialWorld(
                     asks = WorldAsks(
-                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(nannyAsk, tutorialOffer) + delegationAsks,
+                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(nannyAsk, tutorialOffer, standingAsk) + delegationAsks,
                         platformNotes = platformNotes,
                         updateSettled = updateSettled,
                         answerQuestion = { taskId, questionKey, answer ->
@@ -1225,6 +1231,7 @@ fun App(
                         runtime?.let { active ->
                             WorldPlaceActions(
                                 runs = { active.loadRunHistory() },
+                                standing = delegations,
                                 queenScoreSummary = { queenScoreStore.overallBreakdown().takeIf { it.entries.isNotEmpty() }?.formatSummary() },
                                 openRun = { id -> scope.launch { active.switchToRun(id) } },
                                 train = { roleId, domain ->

@@ -341,7 +341,7 @@
     {
      "id": "evolve.decisions",
      "symbol": "EvolvePanel",
-     "what": "Decisions: adopt, dismiss, use or revert a proposal, adopt a hatched child, choose the first creature, read the Queen's score"
+     "what": "Decisions: adopt, dismiss, use or revert a proposal, adopt a hatched child, choose the first creature, take back a standing approval of a creature's plans, read the Queen's score"
     },
     {
      "id": "evolve.sources",
@@ -456,7 +456,7 @@
     {
      "id": "prompts.feed",
      "symbol": "WorldPrompts",
-     "what": "feed the hive: start or continue a swarm"
+     "what": "feed the hive: start or continue a swarm, with files, a repository, or a review of all of the work"
     },
     {
      "id": "prompts.plan",

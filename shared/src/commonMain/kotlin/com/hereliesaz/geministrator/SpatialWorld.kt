@@ -488,7 +488,7 @@ internal fun SpatialWorld(
                 onLaunch = { objective, continues, repository ->
                     // A first feeding has no project yet: the hive is named after what it was asked to do.
                     val project = liveWorkflow?.project.takeIf { continues.isNotEmpty() }
-                    onLaunchWorkflow(project?.name ?: worldProjectName(objective), objective, repository, continues, false)
+                    onLaunchWorkflow(project?.name ?: worldProjectName(objective), objective, repository, continues, feedDraft.requireReview)
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 verdict = verdict,

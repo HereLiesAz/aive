@@ -27,7 +27,7 @@ No control exists for: what starts a schedule already made (remove it and make a
 
 ## What it can and cannot do
 
-It starts the hive **as drawn**: no planner, no plan to confirm, the project that is open, that project's repository. It cannot approve anything. A hive with an approval step stops there and waits for you like any other run, and holds the next schedule behind it. That is why the suite's scheduled hives have no approval step in them. It adds no permission: a launch from a schedule goes through the same `launchSavedWorkflow` as one you start.
+It starts the hive **as drawn**: no planner, no plan to confirm, the project that is open, that project's repository. It cannot approve anything; only a role's plans that you told the app to stop asking about (Evolve, Decisions) go on without you. A hive with an approval step stops there and waits for you like any other run, and holds the next schedule behind it. That is why the suite's scheduled hives have no approval step in them. It adds no permission: a launch from a schedule goes through the same `launchSavedWorkflow` as one you start.
 
 ## Triggers: a web call or new mail
 

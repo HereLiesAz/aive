@@ -123,7 +123,7 @@ Binding an output to a port that does not take its kind is refused when the hive
 
 A check is **refused**, and the step held with the reason (`CHECK_WORK_REFUSED`), when the work is a change in a connected tool or a repository, has no text, or is itself a review.
 
-**Requiring review.** Say it in the goal, in your own words ("it must be reviewed"). The requirements then hold `R-review`, and a plan in which a reviewable step is not followed by a check of the work is turned back. Otherwise the queen decides. The runtime also takes it as an option (`launchObjective`'s `requireReview`); the world always passes `false`.
+**Requiring review.** Say it in the goal, in your own words ("it must be reviewed"), or turn on **Review all of the work** behind the plus at the goal's field. The requirements then hold `R-review`, and a plan in which a reviewable step is not followed by a check of the work is turned back. Otherwise the queen decides.
 
 ## Blockers
 

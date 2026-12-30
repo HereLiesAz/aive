@@ -35,6 +35,8 @@ import com.hereliesaz.geministrator.resources.places_suggestions_available
 import com.hereliesaz.geministrator.resources.places_suggestions_new_empty
 import com.hereliesaz.geministrator.resources.places_suggestions_new
 import com.hereliesaz.geministrator.resources.places_queen_score
+import com.hereliesaz.geministrator.resources.standing_title
+import com.hereliesaz.geministrator.resources.standing_summary
 import com.hereliesaz.geministrator.resources.places_queen_score_summary
 import com.hereliesaz.geministrator.resources.places_replan_failed
 import com.hereliesaz.geministrator.resources.places_revise_failed
@@ -175,6 +177,8 @@ internal class WorldPlaceActions(
     val peerEvents: suspend () -> List<com.hereliesaz.geministrator.workflow.CognitiveEvent> = { emptyList() },
     /** Formatted summary of the Queen's append-only score breakdown for Evolve; null when no scores exist yet. */
     val queenScoreSummary: suspend () -> String? = { null },
+    /** The plans that are approved without asking; null where none can be. */
+    val standing: com.hereliesaz.geministrator.workflow.ProgressiveDelegationStore? = null,
 )
 
 /**
@@ -828,7 +832,12 @@ private fun EvolvePanel(
                     }
                 }
             }.takeIf { children.isNotEmpty() || proposals.isNotEmpty() || openScreen.value == "evolve-open-waiting" }
-            SubScreens(listOfNotNull(queue, score), openTag = openScreen)
+            val standing = actions.standing?.let { store ->
+                MenuScreen(stringResource(Res.string.standing_title), stringResource(Res.string.standing_summary), "evolve-open-standing") {
+                    StandingApprovals(store) { sourceNameOf(it) }
+                }
+            }
+            SubScreens(listOfNotNull(queue, standing, score), openTag = openScreen)
         })
     }
 }

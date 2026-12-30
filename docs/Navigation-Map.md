@@ -11,7 +11,7 @@ The Aive is one screen, the 3D world. There is no other screen to navigate to: e
 | `world.memory` | The memory network and a spore's note, with links and backlinks | the Memory place; the Swarm place returns |
 | `world.swarm` | Tabs: Orchestrate, Merge (once there are two past hives), Past hives (open one, search past four), Files, Still missing and re-plan (while a hive is live), Repositories, Schedules, Artifacts | the Swarm place |
 | `world.train` | One line for what the selected creature's role should get good at | the Train place, while an agent creature is selected |
-| `world.evolve` | Tabs: Decisions (what waits to be adopted or used, the first creature, the Queen's score), Sources, Local agents, Tools, Remote agents, Specialists, Store | the Evolve place, drawn wherever the platform has places or settings to offer |
+| `world.evolve` | Tabs: Decisions (what waits to be adopted or used, the first creature, plans approved for you, the Queen's score), Sources, Local agents, Tools, Remote agents, Specialists, Store | the Evolve place, drawn wherever the platform has places or settings to offer |
 | `world.settings` | This device, Other devices, Chat bots, Traces, Entire, Setup file, Log (only what the platform offers) | Settings on the rail |
 | `world.prompts` | Feed the hive, the plan, the queen's suggestions, the Antagonist's takeover, rest, stop, lift the spend stop | drawn above the rail when there is something to decide |
 | `world.asks` | MCP consent, MCP elicitation, the Android update and crash notices | a tool needs consent, or the platform has a notice |
@@ -28,7 +28,7 @@ A place's window never stacks many controls in one scrolling list: its sections 
 | Window | Tabs, and the rows inside one |
 |---|---|
 | Swarm | Orchestrate, Merge, Past hives, Files, Still missing and re-plan, Repositories, Schedules, Artifacts |
-| Evolve | Decisions (rows: Adopt and use; the first creature; the Queen's score), Sources, Local agents, Tools, Remote agents, Specialists, Store |
+| Evolve | Decisions (rows: Adopt and use; the first creature; plans approved for you; the Queen's score), Sources, Local agents, Tools, Remote agents, Specialists, Store |
 | Settings | This device (rows: Appearance; Models; Connections; Diagnostics and sharing), Other devices, Chat bots, Traces, Entire, Setup file, Log |
 | Memory | Models (on-device models, Install and Remove); Engine for each stage; Recall and consolidation (rows: Writers name a pair; Idle creatures sort memory; Consolidation; How readily memory comes to mind); Habits (rows: Offers awaiting a decision, with Adopt, Dismiss and Undo; Formed habits; Replay; Formation; Procedures); Write and import (rows: Import chat history; Write a memory; Import one swarm memory; Bisociate; Themes your new notes may touch); Banks and history (rows: Which swarm to show; Widen a neighborhood, which asks first; Look at one memory, and the opened memory as a screen under it); Export and backup; Queue and work (rows: Consolidation; What the memory does on its own; What summarizing has cost; Memories delivered); Agents' notes (rows: what agents said, claims, objections, retention) |
 
