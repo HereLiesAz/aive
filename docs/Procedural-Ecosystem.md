@@ -51,11 +51,13 @@ A failure that is prevented leaves no record. The hive cannot learn from it, and
 
 - **Nothing is discounted, held back or refused because it is expected to go badly.** It happens, and the ledger keeps what happened, among whom, in what environment, and what came of it.
 - **Watch everything; warn of nothing.** That two agents are clones, or that a line has failed before, is written down where the generator can read it. It does not change what they are allowed to do.
-- **The ecosystem's habits are earned.** *Proposed:* whatever the generator does to avoid a failure names the failure it came from. A habit that can name none is a superstition, and goes.
-- **Avoiding a thing ends the evidence about it.** *Proposed:* what the generator has learned to avoid is still allowed to turn up now and then, or it could never find out that the reason has gone.
+- **A habit points both ways** (the owner): to its failures, what went wrong, and to its successes, what went well. *Proposed:* each pointer leads to the environment it happened in, so a habit with both also shows *where* it works and where it does not. One that can point to neither is a superstition, and goes.
+- **What has been avoided comes back, and often. This is mutation** (the owner). Without it, the hive could never find out that a reason has gone.
+- **Focused redundancy quells it** (the owner). *Proposed:* where a mutation touches something that has fallen before, that place is given spare lines, and the habit's own pointers say which places those are. The mutation runs in full; it is the damage that is contained, not the event.
+- **A quelled failure is still a failure.** *Proposed:* when a line falls and a spare carries the place, the ledger keeps both facts. If it kept only "the place held", redundancy would hide what the mutation was there to show.
 - **Letting is not causing.** In your real work nothing bad is arranged. In the dish the weather may be.
 
-This has a price: some of your real work will come out worse than a guard would have allowed, and that is where the hive learns. What is not up for learning is in section 6, "What must not move": permissions, approvals, spend caps.
+This has a price: where no spare was in place, some of your real work will come out worse than a guard would have allowed. Those losses are what tell the hive where to put the next spares. What is not up for learning is in section 6, "What must not move": permissions, approvals, spend caps.
 
 ## What winning means
 
@@ -290,7 +292,7 @@ One generation:
 8. **Thicken.** The connections that carried a result that is holding become easier to use again. The rest thin.
 9. **Live with it.** The result is put to use. What comes to light changes its score, and everything step 8 did on the strength of it.
 10. **Repeat** on the same seeds, because models vary and one win may be luck.
-11. **Breed** from what is holding.
+11. **Breed** from what is holding, and **mutate, often**: bring back what has been avoided, with spare lines where it has done harm before.
 12. **Test** on the held-back cultures.
 13. **Release.** You decide what enters the wild. Outcomes and fossils come back, for as long as the work is in use.
 
