@@ -732,7 +732,7 @@ fun main() {
                         com.hereliesaz.geministrator.hostbridge.LocalHostDesk provides hostBridge,
                         com.hereliesaz.geministrator.hostbridge.LocalRemoteJoin provides remoteJoin,
                         com.hereliesaz.geministrator.providers.cli.LocalRoleKitGlobalHost provides remember { com.hereliesaz.geministrator.DesktopRoleKits.host() },
-                        com.hereliesaz.geministrator.providers.cli.LocalPluginSourceHost provides remember { com.hereliesaz.geministrator.DesktopPluginSourceHost() },
+                        com.hereliesaz.geministrator.providers.cli.LocalPluginSourceHost provides remember { com.hereliesaz.geministrator.DesktopRoleKits.plugins() },
                         com.hereliesaz.geministrator.chat.LocalChatBotHost provides chatBots,
                     ) {
                     App(

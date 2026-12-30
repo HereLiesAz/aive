@@ -13,14 +13,18 @@ import com.hereliesaz.geministrator.providers.cli.PluginSourceHost
 import com.hereliesaz.geministrator.providers.cli.PluginSourceInstalled
 
 /**
- * The desktop's plugin source: a pinned, read-only git fetch, a plain-words summary, a copy of the skills, agents and commands that carry nothing
- * that runs, and the hooks and servers the person approved one by one.
+ * Plugins from a git repository, on a computer or in the phone's hidden Linux runtime ([inRuntime]): a pinned, read-only git fetch, a plain-words
+ * summary, a copy of the skills, agents and commands that carry nothing that runs, and the hooks and servers the person approved one by one.
  */
-class DesktopPluginSourceHost(
-    private val engine: RoleKitGlobal = DesktopRoleKits.engine,
-    private val marketplaces: suspend (String, String) -> PluginFetched = { u, c -> PluginFetch().fetchOnly(u, c, MarketplaceKit.PATHS.toSet()) },
-    private val fetcher: suspend (String, String, String) -> PluginFetched = { u, c, f -> PluginFetch().fetch(u, c, f) },
+class FilePluginSourceHost(
+    private val engine: RoleKitGlobal,
+    override val inRuntime: Boolean = false,
+    private val marketplaces: suspend (String, String) -> PluginFetched,
+    private val fetcher: suspend (String, String, String) -> PluginFetched,
 ) : PluginSourceHost {
+    constructor(engine: RoleKitGlobal, fetch: PluginFetch, inRuntime: Boolean = false) :
+        this(engine, inRuntime, { url, commit -> fetch.fetchOnly(url, commit, MarketplaceKit.PATHS.toSet()) }, fetch::fetch)
+
     @Volatile private var waiting: PluginInspection? = null
 
     override suspend fun marketplace(url: String, commit: String): Marketplace =
@@ -29,16 +33,16 @@ class DesktopPluginSourceHost(
 
     override suspend fun inspect(url: String, commit: String, folder: String): PluginLook {
         waiting = null
-        val found = runCatchingCancellable { fetcher(url, commit, folder).let { PluginKit.inspect(it.files, it.otherPaths) } }
+        val found = runCatchingCancellable { fetcher(url, commit, folder).let { PluginKit.inspect(it.files, it.otherPaths, terminal = !inRuntime) } }
             .getOrElse { return PluginLook(listOf("Could not look inside it: ${it.message}")) }
         waiting = found
-        return PluginLook(found.lines(), found.runners.filter { it.approvable }.map { PluginChoice(it.id, it.line) }, forOneRun = found.copiedItems.isNotEmpty())
+        return PluginLook(found.lines(), found.runners.filter { it.approvable }.map { PluginChoice(it.id, it.asked) }, forOneRun = found.copiedItems.isNotEmpty())
     }
 
     /** Everything to write for [plugin], each file with the CLI it is for. */
     private fun targets(plugin: PluginInspection, approved: Set<String>): List<RoleKitGlobalTarget> {
         val files: List<Pair<String, KitFile>> = plugin.clis.flatMap { cli -> PluginKit.filesFor(plugin, cli).map { cli to it } } +
-            PluginKit.runnerFiles(plugin, approved).map { "cli-claude" to it }
+            plugin.clis.flatMap { cli -> PluginKit.runnerFiles(plugin, cli, approved).map { cli to it } }
         return files.distinctBy { it.second.relativePath }.flatMap { (cli, file) -> engine.targetsFor(cli, listOf(file)) }
     }
 

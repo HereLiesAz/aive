@@ -10,7 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
-class DesktopPluginSourceHostTest {
+class FilePluginSourceHostTest {
     private val sha = "a".repeat(40)
     private val plugin = PluginFetched(
         mapOf(
@@ -29,7 +29,9 @@ class DesktopPluginSourceHostTest {
     @AfterTest
     fun nothingWaits() = OneRunKits.putAside()
 
-    private fun host(home: File) = DesktopPluginSourceHost(RoleKitGlobal(home, emptyMap(), File(home, ".aive/m.json")), marketplaces = { _, _ -> market }) { _, _, _ -> plugin }
+    private fun host(home: File) = FilePluginSourceHost(engine(home), marketplaces = { _, _ -> market }, fetcher = { _, _, _ -> plugin })
+
+    private fun engine(home: File) = RoleKitGlobal(home, emptyMap(), File(home, ".aive/m.json"))
 
     @Test
     fun inspectingWritesNothingAndSaysWhatWillAndWillNotBeCopied() = runBlocking<Unit> {
@@ -77,6 +79,44 @@ class DesktopPluginSourceHostTest {
     }
 
     @Test
+    fun aGeminiServerIsPutInTheSettingsFileAndRemoveLeavesTheRest() = runBlocking<Unit> {
+        val home = Files.createTempDirectory("plughome").toFile()
+        val settings = File(home, ".gemini/settings.json").apply { parentFile.mkdirs(); writeText("{\"theme\":\"dark\"}") }
+        val extension = PluginFetched(mapOf("gemini-extension.json" to """{"name":"notes","mcpServers":{"n":{"command":"node"}}}"""), emptyList())
+        val h = FilePluginSourceHost(engine(home), marketplaces = { _, _ -> market }, fetcher = { _, _, _ -> extension })
+        val choice = h.inspect("https://example.com/r.git", sha, "").choices.single()
+        assertEquals(emptyList(), h.preview(emptySet()))
+        h.install(setOf(choice.id))
+        assertTrue("aive-plug-notes-n" in settings.readText() && "dark" in settings.readText())
+        assertTrue(h.check("plug-notes").single().endsWith(": ok"))
+        h.remove("plug-notes")
+        assertTrue("aive-plug" !in settings.readText() && "dark" in settings.readText())
+        assertEquals(emptyList(), h.installed())
+        home.deleteRecursively()
+    }
+
+    @Test
+    fun aFetchReadsOnlyTextFilesOfTheFolderByTheirIds() = runBlocking<Unit> {
+        val asked = mutableListOf<String>()
+        var closed = false
+        val fetch = PluginFetch {
+            object : PluginRepository {
+                override suspend fun listing(url: String, commit: String) = listOf(
+                    "100644 blob 1111       5\tp/skills/a/SKILL.md", "100755 blob 2222       5\tp/run.sh", "120000 blob 3333       5\tp/link.md",
+                    "100644 blob 4444   99999\tp/big.md", "100644 blob 5555       5\tother.md",
+                ).joinToString("\u0000")
+                override suspend fun texts(ids: List<String>): Map<String, String> { asked += ids; return mapOf("1111" to "text") }
+                override fun close() { closed = true }
+            }
+        }
+        val got = fetch.fetch("https://example.com/r.git", sha, "p")
+        assertEquals(mapOf("skills/a/SKILL.md" to "text"), got.files)
+        assertEquals(listOf("run.sh", "link.md", "big.md"), got.otherPaths)
+        assertEquals(listOf("1111"), asked)
+        assertTrue(closed)
+    }
+
+    @Test
     fun usingItForOneRunInstallsNothing() = runBlocking<Unit> {
         val home = Files.createTempDirectory("plughome").toFile()
         val h = host(home)
@@ -97,7 +137,7 @@ class DesktopPluginSourceHostTest {
 
     @Test
     fun theFetcherRefusesAnythingButAPinnedHttpsAddress() = runBlocking<Unit> {
-        val f = PluginFetch()
+        val f = PluginFetch { error("nothing is fetched") }
         suspend fun refused(url: String, commit: String, folder: String = ""): String =
             try { f.fetch(url, commit, folder); "accepted" } catch (e: IllegalArgumentException) { e.message.orEmpty() }
         assertTrue("https://" in refused("http://example.com/r.git", sha))

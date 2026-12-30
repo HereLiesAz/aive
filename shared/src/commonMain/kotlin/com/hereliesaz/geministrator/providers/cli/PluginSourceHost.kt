@@ -14,9 +14,13 @@ data class PluginLook(val lines: List<String>, val choices: List<PluginChoice> =
 /**
  * Plugins from a vendor marketplace or a git repository, pinned to one commit (docs/Local-CLI-Agents.md, "Role kits"). Null where the host
  * cannot fetch one. Looking inside fetches the commit read-only and runs nothing; install writes the skills, agents and commands that carry
- * nothing that runs, and each hook and server the person approved, all in places named `aive-plug-`.
+ * nothing that runs, and each hook and server the person approved, in files named `aive-plug-` or, where an agent keeps them in one settings file,
+ * in that file.
  */
 interface PluginSourceHost {
+    /** Whether the folders are in the phone's hidden Linux runtime, where only The Aive starts the agents. */
+    val inRuntime: Boolean get() = false
+
     /** Reads the `marketplace.json` of [url] at the full 40-character [commit] and says which plugins it lists and where each is. */
     suspend fun marketplace(url: String, commit: String): Marketplace
 
