@@ -553,11 +553,11 @@ internal object GeminiToolWire {
             null, "STOP", "FINISH_REASON_UNSPECIFIED" -> Unit
             "MAX_TOKENS" -> throw OutputTruncatedException(
                 "Gemini response was truncated at the token limit; output is incomplete",
-                spent?.long("promptTokenCount"), spent?.long("candidatesTokenCount"),
+                spent?.long("promptTokenCount"), spent?.billedOutput(),
             )
             else -> throw SpentGenerationFailure(
                 "Gemini response stopped early ($finish); output is incomplete", null,
-                spent?.long("promptTokenCount"), spent?.long("candidatesTokenCount"),
+                spent?.long("promptTokenCount"), spent?.billedOutput(),
             )
         }
         val parts = ((candidate["content"] as? JsonObject)?.get("parts") as? JsonArray) ?: JsonArray(emptyList())
@@ -577,9 +577,13 @@ internal object GeminiToolWire {
             calls = calls,
             native = parts,
             inputTokens = usage?.long("promptTokenCount"),
-            outputTokens = usage?.long("candidatesTokenCount"),
+            outputTokens = usage?.billedOutput(),
         )
     }
+
+    /** The answer and the thinking, which Gemini counts apart and bills alike. */
+    private fun JsonObject.billedOutput(): Long? =
+        listOfNotNull(long("candidatesTokenCount"), long("thoughtsTokenCount")).takeIf { it.isNotEmpty() }?.sum()
 
     private const val SYNTHETIC_ID = "gemini-call-"
 }

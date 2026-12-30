@@ -89,7 +89,11 @@ impl StreamDecoder for GeminiDecoder {
             let n = |k: &str| u.get(k).and_then(Value::as_u64);
             self.usage = Usage {
                 prompt_tokens: n("promptTokenCount"),
-                completion_tokens: n("candidatesTokenCount"),
+                // Thinking is billed as output and counted apart from the answer.
+                completion_tokens: match (n("candidatesTokenCount"), n("thoughtsTokenCount")) {
+                    (None, None) => None,
+                    (answer, thoughts) => Some(answer.unwrap_or(0) + thoughts.unwrap_or(0)),
+                },
                 cached_tokens: n("cachedContentTokenCount"),
             };
         }
@@ -182,7 +186,7 @@ mod tests {
         let (chunks, r) = run(&[
             r#"{"candidates":[{"content":{"parts":[{"text":"hm","thought":true}]}}]}"#,
             r#"{"candidates":[{"content":{"parts":[{"text":"Hel"},{"text":""}]}}]}"#,
-            r#"{"candidates":[{"content":{"parts":[{"text":"lo"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":2,"cachedContentTokenCount":3}}"#,
+            r#"{"candidates":[{"content":{"parts":[{"text":"lo"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":2,"thoughtsTokenCount":5,"cachedContentTokenCount":3}}"#,
         ]);
         assert_eq!(chunks[0], LlmChunk::Thinking("hm".into()));
         let r = r.unwrap();
@@ -194,7 +198,7 @@ mod tests {
             r.usage,
             Usage {
                 prompt_tokens: Some(8),
-                completion_tokens: Some(2),
+                completion_tokens: Some(7),
                 cached_tokens: Some(3)
             }
         );

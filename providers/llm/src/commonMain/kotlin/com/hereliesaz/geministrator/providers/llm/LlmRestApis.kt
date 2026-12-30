@@ -241,6 +241,17 @@ class OpenAiResponsesApi(
 
     override val outputTokenCap: Int get() = PlanOutputBudget.NATIVE_CAP
 
+    // The documented "maximum input tokens"; max_output_tokens counts reasoning too, and usage.output_tokens reports both.
+    // https://developers.openai.com/api/docs/models/gpt-6-astra, https://developers.openai.com/api/docs/guides/reasoning
+    // Only this model on OpenAI's own address: another service behind this protocol may count otherwise (xAI's limit leaves reasoning out).
+    override val advisoryInputUpperBound: Long? get() =
+        922_000L.takeIf { model == "gpt-6-astra" && baseUrl == "https://api.openai.com/v1" }
+
+    override suspend fun generateRunAccounted(prompt: String, maxOutputTokens: Int): TextGenerationResult {
+        require(advisoryInputUpperBound != null && maxOutputTokens in 1..minOf(outputTokenCap, 512))
+        return generateOnce(prompt, maxOutputTokens, ThinkingAmount.Low)
+    }
+
     override suspend fun generate(prompt: String): TextGenerationResult = generate(prompt, maxOutputTokens = null)
 
     override suspend fun generateWithBudget(prompt: String, maxOutputTokens: Int): TextGenerationResult =
@@ -482,16 +493,17 @@ class AnthropicMessagesApi(
 
     override val outputTokenCap: Int get() = PlanOutputBudget.ANTHROPIC_CAP
 
-    // Native Sonnet 5 has a documented 1M context maximum; count_tokens is only an estimate.
-    // https://platform.claude.com/docs/en/docs/about-claude/models/whats-new-sonnet-5
+    // Native Sonnet 5 and 5.5 have a documented 1M context maximum; count_tokens is only an estimate.
+    // https://platform.claude.com/docs/en/about-claude/models/overview
     // Reserve the entire context as input plus the requested output ceiling, even though their sum
     // over-reserves. No proxy endpoint, arbitrary model alias, tools, cache writes or retries.
     override val advisoryInputUpperBound: Long? get() =
-        1_000_000L.takeIf { model == "claude-sonnet-5" && baseUrl == "https://api.anthropic.com/v1" }
+        1_000_000L.takeIf { (model == "claude-sonnet-5" || model == "claude-sonnet-5-5") && baseUrl == "https://api.anthropic.com/v1" }
 
     override suspend fun generateRunAccounted(prompt: String, maxOutputTokens: Int): TextGenerationResult {
         require(advisoryInputUpperBound != null && maxOutputTokens in 1..minOf(outputTokenCap, 512))
-        return generateOnce(CacheablePrompt(dynamicSuffix = prompt), maxOutputTokens, amount = null)
+        // Thinking is written out of the same limit, so the least there is leaves room for the answer.
+        return generateOnce(CacheablePrompt(dynamicSuffix = prompt), maxOutputTokens, amount = ThinkingAmount.Low)
     }
 
     override suspend fun generate(prompt: String): TextGenerationResult = generate(CacheablePrompt(dynamicSuffix = prompt))
@@ -808,6 +820,16 @@ class GeminiGenerateContentApi(
 
     override val outputTokenCap: Int get() = PlanOutputBudget.NATIVE_CAP
 
+    // The documented input token limit; maxOutputTokens counts thoughts too, and the usage reports them beside the answer.
+    // https://aistudio.google.com/docs/models/gemini-3.8-flash, https://aistudio.google.com/docs/thinking
+    override val advisoryInputUpperBound: Long? get() =
+        1_048_576L.takeIf { model == "gemini-3.8-flash" && baseUrl == "https://generativelanguage.googleapis.com/v1beta" }
+
+    override suspend fun generateRunAccounted(prompt: String, maxOutputTokens: Int): TextGenerationResult {
+        require(advisoryInputUpperBound != null && maxOutputTokens in 1..minOf(outputTokenCap, 512))
+        return generateOnce(prompt, maxOutputTokens, ThinkingAmount.Low)
+    }
+
     override suspend fun generate(prompt: String): TextGenerationResult = generate(prompt, maxOutputTokens = null)
 
     override suspend fun generateWithBudget(prompt: String, maxOutputTokens: Int): TextGenerationResult =
@@ -838,11 +860,14 @@ class GeminiGenerateContentApi(
             .filter { it.thought != true }
             .joinToString("") { it.text.orEmpty() }
             .takeIf { it.isNotBlank() }
-            ?: error("Gemini response did not contain text")
+            ?: throw SpentGenerationFailure(
+                "Gemini response did not contain text", null,
+                payload.usageMetadata?.promptTokenCount, payload.usageMetadata?.billedOutputTokens, payload.usageMetadata?.cachedContentTokenCount,
+            )
         return TextGenerationResult(
             text = text,
             inputTokens = payload.usageMetadata?.promptTokenCount,
-            outputTokens = payload.usageMetadata?.candidatesTokenCount,
+            outputTokens = payload.usageMetadata?.billedOutputTokens,
             cachedInputTokens = payload.usageMetadata?.cachedContentTokenCount,
         )
     }
@@ -906,13 +931,13 @@ class GeminiGenerateContentApi(
         if (text.isBlank()) {
             throw SpentGenerationFailure(
                 "Gemini response did not contain text", null,
-                usage?.promptTokenCount, usage?.candidatesTokenCount, usage?.cachedContentTokenCount,
+                usage?.promptTokenCount, usage?.billedOutputTokens, usage?.cachedContentTokenCount,
             )
         }
         return TextGenerationResult(
             text = text.toString(),
             inputTokens = usage?.promptTokenCount,
-            outputTokens = usage?.candidatesTokenCount,
+            outputTokens = usage?.billedOutputTokens,
             thinking = reasoning.toString().trim().ifEmpty { null },
             cachedInputTokens = usage?.cachedContentTokenCount,
         )
@@ -1150,11 +1175,11 @@ private fun requireCompleteGeminiFinish(finishReason: String, usage: GeminiUsage
         "STOP", "FINISH_REASON_UNSPECIFIED" -> Unit
         "MAX_TOKENS" -> throw OutputTruncatedException(
             "Gemini response was truncated at the token limit; output is incomplete",
-            usage?.promptTokenCount, usage?.candidatesTokenCount, usage?.cachedContentTokenCount,
+            usage?.promptTokenCount, usage?.billedOutputTokens, usage?.cachedContentTokenCount,
         )
         else -> throw SpentGenerationFailure(
             "Gemini response stopped early ($finishReason); output is incomplete", null,
-            usage?.promptTokenCount, usage?.candidatesTokenCount, usage?.cachedContentTokenCount,
+            usage?.promptTokenCount, usage?.billedOutputTokens, usage?.cachedContentTokenCount,
         )
     }
 }
@@ -1164,5 +1189,11 @@ private data class GeminiUsageMetadata(
     /** The whole prompt, [cachedContentTokenCount] included. */
     val promptTokenCount: Long? = null,
     val candidatesTokenCount: Long? = null,
+    /** Thinking, which is billed as output and not part of [candidatesTokenCount]. */
+    val thoughtsTokenCount: Long? = null,
     val cachedContentTokenCount: Long? = null,
-)
+) {
+    /** Everything billed as output: the answer and the thinking. Null when neither was reported. */
+    val billedOutputTokens: Long?
+        get() = if (candidatesTokenCount == null && thoughtsTokenCount == null) null else (candidatesTokenCount ?: 0L) + (thoughtsTokenCount ?: 0L)
+}
