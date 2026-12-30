@@ -43,7 +43,23 @@ So **no score is final.** A score is what the hive currently believes about a re
 - **Silence is not success.** A result nobody has complained about has held so far. That is all it has done.
 - **Nothing is rewritten.** The hive keeps what it believed, when it believed it, and what changed its mind.
 
-This also changes what winning an argument means. **An argument has victors and losers, and the victor may have been wrong.** The losing side is kept, so that when a result falls short the hive can look back and find whether someone had said so.
+## Bad things have to happen
+
+The owner, 2026-12-30: "we have to LET bad things happen or the ecosystem can't know what went wrong or why it's doing something."
+
+A failure that is prevented leaves no record. The hive cannot learn from it, and the rule that prevented it becomes something the hive does without knowing why. So:
+
+- **Nothing is discounted, held back or refused because it is expected to go badly.** It happens, and the ledger keeps what happened, among whom, in what environment, and what came of it.
+- **Watch everything; warn of nothing.** That two agents are clones, or that a line has failed before, is written down where the generator can read it. It does not change what they are allowed to do.
+- **The ecosystem's habits are earned.** *Proposed:* whatever the generator does to avoid a failure names the failure it came from. A habit that can name none is a superstition, and goes.
+- **Avoiding a thing ends the evidence about it.** *Proposed:* what the generator has learned to avoid is still allowed to turn up now and then, or it could never find out that the reason has gone.
+- **Letting is not causing.** In your real work nothing bad is arranged. In the dish the weather may be.
+
+This has a price: some of your real work will come out worse than a guard would have allowed, and that is where the hive learns. What is not up for learning is in section 6, "What must not move": permissions, approvals, spend caps.
+
+## What winning means
+
+**An argument has victors and losers, and the victor may have been wrong.** The losing side is kept, so that when a result falls short the hive can look back and find whether someone had said so.
 
 ## No parts
 
@@ -92,11 +108,11 @@ If something necessary loses before the work is finished, everything that rested
 - **Safety.** One line of argument can fall and the place still stands.
 - **Longevity.** A place that can be reached many ways outlives any one way. Models are retired and Sources go dark; the place is still reached.
 
-Conflict is not there to improve the claims. It is there so that **nothing important is ever allowed to depend on only one of them.**
+Conflict is not there to improve the claims. It is there so that a place can outlive any one of them. The hive is not forbidden to rest something important on a single line. When it does and the line falls, the loss is how it learns which places need more.
 
 ### How many lines
 
-A spare line is worth having when
+What the losses should teach, not a rule to start from: a spare line is worth having when
 
 ~~~text
 cost of the spare  <  (chance of losing the place without it − chance with it) × cost of arguing it again
@@ -229,7 +245,7 @@ Detours are how the dish rewards a useful fiction without anyone asking for one.
 
 ### Climate
 
-Each condition really happens. No agent is told it is a test, or how to take it.
+Each condition really happens, and is let run its course: nothing steps in to save a colony from it. No agent is told it is a test, or how to take it.
 
 | Condition | What is done | What tends to survive it |
 |---|---|---|
@@ -358,7 +374,7 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 |---|---|
 | A task runs when **all** its `dependsOn` are complete (`K/domain/Models.kt`; settled in `R/workflow/readiness.rs`) | Add **Place**: a named group of lines. What waits on it may go on when any line has reached it |
 | An ordinary planned step has 2 attempts, then fails the run (`RetryPolicy`, `EscalationPolicy.FailWorkflow`) | A lost line costs the place one line. The run fails only when a place cannot be reached at all |
-| A retry repeats the step | A regrown line must differ: another model, Source, memory, or set of things heard |
+| A retry repeats the step | A regrown line may be the same or different, and the ledger keeps which. If repeating fails where changing something works, the record will say so |
 | `OrchestrationPlanStep` describes one way to do one thing | The planner names places, what hurts to lose, and how many lines each gets |
 | `R/workflow/graph.rs`, `failure.rs`, `downstream.rs` assume single steps | Teach validation, failure and skipping about places |
 
@@ -394,11 +410,11 @@ The original text stays in the session's record and is banked whole. A fallen cl
 - **Up to 60%:** no added risk. Being unlike is never a reason to refuse.
 - **Above 60%:** the risk starts and rises with the match. A clone, a 100% match, has the most.
 - **It is a risk, not a ban.** Close parents may still breed, and the child may be fine.
-- **A clone can hatch,** and is to be considered almost incapable of producing anything but echo (the owner, 2026-12-30). So its agreement with its parent, or with another clone of it, is the same voice again: *proposed*, it does not count as another line to a place, and it does not count as support.
-- *Proposed:* being a clone is read from descent and genes, not from the score. Today one added line of advice takes a clone from 100 to 70, under the 95 that marks a near-clone, and its echo stops being counted as echo (`configurationKinship`, `NEAR_CLONE_KINSHIP` in `K/CreatureNeeds.kt`).
+- **A clone can hatch,** and is to be considered almost incapable of producing anything but echo (the owner, 2026-12-30). That is what to expect of it, not a rule against it. Its agreement counts like anyone's. If three clones hold up a place and it falls, it falls, and the ledger shows three voices that were one.
+- *Proposed:* the ledger records who descends from whom, and which genes they share, so that this can be seen afterwards. Today one added line of advice takes a clone from 100 to 70, under the 95 that marks a near-clone, and the record no longer shows what it was (`configurationKinship`, `NEAR_CLONE_KINSHIP` in `K/CreatureNeeds.kt`).
 - *Proposed:* the match is the share of genes the parents have in common, replacing today's score, which is mostly model and instructions.
 - *Proposed:* the harm is real and in the genes: a tool lost, a shorter reach, less room. Nobody is told to do worse. Whether a mutation *was* harmful is known only from what becomes of the child's results.
-- What still refuses a child, whoever its parents are: it cannot do the work they did (`hatchCanExecute`), or their limits contradict each other.
+- *Proposed:* a child that cannot do its parents' work still hatches, and fails at it. Today `hatchCanExecute` refuses it, so nothing is learned from the pairing. A child still never gets a permission its parents did not have.
 
 ### G. The generator and the dish
 
@@ -477,7 +493,7 @@ Then take the winners, remove each false claim, and run the rest again. If the a
 4. **Does a place open at the first line, or wait for more?** *Proposed:* the first opens it and the others keep going.
 5. **When has a claim fallen?** *Proposed:* when everyone relying on it says so. If some still hold it, it stays with them.
 6. **May a clue change a score by itself,** or only mark it doubted until you or a check says so? *Proposed:* only mark it.
-7. **Do Echo's formula and its quarantine stay** in the wild until shared fate has been measured?
+7. **Does the quarantine go?** Today a creature whose Echo reaches 85 has its output held until the queen checks it, so what that output would have done is never seen. *Proposed:* it goes, and Echo is only recorded.
 
 ## 9. What this would replace
 
