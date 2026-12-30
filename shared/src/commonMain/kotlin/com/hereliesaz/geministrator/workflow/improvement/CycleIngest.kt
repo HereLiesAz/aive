@@ -3,6 +3,22 @@ package com.hereliesaz.geministrator.workflow.improvement
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
+import com.hereliesaz.geministrator.queen.askQueenRules
+import kotlinx.serialization.Serializable
+
+/** One run of the history, as far as reading cycles back needs it. */
+@Serializable
+private data class ImprovementPastRun(
+    val hive: String,
+    val status: WorkflowRunStatus,
+    val atEpochMillis: Long,
+    /** Whether its last step left stored text. */
+    val written: Boolean,
+    val ingested: Boolean,
+)
+
+@Serializable
+private data class ImprovementHistory(val runs: List<ImprovementPastRun>)
 
 /**
  * Reads finished self-improvement cycles into the keeper's ledger (docs/architecture/SELF_IMPROVEMENT.md §3a). A cycle
@@ -12,10 +28,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunStatus
  */
 object CycleIngest {
     /** At most this many finished cycles are read back from history in one go, newest first, so a long history is not a flood of old proposals. */
-    const val MAX_BACKFILL = 10
-
-    fun isFinishedCycle(run: WorkflowRun): Boolean =
-        run.workflowDefinitionId.value == SelfImprovementLoop.HIVE_ID && run.status == WorkflowRunStatus.Completed
+    val MAX_BACKFILL: Int get() = improvementLimits.maxBackfill
 
     /** The proposal text a cycle's last step wrote. */
     fun finalText(run: WorkflowRun): String =
@@ -33,11 +46,11 @@ object CycleIngest {
      */
     suspend fun backfill(store: ImprovementStore, history: List<WorkflowRun>): List<WorkflowRun> {
         val state = store.state()
-        return history
-            .filter { isFinishedCycle(it) && !state.hasIngested(it.id.value) && finalText(it).isNotBlank() }
-            .sortedByDescending { it.updatedAtEpochMillis }
-            .take(MAX_BACKFILL)
-            .sortedBy { it.updatedAtEpochMillis }
+        val past = history.map {
+            ImprovementPastRun(it.workflowDefinitionId.value, it.status, it.updatedAtEpochMillis, finalText(it).isNotBlank(), state.hasIngested(it.id.value))
+        }
+        return askQueenRules<ImprovementHistory, List<Int>>("improvement.backfill", ImprovementHistory(past))
+            .map { history[it] }
             .filter { ingest(store, it) }
     }
 }

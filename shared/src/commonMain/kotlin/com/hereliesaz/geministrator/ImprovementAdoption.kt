@@ -5,6 +5,7 @@ import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.memory.procedural.HabitInvocation
 import com.hereliesaz.geministrator.memory.procedural.RoleInstructionApproval
 import com.hereliesaz.geministrator.memory.procedural.RoleInstructionProposalLedger
+import com.hereliesaz.geministrator.queen.askQueenRules
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementApplier
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementKind
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementProposal
@@ -12,10 +13,35 @@ import com.hereliesaz.geministrator.workflow.improvement.ImprovementSource
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementStore
 import com.hereliesaz.geministrator.workflow.improvement.ProposalStatus
 import com.hereliesaz.geministrator.workflow.improvement.SelfImprovementLoop
+import com.hereliesaz.geministrator.workflow.improvement.improvementLimits
 import com.hereliesaz.geministrator.workflow.schedule.WorkflowScheduleStore
+import com.hereliesaz.geministrator.domain.TaskDefinitionId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+
+/** A role-instruction proposal in the ledger of the mechanism that made it. */
+@Serializable
+private data class ImprovementLedgerDraft(val id: String, val createdAtEpochMillis: Long)
+
+@Serializable
+private data class ImprovementRoute(
+    val status: ProposalStatus,
+    val source: ImprovementSource,
+    val sourceRef: String?,
+    val createdAtEpochMillis: Long,
+    val drafts: List<ImprovementLedgerDraft>,
+)
+
+@Serializable
+private data class ImprovementStepWaits(val id: TaskDefinitionId, val dependsOn: Set<TaskDefinitionId>)
+
+@Serializable
+private data class ImprovementRemoval(val step: String, val tasks: List<ImprovementStepWaits>)
+
+@Serializable
+private data class ImprovementRetirement(val candidate: Boolean, val currentVersion: Int?, val version: Int)
 
 /** What a decision made on the Improvement screen came to. The screen words it; nothing here does. */
 internal sealed interface AdoptionResult {
@@ -89,19 +115,28 @@ internal class ImprovementAdoption(
 
     suspend fun adopt(id: String): AdoptionResult = decisions.withLock {
         // Undecided, or turned down or put back before: any of those can be adopted.
-        val proposal = store.state().proposals.firstOrNull { it.id == id && it.status in ADOPTABLE } ?: return@withLock AdoptionResult.AlreadyDecided
+        val proposal = store.state().proposals.firstOrNull { it.id == id && it.status in improvementLimits.adoptable }
+            ?: return@withLock AdoptionResult.AlreadyDecided
         val was = proposal.status
         val roles = roles()
         val hives = authoredHives()
         val at = now()
-        // The mechanism that made it has closed its own copy once decided, so a second adoption is applied from here.
-        if (was == ProposalStatus.Proposed && proposal.source == ImprovementSource.RoleHistory && proposal.sourceRef != null) {
+        val drafts = if (proposal.source == ImprovementSource.RoleHistory) {
+            roleLedger().state.value.proposals.map { ImprovementLedgerDraft(it.id, it.createdAtEpochMillis) }
+        } else {
+            emptyList()
+        }
+        val route = askQueenRules<ImprovementRoute, String>(
+            "improvement.adoptRoute",
+            ImprovementRoute(was, proposal.source, proposal.sourceRef, proposal.createdAtEpochMillis, drafts),
+        )
+        if (route != "Plan") {
             // Decided by the mechanism that made it: its own check that the role is still as it was drafted against.
             val ledger = roleLedger()
             val before = roles.firstOrNull { it.id.value == proposal.target }?.instructions
             suspend fun drafted() = store.merge { com.hereliesaz.geministrator.workflow.improvement.ProposalMirrors.roleHistory(it, ledger.state.value, at) }
             // Drafted again since the keeper read it: they read the new text before it is applied.
-            if (ledger.state.value.proposals.any { it.id == proposal.sourceRef && it.createdAtEpochMillis != proposal.createdAtEpochMillis }) {
+            if (route == "Redrafted") {
                 drafted()
                 return@withLock AdoptionResult.Stale
             }
@@ -181,7 +216,7 @@ internal class ImprovementAdoption(
      * recorded as adopted only once the hive that holds it is saved, with the step that was added, so [revert] can take it out again.
      */
     suspend fun adoptHabit(id: String, hiveId: String, step: suspend (ImprovementProposal) -> HabitInvocation.Result): AdoptionResult = decisions.withLock {
-        val proposal = store.state().proposals.firstOrNull { it.id == id && it.kind == ImprovementKind.HabitTask && it.status in ADOPTABLE }
+        val proposal = store.state().proposals.firstOrNull { it.id == id && it.kind == ImprovementKind.HabitTask && it.status in improvementLimits.adoptable }
             ?: return@withLock AdoptionResult.AlreadyDecided
         val library = host ?: return@withLock AdoptionResult.Cannot("No swarm library is available.")
         val hive = authoredHives().firstOrNull { it.id.value == hiveId } ?: return@withLock AdoptionResult.Cannot("No hive '$hiveId' of yours is on this device.")
@@ -217,8 +252,14 @@ internal class ImprovementAdoption(
                     com.hereliesaz.geministrator.template.BuiltInTemplates.bases(roles()),
                     store.revisions(),
                 )
-                val stillCurrent = revision.status == com.hereliesaz.geministrator.template.TemplateStatus.Candidate ||
-                    catalog.current(revision.kind, revision.templateId)?.version == revision.version
+                val stillCurrent = askQueenRules<ImprovementRetirement, Boolean>(
+                    "improvement.canRetire",
+                    ImprovementRetirement(
+                        candidate = revision.status == com.hereliesaz.geministrator.template.TemplateStatus.Candidate,
+                        currentVersion = catalog.current(revision.kind, revision.templateId)?.version,
+                        version = revision.version,
+                    ),
+                )
                 if (!stillCurrent) return@withLock AdoptionResult.RevertConflict
                 save {
                     store.merge { all ->
@@ -243,9 +284,11 @@ internal class ImprovementAdoption(
                 val hive = authoredHives().firstOrNull { it.id.value == added.substringBefore('/') } ?: return@withLock AdoptionResult.RevertConflict
                 val step = added.substringAfter('/')
                 // The step, and the approval put in front of it when the habit asks for one.
-                val (out, kept) = hive.tasks.partition { it.id.value == step || it.id.value == "$step-approval" }
-                val gone = out.map { it.id }.toSet()
-                if (out.none { it.id.value == step } || kept.any { task -> task.dependsOn.any(gone::contains) }) return@withLock AdoptionResult.RevertConflict
+                val out = askQueenRules<ImprovementRemoval, List<String>?>(
+                    "improvement.habitRemoval",
+                    ImprovementRemoval(step, hive.tasks.map { ImprovementStepWaits(it.id, it.dependsOn) }),
+                ) ?: return@withLock AdoptionResult.RevertConflict
+                val kept = hive.tasks.filterNot { it.id.value in out }
                 val library = host ?: return@withLock AdoptionResult.RevertConflict
                 save { library.saveAuthored(hive.copy(tasks = kept)) }?.let { return@withLock it }
             }
@@ -306,8 +349,6 @@ internal class ImprovementAdoption(
     }
 
     companion object {
-        private val ADOPTABLE = setOf(ProposalStatus.Proposed, ProposalStatus.Dismissed, ProposalStatus.Reverted)
-
         /**
          * Asks the ticker to start the loop's schedule once, at its next look. It is **not** turned on: a schedule that was
          * off stays off, and one that is on keeps its own cadence. False when there is no such schedule.
