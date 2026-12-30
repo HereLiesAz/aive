@@ -173,8 +173,10 @@ Exit: 0 ok, 2 usage, 3 bad input line, 4 directory busy, 5 run already banked, 6
             val parsed = shards.mapIndexed { n, text -> ChatLines.parse(text, shard = n + 1) }
             val prompt = o.prompt ?: parsed.firstNotNullOfOrNull { it.prompt }
                 ?: throw MemoryInputError("No user prompt: add a {\"kind\":\"UserPrompt\",...} line to the first shard or pass --prompt")
-            // With --prompt, a UserPrompt line is an ordinary part; otherwise the first one is the session's prompt and not repeated.
-            val parts = parsed.flatMapIndexed { n, shard -> if (o.prompt == null && n == parsed.indexOfFirst { it.prompt != null }) shard.partsWithoutPrompt else shard.allParts }
+            // The first UserPrompt line is the session's prompt and is not repeated, whether --prompt was left out or says the same text.
+            // Any other --prompt leaves every UserPrompt line an ordinary part.
+            val promptShard = parsed.indexOfFirst { it.prompt != null }.takeIf { it >= 0 && parsed[it].prompt?.trim() == prompt.trim() }
+            val parts = parsed.flatMapIndexed { n, shard -> if (n == promptShard) shard.partsWithoutPrompt else shard.allParts }
             val episodes = engine.bank(run, o.parents, o.project, o.repository, session, prompt, parts, o.closedAt ?: nowMillis())
             // Banked now: set aside, so a later bank of this run does not take them in again.
             stagedFiles.forEach { setAsideShard(it, File(shardDir, "banked")) }

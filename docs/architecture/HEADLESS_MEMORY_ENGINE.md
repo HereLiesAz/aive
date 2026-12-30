@@ -23,7 +23,7 @@ Banks a finished chat as **one episode** of the run, then consolidates until idl
 - **Staging across calls.** `--stage` stores this shard as the next numbered file in `<dir>/shards/<bank-stem>/<session-stem>/` and processes nothing. The next `bank` call for the same run and session without `--stage` takes every staged shard, in order, before its own input, then moves them to `banked/` below that folder. A shard file is never overwritten.
 - **Run, project, repository, parents.** `--run` is the workflow run whose bank this is. Each `--parent` is added to the lineage (one continues it, several marry them; one that would make it cyclic is refused). `--project` is the run's project. `--repository` links that project to a repository collective; with no `--project` the repository is used as the project.
 - **Session.** `--session` is the episode's source id (default: the run id). A run banked once under a session id is not banked again under it (exit 5).
-- **Prompt.** The episode's user prompt is the first `UserPrompt` line of the first shard, or `--prompt` (then every `UserPrompt` line is an ordinary part). With neither, exit 3.
+- **Prompt.** The episode's user prompt is the first `UserPrompt` line of the first shard, or `--prompt` (then every `UserPrompt` line is an ordinary part, except a first one that says the same text: the prompt is held once). With neither, exit 3.
 - **`--closed-at`** is the close time (default now). With the session id it fixes the episode id, which makes fixtures reproducible.
 - **`--no-drain`** leaves the queue for `aive memory drain`.
 - `--json`: `command, run, session, shards, parts, chars, episodes, drained, unfinished, memories, bankFile, elapsedMs, parents`.
