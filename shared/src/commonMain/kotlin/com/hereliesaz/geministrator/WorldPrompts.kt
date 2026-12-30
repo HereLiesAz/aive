@@ -475,9 +475,12 @@ private fun AttachBar(
     }
 }
 
-/** The keeper's verdict on a finished run, as the chat and Past hives ask for it: whether one can still be given, and giving it. */
+/** An ended swarm as a verdict sees it: [approved] is the verdict that stands, null when none has been given. */
+internal data class RunStanding(val approved: Boolean?)
+
+/** The keeper's verdict on an ended swarm, as the chat and Past hives ask for it: how it stands, and giving or changing it. */
 internal class RunVerdictActions(
-    val isOpen: suspend (WorkflowRunId) -> Boolean,
+    val standing: suspend (WorkflowRunId) -> RunStanding?,
     val give: suspend (WorkflowRunId, Boolean) -> Boolean,
 )
 
@@ -488,12 +491,13 @@ internal class RunVerdictActions(
 @Composable
 private fun RunVerdictCard(verdict: RunVerdictActions, runId: WorkflowRunId) {
     var asking by remember(runId) { mutableStateOf(false) }
-    LaunchedEffect(runId) { asking = verdict.isOpen(runId) }
+    suspend fun unjudged() = verdict.standing(runId)?.let { it.approved == null } == true
+    LaunchedEffect(runId) { asking = unjudged() }
     if (!asking) return
     val scope = rememberLoggedScope()
     val give = { approved: Boolean ->
         // Asked again rather than assumed: it may have been answered in Past hives meanwhile.
-        scope.launch { verdict.give(runId, approved); asking = verdict.isOpen(runId) }
+        scope.launch { verdict.give(runId, approved); asking = unjudged() }
         Unit
     }
     HudCard {

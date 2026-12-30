@@ -27,7 +27,7 @@ One person's runs give few outcomes, so learning is slow; shared reports help on
 
 ## Ruled 2026-12-25
 
-- The user can give a verdict on a finished run; it feeds the keeper-verdict score.
+- The user can give a verdict on a finished run; it feeds the keeper-verdict score. Since 2026-12-30 any ended run takes one, and it can be changed.
 - The point values are self-improvable: they start from the values first merged, and the app then sets the values that best motivate self-improvement.
 - Against gaming: a change of values is judged by run outcomes (finished, retries, the user's verdict), never by score totals; values are bounded and their signs fixed; every ledger line keeps the points it was given; the scored party (the Queen and her agents) can neither set values nor give verdicts.
 
@@ -37,7 +37,7 @@ The owner: "even when a hive is scored well for the result it created, if that r
 
 - The end of a run gives its first score, not its last.
 - A correction has to reach what was built on the score, not only the total.
-- Partly built. A step you run again has its earlier pass taken back, and the app's choices follow both that and your verdict. The rest of the design, and what stands in the way, is in [`../Procedural-Ecosystem.md`](../Procedural-Ecosystem.md), "Retroactive scoring".
+- Partly built. A step you run again has its earlier pass taken back; you can judge any ended swarm and change your mind; and the app's choices follow both. The rest of the design, and what stands in the way, is in [`../Procedural-Ecosystem.md`](../Procedural-Ecosystem.md), "Retroactive scoring".
 
 ## The values and how they are tuned (`ScoreValues.kt`)
 
@@ -75,9 +75,9 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 | End of run | Finished, failed or stopped, with the cost in the line |
 
 - **The point values** are in `ScoreValues` and tuned by the app (above).
-- **The keeper's verdict:** once a run the Queen planned has finished or failed, the chat shows **Good result** / **Poor result** over the feed until one is tapped, and Swarm › **Past hives** asks the same of any earlier one that has none. One verdict a run, a line of its own (`ApplicationRuntime.giveRunVerdict`, reached only from those two controls; no tool or protocol calls it). It asks for nothing: no badge.
+- **The keeper's verdict:** once a swarm has finished or failed, the chat shows **Good result** / **Poor result** over the feed until one is tapped. Swarm › **Past hives** shows the verdict that stands on every ended swarm, stopped ones included, and changes it. The latest stands; each change is a further line naming the one before, and the same answer adds nothing. A verdict cannot be withdrawn. It is worth points to the Queen only on a swarm she planned (`ApplicationRuntime.giveRunVerdict`, reached only from those two controls; no tool or protocol calls it). It asks for nothing: no badge.
 - **The breakdown** goes into her planning packet (`scoreBreakdown`), one entry per run with its total and lines, the last 8 runs. The Evolve panel shows the overall total.
-- **The app's side:** each success a test or CI confirmed, and each failure, is kept as a choice record (role, provider, model, retries, cost). A step the keeper left to the app goes mostly to the Source that has done best in that role, and about one time in seven to another, one not tried yet if there is one (`ChoiceOutcomeLedger.selectCandidate`, called by `AgentProviderRegistry.select`). A retry counts as a failed attempt. What a Source is expected to do is worked out from the whole record at every choice (`standingOutcomes`): a success taken back by a retry or by the keeper running the step again, or whose run the keeper's latest verdict calls poor, stops counting at once. A pin and the keeper's own order of Sources come first. The command-line engine keeps no record, so it takes Sources by turn.
+- **The app's side:** each success and each failure is kept as a choice record (role, provider, model, retries, cost). A success a test or CI confirmed counts at once. One only the agent reports counts for nothing until you judge its swarm, and then as you judged it. A step the keeper left to the app goes mostly to the Source that has done best in that role, and about one time in seven to another, one not tried yet if there is one (`ChoiceOutcomeLedger.selectCandidate`, called by `AgentProviderRegistry.select`). A retry counts as a failed attempt. What a Source is expected to do is worked out from the whole record at every choice (`standingOutcomes`): a success taken back by a retry or by the keeper running the step again, stops counting at once. While the keeper's latest verdict calls a swarm poor, its successes count as failures. A pin and the keeper's own order of Sources come first. The command-line engine keeps no record, so it takes Sources by turn.
 - **The same record picks more than the Source.** One rule (`ChoiceOutcomeLedger.choose`) and one record, read by the part being chosen (`ChoicePart`); no model is called for it, and with nothing recorded the usual one stands:
 
 | Chosen | Between | Where |

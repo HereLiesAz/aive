@@ -57,7 +57,7 @@ The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). T
 ### The procedural ecosystem
 The design, and what it would replace, is [Procedural-Ecosystem.md](Procedural-Ecosystem.md). None of it is built. The stages are its section 7, in order; its questions for the owner are in section 11 here.
 
-- **Open.** Stage 0, retroactive scoring: a verdict on any run, at any time, as often as your mind changes; corrections that reach whatever was built on the score; then the later signals, one at a time (design section B). Needs nothing below it.
+- **Partly.** Stage 0, retroactive scoring (design section B). Built: a verdict on any ended swarm, changed as often as you like, which the app's choices follow. Left: corrections that reach value tuning, creature reserves, hatchlings and the training export; then the later signals, one at a time. Needs nothing below it.
 - **Open.** Stage 1, the experiment: two problem families and a runner on the existing harness and conversation, to show whether arrangement and conflict help at all. Running it on real Sources costs money (600 sessions at the smallest).
 - **Open.** Stage 2, positions: agents are given the situation and answer as themselves; roles keep names, limits and tools and lose their scripts (section A).
 - **Open.** Stage 3, places: several lines to one place, one arrival enough, and a lost line costs a line and not the run (section C).

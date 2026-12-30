@@ -39,7 +39,7 @@ internal fun scoreWord(text: String): String = text.take(60).map { if (it.isISOC
 /** The key of the plan line that makes a run the queen's. */
 internal fun planKey(runId: String) = "plan:$runId"
 
-/** The key of the keeper's one verdict on a run. */
+/** The key of the keeper's first verdict on a run; each change of mind adds its number. */
 private fun verdictKey(runId: String) = "verdict:$runId"
 
 /** How the keeper took a plan; [value] is what it is worth, null for nothing. */
@@ -83,29 +83,36 @@ internal fun planScoreBatch(
     )
 }
 
-/** Whether [runId] is one the queen planned and the keeper has given no verdict on. */
-internal fun QueenScoreState.awaitsVerdict(runId: String): Boolean =
-    scores.any { it.key == planKey(runId) } && scores.none { it.key == verdictKey(runId) }
+/** The keeper's verdict that stands on [runId]: the latest one given, null when there is none. */
+internal fun QueenScoreState.verdictOn(runId: String): Boolean? = scores.lastOrNull { it.runId == runId && it.approved != null }?.approved
 
 /**
- * The keeper's verdict on a finished run of hers: one a run, never rewritten. Only the keeper's own tap reaches this; no tool,
- * protocol or agent output does. Empty for a run she did not plan.
+ * The keeper's verdict on an ended run, given or changed. Lines are only appended: the latest stands, the earlier ones are kept,
+ * and the same answer again adds nothing. Only the keeper's own tap reaches this; no tool, protocol or agent output does. It is
+ * worth points to the queen on a run she planned and nothing on any other, and what each line adds makes the run's verdict lines
+ * come to what the latest verdict is worth.
  */
 internal fun verdictScoreBatch(state: QueenScoreState, runId: String, approved: Boolean, atEpochMillis: Long): QueenScoreBatch {
-    if (!state.awaitsVerdict(runId)) return QueenScoreBatch()
+    val before = state.verdictOn(runId)
+    if (before == approved) return QueenScoreBatch()
+    val hers = state.scores.any { it.key == planKey(runId) }
+    val given = state.scores.filter { it.runId == runId && it.signal == ScoreSignalSource.KeeperVerdict }
     val version = state.versionFor(runId)
+    val worth = if (hers) state.values(version)[ScoreValue.KeeperVerdict] * (if (approved) 1 else -1) else 0
+    val verb = if (approved) "approved" else "rejected"
     return QueenScoreBatch(
         listOf(
             QueenScoreEntry(
                 id = "",
-                key = verdictKey(runId),
+                key = if (given.isEmpty()) verdictKey(runId) else "${verdictKey(runId)}:${given.size}",
                 runId = runId,
                 area = ScoreArea.RunEnd,
                 signal = ScoreSignalSource.KeeperVerdict,
-                points = state.values(version)[ScoreValue.KeeperVerdict] * if (approved) 1 else -1,
+                points = worth - given.sumOf { it.points },
                 atEpochMillis = atEpochMillis,
                 choiceRef = runId,
-                reason = "the keeper ${if (approved) "approved" else "rejected"} the result",
+                reason = if (before == null) "the keeper $verb the result" else "the keeper changed their mind and $verb the result",
+                correctsId = given.lastOrNull()?.id,
                 valuesVersion = version,
                 approved = approved,
             ),
@@ -240,8 +247,8 @@ internal fun runScores(
         valuesVersion = version,
     )
 
-    /** A pass still standing: its number for the task, and the points given for it so far. */
-    class Pass(val number: Int, var points: Int, var confirmed: Boolean)
+    /** A pass still standing: its number for the task, the points given for it so far, and whether the app has a record of it. */
+    class Pass(val number: Int, var points: Int, var confirmed: Boolean, var recorded: Boolean)
 
     val standing = mutableMapOf<TaskDefinitionId, Pass>()
     val numbers = mutableMapOf<String, Int>()
@@ -260,7 +267,7 @@ internal fun runScores(
     /** The id the line [key] has in the ledger, or the key itself while it is not yet written (the store then resolves it). */
     fun idOf(key: String): String = state.scores.firstOrNull { it.key == key }?.id ?: key
 
-    fun choice(taskId: TaskDefinitionId, succeeded: Boolean, at: Long, index: Int) {
+    fun choice(taskId: TaskDefinitionId, succeeded: Boolean, at: Long, index: Int, checked: Boolean = true) {
         choices += ChoiceOutcomeRecord(
             choiceKey = worker(taskId, index),
             runId = runId,
@@ -269,6 +276,7 @@ internal fun runScores(
             retries = retries[taskId] ?: 0,
             costUsd = run.taskRuns[taskId]?.usage?.costUsd,
             atEpochMillis = at,
+            checked = checked,
         )
     }
 
@@ -286,7 +294,7 @@ internal fun runScores(
 
     fun revoke(taskId: TaskDefinitionId, at: Long, index: Int) {
         val pass = standing.remove(taskId) ?: return
-        if (pass.confirmed || habitOf(taskId) != null) {
+        if (pass.recorded || habitOf(taskId) != null) {
             choices += ChoiceOutcomeRecord(
                 choiceKey = worker(taskId, index), runId = runId, taskId = taskId.value,
                 succeeded = false, atEpochMillis = at, withdraws = true,
@@ -316,8 +324,11 @@ internal fun runScores(
                     if (checked) "step passed its test or CI" else "step finished, not checked",
                     points, at, index,
                 )
-                standing[id] = Pass(number, points, checked)
+                // An agent's finish nothing has checked is kept too: it counts once the keeper judges the run.
+                val unchecked = !checked && habitOf(id) == null && role(id) != null
+                standing[id] = Pass(number, points, checked, recorded = checked || unchecked)
                 habitChoice(id, true, at)
+                if (unchecked) choice(id, true, at, index, checked = false)
                 if (checked) {
                     choice(id, true, at, index)
                     // A passing test or CI step confirms the finished work it was run after.
@@ -326,6 +337,7 @@ internal fun runScores(
                         for ((earlier, pass) in standing) {
                             if (pass.confirmed || !definition.isAfter(checkTask, earlier)) continue
                             pass.confirmed = true
+                            pass.recorded = true
                             val confirmed = values.stepPass(retries[earlier] ?: 0)
                             pass.points += confirmed
                             out += step(
@@ -498,7 +510,10 @@ private const val BREAKDOWN_LINES_PER_RUN = 40
  * and every line's points, what it was for and the choice it came from.
  */
 internal fun planningBreakdown(scores: List<QueenScoreEntry>): List<String> =
-    scores.groupBy { it.runId }.entries.sortedBy { entry -> entry.value.maxOf { it.atEpochMillis } }
+    scores.groupBy { it.runId }
+        // A run she did not plan that the keeper judged holds only that verdict, which says nothing of her.
+        .filterValues { lines -> lines.any { it.signal != ScoreSignalSource.KeeperVerdict || it.points != 0 } }
+        .entries.sortedBy { entry -> entry.value.maxOf { it.atEpochMillis } }
         .takeLast(BREAKDOWN_RUNS)
         .map { (runId, group) ->
             val total = QueenScoreLedger(group).overallBreakdown().totalPoints

@@ -64,14 +64,14 @@ class KeeperMemoryFixesTest {
     }
 
     @Test
-    fun importingNamesTheSwarmItReplaces() = runComposeUiTest {
+    fun importingNamesTheSwarmItAddsTo() = runComposeUiTest {
         val layer = controller()
         runBlocking { layer.selectBank("wf-a") }
         setContent { LoadAzphaltFonts(); MemoryImportPanel(MemoryKeeperActions(layer, files, null)) }
         onNodeWithTag("memory-import-into-wf-a").assertIsSelected()
         onNodeWithTag("memory-import-choose").performClick()
         waitForIdle()
-        onNodeWithText("wf-a remembers", substring = true).assertExists()
+        onNodeWithText("This adds to wf-a", substring = true).assertExists()
     }
 
     @Test

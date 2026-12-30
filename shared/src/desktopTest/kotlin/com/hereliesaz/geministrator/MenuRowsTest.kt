@@ -80,12 +80,16 @@ class MenuRowsTest {
     }
 
     @Test
-    fun anEarlierHiveWithoutAVerdictTakesOneFromPastHives() = runComposeUiTest {
+    fun aPastHiveTakesAVerdictAndLetsItBeChanged() = runComposeUiTest {
         val given = mutableListOf<Pair<String, Boolean>>()
-        val open = mutableSetOf("a")
+        // "b" has not ended as far as a verdict is concerned, so nothing is offered on it.
+        val standing = mutableMapOf("a" to RunStanding(null))
         val actions = WorldPlaceActions(
             runs = { listOf(pastRun("a"), pastRun("b")) }, openRun = {}, train = { _, _ -> false },
-            verdict = RunVerdictActions(isOpen = { it.value in open }, give = { id, good -> given += id.value to good; open.remove(id.value) }),
+            verdict = RunVerdictActions(
+                standing = { standing[it.value] },
+                give = { id, good -> given += id.value to good; standing[id.value] = RunStanding(good); true },
+            ),
         )
         setContent { LoadAzphaltFonts(); WorldPlacePanel(HudPlace.Swarm, actions, null, null, null, onClose = {}) }
         waitForIdle()
@@ -95,8 +99,11 @@ class MenuRowsTest {
         onNodeWithTag("work-judge-a").performClick()
         onNodeWithTag("work-verdict-a-poor").performClick()
         waitForIdle()
-        assertEquals(listOf("a" to false), given.toList())
-        onNodeWithTag("work-judge-a").assertDoesNotExist()
+        onNodeWithTag("work-judge-a").performClick()
+        onNodeWithTag("work-verdict-a-good").performClick()
+        waitForIdle()
+        assertEquals(listOf("a" to false, "a" to true), given.toList())
+        onNodeWithTag("work-judge-a").assertExists()
     }
 
     @Test
