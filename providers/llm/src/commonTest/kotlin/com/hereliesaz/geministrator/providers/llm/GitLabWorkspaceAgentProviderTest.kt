@@ -248,10 +248,10 @@ class GitLabWorkspaceAgentProviderTest {
         assertTrue(requests.none { it.method == HttpMethod.Post })
     }
 
-    /** The three ways a file defines the pipeline: its name, the project's own setting, and an include of the configuration. */
+    /** The ways a file defines the pipeline: its name, the project's own setting, an include of the configuration, and an include of an included file. */
     @Test
     fun aChangeToTheProjectsPipelineFailsBeforeAnyRepositoryWrite() = runTest {
-        for (path in listOf(".gitlab-ci.yml", "pipelines/main.yml", "ci/build.yml")) {
+        for (path in listOf(".gitlab-ci.yml", "pipelines/main.yml", "ci/build.yml", "ci/deep.yml")) {
             val requests = mutableListOf<HttpRequestData>()
             val engine = MockEngine { request ->
                 requests += request
@@ -260,6 +260,9 @@ class GitLabWorkspaceAgentProviderTest {
                     at.endsWith("/repository/tree") -> respondJson("""[{"path":"README.md","type":"blob"}]""")
                     at.endsWith("/README.md/raw") -> respondText("initial\n")
                     at.endsWith("main.yml/raw") -> respondText("include:\n  - local: ci/build.yml\n")
+                    at.endsWith("build.yml/raw") -> respondText("include: ci/deep.yml\n")
+                    // It includes the file that includes it: the reading still ends.
+                    at.endsWith("deep.yml/raw") -> respondText("include: ci/build.yml\n")
                     else -> respondJson("""{"default_branch":"main","web_url":"https://gitlab.com/group/sub/repo","ci_config_path":"pipelines/main.yml"}""")
                 }
             }

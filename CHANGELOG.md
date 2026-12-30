@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## GitLab CI files, all of them (2026-12-30)
+
+- **Fixed** a GitLab agent could still change a CI file that another CI file includes, or one a job starts as a child pipeline. Those are refused too.
+
 ## Every word of a long text is searched (2026-12-30)
 
 - **Fixed** the memory cues of a long text came from its first 12 uncommon words; a later one counted only if it named a tag. All of them are now searched, in the same 12 searches or fewer.

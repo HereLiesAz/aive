@@ -10,14 +10,12 @@ Each line starts with who can move it: **Open** (can be built now), **Partly** (
 ### The owner's steps, in order
 The app is already in the Play Console and each release reaches the internal and alpha tracks by itself. Details: [release checklist](RELEASE-CHECKLIST.md).
 
-1. **Owner.** Put the support address in `AiOutputReporting.SUPPORT_EMAIL` (`androidApp/src/play`). It is null, so a report about AI output opens with no recipient.
-2. **Owner.** Capture four screenshots of the running app, run `tools/play_store_assets.py`, and upload them with the listing text (`store-assets/google-play/`). No workflow uploads them.
-3. **Owner.** In the Play Console, fill in or confirm Data safety (with the two rows for sharing with the maintainer), content rating, app access and the privacy address. Nothing in the repository can show which forms are done.
-4. **Owner.** On a phone, from the internal link, take one workflow from objective to verified result, following "Manual acceptance runs" in [live runtime acceptance](architecture/LIVE_RUNTIME_ACCEPTANCE.md).
-5. **Owner.** In the same session, with a token for a test repository, let the app install its workflow, approve the plan, dispatch it, and resume after a restart. This path has only automated tests.
-6. **Owner.** Look at the themed icon on a launcher that supports it.
-7. **Owner.** Read the Pre-launch report. If the Play account is a personal one made after November 2023, keep the closed-test group opted in for the required period.
-8. **Owner.** Raise MAJOR to 1 in `version.properties`, then promote the release to production. No workflow does either.
+Done, by the owner's word on 2026-12-30: the screenshots and listing, the Console forms, the two runs on a phone (one workflow to a verified result, one workflow install), and the themed icon.
+
+1. **Owner.** Give the support address. The owner counts this step as done, but `AiOutputReporting.SUPPORT_EMAIL` (`androidApp/src/play`) is still null, so a report about AI output opens with no recipient.
+2. **Owner.** Read the Console's listing, content rating and Data safety once more: the shop and Google Play Billing left the app on 2026-12-30. Switch off any `breed_` product there.
+3. **Owner.** Read the Pre-launch report. If the Play account is a personal one made after November 2023, keep the closed-test group opted in for the required period.
+4. **Owner.** Raise MAJOR to 1 in `version.properties`, then promote the release to production. No workflow does either.
 
 ### Buildable
 - **Open.** Dispatch `android-live-acceptance` by hand (`.github/workflows/android-ci.yml`, an emulator with a keyless provider). The one dispatch, on 2026-12-29 (run 52518275970), stopped at a compile error that has since been fixed.

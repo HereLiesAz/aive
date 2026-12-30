@@ -158,7 +158,7 @@ A linked LLM provider receives a bounded tree (up to 700 paths) and selected fil
 - The credential is scoped to `gitlab.com`.
 
 **Remaining gaps**
-- The GitLab agent does not refuse CI and automation paths, such as `.gitlab-ci.yml`. The local Git workspace agent's diff, a CLI agent's working tree (desktop and the Android runtime script) and file proposals do refuse CI and automation paths (`RepositoryFileProposal.isAutomationPath`). A joined session's change may touch one only when the plan a person approved names the path (`ChangeSubmission.checkPath`).
+- The GitLab agent refuses CI and automation paths, the project's own CI configuration (`ci_config_path`) and every file that includes, through other files too (`GitLabCiFiles`). An include whose name holds a variable is not resolved. The local Git workspace agent's diff, a CLI agent's working tree (desktop and the Android runtime script) and file proposals do refuse CI and automation paths (`RepositoryFileProposal.isAutomationPath`). A joined session's change may touch one only when the plan a person approved names the path (`ChangeSubmission.checkPath`).
 
 ### Local Git workspace agent (desktop)
 

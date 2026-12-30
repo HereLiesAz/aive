@@ -108,6 +108,7 @@ class GitLabWorkspaceAgentProvider(
         const val MAX_FILE_CHARS = 40_000
         const val MAX_SNAPSHOT_CHARS = 180_000
         const val MAX_ACTIONS = 24
+        const val MAX_CI_FILES = 150
         const val MAX_ACTION_CONTENT_CHARS = 120_000
         const val MAX_TOTAL_ACTION_CONTENT_CHARS = 500_000
         const val MAX_CONTEXT_ARTIFACT_CHARS = 30_000
@@ -557,12 +558,27 @@ class GitLabWorkspaceAgentProvider(
         val paths = changeSet.actions.map { it.filePath }
         val config = GitLabCiFiles.configPath(context.ciConfigPath)
         // Only a YAML file can be included, so the configuration is read only when one is changed.
-        val includes = if (config == null || paths.none(GitLabCiFiles::isYaml)) emptyList() else GitLabCiFiles.included(readCiConfig(context, token, config))
+        val includes = if (config == null || paths.none(GitLabCiFiles::isYaml)) emptyList() else readCiIncludes(context, token, config)
         val denied = GitLabCiFiles.touched(paths, config, includes)
         require(denied.isEmpty()) { "GitLab change set may not change CI or automation files: ${denied.joinToString()}" }
     }
 
-    /** The project's CI configuration, or an empty text when it has none. */
+    /** Every include the configuration at [config] reaches, through the files it includes too. */
+    private suspend fun readCiIncludes(context: RepositoryContext, token: String, config: String): List<String> {
+        val includes = linkedSetOf<String>()
+        val read = mutableSetOf<String>()
+        var next = listOf(config)
+        while (next.isNotEmpty()) {
+            read += next
+            require(read.size <= MAX_CI_FILES) { "GitLab CI configuration has more than $MAX_CI_FILES files, so a change to a YAML file cannot be checked" }
+            val found = next.flatMap { GitLabCiFiles.included(readCiConfig(context, token, it)) }
+            includes += found
+            next = GitLabCiFiles.files(found, context.trackedFiles).filter { it !in read }
+        }
+        return includes.toList()
+    }
+
+    /** The text of a CI file of the project, or an empty text when there is no such file. */
     private suspend fun readCiConfig(context: RepositoryContext, token: String, path: String): String {
         val response = httpClient.get("${context.apiBase}/projects/${context.projectPath}/repository/files/${path.encodeURLPathPart()}/raw") {
             gitLabHeaders(token)
