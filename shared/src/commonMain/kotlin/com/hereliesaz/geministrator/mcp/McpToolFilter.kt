@@ -22,6 +22,7 @@ class FilteredMcpToolbox(
     private val allowed: Set<String>,
 ) : McpToolbox {
     override val offers: List<McpToolOffer> = inner.offers.filter { it.name in allowed }
+    override val secretGuidance: String get() = inner.secretGuidance
 
     override suspend fun call(offerName: String, arguments: JsonObject): McpToolOutcome {
         val offer = offers.firstOrNull { it.name == offerName }

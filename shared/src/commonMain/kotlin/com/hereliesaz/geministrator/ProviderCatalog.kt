@@ -430,7 +430,7 @@ object ProviderCatalog {
             credentialLabel = "Meta Model API key",
             credentialLabelRes = Res.string.catalog_meta_id_credential,
             description = "Meta's Muse models (Muse Spark; the default is muse-spark-1.3) over the Meta Model API. Needs an API key from the Model API dashboard, and bills every " +
-                "call by the token. Availability varies by country (the United States at its public preview). A Muse Code subscription is used through Settings › Local agents instead, with no per-call charge.",
+                "call by the token. Availability varies by country (the United States at its public preview). A Muse Code subscription is used through Evolve › Local agents instead, with no per-call charge.",
             descriptionRes = Res.string.catalog_meta_id_description,
         ),
         ProviderCatalogEntry(
@@ -627,7 +627,7 @@ object ProviderCatalog {
         displayName = model.name + " (on this device)",
         apiKeyUrl = "",
         credentialLabel = "",
-        description = "Runs on this device, installed from the Shop: no key, no network, nothing leaves the phone. " +
+        description = "Runs on this device, installed from the Store: no key, no network, nothing leaves the phone. " +
             "Small and slow next to a hosted model, and it needs about ${(model.profile.minRamMegabytes + 1023) / 1024} GB of free memory while it works. " +
             "Used only by roles that prefer it.",
         descriptionRes = Res.string.catalog_local_model_description,

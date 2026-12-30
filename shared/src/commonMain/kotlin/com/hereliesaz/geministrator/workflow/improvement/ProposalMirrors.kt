@@ -47,9 +47,9 @@ object ProposalMirrors {
                     RoleInstructionProposalStatus.Approved -> existing.copy(
                         status = ProposalStatus.Adopted, decidedAtEpochMillis = p.decidedAtEpochMillis ?: nowEpochMillis,
                         appliedBefore = p.baseInstructions, appliedAfter = p.proposedInstructions,
-                        note = "Approved on the creature's Mind tab.",
+                        note = "Approved on the creature's own panel.",
                     )
-                    RoleInstructionProposalStatus.Dismissed -> existing.copy(status = ProposalStatus.Dismissed, decidedAtEpochMillis = p.decidedAtEpochMillis ?: nowEpochMillis, note = "Dismissed on the creature's Mind tab.")
+                    RoleInstructionProposalStatus.Dismissed -> existing.copy(status = ProposalStatus.Dismissed, decidedAtEpochMillis = p.decidedAtEpochMillis ?: nowEpochMillis, note = "Dismissed on the creature's own panel.")
                 }
                 byId[id] = next
             }

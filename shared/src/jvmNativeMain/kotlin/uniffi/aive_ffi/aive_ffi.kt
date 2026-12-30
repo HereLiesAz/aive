@@ -1370,7 +1370,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_habits_form(`traces`: RustBuffer.ByValue,`offerAtUses`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_aive_ffi_fn_func_action_body_of(`operation`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,`gate`: RustBuffer.ByValue,`effectHint`: Byte,uniffi_out_err: Pointer, 
+    external fun uniffi_aive_ffi_fn_func_action_body_of(`operation`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,`result`: RustBuffer.ByValue,`gate`: RustBuffer.ByValue,`effectHint`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_aive_ffi_fn_func_action_body_parse(`source`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1728,7 +1728,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_habits_form() and 0xFFFF) != 54346) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_action_body_of() and 0xFFFF) != 37941) {
+    if ((lib.uniffi_aive_ffi_checksum_func_action_body_of() and 0xFFFF) != 58064) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_action_body_parse() and 0xFFFF) != 7115) {
@@ -1755,7 +1755,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_habit_decisions_parse() and 0xFFFF) != 40901) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_habit_refs_recall() and 0xFFFF) != 56189) {
+    if ((lib.uniffi_aive_ffi_checksum_func_habit_refs_recall() and 0xFFFF) != 5118) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_replay_catalogue() and 0xFFFF) != 16291) {
@@ -7182,7 +7182,12 @@ data class ActionBodyFieldsRecord (
     , 
     var `address`: kotlin.String?
     , 
-    var `needsApproval`: kotlin.Boolean
+    var `gated`: kotlin.Boolean
+    , 
+    /**
+     * Whether the arguments hold something that looks like a credential.
+     */
+    var `sensitive`: kotlin.Boolean
     , 
     var `description`: kotlin.String
     , 
@@ -7213,6 +7218,7 @@ public object FfiConverterTypeActionBodyFieldsRecord: FfiConverterRustBuffer<Act
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
         )
@@ -7225,7 +7231,8 @@ public object FfiConverterTypeActionBodyFieldsRecord: FfiConverterRustBuffer<Act
             FfiConverterBoolean.allocationSize(value.`effectHint`) +
             FfiConverterString.allocationSize(value.`source`) +
             FfiConverterOptionalString.allocationSize(value.`address`) +
-            FfiConverterBoolean.allocationSize(value.`needsApproval`) +
+            FfiConverterBoolean.allocationSize(value.`gated`) +
+            FfiConverterBoolean.allocationSize(value.`sensitive`) +
             FfiConverterString.allocationSize(value.`description`) +
             FfiConverterString.allocationSize(value.`frame`)
     )
@@ -7237,7 +7244,8 @@ public object FfiConverterTypeActionBodyFieldsRecord: FfiConverterRustBuffer<Act
             FfiConverterBoolean.write(value.`effectHint`, buf)
             FfiConverterString.write(value.`source`, buf)
             FfiConverterOptionalString.write(value.`address`, buf)
-            FfiConverterBoolean.write(value.`needsApproval`, buf)
+            FfiConverterBoolean.write(value.`gated`, buf)
+            FfiConverterBoolean.write(value.`sensitive`, buf)
             FfiConverterString.write(value.`description`, buf)
             FfiConverterString.write(value.`frame`, buf)
     }
@@ -7259,7 +7267,15 @@ data class ActionBodyRecord (
      */
     var `address`: kotlin.String?
     , 
-    var `needsApproval`: kotlin.Boolean
+    /**
+     * Whether the call was not free to run: a consent was asked, or the tool declares an effect.
+     */
+    var `gated`: kotlin.Boolean
+    , 
+    /**
+     * Whether the call handled something that looks like a credential: in its arguments, or in the result it was given with.
+     */
+    var `sensitive`: kotlin.Boolean
     , 
     /**
      * The words an approval shows: the tool and the exact arguments, bounded.
@@ -7284,6 +7300,7 @@ public object FfiConverterTypeActionBodyRecord: FfiConverterRustBuffer<ActionBod
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
         )
     }
@@ -7291,14 +7308,16 @@ public object FfiConverterTypeActionBodyRecord: FfiConverterRustBuffer<ActionBod
     override fun allocationSize(value: ActionBodyRecord) = (
             FfiConverterString.allocationSize(value.`source`) +
             FfiConverterOptionalString.allocationSize(value.`address`) +
-            FfiConverterBoolean.allocationSize(value.`needsApproval`) +
+            FfiConverterBoolean.allocationSize(value.`gated`) +
+            FfiConverterBoolean.allocationSize(value.`sensitive`) +
             FfiConverterString.allocationSize(value.`description`)
     )
 
     override fun write(value: ActionBodyRecord, buf: ByteBuffer) {
             FfiConverterString.write(value.`source`, buf)
             FfiConverterOptionalString.write(value.`address`, buf)
-            FfiConverterBoolean.write(value.`needsApproval`, buf)
+            FfiConverterBoolean.write(value.`gated`, buf)
+            FfiConverterBoolean.write(value.`sensitive`, buf)
             FfiConverterString.write(value.`description`, buf)
     }
 }
@@ -7323,8 +7342,8 @@ data class ActionFoldRecord (
     var `slots`: List<FoldSlotRecord>
     , 
     /**
-     * The body `event_text` fills the fold into (its canonical source), or none when the event does not recall it, a slot has no single
-     * candidate, or the filled call looks secret-bearing.
+     * The body `event_text` fills the fold into (its canonical source), or none when the event does not recall it or a slot has no
+     * single candidate.
      */
     var `filled`: kotlin.String?
     
@@ -27260,9 +27279,10 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
 
         /**
          * The body of the action `operation` with `args` (a JSON object), or none when it must not become one (a CLI tool call, the script
-         * sandbox, secret-shaped arguments, or larger than one artifact): Kotlin `ActionBody.of`. `gate` is the `ActionGate` name.
+         * sandbox, or larger than one artifact): Kotlin `ActionBody.of`. `gate` is the `ActionGate` name. `result` is what the
+         * call returned: it only decides `sensitive` and is kept nowhere.
          */
-    @Throws(FfiException::class) fun `actionBodyOf`(`operation`: kotlin.String, `args`: kotlin.String, `gate`: kotlin.String, `effectHint`: kotlin.Boolean): ActionBodyRecord? {
+    @Throws(FfiException::class) fun `actionBodyOf`(`operation`: kotlin.String, `args`: kotlin.String, `result`: kotlin.String, `gate`: kotlin.String, `effectHint`: kotlin.Boolean): ActionBodyRecord? {
             return FfiConverterOptionalTypeActionBodyRecord.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_aive_ffi_fn_func_action_body_of(
@@ -27270,6 +27290,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterString.lower(`operation`),
         FfiConverterString.lower(`args`),
+        FfiConverterString.lower(`result`),
         FfiConverterString.lower(`gate`),
         FfiConverterBoolean.lower(`effectHint`),_status)
 }
@@ -27403,8 +27424,8 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
          * JSON bodies a procedure bank stores), the action bodies the sidecar holds (`bodies`, each body's JSON text; one whose text is not
          * its canonical form is read at its canonical address, so it never answers for another), and the replay ledger's state (`None`: replay is
          * off and nothing is answered; one that cannot be read is an error). Kotlin `MemoryLayerController.habitRefsFor` is the oracle for the single-step and exact-chain answers.
-         * Rulings: nothing here runs a call; a text habit replays with no approval, an effect habit is added behind its approval task until the
-         * keeper approves its continued use (the gate that adds it, not this answer), and a decline restarts the count the ledger reads.
+         * Rulings: nothing here runs a call; a habit replays with no approval unless it handled something that looks like a credential, and then
+         * until the keeper approves its continued use (the gate that adds it, not this answer), and a decline restarts the count the ledger reads.
          */
     @Throws(FfiException::class) fun `habitRefsRecall`(`workflowId`: kotlin.String, `traces`: List<kotlin.String>, `bodies`: List<kotlin.String>, `offerAtUses`: kotlin.Int, `ledger`: kotlin.String?, `text`: kotlin.String, `fillText`: kotlin.String): HabitRefsRecord {
             return FfiConverterTypeHabitRefsRecord.lift(

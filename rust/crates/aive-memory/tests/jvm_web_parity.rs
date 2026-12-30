@@ -1,5 +1,5 @@
 //! The Memory Web (`MemoryWeb.kt`) and its force layout (`MemoryWebLayout.kt`) against the real Kotlin jar driven from Java
-//! (`scripts/gen-jvm-memory-web-fixture.java`). "W": 120 generated banks (keeper and ordinary episodes, blank, multi-line and illegal-character prompts,
+//! (that Kotlin and the generator are gone; the fixture is frozen). "W": 120 generated banks (keeper and ordinary episodes, blank, multi-line and illegal-character prompts,
 //! sections, memories of every kind, recalls, consolidated memories, pair summaries, habits, sequences, procedures): the whole graph equals `MemoryWeb.graph`
 //! (every node's id, group, kind, title, text, size, time and sources; every edge and its order), and the graph built with a limit equals
 //! `spatialMemoryGraph(graph)` without building the rest (titles are unique among the kept nodes, so one may be plainer than Kotlin's).

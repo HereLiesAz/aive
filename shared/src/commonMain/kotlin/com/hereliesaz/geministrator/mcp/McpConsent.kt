@@ -9,15 +9,15 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 enum class McpConsentDecision {
-    /** Allow this server's tools for the rest of this run. */
+    /** Allow this server's tools, or the secret asked about, for the rest of this run. */
     AllowForRun,
 
-    /** Allow this server's tools from now on (its "Always allow" setting). */
+    /** Allow this server's tools from now on (its "Always allow" setting), or this tool to have the secret asked about. */
     AllowAlways,
     Deny,
 }
 
-/** The first tool call a run makes to a server the keeper has not always allowed. */
+/** The first tool call a run makes to a server the keeper has not always allowed, or the first that would send it a [secret]. */
 data class McpConsentRequest(
     val serverId: String,
     val serverName: String,
@@ -27,6 +27,8 @@ data class McpConsentRequest(
     val argumentsPreview: String,
     /** The workflow run (or, outside one, the task run) the consent covers. */
     val runKey: String,
+    /** The kept secret this call would send ([KeptSecret.name]): the question is then whether this tool may have it. Null when it is about the call. */
+    val secret: String? = null,
 )
 
 /** Asks the keeper whether a server's tools may run. Reachability or a listing is never consent. */

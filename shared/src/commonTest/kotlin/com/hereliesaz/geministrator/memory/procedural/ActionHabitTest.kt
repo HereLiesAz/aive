@@ -49,11 +49,14 @@ class ActionHabitTest {
     }
 
     @Test
-    fun aCallWithASecretShapedArgumentMakesNoBody() {
-        assertNull(actionBodyOf(action(buildJsonObject { put("api_key", "abc") })))
-        assertNull(actionBodyOf(action(buildJsonObject { put("note", "use ghp_" + "a".repeat(30)) })))
-        assertNull(actionBodyOf(action(buildJsonObject { put("nested", buildJsonObject { put("password", "x") }) })))
-        assertNotNull(actionBodyOf(action(buildJsonObject { put("query", "flaky") })))
+    fun aCallWhoseArgumentsLookLikeASecretMakesABodyLikeAnyOther() {
+        for (args in listOf(
+            buildJsonObject { put("api_key", "abc") },
+            buildJsonObject { put("note", "use ghp_" + "a".repeat(30)) },
+            buildJsonObject { put("nested", buildJsonObject { put("password", "x") }) },
+        )) {
+            assertEquals(args, assertNotNull(actionBodyOf(action(args))).args)
+        }
     }
 
     @Test
@@ -63,10 +66,14 @@ class ActionHabitTest {
     }
 
     @Test
-    fun aBodyNeedsApprovalWhenTheOriginalAskedForConsentOrDeclaredAnEffect() {
-        assertFalse(actionBodyOf(action())!!.needsApproval)
-        assertTrue(actionBodyOf(action(gate = ActionGate.McpConsentEach))!!.needsApproval)
-        assertTrue(actionBodyOf(action(effect = true))!!.needsApproval)
+    fun aBodyIsGatedByConsentOrEffectAndSensitiveOnlyByWhatItsArgumentsHold() {
+        assertFalse(actionBodyOf(action())!!.gated)
+        val consented = actionBodyOf(action(gate = ActionGate.McpConsentEach))!!
+        assertTrue(consented.gated)
+        assertFalse(consented.sensitive())
+        assertTrue(actionBodyOf(action(effect = true))!!.gated)
+        assertTrue(actionBodyOf(action(buildJsonObject { put("api_key", "abc") }))!!.sensitive())
+        assertFalse(actionBodyOf(action(buildJsonObject { put("max_tokens", 100) }))!!.sensitive())
     }
 
     @Test
@@ -89,9 +96,9 @@ class ActionHabitTest {
         rejectedUses = 0, slots = emptyList(), firstUsedAtEpochMillis = 0L, lastUsedAtEpochMillis = 1L, strength = HabitStrength.Low,
     )
 
-    private fun receipts(address: String, count: Int, from: Long = 10L, needsApproval: Boolean = false, failedAt: Int = -1) =
+    private fun receipts(address: String, count: Int, from: Long = 10L, gated: Boolean = false, sensitive: Boolean = false, failedAt: Int = -1) =
         (0 until count).map { i ->
-            ActionHabits.receipt("run-1", "p", "call-${from + i}", address, failed = i == failedAt, atEpochMillis = from + i, needsApproval = needsApproval)
+            ActionHabits.receipt("run-1", "p", "call-${from + i}", address, failed = i == failedAt, atEpochMillis = from + i, gated = gated, sensitive = sensitive)
         }
 
     @Test
@@ -134,12 +141,16 @@ class ActionHabitTest {
     }
 
     @Test
-    fun aHabitAskedForApprovalBeforeKeepsAskingAndAnUngatedOneNeverDid() = runBlocking {
+    fun aHabitAsksOnlyWhenAUseHandledSomethingSensitiveOrNoneSays() = runBlocking {
         val address = actionBodyOf(action())!!.address()
-        val ungated = formHabitsNatively(receipts(address, 3)).single()
-        assertFalse(ActionHabits.needsApproval(ungated))
-        val gated = formHabitsNatively(receipts(address, 2) + receipts(address, 1, from = 50L, needsApproval = true)).single()
-        assertTrue(ActionHabits.needsApproval(gated))
+        val plain = formHabitsNatively(receipts(address, 3)).single()
+        assertFalse(ActionHabits.needsApproval(plain))
+        assertTrue(ActionHabits.onlyReads(plain))
+        val gated = formHabitsNatively(receipts(address, 3, gated = true)).single()
+        assertFalse(ActionHabits.needsApproval(gated), "a consent or an effect alone does not make a replay ask")
+        assertFalse(ActionHabits.onlyReads(gated))
+        val sensitive = formHabitsNatively(receipts(address, 2) + receipts(address, 1, from = 50L, sensitive = true)).single()
+        assertTrue(ActionHabits.needsApproval(sensitive))
         assertTrue(ActionHabits.needsApproval(habitOf(ActionHabits.operationOf(address))))
     }
 

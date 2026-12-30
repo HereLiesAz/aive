@@ -18,12 +18,12 @@ data class A2aServerSetting(
     val onResetToken: () -> Unit,
     /** **Open to this network**; null where the platform cannot offer it. */
     val lan: A2aLanSetting? = null,
-    /** **Describe my providers in the card**; null where the platform cannot offer it. */
+    /** **Describe my Sources in the card**; null where the platform cannot offer it. */
     val providerCard: A2aProviderCardSetting? = null,
 )
 
 /**
- * **Describe my providers in the card** (docs/A2A.md): whether the public Agent Card lists which
+ * **Describe my Sources in the card** (docs/A2A.md): whether the public Agent Card lists which
  * kinds of provider are linked (name and capabilities only) and each role's provider. [described]
  * is what the card does now, from [a2aDescribeProviders]; [explicit] is whether the keeper ever
  * pressed the switch. Until then it follows the network: on while loopback only, off while open.

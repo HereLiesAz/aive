@@ -179,7 +179,7 @@ object Tools {
         Tool("aive_package_inspect", "Read one Store listing (publisher, version, kind, price). Read-only. It does not prepare or install anything.", "GET", "/packages/{id}", props("id" to str("The package id.")), required = listOf("id")),
         Tool(
             "aive_package_request",
-            "Ask the person to look at a Store package. This installs NOTHING: if the person allows it, The Aive only notes it so they can find it in Settings, where they read who signed it and what it asks for, and install it themselves.",
+            "Ask the person to look at a Store package. This installs NOTHING: if the person allows it, The Aive only notes it so they can find it in the Store, where they read who signed it and what it asks for, and install it themselves.",
             "POST", "/package-requests",
             props("id" to str("The package id."), "reason" to str("Why (at most 300 characters)."), "host" to str("What you are.")),
             required = listOf("id", "host"), readOnly = false, idempotent = false,

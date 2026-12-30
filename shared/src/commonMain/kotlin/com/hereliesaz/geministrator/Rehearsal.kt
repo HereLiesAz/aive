@@ -8,7 +8,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 
 /**
- * Rehearse (docs/Swarm-OS.md): the workflow played out with no provider called. Each frame is a
+ * Rehearse (docs/Node-Creatures.md): the workflow played out with no provider called. Each frame is a
  * run: every task whose feeders have finished starts, then finishes on the next frame, so the
  * creatures act out the order and the egg grows and hatches. Conditional tasks rehearse the
  * success path: an only-on-failure task is skipped (cancelled). Nothing here is persisted.

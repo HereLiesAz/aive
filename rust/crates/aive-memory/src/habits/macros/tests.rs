@@ -69,7 +69,8 @@ fn source(bodies: &[ActionBody], uses: i64) -> Src {
                     &address,
                     false,
                     10 + 10 * i as i64 + u,
-                    b.needs_approval(),
+                    b.gated(),
+                    b.sensitive(),
                 )
                 .unwrap(),
             );
@@ -311,21 +312,16 @@ fn the_offer_text_joins_the_offers_and_the_keepers_catalogue() {
 }
 
 #[test]
-fn an_action_habit_that_only_ever_ran_ungated_needs_no_approval_task() {
-    let b = body(r#"{"query":"flaky test"}"#, ActionGate::None);
+fn only_a_habit_that_handled_something_sensitive_asks() {
+    // A call that needed the keeper's consent asks no more here: the server's own consent still answers for it.
+    let b = body(r#"{"query":"flaky test"}"#, ActionGate::McpConsentEach);
     let src = source(std::slice::from_ref(&b), 3);
     let op = action_habits::operation_of(&b.address().unwrap());
     assert_eq!(action_habit_needs_approval(&src, &op), Some(false));
-    let gated = source(
-        &[body(r#"{"query":"x y z"}"#, ActionGate::McpConsentRun)],
-        3,
-    );
-    let gop = action_habits::operation_of(
-        &body(r#"{"query":"x y z"}"#, ActionGate::McpConsentRun)
-            .address()
-            .unwrap(),
-    );
-    assert_eq!(action_habit_needs_approval(&gated, &gop), Some(true));
+    let key = body(r#"{"query":"x y z","password":"p"}"#, ActionGate::None);
+    let keyed = source(std::slice::from_ref(&key), 3);
+    let kop = action_habits::operation_of(&key.address().unwrap());
+    assert_eq!(action_habit_needs_approval(&keyed, &kop), Some(true));
     assert_eq!(
         action_habit_needs_approval(&src, "github-action:ci.yml"),
         None
@@ -338,9 +334,12 @@ fn an_action_habit_that_only_ever_ran_ungated_needs_no_approval_task() {
         depends_on: vec![],
     };
     assert_eq!(
-        ungated_operations(&src, &[t(&op), t("github-action:ci.yml")]),
-        [op].into_iter().collect()
+        unasked_operations(&src, &[t(&op), t("github-action:ci.yml")]),
+        [op, "github-action:ci.yml".to_string()]
+            .into_iter()
+            .collect()
     );
+    assert!(unasked_operations(&keyed, &[t(&kop)]).is_empty());
 }
 
 fn step(id: &str, op: &str) -> ProposedTask {
@@ -512,8 +511,8 @@ fn recording_an_action_writes_its_body_and_one_use_and_is_idempotent() {
     );
     assert_eq!(held.traces[0].recorded_at_epoch_millis, 120);
     let hs = formation::form(&held.traces, HabitSettings::default());
-    assert!(action_habits::needs_approval(&hs[0]));
-    // A secret-shaped call is banked as memory and makes no body.
+    assert!(!action_habits::only_reads(&hs[0]) && !action_habits::needs_approval(&hs[0]));
+    // A call whose arguments look like a secret is kept like any other; one that is not an MCP call is not.
     let secret = ActionRecord::new(
         "mcp:srv/x",
         Jv::parse(r#"{"api_key":"abc"}"#).unwrap(),
@@ -525,8 +524,21 @@ fn recording_an_action_writes_its_body_and_one_use_and_is_idempotent() {
         2,
     )
     .unwrap();
-    assert!(!record_action(&mut store, "p", "task-run-1", &secret).unwrap());
-    assert_eq!(store.read().unwrap().traces.len(), 1);
+    assert!(record_action(&mut store, "p", "task-run-1", &secret).unwrap());
+    assert_eq!(store.read().unwrap().traces.len(), 2);
+    let cli = ActionRecord::new(
+        "cli:claude/Bash",
+        Jv::parse("{}").unwrap(),
+        "",
+        false,
+        ActionGate::None,
+        false,
+        1,
+        2,
+    )
+    .unwrap();
+    assert!(!record_action(&mut store, "p", "task-run-1", &cli).unwrap());
+    assert_eq!(store.read().unwrap().traces.len(), 2);
     // The sidecar finds the body again, by its address.
     let address = held.artifacts[0].digest.clone();
     assert_eq!(
@@ -574,7 +586,8 @@ fn chained_source(runs: usize, comment_gate: ActionGate) -> Src {
                     &address,
                     false,
                     100 * r as i64 + 10 * i as i64 + 10,
-                    b.needs_approval(),
+                    b.gated(),
+                    b.sensitive(),
                 )
                 .unwrap(),
             );
@@ -657,10 +670,31 @@ fn a_slotted_chain_is_not_recalled_when_the_event_cannot_fill_it() {
 }
 
 #[test]
-fn a_filled_chain_keeps_the_gate_of_its_calls() {
+fn a_filled_chain_keeps_the_gate_of_its_calls_and_asks_when_a_call_of_its_frame_was_sensitive() {
     let mut src = chained_source(3, ActionGate::McpConsentEach);
     let refs = habit_refs_for(&mut src, Some(&state()), EVENT, EVENT);
     let operations = sequences::operations_of(&refs[0]).unwrap();
+    assert_eq!(
+        operations
+            .iter()
+            .map(|op| body_of(&src, op).unwrap().gated())
+            .collect::<Vec<_>>(),
+        [false, true]
+    );
+    for op in &operations {
+        assert_eq!(action_habit_needs_approval(&src, op), Some(false));
+    }
+    // One use of the second call's frame gave back a key: every call of that frame asks, the filled one too.
+    let frame = frame_of(&body_of(&src, &operations[1]).unwrap());
+    let bodies = src.bodies.borrow().clone();
+    for h in &mut src.habits {
+        let same = action_habits::address_of(&h.operation)
+            .and_then(|a| bodies.get(a))
+            .is_some_and(|b| frame_of(b) == frame);
+        if same {
+            h.slots.retain(|s| s.name != action_habits::SENSITIVE_SLOT);
+        }
+    }
     assert_eq!(
         action_habit_needs_approval(&src, &operations[0]),
         Some(false)

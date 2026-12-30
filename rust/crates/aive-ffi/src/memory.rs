@@ -1,4 +1,4 @@
-//! The memory layer across the boundary, slice 2 of `docs/archive/RUST-MEMORY-SWITCHOVER.md`: read-only recall over a lineage of bank files.
+//! The memory layer across the boundary: read-only recall over a lineage of bank files.
 //!
 //! Kotlin passes the paths of the banks (`aive_memory::bank::store`'s SQLite files), own bank first, and a query record; recall opens its
 //! own read-only connection on each file, runs `aive_memory::recall::GraphRecall` and returns flat hit records. Nothing is written and

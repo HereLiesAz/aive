@@ -88,7 +88,7 @@ class HeadlessMemoryEngine(
     val banks = MemoryBanks(
         openBank = { workflowId ->
             val file = File(bankDir, memoryBankFileStem(workflowId) + ".db")
-            // Every bank is Rust's (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7). A read-only engine opens a scratch copy (or an empty scratch bank where there is
+            // Every bank is Rust's (rust/crates/aive-memory/README.md). A read-only engine opens a scratch copy (or an empty scratch bank where there is
             // no file), so nothing under [bankDir] is created or changed and recall still has a file to read.
             desktopMemoryBank(if (readOnly) scratchCopyOf(file) else file, allowExternalReferences = true)
         },

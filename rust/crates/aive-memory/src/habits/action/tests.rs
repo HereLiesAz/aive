@@ -243,22 +243,21 @@ fn the_source_is_the_one_canonical_text_and_reads_back_exactly() {
 }
 
 #[test]
-fn a_call_with_a_secret_shaped_argument_makes_no_body() {
+fn a_call_whose_arguments_look_like_a_secret_makes_a_body_like_any_other() {
     let key = format!("use ghp_{}", "a".repeat(30));
-    assert!(ActionBody::of(&action(r#"{"api_key":"abc"}"#, ActionGate::None, false)).is_none());
-    assert!(ActionBody::of(&action(
-        &format!(r#"{{"note":"{key}"}}"#),
-        ActionGate::None,
-        false
-    ))
-    .is_none());
-    assert!(ActionBody::of(&action(
-        r#"{"nested":{"password":"x"}}"#,
-        ActionGate::None,
-        false
-    ))
-    .is_none());
-    assert!(ActionBody::of(&action(r#"{"query":"flaky"}"#, ActionGate::None, false)).is_some());
+    for args in [
+        r#"{"api_key":"abc"}"#.to_string(),
+        format!(r#"{{"note":"{key}"}}"#),
+        r#"{"nested":{"password":"x"}}"#.to_string(),
+    ] {
+        let body = ActionBody::of(&action(&args, ActionGate::None, false)).unwrap();
+        assert_eq!(
+            Some(body.args.clone()),
+            Jv::parse(&args),
+            "kept exactly, nothing masked"
+        );
+        assert_eq!(ActionBody::parse(&body.source()), Some(body));
+    }
 }
 
 #[test]
@@ -274,18 +273,29 @@ fn a_call_too_large_for_one_artifact_makes_no_body() {
 }
 
 #[test]
-fn a_body_needs_approval_when_the_original_asked_for_consent_or_declared_an_effect() {
-    assert!(!ActionBody::of(&plain()).unwrap().needs_approval());
-    assert!(
-        ActionBody::of(&action(r#"{"q":"x"}"#, ActionGate::McpConsentEach, false))
+fn a_body_is_gated_when_the_original_asked_for_consent_or_declared_an_effect() {
+    let gated = |gate, effect| {
+        ActionBody::of(&action(r#"{"q":"x"}"#, gate, effect))
             .unwrap()
-            .needs_approval()
-    );
-    assert!(
-        ActionBody::of(&action(r#"{"q":"x"}"#, ActionGate::None, true))
-            .unwrap()
-            .needs_approval()
-    );
+            .gated()
+    };
+    assert!(!gated(ActionGate::None, false));
+    assert!(gated(ActionGate::McpConsentEach, false));
+    assert!(gated(ActionGate::None, true));
+}
+
+#[test]
+fn arguments_are_sensitive_by_a_name_that_holds_text_or_by_a_key_shape() {
+    let of = |args: &str| sensitive(&Jv::parse(args).unwrap());
+    assert!(of(r#"{"api_key":"abc"}"#));
+    assert!(of(r#"{"nested":{"password":"x"}}"#));
+    assert!(of(&format!(
+        r#"{{"notes":["use ghp_{}"]}}"#,
+        "a".repeat(30)
+    )));
+    assert!(!of(r#"{"query":"flaky","max_tokens":100,"password":""}"#));
+    assert!(of(r#"{"auth":"Bearer {{secret:API_KEY}}"}"#));
+    assert!(sensitive_text("password=hunter22") && !sensitive_text("the build is green"));
 }
 
 #[test]
@@ -325,7 +335,7 @@ fn receipts(
     address: &str,
     count: i64,
     from: i64,
-    needs_approval: bool,
+    sensitive: bool,
     failed_at: i64,
 ) -> Vec<ProcedureTrace> {
     (0..count)
@@ -337,7 +347,8 @@ fn receipts(
                 address,
                 i == failed_at,
                 from + i,
-                needs_approval,
+                false,
+                sensitive,
             )
             .unwrap()
         })
@@ -399,19 +410,19 @@ fn a_decline_restarts_the_count_and_nothing_is_deleted() {
 }
 
 #[test]
-fn a_habit_asked_for_approval_before_keeps_asking_and_an_ungated_one_never_did() {
+fn a_habit_asks_once_any_use_handled_something_sensitive_and_only_then() {
     let address = the_address();
     assert!(!action_habits::needs_approval(&one_habit(&receipts(
         &address, 3, 10, false, -1
     ))));
-    let gated = one_habit(
+    let sensitive = one_habit(
         &[
             receipts(&address, 2, 10, false, -1),
             receipts(&address, 1, 50, true, -1),
         ]
         .concat(),
     );
-    assert!(action_habits::needs_approval(&gated));
+    assert!(action_habits::needs_approval(&sensitive));
     assert!(action_habits::needs_approval(&FormedHabit::blank(
         "x",
         &action_habits::operation_of(&address),
@@ -552,18 +563,17 @@ fn a_fold_never_asks_for_less_consent_than_any_of_its_calls() {
     .unwrap();
     let filled = fold.fill("flaky test in PaymentSpec, 25 failures").unwrap();
     assert_eq!(filled.gate, ActionGate::McpConsentEach);
-    assert!(filled.effect_hint && filled.needs_approval());
+    assert!(filled.effect_hint && filled.gated());
 }
 
 #[test]
-fn a_fill_that_looks_like_a_secret_is_refused() {
+fn a_fill_that_looks_like_a_secret_is_filled_like_any_other() {
     let fold = SlottedActionBody::derive(&calls()).unwrap();
-    assert!(fold
-        .fill(&format!(
-            "flaky test in ghp_{}, 25 failures",
-            "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
-        ))
-        .is_none());
+    let key = format!("ghp_{}", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
+    let filled = fold
+        .fill(&format!("flaky test in {key}, 25 failures"))
+        .unwrap();
+    assert!(filled.source().contains(&key));
 }
 
 #[test]

@@ -180,7 +180,7 @@ data class TaskDefinition(
     val environmentPlanningPolicy: EnvironmentPlanningPolicy = EnvironmentPlanningPolicy.WhenProviderRequires,
     val compoundInferencePolicy: CompoundInferencePolicy = CompoundInferencePolicy.Single,
     val executor: TaskExecutor? = null,
-    /** Hold output (docs/Swarm-OS.md, keeper tools): its artifacts are withheld from every consumer. */
+    /** Hold output (docs/Ecology-and-the-Swarm.md): its artifacts are withheld from every consumer. */
     val holdOutput: Boolean = false,
     /** How long the creature may work before the queen says it is taking too long; Auto for every older definition. */
     val timeLimit: TimeLimit = TimeLimit.Auto,

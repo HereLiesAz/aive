@@ -50,7 +50,8 @@ interface McpTransport {
 
 /** Starts a local MCP server process (desktop only): fixed argv, never a shell. */
 fun interface McpStdioLauncher {
-    fun launch(command: List<String>): McpTransport
+    /** [secrets] go into the program's environment, beside the few variables it is given anyway, which keep their own values. */
+    fun launch(command: List<String>, secrets: Map<String, String>): McpTransport
 }
 
 /**

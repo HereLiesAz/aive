@@ -141,7 +141,7 @@ internal class ChatBotService(
         when (val command = ChatCommandParser.parse(message.text)) {
             ChatCommand.PairRequest -> when (pairing.request(message.identity)) {
                 PairRequestOutcome.Started ->
-                    reply(message.identity.chatId, "Open The Aive, Keeper's room, Chat bots, and type the six digits shown there into this chat within 5 minutes.")
+                    reply(message.identity.chatId, "Open The Aive, Settings, Chat bots, and type the six digits shown there into this chat within 5 minutes.")
                 PairRequestOutcome.NoRandomSource ->
                     reply(message.identity.chatId, "This computer cannot make a safe code, so pairing is off.")
                 PairRequestOutcome.Locked ->

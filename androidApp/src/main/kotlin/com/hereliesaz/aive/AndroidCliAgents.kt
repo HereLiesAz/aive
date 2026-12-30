@@ -273,7 +273,7 @@ internal class AndroidCliAgents(
  */
 internal suspend fun runCliRequest(runtime: AndroidCliRuntime, request: CliRunRequest, repositoryToken: String?, signIn: Map<String, String> = emptyMap()): CliRunResult {
     if (runtime.state.value != CliRuntimeState.Ready) {
-        return failedResult("The Linux runtime is not ready: open Settings › Local agents and press Install.")
+        return failedResult("The Linux runtime is not ready: open Evolve › Local agents and press Install.")
     }
     val script = when (val built = CliRunScript.build(request)) {
         is CliRunBuild.Refused -> return failedResult(built.reason, refused = true)

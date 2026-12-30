@@ -15,7 +15,7 @@ internal class NativeBankRows(
 )
 
 /*
- * Slice 3 of docs/archive/RUST-MEMORY-SWITCHOVER.md: whole-bank reads in one call into Rust (`aive_memory::bank::store::SqlMemoryStore::read_raw`, the Rust store, through
+ * Whole-bank reads in one call into Rust (`aive_memory::bank::store::SqlMemoryStore::read_raw`, the Rust store, through
  * rust/crates/aive-ffi). The app's banks are Rust-owned ([RustMemoryBank] reads through its handle); this is the same read by file path. A library that is missing or from another API version throws
  * [com.hereliesaz.geministrator.NativeCoreUnavailable]; a bank Rust cannot read does too.
  */

@@ -40,7 +40,7 @@ import uniffi.aive_ffi.TaskRunStatusKind
 import uniffi.aive_ffi.UsageReportKind
 import uniffi.aive_ffi.WorkflowRunStatusKind
 
-/** How many calls into the run machine the process has made (slice 0's counter; the baseline of section 9 of docs/RUST-ENGINE-RUNLOOP.md). */
+/** How many calls into the run machine the process has made (section 9 of docs/RUST-ENGINE-RUNLOOP.md). */
 internal object RunMachineCrossings {
     private val calls = AtomicLong()
     val count: Long get() = calls.get()

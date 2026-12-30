@@ -25,7 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7. [NativeWorkflowHabitObservers], the app's observers, reads a keeper declining and then approving a habit's
+ * [NativeWorkflowHabitObservers], the app's observers, reads a keeper declining and then approving a habit's
  * approval task: the decline is one receipt in the sink and read once, the approval reaches the ledger the
  * keeper's screens read.
  */

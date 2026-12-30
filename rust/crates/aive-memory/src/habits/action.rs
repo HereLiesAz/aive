@@ -269,18 +269,6 @@ pub mod frame_text {
     }
 }
 
-/// True when an argument is named like a credential, or a string value (at any depth) has the shape of a key.
-pub fn secret_shaped(element: &Jv) -> bool {
-    match element {
-        Jv::Obj(entries) => entries
-            .iter()
-            .any(|(name, value)| secret_name(name) || secret_shaped(value)),
-        Jv::Arr(items) => items.iter().any(secret_shaped),
-        Jv::Str(s) => scrub(s) != *s,
-        _ => false,
-    }
-}
-
 /// `sha256:` and the lower-case hex of the digest of `source`; none when `source` is over one artifact.
 pub fn fingerprint(source: &str) -> Option<String> {
     if source.len() > MAX_SOURCE_BYTES {
@@ -294,6 +282,34 @@ pub fn fingerprint(source: &str) -> Option<String> {
             .map(|b| format!("{b:02x}"))
             .collect::<String>()
     ))
+}
+
+/// Whether `element` holds something that looks like a credential: text under a name that says so, or a string (at any
+/// depth) in the shape of a key. A number or a flag under such a name (`max_tokens: 100`) is not one. It decides only
+/// whether a replay asks first: such a call is kept, folded and replayed like any other.
+pub fn sensitive(element: &Jv) -> bool {
+    fn holds_text(value: &Jv) -> bool {
+        match value {
+            Jv::Str(s) => !s.trim().is_empty(),
+            Jv::Arr(items) => items.iter().any(holds_text),
+            Jv::Obj(entries) => entries.iter().any(|(_, v)| holds_text(v)),
+            _ => false,
+        }
+    }
+    match element {
+        Jv::Obj(entries) => entries
+            .iter()
+            .any(|(name, value)| (secret_name(name) && holds_text(value)) || sensitive(value)),
+        Jv::Arr(items) => items.iter().any(sensitive),
+        Jv::Str(s) => sensitive_text(s),
+        _ => false,
+    }
+}
+
+/// Whether `text` holds something in the shape of a key, or names a secret the keeper holds (`{{secret:NAME}}`,
+/// Kotlin `KeptSecrets`): the call that carries the name sends the value.
+pub fn sensitive_text(text: &str) -> bool {
+    text.contains("{{secret:") || scrub(text) != text
 }
 
 /// The replayable body of an action: the exact call an agent made, kept in the procedure sidecar as a
@@ -312,8 +328,13 @@ const MAX_DESCRIBED_CHARS: usize = 600;
 
 impl ActionBody {
     /// True when the original call was not free to run: a consent was asked, or the tool declares an effect.
-    pub fn needs_approval(&self) -> bool {
+    pub fn gated(&self) -> bool {
         self.gate != ActionGate::None || self.effect_hint
+    }
+
+    /// Whether the arguments hold something that looks like a credential ([`sensitive`]).
+    pub fn sensitive(&self) -> bool {
+        sensitive(&self.args)
     }
 
     /// What the call is, in the words an approval shows: the tool and the exact arguments (bounded).
@@ -341,7 +362,9 @@ impl ActionBody {
         fingerprint(&self.source())
     }
 
-    /// The body of `action`, or none when it must not become one (secret-shaped, or larger than one artifact).
+    /// The body of `action`, or none when it must not become one (a CLI agent's own call, the script
+    /// sandbox, or larger than one artifact). Arguments that look like a secret make a body like any others: the owner's
+    /// ruling (docs/architecture/HABITS_AS_MEMORY.md).
     pub fn of(action: &ActionRecord) -> Option<ActionBody> {
         if action
             .operation
@@ -354,7 +377,7 @@ impl ActionBody {
         if !is_mcp(&action.operation) {
             return None;
         }
-        if !action.replayable() || secret_shaped(&action.args) {
+        if !action.replayable() {
             return None;
         }
         let body = ActionBody {
@@ -402,8 +425,10 @@ pub mod action_habits {
     pub const SERVICE: &str = "mcp-action";
     /// The executor kind of the receipt an agent's own call leaves.
     pub const EXECUTOR_KIND: &str = "McpAction";
-    /// The receipt slot that says whether an agent's own call needed approval.
+    /// The receipt slot that says whether an agent's own call was gated (a consent was asked, or an effect declared).
     pub const GATED_SLOT: &str = "gated";
+    /// The receipt slot that says whether an agent's own call handled something that looks like a credential.
+    pub const SENSITIVE_SLOT: &str = "sensitive";
     /// The first replay is offered like any habit: at three completed uses since the last decline.
     pub const MIN_USES: usize = MIN_VERIFIED_USES;
     const PREFIX: &str = "service:mcp-action:";
@@ -422,7 +447,9 @@ pub mod action_habits {
         hit(full!("sha256:[0-9a-f]{64}"), rest).then_some(rest)
     }
 
-    /// The receipt of one call an agent made: one use of the habit, completed or failed.
+    /// The receipt of one call an agent made: one use of the habit, completed or failed. `gated` is
+    /// [`ActionBody::gated`]; `sensitive` says its arguments or its result held something that looks like a credential.
+    #[allow(clippy::too_many_arguments)]
     pub fn receipt(
         workflow_id: &str,
         project_id: &str,
@@ -430,7 +457,8 @@ pub mod action_habits {
         address: &str,
         failed: bool,
         at_epoch_millis: i64,
-        needs_approval: bool,
+        gated: bool,
+        sensitive: bool,
     ) -> Result<ProcedureTrace, Invalid> {
         let mut t = ProcedureTrace::new(
             workflow_id,
@@ -447,24 +475,33 @@ pub mod action_habits {
             at_epoch_millis,
         );
         t.operation = Some(operation_of(address));
-        t.slots = vec![ProcedureTraceSlot::new(
-            GATED_SLOT,
-            ProcedureParameterType::Boolean,
-            &needs_approval.to_string(),
-        )?];
+        let flag = |name: &str, on: bool| {
+            ProcedureTraceSlot::new(name, ProcedureParameterType::Boolean, &on.to_string())
+        };
+        t.slots = vec![flag(GATED_SLOT, gated)?, flag(SENSITIVE_SLOT, sensitive)?];
         t.validate()?;
         Ok(t)
     }
 
-    /// True when any use of `habit` needed approval, or none says it did not: a habit whose every use ran
-    /// ungated is added without an approval task. A decline restarts the count, never this.
+    /// True when any use of `habit` handled something that looks like a credential, or none says it did not. Only such a
+    /// habit asks before it replays, until the keeper approves its continued use (the owner's ruling,
+    /// docs/architecture/HABITS_AS_MEMORY.md). A decline restarts the count, never this.
     pub fn needs_approval(habit: &FormedHabit) -> bool {
-        match habit.slots.iter().find(|s| s.name == GATED_SLOT) {
-            None => true,
-            Some(gated) => {
-                gated.values.is_empty() || gated.values.iter().any(|v| v.value == "true")
-            }
-        }
+        !never(habit, SENSITIVE_SLOT)
+    }
+
+    /// True when no use of `habit` was gated: it only reads.
+    pub fn only_reads(habit: &FormedHabit) -> bool {
+        never(habit, GATED_SLOT)
+    }
+
+    /// Whether every use of `habit` said `false` in `slot`.
+    fn never(habit: &FormedHabit, slot: &str) -> bool {
+        habit
+            .slots
+            .iter()
+            .find(|s| s.name == slot)
+            .is_some_and(|s| !s.values.is_empty() && s.values.iter().all(|v| v.value == "false"))
     }
 
     /// The habit that stands for a slotted fold: `members` (each an exact call of one frame) added up,
@@ -539,7 +576,7 @@ pub struct BodySlot {
 /// the one whole number the event states) or an identifier (every value is one identifier-like token,
 /// filled from the one such token the event states). Anything else makes the fold unreplayable. At most
 /// one slot of each kind; the event must state every word of the constant text arguments; exactly one
-/// candidate per slot; the filled call must not look secret-bearing.
+/// candidate per slot.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlottedActionBody {
     pub operation: String,
@@ -679,7 +716,7 @@ impl SlottedActionBody {
     }
 
     /// The call `event_text` fills this fold into, or none when it does not recall the fold (it lacks a
-    /// constant's words), a slot has no single candidate, or the filled call looks secret-bearing.
+    /// constant's words) or a slot has no single candidate.
     pub fn fill(&self, event_text: &str) -> Option<ActionBody> {
         self.fill_with(event_text, true)
     }
@@ -727,13 +764,9 @@ impl SlottedActionBody {
                 None => args.push((slot.name.clone(), value)),
             }
         }
-        let filled = Jv::Obj(args);
-        if secret_shaped(&filled) {
-            return None;
-        }
         Some(ActionBody {
             operation: self.operation.clone(),
-            args: filled,
+            args: Jv::Obj(args),
             gate: self.gate,
             effect_hint: self.effect_hint,
         })

@@ -10,7 +10,7 @@ import kotlinx.serialization.json.put
 /**
  * Where the tie-in reaches a part of the app that the screen, not the process, holds: the Store service is made where the app is
  * composed, so [App] links it here once it exists and unlinks it when it is gone. Read-only: the tie-in can search the Store and read a
- * listing; it cannot prepare or install anything (that is the person's, in Settings › Store, with the signature and permissions shown).
+ * listing; it cannot prepare or install anything (that is the person's, in Evolve › Store, with the signature and permissions shown).
  */
 object HostBridgeLinks {
     private var store: AzphaltStoreService? = null

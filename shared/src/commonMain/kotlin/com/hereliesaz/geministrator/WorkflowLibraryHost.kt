@@ -185,7 +185,7 @@ class WorkflowLibraryHost(
 
     /**
      * Adds a habit's proposed tasks to a workflow the keeper authored, after the tasks nothing else
-     * waits on, each behind its own approval task (see [WorkflowCompositionService.addProposedTasks]).
+     * waits on, behind an approval task where [com.hereliesaz.geministrator.workflow.HabitApproval] says the habit asks.
      * An installed workflow is not changed. Saved only if the result is a valid graph; throws otherwise.
      */
     suspend fun addProposedTasks(id: WorkflowDefinitionId, tasks: List<com.hereliesaz.geministrator.domain.TaskDefinition>): WorkflowDefinition {
@@ -194,7 +194,7 @@ class WorkflowLibraryHost(
         val waitedOn = definition.tasks.flatMap { it.dependsOn }.toSet()
         val tails = definition.tasks.map { it.id }.filter { it !in waitedOn }.toSet()
         val fresh = composition.withFreshIds(definition, tasks)
-        return saveAuthored(composition.addProposedTasks(definition, fresh, connectFrom = tails))
+        return saveAuthored(composition.addProposedTasks(definition, fresh, connectFrom = tails, unasked = com.hereliesaz.geministrator.workflow.HabitApproval().unasked(fresh)))
     }
 
     /**

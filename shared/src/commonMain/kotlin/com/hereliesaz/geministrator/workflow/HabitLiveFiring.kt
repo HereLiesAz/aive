@@ -17,12 +17,12 @@ import com.hereliesaz.geministrator.policy.PolicyEffect
  * Acts on a habit an agent chose with a `/habit <ref>` line that the native replay observer ([NativeWorkflowHabitObservers]) accepted (docs/architecture/
  * PROCEDURAL_MEMORY.md, section 11). It adds the habit's step to the live run the way a programmatic firing does:
  * the proposal is the ordinary [HabitInvocation] task, added through [WorkflowCompositionService.addProposedTasks]
- * behind its own human-approval task, and the run takes it the way [ApplicationRuntime.extendRun] takes added steps
+ * (behind its own human-approval task when the habit asks, [HabitApproval], or the graph rules do), and the run takes it the way [ApplicationRuntime.extendRun] takes added steps
  * (a fresh task run for each new step, every step already in the run keeping its own state).
  *
- * When it starts: the first added approval task depends on the task that chose the habit, so it is released once
- * that task is complete (it always is: the choice is read from the finished answer). The habit's step then waits
- * for a person's approval like any proposed step. Nothing the choosing task did is changed, restarted or cancelled.
+ * When it starts: the first added task depends on the task that chose the habit, so it is released once that task is
+ * complete (it always is: the choice is read from the finished answer). A step behind an approval task then waits for a
+ * person. Nothing the choosing task did is changed, restarted or cancelled.
  *
  * Once per task and habit: the added tasks have ids made from the choosing task and the habit, so a repeat, also
  * after a restart (the run keeps its definition), finds them already there and is ignored. Each outcome is one
@@ -38,14 +38,7 @@ class HabitLiveFiring(
     private val proposeSequence: suspend (workflowId: String, ref: String, idPrefix: String) -> HabitInvocation.SequenceResult = { workflowId, ref, idPrefix ->
         MemoryRuntimeBridge.habitSequenceProposer?.invoke(workflowId, ref, idPrefix) ?: HabitInvocation.SequenceResult.Refused("Habit replay is off.")
     },
-    /**
-     * For an action habit (a replay of an agent's own tool call): whether any earlier use needed the keeper's consent or declared
-     * an effect. False means every use ran ungated, and the step is added with no approval task; true or null (not an action
-     * habit, or unknown) keeps the approval task until the keeper approves the habit's continued use.
-     */
-    private val needsApproval: suspend (operation: String) -> Boolean? = { operation ->
-        MemoryRuntimeBridge.actionHabitNeedsApproval?.invoke(operation)
-    },
+    private val approval: HabitApproval = HabitApproval(),
 ) {
     /**
      * Adds [choice]'s step to [run] and hands the new definition and run to [commit], which saves and publishes them;
@@ -101,14 +94,11 @@ class HabitLiveFiring(
             }
         }
         val proposed = steps.first()
-        // A step's operation is what follows the colon of its name: "Habit: op" or "Habit step n of m: op".
-        val ungated = steps.map { it.name.substringAfter(": ") }
-            .filter { com.hereliesaz.geministrator.memory.procedural.ActionHabits.isAction(it) && needsApproval(it) == false }.toSet()
+        val unasked = approval.unasked(steps)
         val extended = try {
             composition.addProposedTasks(
                 definition, steps, connectFrom = setOf(choice.taskId),
-                // Continued use the keeper approved, or a habit whose every use ran ungated: neither is asked again.
-                continuedUse = { op -> op in ungated || MemoryRuntimeBridge.replayLedger?.isContinuedUseApproved(op) == true },
+                unasked = unasked,
             )
         } catch (refusal: IllegalArgumentException) {
             return say(PolicyEffect.Deny, "habit-not-eligible", "Habit ${choice.ref} was not added: ${refusal.message ?: "the run could not take it."}")
@@ -137,7 +127,12 @@ class HabitLiveFiring(
             if (extended.tasks.any { it.id.value == "${proposed.id.value}-approval" }) {
                 "Habit ${choice.ref} was added after ${task.name} finished: \"${proposed.name}\" waits for your approval, and nothing runs until you give it."
             } else {
-                "Habit ${choice.ref} was added after ${task.name} finished: \"${proposed.name}\" was added without a fresh approval task, because you approved this habit's continued use."
+                "Habit ${choice.ref} was added after ${task.name} finished: \"${proposed.name}\" was added without asking you, because " +
+                    if (HabitApproval.operationOf(proposed.name)?.let(HabitApproval::approved) == true) {
+                        "you approved this habit's continued use."
+                    } else {
+                        "it has handled nothing that looks like a password or key."
+                    }
             },
         )
         return true

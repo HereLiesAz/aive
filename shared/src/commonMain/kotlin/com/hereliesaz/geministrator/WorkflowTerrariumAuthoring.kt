@@ -76,7 +76,7 @@ internal fun removeTerrariumDependency(
 }
 
 /**
- * The tide (docs/Swarm-OS.md): every build edit to a workflow's wiring, undoable and redoable.
+ * The tide (docs/Node-Creatures.md): every build edit to a workflow's wiring, undoable and redoable.
  * It holds definitions, not diffs, so undo restores exactly what was there. Run history is not in it.
  */
 internal data class TerrariumTide(
@@ -98,7 +98,7 @@ internal data class TerrariumTide(
         if (!canRedo) this else TerrariumTide(past + present, future.first(), future.drop(1))
 }
 
-/** A tether's knot (docs/Swarm-OS.md): when the fed task runs, relative to this feeder. */
+/** A tether's knot (docs/Node-Creatures.md): when the fed task runs, relative to this feeder. */
 internal enum class TerrariumKnot { OnSuccess, OnAnyOutcome, OnFailure }
 
 /** The knot on the tether from [upstreamId] into [downstreamId], read from the task's condition. */
@@ -142,7 +142,7 @@ internal fun setTerrariumKnot(
     return TerrariumDependencyEditResult.Applied(candidate)
 }
 
-/** Detach (docs/Swarm-OS.md, keeper tools): cut every strand into and out of [taskId]. */
+/** Detach (docs/Node-Creatures.md): cut every strand into and out of [taskId]. */
 internal fun detachTerrariumCreature(definition: WorkflowDefinition, taskId: TaskDefinitionId): TerrariumDependencyEditResult {
     if (definition.tasks.none { it.id == taskId }) return TerrariumDependencyEditResult.Rejected("Unknown task '${taskId.value}'")
     val candidate = definition.copy(
@@ -229,7 +229,7 @@ internal fun budTerrariumCreature(definition: WorkflowDefinition, taskId: TaskDe
 }
 
 /**
- * A creature that can join a hive in Build (docs/Swarm-OS.md: add and release creatures): a role
+ * A creature that can join a hive in Build (docs/Node-Creatures.md: add and release creatures): a role
  * from the swarm, or a programmatic step that wears the neuron. Only steps that run as they are, with
  * nothing to configure, are offered; a repository change is not, since alone it would have no
  * approval ahead of it (THREAT_MODEL.md, invariant 4).
@@ -402,7 +402,7 @@ internal sealed interface TerrariumFoldResult {
 }
 
 /**
- * Groups (docs/Swarm-OS.md): fold [members] into a circuit, a nested workflow that runs as one
+ * Groups (docs/Node-Creatures.md): fold [members] into a circuit, a nested workflow that runs as one
  * creature. Strands inside the group stay inside; strands into it feed the circuit; strands out of
  * it come from the circuit; knots naming a member now name the circuit.
  */

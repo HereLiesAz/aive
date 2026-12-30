@@ -274,7 +274,7 @@ object HabitStepReplay {
      * The tasks for the task text [objective], or empty. They are the same [HabitInvocation] proposals the
      * keeper can add by hand: each carries a human-approval policy and, once added through
      * [com.hereliesaz.geministrator.workflow.WorkflowCompositionService.addProposedTasks], its own human-approval
-     * task. Delegation never approves those tasks.
+     * task when the habit asks ([com.hereliesaz.geministrator.workflow.HabitApproval]). Delegation never approves those tasks.
      */
     fun plan(
         habits: List<FormedHabit>,

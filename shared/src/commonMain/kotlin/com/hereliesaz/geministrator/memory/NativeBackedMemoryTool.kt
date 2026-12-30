@@ -8,7 +8,7 @@ import com.hereliesaz.geministrator.vector.TextEmbedder
 import com.hereliesaz.geministrator.vector.space
 
 /**
- * The [MemoryTool] the app's memory layer is handed on Android and the desktop, and the only one (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 7). Recall
+ * The [MemoryTool] the app's memory layer is handed on Android and the desktop, and the only one. Recall
  * (free text, tags, expand, term frequency) is Rust's, read-only over the banks' SQLite files in one crossing; Kotlin still writes the banks, banks
  * deposits through [queue].
  *
@@ -16,7 +16,7 @@ import com.hereliesaz.geministrator.vector.space
  * ([NativeBankMirror]), brought up to date before each call. A library that is missing or from another API version throws
  * [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback for that.
  *
- * Defaults (overrulable, docs/archive/RUST-MEMORY-SWITCHOVER.md): the hashing embedder is Rust's; a model's vector for the query is made here, and the
+ * Defaults (overrulable): the hashing embedder is Rust's; a model's vector for the query is made here, and the
  * memories' vectors are made and saved here. Rust reads the banks from disk at each question and holds no copy of them.
  */
 internal class NativeBackedMemoryTool(

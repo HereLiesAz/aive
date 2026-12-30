@@ -1357,7 +1357,7 @@ class NativeCoreParityTest {
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------
-    // Slice 6 of docs/archive/RUST-MEMORY-SWITCHOVER.md: the native procedure store and one call per workflow observer event.
+    // The native procedure store and one call per workflow observer event.
     // ---------------------------------------------------------------------------------------------------------------------------------
 
     private fun procedureReceipt(workflow: String, run: String, at: Long) = ProcedureTrace(
@@ -1852,17 +1852,17 @@ class NativeCoreParityTest {
             val body = assertNotNull(ActionBody.parse(native.source))
             assertEquals(body.source(), native.source)
             assertEquals(body.address(), native.address)
-            assertEquals(body.needsApproval, native.needsApproval)
+            assertEquals(body.gated, native.gated)
+            assertEquals(body.sensitive(), native.sensitive)
             assertEquals(native.source, assertNotNull(actionBodyParseNatively(body.source())).source)
         }
         // The same call is the same address whatever the order its arguments came in.
         val reordered = buildJsonObject { put("count", 3L); put("repo", "acme/app"); put("title", "Fix login") }
         assertEquals(actionBodyOfNatively(calls[0])?.address, actionBodyOfNatively(action("mcp:github/create_issue", reordered))?.address)
-        // What must not become a body: a CLI agent's own call, the script sandbox, a secret-shaped argument.
+        // What must not become a body: a CLI agent's own call, the script sandbox.
         val refused = listOf(
             action("cli:claude/Bash", issueArgs("x", 1)),
             action("mcp:aive-script-sandbox/run_script", issueArgs("x", 1)),
-            action("mcp:github/create_issue", buildJsonObject { put("api_key", "abc") }),
         )
         for (call in refused) {
             assertEquals(null, actionBodyOfNatively(call))
@@ -2069,7 +2069,7 @@ class NativeCoreParityTest {
 
     private suspend fun recallReceipts(body: ActionBody, uses: Int, from: Long) = (0 until uses).map { u ->
         com.hereliesaz.geministrator.memory.procedural.ActionHabits.receipt(
-            "wf", "p", "call-$from-$u", body.address(), failed = false, atEpochMillis = from + u, needsApproval = body.needsApproval,
+            "wf", "p", "call-$from-$u", body.address(), failed = false, atEpochMillis = from + u, gated = body.gated, sensitive = body.sensitive(),
         )
     }
 

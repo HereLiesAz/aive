@@ -387,7 +387,7 @@ class MemoryConsolidator(
         return current.path()
     }
 
-    /** The contrast step for [episodeId] (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 5: `consolidate_contrast`). */
+    /** The contrast step for [episodeId] (Rust's `consolidate_contrast`). */
     private suspend fun contrastStep(episodeId: MemoryEpisodeId, nowEpochMillis: Long): MemoryStoreMutation {
         val batch = checkNotNull(consolidateContrastNatively(nativePath(), episodeId, nowEpochMillis)) { "The native core has the contrast step" }
         return MemoryStoreMutation(sectionsToAdd = batch.sectionsToAdd, nodesToAdd = batch.nodesToAdd, edgesToAdd = batch.edgesToAdd)

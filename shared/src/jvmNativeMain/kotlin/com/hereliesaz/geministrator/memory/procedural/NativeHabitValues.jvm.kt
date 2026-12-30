@@ -137,6 +137,7 @@ internal actual fun actionBodyReadNatively(source: String): NativeBodyRead? = na
             source = it.source,
             address = it.address,
             frame = it.frame,
+            sensitive = it.sensitive,
         )
     }
 }

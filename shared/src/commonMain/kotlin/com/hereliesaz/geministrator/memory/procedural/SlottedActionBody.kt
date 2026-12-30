@@ -16,7 +16,6 @@ package com.hereliesaz.geministrator.memory.procedural
  *   text arguments** (the same rule an exact call's cue follows), so an event that merely has a number in it recalls nothing. A
  *   fold with no constant text argument has no cue and is never recalled.
  * - **Exactly one candidate** per slot: two different numbers in the event are ambiguous and fill nothing.
- * - The filled call must not look like it carries a secret (the native core refuses it).
  *
  * The gate and the declared effect are the strictest of the calls, so a fold never asks for less consent than any of them did.
  * The filled call is an ordinary [ActionBody]: it is written to the sidecar like any other and replayed by the same executor, so it

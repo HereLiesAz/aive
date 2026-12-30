@@ -26,9 +26,9 @@ data class HabitChoice(
 )
 
 /**
- * The four workflow habit observers (verification, decision, flag, replay) behind one call per event into Rust (docs/archive/RUST-MEMORY-SWITCHOVER.md,
- * slice 6; `aive_memory::habits::observers`). The Kotlin verification, decision and replay observers are gone; their coverage is the frozen Java
- * goldens (`scripts/gen-jvm-habit-observers-fixture.java`, `rust/crates/aive-memory/tests/jvm_habit_observers_parity.rs`) and
+ * The four workflow habit observers (verification, decision, flag, replay) behind one call per event into Rust
+ * (`aive_memory::habits::observers`). The Kotlin verification, decision and replay observers are gone; their coverage is the frozen Java
+ * goldens (`rust/crates/aive-memory/tests/jvm_habit_observers_parity.rs`) and
  * `NativeWorkflowHabitObserversTest`. [HabitFlagObserver] stays for the model-backed caution clerk.
  *
  * Rust records nothing: what comes back is written here. Receipts go to the opt-in

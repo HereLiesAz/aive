@@ -8,7 +8,7 @@ import com.hereliesaz.geministrator.memory.HiveEpisode
 import com.hereliesaz.geministrator.memory.WebHead
 
 /*
- * What the spatial hive's light says, and what it is read from (docs/archive/hive-redesign.md, "Keeper ruling"). Every signal
+ * What the spatial hive's light says, and what it is read from. Every signal
  * here is a pure function of the run's own records, so light means something happened: a memory used, a delivery made,
  * a task finished. Presentation time (the clock the renderer passes in) only shapes how a real event looks; it never
  * creates one. Procedural morphology is still not evidence. The rules are Rust's (`aive_core::signals`): this file holds what they answer,
