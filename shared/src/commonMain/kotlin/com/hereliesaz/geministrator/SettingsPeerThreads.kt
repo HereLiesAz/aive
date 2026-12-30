@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.peerthreads_acknowledged
+import com.hereliesaz.geministrator.resources.peerthreads_also
+import com.hereliesaz.geministrator.resources.peerthreads_also_other_run
 import com.hereliesaz.geministrator.resources.peerthreads_intent_hypothesis
 import com.hereliesaz.geministrator.resources.peerthreads_intent_inquiry
 import com.hereliesaz.geministrator.resources.peerthreads_intent_objection
@@ -41,6 +43,7 @@ import com.hereliesaz.geministrator.workflow.CognitiveOutcome
 import com.hereliesaz.geministrator.workflow.PeerIntent
 import com.hereliesaz.geministrator.workflow.cognitiveQueueSummary
 import com.hereliesaz.geministrator.workflow.cognitiveThreads
+import com.hereliesaz.geministrator.workflow.furtherCauses
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -69,6 +72,8 @@ internal fun PeerThreadsPanel(peers: PeerThreadActions) {
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload) { events = runCatchingCancellable { peers.events() }.getOrDefault(emptyList()) }
     val threads = events?.let { cognitiveThreads(it) }.orEmpty()
+    // A cited note may be in a thread too old to be listed.
+    val every = remember(events) { events?.let { cognitiveThreads(it, limit = Int.MAX_VALUE) }.orEmpty() }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.peerthreads_lead), style = deviceDim)
@@ -96,6 +101,13 @@ internal fun PeerThreadsPanel(peers: PeerThreadActions) {
                         row.text, style = deviceDim, maxLines = 3,
                         modifier = Modifier.padding(start = (row.depth.coerceAtMost(4) * 12 + 12).dp),
                     )
+                    furtherCauses(row, every).forEach { cause ->
+                        Text(
+                            stringResource(if (cause.otherRun) Res.string.peerthreads_also_other_run else Res.string.peerthreads_also, cause.note.fromRole, cause.note.text),
+                            style = deviceDim, maxLines = 2,
+                            modifier = Modifier.padding(start = (row.depth.coerceAtMost(4) * 12 + 12).dp),
+                        )
+                    }
                 }
             }
         }

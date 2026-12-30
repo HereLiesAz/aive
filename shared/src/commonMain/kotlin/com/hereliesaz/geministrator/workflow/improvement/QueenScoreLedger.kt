@@ -218,6 +218,15 @@ internal fun QueenScoreState.standingOutcomes(): ChoiceOutcomeLedger {
 }
 
 /**
+ * How one creature's closed results stand: [held] of [results] still stand as successes, after [retries]. [expected] is what is expected
+ * of its next result, 0 to 1. Worked out from the whole record at every reading; it is for the app and the keeper, never for a prompt.
+ */
+internal data class WorkerReliability(val choiceKey: String, val held: Int, val results: Int, val retries: Int, val expected: Double) {
+    val roleId: String? get() = choiceKey.split('|').firstOrNull { it.startsWith("role:") }?.removePrefix("role:")
+    val providerId: String? get() = choiceKey.split('|').firstOrNull { it.startsWith("provider:") }?.removePrefix("provider:")
+}
+
+/**
  * Joins choices (role, model/provider, procedure, habit) to observed outcomes so the app
  * can favour what works while occasionally exploring alternatives.
  */
@@ -250,6 +259,12 @@ class ChoiceOutcomeLedger(initial: List<ChoiceOutcomeRecord> = emptyList()) {
         return (succeeded + 1.0) / (attempts + 2.0)
     }
 
+    /** Every creature with at least [minimum] closed results, the most reliable first. One with fewer is unknown, not unreliable, so it is left out. */
+    internal fun reliabilityRanking(minimum: Int = MIN_CLOSED_RESULTS): List<WorkerReliability> =
+        mutableRecords.groupBy { it.choiceKey }.filterValues { it.size >= minimum }.map { (key, matching) ->
+            WorkerReliability(key, matching.count { it.succeeded }, matching.size, matching.sumOf { it.retries }, expected(key))
+        }.sortedWith(compareByDescending<WorkerReliability> { it.expected }.thenBy { it.choiceKey })
+
     /** Ranks [candidates] by what is [expected] of them. Ties preserve the caller's order. */
     fun rankedCandidates(candidates: List<String>): List<String> = candidates.sortedByDescending(::expected)
 
@@ -271,5 +286,8 @@ class ChoiceOutcomeLedger(initial: List<ChoiceOutcomeRecord> = emptyList()) {
 
     companion object {
         const val DEFAULT_EPSILON: Double = 0.15
+
+        /** Closed results before a creature's record says anything about how reliable it is. */
+        const val MIN_CLOSED_RESULTS: Int = 3
     }
 }

@@ -270,6 +270,12 @@ class AgentProviderRegistry(
         return front + picked + (rest - picked)
     }
 
+    /** What is expected (0 to 1) of each of [roleIds] on [providerId], from its closed results; a role with too few is absent, because it is unknown. */
+    internal suspend fun reliabilityOf(roleIds: Collection<String>, providerId: AgentProviderId): Map<String, Double> {
+        val ranking = choiceRecord()?.reliabilityRanking().orEmpty().associateBy { it.choiceKey }
+        return roleIds.mapNotNull { role -> ranking[workerChoiceKey(role, providerId.value)]?.let { role to it.expected } }.toMap()
+    }
+
     /** Counts a request given to a keyless provider against its limit. */
     private suspend fun notePicked(provider: AgentProvider) {
         if (provider.keyless) healthMutex.withLock { keylessPacer.record(provider.id.value) }

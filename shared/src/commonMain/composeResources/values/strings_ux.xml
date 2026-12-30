@@ -592,6 +592,8 @@
     <string name="peerthreads_acknowledged">(answered)</string>
     <string name="peerthreads_rejected">(refused)</string>
     <string name="peerthreads_uncertain">(not confirmed)</string>
+    <string name="peerthreads_also">Also answers %1$s: %2$s</string>
+    <string name="peerthreads_also_other_run">Also answers %1$s, in another run: %2$s</string>
     <string name="peerthreads_recruited">(chosen for a skill)</string>
     <string name="peerthreads_intent_inquiry">question</string>
     <string name="peerthreads_intent_observation">observation</string>
@@ -621,6 +623,8 @@
     <string name="specialists_none">No specialists yet.</string>
     <string name="specialists_row">%1$s (%2$s): answered %3$d, failed %4$d, notes sent %5$d, received %6$d</string>
     <string name="specialists_skill">%1$s: finished %2$d, confirmed by something else %3$d</string>
+    <string name="specialists_reliability">Finished work, most reliable first</string>
+    <string name="specialists_reliability_row">%1$s on %2$s: %3$d of %4$d results stand, %5$d retries.</string>
     <string name="specialists_name_hint">Name for a specialist</string>
     <string name="specialists_role_hint">Role id it answers as</string>
     <string name="specialists_tool_allowed">%1$s: allowed. Tap to take it away.</string>

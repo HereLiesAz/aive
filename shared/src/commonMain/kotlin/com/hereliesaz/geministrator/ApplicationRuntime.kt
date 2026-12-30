@@ -702,6 +702,10 @@ class ApplicationRuntime private constructor(
 
     internal suspend fun provisionedSpecialists() = collectiveProfiles.provisioned()
     internal suspend fun specialistSkills() = collectiveProfiles.skills()
+
+    /** How each creature's closed results stand, the most reliable first; empty without a score record. */
+    internal suspend fun workerReliability(): List<com.hereliesaz.geministrator.workflow.improvement.WorkerReliability> =
+        queenScoreStore?.state()?.standingOutcomes()?.reliabilityRanking().orEmpty()
     internal suspend fun specialistRestrictions() = collectiveProfiles.restrictions()
 
     /** The tools a role names in its own ceiling (empty when it names none); what the picker may offer. */

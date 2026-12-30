@@ -46,10 +46,13 @@ import com.hereliesaz.geministrator.resources.specialists_unlimit
 import com.hereliesaz.geministrator.resources.specialists_name_hint
 import com.hereliesaz.geministrator.resources.specialists_none
 import com.hereliesaz.geministrator.resources.specialists_provision
+import com.hereliesaz.geministrator.resources.specialists_reliability
+import com.hereliesaz.geministrator.resources.specialists_reliability_row
 import com.hereliesaz.geministrator.resources.specialists_role_hint
 import com.hereliesaz.geministrator.resources.specialists_row
 import com.hereliesaz.geministrator.resources.specialists_skill
 import com.hereliesaz.geministrator.resources.specialists_title
+import com.hereliesaz.geministrator.workflow.improvement.WorkerReliability
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -76,6 +79,8 @@ internal class SpecialistActions(
     val restrictTools: (suspend (id: String, roleId: String, checked: Set<String>) -> Unit)? = null,
     /** The roles one can be provisioned as, id to the name the keeper reads; where there are none to pick from, the id is typed. */
     val roles: suspend () -> List<Pair<String, String>> = { emptyList() },
+    /** How each creature's closed results stand, the most reliable first; one with too few is left out. */
+    val reliability: suspend () -> List<WorkerReliability> = { emptyList() },
 )
 
 private fun basisLabel(basis: DeclaredBasis): StringResource = when (basis) {
@@ -120,8 +125,10 @@ internal fun SpecialistsPanel(specialists: SpecialistActions) {
     var role by remember { mutableStateOf("") }
     var roles by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var refused by remember { mutableStateOf(false) }
+    var reliability by remember { mutableStateOf<List<WorkerReliability>>(emptyList()) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(reload) {
+        reliability = runCatchingCancellable { specialists.reliability() }.getOrDefault(emptyList())
         rows = runCatchingCancellable {
             specialistRows(specialists.profiles(), specialists.provisioned(), specialists.relationships(), specialists.skills())
         }.getOrDefault(emptyList())
@@ -162,6 +169,15 @@ internal fun SpecialistsPanel(specialists: SpecialistActions) {
                     }
                 }
             }
+            }
+        }
+        if (reliability.isNotEmpty()) {
+            HudCaption(stringResource(Res.string.specialists_reliability))
+            reliability.forEach { row ->
+                SectionItem {
+                    Text(stringResource(Res.string.specialists_reliability_row, roles.firstOrNull { it.first == row.roleId }?.second ?: row.roleId.orEmpty(),
+                        row.providerId.orEmpty(), row.held, row.results, row.retries), style = deviceDim)
+                }
             }
         }
         HudField(name, { name = it; refused = false }, stringResource(Res.string.specialists_name_hint), stringResource(Res.string.specialists_name_hint))

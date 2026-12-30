@@ -718,6 +718,11 @@ class MemoryControllerCuePipelineTest {
             provider.managedExpertise("project", "run", "Check keystore").withEpisodeDatesRemoved())
         assertTrue(provider.managedExpertise("other", "run", "Check keystore").isEmpty())
         assertTrue(provider.managedExpertise("project", "other", "Check keystore").isEmpty())
+        // Another run of the project finds who spoke of it; another project does not, nor does the run itself ask twice.
+        assertEquals(listOf(CollectiveExpertiseMatch("reviewer", identity, 1)),
+            provider.projectExpertise("project", "other", "Check keystore").withEpisodeDatesRemoved())
+        assertTrue(provider.projectExpertise("other", "other", "Check keystore").isEmpty())
+        assertTrue(provider.projectExpertise("project", "run", "Check keystore").isEmpty())
         assertTrue(provider.managedExpertise("project", "run", "turnip orchard").isEmpty())
         val episode = store.read().episodes.single()
         assertTrue(episode.chunks.any { it.label == "Agent message; managed specialist=$identity" })

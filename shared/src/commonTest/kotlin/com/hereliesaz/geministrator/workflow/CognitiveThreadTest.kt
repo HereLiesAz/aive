@@ -68,6 +68,19 @@ class CognitiveThreadTest {
     }
 
     @Test
+    fun furtherCausesAreFoundInOtherThreadsAndMarkedWhenTheyCameFromAnotherRun() {
+        val threads = cognitiveThreads(listOf(
+            event("a", 1).copy(run = "r1"), event("b", 2).copy(run = "r2"),
+            event("c", 3, replyTo = "a").copy(run = "r2", alsoCauses = listOf("b", "gone")),
+            event("d", 4).copy(run = "r2", alsoCauses = listOf("a")),
+        ))
+        val rows = threads.flatten().associateBy { it.noteId }
+        assertEquals(listOf("b" to false), furtherCauses(rows.getValue("c"), threads).map { it.note.noteId to it.otherRun })
+        assertEquals(listOf("a" to true), furtherCauses(rows.getValue("d"), threads).map { it.note.noteId to it.otherRun })
+        assertEquals(emptyList(), furtherCauses(rows.getValue("a"), threads))
+    }
+
+    @Test
     fun aCreaturesCollaborationCountsOnlyObservedNotesToAndFromItsRole() {
         fun ev(id: String, at: Long, from: String, to: String, kind: CognitiveEventKind = CognitiveEventKind.NoteSent) =
             CognitiveEvent(at, kind, from, to, id, null, PeerIntent.Inquiry, "said $id")
