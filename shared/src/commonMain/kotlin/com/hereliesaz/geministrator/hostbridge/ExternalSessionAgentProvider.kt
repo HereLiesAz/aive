@@ -98,7 +98,7 @@ class ExternalSessionAgentProvider(
         val minted = board.mintOfferId()
         val repoWrite = if (!writes) null else {
             val space = workspaces ?: throw IllegalStateException("This step changes a repository, and this computer has no way to apply a joined session's changes")
-            val opened = space.open(minted, request.repository, title)
+            val opened = space.open(minted, request.repository, title, request.upstreamCommit)
             RepoWriteInfo(ChangeValidator.describeRepository(request.repository), opened.branch, opened.base)
         }
         val offerId = board.offer(

@@ -305,6 +305,35 @@ class CliAgentProviderTest {
     }
 
     @Test
+    fun aSpecialistGoesOnFromItsFinishedWorkInAWorktreeOfItsOwn() = withRepo { root, tmp ->
+        val role = com.hereliesaz.geministrator.providers.AgentOrchestrationContext(roleId = com.hereliesaz.geministrator.domain.RoleDefinitionId("aive.role/Builder"))
+        val first = events(provider(FakeCli(edit = { File(it, "one.txt").writeText("one\n") }), tmp = tmp), request(root).copy(orchestrationContext = role))
+        val firstChange = first.filterIsInstance<AgentEvent.ArtifactProduced>().map { it.artifact }.single { it.kind == ArtifactKind.CodeChange }
+        val head = firstChange.metadata.getValue("headCommit")
+        assertTrue(firstChange.metadata.getValue("branch").startsWith("aive/cli-aiverolebuilder-"), firstChange.metadata.getValue("branch"))
+
+        var sawEarlierWork = false
+        val cli = FakeCli(edit = { sawEarlierWork = File(it, "one.txt").exists(); File(it, "two.txt").writeText("two\n") })
+        val second = events(provider(cli, tmp = tmp), request(root).copy(orchestrationContext = role, upstreamCommit = head))
+        val change = second.filterIsInstance<AgentEvent.ArtifactProduced>().map { it.artifact }.single { it.kind == ArtifactKind.CodeChange }
+        assertTrue(sawEarlierWork)
+        assertEquals(head, change.metadata.getValue("baseCommit"))
+        assertTrue("two.txt" in change.textContent!! && "one.txt" !in change.textContent!!, "the diff shows this step's work only")
+        assertFalse(File(root, "one.txt").exists(), "the keeper's checkout is untouched")
+
+        val reader = events(provider(FakeCli(), tmp = tmp), request(root, write = false).copy(upstreamCommit = head))
+        assertEquals(head, reader.filterIsInstance<AgentEvent.ArtifactProduced>().first().artifact.metadata["headCommit"], "a review names the commit it read")
+    }
+
+    @Test
+    fun aStepWhoseEarlierWorkIsGoneFailsRatherThanStartingFromOlderWork() = withRepo { root, tmp ->
+        val cli = FakeCli()
+        val result = events(provider(cli, tmp = tmp), request(root).copy(upstreamCommit = "0123456789abcdef0123456789abcdef01234567"))
+        assertTrue("not in the linked repository" in assertIs<AgentEvent.Failed>(result.last()).reason)
+        assertTrue(cli.command.isEmpty())
+    }
+
+    @Test
     fun withNothingChangedNoBranchIsLeftBehind() = withRepo { root, tmp ->
         val result = events(provider(FakeCli(), tmp = tmp), request(root))
         assertIs<AgentEvent.Completed>(result.last())

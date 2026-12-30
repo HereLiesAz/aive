@@ -24,6 +24,7 @@ import com.hereliesaz.geministrator.orchestration.LocalOrchestrationUtilityFamil
 import com.hereliesaz.geministrator.orchestration.VerificationPlanningInput
 import com.hereliesaz.geministrator.providers.AgentOrchestrationContext
 import com.hereliesaz.geministrator.providers.AgentTaskRequest
+import com.hereliesaz.geministrator.providers.headCommit
 import com.hereliesaz.geministrator.providers.OnDeviceTextAgentProvider
 import com.hereliesaz.geministrator.providers.PromptContext
 import com.hereliesaz.geministrator.providers.PromptContextBlock
@@ -35,6 +36,30 @@ import com.hereliesaz.geministrator.policy.PolicyResource
 import com.hereliesaz.geministrator.policy.PolicySubject
 import com.hereliesaz.geministrator.policy.isAllowed
 import kotlinx.serialization.json.Json
+
+/**
+ * The commit [task]'s working copy starts from: the nearest finished work upstream of it, looking past reviews, approvals and other
+ * tasks that made no commit. Where several tasks are equally near, the one of the same role comes first, so a specialist goes on from
+ * its own work; otherwise the last one listed. Held or quarantined output is never built on. Null when nothing upstream has a commit.
+ */
+internal fun upstreamCommitOf(definition: WorkflowDefinition, run: WorkflowRun, task: TaskDefinition): String? {
+    val byId = definition.tasks.associateBy(TaskDefinition::id)
+    val excluded = definition.payloadRedactionPolicy.excludedArtifactKinds
+    val seen = mutableSetOf(task.id)
+    var level = definition.releasedDependencies(task, run)
+    while (level.isNotEmpty()) {
+        val near = level.filter { seen.add(it) }
+        val found = near.mapNotNull { id ->
+            run.taskRuns[id]?.artifacts?.filter { it.kind !in excluded }?.mapNotNull { it.headCommit() }?.lastOrNull()?.let { id to it }
+        }
+        if (found.isNotEmpty()) {
+            val own = found.lastOrNull { (id, _) -> task.roleId != null && byId[id]?.roleId == task.roleId }
+            return (own ?: found.last()).second
+        }
+        level = near.flatMap { id -> byId[id]?.let { definition.releasedDependencies(it, run) }.orEmpty() }
+    }
+    return null
+}
 
 /**
  * Builds the exact provider-facing request used for both initial dispatch and persisted-run resume.
@@ -88,6 +113,7 @@ internal fun buildProviderTaskRequest(
         roleInstructions = roleInstructions,
         acceptanceCriteria = task.acceptanceCriteria,
         contextArtifacts = dependencyArtifacts.map { it.scannedForInjection() },
+        upstreamCommit = upstreamCommitOf(definition, run, task),
         requiredArtifacts = task.requiredArtifacts,
         repository = task.providerRepositoryFor(project.repository),
         resources = task.resources,

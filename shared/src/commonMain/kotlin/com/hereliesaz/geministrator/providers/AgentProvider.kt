@@ -116,7 +116,15 @@ data class AgentTaskRequest(
         upstreamTaskRunIds = contextArtifacts.mapTo(linkedSetOf()) { it.taskRunId },
         upstreamArtifactIds = contextArtifacts.mapTo(linkedSetOf()) { it.id },
     ),
+    /**
+     * The Git commit holding the finished work this task builds on, in a linked Local repository; null to start from its committed HEAD.
+     * A workflow sets it from the nearest finished tasks upstream, through reviews and approvals that made no commit of their own.
+     */
+    val upstreamCommit: String? = contextArtifacts.mapNotNull { it.headCommit() }.lastOrNull(),
 )
+
+/** The commit an artifact says its task's work is held in ([com.hereliesaz.geministrator.domain.ArtifactRef.metadata] `headCommit`), or null. */
+internal fun ArtifactRef.headCommit(): String? = metadata["headCommit"]?.trim()?.takeIf(String::isNotEmpty)
 
 enum class IsolationHint {
     ProviderDefault,

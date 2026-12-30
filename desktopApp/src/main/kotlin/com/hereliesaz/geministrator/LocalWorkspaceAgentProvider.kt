@@ -839,10 +839,7 @@ internal class LocalWorkspaceAgentProvider(
     }
 
     private suspend fun resolveBaseCommit(request: AgentTaskRequest, root: File): String {
-        val upstreamCommit = request.contextArtifacts
-            .asSequence()
-            .mapNotNull { it.metadata["headCommit"]?.takeIf(String::isNotBlank) }
-            .lastOrNull()
+        val upstreamCommit = request.upstreamCommit
         if (upstreamCommit != null) {
             git(root, "cat-file", "-e", "$upstreamCommit^{commit}")
                 .requireSuccess("resolve upstream dependency commit $upstreamCommit")
