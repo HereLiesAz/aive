@@ -235,4 +235,4 @@ data class QueenNote(
 }
 
 /** The run whose Antagonist takeover gate a note asks the keeper to decide. */
-data class QueenTakeoverRef(val runId: String)
+data class QueenTakeoverRef(val runId: String, val gateId: String = "")

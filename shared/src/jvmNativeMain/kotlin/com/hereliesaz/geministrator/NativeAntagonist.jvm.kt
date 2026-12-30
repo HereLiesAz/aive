@@ -19,7 +19,7 @@ private inline fun <T> core(call: () -> T): T {
     return call()
 }
 
-private fun SeatFacts.record() = AntagonistSeat(ended, taken, cases.toUInt())
+private fun SeatFacts.record() = AntagonistSeat(ended, taken, caseOpen, cases.toUInt())
 private fun HostFacts.record() = AntagonistHost(antagonist, nanny, agent, enabled, spokenFor, unstartedWork)
 private fun Long?.tokens() = this?.coerceAtLeast(0L)?.toULong()
 

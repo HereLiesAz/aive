@@ -25,7 +25,13 @@ private fun ended(run: WorkflowRun) =
     run.status in setOf(WorkflowRunStatus.Completed, WorkflowRunStatus.Failed, WorkflowRunStatus.Cancelled)
 
 private fun seatFacts(run: WorkflowRun, seat: Int) =
-    SeatFacts(ended(run), run.takeovers.any { it.seat == seat }, run.antagonistCases.count { it == seat })
+    SeatFacts(
+        ended(run), run.takeovers.any { it.seat == seat }, run.antagonistAttacks.any { it.seat == seat },
+        casesPut(run, seat),
+    )
+
+/** How many cases the Antagonist in [seat] has put to the queen in [run]. */
+fun casesPut(run: WorkflowRun, seat: Int): Int = run.antagonistCases.count { it == seat }
 
 private fun hostFacts(run: WorkflowRun, host: RoleDefinition, seat: Int) = HostFacts(
     antagonist = host.id == BuiltInRoles.Antagonist.id,

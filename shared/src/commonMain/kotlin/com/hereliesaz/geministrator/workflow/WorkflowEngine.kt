@@ -124,9 +124,7 @@ class WorkflowEngine(
      * so raising (or clearing) a budget in the role editor applies to a run already under way.
      */
     fun roleTokenBudget(run: WorkflowRun, roleId: RoleDefinitionId): Long? {
-        val current = rolesById[roleId]
-        val own = if (current != null) current.effectiveTokenBudget()
-        else run.roleSnapshot.firstOrNull { it.id == roleId }?.effectiveTokenBudget()
+        val own = ownTokenBudget(run, roleId)
         // Antagonists acting for roles they took over spend one total, by the native core's rule.
         if (roleId != BuiltInRoles.Antagonist.id || run.takeovers.isEmpty()) return own
         return com.hereliesaz.geministrator.queen.antagonistTokenBudgetNatively(
@@ -137,6 +135,13 @@ class WorkflowEngine(
                 )
             },
         )
+    }
+
+    /** [roleId]'s own budget, before anything a takeover brought: what the run machine is sent, which adds that itself. */
+    fun ownTokenBudget(run: WorkflowRun, roleId: RoleDefinitionId): Long? {
+        val current = rolesById[roleId]
+        return if (current != null) current.effectiveTokenBudget()
+        else run.roleSnapshot.firstOrNull { it.id == roleId }?.effectiveTokenBudget()
     }
 
     /** Whether [roleId] has spent its whole token budget in [run]. False when it has no budget. */

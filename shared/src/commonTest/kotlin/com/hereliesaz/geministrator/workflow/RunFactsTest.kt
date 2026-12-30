@@ -151,6 +151,22 @@ class RunFactsTest {
     }
 
     @Test
+    fun theAntagonistsOwnBudgetCrossesNotTheTotalTheMachineMakesOfIt() {
+        val roles = BuiltInRoles.all.map { if (it.id == BuiltInRoles.Antagonist.id) it.copy(tokenBudget = 100L) else it }
+        val engine = WorkflowEngine(ReportingGateway(), roles)
+        val taken = run(taskRun(a, TaskRunStatus.Ready)).copy(
+            takeovers = listOf(
+                com.hereliesaz.geministrator.domain.RoleTakeover(
+                    engineer.id, com.hereliesaz.geministrator.domain.TakeoverApprover.Queen, "p", 1, antagonistTokenCeiling = 500L,
+                ),
+            ),
+        )
+        assertEquals(500L, engine.roleTokenBudget(taken, BuiltInRoles.Antagonist.id))
+        val sent = runBudgetInputs(engine, definition, taken).single { it.roleId == BuiltInRoles.Antagonist.id.value }
+        assertEquals(100L, sent.budget)
+    }
+
+    @Test
     fun aSessionsReportCrossesAsTokensAndKeysAndKeepsItsBodiesInKotlin() = runBlocking<Unit> {
         val gateway = ReportingGateway(
             status = ManagedSessionStatus.Completed,

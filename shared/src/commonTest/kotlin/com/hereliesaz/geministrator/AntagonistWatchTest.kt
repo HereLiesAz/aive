@@ -45,4 +45,13 @@ class AntagonistWatchTest {
         watch.leaveEscalation("r", Escalation(0, RoleDefinitionId("x"), "plea"))
         assertTrue(watch.hasWork("r"))
     }
+
+    @Test
+    fun noNewLookWhileWhatTheLastOneLeftIsUnapplied() = runTest {
+        val watch = AntagonistWatch()
+        watch.leaveCase("r", 0)
+        assertFalse(watch.begin("r", 1, false), "the run does not show it yet")
+        watch.take("r")
+        assertTrue(watch.begin("r", 1, false), "a refusal for this is not a look tried")
+    }
 }

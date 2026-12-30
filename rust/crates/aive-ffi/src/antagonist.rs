@@ -18,6 +18,8 @@ pub struct AntagonistSeat {
     pub ended: bool,
     /// It holds its takeover.
     pub taken: bool,
+    /// A case of its own is still being decided.
+    pub case_open: bool,
     /// The cases it has put.
     pub cases: u32,
 }
@@ -55,6 +57,7 @@ impl From<AntagonistSeat> for Seat {
         Seat {
             ended: s.ended,
             taken: s.taken,
+            case_open: s.case_open,
             cases: s.cases,
         }
     }

@@ -130,7 +130,7 @@ internal fun SpatialWorld(
     /** Picking files or a folder to put on a goal; null where there is no picker. */
     attach: (suspend (AttachmentKind) -> List<PromptAttachment>)? = null,
     onQueenSuggestion: (String, Boolean) -> Unit,
-    onQueenTakeover: (String, Boolean) -> Unit,
+    onQueenTakeover: (com.hereliesaz.geministrator.queen.QueenTakeoverRef, Boolean) -> Unit,
     /** The keeper's verdict on a finished run; null where none is kept. */
     verdict: RunVerdictActions? = null,
     onLiftSpendStop: () -> Unit,

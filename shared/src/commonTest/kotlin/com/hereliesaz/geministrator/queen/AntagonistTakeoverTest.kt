@@ -127,4 +127,13 @@ class AntagonistTakeoverTest {
         val both = assertNotNull(grantTakeover(run, architect, TakeoverApprover.Queen, "p", 3, seat = 1))
         assertEquals(listOf(0, 1), both.takeovers.map { it.seat })
     }
+
+    @Test
+    fun noSecondCaseWhileOneIsStillBeingDecided() {
+        val run = withAttack(
+            qRun(qTaskRun("a", TaskRunStatus.Ready)), host.id, com.hereliesaz.geministrator.domain.AntagonistStage.Assessing, 1,
+        )
+        assertEquals("Your case is still before the user.", takeoverRefusal(run, BuiltInRoles.Architect))
+        assertEquals("Your case is still before the user.", takeoverSpent(run, 0))
+    }
 }

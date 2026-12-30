@@ -445,7 +445,11 @@ internal fun runScores(
             finished: Boolean? = null, retried: Int? = null,
         ) {
             // The keeper's verdict is its own line: it is neither counted against the outcome nor taken back by it.
-            val given = mine.filter { it.area == area && it.signal != ScoreSignalSource.KeeperVerdict }
+            // Each takeover is its own line, so one is never a correction of another's.
+            val given = mine.filter {
+                it.area == area && it.signal != ScoreSignalSource.KeeperVerdict &&
+                    (area != ScoreArea.AntagonistPlea || it.choiceRef == choiceRef)
+            }
             if (given.lastOrNull()?.reason == reason) return
             out += QueenScoreEntry(
                 id = "",
@@ -490,7 +494,7 @@ internal fun runScores(
             val host = takeover.hostRoleId.value
             settle(
                 ScoreArea.AntagonistPlea, ScoreSignalSource.AntagonistRulingOutcome,
-                if (takeover.seat == 0) "plea:$runId" else "plea:$runId:${takeover.seat}",
+                if (takeover.seat == 0) "plea:$runId" else "plea:$runId:seat${takeover.seat}",
                 values[if (held) ScoreValue.PleaHeld else ScoreValue.PleaFailed], host,
                 "takeover you allowed, the run ${if (held) "finished" else "failed"} " +
                     "(let the Antagonist take over ${scoreWord(host)})",

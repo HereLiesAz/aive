@@ -8,6 +8,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.queen.AntagonistReply
 import com.hereliesaz.geministrator.queen.CollectiveVoice
 import com.hereliesaz.geministrator.queen.antagonistCount
+import com.hereliesaz.geministrator.queen.casesPut
 import com.hereliesaz.geministrator.queen.rolesSpokenFor
 import com.hereliesaz.geministrator.queen.takeoverGateSeat
 import com.hereliesaz.geministrator.queen.takeoverSpent
@@ -53,9 +54,15 @@ internal data class GrantedTakeover(val seat: Int, val host: RoleDefinitionId, v
 /** A case the queen sent up to the keeper, waiting for the cycle to open its gate. */
 internal data class Escalation(val seat: Int, val host: RoleDefinitionId, val plea: String)
 
+/** One look's review, waiting for the cycle, with the count of ended tasks it saw. */
+internal data class LeftReview(val seat: Int, val reply: AntagonistReply, val final: Boolean, val settled: Int)
+
+/** The plea the keeper is being shown: its gate, and the role by name. */
+internal data class WaitingPlea(val gateId: String, val role: String)
+
 /** Everything the Antagonists left for one run since the cycle last looked. */
 internal data class AntagonistLeft(
-    val reviews: List<Triple<Int, AntagonistReply, Boolean>>,
+    val reviews: List<LeftReview>,
     val takeovers: List<GrantedTakeover>,
     /** The seat of each case put to the queen. */
     val cases: List<Int>,
@@ -69,7 +76,7 @@ internal data class AntagonistLeft(
 internal class AntagonistWatch {
     private val lock = Mutex()
     private val inFlight = mutableSetOf<String>()
-    private val reviews = mutableMapOf<String, MutableList<Triple<Int, AntagonistReply, Boolean>>>()
+    private val reviews = mutableMapOf<String, MutableList<LeftReview>>()
     private val takeovers = mutableMapOf<String, MutableList<GrantedTakeover>>()
     private val cases = mutableMapOf<String, MutableList<Int>>()
     private val escalations = mutableMapOf<String, MutableList<Escalation>>()
@@ -79,24 +86,24 @@ internal class AntagonistWatch {
     private val attempts = mutableMapOf<String, MutableSet<Pair<Int, Boolean>>>()
 
     /**
-     * Starts a look at the run as it stands ([settled] task runs ended, [final] when it has ended), unless one is already in flight or
-     * this very look has been tried: a look that records nothing (no model, a reply that is no review, a timeout) is not tried again
+     * Starts a look at the run as it stands ([settled] task runs ended, [final] when it has ended), unless one is already in flight,
+     * what the last one left has not been applied yet (the run would not show it), or this very look has been tried: a look that records nothing (no model, a reply that is no review, a timeout) is not tried again
      * until new work has ended, so a failing model costs one call per Antagonist per look and never one a second. At most
      * [MAX_REVIEW_ATTEMPTS] a run.
      */
     suspend fun begin(runId: String, settled: Int, final: Boolean): Boolean = lock.withLock {
         val tried = attempts.getOrPut(runId) { mutableSetOf() }
-        if (runId in inFlight || (settled to final) in tried || tried.size >= MAX_REVIEW_ATTEMPTS) false
+        if (runId in inFlight || waiting(runId) || (settled to final) in tried || tried.size >= MAX_REVIEW_ATTEMPTS) false
         else { tried += settled to final; inFlight.add(runId) }
     }
     /** Whether an Antagonist still has anything in progress or waiting to be applied for this run. */
-    suspend fun hasWork(runId: String): Boolean = lock.withLock {
-        runId in inFlight || reviews[runId].orEmpty().isNotEmpty() || takeovers[runId].orEmpty().isNotEmpty() ||
+    suspend fun hasWork(runId: String): Boolean = lock.withLock { runId in inFlight || waiting(runId) }
+    private fun waiting(runId: String): Boolean =
+        reviews[runId].orEmpty().isNotEmpty() || takeovers[runId].orEmpty().isNotEmpty() ||
             escalations[runId].orEmpty().isNotEmpty() || cases[runId].orEmpty().isNotEmpty() || attacks[runId].orEmpty().isNotEmpty()
-    }
     suspend fun end(runId: String) = lock.withLock { inFlight.remove(runId) }
-    suspend fun leaveReview(runId: String, seat: Int, reply: AntagonistReply, final: Boolean) =
-        lock.withLock { reviews.getOrPut(runId) { mutableListOf() }.add(Triple(seat, reply, final)) }
+    suspend fun leaveReview(runId: String, review: LeftReview) =
+        lock.withLock { reviews.getOrPut(runId) { mutableListOf() }.add(review) }
     suspend fun leaveTakeover(runId: String, takeover: GrantedTakeover) =
         lock.withLock { takeovers.getOrPut(runId) { mutableListOf() }.add(takeover) }
     suspend fun leaveEscalation(runId: String, escalation: Escalation) =
@@ -127,17 +134,17 @@ internal class AntagonistWatch {
 internal suspend fun ApplicationRuntime.antagonistWatchLocked(state: WorkflowRuntimeState, nowEpochMillis: Long): WorkflowRuntimeState {
     var run = state.run
     val left = antagonistWatch.take(run.id.value)
-    for ((seat, reply, final) in left.reviews) run = withReview(run, reply, final, nowEpochMillis, seat)
-    // Takeovers before the count of cases: the case that won one is not what refuses it.
+    for (review in left.reviews) run = withReview(run, review.reply, review.final, nowEpochMillis, review.seat, review.settled)
+    // Cases ending or moving on first, so a role one Antagonist has let go of is free for another's grant in the same batch.
+    for (change in left.attacks) {
+        run = if (change.host == null || change.stage == null) withoutAttack(run, change.seat)
+        else withAttack(run, change.host, change.stage, nowEpochMillis, change.seat)
+    }
     for (granted in left.takeovers) {
         val host = run.roleSnapshot.firstOrNull { it.id == granted.host }
         run = grantTakeover(run, host, granted.by, granted.plea, nowEpochMillis, granted.seat) ?: run
     }
     if (left.cases.isNotEmpty()) run = run.copy(antagonistCases = run.antagonistCases + left.cases)
-    for (change in left.attacks) {
-        run = if (change.host == null || change.stage == null) withoutAttack(run, change.seat)
-        else withAttack(run, change.host, change.stage, nowEpochMillis, change.seat)
-    }
     run = TakeoverGates(persistence, antagonistWatch).apply(run, nowEpochMillis)
     // A case is only ever being made in a live run.
     if (run.status in setOf(
@@ -149,13 +156,17 @@ internal suspend fun ApplicationRuntime.antagonistWatchLocked(state: WorkflowRun
         .filter { it.kind == com.hereliesaz.geministrator.workflow.ApprovalGateKind.AntagonistTakeover }
     // The keeper is shown one at a time, the one [TakeoverGates.decide] would answer.
     val waiting = gates.firstOrNull()
-    val waitingFor = waiting?.let { takeoverGateHost(it.id.value, run.id.value) }
-        ?.let { id -> run.roleSnapshot.firstOrNull { it.id.value == id }?.name }
-    if (waitingFor == null) takeoverPleas.remove(run.id.value) else takeoverPleas[run.id.value] = waitingFor
+    val plea = waiting?.let { gate ->
+        val host = takeoverGateHost(gate.id.value, run.id.value)
+        run.roleSnapshot.firstOrNull { it.id.value == host }?.let { WaitingPlea(gate.id.value, it.name) }
+    }
+    if (plea == null) takeoverPleas.remove(run.id.value) else takeoverPleas[run.id.value] = plea
     // A case with nobody making it and no keeper deciding it is over, however it came to be left: a refused escalation, or one a restart
     // interrupted. It is never left on the hive as a burrow nothing will end.
     if (run.antagonistAttacks.isNotEmpty() && !antagonistWatch.hasWork(run.id.value)) {
-        val held = gates.mapNotNull { takeoverGateSeat(it.id.value, run.id.value) }.toSet()
+        // Watched gates too: a decision taken during this cycle is applied in the next, and the case stands until then.
+        val held = (gates.map { it.id.value } + antagonistWatch.watching(run.id.value))
+            .mapNotNull { takeoverGateSeat(it, run.id.value) }.toSet()
         for (attack in run.antagonistAttacks) if (attack.seat !in held) run = withoutAttack(run, attack.seat)
     }
     if (run !== state.run) persistence.runs.put(run)
@@ -206,7 +217,7 @@ private suspend fun ApplicationRuntime.reviewRunAsAntagonist(run: WorkflowRun, f
             spokenFor,
         )
         val reply = askWithin(voice, prompt, REVIEW_TIMEOUT_MILLIS, models.mayCall)?.let(::parseAntagonistReply) ?: continue
-        antagonistWatch.leaveReview(run.id.value, seat, reply, final)
+        antagonistWatch.leaveReview(run.id.value, LeftReview(seat, reply, final, settledTaskCount(run)))
         val roleId = reply.takeoverRoleId ?: continue
         val host = seen.roleSnapshot.firstOrNull { it.id.value == roleId } ?: continue
         // The cap on cases is read from what the run recorded, so a restart does not give it more.
@@ -286,7 +297,7 @@ internal class TakeoverGates(
             val host = run.roleSnapshot.firstOrNull { it.id == hostId }
             // Not [takeoverRefusal]: a second case is counted by now, and it is that case the keeper is to decide.
             if (grantTakeover(run, host, TakeoverApprover.Keeper, plea, nowEpochMillis, seat) != null && host != null) {
-                val id = antagonistTakeoverGateId(run.id.value, hostId.value, seat)
+                val id = antagonistTakeoverGateId(run.id.value, hostId.value, seat, casesPut(run, seat).coerceAtLeast(1))
                 coordinator.open(
                     id = id, workflowRunId = run.id, taskDefinitionId = null,
                     kind = com.hereliesaz.geministrator.workflow.ApprovalGateKind.AntagonistTakeover,
@@ -299,6 +310,13 @@ internal class TakeoverGates(
         persistence.approvalGates.unresolved(run.id)
             .filter { it.kind == com.hereliesaz.geministrator.workflow.ApprovalGateKind.AntagonistTakeover }
             .forEach { watch.watch(run.id.value, it.id.value) }
+        // A yes given and not yet applied when the app closed: the run still records the case it answers.
+        for (attack in run.antagonistAttacks) {
+            val id = antagonistTakeoverGateId(run.id.value, attack.hostRoleId.value, attack.seat, casesPut(run, attack.seat).coerceAtLeast(1))
+            if (persistence.approvalGates.get(id)?.status == com.hereliesaz.geministrator.workflow.ApprovalGateStatus.Approved) {
+                watch.watch(run.id.value, id.value)
+            }
+        }
         for (gateId in watch.watching(run.id.value)) {
             val gate = persistence.approvalGates.get(com.hereliesaz.geministrator.domain.ApprovalGateId(gateId)) ?: continue
             when (gate.status) {
@@ -319,10 +337,14 @@ internal class TakeoverGates(
         return next
     }
 
-    /** The keeper's decision on the plea waiting for [run]; false when none waits. The next [apply] acts on it. */
-    suspend fun decide(run: WorkflowRun, approved: Boolean, nowEpochMillis: Long): Boolean {
+    /**
+     * The keeper's decision on the plea waiting for [run]: the one they were shown ([gateId]), or the first when none is named. False
+     * when it no longer waits. The next [apply] acts on it.
+     */
+    suspend fun decide(run: WorkflowRun, approved: Boolean, nowEpochMillis: Long, gateId: String? = null): Boolean {
         val gate = persistence.approvalGates.unresolved(run.id)
-            .firstOrNull { it.kind == com.hereliesaz.geministrator.workflow.ApprovalGateKind.AntagonistTakeover } ?: return false
+            .filter { it.kind == com.hereliesaz.geministrator.workflow.ApprovalGateKind.AntagonistTakeover }
+            .firstOrNull { gateId == null || it.id.value == gateId } ?: return false
         coordinator.decide(
             id = gate.id, approved = approved, decidedByRoleId = null,
             note = if (approved) "Approved by you" else "Declined by you",
@@ -334,7 +356,7 @@ internal class TakeoverGates(
 
 /** The keeper's decision on a takeover plea the queen sent up; false when the run has none waiting. The cycle applies it. */
 @OptIn(ExperimentalTime::class)
-internal suspend fun ApplicationRuntime.decideAntagonistTakeover(runId: String, approved: Boolean): Boolean {
+internal suspend fun ApplicationRuntime.decideAntagonistTakeover(runId: String, approved: Boolean, gateId: String? = null): Boolean {
     val run = persistence.runs.get(com.hereliesaz.geministrator.domain.WorkflowRunId(runId)) ?: return false
-    return TakeoverGates(persistence, antagonistWatch).decide(run, approved, Clock.System.now().toEpochMilliseconds())
+    return TakeoverGates(persistence, antagonistWatch).decide(run, approved, Clock.System.now().toEpochMilliseconds(), gateId)
 }

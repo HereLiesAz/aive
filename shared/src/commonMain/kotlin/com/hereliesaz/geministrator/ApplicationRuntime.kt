@@ -635,8 +635,8 @@ class ApplicationRuntime private constructor(
     /** What the Antagonist's own reviews have left for the cycle to apply to a run ([antagonistWatchLocked]). */
     internal val antagonistWatch = AntagonistWatch()
 
-    /** The role (by name) of each run's takeover plea waiting on the keeper in Messages; set under the lock by [antagonistWatchLocked]. */
-    internal val takeoverPleas = LinkedHashMap<String, String>()
+    /** Each run's takeover plea waiting on the keeper in Messages; set under the lock by [antagonistWatchLocked]. */
+    internal val takeoverPleas = LinkedHashMap<String, WaitingPlea>()
 
     internal fun rememberDisputeNotes(runId: String, notes: List<com.hereliesaz.geministrator.queen.QueenNote>) {
         if (notes.isEmpty()) return
@@ -3363,12 +3363,12 @@ class ApplicationRuntime private constructor(
     private fun queenNotesFor(definition: WorkflowDefinition, run: WorkflowRun): List<com.hereliesaz.geministrator.queen.QueenNote> =
         try {
             val review = liveRun(run.id)?.queenReview?.state
-            val plea = takeoverPleas[run.id.value]?.let { host ->
+            val plea = takeoverPleas[run.id.value]?.let { waiting ->
                 com.hereliesaz.geministrator.queen.QueenNote(
-                    id = com.hereliesaz.geministrator.queen.queenNoteId(run.id.value, "antagonist", "takeover:$host"),
+                    id = com.hereliesaz.geministrator.queen.queenNoteId(run.id.value, "antagonist", "takeover:${waiting.gateId}"),
                     voice = com.hereliesaz.geministrator.queen.QueenVoice.AntagonistAsks,
-                    args = listOf(com.hereliesaz.geministrator.queen.queenSlot(host)),
-                    takeover = com.hereliesaz.geministrator.queen.QueenTakeoverRef(run.id.value),
+                    args = listOf(com.hereliesaz.geministrator.queen.queenSlot(waiting.role)),
+                    takeover = com.hereliesaz.geministrator.queen.QueenTakeoverRef(run.id.value, waiting.gateId),
                 )
             }
             listOfNotNull(plea) + com.hereliesaz.geministrator.queen.revisionAdvisoryNotes(run.id.value, revisionAdvisories[run.id.value].orEmpty()) +
