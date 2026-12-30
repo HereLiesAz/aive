@@ -34,7 +34,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`Node-Creature-Genome.md`](Node-Creature-Genome.md) (**current**): genomes, breeds, the Antagonist, what the keeper has to act with.
 - [`Creature-Art-Spec.md`](Creature-Art-Spec.md) (**current**): the art specification, as built in `SpatialHiveMesh.kt`.
 - [`Ecology-and-the-Swarm.md`](Ecology-and-the-Swarm.md) (**current**): the swarm as an ecology: trophic state, Echo, reserve, pruning.
-- [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md) (**design**): what The Aive is for, why it is an ecology, and the blueprint for a generated one: claims as prey, places reached by several routes, the tide pool, the changes the code needs. Nothing built.
+- [`Procedural-Ecosystem.md`](Procedural-Ecosystem.md) (**design**): what The Aive is for, why it is an ecology, and the blueprint for a generated one: agents that play no parts and engage by argument, an ecology that only arranges them, places reached by several lines, the dish, and the changes the code needs. Nothing built.
 - [`Swarm-OS.md`](Swarm-OS.md) (**design**): what was built of the swarm-as-operating-system design, and what was overtaken.
 - [`Short-Film.md`](Short-Film.md) (**current**): the short-film swarm.
 - [`When-a-Second-Agent-Helps.md`](When-a-Second-Agent-Helps.md) (**design**): when an extra agent, reviewer or gate earns its cost; written from outside research, not measurements of The Aive.

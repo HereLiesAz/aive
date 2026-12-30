@@ -469,3 +469,7 @@ Every push cancels the running CI. Stacked pushes hid a broken Android file for 
 - Before proposing or changing anything in `HereLiesAz/workflows`, read its README, everything in `docs/`, and its `tasks/lessons.md` in full. A switch was proposed for behaviour the docs already describe as deliberate: a sync named by hand also starts missed push workflows.
 - A central run that has not appeared may be held, not lost. Look at the controller's queued runs before calling it missing, and never sync or dispatch while one is held: it would start twice.
 - Catch-up looks only at the newest commit on main. A release pushes a version commit, so its own status is then on an older one and a sync starts that release again. Sync before a release or after it finishes, and check what started.
+
+"I DONT want for the agents used to be playing parts." (2026-12-30)
+
+- Never design or write a prompt that gives an agent a character, a temperament or a quality to aim for (be a skeptic, be bold, hallucinate). Agents engage each other by argument, as themselves. The ecology decides who is put before whom, about what and when; it does not say how well to do it. Ecological names describe what happened and never appear in a prompt. The look is neurological and fungal, not savannah.
