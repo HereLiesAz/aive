@@ -13,4 +13,10 @@ class ChildProcessEnvironmentTest {
         assertEquals(setOf("PATH", "Path", "HOME", "HTTPS_PROXY"), ChildProcessEnvironment.allowed(inherited).keys)
         assertEquals(setOf("PATH", "Path", "HOME", "HTTPS_PROXY", "GITHUB_TOKEN"), ChildProcessEnvironment.allowed(inherited, listOf("github_token")).keys)
     }
+
+    @Test
+    fun aRefusalOfUsageReportingReachesTheProgram() {
+        val inherited = mapOf("DO_NOT_TRACK" to "1", "DISABLE_TELEMETRY" to "1", "OPENAI_API_KEY" to "secret")
+        assertEquals(setOf("DO_NOT_TRACK", "DISABLE_TELEMETRY"), ChildProcessEnvironment.allowed(inherited).keys)
+    }
 }
