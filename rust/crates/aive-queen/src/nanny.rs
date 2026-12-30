@@ -43,7 +43,7 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
 const NANNY_ROLE: &str = "hall-monitor";
 
 /// The Antagonist's role id.
-const ANTAGONIST_ROLE: &str = "antagonist";
+pub(crate) const ANTAGONIST_ROLE: &str = "antagonist";
 
 /// One step of the swarm, as far as these rules read it.
 #[derive(Deserialize, Default)]
@@ -110,11 +110,11 @@ fn space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || matches!(c, '\u{1C}'..='\u{1F}')
 }
 
-fn trim(text: &str) -> &str {
+pub(crate) fn trim(text: &str) -> &str {
     text.trim_matches(space)
 }
 
-fn blank(text: &str) -> bool {
+pub(crate) fn blank(text: &str) -> bool {
     text.chars().all(space)
 }
 
@@ -141,7 +141,7 @@ fn take(text: &str, max: usize) -> String {
 }
 
 /// Equality ignoring case, one character against one, as the app compares.
-fn same_ignoring_case(a: &str, b: &str) -> bool {
+pub(crate) fn same_ignoring_case(a: &str, b: &str) -> bool {
     fn single(mut mapped: impl Iterator<Item = char>, otherwise: char) -> char {
         match (mapped.next(), mapped.next()) {
             (Some(one), None) => one,

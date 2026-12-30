@@ -17,6 +17,7 @@ import com.hereliesaz.geministrator.orchestration.PlanDecision
 import com.hereliesaz.geministrator.orchestration.PlanReviewer
 import com.hereliesaz.geministrator.orchestration.ReviewedPlanStore
 import com.hereliesaz.geministrator.persistence.RepositoryWorkflowEventSink
+import com.hereliesaz.geministrator.queen.askQueenRules
 import com.hereliesaz.geministrator.share.ShareSources
 import com.hereliesaz.geministrator.workflow.WorkflowDefinitionPreparer
 import com.hereliesaz.geministrator.workflow.WorkflowLaunchService
@@ -29,6 +30,17 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+
+@Serializable
+private data class ReviewLoopAsk(val definitionId: String, val loopId: String, val objective: String, val startedByKeeper: Boolean)
+
+/**
+ * How a start of a saved hive is treated for being the improvement loop: whether it must still keep the loop's rules, whether it
+ * starts with the swarm's evidence, and whether its objective is then external content.
+ */
+@Serializable
+private data class ReviewLoopStart(val checksRules: Boolean, val carriesEvidence: Boolean, val external: Boolean)
 
 /**
  * The improvement loop's objective: [objective] followed by the swarm's evidence (docs/architecture/SELF_IMPROVEMENT.md §2),
@@ -48,7 +60,8 @@ private suspend fun ApplicationRuntime.withSwarmEvidence(definition: WorkflowDef
             }
         }.getOrNull()
     }
-    val evidence = SwarmEvidence.of(
+    return SwarmEvidence.objective(
+        objective = objective,
         runs = loadRunHistory().flatMap { it.second },
         roles = roles,
         state = queenLedger?.state() ?: ImprovementState(),
@@ -59,7 +72,6 @@ private suspend fun ApplicationRuntime.withSwarmEvidence(definition: WorkflowDef
         ),
         recall = recall,
     )
-    return objective.trim() + "\n\n" + evidence
 }
 
 @OptIn(ExperimentalTime::class)
@@ -94,19 +106,22 @@ suspend fun ApplicationRuntime.launchSavedWorkflow(
      */
     show: Boolean = true,
 ) {
-    if (!startedByKeeper && definition.id.value == SelfImprovementLoop.HIVE_ID) {
+    val loop = askQueenRules<ReviewLoopAsk, ReviewLoopStart>(
+        "review.loopStart",
+        ReviewLoopAsk(definition.id.value, SelfImprovementLoop.HIVE_ID, objective, startedByKeeper),
+    )
+    if (loop.checksRules) {
         // An IllegalArgumentException, so a remote interface is told why; a schedule keeps the reason in its note.
         LoopIntegrity.startRefusal(definition, resolveRoleCollection(persistence.roles.all()))?.let { throw IllegalArgumentException(it) }
     }
     // The improvement loop starts with the swarm's evidence however it is started. The evidence quotes earlier model text,
     // so a run that carries it is external content to the context-taint rule, whoever typed the rest.
-    val isLoop = definition.id.value == SelfImprovementLoop.HIVE_ID
-    val runObjective = if (isLoop && objective.isNotBlank()) {
+    val runObjective = if (loop.carriesEvidence) {
         withSwarmEvidence(definition, objective, Clock.System.now().toEpochMilliseconds())
     } else {
         objective
     }
-    val provenance = if (isLoop) ContextProvenance.ExternalContent else objectiveProvenance
+    val provenance = if (loop.external) ContextProvenance.ExternalContent else objectiveProvenance
     if (planner != null && planReviewer != null && confirmPlan != null) {
         val planned = launchPlannedSavedWorkflow(
             definition = definition,

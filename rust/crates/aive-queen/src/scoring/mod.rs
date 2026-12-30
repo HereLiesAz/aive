@@ -15,6 +15,8 @@ mod lines;
 mod run;
 mod values;
 
+pub(crate) use lines::{judged_poor, verdict_on, word, Verdict};
+
 use serde::{Deserialize, Serialize};
 
 use crate::unknown;

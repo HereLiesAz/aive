@@ -326,10 +326,11 @@ class ApplicationRuntime private constructor(
             try {
                 val kept = store.state().reviews.mapTo(mutableSetOf()) { "${it.runId}|${it.ended}" }
                 val live = liveRuns.value.mapTo(mutableSetOf()) { it.id }
-                settledRunsBefore(null)
-                    .filter { owesReview(it) && it.id !in live && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
-                    .filter { endingKey(it) !in kept }
-                    .forEach { queenReviewLocked(it) }
+                val waiting = com.hereliesaz.geministrator.workflow.improvement.owingReview(settledRunsBefore(null))
+                    .filter { it.id !in live && WorkflowRunNestedWorkflowClient.nestingDepth(it.id) == 0 }
+                waiting.zip(endingKeys(waiting))
+                    .filter { (_, ending) -> ending !in kept }
+                    .forEach { (run, _) -> queenReviewLocked(run) }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (failure: Exception) {
@@ -362,8 +363,10 @@ class ApplicationRuntime private constructor(
         return true
     }
 
-    private fun endingKey(run: WorkflowRun): String =
-        "${run.id.value}|${com.hereliesaz.geministrator.workflow.improvement.endedSignature(run)}"
+    private fun endingKey(run: WorkflowRun): String = endingKeys(listOf(run)).single()
+
+    private fun endingKeys(runs: List<WorkflowRun>): List<String> =
+        runs.zip(com.hereliesaz.geministrator.workflow.improvement.endedSignatures(runs)) { run, ended -> "${run.id.value}|$ended" }
 
     /**
      * Whether an ended swarm's review is still being written or still to be sent for. Until it is in, nothing is retired,
@@ -371,9 +374,7 @@ class ApplicationRuntime private constructor(
      */
     fun reviewsPending(): Boolean {
         if (queenScoreStore == null || !queenAttached) return false
-        val ended = liveRuns.value.map { it.current.state.run }
-            .filter { it.reviewOwed && it.definitionSnapshot != null && it.status.isTerminal() }
-            .map(::endingKey)
+        val ended = endingKeys(com.hereliesaz.geministrator.workflow.improvement.owingReview(liveRuns.value.map { it.current.state.run }))
         return withPlatformLock(reviewsSent) { reviewsUnderWay.isNotEmpty() || ended.any { it !in reviewsSent } }
     }
 
