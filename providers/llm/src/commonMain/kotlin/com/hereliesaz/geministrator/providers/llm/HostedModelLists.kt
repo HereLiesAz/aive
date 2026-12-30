@@ -13,6 +13,8 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -34,7 +36,8 @@ class HostedModelLists(
         NativeLlmApis.usualModel(sourceId) ?: HostedLlmProviders.entry(sourceId)?.defaultModel?.takeIf(String::isNotBlank)
 
     override suspend fun models(sourceId: String): List<ListedModel> {
-        val credential = credentials()[sourceId]?.trim().orEmpty()
+        // Off the caller's thread: a key store may start a program of the operating system for each key, and the caller is a screen.
+        val credential = withContext(Dispatchers.Default) { credentials()[sourceId] }?.trim().orEmpty()
         val listed = when (sourceId) {
             ProviderCatalog.ANTHROPIC_ID -> anthropic(credential)
             ProviderCatalog.GEMINI_ID -> gemini(credential)

@@ -83,6 +83,8 @@ class GitLabWorkspaceAgentProvider(
         var planUsage: TextGenerationResult? = null,
         /** Streams the run's generations; memory can interrupt one mid-thought (see [sendMessage]). */
         val generation: InterruptibleGeneration,
+        /** The API held to the model chosen when the run began ([TextGenerationApi.pinned]): its plan and its work use the one. */
+        val api: TextGenerationApi,
     )
 
     private data class RepositoryContext(
@@ -145,18 +147,20 @@ class GitLabWorkspaceAgentProvider(
             return "Design a pre-code verification contract for: ${request.objective.trim()}".take(MAX_PLAN_PREVIEW_CHARS)
         }
         val context = loadRepositoryContext(request, tokenProvider.requireToken())
-        return generatePlan(request, context).first.text
+        return generatePlan(api, request, context).first.text
     }
 
     override suspend fun start(request: AgentTaskRequest): AgentRunHandle {
         require(supportsRepository(request.repository)) {
             "$displayName GitLab workspace agent requires a linked GitLab repository"
         }
+        val pinned = api.pinned()
         val runId = sessionsMutex.withLock {
             nextSequence += 1L
             ProviderRunId("${id.value}/${request.taskRunId.value}/$nextSequence").also { providerRunId ->
                 sessions[providerRunId] = Session(
-                    generation = InterruptibleGeneration(api),
+                    generation = InterruptibleGeneration(pinned),
+                    api = pinned,
                     request = request,
                     phase = MutableStateFlow(if (request.requirePlanApproval) Phase.AwaitingApproval else Phase.Ready),
                 )
@@ -193,12 +197,14 @@ class GitLabWorkspaceAgentProvider(
         } else {
             null
         }
+        val pinned = api.pinned()
         sessionsMutex.withLock {
             val suffix = runId.value.substringAfterLast('/').toLongOrNull()
             if (suffix != null) nextSequence = maxOf(nextSequence, suffix)
             if (runId !in sessions) {
                 sessions[runId] = Session(
-                    generation = InterruptibleGeneration(api),
+                    generation = InterruptibleGeneration(pinned),
+                    api = pinned,
                     request = request,
                     phase = MutableStateFlow(
                         if (request.requirePlanApproval && !planApproved) Phase.AwaitingApproval else Phase.Ready,
@@ -306,7 +312,7 @@ class GitLabWorkspaceAgentProvider(
                 session.plan = plan
             }
             if (plan == null) {
-                val generated = generatePlan(session.request, context)
+                val generated = generatePlan(session.api, session.request, context)
                 plan = generated.first
                 session.plan = plan
                 session.planUsage = generated.second
@@ -602,6 +608,7 @@ class GitLabWorkspaceAgentProvider(
     }
 
     private suspend fun generatePlan(
+        api: TextGenerationApi,
         request: AgentTaskRequest,
         context: RepositoryContext,
     ): Pair<WorkspacePlan, TextGenerationResult> {

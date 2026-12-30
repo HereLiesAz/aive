@@ -70,6 +70,8 @@ internal class LocalWorkspaceAgentProvider(
         var observationJob: Job? = null,
         /** Streams the run's generations; memory can interrupt one mid-thought (see [sendMessage]). */
         val generation: InterruptibleGeneration,
+        /** The API held to the model chosen when the run began ([TextGenerationApi.pinned]): its plan and its work use the one. */
+        val api: TextGenerationApi,
     )
 
     private data class WorkspacePlan(
@@ -140,7 +142,7 @@ internal class LocalWorkspaceAgentProvider(
         val root = repositoryRoot(request)
         val trackedFiles = trackedFiles(root)
         require(trackedFiles.isNotEmpty()) { "Local Git repository has no tracked files" }
-        return generatePlan(request, root, trackedFiles).first.text.take(8_000)
+        return generatePlan(api, request, root, trackedFiles).first.text.take(8_000)
     }
 
     override suspend fun start(request: AgentTaskRequest): AgentRunHandle {
@@ -150,10 +152,12 @@ internal class LocalWorkspaceAgentProvider(
         val runId = ProviderRunId(
             "${id.value}/${request.taskRunId.value}/${UUID.randomUUID()}",
         )
+        val pinned = api.pinned()
         val session = Session(
             request = request,
             phase = MutableStateFlow(if (request.requirePlanApproval) Phase.AwaitingApproval else Phase.Ready),
-            generation = InterruptibleGeneration(api),
+            generation = InterruptibleGeneration(pinned),
+            api = pinned,
         )
         sessionsMutex.withLock {
             sessions[runId] = session
@@ -189,6 +193,7 @@ internal class LocalWorkspaceAgentProvider(
         } else {
             null
         }
+        val pinned = api.pinned()
         sessionsMutex.withLock {
             sessions.putIfAbsent(
                 runId,
@@ -198,7 +203,8 @@ internal class LocalWorkspaceAgentProvider(
                         if (request.requirePlanApproval && !planApproved) Phase.AwaitingApproval else Phase.Ready,
                     ),
                     plan = restoredPlan,
-                    generation = InterruptibleGeneration(api),
+                    generation = InterruptibleGeneration(pinned),
+                    api = pinned,
                 ),
             )
         }
@@ -285,7 +291,7 @@ internal class LocalWorkspaceAgentProvider(
                 session.plan = plan
             }
             if (plan == null) {
-                val generated = generatePlan(session.request, root, trackedFiles)
+                val generated = generatePlan(session.api, session.request, root, trackedFiles)
                 plan = generated.first
                 session.plan = plan
                 session.planUsage = generated.second
@@ -686,6 +692,7 @@ internal class LocalWorkspaceAgentProvider(
     }
 
     private suspend fun generatePlan(
+        api: TextGenerationApi,
         request: AgentTaskRequest,
         root: File,
         trackedFiles: List<String>,

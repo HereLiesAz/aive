@@ -90,10 +90,12 @@ class GitLabWorkspaceAgentProviderTest {
                 outputTokens = 5,
             ),
         )
-        val provider = provider(api, trackedClient(engine), "nested-gitlab")
+        val chosen = PinnedOnly(api)
+        val provider = provider(chosen, trackedClient(engine), "nested-gitlab")
 
         val handle = provider.start(request(TaskRunId("task-1")))
         val events = provider.observe(handle.providerRunId).toList()
+        assertEquals(1, chosen.pins, "the plan and the work use the model the run started with")
 
         assertCompleted(events)
         assertTrue(requests.isNotEmpty())
@@ -329,6 +331,13 @@ class GitLabWorkspaceAgentProviderTest {
         val failure = events.filterIsInstance<AgentEvent.Failed>().lastOrNull()
         assertTrue(failure == null, failure?.reason ?: "GitLab workspace provider emitted a failure")
         assertIs<AgentEvent.Completed>(events.last())
+    }
+
+    /** Answers only through [pinned]: a run that asked the API itself could change models half way. */
+    private class PinnedOnly(private val held: TextGenerationApi) : TextGenerationApi {
+        var pins = 0
+        override fun pinned(): TextGenerationApi { pins++; return held }
+        override suspend fun generate(prompt: String): TextGenerationResult = error("asked without holding the model")
     }
 
     private class QueueTextApi(vararg responses: TextGenerationResult) : TextGenerationApi {

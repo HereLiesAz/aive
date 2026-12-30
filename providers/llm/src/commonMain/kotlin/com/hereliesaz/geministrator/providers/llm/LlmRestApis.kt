@@ -119,7 +119,8 @@ interface TextGenerationApi {
 
     /**
      * Generates with an output limit of [maxOutputTokens] (callers pass [PlanOutputBudget] values,
-     * already clamped to [outputTokenCap]). An API without a budget option makes a plain [generate].
+     * already clamped to [outputTokenCap]). It is room for the answer: where thinking is written out of the same limit and a high
+     * amount was chosen, the API adds room for that. An API without a budget option makes a plain [generate].
      */
     suspend fun generateWithBudget(prompt: String, maxOutputTokens: Int): TextGenerationResult = generate(prompt)
 
