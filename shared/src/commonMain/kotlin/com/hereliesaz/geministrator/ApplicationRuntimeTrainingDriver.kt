@@ -44,7 +44,7 @@ import kotlin.time.ExperimentalTime
 
 /** Starts the driver for the training run [runId], off the cycle. The keeper's waiting is never counted against any creature. */
 internal fun ApplicationRuntime.startTrainingDriver(runId: String, first: TrainingRoundHeard = TrainingRoundHeard.Start(runId)) {
-    if (trainingDriven.add(runId)) launchQueenWork(runId) { driveTrainingRound(runId, first) }
+    if (withPlatformLock(trainingDriven) { trainingDriven.add(runId) }) launchQueenWork(runId) { driveTrainingRound(runId, first) }
 }
 
 /** The code of the Story event that says a training run's specialist was put to the keeper: what a restart reads. */
