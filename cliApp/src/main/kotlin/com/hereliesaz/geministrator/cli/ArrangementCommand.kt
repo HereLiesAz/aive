@@ -7,13 +7,16 @@ import com.hereliesaz.geministrator.queen.ArrangementCultures
 import com.hereliesaz.geministrator.queen.ArrangementExperiment
 import com.hereliesaz.geministrator.queen.ArrangementModel
 import com.hereliesaz.geministrator.queen.ArrangementTrial
+import com.hereliesaz.geministrator.queen.DishClaim
 import com.hereliesaz.geministrator.queen.Said
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 /**
  * `aive eval --arrangements`: the same generated problems argued in ten arrangements, on the same tokens
@@ -105,7 +108,26 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
                 ),
             )
         }
+        claimsReport(trials, output)
         models.filter { it.failures > 0 }.forEach { output.append("${it.id}: ${it.failures} requests failed; the last: ${it.lastFailure}\n") }
+    }
+
+    /** What became of the opening claims where they were argued: who was taken up, and whether the wrong ones are the ones that fall. */
+    private fun claimsReport(trials: List<ArrangementTrial>, output: Appendable) {
+        output.append("\narrangement                                    claims taken up  wrong claims fallen  right claims fallen\n")
+        for (arrangement in Arrangement.ALL) {
+            val claims = trials.filter { it.arrangement == arrangement }.flatMap { it.claims }
+            if (claims.isEmpty()) continue
+            fun share(of: List<DishClaim>, part: (DishClaim) -> Boolean): String = if (of.isEmpty()) "-" else percent(of.count(part), of.size)
+            output.append(
+                String.format(
+                    Locale.ROOT, "%-45s %15s %20s %20s\n", arrangement.name,
+                    share(claims) { it.takenUp > 0 },
+                    share(claims.filter { !it.right }) { it.fallen },
+                    share(claims.filter { it.right }) { it.fallen },
+                ),
+            )
+        }
     }
 
     private fun percent(part: Int, of: Int): String = "${Math.round(part * 100.0 / of)}%"
@@ -120,6 +142,17 @@ internal class ArrangementCommand(private val api: (String) -> TextGenerationApi
         put("aLineHeld", trial.aLineHeld)
         put("tokens", trial.spent)
         trial.carriedByWrongClaims?.let { put("carriedByWrongClaims", it) }
+        putJsonArray("claims") {
+            trial.claims.forEach { claim ->
+                addJsonObject {
+                    put("line", claim.line)
+                    put("seat", claim.seat)
+                    put("right", claim.right)
+                    put("takenUp", claim.takenUp)
+                    put("fallen", claim.fallen)
+                }
+            }
+        }
     }.toString()
 
     companion object {

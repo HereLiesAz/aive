@@ -529,7 +529,7 @@ The binding rule holds in both: nothing is drawn that did not happen. The memory
 
 ### Stage 1, the experiment
 
-**Built 2026-12-30, not run:** `aive eval --arrangements` ([how](Collective-Evaluation.md#the-arrangement-experiment)).
+**Built 2026-12-30, not run:** `aive eval --arrangements` ([how](Collective-Evaluation.md#the-arrangement-experiment)). It also records, for stage 4, which claims are quoted and which fall.
 
 The same cultures and the same energy for every arm. **Every agent in every arm gets the same kind of prompt. Only the arrangement differs.** Score only whether it arrived, what that cost, and whether it still holds once the result has been used.
 

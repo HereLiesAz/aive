@@ -80,6 +80,34 @@ class ArrangementExperimentTest {
     }
 
     @Test
+    fun aQuotedClaimIsTakenUpAndOneNobodyHoldsAtTheEndHasFallen() = runTest {
+        var asked = 0
+        val wrong = orders(names).map { it.joinToString(", ") }.first { !rota.holds(it) }
+        val fake = Fake { prompt ->
+            if ("Nothing yet." in prompt) {
+                if (asked++ == 0) "A guess from the first rule.\nANSWER: $wrong" else "The days follow from the conditions.\nANSWER: $right"
+            } else {
+                "You say \"the days follow from the conditions\".\nANSWER: $right"
+            }
+        }
+        val trial = ArrangementExperiment.trial(rota, arrangement("one line, chosen"), listOf(fake), 100_000.0, turn = 0, mostRoom = 5_000)
+        val (guess, others) = trial.claims.partition { !it.right }
+        assertEquals(1, guess.size)
+        assertEquals(0, guess.single().takenUp)
+        assertTrue(guess.single().fallen)
+        // Each of the two right claims is quoted by everyone who was shown it, and neither has fallen.
+        assertEquals(listOf(2, 2), others.map { it.takenUp })
+        assertTrue(others.none { it.fallen })
+    }
+
+    @Test
+    fun aShortOrInventedQuotationTakesNothingUp() {
+        assertTrue(ArrangementExperiment.takesUp("> The days follow from the conditions", "Well. The days follow from the   conditions."))
+        assertFalse(ArrangementExperiment.takesUp("You say \"the days\".", "The days follow from the conditions."))
+        assertFalse(ArrangementExperiment.takesUp("You say \"nothing of the sort was said\".", "The days follow from the conditions."))
+    }
+
+    @Test
     fun withNoRoomLeftNobodyIsAsked() = runTest {
         val fake = Fake { "ANSWER: $right" }
         val trial = ArrangementExperiment.trial(rota, arrangement("alone"), listOf(fake), 100.0, turn = 0, mostRoom = 5_000)
