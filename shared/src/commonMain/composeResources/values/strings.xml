@@ -162,6 +162,9 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="run_verdict_title">How did this swarm do?</string>
     <string name="run_verdict_good">Good result</string>
     <string name="run_verdict_poor">Poor result</string>
+    <!-- The verdict that stands on an ended swarm in Past hives; tapping it changes it. -->
+    <string name="run_verdict_stands_good">Judged good · Change</string>
+    <string name="run_verdict_stands_poor">Judged poor · Change</string>
     <string name="hive_feed_use_suggestion">Use the suggestion</string>
     <string name="hive_suggest_start_1">Read this repository and tell me the three riskiest things in it.</string>
     <string name="hive_suggest_start_2">Find the tests that are missing and write a plan to add them.</string>

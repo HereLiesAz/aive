@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.persistence
 
 import com.hereliesaz.geministrator.domain.ApprovalGateId
+import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.Project
 import com.hereliesaz.geministrator.domain.ProjectId
 import com.hereliesaz.geministrator.domain.TaskDefinition
@@ -24,7 +25,7 @@ class ImportMergeTest {
     private val definition = WorkflowDefinition(
         id = WorkflowDefinitionId("swarm"),
         name = "Swarm",
-        tasks = listOf(TaskDefinition(TaskDefinitionId("t"), "T", "o", roleId = null)),
+        tasks = listOf(TaskDefinition(TaskDefinitionId("t"), "T", "o", BuiltInRoles.ImplementationEngineer.id)),
     )
     private val run = WorkflowRunFactory.create(
         definition = definition,

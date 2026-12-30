@@ -53,7 +53,7 @@ private fun QueenScoreState.plus(batch: QueenScoreBatch): QueenScoreState {
         choices = choices + batch.choices.filterNot { new ->
             choices.any {
                 it.runId == new.runId && it.taskId == new.taskId &&
-                    it.atEpochMillis == new.atEpochMillis && it.succeeded == new.succeeded && it.withdraws == new.withdraws &&
+                    it.atEpochMillis == new.atEpochMillis && it.succeeded == new.succeeded && it.withdraws == new.withdraws && it.checked == new.checked &&
                     sameKindOfChoice(it.choiceKey, new.choiceKey)
             }
         },

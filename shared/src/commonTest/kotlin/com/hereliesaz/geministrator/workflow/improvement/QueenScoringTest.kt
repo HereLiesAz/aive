@@ -66,8 +66,8 @@ class QueenScoringTest {
         // Scoring the same run again adds nothing.
         assertEquals(emptyList(), ledger.score(WorkflowRunStatus.Completed, events))
         assertEquals(12, ledger.overallBreakdown().totalPoints)
-        // The app's side: a success is recorded only where a test said so.
-        assertEquals(listOf("role:tester", "role:writer"), ledger.state().choices.map { it.choiceKey })
+        // The app's side: a success counts only where a test said so, and a step confirmed later counts once.
+        assertEquals(listOf("role:tester", "role:writer"), ledger.state().standingOutcomes().records.map { it.choiceKey })
     }
 
     @Test
@@ -183,18 +183,20 @@ class QueenScoringTest {
         assertEquals(runId.value, correction.runId)
         assertEquals(before.single { it.key == "pass:run-1:write:1" }.id, correction.correctsId)
         // The app's side forgets nothing and stops counting the success it had for that step.
-        assertEquals(3, ledger.state().choices.size)
+        assertEquals(4, ledger.state().choices.size)
         assertEquals(listOf("role:tester"), ledger.state().standingOutcomes().records.map { it.choiceKey })
     }
 
     @Test
-    fun aPoorVerdictTakesTheRunsSuccessesOutOfTheAppsChoices() = runBlocking<Unit> {
+    fun aPoorVerdictTurnsTheRunsSuccessesIntoFailuresForTheApp() = runBlocking<Unit> {
         val ledger = planned()
         ledger.score(WorkflowRunStatus.Completed, listOf(TaskCompleted(runId, write, 2), TaskCompleted(runId, test, 3)))
         assertEquals(2, ledger.state().standingOutcomes().records.size)
         ledger.append { verdictScoreBatch(it, runId.value, approved = false, atEpochMillis = 200) }
-        assertEquals(emptyList(), ledger.state().standingOutcomes().records)
-        assertEquals(2, ledger.state().choices.size)
+        assertEquals(listOf(false, false), ledger.state().standingOutcomes().records.map { it.succeeded })
+        ledger.append { verdictScoreBatch(it, runId.value, approved = true, atEpochMillis = 201) }
+        assertEquals(listOf(true, true), ledger.state().standingOutcomes().records.map { it.succeeded })
+        assertEquals(3, ledger.state().choices.size)
     }
 
     @Test
@@ -234,22 +236,54 @@ class QueenScoringTest {
     }
 
     @Test
-    fun theKeepersVerdictIsGivenOnceAndALaterReadingKeepsIt() = runBlocking<Unit> {
+    fun theKeepersVerdictCanBeChangedAndALaterReadingKeepsIt() = runBlocking<Unit> {
         val ledger = planned()
         val events = listOf(TaskCompleted(runId, test, 2))
         ledger.score(WorkflowRunStatus.Completed, events)
-        val given = ledger.append { verdictScoreBatch(it, runId.value, approved = false, atEpochMillis = 200) }
-        assertEquals(-4, given.single().points)
-        assertEquals(ScoreSignalSource.KeeperVerdict, given.single().signal)
-        assertEquals(emptyList(), ledger.append { verdictScoreBatch(it, runId.value, approved = true, atEpochMillis = 201) })
+        suspend fun judge(approved: Boolean, at: Long) = ledger.append { verdictScoreBatch(it, runId.value, approved, at) }
+
+        val first = judge(approved = true, at = 200).single()
+        assertEquals(4, first.points)
+        assertEquals(ScoreSignalSource.KeeperVerdict, first.signal)
+        assertEquals(emptyList(), judge(approved = true, at = 201))
+        val changed = judge(approved = false, at = 202).single()
+        assertEquals(-8, changed.points)
+        assertEquals(first.id, changed.correctsId)
+        assertEquals(8, judge(approved = true, at = 203).single().points)
+        assertEquals(true, ledger.state().verdictOn(runId.value))
         // The run's own line neither counts the verdict nor takes it back.
         assertEquals(emptyList(), ledger.score(WorkflowRunStatus.Completed, events))
-        assertEquals(6, ledger.overallBreakdown().totalPoints)
+        assertEquals(14, ledger.overallBreakdown().totalPoints)
     }
 
     @Test
-    fun thereIsNoVerdictOnARunSheDidNotPlan() = runBlocking<Unit> {
+    fun aRunSheDidNotPlanTakesAVerdictWorthNothingToHer() = runBlocking<Unit> {
         val ledger = InMemoryQueenScoreStore()
-        assertEquals(emptyList(), ledger.append { verdictScoreBatch(it, runId.value, approved = true, atEpochMillis = 1) })
+        val given = ledger.append { verdictScoreBatch(it, runId.value, approved = false, atEpochMillis = 1) }
+        assertEquals(0, given.single().points)
+        assertEquals(false, ledger.state().verdictOn(runId.value))
+        assertEquals(emptyList(), planningBreakdown(ledger.state().scores))
+    }
+
+    @Test
+    fun aFinishNothingCheckedCountsOnlyAsTheVerdictSays() = runBlocking<Unit> {
+        val ledger = InMemoryQueenScoreStore()
+        val events = listOf(TaskCompleted(runId, write, 2))
+        repeat(2) { ledger.score(WorkflowRunStatus.Completed, events) }
+        suspend fun counted() = ledger.state().standingOutcomes().records.map { it.succeeded }
+        assertEquals(emptyList(), counted())
+        ledger.append { verdictScoreBatch(it, runId.value, approved = true, atEpochMillis = 200) }
+        assertEquals(listOf(true), counted())
+        ledger.append { verdictScoreBatch(it, runId.value, approved = false, atEpochMillis = 201) }
+        assertEquals(listOf(false), counted())
+
+        // Run again, the step's first finish no longer stands, whatever the verdict.
+        val again = WorkflowRunId("run-2")
+        ledger.score(
+            WorkflowRunStatus.Running,
+            listOf(TaskRerunRequested(again, write, runId, listOf(write), occurredAtEpochMillis = 5)),
+            again,
+        )
+        assertEquals(emptyList(), counted())
     }
 }

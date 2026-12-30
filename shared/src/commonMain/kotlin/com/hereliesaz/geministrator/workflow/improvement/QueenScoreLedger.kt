@@ -230,12 +230,15 @@ data class ChoiceOutcomeRecord(
     val atEpochMillis: Long,
     /** This step's earlier successes in [runId] no longer stand (it was tried again, or the keeper ran it again). They stay in the record. */
     val withdraws: Boolean = false,
+    /** False for a finish only the agent reports, which says nothing until the keeper judges the run. */
+    val checked: Boolean = true,
 )
 
 /**
  * The outcomes in [this] as they are believed now, to pick by [part]. Worked out from the whole record at every reading, never
- * kept: a success that was withdrawn later, or whose run the keeper's latest verdict calls a poor result, stops counting at once,
- * and counts again if the keeper changes their mind.
+ * kept: a success that was withdrawn later stops counting at once. While the keeper's latest verdict calls a run a poor result,
+ * its successes count as failures; a finish no test or CI step checked counts only once its run has a verdict, as that verdict
+ * says. A change of mind changes the reading.
  */
 internal fun QueenScoreState.standingOutcomes(part: ChoicePart = ChoicePart.Source): ChoiceOutcomeLedger {
     val verdicts = scores.filter { it.approved != null }.associate { it.runId to it.approved }
@@ -252,7 +255,18 @@ internal fun QueenScoreState.standingOutcomes(part: ChoicePart = ChoicePart.Sour
             part.of(record.choiceKey)?.let { standing += record.copy(choiceKey = it) }
         }
     }
-    return ChoiceOutcomeLedger(standing.filterNot { it.succeeded && verdicts[it.runId] == false })
+    // A step a later test or CI step confirmed has two records; the checked one is the one that counts.
+    val confirmed = standing.filter { it.checked && it.succeeded }.mapTo(hashSetOf()) { it.runId to it.taskId }
+    return ChoiceOutcomeLedger(
+        standing.mapNotNull { record ->
+            val approved = verdicts[record.runId]
+            when {
+                !record.checked && (approved == null || (record.runId to record.taskId) in confirmed) -> null
+                record.succeeded && approved == false -> record.copy(succeeded = false)
+                else -> record
+            }
+        },
+    )
 }
 
 /**

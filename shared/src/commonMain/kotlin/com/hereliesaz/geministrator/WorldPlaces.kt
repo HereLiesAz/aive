@@ -151,6 +151,8 @@ import com.hereliesaz.geministrator.resources.affordance_off
 import com.hereliesaz.geministrator.resources.places_starved_roles
 import com.hereliesaz.geministrator.resources.places_starved_roles_switch
 import com.hereliesaz.geministrator.resources.places_starved_roles_note
+import com.hereliesaz.geministrator.resources.run_verdict_stands_good
+import com.hereliesaz.geministrator.resources.run_verdict_stands_poor
 import com.hereliesaz.geministrator.resources.run_verdict_title
 import androidx.compose.runtime.MutableState
 
@@ -523,7 +525,7 @@ private fun RunSearch(kept: List<Pair<Project, WorkflowRun>>?, query: String, on
     }
 }
 
-/** The hives this keeper has run, those still going first, then newest first: the one on show is in full ink, and tapping another opens it. One that ended without a verdict takes it here. */
+/** The hives this keeper has run, those still going first, then newest first: the one on show is in full ink, and tapping another opens it. An ended one takes a verdict here, or a change of one. */
 @Composable
 private fun PastHives(
     actions: WorldPlaceActions, kept: List<Pair<Project, WorkflowRun>>?, liveRunId: WorkflowRunId?, onClose: () -> Unit, onArchived: () -> Unit,
@@ -531,11 +533,11 @@ private fun PastHives(
     var query by remember { mutableStateOf("") }
     RunSearch(kept, query) { query = it }
     val shown = shownRuns(kept.orEmpty(), query)
-    // The ended swarms still without a verdict, asked again after each one given.
+    // How the verdict stands on each ended swarm, read again after each one given.
     var given by remember { mutableIntStateOf(0) }
-    val ended = shown.map { it.second }.filter { it.status == WorkflowRunStatus.Completed || it.status == WorkflowRunStatus.Failed }.map { it.id }
-    val unjudged by produceState<Set<WorkflowRunId>>(emptySet(), actions, ended, given) {
-        value = actions.verdict?.let { verdict -> ended.filter { verdict.isOpen(it) }.toSet() }.orEmpty()
+    val ended = shown.map { it.second }.filter { it.status.isTerminal() }.map { it.id }
+    val standings by produceState<Map<WorkflowRunId, RunStanding>>(emptyMap(), actions, ended, given) {
+        value = actions.verdict?.let { verdict -> ended.mapNotNull { id -> verdict.standing(id)?.let { id to it } }.toMap() }.orEmpty()
     }
     var judging by remember { mutableStateOf<WorkflowRunId?>(null) }
     val scope = rememberLoggedScope()
@@ -546,8 +548,14 @@ private fun PastHives(
         for ((project, run) in shown) {
             TapItem({ actions.openRun(run.id); onClose() }, project.name, tag = "work-run-${run.id.value}") { RunLines(project, run, run.id == liveRunId) }
             val verdict = actions.verdict
-            if (verdict != null && run.id in unjudged) {
-                if (judging != run.id) HudAction(stringResource(Res.string.run_verdict_title), { judging = run.id }, tag = "work-judge-${run.id.value}")
+            val standing = standings[run.id]
+            if (verdict != null && standing != null) {
+                val ask = when (standing.approved) {
+                    null -> Res.string.run_verdict_title
+                    true -> Res.string.run_verdict_stands_good
+                    false -> Res.string.run_verdict_stands_poor
+                }
+                if (judging != run.id) HudAction(stringResource(ask), { judging = run.id }, tag = "work-judge-${run.id.value}")
                 else RunVerdictWords("work-verdict-${run.id.value}") { approved -> scope.launch { verdict.give(run.id, approved); judging = null; given++ } }
             }
             val archive = actions.archive

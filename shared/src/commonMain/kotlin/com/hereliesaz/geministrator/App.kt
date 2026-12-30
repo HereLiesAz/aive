@@ -1177,9 +1177,9 @@ fun App(
             ),
         )
     } else null
-    // One verdict on a run, asked over a finished swarm and in Swarm, Past hives.
+    // A verdict on a swarm, asked once over a finished one, and given or changed in Swarm, Past hives.
     val runVerdict = remember(runtime) {
-        runtime?.let { active -> RunVerdictActions(isOpen = { active.runVerdictOpen(it) }, give = { id, good -> active.giveRunVerdict(id, good) }) }
+        runtime?.let { active -> RunVerdictActions(standing = { active.runStanding(it) }, give = { id, good -> active.giveRunVerdict(id, good) }) }
     }
     GeministratorTheme {
         CompositionLocalProvider(

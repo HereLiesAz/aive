@@ -8,8 +8,8 @@ import com.hereliesaz.geministrator.queen.QuarantineRuling
 import com.hereliesaz.geministrator.queen.quarantineReviewPrompt
 import com.hereliesaz.geministrator.queen.parseQuarantineRuling
 import com.hereliesaz.geministrator.workflow.ruleQuarantine
-import com.hereliesaz.geministrator.workflow.improvement.awaitsVerdict
 import com.hereliesaz.geministrator.workflow.improvement.standingOutcomes
+import com.hereliesaz.geministrator.workflow.improvement.verdictOn
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hive_deleted_description
 import com.hereliesaz.geministrator.resources.hive_deleted_name
@@ -265,29 +265,29 @@ class ApplicationRuntime private constructor(
         }
     }
 
-    /** Whether the keeper can still give a verdict on [runId]: a run the queen planned that finished or failed, not yet judged. */
-    internal suspend fun runVerdictOpen(runId: WorkflowRunId): Boolean {
-        val store = queenScoreStore ?: return false
+    /** What can be said of [runId]: null unless it has ended (and a record is kept), else the verdict that stands on it, if any. */
+    internal suspend fun runStanding(runId: WorkflowRunId): RunStanding? {
+        val store = queenScoreStore ?: return null
         return try {
-            val status = persistence.runs.get(runId)?.status
-            (status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed ||
-                status == com.hereliesaz.geministrator.domain.WorkflowRunStatus.Failed) &&
-                store.state().awaitsVerdict(runId.value)
+            if (persistence.runs.get(runId)?.status?.isTerminal() != true) return null
+            RunStanding(store.state().verdictOn(runId.value))
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
-            false
+            null
         }
     }
 
     /**
-     * The keeper's verdict on a finished run; true when it was written. Call it from the keeper's own control only: the queen
-     * and the agents she directs are the scored party, so no tool or protocol of theirs may reach this.
+     * The keeper's verdict on an ended run, given or changed; true when it was written. Call it from the keeper's own control
+     * only: the queen and the agents she directs are the scored party, so no tool or protocol of theirs may reach this.
      */
     internal suspend fun giveRunVerdict(runId: WorkflowRunId, approved: Boolean): Boolean {
         val store = queenScoreStore ?: return false
         return try {
-            if (!runVerdictOpen(runId)) return false
+            val run = persistence.runs.get(runId)?.takeIf { it.status.isTerminal() } ?: return false
+            // Read first, so what its steps came to is on record for the verdict to reach.
+            persistence.definitionFor(run)?.let { scoreRun(it, run) }
             store.append {
                 com.hereliesaz.geministrator.workflow.improvement.verdictScoreBatch(it, runId.value, approved, nowEpochMillis())
             }.isNotEmpty()

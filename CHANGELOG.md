@@ -6,6 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Several swarms, learning and remote hosts (2026-12-30)
 
+- **Added** Past hives shows the verdict on every ended swarm, stopped ones included, and lets you change it. While a swarm is judged poor, what succeeded in it counts as failure when the app picks what to use; finishes no test checked now count, as you judge them.
 - **Changed** no import replaces anything (setup files, neighborhood files, memory and procedure imports, restores). What matches what you have is discarded, what is new is added, and what was altered is added beside yours. Settings, keys and the crash-report switch you already have stay; a built-in role the file edited arrives as a switched-off copy.
 - **Fixed** ids made from a clock reading or a name could be shared by two records; each now ends in a random tail.
 - **Fixed** with every hive archived, a start no longer brings a saved neighborhood file back in.

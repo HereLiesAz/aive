@@ -129,7 +129,8 @@ private class CompletingGovernedProvider : AgentProvider {
             assertTrue(request.roleInstructions.contains("Review correctness, maintainability, side effects"))
             assertTrue(!request.roleInstructions.contains("# You are the Antagonist."))
         }
-        startedTaskIds += request.taskRunId.value.substringAfter("run-").substringAfter("-")
+        // A task run's id is run-<millisecond>-<random tail>-<task>.
+        startedTaskIds += request.taskRunId.value.substringAfter("run-").substringAfter("-").substringAfter("-")
         runCount += 1
         val runId = ProviderRunId("governed-run-$runCount")
         if (request.requirePlanApproval) planApprovalRequired += runId
