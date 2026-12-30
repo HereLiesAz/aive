@@ -1106,6 +1106,16 @@ fun App(
     // A first run: the hive offers to teach the keeper how this works, once. A "show me" feeds the swarm the goal of teaching the app
     // (the tutorial layer starts as for any goal that asks to be taught); either answer is remembered and the offer is not made again.
     val tutorialOfferSettings = remember { com.russhwolf.settings.Settings() }
+    // The private repository is in use while GitHub is connected and the keeper has it switched on (docs/Private-Repository.md). Keyed
+    // by the token, not the login object, which the platform builds anew whenever it recomposes.
+    LaunchedEffect(githubToken, PrivateRepositoryKeeper.on, runtime) {
+        val into = githubToken?.takeIf { it.isNotBlank() && PrivateRepositoryKeeper.on }?.let { githubLogin?.privateRepository(it) }
+        PrivateRepositoryKeeper.repository = into
+        if (into != null) {
+            PrivateRepositoryKeeper.attempt { it.ensure() }
+            runCatching { runtime?.sendArchivedHives() }
+        }
+    }
     var tutorialOffered by remember { mutableStateOf(tutorialOfferSettings.getBoolean(TUTORIAL_OFFERED_KEY, false)) }
     val firstRun by produceState(false, runtime) {
         value = runtime?.let { active -> runCatching { active.loadRunHistory().none { it.second.isNotEmpty() } }.logFailure("RunHistory", "Reading the run history failed").getOrDefault(false) } ?: false

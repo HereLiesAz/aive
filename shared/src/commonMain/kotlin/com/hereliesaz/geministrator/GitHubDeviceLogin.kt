@@ -33,6 +33,9 @@ class GitHubDeviceLogin(
     /** What the keeper is shown: the [userCode] to type at [verificationUrl], and the polling terms [await] keeps to. */
     data class Challenge(val userCode: String, val verificationUrl: String, val deviceCode: String, val intervalSeconds: Int, val expiresInSeconds: Int)
 
+    /** The keeper's private repository, reached with [token] (docs/Private-Repository.md). */
+    fun privateRepository(token: String): GitHubPrivateRepository = GitHubPrivateRepository(client, token, apiUrl)
+
     /** False in a build with no registered OAuth app: signing in is then not offered, and a token is pasted instead. */
     val configured: Boolean get() = clientId.isNotBlank()
 

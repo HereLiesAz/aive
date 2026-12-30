@@ -13,6 +13,9 @@ import com.hereliesaz.geministrator.resources.model_choice_opencode_note
 import com.hereliesaz.geministrator.resources.repo_github_failed
 import com.hereliesaz.geministrator.resources.repo_github_open
 import com.hereliesaz.geministrator.resources.repo_github_sign_in
+import com.hereliesaz.geministrator.resources.repo_keep_failed
+import com.hereliesaz.geministrator.resources.repo_keep_lead
+import com.hereliesaz.geministrator.resources.repo_keep_title
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import com.hereliesaz.geministrator.domain.RepositorySource
@@ -102,6 +105,7 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
         Text(service.descriptionText(), style = dim)
         if (connected) {
             GitHubIdentity.account?.takeIf { kept != null && it.credential == kept.hashCode() }?.let { SignedInAs(it) }
+            if (service.id == RepositoryServiceCatalog.GITHUB_ID && github != null) PrivateRepositoryRow()
             // The free agent that works through this connection has no page of its own, so its model is chosen where it is connected.
             if (service.id == RepositoryServiceCatalog.GITHUB_ID) ModelChoiceRows(OPENCODE_ACTIONS_ID, title = stringResource(Res.string.model_choice_opencode), note = stringResource(Res.string.model_choice_opencode_note))
             ConfirmAction(stringResource(Res.string.repo_disconnect), stringResource(Res.string.confirm_disconnect_repo, service.displayName), "repo-disconnect-${service.id}") {
@@ -127,6 +131,20 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
             }
         }
     }
+}
+
+/** The switch for the private repository, and what GitHub last said if something did not arrive. */
+@Composable
+private fun PrivateRepositoryRow() {
+    val name = stringResource(Res.string.repo_keep_title)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, color = HudInk))
+            Text(stringResource(Res.string.repo_keep_lead, GitHubPrivateRepository.NAME), style = hudCaps(9))
+        }
+        HudSwitch(PrivateRepositoryKeeper.on, { PrivateRepositoryKeeper.on = it }, name, tag = "repo-keep")
+    }
+    PrivateRepositoryKeeper.problem?.let { Text(stringResource(Res.string.repo_keep_failed, it), style = hudCaps(9)) }
 }
 
 /** The sign-in: a button, then the code to enter at GitHub while the app waits for GitHub's answer. Leaving the screen stops the wait. */
