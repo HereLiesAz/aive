@@ -77,28 +77,15 @@ impl fmt::Debug for ChatRequest {
 impl ChatRequest {
     /// The headers to send. A bad one is refused by name: its value may be a key.
     fn header_map(&self) -> Result<HeaderMap, LlmError> {
-        let mut map = HeaderMap::new();
-        let mut put = |name: &str, value: &str| {
-            let refused = || {
-                LlmError::plain(format!(
-                    "The request header {name} holds characters that cannot be sent"
-                ))
-            };
-            let key = HeaderName::from_bytes(name.as_bytes()).map_err(|_| refused())?;
-            let mut value = HeaderValue::from_str(value).map_err(|_| refused())?;
-            value.set_sensitive(names_a_secret(name));
-            map.insert(key, value);
-            Ok::<(), LlmError>(())
-        };
-        put("content-type", "application/json")?;
-        put("accept", "text/event-stream")?;
-        if let Some(key) = self.api_key.as_deref().filter(|k| !k.is_empty()) {
-            put("authorization", &format!("Bearer {key}"))?;
-        }
-        for (name, value) in &self.headers {
-            put(name, value)?;
-        }
-        Ok(map)
+        let key = self.api_key.as_deref().filter(|k| !k.is_empty());
+        let bearer = key.map(|key| format!("Bearer {key}"));
+        let fixed = [
+            ("content-type", "application/json"),
+            ("accept", "text/event-stream"),
+        ];
+        let bearer = bearer.as_deref().map(|value| ("authorization", value));
+        let own = self.headers.iter().map(|(n, v)| (n.as_str(), v.as_str()));
+        header_map(fixed.into_iter().chain(bearer).chain(own))
     }
 
     /// This request's own credentials, to be masked wherever a provider echoes them.
@@ -114,6 +101,26 @@ impl ChatRequest {
             .chain(in_headers)
             .collect()
     }
+}
+
+/// The headers of a request; a later one replaces an earlier one of the same name. A bad one is
+/// refused by name: its value may be a key.
+pub(crate) fn header_map<'a>(
+    headers: impl Iterator<Item = (&'a str, &'a str)>,
+) -> Result<HeaderMap, LlmError> {
+    let mut map = HeaderMap::new();
+    for (name, value) in headers {
+        let refused = || {
+            LlmError::plain(format!(
+                "The request header {name} holds characters that cannot be sent"
+            ))
+        };
+        let key = HeaderName::from_bytes(name.as_bytes()).map_err(|_| refused())?;
+        let mut value = HeaderValue::from_str(value).map_err(|_| refused())?;
+        value.set_sensitive(names_a_secret(name));
+        map.insert(key, value);
+    }
+    Ok(map)
 }
 
 fn names_a_secret(header: &str) -> bool {
@@ -297,7 +304,7 @@ fn is_tls_failure(e: &reqwest::Error) -> bool {
     false
 }
 
-fn transport_error(e: reqwest::Error) -> LlmError {
+pub(crate) fn transport_error(e: reqwest::Error) -> LlmError {
     let (timeout, tls, connect) = (e.is_timeout(), is_tls_failure(&e), e.is_connect());
     let cause = chain(e);
     let text = if timeout {

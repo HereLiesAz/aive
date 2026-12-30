@@ -1,6 +1,6 @@
 # `aive-runtime`: processes, MCP servers and model streams
 
-**Status: current**, with the unbuilt parts named. `rust/crates/aive-runtime` has a process supervisor, a line stream for running programs, an effect loop, an MCP stdio client and a hosted-model stream client. Kotlin reaches three of them through `aive-ffi` (section 3b): the MCP client and the line stream (command-line agents) are live on the desktop, and the stream client is wired to the end but switched off: the owner keeps Ktor for now ("What the owner decides"). Everything else in section 1 runs in Kotlin.
+**Status: current**, with the unbuilt parts named. `rust/crates/aive-runtime` has a process supervisor, a line stream for running programs, an effect loop, an MCP client (stdio and HTTP) and a hosted-model stream client. Kotlin reaches four of them through `aive-ffi` (section 3b): the MCP client over stdio and the line stream (command-line agents) are live on the desktop, MCP over HTTP is wired to the end but switched off, and the stream client is wired to the end but switched off: the owner keeps Ktor for now ("What the owner decides"). Everything else in section 1 runs in Kotlin.
 
 ## 1. The Kotlin behaviour to match
 
@@ -85,7 +85,9 @@ An `EffectExecutor` trait and a `RuntimeLoop` that owns `State`, drains the inbo
 
 ### 3.3 MCP client over stdio
 
-`aive-runtime::mcp`: `McpStdioClient` keeps one running server (request ids to waiting callers, write lock, bounded stderr tail quoted in the stop message, reader stop fails waiters and refuses later calls, ping answered and other server requests declined with -32601, dropped call sends `notifications/cancelled`, oversized line stops the server, close kills the tree). `LineReader` caps a line at 8,000,000 bytes, `jsonrpc` does the framing and `command` reads the command line. Kotlin's `McpStdioTransport` is a thin wrapper over it (section 3b). Still Kotlin: `ChildProcessEnvironment.allowed` (the caller passes the allowlist) and the HTTP transport.
+`aive-runtime::mcp`: `McpStdioClient` keeps one running server (request ids to waiting callers, write lock, bounded stderr tail quoted in the stop message, reader stop fails waiters and refuses later calls, ping answered and other server requests declined with -32601, dropped call sends `notifications/cancelled`, oversized line stops the server, close kills the tree). `LineReader` caps a line at 8,000,000 bytes, `jsonrpc` does the framing and `command` reads the command line. Kotlin's `McpStdioTransport` is a thin wrapper over it (section 3b). Still Kotlin: `ChildProcessEnvironment.allowed` (the caller passes the allowlist).
+
+`mcp::post` sends one message over streamable HTTP and returns the reply: the status, the session id, and the JSON body or the response found in an event stream, read up to a byte cap. It follows no redirect. Protocol versions, sessions, retries and which addresses may be used stay in Kotlin (`McpClient`, `McpStreamableHttpTransport`).
 
 How it runs a server:
 
@@ -140,13 +142,14 @@ The owner decided to keep `rustls-graviola` as the rustls crypto provider for `a
 
 ## 3b. How Kotlin hands it work
 
-The boundary is `rust/crates/aive-ffi/src/async_runtime.rs`. Four objects cross:
+The boundary is `rust/crates/aive-ffi/src/async_runtime.rs`. What crosses:
 
 | Rust | What it is | Kotlin above it |
 |---|---|---|
 | `NativeRuntime` | The one tokio runtime: 2 workers for all work, at most 8 blocking threads. Nothing starts until the first stream or server. | `NativeAsyncRuntime` (`jvmNativeMain`), one per process, made on first use |
 | `NativeLlmStream` | One request in progress; `next()` waits for the next pieces, the result, or the failure | `nativeLlmStream(request): Flow<NativeStreamPart>` |
 | `NativeMcpServer` | One running server; `exchange(message)` and `stop()` | `McpStdioTransport` (`desktopMain`) |
+| `NativeRuntime.post_mcp` | One message to an MCP server over HTTP, and its reply | `McpStreamableHttpTransport` (`commonMain`), when `MCP_HTTP_CARRIER` is `Native` |
 | `NativeLineProcess` | One running program; `next()` waits for the next lines or the end, and `stop()` | `ProcessCliRunner` (`desktopMain`): the CLI agents and ffmpeg |
 
 **Rules.**
@@ -156,7 +159,7 @@ The boundary is `rust/crates/aive-ffi/src/async_runtime.rs`. Four objects cross:
 3. **Backpressure.** 64 pieces are held for a reader that is behind; then the socket is not read. `next()` hands over all that has arrived in one crossing.
 4. **Order and loss.** Every piece that arrived is delivered before the result or the failure, and a cancelled `next()` loses nothing.
 5. **Stopping.** `McpStdioTransport.close()` runs on the runtime and finishes even when its caller is cancelled. `NativeRuntime.shutdown()` closes all servers together (6 s at most), ends the streams and stops the threads; later calls are refused. The desktop calls it on exit, after `McpHost.close()`. A JVM that ends without it (Ctrl-C, `SIGTERM`) runs it from a shutdown hook, because the programs are in process groups of their own. Android never calls it: the process ends.
-6. **Keys.** They are arguments of `stream_llm` (in `headers`) and `start_line_process` (in `environment`), never fields of an exported record, because a generated Kotlin data class prints its fields. `ChatRequest`'s `Debug` names its headers without values.
+6. **Keys.** They are arguments of `stream_llm` and `post_mcp` (in `headers`) and `start_line_process` (in `environment`), never fields of an exported record, because a generated Kotlin data class prints its fields. `ChatRequest`'s `Debug` names its headers without values.
 7. **A missing library.** `NativeCoreUnavailable` is thrown when something is asked of the runtime. Making an API, a flow or a launcher loads nothing.
 
 **Failures.** One Rust variant for each Kotlin failure, so failover, retries and accounting read what they always read:
@@ -180,13 +183,15 @@ The boundary is `rust/crates/aive-ffi/src/async_runtime.rs`. Four objects cross:
 | Local MCP servers, Android | nowhere | Android has never offered them: `MainActivity` gives `McpHost` no launcher |
 | Hosted models, streamed answers | Kotlin (Ktor); Rust is ready | Stays on Ktor for now (the owner, 2026-12-30), below |
 | Hosted models, one-shot and tool calls (`generate`, `converse`) | Kotlin | Not streams: `aive-runtime` has no client for them |
-| MCP over HTTP | Kotlin | Not ported |
+| MCP over HTTP | Kotlin (Ktor); Rust is ready | The same TLS question as the streams, below |
 
 **Not exported: the supervisor, the effect executor and `RuntimeLoop`.** The run loop is `aive_core::workflow::run` behind `NativeRunMachine`: it returns effects as data and Kotlin's adapters carry them out. `RuntimeLoop` drives the older swarm `State`, which nothing in Kotlin feeds. `run_process` returns only the tail of the output when the program ends; Kotlin's `runBoundedProcess` still does that for `git` and the test runner. Exporting them would add surface with no caller.
 
 ### What the owner decides
 
-**Decided 2026-12-30:** Ktor stays for now ("It can stay for now").
+**Open: MCP over HTTP.** `MCP_HTTP_CARRIER` in `shared/.../mcp/NativeMcpHttp.kt` is the one switch, and is `Ktor`. Setting it to `Native` moves every MCP server that has an address, on Android and the desktop. The points on cryptography, certificates, proxies, cleartext and old processors below apply to it word for word; an `http://` server on this device uses no TLS but still needs the processor check to pass.
+
+**Decided 2026-12-30, for hosted models:** Ktor stays for now ("It can stay for now").
 
 `HOSTED_STREAM_TRANSPORT` in `providers/llm/.../HostedStreamTransport.kt` is the one switch, and is `Ktor`. Each API also takes it as an argument (`streamTransport`), which is how the tests use the Rust path. Setting it to `Native` moves every hosted model's streamed answers, on Android and the desktop. What changes with it:
 

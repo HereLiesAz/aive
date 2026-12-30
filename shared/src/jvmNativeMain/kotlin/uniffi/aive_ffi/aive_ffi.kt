@@ -990,6 +990,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativemcpserver_stop(
     ): Int
+    external fun uniffi_aive_ffi_checksum_method_nativeruntime_post_mcp(
+    ): Int
     external fun uniffi_aive_ffi_checksum_method_nativeruntime_shutdown(
     ): Int
     external fun uniffi_aive_ffi_checksum_method_nativeruntime_start_line_process(
@@ -1181,6 +1183,8 @@ internal object UniffiLib {
     external fun uniffi_aive_ffi_fn_free_nativeruntime(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_aive_ffi_fn_constructor_nativeruntime_new(uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_aive_ffi_fn_method_nativeruntime_post_mcp(`ptr`: Long,`url`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`maxResponseBytes`: Int,
     ): Long
     external fun uniffi_aive_ffi_fn_method_nativeruntime_shutdown(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
@@ -1999,6 +2003,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_method_nativemcpserver_stop() and 0xFFFF) != 32588) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_aive_ffi_checksum_method_nativeruntime_post_mcp() and 0xFFFF) != 26493) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_aive_ffi_checksum_method_nativeruntime_shutdown() and 0xFFFF) != 20469) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2409,6 +2416,33 @@ private class JavaLangRefCleanable(
     val cleanable: java.lang.ref.Cleaner.Cleanable
 ) : UniffiCleaner.Cleanable {
     override fun clean() = cleanable.clean()
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterUShort: FfiConverter<UShort, Short> {
+    override fun lift(value: Short): UShort {
+        return value.toUShort()
+    }
+
+    fun lift(value: Int): UShort {
+        return value.toUShort()
+    }
+
+    override fun read(buf: ByteBuffer): UShort {
+        return lift(buf.getShort())
+    }
+
+    override fun lower(value: UShort): Short {
+        return value.toShort()
+    }
+
+    override fun allocationSize(value: UShort) = 2UL
+
+    override fun write(value: UShort, buf: ByteBuffer) {
+        buf.putShort(value.toShort())
+    }
 }
 
 /**
@@ -7295,6 +7329,13 @@ public object FfiConverterTypeNativeRunMachine: FfiConverter<NativeRunMachine, L
 public interface NativeRuntimeInterface {
     
     /**
+     * POSTs one message to an MCP server over HTTP and waits for its reply, reading at most
+     * `max_response_bytes`. `headers` carry the token. `id` is the request's; without one no message
+     * is read. No redirect is followed. Cancelling closes the connection.
+     */
+    suspend fun `postMcp`(`url`: kotlin.String, `headers`: Map<kotlin.String, kotlin.String>, `body`: kotlin.ByteArray, `id`: kotlin.Long?, `maxResponseBytes`: kotlin.UInt): McpHttpReply
+    
+    /**
      * Ends every server, program and stream and stops the threads, waiting a bounded few seconds; everything
      * asked for afterwards is refused. Blocks, so not for a UI thread.
      */
@@ -7440,6 +7481,37 @@ open class NativeRuntime: Disposable, AutoCloseable, NativeRuntimeInterface
                 java.lang.ref.Reference.reachabilityFence(this)
             }
         }
+    }
+
+    
+    /**
+     * POSTs one message to an MCP server over HTTP and waits for its reply, reading at most
+     * `max_response_bytes`. `headers` carry the token. `id` is the request's; without one no message
+     * is read. No redirect is followed. Cancelling closes the connection.
+     */
+    @Throws(McpServerException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `postMcp`(`url`: kotlin.String, `headers`: Map<kotlin.String, kotlin.String>, `body`: kotlin.ByteArray, `id`: kotlin.Long?, `maxResponseBytes`: kotlin.UInt) : McpHttpReply {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_aive_ffi_fn_method_nativeruntime_post_mcp(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`url`),
+        FfiConverterMapStringString.lower(`headers`),
+        FfiConverterByteArray.lower(`body`),
+        FfiConverterOptionalLong.lower(`id`),
+        FfiConverterUInt.lower(`maxResponseBytes`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_aive_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_aive_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_aive_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeMcpHttpReply.lift(it) },
+        // Error FFI converter
+        McpServerException.ErrorHandler,
+    )
     }
 
     
@@ -12392,6 +12464,61 @@ public object FfiConverterTypeLlmStreamEnd: FfiConverterRustBuffer<LlmStreamEnd>
             FfiConverterOptionalLong.write(value.`inputTokens`, buf)
             FfiConverterOptionalLong.write(value.`outputTokens`, buf)
             FfiConverterOptionalLong.write(value.`cachedTokens`, buf)
+    }
+}
+
+
+
+/**
+ * What an MCP server answered over HTTP.
+ */
+data class McpHttpReply (
+    /**
+     * The HTTP status.
+     */
+    var `status`: kotlin.UShort
+    , 
+    /**
+     * The session the server opened, when it named one.
+     */
+    var `sessionId`: kotlin.String?
+    , 
+    /**
+     * The body, or the response found in an event stream, as the server wrote it.
+     */
+    var `message`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMcpHttpReply: FfiConverterRustBuffer<McpHttpReply> {
+    override fun read(buf: ByteBuffer): McpHttpReply {
+        return McpHttpReply(
+            FfiConverterUShort.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: McpHttpReply) = (
+            FfiConverterUShort.allocationSize(value.`status`) +
+            FfiConverterOptionalString.allocationSize(value.`sessionId`) +
+            FfiConverterOptionalString.allocationSize(value.`message`)
+    )
+
+    override fun write(value: McpHttpReply, buf: ByteBuffer) {
+            FfiConverterUShort.write(value.`status`, buf)
+            FfiConverterOptionalString.write(value.`sessionId`, buf)
+            FfiConverterOptionalString.write(value.`message`, buf)
     }
 }
 

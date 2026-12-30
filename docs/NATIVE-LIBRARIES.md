@@ -68,7 +68,7 @@ The signatures are in the source files; this is what each is for.
 | `source_rate_limit`, `NativeSourcePacer` (`open`, `has_room`, `record`, `take_turn`) | The request limit each keyless Source states, the count of what it was given, and whose turn it is. Kotlin's `KeylessPacer` holds the clock and `KeylessPacing` does the waiting. |
 | `generation_*` | Billed tokens on a failure, and the memory-interrupt restart. |
 | `scan_for_injection` | The prompt-injection scan of the artifacts a task is given. |
-| `NativeRuntime`, `NativeLlmStream`, `NativeMcpServer`, `NativeLineProcess` | Async work: local MCP servers and command-line agents (live on the desktop) and hosted-model streams (used only when `HOSTED_STREAM_TRANSPORT` is `Native`; it is `Ktor`). [`RUST-RUNTIME-DESIGN.md`](RUST-RUNTIME-DESIGN.md), section 3b. |
+| `NativeRuntime`, `NativeLlmStream`, `NativeMcpServer`, `NativeLineProcess` | Async work: local MCP servers and command-line agents (live on the desktop) and hosted-model streams and MCP over HTTP (used only when `HOSTED_STREAM_TRANSPORT` and `MCP_HTTP_CARRIER` are `Native`; both are `Ktor`). [`RUST-RUNTIME-DESIGN.md`](RUST-RUNTIME-DESIGN.md), section 3b. |
 
 `abi_version()` is checked right after the library loads. When a signature changes, raise `ABI_VERSION` in `aive-ffi/src/lib.rs` and `EXPECTED_ABI_VERSION` in `NativeCore.kt` together.
 

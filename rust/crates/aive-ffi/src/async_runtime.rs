@@ -1,7 +1,7 @@
 //! The crossing into `aive-runtime` (docs/RUST-RUNTIME-DESIGN.md, section 3b): one owned
-//! tokio runtime behind [`NativeRuntime`], and the three things Kotlin gives it to do, a
-//! hosted-model stream ([`NativeLlmStream`]), a local MCP server ([`NativeMcpServer`]) and a
-//! program read a line at a time ([`NativeLineProcess`]).
+//! tokio runtime behind [`NativeRuntime`], and the four things Kotlin gives it to do, a
+//! hosted-model stream ([`NativeLlmStream`]), a local MCP server ([`NativeMcpServer`]), a
+//! message to an MCP server over HTTP and a program read a line at a time ([`NativeLineProcess`]).
 //!
 //! - **Kotlin pulls.** Nothing here calls into Kotlin. An exported `async fn` becomes a
 //!   suspend function that waits on a tokio channel; the work itself runs on the runtime's
@@ -18,7 +18,7 @@ use aive_runtime::llm::{
     FailureNature, GeminiDecoder, HttpClient, LlmChunk, LlmError, ResponsesDecoder, StreamDecoder,
     StreamLimits,
 };
-use aive_runtime::mcp::{McpProtocolError, McpStdioClient, StdioConfig};
+use aive_runtime::mcp::{self, McpPost, McpProtocolError, McpStdioClient, StdioConfig};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -159,6 +159,17 @@ pub enum McpServerError {
     },
     /// The runtime was shut down.
     Stopped,
+}
+
+/// What an MCP server answered over HTTP.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct McpHttpReply {
+    /// The HTTP status.
+    pub status: u16,
+    /// The session the server opened, when it named one.
+    pub session_id: Option<String>,
+    /// The body, or the response found in an event stream, as the server wrote it.
+    pub message: Option<String>,
 }
 
 /// What [`NativeLineProcess::next`] returns.
@@ -372,9 +383,32 @@ impl fmt::Debug for NativeRuntime {
     }
 }
 
+/// Ends a task when whoever waits for it stops waiting.
+struct AbortOnDrop(AbortHandle);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 impl NativeRuntime {
     fn phase(&self) -> MutexGuard<'_, Phase> {
         self.phase.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The runtime's handle and its one HTTP client, made on first use.
+    fn http(&self) -> Result<(Handle, HttpClient), Refused> {
+        self.with(|running| {
+            let client = match &running.client {
+                Some(client) => client.clone(),
+                None => {
+                    let made = build_client().map_err(|e| Refused::Failed(e.to_string()))?;
+                    running.client.insert(made).clone()
+                }
+            };
+            Ok((running.runtime.handle().clone(), client))
+        })
     }
 
     /// Runs `f` with the running runtime, starting it if this is its first use.
@@ -420,16 +454,7 @@ impl NativeRuntime {
         headers: HashMap<String, String>,
         body: Vec<u8>,
     ) -> Result<Arc<NativeLlmStream>, LlmStreamError> {
-        let (handle, client) = self.with(|running| {
-            let client = match &running.client {
-                Some(client) => client.clone(),
-                None => {
-                    let made = build_client().map_err(|e| Refused::Failed(e.to_string()))?;
-                    running.client.insert(made).clone()
-                }
-            };
-            Ok((running.runtime.handle().clone(), client))
-        })?;
+        let (handle, client) = self.http()?;
         let request = ChatRequest {
             url,
             api_key: None,
@@ -451,6 +476,35 @@ impl NativeRuntime {
             }),
             task: task.abort_handle(),
         }))
+    }
+
+    /// POSTs one message to an MCP server over HTTP and waits for its reply, reading at most
+    /// `max_response_bytes`. `headers` carry the token. `id` is the request's; without one no message
+    /// is read. No redirect is followed. Cancelling closes the connection.
+    pub async fn post_mcp(
+        &self,
+        url: String,
+        headers: HashMap<String, String>,
+        body: Vec<u8>,
+        id: Option<i64>,
+        max_response_bytes: u32,
+    ) -> Result<McpHttpReply, McpServerError> {
+        let (handle, client) = self.http()?;
+        let post = McpPost {
+            url,
+            headers: headers.into_iter().collect(),
+            body,
+            id,
+            max_response_bytes: usize::try_from(max_response_bytes).unwrap_or(usize::MAX),
+        };
+        let task = handle.spawn(async move { mcp::post(&client, post).await });
+        let _abandoned = AbortOnDrop(task.abort_handle());
+        let reply = task.await.map_err(|_| McpServerError::Stopped)??;
+        Ok(McpHttpReply {
+            status: reply.status,
+            session_id: reply.session_id,
+            message: reply.message,
+        })
     }
 
     /// Starts a local MCP server from a fixed argument list, never through a shell, with exactly
