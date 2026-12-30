@@ -380,7 +380,6 @@ class MainActivity : ComponentActivity() {
                         InstalledGeminiTextGenerationApi(this, fallback)
                     }
                 }
-                val remoteLaunchRequests by AiveRemoteBridge.pendingLaunches.collectAsState()
                 val remoteEventWatchers by AiveRemoteBridge.eventWatchers.collectAsState()
                 val onDeviceSmallTaskPreference = remember { OnDeviceSmallTaskPreference() }
                 var onDeviceSmallTasksEnabled by remember { mutableStateOf(onDeviceSmallTaskPreference.enabled) }
@@ -652,7 +651,7 @@ class MainActivity : ComponentActivity() {
                         azphaltStoreService = azphaltHost.service,
                         azphaltPackageImportRequest = azphaltHost.importRequest,
                         onAzphaltPackageImportHandled = azphaltHost::consumeImport,
-                        externalWorkflowLaunchRequests = remoteLaunchRequests,
+                        externalWorkflowLaunchRequests = AiveRemoteBridge.pendingLaunches,
                         onExternalWorkflowLaunchHandled = AiveRemoteBridge::complete,
                         onRuntimeStateChanged = AiveRemoteBridge::publish,
                         onRunTimelineChanged = if (remoteEventWatchers > 0) AiveRemoteBridge::publishTimeline else null,

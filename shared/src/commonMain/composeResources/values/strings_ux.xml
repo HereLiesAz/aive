@@ -978,7 +978,7 @@
     <string name="device_server_port">Port %1$d is held by another program.</string>
     <string name="device_server_failed">Could not start: %1$s</string>
     <string name="device_agent_server">Agent server</string>
-    <string name="device_agent_server_detail">Other agents can call The Aive on this computer, each with the token.</string>
+    <string name="device_agent_server_detail">Other agents on this device can call The Aive, each with the token.</string>
     <string name="device_provider_card">Describe my Sources in the card</string>
     <string name="device_lan_open">Open to this network</string>
     <string name="device_lan_detail">Other computers still need the token and your allowance.</string>

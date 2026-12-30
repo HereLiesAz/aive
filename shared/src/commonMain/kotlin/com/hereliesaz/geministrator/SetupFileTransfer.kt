@@ -52,7 +52,7 @@ interface SetupSecretStore {
     fun heldRelayChange(secrets: SetupSecrets): String? = null
 
     /**
-     * Whether this host keeps a remote-relay pairing at all (Android does; the remote host service is its own). A host that
+     * Whether this host keeps a remote-relay pairing at all (Android and the desktop do). A host that
      * does not never has a pairing to hold, move or confirm, so the import summary must not say one was imported.
      */
     val storesRemotePairing: Boolean get() = true

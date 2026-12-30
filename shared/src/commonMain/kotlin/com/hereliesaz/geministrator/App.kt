@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import com.hereliesaz.geministrator.azphalt.AzphaltPackageImportRequest
 import com.hereliesaz.geministrator.azphalt.AzphaltStoreService
@@ -80,6 +81,8 @@ import com.hereliesaz.geministrator.duplex.DuplexSessionAttachment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import com.hereliesaz.geministrator.orchestration.DeterministicLocalOrchestrationUtilities
@@ -193,7 +196,7 @@ fun App(
     /** Extra chunk sources (a connected repository) retrieved from beside upstream artifacts. */
     contextChunkSources: List<com.hereliesaz.geministrator.retrieval.ContextChunkSource> = emptyList(),
     /** Workflows another app asked for, oldest first; each is launched once, then handed back. */
-    externalWorkflowLaunchRequests: List<ExternalWorkflowLaunchRequest> = emptyList(),
+    externalWorkflowLaunchRequests: StateFlow<List<ExternalWorkflowLaunchRequest>> = NoExternalLaunches,
     /**
      * Called once per request when its launch has finished: with null after the workflow started,
      * or with a user-facing reason when it could not. Not called when the launch is cancelled
@@ -897,7 +900,9 @@ fun App(
         return true
     }
 
-    LaunchedEffect(runtimeState) { onRuntimeStateChanged(runtimeState) }
+    // Collected, not keyed on the state: a stopped Android screen does not recompose, and its observers still need every state.
+    val currentOnRuntimeStateChanged by rememberUpdatedState(onRuntimeStateChanged)
+    LaunchedEffect(Unit) { snapshotFlow { runtimeState }.collect { currentOnRuntimeStateChanged(it) } }
 
     // Schedules (docs/Scheduled-Workflows.md): the keeper's saved schedules, and the ticker that starts what is due while the app is open.
     val scheduleStore = remember { SettingsWorkflowScheduleStore() }
@@ -974,19 +979,21 @@ fun App(
             withContext(NonCancellable) { currentWebCall?.onWantedChange?.invoke(false) }
         }
     }
-    LaunchedEffect(runtimeState, runtime, onRunTimelineChanged) {
+    LaunchedEffect(runtime, onRunTimelineChanged) {
         val observer = onRunTimelineChanged ?: return@LaunchedEffect
         val activeRuntime = runtime ?: return@LaunchedEffect
-        if (runtimeState !is ApplicationRuntimeState.Live) return@LaunchedEffect
-        val timeline = try {
-            activeRuntime.loadRunTimeline()
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (failure: Exception) {
-            com.hereliesaz.geministrator.log.AppLog.record("App", "The run timeline could not be loaded: ${failure.message ?: failure::class.simpleName}")
-            return@LaunchedEffect
+        snapshotFlow { runtimeState }.collectLatest { shown ->
+            if (shown !is ApplicationRuntimeState.Live) return@collectLatest
+            val timeline = try {
+                activeRuntime.loadRunTimeline()
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                com.hereliesaz.geministrator.log.AppLog.record("App", "The run timeline could not be loaded: ${failure.message ?: failure::class.simpleName}")
+                return@collectLatest
+            }
+            observer(timeline)
         }
-        observer(timeline)
     }
     LaunchedEffect(runtime) { onRuntimeAvailable(runtime) }
     // Host-lifetime only: no service, alarm, headless wake or inference without the local opt-in.
@@ -1042,27 +1049,36 @@ fun App(
     // Requests whose launch finished here. The host drops them from its queue asynchronously, so
     // this keeps a finished request from being launched twice in the meantime.
     val handledExternalRequestIds = remember { mutableSetOf<Long>() }
-    handledExternalRequestIds.retainAll(externalWorkflowLaunchRequests.mapTo(hashSetOf()) { it.requestId })
-    val nextExternalRequest = externalWorkflowLaunchRequests.firstOrNull { it.requestId !in handledExternalRequestIds }
+    val currentOnExternalLaunchHandled by rememberUpdatedState(onExternalWorkflowLaunchHandled)
+    val launchExternal by rememberUpdatedState({ request: ExternalWorkflowLaunchRequest, existingProject: Project? ->
+        launchObjective(request.projectName, request.objective, request.repository, emptyList(), existingProject, request.objectiveProvenance) { failure ->
+            handledExternalRequestIds += request.requestId
+            currentOnExternalLaunchHandled(
+                request.requestId,
+                failure?.let { it.message ?: it::class.simpleName ?: "Launch failed" },
+            )
+        }
+    })
 
     // External requests wait for a runtime and for any launch in progress, then go through the
     // same path as the launch form, each in a new project unless one is open without a run.
     // The request is handed back only once its launch finished, with the failure if it failed.
-    LaunchedEffect(nextExternalRequest?.requestId, runtime, launching) {
-        val request = nextExternalRequest ?: return@LaunchedEffect
+    // A loop, not effects keyed on the queue: a stopped Android screen keeps its coroutines but does
+    // not recompose, and a request that arrives then must still start.
+    LaunchedEffect(runtime, externalWorkflowLaunchRequests) {
         val activeRuntime = runtime ?: return@LaunchedEffect
-        if (launching) return@LaunchedEffect
-        // Read the runtime's own state: runtimeState is filled asynchronously after a (re)load and
-        // can still say Loading here, which would open a new project beside an open, empty one.
-        val loaded = activeRuntime.state.first { it !is ApplicationRuntimeState.Loading }
-        if (launching || runtime !== activeRuntime) return@LaunchedEffect
-        val existingProject = (loaded as? ApplicationRuntimeState.NoRun)?.project
-        launchObjective(request.projectName, request.objective, request.repository, emptyList(), existingProject, request.objectiveProvenance) { failure ->
-            handledExternalRequestIds += request.requestId
-            onExternalWorkflowLaunchHandled(
-                request.requestId,
-                failure?.let { it.message ?: it::class.simpleName ?: "Launch failed" },
-            )
+        while (true) {
+            val request = externalWorkflowLaunchRequests.first { queue ->
+                handledExternalRequestIds.retainAll(queue.mapTo(hashSetOf()) { it.requestId })
+                queue.any { it.requestId !in handledExternalRequestIds }
+            }.first { it.requestId !in handledExternalRequestIds }
+            snapshotFlow { launching }.first { !it }
+            // Read the runtime's own state: runtimeState is filled asynchronously after a (re)load and
+            // can still say Loading here, which would open a new project beside an open, empty one.
+            val loaded = activeRuntime.state.first { it !is ApplicationRuntimeState.Loading }
+            val withdrawn = externalWorkflowLaunchRequests.value.none { it.requestId == request.requestId }
+            if (launching || withdrawn || request.requestId in handledExternalRequestIds) continue
+            launchExternal(request, (loaded as? ApplicationRuntimeState.NoRun)?.project)
         }
     }
 
@@ -1767,6 +1783,9 @@ private class PendingPlanDecision(
 
 /** How long the field stays on screen after the keeper starts a reviewed plan, so the first step's egg is seen to hatch. */
 private const val HATCH_HOLD_MILLIS = 1_400L
+
+/** What a host with nobody to take launches from passes to [App]: a queue that stays empty. */
+private val NoExternalLaunches: StateFlow<List<ExternalWorkflowLaunchRequest>> = MutableStateFlow(emptyList())
 
 /** An [androidx.compose.foundation.Indication] that draws nothing (HG2Gui: no press, hover or focus state). */
 private object NoPressIndication : androidx.compose.foundation.IndicationNodeFactory {
