@@ -3265,8 +3265,16 @@ class ApplicationRuntime private constructor(
         if (run.cycleJob?.isActive == true) return
         run.cycleJob = runtimeScope.launch {
             var consecutiveFailures = 0
+            var countedAt = nowEpochMillis()
             while (isActive) {
                 delay(CYCLE_INTERVAL_MILLIS)
+                // Hive run time, which is what ages discarded claims. Paused and waiting hives do not count, nor a sleeping device.
+                val now = nowEpochMillis()
+                val ran = run.current.state.run
+                if (ran.status == WorkflowRunStatus.Running && ran.globalPause == null && ran.keeperPause == null) {
+                    runCatchingCancellable { collectiveEvidence.accrueRunTime((now - countedAt).coerceIn(0, MAX_COUNTED_GAP_MILLIS)) }
+                }
+                countedAt = now
                 var failed = false
                 run.lock.withLock {
                     val snapshot = run.current
@@ -3884,6 +3892,7 @@ class ApplicationRuntime private constructor(
 
     companion object {
         private const val CYCLE_INTERVAL_MILLIS = 1_000L
+        private const val MAX_COUNTED_GAP_MILLIS = 5 * 60_000L
         private const val QUEEN_REVIEW_REFRESH_MILLIS = 2_000L
         private const val QUEEN_SUGGEST_REFRESH_MILLIS = 5_000L
         private const val TRAINING_USAGE_REFRESH_MILLIS = 60_000L

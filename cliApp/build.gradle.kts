@@ -25,6 +25,13 @@ application {
     applicationName = "aive"
 }
 
+// The distributions carry the licences and third-party notices at their root.
+distributions.main {
+    contents {
+        from(rootProject.layout.projectDirectory) { include("LICENSE", "NOTICE", "LICENSING", "THIRD_PARTY_NOTICES.md") }
+    }
+}
+
 // Compose publishes a small redirect stub under the same file name as the real jar (org.jetbrains.compose.runtime and androidx.compose.runtime
 // both give runtime-desktop-<version>.jar, and so on for the other compose modules), which made installDist and the distributions fail on a
 // duplicate entry. Of the runtime classpath files that share a name, only the largest (the real one) is distributed.

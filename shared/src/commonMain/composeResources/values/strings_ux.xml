@@ -1357,7 +1357,15 @@
     <string name="places_starved_roles">Starved roles</string>
     <string name="places_starved_roles_switch">Switch off roles that starve</string>
     <string name="places_starved_roles_note">A hatched role starves when the steps after it keep leaving its work unused. When a swarm ends, a starved role that no saved hive names is switched off. Nothing is deleted: it goes back under New, where you can adopt it again.</string>
+    <string name="settings_section_licences">Licences</string>
+    <string name="sectionlead_licences">What the app is made of, and on what terms</string>
+    <string name="licences_app">This app</string>
+    <string name="licences_third_party">Other people's work</string>
+    <string name="licences_notice">Notice</string>
+    <string name="licences_layout">Which licence covers what</string>
     <string name="places_queen_score">The Queen's score</string>
+    <string name="places_loop_overdue">The self-improvement swarm has not examined itself in over three weeks.</string>
+    <string name="places_loop_skipped">The self-improvement swarm did not examine itself last time.</string>
     <string name="places_queen_score_summary">How well the calls have gone</string>
     <string name="sources_menu_list">Your Sources</string>
     <string name="sources_menu_list_summary">Connect, switch and order them</string>
@@ -1450,7 +1458,7 @@
     <string name="confirm_remove_notes">Remove the notes waiting to be sent?</string>
     <string name="confirm_remove_program">Remove %1$s? It stops working for you and has to ask again.</string>
     <string name="confirm_remove_written">Remove what was written for %1$s? Those files are deleted.</string>
-    <string name="confirm_forget_claim">Forget this claim? It cannot be brought back.</string>
+    <string name="confirm_forget_claim">Forget this claim? It stops being shown or used now, and is deleted after 24 hours of swarm time.</string>
     <string name="confirm_clear_log">Clear the log, and the saved copy of it?</string>
     <string name="schedules_run_requested">Asked to start; it begins within a minute.</string>
     <string name="entire_clone_title">Clone a repository</string>

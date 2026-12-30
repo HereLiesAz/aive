@@ -1306,6 +1306,9 @@ fun App(
                                 },
                                 children = { evolveChildrenOf(active.persistence.roles.all()) },
                                 proposalChanges = improvementStore.changes,
+                                loopStanding = {
+                                    com.hereliesaz.geministrator.workflow.improvement.LoopObligation.standing(improvementStore.state(), kotlin.time.Clock.System.now().toEpochMilliseconds())
+                                },
                                 proposals = {
                                     val candidates = com.hereliesaz.geministrator.template.DeviceTemplates.revisions()
                                         .filter { it.status == com.hereliesaz.geministrator.template.TemplateStatus.Candidate }.mapNotNull { it.proposalId }.toSet()
@@ -1571,6 +1574,7 @@ fun App(
                         localAgents = com.hereliesaz.geministrator.providers.cli.LocalCliAgentHost.current != null,
                         // The log and its saved copy are the app's own: every platform has the setting.
                         log = true,
+                        licences = true,
                         setup = projectFileService?.let { files ->
                             runtime?.let { activeRuntime ->
                                 SetupActions(

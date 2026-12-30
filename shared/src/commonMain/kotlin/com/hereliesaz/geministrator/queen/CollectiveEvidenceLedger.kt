@@ -50,6 +50,10 @@ internal data class EvidenceEntry(
     val declaredBasis: DeclaredBasis? = null,
     /** Unverified reference IDs the sender cited (as on a peer note). */
     val citedRefs: List<String> = emptyList(),
+    /** Discarded: shown nowhere and used by nothing ([EvidenceBook.kept]), and deleted once [EvidenceBook.aged] has counted enough. */
+    val forgotten: Boolean = false,
+    /** Hive run time counted since the entry was discarded. */
+    val forgottenRunMillis: Long = 0,
 )
 
 /**
@@ -119,6 +123,25 @@ internal data class EvidenceBook(
     /** Journal entries are not visible evidence and never enter the Keeper's snapshot. */
     val pendingArtifacts: List<PendingArtifactEvidence> = emptyList(),
 ) {
+    /** The book every reader sees: without the forgotten entries and the assessments that touch them. */
+    fun kept(): EvidenceBook {
+        val gone = entries.filter { it.forgotten }.map { it.id }.toSet()
+        return if (gone.isEmpty()) this else copy(entries = entries.filterNot { it.id in gone },
+            reviews = reviews.filterNot { it.targetId in gone || it.relatedId in gone })
+    }
+
+    /** Discard [ids]; writers keep the whole book until [aged] deletes them. */
+    fun setAside(ids: Set<String>): EvidenceBook =
+        copy(entries = entries.map { if (it.id in ids) it.copy(forgotten = true) else it })
+
+    /** [millis] more of hive run time: a discarded entry that has had [life] of it is deleted, with its assessments. */
+    fun aged(millis: Long, life: Long): EvidenceBook {
+        val older = entries.map { if (it.forgotten) it.copy(forgottenRunMillis = it.forgottenRunMillis + millis) else it }
+        val gone = older.filter { it.forgotten && it.forgottenRunMillis >= life }.map { it.id }.toSet()
+        return copy(entries = older.filterNot { it.id in gone },
+            reviews = reviews.filterNot { it.targetId in gone || it.relatedId in gone })
+    }
+
     /**
      * Discover local candidates for an advisory issue, not conclusions about the evidence.
      * Uses the existing deterministic routing similarity on questions only. No model call,
@@ -172,7 +195,7 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
 
     /** One issue per host turn, not per specialist. */
     fun issueId(): String = identity()
-    suspend fun snapshot(): EvidenceBook = mutex.withLock { read().copy(pendingArtifacts = emptyList()) }
+    suspend fun snapshot(): EvidenceBook = mutex.withLock { read().kept().copy(pendingArtifacts = emptyList()) }
 
     /**
      * Return durable, bounded evidence explicitly associated with this conversation, plus
@@ -189,7 +212,7 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
         conversation: String, automatic: Boolean = false, automaticOnly: Boolean = false,
     ): LinkedConversationObservations = mutex.withLock {
         require(!automaticOnly || automatic)
-        val book = read()
+        val book = read().kept()
         val opinions = book.entries.filter { it.conversationId == conversation && it.kind == EvidenceKind.Opinion }
         val opinionById = opinions.associateBy { it.id }
         val byId = book.entries.associateBy { it.id }
@@ -443,7 +466,7 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
     suspend fun dependencyProcessObservations(
         run: WorkflowRun, allowedReports: List<ArtifactRef>, artifacts: ArtifactRepository,
     ): List<PromptContextBlock> = mutex.withLock {
-        val book = read()
+        val book = read().kept()
         val scope = workflowEvidenceScope(run)
         val current = run.taskRuns.values.flatMap { it.artifacts }.toSet()
         val reports = allowedReports.filter { it.kind == ArtifactKind.TestResult && it in current }
@@ -504,7 +527,7 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
     /**
      * Retain a peer's claim with its declared basis. The stored kind never exceeds the label:
      * Observation is a cited claim (not a host Observation), Inference a hypothesis, Opinion an opinion.
-     * Bounded: past [MAX_PEER_CLAIMS] the oldest peer claims (and their reviews) are dropped.
+     * Bounded: past [MAX_PEER_CLAIMS] the oldest peer claims are discarded, as if forgotten.
      */
     suspend fun recordPeerClaim(issue: String, question: String, text: String, senderRole: String,
         basis: DeclaredBasis, refs: List<String> = emptyList()): EvidenceEntry = mutex.withLock {
@@ -517,17 +540,15 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
             clean("Peer claim from $senderRole", 512), now(), declaredBasis = basis,
             citedRefs = refs.map { clean(it, 64) }.filter { it.isNotBlank() }.distinct().take(4))
         require(entry.question.isNotBlank() && entry.text.isNotBlank())
-        val book = read()
-        val all = book.entries + entry
-        val overflow = all.filter { it.declaredBasis != null }.dropLast(MAX_PEER_CLAIMS).map { it.id }.toSet()
-        write(book.copy(entries = all.filterNot { it.id in overflow },
-            reviews = book.reviews.filterNot { it.targetId in overflow || it.relatedId in overflow }))
+        val book = read().let { it.copy(entries = it.entries + entry) }
+        val overflow = book.kept().entries.filter { it.declaredBasis != null }.dropLast(MAX_PEER_CLAIMS).map { it.id }.toSet()
+        write(book.setAside(overflow))
         entry
     }
 
     /** Support and contradiction links touching a claim, both directions, none overwritten. */
     suspend fun links(id: String): List<EvidenceReview> = mutex.withLock {
-        read().reviews.filter { (it.targetId == id || it.relatedId == id) &&
+        read().kept().reviews.filter { (it.targetId == id || it.relatedId == id) &&
             it.relation in setOf(EvidenceRelation.Supports, EvidenceRelation.Contradicts) }
     }
 
@@ -561,8 +582,9 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
     suspend fun review(target: String, related: String?, relation: EvidenceRelation, reason: String): EvidenceReview =
         mutex.withLock {
             val book = read()
-            require(book.entries.any { it.id == target })
-            val evidence = related?.let { id -> book.entries.singleOrNull { it.id == id } ?: error("Evidence not found") }
+            val kept = book.kept()
+            require(kept.entries.any { it.id == target })
+            val evidence = related?.let { id -> kept.entries.singleOrNull { it.id == id } ?: error("Evidence not found") }
             require(related != target)
             when (relation) {
                 EvidenceRelation.Supports, EvidenceRelation.Contradicts, EvidenceRelation.Relevant -> require(evidence != null)
@@ -576,11 +598,20 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
             review
         }
 
-    /** Explicit evidence erasure removes dangling assessments without changing memory recall. */
-    suspend fun forget(id: String) = mutex.withLock {
+    /** The keeper discards an entry: it and its assessments reach nothing from now on. Memory recall is unchanged. */
+    suspend fun forget(id: String) = mutex.withLock { write(read().setAside(setOf(id))) }
+
+    /** Run time not yet written; banked a minute at a time, so a cycling hive does not rewrite the book every second. */
+    private var unbankedRunMillis = 0L
+
+    /** A hive ran for [millis]. Discarded entries age by it and are deleted at [DISCARDED_LIFE_MILLIS]; hives add up. */
+    suspend fun accrueRunTime(millis: Long) = mutex.withLock {
+        if (millis <= 0) return@withLock
+        unbankedRunMillis += millis
+        if (unbankedRunMillis < RUN_TIME_BANK_MILLIS) return@withLock
         val book = read()
-        write(book.copy(entries = book.entries.filterNot { it.id == id },
-            reviews = book.reviews.filterNot { it.targetId == id || it.relatedId == id }))
+        if (book.entries.any { it.forgotten }) write(book.aged(unbankedRunMillis, DISCARDED_LIFE_MILLIS))
+        unbankedRunMillis = 0
     }
     suspend fun clear() = mutex.withLock { storage.remove(KEY) }
 
@@ -588,6 +619,8 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
         const val KEY = "aive.collective.evidence.v1"
         const val MAX_PENDING_ARTIFACTS = 256
         const val MAX_PEER_CLAIMS = 200
+        const val DISCARDED_LIFE_MILLIS = 24L * 3_600_000
+        const val RUN_TIME_BANK_MILLIS = 60_000L
         /** Conservative local topic-routing threshold, not a credibility or argument score. */
         const val AUTO_TOPIC_SIMILARITY = 0.65f
     }

@@ -215,6 +215,7 @@ sqldelight {
 // compose-resources root under files/aive-docs/ with an index.txt of their names (resources cannot be listed at run time), so
 // the queen can read how the app works (retrieval/AiveDocsChunkSource.kt). There is no checked-in copy. The directory is wired
 // through compose.resources.customDirectory with the task as its provider, so every resource task depends on it by itself.
+// The same task packs the licence files under files/legal/, so every app carries them (Licences.kt shows them).
 val aiveDocsResourcesRoot = layout.buildDirectory.dir("generated/aiveDocs/composeResources")
 val bundleAiveDocs = tasks.register("bundleAiveDocs") {
     val readme = rootProject.layout.projectDirectory.file("README.md").asFile
@@ -227,6 +228,8 @@ val bundleAiveDocs = tasks.register("bundleAiveDocs") {
     inputs.files(rootProject.fileTree("docs") { include("*.md") }).withPropertyName("aiveDocs")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     if (readme.isFile) inputs.file(readme).withPropertyName("aiveReadme")
+    val legal = listOf("LICENSE", "NOTICE", "LICENSING", "THIRD_PARTY_NOTICES.md").map { rootProject.layout.projectDirectory.file(it).asFile }
+    inputs.files(legal).withPropertyName("legalFiles").withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.dir(rootDir)
     doLast {
         val root = rootDir.get().asFile
@@ -248,6 +251,8 @@ val bundleAiveDocs = tasks.register("bundleAiveDocs") {
             names += "docs/$safe"
         }
         target.resolve("index.txt").writeText(names.joinToString("\n") + "\n")
+        // A missing licence file fails the build rather than shipping without it.
+        legal.forEach { f -> f.copyTo(root.resolve("files/legal/${f.name}"), overwrite = true) }
     }
 }
 

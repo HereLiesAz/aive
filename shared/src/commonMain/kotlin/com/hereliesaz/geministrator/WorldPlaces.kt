@@ -3,6 +3,7 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.workflow.improvement.ProposalStatus
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementSource
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementProposal
+import com.hereliesaz.geministrator.workflow.improvement.LoopObligation
 import com.hereliesaz.geministrator.resources.adopt_already_decided
 import com.hereliesaz.geministrator.resources.adopt_breaks_loop
 import com.hereliesaz.geministrator.resources.adopt_cannot
@@ -35,6 +36,8 @@ import com.hereliesaz.geministrator.resources.places_suggestions_available
 import com.hereliesaz.geministrator.resources.places_suggestions_new_empty
 import com.hereliesaz.geministrator.resources.places_suggestions_new
 import com.hereliesaz.geministrator.resources.places_queen_score
+import com.hereliesaz.geministrator.resources.places_loop_overdue
+import com.hereliesaz.geministrator.resources.places_loop_skipped
 import com.hereliesaz.geministrator.resources.standing_title
 import com.hereliesaz.geministrator.resources.standing_summary
 import com.hereliesaz.geministrator.resources.places_queen_score_summary
@@ -166,6 +169,8 @@ internal class WorldPlaceActions(
     val children: suspend () -> List<EvolveChild> = { emptyList() },
     /** What the improvement loop, the role history and the habits layer propose (the queen's own suggestions are Asks): waiting, and adopted (so it can be put back). */
     val proposals: suspend () -> List<ProposalRow> = { emptyList() },
+    /** Whether the improvement loop has examined itself lately ([LoopObligation]). */
+    val loopStanding: suspend () -> LoopObligation.Standing = { LoopObligation.Standing.NeverRan },
     /** Changes whenever [proposals] may answer differently. */
     val proposalChanges: StateFlow<Int> = MutableStateFlow(0),
     /** Decides a proposal: adopt, dismiss or put an adopted one back. Null when it went; else a few words on why it did not. */
@@ -763,6 +768,15 @@ private fun EvolvePanel(
             null
         }
     }
+    val loop by produceState(LoopObligation.Standing.NeverRan, reload, proposalChanges) {
+        value = try {
+            actions.loopStanding()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            LoopObligation.Standing.NeverRan
+        }
+    }
     val couldNotDecide = stringResource(Res.string.places_not_decided)
     val couldNotAdopt = stringResource(Res.string.places_not_adopted)
     val scope = rememberLoggedScope()
@@ -773,6 +787,12 @@ private fun EvolvePanel(
         val decisions = stringResource(Res.string.places_decisions) + if (waiting > 0) " $waiting" else ""
         ways(MenuScreen(decisions, null, "evolve-open-decisions") {
             if (waiting == 0) Text(stringResource(Res.string.places_decisions_empty), style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim))
+            // Said only where it is owed: a loop that has never run has nothing to have examined.
+            when (loop) {
+                LoopObligation.Standing.Overdue -> Res.string.places_loop_overdue
+                LoopObligation.Standing.LastCycleSkippedItself -> Res.string.places_loop_skipped
+                LoopObligation.Standing.Examined, LoopObligation.Standing.NeverRan -> null
+            }?.let { Text(stringResource(it), style = deviceDim) }
             val openScreen = remember { mutableStateOf<String?>(null) }
             val score = scoreSummary?.let { words ->
                 MenuScreen(stringResource(Res.string.places_queen_score), stringResource(Res.string.places_queen_score_summary), "evolve-open-score") {

@@ -22,6 +22,8 @@ import com.hereliesaz.geministrator.resources.settings_section_traces
 import com.hereliesaz.geministrator.resources.settings_section_entire
 import com.hereliesaz.geministrator.resources.settings_section_setup_file
 import com.hereliesaz.geministrator.resources.settings_section_log
+import com.hereliesaz.geministrator.resources.settings_section_licences
+import com.hereliesaz.geministrator.resources.sectionlead_licences
 import org.jetbrains.compose.resources.StringResource
 import com.hereliesaz.geministrator.resources.*
 import androidx.compose.foundation.clickable
@@ -71,6 +73,8 @@ internal class SettingsActions(
     val setup: SetupActions? = null,
     /** The log setting is offered (the app turns it on; a test's empty set offers nothing). */
     val log: Boolean = false,
+    /** The licences the app carries are offered to be read (the app turns it on). */
+    val licences: Boolean = false,
 ) {
     /** The last launch failed for want of a working Source: the world's notice offers the way here. */
     val problem: Boolean get() = sources?.problem == true
@@ -110,6 +114,7 @@ internal class SettingsActions(
             SettingsSection.Store.takeIf { store != null },
             SettingsSection.Setup.takeIf { setup != null },
             SettingsSection.Log.takeIf { log },
+            SettingsSection.Licences.takeIf { licences },
         )
 }
 
@@ -144,6 +149,7 @@ internal enum class SettingsSection(val title: StringResource, val group: Settin
     Entire(Res.string.settings_section_entire, SettingsGroup.Settings, Res.string.sectionlead_entire),
     Setup(Res.string.settings_section_setup_file, SettingsGroup.Settings, Res.string.sectionlead_setup),
     Log(Res.string.settings_section_log, SettingsGroup.Settings, Res.string.sectionlead_log),
+    Licences(Res.string.settings_section_licences, SettingsGroup.Settings, Res.string.sectionlead_licences),
 }
 
 /** Settings itself: the few things that are about this device and the app, each its own screen. */
@@ -207,5 +213,6 @@ internal fun SectionScreen(section: SettingsSection, settings: SettingsActions, 
         SettingsSection.Store -> settings.store?.let { StoreSection(it, settings.sources) }
         SettingsSection.Setup -> settings.setup?.let { SetupSection(it) }
         SettingsSection.Log -> LogSection()
+        SettingsSection.Licences -> LicencesSection()
     }
 }
