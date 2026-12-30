@@ -9,6 +9,7 @@ import com.hereliesaz.geministrator.domain.activeRoles
 import com.hereliesaz.geministrator.domain.resolveRoleCollection
 import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.policy.auditEvent
+import com.hereliesaz.geministrator.queen.askQueenRules
 import com.hereliesaz.geministrator.orchestration.OrchestrationAgentRuntime
 import com.hereliesaz.geministrator.orchestration.OrchestrationFailure
 import com.hereliesaz.geministrator.orchestration.OrchestrationPacket
@@ -23,6 +24,32 @@ import com.hereliesaz.geministrator.workflow.WorkflowRunFactory
 import com.hereliesaz.geministrator.workflow.nestedDecision
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import kotlinx.serialization.Serializable
+
+/*
+ * What the planner is told, what a repair may not do and what each step keeps are the queen's, in Rust
+ * (`rust/crates/aive-queen`, `residual`).
+ */
+
+@Serializable
+private data class ResidualFailed(val progress: String?, val blocking: String?)
+
+@Serializable
+private data class ResidualRepairBrief(val currentState: String, val instruction: String, val failureSummary: String)
+
+@Serializable
+private data class ResidualRepair(
+    val completed: List<String>, val current: List<OrchestrationPlanStep>, val repaired: List<OrchestrationPlanStep>,
+)
+
+@Serializable
+private data class ResidualCarried(val id: String, val priorStatus: TaskRunStatus?, val priorAttempt: Int?)
+
+@Serializable
+private data class ResidualMerge(val failedId: String, val failedAttempt: Int, val steps: List<ResidualCarried>)
+
+@Serializable
+private data class ResidualStart(val keepPrior: Boolean, val attempt: Int?)
 
 @OptIn(ExperimentalTime::class)
 suspend fun ApplicationRuntime.repairFailureEscalation(
@@ -50,9 +77,13 @@ suspend fun ApplicationRuntime.repairFailureEscalation(
         .filterValues { it.status == TaskRunStatus.Completed }
         .keys
         .mapTo(mutableSetOf()) { it.value }
+    val brief = askQueenRules<ResidualFailed, ResidualRepairBrief>(
+        "residual.repairBrief",
+        ResidualFailed(failedTaskRun.progressMessage, failedTaskRun.blockingReason?.message),
+    )
     val packet = OrchestrationPacket(
         objective = presentation.run.objective,
-        currentState = "failure-escalation",
+        currentState = brief.currentState,
         acceptanceCriteria = presentation.definition.tasks
             .flatMap { task -> task.acceptanceCriteria.map { it.description } }
             .distinct(),
@@ -86,13 +117,11 @@ suspend fun ApplicationRuntime.repairFailureEscalation(
         failures = listOf(
             OrchestrationFailure(
                 stepId = taskDefinitionId.value,
-                summary = failedTaskRun.progressMessage
-                    ?: failedTaskRun.blockingReason?.message
-                    ?: "Executor failed after retries",
+                summary = brief.failureSummary,
                 attempt = failedTaskRun.attempt,
             ),
         ),
-        instruction = "Repair the failed remainder of the plan. Every completed step must remain in the plan unchanged by id so its existing artifacts remain valid. Revise only work that has not completed.",
+        instruction = brief.instruction,
     )
 
     val memory = com.hereliesaz.geministrator.memory.DirectChatMemory(
@@ -103,17 +132,10 @@ suspend fun ApplicationRuntime.repairFailureEscalation(
     } finally {
         memory.flushReplies()
     }
-    val repairedById = repairPlan.steps.associateBy { it.id }
-    require(completedTaskIds.all(repairedById::containsKey)) {
-        "Plan repair attempted to discard completed work"
-    }
-    packet.currentPlan
-        .filter { it.id in completedTaskIds }
-        .forEach { completed ->
-            require(repairedById.getValue(completed.id) == completed) {
-                "Plan repair attempted to rewrite completed step ${completed.id}"
-            }
-        }
+    askQueenRules<ResidualRepair, String?>(
+        "residual.repairProblem",
+        ResidualRepair(completedTaskIds.toList(), packet.currentPlan, repairPlan.steps),
+    )?.let { throw IllegalArgumentException(it) }
 
     val repairedDefinition = OrchestratedWorkflowFactory.create(
         id = presentation.definition.id,
@@ -161,13 +183,24 @@ suspend fun ApplicationRuntime.repairFailureEscalation(
         parentWorkflowRunIds = approvedRun.parentWorkflowRunIds,
         objectiveProvenance = approvedRun.objectiveProvenance,
     )
-    val mergedTaskRuns = freshRun.taskRuns.mapValues { (taskId, freshTaskRun) ->
-        val prior = approvedRun.taskRuns[taskId]
-        when {
-            prior?.status == TaskRunStatus.Completed -> prior
-            taskId == taskDefinitionId -> freshTaskRun.copy(attempt = failedTaskRun.attempt + 1)
-            prior != null -> freshTaskRun.copy(attempt = prior.attempt)
-            else -> freshTaskRun
+    val freshSteps = freshRun.taskRuns.entries.toList()
+    val starts = askQueenRules<ResidualMerge, List<ResidualStart>>(
+        "residual.repairMerge",
+        ResidualMerge(
+            taskDefinitionId.value,
+            failedTaskRun.attempt,
+            freshSteps.map { (taskId, _) ->
+                val prior = approvedRun.taskRuns[taskId]
+                ResidualCarried(taskId.value, prior?.status, prior?.attempt)
+            },
+        ),
+    )
+    val mergedTaskRuns = freshSteps.zip(starts).associate { (fresh, start) ->
+        val (taskId, freshTaskRun) = fresh
+        taskId to if (start.keepPrior) {
+            approvedRun.taskRuns.getValue(taskId)
+        } else {
+            start.attempt?.let { freshTaskRun.copy(attempt = it) } ?: freshTaskRun
         }
     }
     val policyEvents = mutableListOf<WorkflowEvent>()

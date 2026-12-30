@@ -322,14 +322,20 @@ pub(crate) fn check_pure(ask: &CheckAsk) -> Vec<Outcome> {
                     if ask.steps.len() > step_limit(&ask.objective) {
                         Some(format!("The plan has {} steps.", ask.steps.len()))
                     } else {
-                        ask.steps
-                            .iter()
-                            .any(|s| {
-                                s.depends_on
-                                    .iter()
-                                    .any(|d| !by_id.contains_key(d.as_str()) || *d == s.id)
-                            })
-                            .then(|| "A step depends on a step that is not in the plan.".to_owned())
+                        let mut earlier = HashSet::new();
+                        ask.steps.iter().find_map(|s| {
+                            let problem = s.depends_on.iter().find_map(|d| {
+                                if !by_id.contains_key(d.as_str()) || *d == s.id {
+                                    Some("A step depends on a step that is not in the plan.")
+                                } else if !earlier.contains(d.as_str()) {
+                                    Some("A step depends on a step that comes after it.")
+                                } else {
+                                    None
+                                }
+                            });
+                            earlier.insert(s.id.as_str());
+                            problem.map(str::to_owned)
+                        })
                     }
                 }
                 "R-gates" => ungated().map(|s| {
@@ -423,7 +429,8 @@ pub(crate) struct Recorded {
 
 /// Whether a record says there is no pair.
 fn says_none(record: &str) -> bool {
-    after_prefix(record, "none").is_some()
+    after_prefix(record, "none")
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric()))
 }
 
 /// Nothing when the step's record is acceptable, else what is missing.

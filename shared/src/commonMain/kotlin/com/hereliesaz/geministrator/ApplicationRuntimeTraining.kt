@@ -22,7 +22,9 @@ import com.hereliesaz.geministrator.queen.tightenLimits
 import com.hereliesaz.geministrator.queen.trainingApproval
 import com.hereliesaz.geministrator.queen.trainingAdoption
 import com.hereliesaz.geministrator.queen.trainingDefinition
+import com.hereliesaz.geministrator.queen.trainingLaunchWords
 import com.hereliesaz.geministrator.queen.trainingStepText
+import com.hereliesaz.geministrator.queen.trainingVariantName
 import com.hereliesaz.geministrator.template.LaunchRoles
 import com.hereliesaz.geministrator.workflow.WorkflowDefinitionPreparer
 import com.hereliesaz.geministrator.workflow.WorkflowLaunchService
@@ -76,6 +78,7 @@ internal suspend fun ApplicationRuntime.launchTrainingSwarm(
     val usedIds = used.map { it.id }.toSet()
     val stored = storedRoles.filter { it.id in usedIds }
     return try {
+        val words = trainingLaunchWords(parent.name, domain, round)
         WorkflowLaunchService(
             preparer = WorkflowDefinitionPreparer(providerRegistry, used),
             persistence = persistence,
@@ -86,13 +89,12 @@ internal suspend fun ApplicationRuntime.launchTrainingSwarm(
             project = project,
             definition = definition,
             workflowRunId = runId,
-            objective = "Train a specialist ${parent.name} for ${domain.replace('\n', ' ').trim().take(80)}",
+            objective = words.objective,
             nowEpochMillis = now,
             taskRunIdFactory = { id -> TaskRunId("${runId.value}-${id.value}") },
             parentWorkflowRunIds = listOfNotNull(source.id),
         )
-        // The first round is what the keeper asked to see; a later one goes on wherever the keeper is looking.
-        startStored(runId, show = round == 1)
+        startStored(runId, show = words.show)
         // The round is driven from here: the ruling, the challenge, the next round or the offer (ApplicationRuntimeTrainingDriver.kt).
         startTrainingDriver(runId.value)
         runId.value
@@ -145,7 +147,7 @@ internal suspend fun ApplicationRuntime.adoptTrainedSpecialist(
                 false
             } else {
                 persistence.roles.put(
-                    parent.copy(id = id, name = "${parent.name} · ${domain.trim().take(40)}", enabled = true,
+                    parent.copy(id = id, name = trainingVariantName(parent.name, domain), enabled = true,
                         parents = listOf(parent.id), hatchedFromRunId = trainingRunId, inheritedAnatomy = null),
                 )
                 true

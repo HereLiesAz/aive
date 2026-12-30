@@ -784,13 +784,13 @@ mod tests {
             proposal(Source::RoleHistory, Status::Proposed, "Add 2 lessons"),
             proposal(Source::RoleHistory, Status::Dismissed, "Add a lesson"),
             proposal(Source::Habit, Status::Adopted, "Make it a step"),
-            proposal(Source::Queen, Status::Dismissed, "hers"),
+            proposal(Source::Queen, Status::Dismissed, "her own idea"),
         ];
         let text = evidence(&ask);
         assert!(text.contains("run-history heuristics (role instructions): 1 waiting, 0 adopted, 1 dismissed, 0 reverted; recently dismissed: ⟦agent-written: Add a lesson⟧"), "{text}");
         assert!(text.contains("- habits: 0 waiting, 1 adopted"));
         assert!(text.contains("- the loop: 0 waiting"));
-        assert!(!text.contains("hers"));
+        assert!(!text.contains("her own idea"));
     }
 
     #[test]

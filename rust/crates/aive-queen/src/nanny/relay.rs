@@ -95,14 +95,18 @@ pub(crate) fn latest_report(run: &Run) -> Option<Found<'_>> {
     })
 }
 
-/// The latest Antagonist verdict on `report`; a review that names another report is not about it.
+/// The latest Antagonist verdict on `report`; a review that names another report is not about it, and a `pass` must
+/// name this one, as the pause requires: a pass of nothing in particular passed nothing.
 fn verdict_on(run: &Run, report: &Found<'_>) -> Option<String> {
     let reviews = made_by(run, ANTAGONIST_ROLE).filter(|(_, _, review)| {
         matches!(review.kind.as_str(), "HallMonitorReview" | "Review")
-            && review
-                .report_id
-                .as_deref()
-                .is_none_or(|id| id == report.report_id())
+            && match review.report_id.as_deref() {
+                Some(id) => id == report.report_id(),
+                None => !review
+                    .verdict
+                    .as_deref()
+                    .is_some_and(|v| same_ignoring_case(trim(v), "pass")),
+            }
             && review.created_at >= report.artifact.created_at
     });
     let (_, _, review) = newest(reviews)?;

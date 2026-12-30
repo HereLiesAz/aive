@@ -35,7 +35,6 @@ import com.hereliesaz.geministrator.orchestration.PlanDecision
 import com.hereliesaz.geministrator.orchestration.PlanningPhase
 import com.hereliesaz.geministrator.orchestration.PlanningStage
 import com.hereliesaz.geministrator.orchestration.PlanningVerdict
-import com.hereliesaz.geministrator.orchestration.firstStep
 import com.hereliesaz.geministrator.orchestration.reportPlanningStage
 import com.hereliesaz.geministrator.orchestration.PlanReviewer
 import com.hereliesaz.geministrator.orchestration.planReviewNotes
@@ -51,6 +50,8 @@ import com.hereliesaz.geministrator.workflow.improvement.declinedPlanRunId
 import com.hereliesaz.geministrator.workflow.improvement.planScoreBatch
 import com.hereliesaz.geministrator.workflow.WorkflowDefinitionPreparer
 import com.hereliesaz.geministrator.workflow.WorkflowLaunchService
+import com.hereliesaz.geministrator.queen.askQueenRules
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -100,6 +101,16 @@ private class PlanInputs(
             design, supplementalRoles, rolesToPersist, objectiveProvenance, outcome.record, missing, staffing, requireReview,
         )
     }
+
+    /** What the plan is checked against: a launch's plan always records its bisociations. */
+    fun requirementInputs() = com.hereliesaz.geministrator.orchestration.RequirementInputs(
+        objective = objective,
+        objectiveExternal = objectiveProvenance.isUntrusted(),
+        roles = launchRoles,
+        availableRoleIds = plannerRoles.map { it.id.value }.toSet(),
+        requireReview = requireReview,
+        requireBisociation = true,
+    )
 
     fun fingerprint(reviewer: RoleDefinition): String = planInputsFingerprint(
         objective = objective,
@@ -169,12 +180,13 @@ private suspend fun ApplicationRuntime.planInputs(
                 com.hereliesaz.geministrator.orchestration.PLACE_INSTRUCTION,
         )
     } else {
+        val start = askQueenRules<String, PlanLoopRoughDesign>("plan_loop.roughDesign", com.hereliesaz.geministrator.domain.TaskResources.PLAN_INSTRUCTION)
         OrchestrationPacket(
             objective = cleanObjective,
-            currentState = "rough-design",
+            currentState = start.currentState,
             availableAgents = agents,
             currentPlan = design.second.steps,
-            instruction = ROUGH_DESIGN_INSTRUCTION,
+            instruction = start.instruction,
         )
     }).let {
         // Writing and rhetoric steps record a bisociation (docs/Bisociation.md): the planner is told so, and given the unlinked memory pairs there are.
@@ -268,20 +280,22 @@ internal fun newWorkflowInstruction(objective: String, repository: RepositoryRef
         ),
     )
 
+@Serializable
+private data class PlanLoopRoughDesign(val currentState: String, val instruction: String)
+
+@Serializable
+private data class PlanLoopEarned(val scores: Boolean, val reviews: Boolean)
+
 /** The packet with the queen's scores, when there are any. */
 private fun OrchestrationPacket.withScores(scores: List<String>): OrchestrationPacket =
-    if (scores.isEmpty()) this else copy(scoreBreakdown = scores, instruction = instruction + SCORE_INSTRUCTION)
+    if (scores.isEmpty()) this else copy(scoreBreakdown = scores, instruction = instruction + earnedInstruction(PlanLoopEarned(scores = true, reviews = false)))
 
 /** The packet with the queen's earlier reviews, which she reads as she sets up a swarm. */
 private fun OrchestrationPacket.withReviews(reviews: List<String>): OrchestrationPacket =
-    if (reviews.isEmpty()) this else copy(swarmReviews = reviews, instruction = instruction + REVIEW_INSTRUCTION)
+    if (reviews.isEmpty()) this else copy(swarmReviews = reviews, instruction = instruction + earnedInstruction(PlanLoopEarned(scores = false, reviews = true)))
 
-private const val REVIEW_INSTRUCTION =
-    " swarmReviews are your own reviews of earlier swarms, each creature with its mark, and after each the keeper's judgment " +
-        "where one was given, which is separate from yours. Read them before you set up this one."
-
-private const val SCORE_INSTRUCTION =
-    " scoreBreakdown says how your earlier plans and choices of worker scored, run by run and line by line."
+/** Her words for what the planner is given of her record. */
+private fun earnedInstruction(earned: PlanLoopEarned): String = askQueenRules("plan_loop.earned", earned)
 
 /** Makes the run from an approved [plan]: the workflow, the project, the run. */
 @OptIn(ExperimentalTime::class)
@@ -432,55 +446,155 @@ private suspend fun ApplicationRuntime.recordDeclinedPlan(plan: OrchestrationPla
     recordScore { planScoreBatch(it, PlanDecisionScore.Declined, plan.steps.size, declinedPlanRunId(objective, now), now) }
 }
 
-/** The planning stage for the field, from the roles in hand. */
+@Serializable
+private data class PlanLoopStageStep(val roleId: String, val dependsOn: List<String>)
+
+@Serializable
+private data class PlanLoopEnded(val problem: Boolean, val approved: Boolean)
+
+@Serializable
+private data class PlanLoopStageAsk(val staffed: Boolean, val roleIds: List<String>, val steps: List<PlanLoopStageStep>, val ended: PlanLoopEnded?)
+
+/** Places in the launch's roles and the plan's steps. */
+@Serializable
+private data class PlanLoopStage(val planner: Int?, val firstStep: Int?, val firstStepRole: Int?, val verdict: PlanningVerdict?)
+
+/** The planning stage for the field, from the roles in hand; [ended] is the review, once it is over. */
 private fun planningStage(
     inputs: PlanInputs,
     phase: PlanningPhase,
     plan: OrchestrationPlan?,
     round: Int,
     reviewer: RoleDefinition,
-    verdict: PlanningVerdict? = null,
+    ended: PlanReviewOutcome? = null,
 ): PlanningStage {
-    val planner = BuiltInRoles.Planner
-    val first = plan?.firstStep()
+    val staffed = inputs.staffing?.staff?.planner
+    val picked = askQueenRules<PlanLoopStageAsk, PlanLoopStage>(
+        "plan_loop.stage",
+        PlanLoopStageAsk(
+            staffed = staffed != null,
+            roleIds = inputs.launchRoles.map { it.id.value },
+            steps = plan?.steps?.map { PlanLoopStageStep(it.roleId, it.dependsOn) }.orEmpty(),
+            ended = ended?.let { PlanLoopEnded(it.problem != null, it.approved) },
+        ),
+    )
     return PlanningStage(
         phase = phase,
-        planner = inputs.staffing?.staff?.planner ?: inputs.launchRoles.firstOrNull { it.id == planner.id } ?: planner,
+        planner = picked.planner?.let(inputs.launchRoles::get) ?: staffed ?: BuiltInRoles.Planner,
         reviewer = reviewer,
-        firstStepRole = first?.let { step -> inputs.launchRoles.firstOrNull { it.id.value == step.roleId } },
-        firstStepName = first?.name,
+        firstStepRole = picked.firstStepRole?.let(inputs.launchRoles::get),
+        firstStepName = picked.firstStep?.let { checkNotNull(plan).steps[it].name },
         round = round,
-        verdict = verdict,
+        verdict = picked.verdict,
     )
 }
 
-private fun PlanReviewOutcome.verdict(): PlanningVerdict = when {
-    problem != null -> PlanningVerdict.Unreachable
-    approved -> PlanningVerdict.Approved
-    else -> PlanningVerdict.NotApproved
+/** Where a launch's planning stands; hers to read, the app only hands it back. */
+@Serializable
+private data class PlanLoopLaunch(val reviewed: Boolean, val overrideTo: String?, val proposed: Int?, val calls: Int = 0)
+
+@Serializable
+private sealed class PlanLoopLaunchHeard {
+    @Serializable
+    @SerialName("start")
+    data class Start(val reviewed: Boolean) : PlanLoopLaunchHeard()
+
+    @Serializable
+    @SerialName("drafted")
+    data class Drafted(val companions: Boolean, val steps: Int) : PlanLoopLaunchHeard()
+
+    @Serializable
+    @SerialName("parentGate")
+    data class ParentGate(val allowed: Boolean) : PlanLoopLaunchHeard()
+
+    @Serializable
+    @SerialName("raised")
+    data class Raised(val calls: Int, val steps: Int) : PlanLoopLaunchHeard()
+
+    @Serializable
+    @SerialName("decided")
+    data class Decided(val start: Boolean, val resizeRequested: Boolean, val single: Boolean, val calls: Int) : PlanLoopLaunchHeard()
+
+    @Serializable
+    @SerialName("resumed")
+    data class Resumed(val start: Boolean, val resized: Boolean) : PlanLoopLaunchHeard()
 }
 
+@Serializable
+private sealed class PlanLoopLaunchEffect {
+    @Serializable
+    @SerialName("asking")
+    data object Asking : PlanLoopLaunchEffect()
+
+    @Serializable
+    @SerialName("planning")
+    data object Planning : PlanLoopLaunchEffect()
+
+    @Serializable
+    @SerialName("askingAgain")
+    data class AskingAgain(val choice: com.hereliesaz.geministrator.orchestration.PlanSizeChoice) : PlanLoopLaunchEffect()
+
+    @Serializable
+    @SerialName("draft")
+    data class Draft(val append: String?) : PlanLoopLaunchEffect()
+
+    @Serializable
+    @SerialName("unreviewed")
+    data object Unreviewed : PlanLoopLaunchEffect()
+
+    @Serializable
+    @SerialName("parentGate")
+    data class ParentGate(val callsSoFar: Int) : PlanLoopLaunchEffect()
+
+    @Serializable
+    @SerialName("raise")
+    data object Raise : PlanLoopLaunchEffect()
+
+    @Serializable
+    @SerialName("review")
+    data class Review(
+        val planningCalls: Int,
+        val proposed: Int,
+        val overrideTo: com.hereliesaz.geministrator.orchestration.PlanSizeChoice?,
+        val offerResize: Boolean,
+    ) : PlanLoopLaunchEffect()
+
+    @Serializable
+    @SerialName("declined")
+    data object Declined : PlanLoopLaunchEffect()
+
+    @Serializable
+    @SerialName("start")
+    data class Start(val edited: Boolean) : PlanLoopLaunchEffect() {
+        val score: PlanDecisionScore get() = if (edited) PlanDecisionScore.Edited else PlanDecisionScore.StartedAsWritten
+    }
+}
+
+@Serializable
+private data class PlanLoopLaunchAsk(val state: PlanLoopLaunch?, val heard: PlanLoopLaunchHeard)
+
+@Serializable
+private data class PlanLoopLaunchStep(val state: PlanLoopLaunch, val effects: List<PlanLoopLaunchEffect>)
+
+/** What a launch's planning does next (`plan_loop.launch`). */
+private fun planLoopLaunch(state: PlanLoopLaunch?, heard: PlanLoopLaunchHeard): PlanLoopLaunchStep =
+    askQueenRules("plan_loop.launch", PlanLoopLaunchAsk(state, heard))
+
+/** The plan on the card the keeper is answering, and what planning left of it. */
+private class PlanLoopCard(val plan: OrchestrationPlan, val rounds: Int, val notes: PlanningNotes)
+
 /**
- * The plan raised from the queen's [queenDraft] and her companions' drafts ([planFromParents]), or null when the money rule
- * does not allow the extra calls (the first planning call is already made, so [callsSoFar] is one) or nobody else can draft.
+ * The plan raised from the queen's [queenDraft] and her companions' drafts ([planFromParents]). Whether the extra calls may
+ * be made is asked before this (see `plan_loop.launch`).
  */
 private suspend fun ApplicationRuntime.raisePlanFromParents(
     inputs: PlanInputs,
     packet: OrchestrationPacket,
     queen: OrchestrationAgentRuntime,
     queenDraft: OrchestrationPlan,
-    reviewer: PlanReviewer,
-): com.hereliesaz.geministrator.orchestration.ParentedPlan? {
-    if (queen.planners.isEmpty() || reviewGateFor(reviewer, 1) != com.hereliesaz.geministrator.queen.CallDecision.Allow) return null
+): com.hereliesaz.geministrator.orchestration.ParentedPlan {
     reportLaunchProgress("Asking two more planners for their drafts…")
-    val requirementInputs = com.hereliesaz.geministrator.orchestration.RequirementInputs(
-        objective = inputs.objective,
-        objectiveExternal = inputs.objectiveProvenance.isUntrusted(),
-        roles = inputs.launchRoles,
-        availableRoleIds = inputs.plannerRoles.map { it.id.value }.toSet(),
-        requireReview = inputs.requireReview,
-        requireBisociation = true,
-    )
+    val requirementInputs = inputs.requirementInputs()
     val checklist = com.hereliesaz.geministrator.orchestration.Requirements.extract(requirementInputs)
     return com.hereliesaz.geministrator.orchestration.planFromParents(packet, queen, queenDraft) { candidate ->
         com.hereliesaz.geministrator.orchestration.Requirements.checkPure(requirementInputs, candidate, checklist)
@@ -491,7 +605,7 @@ private suspend fun ApplicationRuntime.raisePlanFromParents(
 /**
  * The plan for [inputs], made by [orchestrationRuntime] and, when [review] is set, read by the reviewer, reworked,
  * kept while it waits (with [planStore]) and put to the keeper through [confirmPlan]. Null when the keeper declines.
- * Without a review the planner's plan is returned as it is.
+ * Without a review the planner's plan is returned as it is. What happens next is hers (`plan_loop.launch`).
  */
 @OptIn(ExperimentalTime::class)
 private suspend fun ApplicationRuntime.planAndDecide(
@@ -517,119 +631,138 @@ private suspend fun ApplicationRuntime.planAndDecide(
     try {
         val orchestrationRuntime = memory.planner(rawRuntime, (inputs.staffing?.staff?.planner ?: BuiltInRoles.Planner).id.value)
         val review = rawReview?.let { (model, role) -> memory.reviewer(model, role.id.value) to role }
-        reportLaunchProgress("Asking the planner for a swarm (${inputs.plannerRoles.size} roles available)…")
-        // Only a launch that will be reviewed has a planning field: the planner's egg, the reviewer who hatches from it.
-        review?.let { (_, role) -> reportPlanningStage(planningStage(inputs, PlanningPhase.Planning, null, 0, role)) }
         var packet = inputs.packet
-        var firstPlan = orchestrationRuntime.plan(packet)
-        if (review == null) return ChosenPlan(firstPlan, null, PlanDecisionScore.Unreviewed, memory.chatBank)
-        // A reviewed plan is raised from the queen's draft and two planners' (the parents), when the money rule allows the calls.
-        var parented: com.hereliesaz.geministrator.orchestration.ParentedPlan? = raisePlanFromParents(inputs, packet, orchestrationRuntime, firstPlan, review.first)
-        firstPlan = parented?.plan ?: firstPlan
-        val proposed = firstPlan.steps.size
-        var overrideTo: com.hereliesaz.geministrator.orchestration.PlanSizeChoice? = null
+        var draft: OrchestrationPlan? = null
+        var parented: com.hereliesaz.geministrator.orchestration.ParentedPlan? = null
+        var card: PlanLoopCard? = null
+        var state: PlanLoopLaunch? = null
+        var heard: PlanLoopLaunchHeard = PlanLoopLaunchHeard.Start(reviewed = review != null)
         while (true) {
-            val (reviewer, role) = review
-            val requirementInputs = com.hereliesaz.geministrator.orchestration.RequirementInputs(
-                objective = inputs.objective,
-                objectiveExternal = inputs.objectiveProvenance.isUntrusted(),
-                roles = inputs.launchRoles,
-                availableRoleIds = inputs.plannerRoles.map { it.id.value }.toSet(),
-                requireReview = inputs.requireReview,
-                requireBisociation = true,
-            )
-            val checklist = com.hereliesaz.geministrator.orchestration.Requirements.extract(requirementInputs)
-            val outcome = reviewUntilApproved(
-                packet = packet,
-                firstPlan = firstPlan,
-                planner = orchestrationRuntime,
-                reviewer = reviewer,
-                reviewerName = role.name,
-                instructions = role.instructions,
-                pinnedProviderId = role.preferredProviderId?.value,
-                onStage = { phase, current, round -> reportPlanningStage(planningStage(inputs, phase, current, round, role)) },
-                pureCheck = { candidate ->
-                    com.hereliesaz.geministrator.orchestration.Requirements.checkPure(requirementInputs, candidate, checklist)
-                },
-                // The reviewer asks another Source than the planner's first, and is skipped (the checklist is the whole review) when the caps, a price or the room say so.
-                plannerSource = { orchestrationRuntime.lastSourceId },
-                reviewGate = { callsSoFar -> reviewGateFor(reviewer, callsSoFar) },
-                planningCalls = parented?.calls ?: 1,
-            )
-            val plan = outcome.plan
-            val size = com.hereliesaz.geministrator.orchestration.PlanSizing.measure(inputs.objective, plan)
-            val ruleResults = com.hereliesaz.geministrator.orchestration.Requirements.checkPure(requirementInputs, plan, checklist)
-            val notes = PlanningNotes(
-                record = PlanningRecord(
-                    plannerRole = (inputs.staffing?.staff?.planner ?: BuiltInRoles.Planner).name,
-                    plannerSource = orchestrationRuntime.lastSourceId,
-                    reviewerRole = role.name,
-                    reviewerSource = outcome.reviewerSource,
-                    rounds = outcome.rounds.size,
-                    skipped = outcome.skipped,
-                    checkedByRules = ruleResults.size,
-                    metByRules = ruleResults.count { it.verdict == com.hereliesaz.geministrator.orchestration.RequirementVerdict.Met },
-                    suggestions = outcome.suggestions.size,
-                    sizeLine = com.hereliesaz.geministrator.orchestration.PlanSizing.storyLine(proposed, overrideTo, plan.steps.size, size.bigForSmallGoal),
-                    parentsLine = parented?.storyLine(),
-                ),
-                suggestions = outcome.suggestions,
-            )
-            reportPlanningStage(planningStage(inputs, PlanningPhase.AwaitingKeeper, plan, outcome.rounds.size, role, outcome.verdict()))
-            reportLaunchProgress("Waiting for your decision on the plan…")
-            // Kept while the keeper decides, so a restart does not cost them the plan or the reviewer's reasons.
-            planStore?.setPending(
-                PendingPlanLaunch(
-                    fingerprint = inputs.fingerprint(role),
-                    objective = inputs.objective,
-                    projectName = inputs.projectName,
-                    existingProjectId = inputs.existingProject?.id?.value,
-                    repository = inputs.repository,
-                    parentRunIds = inputs.parentRunIds.map { it.value },
-                    packet = inputs.packet,
-                    plan = plan,
-                    rounds = outcome.rounds.map { StoredPlanRound(it.plan, it.verdict is PlanVerdict.Approve, it.verdict.reasons) },
-                    problem = outcome.problem,
-                    reviewerRoleId = role.id.value,
-                    reviewerName = role.name,
-                    createdAtEpochMillis = Clock.System.now().toEpochMilliseconds(),
-                    savedDefinitionId = inputs.design?.id?.value,
-                    supplementalRoles = inputs.supplementalRoles,
-                    design = inputs.design,
-                    objectiveProvenance = inputs.objectiveProvenance,
-                    notes = notes,
-                    requireReview = inputs.requireReview,
-                    resized = overrideTo != null,
-                    planningBank = memory.chatBank,
-                ),
-            )
-            // The keeper may ask once for the other size: the card's button sets [resize] and answers "do not start", and the plan is made again with that constraint.
-            val resize = com.hereliesaz.geministrator.orchestration.PlanResize()
-            val start = checkNotNull(confirmPlan)(
-                PlanDecision(
-                    inputs.objective, role.name, outcome, inputs.packet.availableAgents.associate { it.id to it.name },
-                    size = size, resize = if (overrideTo == null) resize else null,
-                ),
-            )
-            planStore?.clearPending()
-            if (!start && resize.requested && overrideTo == null) {
-                val choice = size.choice.opposite
-                overrideTo = choice
-                packet = inputs.packet.copy(instruction = inputs.packet.instruction + com.hereliesaz.geministrator.orchestration.PlanSizing.overrideInstruction(choice))
-                reportLaunchProgress("Asking the planner again for ${if (choice == com.hereliesaz.geministrator.orchestration.PlanSizeChoice.One) "one creature" else "a swarm"}…")
-                reportPlanningStage(planningStage(inputs, PlanningPhase.Planning, null, 0, role))
-                firstPlan = orchestrationRuntime.plan(packet)
-                parented = raisePlanFromParents(inputs, packet, orchestrationRuntime, firstPlan, review.first)
-                firstPlan = parented?.plan ?: firstPlan
-                continue
+            val step = planLoopLaunch(state, heard)
+            state = step.state
+            for (effect in step.effects) {
+                when (effect) {
+                    PlanLoopLaunchEffect.Asking ->
+                        reportLaunchProgress("Asking the planner for a swarm (${inputs.plannerRoles.size} roles available)…")
+                    // Only a launch that will be reviewed has a planning field: the planner's egg, the reviewer who hatches from it.
+                    PlanLoopLaunchEffect.Planning ->
+                        review?.let { (_, role) -> reportPlanningStage(planningStage(inputs, PlanningPhase.Planning, null, 0, role)) }
+                    is PlanLoopLaunchEffect.AskingAgain ->
+                        reportLaunchProgress("Asking the planner again for ${if (effect.choice == com.hereliesaz.geministrator.orchestration.PlanSizeChoice.One) "one creature" else "a swarm"}…")
+                    is PlanLoopLaunchEffect.Draft -> {
+                        packet = effect.append?.let { inputs.packet.copy(instruction = inputs.packet.instruction + it) } ?: inputs.packet
+                        val drafted = orchestrationRuntime.plan(packet)
+                        draft = drafted
+                        parented = null
+                        heard = PlanLoopLaunchHeard.Drafted(
+                            companions = review != null && orchestrationRuntime.planners.isNotEmpty(),
+                            steps = drafted.steps.size,
+                        )
+                    }
+                    PlanLoopLaunchEffect.Unreviewed ->
+                        return ChosenPlan(checkNotNull(draft), null, PlanDecisionScore.Unreviewed, memory.chatBank)
+                    // A reviewed plan is raised from the queen's draft and two planners' (the parents), when the money rule allows the calls.
+                    is PlanLoopLaunchEffect.ParentGate -> heard = PlanLoopLaunchHeard.ParentGate(
+                        reviewGateFor(checkNotNull(review).first, effect.callsSoFar) == com.hereliesaz.geministrator.queen.CallDecision.Allow,
+                    )
+                    PlanLoopLaunchEffect.Raise -> {
+                        val raised = raisePlanFromParents(inputs, packet, orchestrationRuntime, checkNotNull(draft))
+                        parented = raised
+                        draft = raised.plan
+                        heard = PlanLoopLaunchHeard.Raised(raised.calls, raised.plan.steps.size)
+                    }
+                    is PlanLoopLaunchEffect.Review -> {
+                        val (reviewer, role) = checkNotNull(review)
+                        val requirementInputs = inputs.requirementInputs()
+                        val checklist = com.hereliesaz.geministrator.orchestration.Requirements.extract(requirementInputs)
+                        val outcome = reviewUntilApproved(
+                            packet = packet,
+                            firstPlan = checkNotNull(draft),
+                            planner = orchestrationRuntime,
+                            reviewer = reviewer,
+                            reviewerName = role.name,
+                            instructions = role.instructions,
+                            pinnedProviderId = role.preferredProviderId?.value,
+                            onStage = { phase, current, round -> reportPlanningStage(planningStage(inputs, phase, current, round, role)) },
+                            pureCheck = { candidate ->
+                                com.hereliesaz.geministrator.orchestration.Requirements.checkPure(requirementInputs, candidate, checklist)
+                            },
+                            // The reviewer asks another Source than the planner's first, and is skipped (the checklist is the whole review) when the caps, a price or the room say so.
+                            plannerSource = { orchestrationRuntime.lastSourceId },
+                            reviewGate = { callsSoFar -> reviewGateFor(reviewer, callsSoFar) },
+                            planningCalls = effect.planningCalls,
+                        )
+                        val plan = outcome.plan
+                        val size = com.hereliesaz.geministrator.orchestration.PlanSizing.measure(inputs.objective, plan)
+                        val ruleResults = com.hereliesaz.geministrator.orchestration.Requirements.checkPure(requirementInputs, plan, checklist)
+                        val notes = PlanningNotes(
+                            record = PlanningRecord(
+                                plannerRole = (inputs.staffing?.staff?.planner ?: BuiltInRoles.Planner).name,
+                                plannerSource = orchestrationRuntime.lastSourceId,
+                                reviewerRole = role.name,
+                                reviewerSource = outcome.reviewerSource,
+                                rounds = outcome.rounds.size,
+                                skipped = outcome.skipped,
+                                checkedByRules = ruleResults.size,
+                                metByRules = ruleResults.count { it.verdict == com.hereliesaz.geministrator.orchestration.RequirementVerdict.Met },
+                                suggestions = outcome.suggestions.size,
+                                sizeLine = com.hereliesaz.geministrator.orchestration.PlanSizing.storyLine(effect.proposed, effect.overrideTo, plan.steps.size, size.bigForSmallGoal),
+                                parentsLine = parented?.storyLine(),
+                            ),
+                            suggestions = outcome.suggestions,
+                        )
+                        reportPlanningStage(planningStage(inputs, PlanningPhase.AwaitingKeeper, plan, outcome.rounds.size, role, outcome))
+                        reportLaunchProgress("Waiting for your decision on the plan…")
+                        // Kept while the keeper decides, so a restart does not cost them the plan or the reviewer's reasons.
+                        planStore?.setPending(
+                            PendingPlanLaunch(
+                                fingerprint = inputs.fingerprint(role),
+                                objective = inputs.objective,
+                                projectName = inputs.projectName,
+                                existingProjectId = inputs.existingProject?.id?.value,
+                                repository = inputs.repository,
+                                parentRunIds = inputs.parentRunIds.map { it.value },
+                                packet = inputs.packet,
+                                plan = plan,
+                                rounds = outcome.rounds.map { StoredPlanRound(it.plan, it.verdict is PlanVerdict.Approve, it.verdict.reasons) },
+                                problem = outcome.problem,
+                                reviewerRoleId = role.id.value,
+                                reviewerName = role.name,
+                                createdAtEpochMillis = Clock.System.now().toEpochMilliseconds(),
+                                savedDefinitionId = inputs.design?.id?.value,
+                                supplementalRoles = inputs.supplementalRoles,
+                                design = inputs.design,
+                                objectiveProvenance = inputs.objectiveProvenance,
+                                notes = notes,
+                                requireReview = inputs.requireReview,
+                                resized = effect.overrideTo != null,
+                                planningBank = memory.chatBank,
+                            ),
+                        )
+                        // The keeper may ask once for the other size: the card's button sets [resize] and answers "do not start", and the plan is made again with that constraint.
+                        val resize = com.hereliesaz.geministrator.orchestration.PlanResize()
+                        val start = checkNotNull(confirmPlan)(
+                            PlanDecision(
+                                inputs.objective, role.name, outcome, inputs.packet.availableAgents.associate { it.id to it.name },
+                                size = size, resize = resize.takeIf { effect.offerResize },
+                            ),
+                        )
+                        planStore?.clearPending()
+                        card = PlanLoopCard(plan, outcome.rounds.size, notes)
+                        heard = PlanLoopLaunchHeard.Decided(start, resize.requested, size.single, outcome.calls)
+                    }
+                    PlanLoopLaunchEffect.Declined -> {
+                        recordDeclinedPlan(checkNotNull(card).plan, inputs.objective)
+                        reportLaunchProgress("The plan was not started")
+                        return null
+                    }
+                    is PlanLoopLaunchEffect.Start -> {
+                        val answered = checkNotNull(card)
+                        reportPlanningStage(planningStage(inputs, PlanningPhase.Started, answered.plan, answered.rounds, checkNotNull(review).second))
+                        return ChosenPlan(answered.plan, answered.notes, effect.score, memory.chatBank)
+                    }
+                }
             }
-            if (!start) {
-                recordDeclinedPlan(plan, inputs.objective)
-                reportLaunchProgress("The plan was not started")
-                return null
-            }
-            reportPlanningStage(planningStage(inputs, PlanningPhase.Started, plan, outcome.rounds.size, role))
-            return ChosenPlan(plan, notes, if (overrideTo == null) PlanDecisionScore.StartedAsWritten else PlanDecisionScore.Edited, memory.chatBank)
         }
     } finally {
         memory.flushReplies()
@@ -776,7 +909,7 @@ suspend fun ApplicationRuntime.resumePendingPlanLaunch(
         problem = pending.problem,
         skipped = pending.notes?.record?.skipped,
     )
-    reportPlanningStage(planningStage(inputs, PlanningPhase.AwaitingKeeper, pending.plan, outcome.rounds.size, role, outcome.verdict()))
+    reportPlanningStage(planningStage(inputs, PlanningPhase.AwaitingKeeper, pending.plan, outcome.rounds.size, role, outcome))
     reportLaunchProgress("Waiting for your decision on the plan…")
     val start = confirmPlan(
         PlanDecision(
@@ -785,17 +918,14 @@ suspend fun ApplicationRuntime.resumePendingPlanLaunch(
         ),
     )
     planStore.clearPending()
-    if (!start) {
+    val answered = planLoopLaunch(null, PlanLoopLaunchHeard.Resumed(start, pending.resized)).effects.single()
+    if (answered !is PlanLoopLaunchEffect.Start) {
         recordDeclinedPlan(pending.plan, inputs.objective)
         reportLaunchProgress("The plan was not started")
         return true
     }
     reportPlanningStage(planningStage(inputs, PlanningPhase.Started, pending.plan, outcome.rounds.size, role))
-    startPlannedWorkflow(
-        inputs, pending.plan, pending.notes,
-        if (pending.resized) PlanDecisionScore.Edited else PlanDecisionScore.StartedAsWritten,
-        pending.planningBank,
-    )
+    startPlannedWorkflow(inputs, pending.plan, pending.notes, answered.score, pending.planningBank)
     return true
 }
 

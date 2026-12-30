@@ -120,11 +120,11 @@ Every line of docs/roadmap.md that can be moved without Az's account, device, se
 - [x] 9. review: SwarmReview, SwarmEvidence.
 - [x] 10. evidence: CollectiveEvidenceLedger, ExternalAnchors, CollectiveSpecialists, CollectiveConversationStore, SpecialistProfileStore, QueenWording, DecisionRules.
 - [x] 11. revision: WorkflowRevision, WorkflowNegotiation.
-- [ ] 12. dispute (step function): Disputes, DeliberationRecord, DeliberationNotes, ReplicationRecord, DisputeTestSwarm.
+- [x] 12. dispute (step function): Disputes, DeliberationRecord, DeliberationNotes, ReplicationRecord, DisputeTestSwarm.
 - [x] 13. collective (step function): CollectiveAnswer. After 10.
-- [ ] 14. plan loop (step function): reviewUntilApproved, planAndDecide. After 2.
-- [ ] 15. training loop (step function): TrainingDriver and its runtime files. After 6 and 12.
-- [ ] 16. residual: the decisions still inline in ApplicationRuntime*.kt, QueenMending, OrchestrationRepairActions, PlanRejectionActions.
+- [x] 14. plan loop (step function): reviewUntilApproved, planAndDecide. After 2.
+- [x] 15. training loop (step function): TrainingDriver and its runtime files. After 6 and 12.
+- [x] 16. residual: the decisions still inline in ApplicationRuntime*.kt, QueenMending, OrchestrationRepairActions, PlanRejectionActions.
 - [x] 17. eval harness: CollectiveEvaluation, CollectiveEvalHarness, ArrangementCultures, CollectiveEvalTasks, ArrangementExperiment.
 
 Traps for every slice: lengths are UTF-16 units; the JVM's `\s \d \b \w (?i)` are ASCII, Rust's are not; `round` is
@@ -136,17 +136,28 @@ memory planning the engine also uses) are the queen.
 
 ### Found while porting (carried over unchanged; fix after the port, each as its own change)
 
-- [ ] Default hive signs drop "nothing failed" when the plan has six or more final steps.
-- [ ] The eight-blocker limit counts Done and Dropped blockers, so a hive that has settled eight never gains another.
-- [ ] The Nanny gate accepts `VERDICT:` anywhere on the first line ("I cannot say VERDICT: APPROVE" approves).
-- [ ] The gate matches `VERDICT:` case-sensitively and the relay does not: `verdict: approve` is refused, then reported unreadable.
-- [ ] An Antagonist `pass` naming no report counts for the relay but not for the pause: she says nothing and no pause opens.
-- [ ] Two Nanny findings with one id carry two rows with that id; a template draft uses the first one's solutions for both.
-- [ ] The revision gate accepts a proposal that drops a step's dependency on a human approval, turns off `holdOutput`, changes
+- [x] Default hive signs drop "nothing failed" when the plan has six or more final steps.
+- [x] The eight-blocker limit counts Done and Dropped blockers, so a hive that has settled eight never gains another.
+- [x] The Nanny gate accepts `VERDICT:` anywhere on the first line ("I cannot say VERDICT: APPROVE" approves).
+- [x] The gate matches `VERDICT:` case-sensitively and the relay does not: `verdict: approve` is refused, then reported unreadable.
+- [x] An Antagonist `pass` naming no report counts for the relay but not for the pause: she says nothing and no pause opens.
+- [x] Two Nanny findings with one id carry two rows with that id; a template draft uses the first one's solutions for both.
+- [x] The revision gate accepts a proposal that drops a step's dependency on a human approval, turns off `holdOutput`, changes
       a `condition` so an approval or check may never run, swaps the verifier role, criteria, `validatorId` or role-approval
-      authority within one policy kind, or adds a `Distributed` placement.
-- [ ] A training domain with no ASCII letter or digit gives an empty slug: that specialist can never be adopted.
-- [ ] A later unreadable `LIMIT` line from the trainer wipes an earlier valid one of its kind.
-- [ ] `LIMIT SPEND: Infinity` is accepted.
-- [ ] A bisociation record that starts with "none" counts as `none`, so an anchor like "nonequilibrium" is refused.
-- [ ] `R-structure` says steps depend only on earlier ones; only unknown ids and self-dependency are rejected.
+      authority within one policy kind, or adds a `Distributed` placement. Fixed: each is now refused, or put to the keeper (condition, placement).
+- [x] A training domain with no ASCII letter or digit gives an empty slug: that specialist can never be adopted.
+- [x] A later unreadable `LIMIT` line from the trainer wipes an earlier valid one of its kind.
+- [x] `LIMIT SPEND: Infinity` is accepted.
+- [x] A bisociation record that starts with "none" counts as `none`, so an anchor like "nonequilibrium" is refused.
+- [x] `R-structure` says steps depend only on earlier ones; only unknown ids and self-dependency are rejected.
+- [x] After the keeper asks for the other plan size, the planning-call count starts again, so earlier calls escape the limit.
+- [x] A plan round that code rejects makes no review call but counts as two at the next review gate.
+- [x] The training report line carried to the next swarm uses the Nanny's first reason, even when her answer revised the
+      ruling or the queen settled a dispute.
+- [x] The training driver starts only at launch and `trainingOffered` is held in memory: after a restart a round is no longer
+      driven, and approving a pending offer adopts nothing.
+- [ ] The Antagonist's audit prompt section "Its ongoing session" lists every role's session, not only the host's.
+
+Review (2026-12-30): slices 0-17 are in `aive-queen` and clippy is clean. Rust tests run only in CI; no Kotlin was compiled
+here. Left in Kotlin by design: model calls, stores, screens, words, store bounds and the one-open-question rule of
+`SessionDialogues`.

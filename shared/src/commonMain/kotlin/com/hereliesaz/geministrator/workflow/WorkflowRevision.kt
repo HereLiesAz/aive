@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.domain.ApprovalPolicy
 import com.hereliesaz.geministrator.domain.EscalationPolicy
 import com.hereliesaz.geministrator.domain.RetryPolicy
 import com.hereliesaz.geministrator.domain.RoleDefinition
+import com.hereliesaz.geministrator.domain.TaskCondition
 import com.hereliesaz.geministrator.domain.TaskContract
 import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.TaskDefinitionId
@@ -55,9 +56,10 @@ sealed interface WorkflowRevisionVerdict {
 
 /**
  * Checks a [WorkflowRevisionProposal] against its base. Pure. Reject when the base is stale, the existing
- * [WorkflowGraphValidator] finds errors, or an approval, verification or approval-step gate was removed or weakened.
- * NeedsKeeper when it adds a tool, an effect, a non-creature executor or more token allowance than the base had, or
- * adds an effectful step. Otherwise Accept. Never applies the revision (docs/THREAT_MODEL.md, invariant 15).
+ * [WorkflowGraphValidator] finds errors, or a gate was removed or weakened: an approval, a verification (another checker
+ * or a criterion missing), an approval step, a held output, or a step's wait on a person's approval.
+ * NeedsKeeper when it adds a tool, an effect, a non-creature executor, a placement on another device, a different run
+ * condition or more token allowance than the base had, adds an effectful step, or weakens recovery. Otherwise Accept. Never applies the revision (docs/THREAT_MODEL.md, invariant 15).
  *
  * The rules are the queen's, in Rust (`aive-queen`, `revision.check`); the fingerprints, the graph validator's findings
  * and each step's resolved executor go in from here.
@@ -90,6 +92,10 @@ object WorkflowRevisionGate {
 
     private fun factsOf(task: TaskDefinition, roles: Collection<RoleDefinition>) = RevisionStep(
         id = task.id.value,
+        dependsOn = task.dependsOn.map { it.value },
+        condition = task.condition,
+        holdOutput = task.holdOutput,
+        placed = isPlaced(task, roles),
         approvalPolicy = task.approvalPolicy,
         verificationPolicy = task.verificationPolicy,
         executor = executorOf(task, roles),
@@ -98,6 +104,12 @@ object WorkflowRevisionGate {
         optional = task.optional,
         contract = task.contract,
     )
+
+    /** True when the step's work, or its role's, may be placed on another device. */
+    private fun isPlaced(task: TaskDefinition, roles: Collection<RoleDefinition>): Boolean {
+        val role = task.roleId?.let { id -> roles.firstOrNull { it.id == id } }
+        return runCatching { task.effectiveExecutor(role) }.getOrNull() is TaskExecutor.Distributed
+    }
 
     /** The executor that does the work, resolved through the step's role; null when it cannot be resolved. */
     private fun executorOf(task: TaskDefinition, roles: Collection<RoleDefinition>): TaskExecutor? {
@@ -124,6 +136,10 @@ object WorkflowRevisionGate {
 @Serializable
 private data class RevisionStep(
     val id: String,
+    val dependsOn: List<String>,
+    val condition: TaskCondition,
+    val holdOutput: Boolean,
+    val placed: Boolean,
     val approvalPolicy: ApprovalPolicy,
     val verificationPolicy: VerificationPolicy,
     val executor: TaskExecutor?,

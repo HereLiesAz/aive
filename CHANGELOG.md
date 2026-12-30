@@ -7,7 +7,10 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 ## Several swarms, learning and remote hosts (2026-12-30)
 
 - Private repository: with your GitHub sign-in, produced files, archived hives and sealed backups can go to `aive-keep`, a private repository on your account. Off until switched on ([Private repository](docs/Private-Repository.md)).
-- **Changed** the queen's rules are moving from Kotlin to Rust, a part at a time; nothing you see changes.
+- **Fixed** a proposed change to a swarm is now refused when it drops a step's wait on your approval, releases a held output, changes who checks a step or removes a check. A new run condition or a move to another device is put to you.
+- **Fixed** bugs found while moving the queen to Rust: a verdict is read only from a line that states one; a pass that names no report passes nothing; planning calls are counted once, also when the plan is made again; settled blockers no longer count against the limit of eight; a plan step may not depend on a later one; a training domain written in any script can be adopted; an endless or unreadable trainer limit is ignored.
+- **Fixed** a training round now goes on after the app is closed and opened again, and approving a specialist offered before the restart adopts it.
+- **Changed** the queen's rules now run in Rust; apart from the fixes here, nothing you see changes.
 - **Added** more than one Antagonist: one for every five creatures, or part of five. Each may put its case for a takeover twice and hold one takeover, and no two go after the same role.
 - **Changed** the queen's review of a swarm no longer ranks the Antagonist among the creatures: it takes no mark.
 - **Added** places: the planner may send several steps as lines to one result. Any one arriving is enough, losing one does not end the swarm while another can still arrive, and the lines do not starve each other.

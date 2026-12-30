@@ -13,7 +13,7 @@ use super::{
 };
 use crate::text::{line, note_id};
 
-/// The most blockers one hive holds.
+/// The most unmet blockers one hive holds.
 const MAX: usize = 8;
 /// The most UTF-16 units a blocker's sentence holds.
 const MAX_SENTENCE: i64 = 160;
@@ -150,7 +150,8 @@ pub(super) fn parse(raw: &str) -> Parsed {
 /// gets the next free `b<n>`.
 fn addition(existing: &[Blocker], wanted: Wanted, templates: &[Template]) -> Option<Blocker> {
     let sentence = line(&wanted.sentence, MAX_SENTENCE);
-    if blank(&sentence) || existing.len() >= MAX {
+    // Only what still holds the hive counts against the limit: a settled blocker makes room.
+    if blank(&sentence) || existing.iter().filter(|b| b.state.unmet()).count() >= MAX {
         return None;
     }
     if existing

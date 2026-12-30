@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.queen
 
+import kotlinx.serialization.Serializable
+
 /*
  * Pure records for institutional adaptation: replication and negative results are kept beside the
  * claim they test, and a settlement is paced so it cannot close before everyone has assessed independently and the
@@ -8,10 +10,10 @@ package com.hereliesaz.geministrator.queen
  * on the same commit (worked out from the evidence ledger each time, so forgetting or retracting a receipt takes it back).
  */
 
-@kotlinx.serialization.Serializable
+@Serializable
 enum class ReplicationResult { Confirmed, Failed, Inconclusive }
 
-@kotlinx.serialization.Serializable
+@Serializable
 data class Replication(val id: Int, val claimId: String, val replicatedBy: String, val result: ReplicationResult, val note: String)
 
 /** What the record says about one claim. A failed replication always appears here: there is no way to leave it out. */
@@ -62,52 +64,65 @@ class ReplicationLog {
     }
 }
 
+@Serializable
+private data class DisputeCompared(val before: String, val after: DisputeResolution)
+
 /**
  * What the ruling made after an investigation's findings were listed says about the option a party named before them ([before],
  * see [settleWithAgreement]). It is a mechanical comparison of outcomes, not a judgement of truth: the same option confirms it, a
  * different one is recorded as a failed replication, and anything that is not an agreed ruling is inconclusive.
  */
-fun replicationOf(before: String, after: DisputeResolution): ReplicationResult {
-    val ruled = (after as? DisputeResolution.Agreed)?.outcome as? DisputeOutcome.Ruled ?: return ReplicationResult.Inconclusive
-    return if (ruled.optionId == before) ReplicationResult.Confirmed else ReplicationResult.Failed
+fun replicationOf(before: String, after: DisputeResolution): ReplicationResult =
+    askQueenRules("dispute.replicationOf", DisputeCompared(before, after))
+
+@Serializable
+private data class DisputeReceipt(val exitCode: Int, val timedOut: Boolean, val started: Boolean, val checkoutCommit: String?)
+
+@Serializable
+private data class DisputeEntry(
+    val id: String, val kind: EvidenceKind, val recordedByKeeper: Boolean, val source: String, val localTest: DisputeReceipt?,
+)
+
+@Serializable
+private data class DisputeBook(val entries: List<DisputeEntry>, val reviews: List<EvidenceReview>)
+
+@Serializable
+internal data class DisputeRerun(val entry: Int, val claim: String, val result: ReplicationResult)
+
+/** What the book's test receipts say: each entry's claim, the runs again, and which entries' claims later ended otherwise. */
+@Serializable
+internal class DisputeReruns(
+    val claims: List<String?>,
+    private val replications: List<DisputeRerun>,
+    /** For each entry, whether a later run of its claim ended otherwise. */
+    val changed: List<Boolean>,
+) {
+    fun replications(book: EvidenceBook): List<Replication> =
+        replications.mapIndexed { i, it -> Replication(i, it.claim, "test run", it.result, book.entries[it.entry].text) }
 }
 
+/** The whole book read in one asking: nothing here is asked for one entry at a time. */
+internal fun testReruns(book: EvidenceBook): DisputeReruns = askQueenRules(
+    "dispute.reruns",
+    DisputeBook(
+        book.entries.map { entry ->
+            DisputeEntry(entry.id, entry.kind, entry.recordedByKeeper, entry.source, entry.localTest?.let {
+                DisputeReceipt(it.exitCode, it.timedOut, it.started, it.checkoutCommit)
+            })
+        },
+        book.reviews,
+    ),
+)
+
 /** The claim a local test receipt makes: how this step's tests end on this commit. Null for a receipt without a checked-out commit. */
-internal fun testClaimId(entry: EvidenceEntry): String? {
-    val commit = entry.localTest?.checkoutCommit ?: return null
-    if (entry.kind != EvidenceKind.Observation || entry.recordedByKeeper) return null
-    val step = entry.source.substringAfter("| task run ", "").substringBefore(" | ").trim()
-    return if (step.isEmpty()) null else "test:$step@${commit.take(12)}"
-}
+internal fun testClaimId(entry: EvidenceEntry): String? = testReruns(EvidenceBook(listOf(entry))).claims.single()
 
 /**
  * Tests run again: for each step and commit, the first receipt that finished is the claim and every later one confirms it (the
  * same pass or fail), fails it (the other one) or is inconclusive (it did not start, or ran out of time). The runner checks the
  * commit out afresh, so the code is the same both times. A retracted receipt counts for nothing. Ids are positions in this list.
  */
-internal fun testReplications(book: EvidenceBook): List<Replication> {
-    val retracted = book.reviews.filter { it.relation == EvidenceRelation.RetractedByKeeper }.mapTo(hashSetOf()) { it.targetId }
-    val first = hashMapOf<String, Boolean>()
-    val out = mutableListOf<Replication>()
-    for (entry in book.entries) {
-        if (entry.id in retracted) continue
-        val claim = testClaimId(entry) ?: continue
-        val receipt = entry.localTest ?: continue
-        val passed = if (receipt.started && !receipt.timedOut) receipt.exitCode == 0 else null
-        val before = first[claim]
-        if (before == null) {
-            if (passed != null) first[claim] = passed
-            continue
-        }
-        val result = when (passed) {
-            null -> ReplicationResult.Inconclusive
-            before -> ReplicationResult.Confirmed
-            else -> ReplicationResult.Failed
-        }
-        out += Replication(out.size, claim, "test run", result, entry.text)
-    }
-    return out
-}
+internal fun testReplications(book: EvidenceBook): List<Replication> = testReruns(book).replications(book)
 
 /** Why a settlement may not close yet. */
 sealed interface ConvergencePacing {
@@ -115,16 +130,25 @@ sealed interface ConvergencePacing {
     data class Wait(val missingAssessments: Set<String>, val roundsRemaining: Int, val unrevealed: Boolean = false) : ConvergencePacing
 }
 
+@Serializable
+private data class DisputePace(
+    val committed: List<String>, val revealed: Boolean, val expected: List<String>, val rounds: Int, val minimum: Int,
+)
+
+@Serializable
+private data class DisputePacing(val mayClose: Boolean, val missing: List<String>, val remaining: Int, val unrevealed: Boolean)
+
 object ConvergencePacingGuard {
     /**
      * A settlement may close only when every expected party has an independent assessment in [ledger] (committed and
      * revealed) and at least [minimumRounds] exchange rounds have elapsed.
      */
     fun check(ledger: AssessmentLedger, expectedParties: Set<String>, roundsElapsed: Int, minimumRounds: Int): ConvergencePacing {
-        val missing = ledger.missing(expectedParties)
-        val remaining = (minimumRounds - roundsElapsed).coerceAtLeast(0)
-        val unrevealed = !ledger.revealed
-        return if (missing.isEmpty() && !unrevealed && remaining == 0) ConvergencePacing.MayClose
-        else ConvergencePacing.Wait(missing, remaining, unrevealed)
+        val pacing = askQueenRules<DisputePace, DisputePacing>(
+            "dispute.pacing",
+            DisputePace(ledger.committed, ledger.revealed, expectedParties.toList(), roundsElapsed, minimumRounds),
+        )
+        return if (pacing.mayClose) ConvergencePacing.MayClose
+        else ConvergencePacing.Wait(pacing.missing.toSet(), pacing.remaining, pacing.unrevealed)
     }
 }

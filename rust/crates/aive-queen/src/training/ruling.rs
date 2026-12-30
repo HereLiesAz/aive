@@ -43,7 +43,7 @@ pub(crate) enum Call {
 }
 
 impl Call {
-    fn word(self) -> &'static str {
+    pub(crate) fn word(self) -> &'static str {
         match self {
             Call::Pass => "PASS",
             Call::Refine => "REFINE",
@@ -53,20 +53,20 @@ impl Call {
 }
 
 /// One ruling: the call, a one-sentence reason and the listed fact it cites. `by_model` false: the fixed rules.
-#[derive(PartialEq, Debug, Serialize)]
+#[derive(Clone, PartialEq, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Ruling {
-    call: Call,
-    reason: String,
-    fact_id: String,
-    by_model: bool,
+    pub(crate) call: Call,
+    pub(crate) reason: String,
+    pub(crate) fact_id: String,
+    pub(crate) by_model: bool,
 }
 
 /// A ruling, or why the keeper has it instead.
 #[derive(PartialEq, Debug, Serialize)]
 pub(crate) struct Settled {
-    ruled: Option<Ruling>,
-    why: Option<&'static str>,
+    pub(crate) ruled: Option<Ruling>,
+    pub(crate) why: Option<&'static str>,
 }
 
 /// The two scores of a reviewer's reply.
@@ -125,7 +125,7 @@ pub(crate) struct FactsAsk {
 
 /// The listed facts a ruling or a challenge may cite, by id: f1 the baseline, f2 the specialist, f3 the cost, f4 the
 /// round, and r1.. the reviewer's findings (each one capped line, marked as untrusted reference).
-fn facts(
+pub(crate) fn facts(
     results: &Results,
     findings: &[String],
     round: i32,
@@ -234,11 +234,11 @@ fn parse_ruling(
 /// A reply to read against the listed facts.
 #[derive(Deserialize)]
 pub(crate) struct ParseAsk {
-    facts: Vec<String>,
-    results: Results,
-    round: i32,
-    limits: Limits,
-    reply: String,
+    pub(crate) facts: Vec<String>,
+    pub(crate) results: Results,
+    pub(crate) round: i32,
+    pub(crate) limits: Limits,
+    pub(crate) reply: String,
 }
 
 fn listed(facts: &[String]) -> IndexSet<&str> {
@@ -257,7 +257,7 @@ pub(crate) fn parse_asked(ask: &ParseAsk) -> Option<Ruling> {
     )
 }
 
-fn listing(prompt: &mut String, facts: &IndexMap<String, String>) {
+pub(crate) fn listing(prompt: &mut String, facts: &IndexMap<String, String>) {
     for (id, text) in facts {
         prompt.push_str(&format!("\n- [{id}] {text}"));
     }
@@ -339,11 +339,11 @@ pub(crate) fn by_rules_asked(ask: &RulesAsk) -> Settled {
 /// A round to rule on, with the Nanny's reply when there was one.
 #[derive(Deserialize)]
 pub(crate) struct SettleAsk {
-    results: Option<Results>,
-    findings: Vec<String>,
-    round: i32,
-    limits: Limits,
-    reply: Option<String>,
+    pub(crate) results: Option<Results>,
+    pub(crate) findings: Vec<String>,
+    pub(crate) round: i32,
+    pub(crate) limits: Limits,
+    pub(crate) reply: Option<String>,
 }
 
 /// The ruling for this round: the Nanny's reply when valid, else the rules, else the keeper.
@@ -369,9 +369,9 @@ pub(crate) fn settle(ask: &SettleAsk) -> Settled {
 /// The ruling to challenge and the facts it may be challenged with.
 #[derive(Deserialize)]
 pub(crate) struct ChallengeAsk {
-    call: Call,
-    reason: String,
-    facts: IndexMap<String, String>,
+    pub(crate) call: Call,
+    pub(crate) reason: String,
+    pub(crate) facts: IndexMap<String, String>,
 }
 
 /// The prompt that asks the antagonist to challenge a ruling with a listed fact, or say it found none.
@@ -392,16 +392,16 @@ pub(crate) fn challenge_prompt(ask: &ChallengeAsk) -> String {
 /// The antagonist's reply to read.
 #[derive(Deserialize)]
 pub(crate) struct CitedAsk {
-    facts: Vec<String>,
-    reply: String,
+    pub(crate) facts: Vec<String>,
+    pub(crate) reply: String,
 }
 
 /// A challenge that cites a listed fact.
-#[derive(PartialEq, Debug, Serialize)]
+#[derive(Clone, PartialEq, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Cited {
-    fact_id: String,
-    text: String,
+    pub(crate) fact_id: String,
+    pub(crate) text: String,
 }
 
 /// The antagonist's challenge: only one that cites a listed fact; anything else is none.
@@ -417,10 +417,10 @@ pub(crate) fn parse_challenge(ask: &CitedAsk) -> Option<Cited> {
 }
 
 /// The Nanny's single answer to a challenge: upheld with a reason, or revised to a ruling.
-#[derive(Default, PartialEq, Debug, Serialize)]
+#[derive(Clone, Default, PartialEq, Debug, Deserialize, Serialize)]
 pub(crate) struct Answer {
-    upheld: Option<String>,
-    revised: Option<Ruling>,
+    pub(crate) upheld: Option<String>,
+    pub(crate) revised: Option<Ruling>,
 }
 
 /// `ANSWER: UPHOLD` with a `REASON:`, or `ANSWER: REVISE` with a `RULING:` and `REASON:` that pass the ruling's
@@ -450,18 +450,18 @@ pub(crate) fn parse_answer(ask: &ParseAsk) -> Option<Answer> {
 #[derive(Deserialize)]
 pub(crate) struct OutcomeAsk {
     /// A challenge that cites a fact was made.
-    cited: bool,
-    answered: bool,
+    pub(crate) cited: bool,
+    pub(crate) answered: bool,
     /// The answer revised the ruling.
-    revised: bool,
-    satisfied: Option<bool>,
+    pub(crate) revised: bool,
+    pub(crate) satisfied: Option<bool>,
 }
 
 /// Whether it is a dispute, and whether the revised ruling is the one in force.
 #[derive(PartialEq, Debug, Serialize)]
 pub(crate) struct Outcome {
-    disputed: bool,
-    revised: bool,
+    pub(crate) disputed: bool,
+    pub(crate) revised: bool,
 }
 
 /// No challenge: the ruling stands. A challenge answered (upheld or revised) stands only if the antagonist says it is
@@ -477,14 +477,14 @@ pub(crate) fn outcome(ask: &OutcomeAsk) -> Outcome {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DisputeAsk {
-    call: Call,
-    reason: String,
-    fact_id: String,
-    text: String,
+    pub(crate) call: Call,
+    pub(crate) reason: String,
+    pub(crate) fact_id: String,
+    pub(crate) text: String,
 }
 
 /// One way out of a dispute.
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub(crate) struct Choice {
     id: &'static str,
     summary: &'static str,
@@ -492,11 +492,11 @@ pub(crate) struct Choice {
 }
 
 /// The dispute for the queen: its question, its three safe ways out and the facts it adds to the listed ones.
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub(crate) struct Dispute {
     question: &'static str,
     options: Vec<Choice>,
-    facts: IndexMap<String, String>,
+    pub(crate) facts: IndexMap<String, String>,
 }
 
 /// Fixed words for the options, never free text.
@@ -537,22 +537,22 @@ pub(crate) fn dispute(ask: &DisputeAsk) -> Dispute {
 /// Where a round stands after its ruling.
 #[derive(Deserialize)]
 pub(crate) struct NextAsk {
-    round: i32,
-    rounds: i32,
-    findings: Vec<String>,
+    pub(crate) round: i32,
+    pub(crate) rounds: i32,
+    pub(crate) findings: Vec<String>,
     /// Why the keeper has it, when no ruling was made.
-    why: Option<String>,
+    pub(crate) why: Option<String>,
     /// The call in force: the one that stands after the challenge, else the ruling's.
-    call: Option<Call>,
-    disputed: bool,
+    pub(crate) call: Option<Call>,
+    pub(crate) disputed: bool,
 }
 
 /// The loop's next step, by name, with what that step alone carries.
 #[derive(PartialEq, Debug, Serialize)]
 pub(crate) struct Next {
-    kind: &'static str,
-    round: i32,
-    findings: Vec<String>,
+    pub(crate) kind: &'static str,
+    pub(crate) round: i32,
+    pub(crate) findings: Vec<String>,
     why: Option<String>,
 }
 
@@ -605,11 +605,11 @@ pub(crate) fn next(ask: NextAsk) -> Next {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SettledAsk {
-    option_id: Option<String>,
-    call: Call,
-    round: i32,
-    rounds: i32,
-    findings: Vec<String>,
+    pub(crate) option_id: Option<String>,
+    pub(crate) call: Call,
+    pub(crate) round: i32,
+    pub(crate) rounds: i32,
+    pub(crate) findings: Vec<String>,
 }
 
 /// What happens after the queen named an option. Anything else, or a dispute that went to the keeper, is the
@@ -627,12 +627,12 @@ pub(crate) fn next_after_dispute(ask: SettledAsk) -> Next {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct NotesAsk {
-    run_id: String,
-    domain: String,
-    kind: String,
+    pub(crate) run_id: String,
+    pub(crate) domain: String,
+    pub(crate) kind: String,
     /// The ruling's reason, for an offer or a stop.
-    reason: Option<String>,
-    scores: Option<(Score, Score)>,
+    pub(crate) reason: Option<String>,
+    pub(crate) scores: Option<(Score, Score)>,
 }
 
 /// One note of hers about a training: the app adds where it leads and the quote's label.

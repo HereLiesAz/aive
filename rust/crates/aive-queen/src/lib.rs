@@ -9,19 +9,23 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 mod collective;
+mod dispute;
 mod eval;
 mod evidence;
 mod improvement;
 mod lifecycle;
 mod nanny;
 mod plan;
+mod plan_loop;
 mod planning;
+mod residual;
 mod review;
 mod revision;
 mod scoring;
 mod signals;
 mod text;
 mod training;
+mod training_loop;
 
 /// Runs `op` on `json`. The error says what was wrong with the call; nothing is kept between calls.
 pub fn call(op: &str, json: &str) -> Result<String, String> {
@@ -38,8 +42,12 @@ pub fn call(op: &str, json: &str) -> Result<String, String> {
         Some(("nanny", name)) => nanny::call(name, json),
         Some(("review", name)) => review::call(name, json),
         Some(("training", name)) => training::call(name, json),
+        Some(("training_loop", name)) => training_loop::call(name, json),
         Some(("plan", name)) => plan::call(name, json),
         Some(("eval", name)) => eval::call(name, json),
+        Some(("plan_loop", name)) => plan_loop::call(name, json),
+        Some(("dispute", name)) => dispute::call(name, json),
+        Some(("residual", name)) => residual::call(name, json),
         _ => Err(unknown(op)),
     }
 }

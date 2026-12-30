@@ -438,12 +438,12 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
         for (report in reports) {
             if (artifacts.get(report.id) == report) exact[report.id] = artifactFingerprint(report)
         }
-        val changed = testReplications(book).filter { it.result == ReplicationResult.Failed }.map { it.claimId }.toSet()
-        val receipts = book.entries.mapNotNull { entry ->
+        val changed = testReruns(book).changed
+        val receipts = book.entries.mapIndexedNotNull { position, entry ->
             entry.localTest?.let { test ->
                 LedgerReceiptFacts(entry.id, entry.kind, entry.recordedByKeeper, test.runScopeDigest, test.reportId?.value,
                     test.reportId?.let { redacted(it.value) }.orEmpty(), test.reportFingerprint, test,
-                    testClaimId(entry) in changed)
+                    changed[position])
             }
         }
         askQueenRules<LedgerReleaseRequest, List<LedgerReceiptBlock>>("evidence.receipts",

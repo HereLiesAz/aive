@@ -13,6 +13,10 @@ use serde::Serialize;
 
 use crate::{read, unknown, write};
 
+pub(crate) use requirements::Verdict;
+pub(crate) use review::MAX_VERDICT_CHARS;
+pub(crate) use shape::{first_step, override_instruction};
+
 mod instruction;
 mod proposer;
 mod requirements;
