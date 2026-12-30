@@ -23,6 +23,11 @@ import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.card_fact_attempt
 import com.hereliesaz.geministrator.workflow.schedule.InMemoryWorkflowScheduleStore
 import kotlin.test.Test
+import com.hereliesaz.geministrator.workflow.schedule.ScheduleCadence
+import com.hereliesaz.geministrator.workflow.schedule.ScheduleTrigger
+import com.hereliesaz.geministrator.workflow.schedule.WorkflowSchedule
+import kotlinx.coroutines.runBlocking
+import kotlin.test.assertEquals
 
 /** A destination is side tabs; a menu inside one is rows, and what they lead to is on a screen of its own. */
 @OptIn(ExperimentalTestApi::class)
@@ -73,6 +78,24 @@ class MenuRowsTest {
         onNodeWithTag("schedule-make").assertExists()
         onNodeWithTag("schedule-new").assertDoesNotExist()
         onNodeWithTag("schedule-back").performClick()
+        onNodeWithTag("schedule-new").assertExists()
+    }
+
+    @Test
+    fun whatStartsAScheduleIsChangedOnAScreenOfItsOwn() = runComposeUiTest {
+        val mail = ScheduleTrigger(ScheduleTrigger.Kind.EmailArrival)
+        val store = InMemoryWorkflowScheduleStore()
+        runBlocking { store.put(WorkflowSchedule("s", "hive", "Mail", "Read it", ScheduleCadence.daily(7), enabled = true, createdAtEpochMillis = 1, trigger = mail)) }
+        setContent { LoadAzphaltFonts(); DialogFrame("Schedules") { SchedulesSection(SchedulesActions(store, hives = { emptyList() }, vet = { null })) } }
+        waitForIdle()
+        onNodeWithTag("schedule-start-s").performClick()
+        onNodeWithTag("schedule-gap-more").performClick()
+        onNodeWithTag("schedule-cap-less").performClick()
+        onNodeWithTag("schedule-start-save").performClick()
+        waitForIdle()
+        val saved = runBlocking { store.all().single() }
+        assertEquals(mail.copy(minIntervalMinutes = 10, dailyCap = 10), saved.trigger)
+        assertEquals(true, saved.enabled)
         onNodeWithTag("schedule-new").assertExists()
     }
 

@@ -2,7 +2,12 @@ package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.resources.confirm_discard_schedules
 import com.hereliesaz.geministrator.resources.confirm_remove_schedule
+import com.hereliesaz.geministrator.resources.schedules_change_start
 import com.hereliesaz.geministrator.resources.schedules_less
+import com.hereliesaz.geministrator.resources.schedules_minutes
+import com.hereliesaz.geministrator.resources.schedules_most_a_day
+import com.hereliesaz.geministrator.resources.schedules_save_start
+import com.hereliesaz.geministrator.resources.schedules_smallest_gap
 import com.hereliesaz.geministrator.resources.schedules_more
 import com.hereliesaz.geministrator.resources.schedules_run_requested
 import com.hereliesaz.geministrator.resources.schedules_every_day_at
@@ -161,6 +166,12 @@ internal fun SchedulesSection(actions: SchedulesActions) {
     // What a switch was refused for, and by which schedule: said under that one.
     var said by remember { mutableStateOf<Pair<String, String>?>(null) }
     var making by remember { mutableStateOf(false) }
+    var changing by remember { mutableStateOf<WorkflowSchedule?>(null) }
+    changing?.let { schedule ->
+        PageHeader(schedule.name, tag = "schedule-start-back") { changing = null }
+        ChangeStart(actions, schedule) { changing = null; reload++ }
+        return
+    }
     // A new schedule has a screen of its own.
     if (making) {
         PageHeader(stringResource(Res.string.schedules_new_schedule), tag = "schedule-back") { making = false }
@@ -198,6 +209,7 @@ internal fun SchedulesSection(actions: SchedulesActions) {
                 schedule.lastNote?.let { Text(scheduleNoteLine(it), style = deviceDim) }
                 Row {
                     HudAction(stringResource(Res.string.schedules_run_now), { scope.launch { actions.store.update(schedule.id) { it.copy(runNowRequested = true) }; reload++ } }, tag = "schedule-run-${schedule.id}")
+                    HudAction(stringResource(Res.string.schedules_change_start), { changing = schedule }, tag = "schedule-start-${schedule.id}")
                     ConfirmAction(stringResource(Res.string.schedules_remove), stringResource(Res.string.confirm_remove_schedule, schedule.name), "schedule-remove-${schedule.id}") { scope.launch { actions.store.remove(schedule.id); reload++ } }
                 }
             }
@@ -254,18 +266,113 @@ private fun WebCallRows(webCall: WebCallSetting?, schedule: WorkflowSchedule) {
     }
 }
 
+/** What starts a schedule while the keeper is choosing it: [from] as it is, or the defaults of a new one. */
+private class StartChoice(from: WorkflowSchedule?) {
+    private val was = from?.trigger ?: ScheduleTrigger()
+    var trigger by mutableStateOf(was.kind)
+    var cadenceKind by mutableStateOf(from?.cadence?.kind ?: ScheduleCadence.Kind.Daily)
+    var hours by mutableIntStateOf(from?.cadence?.takeIf { it.kind == ScheduleCadence.Kind.EveryHours }?.everyHours ?: 6)
+    var hour by mutableIntStateOf(from?.cadence?.hourUtc ?: 7)
+    var day by mutableIntStateOf(from?.cadence?.dayOfWeek ?: 1)
+    var mailFilter by mutableStateOf(was.mailFilter)
+    var gapMinutes by mutableIntStateOf(was.minIntervalMinutes)
+    var dailyCap by mutableIntStateOf(was.dailyCap)
+
+    fun cadence(): ScheduleCadence = when (cadenceKind) {
+        ScheduleCadence.Kind.EveryHours -> ScheduleCadence.everyHours(hours)
+        ScheduleCadence.Kind.Daily -> ScheduleCadence.daily(hour)
+        ScheduleCadence.Kind.Weekly -> ScheduleCadence.weekly(day, hour)
+    }
+
+    fun trigger(): ScheduleTrigger = was.copy(kind = trigger, mailFilter = mailFilter.trim(), minIntervalMinutes = gapMinutes, dailyCap = dailyCap)
+}
+
+/** The gaps between triggered starts the keeper steps through, in minutes. */
+internal val TRIGGER_GAP_STEPS = listOf(1, 5, 10, 15, 30, 60, 120, 240, 480, ScheduleTrigger.MAX_MINUTES)
+
+/** The daily caps on triggered starts the keeper steps through. */
+internal val TRIGGER_CAP_STEPS = listOf(1, 2, 3, 5, 10, 20, 50, 100, 200, ScheduleTrigger.MAX_DAILY_CAP)
+
+/** The next of [steps] above or below [value], or the last one that way. */
+internal fun nextStep(steps: List<Int>, value: Int, up: Boolean): Int =
+    if (up) steps.firstOrNull { it > value } ?: steps.last() else steps.lastOrNull { it < value } ?: steps.first()
+
+/** The choice of what starts a schedule: the clock, a web call or new mail, and the limits on the last two. */
+@Composable
+private fun StartFields(actions: SchedulesActions, choice: StartChoice) {
+    // Only the starts this device can make are offered, and the one the schedule already has.
+    val held = remember(choice) { choice.trigger }
+    val triggers = listOfNotNull(
+        ScheduleTrigger.Kind.Time,
+        ScheduleTrigger.Kind.Webhook.takeIf { actions.webCall != null || held == it },
+        ScheduleTrigger.Kind.EmailArrival.takeIf { actions.mailAvailable || held == it },
+    )
+    if (triggers.size > 1) {
+        Column {
+            triggers.forEach { ChoiceRow(stringResource(triggerLabel(it)), choice.trigger == it, { choice.trigger = it }, tag = "schedule-trigger-${it.name}") }
+        }
+    }
+    if (choice.trigger == ScheduleTrigger.Kind.EmailArrival) {
+        HudField(choice.mailFilter, { choice.mailFilter = it }, stringResource(Res.string.schedules_mail_filter_hint), stringResource(Res.string.schedules_mail_filter_field))
+        Text(stringResource(Res.string.schedules_mail_needs), style = deviceDim)
+    }
+    if (choice.trigger != ScheduleTrigger.Kind.Time) {
+        Stepper(
+            stringResource(Res.string.schedules_smallest_gap), stringResource(Res.string.schedules_minutes, choice.gapMinutes),
+            { choice.gapMinutes = nextStep(TRIGGER_GAP_STEPS, choice.gapMinutes, up = false) },
+            { choice.gapMinutes = nextStep(TRIGGER_GAP_STEPS, choice.gapMinutes, up = true) },
+            tag = "schedule-gap",
+        )
+        Stepper(
+            stringResource(Res.string.schedules_most_a_day), choice.dailyCap.toString(),
+            { choice.dailyCap = nextStep(TRIGGER_CAP_STEPS, choice.dailyCap, up = false) },
+            { choice.dailyCap = nextStep(TRIGGER_CAP_STEPS, choice.dailyCap, up = true) },
+            tag = "schedule-cap",
+        )
+        return
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        for ((k, label) in listOf(ScheduleCadence.Kind.EveryHours to stringResource(Res.string.schedules_hourly), ScheduleCadence.Kind.Daily to stringResource(Res.string.schedules_daily), ScheduleCadence.Kind.Weekly to stringResource(Res.string.schedules_weekly))) {
+            ChoiceRow(label, choice.cadenceKind == k, { choice.cadenceKind = k }, tag = "schedule-kind-${k.name}")
+        }
+    }
+    val atHour: @Composable () -> Unit = {
+        Stepper(stringResource(Res.string.schedules_at), choice.hour.toString().padStart(2, '0') + ":00", { choice.hour = (choice.hour + 23) % 24 }, { choice.hour = (choice.hour + 1) % 24 })
+    }
+    when (choice.cadenceKind) {
+        ScheduleCadence.Kind.EveryHours -> Stepper(stringResource(Res.string.schedules_every), "${choice.hours} h", { choice.hours = (choice.hours - 1).coerceAtLeast(1) }, { choice.hours = (choice.hours + 1).coerceAtMost(24 * 31) })
+        ScheduleCadence.Kind.Daily -> atHour()
+        ScheduleCadence.Kind.Weekly -> {
+            Stepper(stringResource(Res.string.schedules_on), stringResource(WEEKDAYS[choice.day - 1]), { choice.day = (choice.day + 5) % 7 + 1 }, { choice.day = choice.day % 7 + 1 })
+            atHour()
+        }
+    }
+}
+
+/** Changes what starts [schedule]; whether it is on, its hive and its objective stay as they are. */
+@Composable
+private fun ChangeStart(actions: SchedulesActions, schedule: WorkflowSchedule, done: () -> Unit) {
+    val choice = remember(schedule.id) { StartChoice(schedule) }
+    val scope = rememberLoggedScope()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(schedule.objective, style = deviceDim, maxLines = 2)
+        StartFields(actions, choice)
+        HudAction(stringResource(Res.string.schedules_save_start), {
+            scope.launch {
+                actions.store.update(schedule.id) { it.startedBy(choice.cadence(), choice.trigger(), actions.now()) }
+                done()
+            }
+        }, tag = "schedule-start-save")
+    }
+}
+
 /** Makes a schedule, off: a hive, what it should work on, and what starts it. */
 @Composable
 private fun NewSchedule(actions: SchedulesActions, made: () -> Unit) {
     val hives by produceState<List<HiveChoice>?>(null) { value = runCatching { actions.hives() }.getOrDefault(emptyList()) }
     var hive by remember { mutableStateOf<HiveChoice?>(null) }
     var objective by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf(ScheduleCadence.Kind.Daily) }
-    var hours by remember { mutableIntStateOf(6) }
-    var hour by remember { mutableIntStateOf(7) }
-    var day by remember { mutableIntStateOf(1) }
-    var trigger by remember { mutableStateOf(ScheduleTrigger.Kind.Time) }
-    var mailFilter by remember { mutableStateOf("") }
+    val start = remember { StartChoice(null) }
     var said by remember { mutableStateOf<String?>(null) }
     val scope = rememberLoggedScope()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -277,50 +384,18 @@ private fun NewSchedule(actions: SchedulesActions, made: () -> Unit) {
             }
         }
         HudField(objective, { objective = it }, stringResource(Res.string.schedules_objective_hint), stringResource(Res.string.schedules_objective_field))
-        // Only the starts this device can make are offered.
-        val triggers = listOfNotNull(
-            ScheduleTrigger.Kind.Time,
-            ScheduleTrigger.Kind.Webhook.takeIf { actions.webCall != null },
-            ScheduleTrigger.Kind.EmailArrival.takeIf { actions.mailAvailable },
-        )
-        if (triggers.size > 1) {
-            Column {
-                triggers.forEach { ChoiceRow(stringResource(triggerLabel(it)), trigger == it, { trigger = it }, tag = "schedule-trigger-${it.name}") }
-            }
-        }
-        if (trigger == ScheduleTrigger.Kind.EmailArrival) {
-            HudField(mailFilter, { mailFilter = it }, stringResource(Res.string.schedules_mail_filter_hint), stringResource(Res.string.schedules_mail_filter_field))
-            Text(stringResource(Res.string.schedules_mail_needs), style = deviceDim)
-        }
-        if (trigger == ScheduleTrigger.Kind.Time) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            for ((k, label) in listOf(ScheduleCadence.Kind.EveryHours to stringResource(Res.string.schedules_hourly), ScheduleCadence.Kind.Daily to stringResource(Res.string.schedules_daily), ScheduleCadence.Kind.Weekly to stringResource(Res.string.schedules_weekly))) {
-                ChoiceRow(label, kind == k, { kind = k }, tag = "schedule-kind-${k.name}")
-            }
-        }
-        if (trigger == ScheduleTrigger.Kind.Time) when (kind) {
-            ScheduleCadence.Kind.EveryHours -> Stepper(stringResource(Res.string.schedules_every), "$hours h", { hours = (hours - 1).coerceAtLeast(1) }, { hours = (hours + 1).coerceAtMost(24 * 7) })
-            ScheduleCadence.Kind.Daily -> Stepper(stringResource(Res.string.schedules_at), hour.toString().padStart(2, '0') + ":00", { hour = (hour + 23) % 24 }, { hour = (hour + 1) % 24 })
-            ScheduleCadence.Kind.Weekly -> {
-                Stepper(stringResource(Res.string.schedules_on), stringResource(WEEKDAYS[day - 1]), { day = (day + 5) % 7 + 1 }, { day = day % 7 + 1 })
-                Stepper(stringResource(Res.string.schedules_at), hour.toString().padStart(2, '0') + ":00", { hour = (hour + 23) % 24 }, { hour = (hour + 1) % 24 })
-            }
-        }
+        StartFields(actions, start)
         HudAction(stringResource(Res.string.schedules_make_it), {
                 val chosen = hive ?: return@HudAction
                 scope.launch {
                     val vetting = actions.vet(chosen.id)
                     if (vetting == null) { said = getString(Res.string.schedules_hive_gone); return@launch }
-                    val cadence = when (kind) {
-                        ScheduleCadence.Kind.EveryHours -> ScheduleCadence.everyHours(hours)
-                        ScheduleCadence.Kind.Daily -> ScheduleCadence.daily(hour)
-                        ScheduleCadence.Kind.Weekly -> ScheduleCadence.weekly(day, hour)
-                    }
                     val at = actions.now()
                     actions.store.put(
                         WorkflowSchedule(
                             id = "schedule-$at", workflowId = chosen.id, name = chosen.name, objective = objective.trim(),
-                            cadence = cadence, enabled = false, createdAtEpochMillis = at, definitionFingerprint = vetting.fingerprint,
-                            trigger = ScheduleTrigger(kind = trigger, mailFilter = mailFilter.trim()),
+                            cadence = start.cadence(), enabled = false, createdAtEpochMillis = at, definitionFingerprint = vetting.fingerprint,
+                            trigger = start.trigger(),
                         ),
                     )
                     made()
@@ -333,12 +408,12 @@ private fun NewSchedule(actions: SchedulesActions, made: () -> Unit) {
 }
 
 @Composable
-private fun Stepper(label: String, value: String, less: () -> Unit, more: () -> Unit) {
+private fun Stepper(label: String, value: String, less: () -> Unit, more: () -> Unit, tag: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = deviceDim, modifier = Modifier.weight(1f))
-        HudIconButton(HudGlyph.Minus, stringResource(Res.string.schedules_less, label), less)
+        HudIconButton(HudGlyph.Minus, stringResource(Res.string.schedules_less, label), less, tag = tag?.let { "$it-less" })
         Text(value, style = TextStyle(fontFamily = hudSerif(), fontSize = 17.sp, color = HudInk))
-        HudIconButton(HudGlyph.Plus, stringResource(Res.string.schedules_more, label), more)
+        HudIconButton(HudGlyph.Plus, stringResource(Res.string.schedules_more, label), more, tag = tag?.let { "$it-more" })
     }
 }
 

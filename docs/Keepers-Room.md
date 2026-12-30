@@ -99,7 +99,7 @@ Each section is drawn only where the platform offers it, in the window of the pl
 - **This device:** **Appearance** (text size, motion, adjust to this device), **Models**, **Connections** and **Diagnostics and sharing**, holding: the local planner, local orchestration specialists, on-device small tasks, the agent server (A2A, with a token and a LAN allowlist), remote access, crash reports, **Share with the maintainer** (off by default: counts of delivered memories and improvement proposals, and notes you type; no memory text; sent by **Send now**, or daily with **Send every day**, off by default; [PRIVACY.md](PRIVACY.md#sharing-with-the-maintainer)), and one line for each limit this platform has.
 - **Other devices:** the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool.
 - **The queen (on her card):** **About** and **How much she says**. The second sets how much she says while a swarm runs: **Quiet** (what needs you, why a swarm stopped, what she and the Nanny noticed, her suggestions, one note at the end) or **Helpful** (also one living line on progress and a digest of what waits). Kept on this device; applies at her next note.
-- **Schedules:** hives set to run by themselves: a list with on/off, **Run it** and **Remove** (which asks first), and **Schedule a hive**, a screen of its own (a hive, what it should work on, hourly / daily / weekly and the hour), and **Add the coding suite's schedules** while any of the suite's seven is not listed (the suite is saved as your own hives). New ones are off; turning one on re-reads the hive and says why if it may not be scheduled. The ticker runs while the app is open.
+- **Schedules:** hives set to run by themselves: a list with on/off, **Run it**, **What starts it** (the clock, a web call or new mail; the smallest gap and the most starts in a day) and **Remove** (which asks first), and **Schedule a hive**, a screen of its own (a hive, what it should work on, hourly / daily / weekly and the hour), and **Add the coding suite's schedules** while any of the suite's seven is not listed (the suite is saved as your own hives). New ones are off; turning one on re-reads the hive and says why if it may not be scheduled. The ticker runs while the app is open.
 - **Remote agents:** the connected ones (removal asks first) and letting a remote A2A agent in by address (and token), its card read first.
 - **Chat bots:** Telegram and Discord on the desktop: token, Listen, the pairing code, Unpair, Forget token.
 - **Memory** (`SettingsMemory.kt`, `SettingsMemoryPages.kt`): memory and habit learning are always on, so there is no switch for either, and there is no control that forgets, clears or trims memory, by design: memory is only ever added to and consolidated, and all raw history is kept.
@@ -123,7 +123,7 @@ Memory is a network of spores and hyphae. Small tardigrade clerks tend it: they 
 
 ## Not built
 
-The world's creatures wear the nine 3D bodies. There is no fling when a drag ends. Memory backs up to a file only, not to Google Drive, Dropbox or a server. Schedules have no offsets or triggers, Entire has no Clone, and a swarm has no share or import.
+The world's creatures wear the nine 3D bodies. There is no fling when a drag ends. Memory backs up to a file only, not to Google Drive, Dropbox or a server. Schedules have no offsets, Entire has no Clone, and a swarm has no share or import.
 
 ## HUD concept plates
 
