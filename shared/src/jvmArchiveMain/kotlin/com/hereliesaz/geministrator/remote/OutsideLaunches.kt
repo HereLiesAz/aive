@@ -20,7 +20,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Starts the runs that came from outside the keeper's own typing where no screen of The Aive takes them: another agent over A2A, or the
- * keeper's paired app over the relay. One at a time, never over an unfinished run, with the objective marked as outside content. A reviewed
+ * keeper's paired app over the relay. One launch at a time, each run going on beside the others, with the objective marked as outside content. A reviewed
  * plan is put to the keeper through [ask], and the run then waits at every gate, as any other.
  */
 open class OutsideLaunches(
@@ -58,7 +58,6 @@ open class OutsideLaunches(
         val before = shownRun()
         val failure = try {
             check(wanted()) { "The request was withdrawn" }
-            check(!runtime.hasUnfinishedActiveRun()) { BUSY }
             check(planStore?.pending(System.currentTimeMillis()) == null) { PLAN_WAITING }
             if (planner == null && starterWithoutPlanner) startStarter(request) else startPlanned(origin, request, wanted)
             null
@@ -86,8 +85,7 @@ open class OutsideLaunches(
             repository = request.repository,
             planReviewer = reviewer,
             confirmPlan = { decision ->
-                // Asked again after the wait: a schedule or another program may have started a run meanwhile.
-                ask(origin, decision, wanted).also { yes -> if (yes) check(!runtime.hasUnfinishedActiveRun()) { BUSY } }
+                ask(origin, decision, wanted)
             },
             planStore = planStore,
             objectiveProvenance = request.objectiveProvenance,
@@ -107,7 +105,6 @@ open class OutsideLaunches(
         (runtime.state.first { it !is ApplicationRuntimeState.Loading } as? ApplicationRuntimeState.Live)?.presentation?.run?.id
 
     private companion object {
-        const val BUSY = "The Aive is busy with another run; try again when it has finished"
         const val PLAN_WAITING = "A plan is already waiting for the user in The Aive; it must be answered there first"
     }
 }

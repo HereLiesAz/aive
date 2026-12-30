@@ -1370,6 +1370,9 @@ class ApplicationRuntime private constructor(
     /** Whether a live run of the hive [hiveId] has not finished; one waiting on a person counts. */
     fun isHiveRunning(hiveId: String): Boolean = liveRuns.value.any { it.unfinished && it.current.definition.id.value == hiveId }
 
+    /** The live runs that have not finished, as they stand. */
+    fun unfinishedRuns(): List<WorkflowRun> = liveRuns.value.filter { it.unfinished }.map { it.current.state.run }
+
     /** What the swarms are doing: whether a run is unfinished, and whether every such run waits on the keeper (the memory layer's sleep state). */
     fun swarmActivity(): Pair<Boolean, Boolean> {
         val going = liveRuns.value.filter { it.unfinished }

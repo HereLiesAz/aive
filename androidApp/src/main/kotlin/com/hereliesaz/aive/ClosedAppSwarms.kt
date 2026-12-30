@@ -219,10 +219,10 @@ internal object ClosedAppSwarms {
             val queued = AiveRemoteBridge.pendingLaunches.value.isNotEmpty() || agents.core.pendingLaunches.value.isNotEmpty()
             val (running, waiting) = runtime.swarmActivity()
             layer.controller.setSwarm(running, waiting)
-            val run = (runtime.state.value as? ApplicationRuntimeState.Live)?.presentation?.run
-            val onlyWaiting = waiting && run?.taskRuns?.values.orEmpty().none { it.status in AT_WORK }
+            val going = runtime.unfinishedRuns()
+            val onlyWaiting = waiting && going.none { run -> run.taskRuns.values.any { it.status in AT_WORK } }
             if (!queued && (!running || onlyWaiting)) {
-                if (onlyWaiting) tell(context, R.string.closed_app_run_title, context.getString(R.string.closed_app_run_text, run?.objective.orEmpty()))
+                if (onlyWaiting) tell(context, R.string.closed_app_run_title, context.getString(R.string.closed_app_run_text, going.firstOrNull()?.objective.orEmpty()))
                 break
             }
             delay(LOOK_MILLIS)

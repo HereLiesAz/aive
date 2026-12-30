@@ -16,7 +16,6 @@ import kotlin.test.assertTrue
 class LoopbackA2aHttpTest {
     private object NoRuns : A2aWorkflowHost {
         override suspend fun run(runId: String): Pair<WorkflowRun, WorkflowDefinition?>? = null
-        override suspend fun busy() = false
         override suspend fun cancel(runId: String) = false
         override suspend fun roles(): List<RoleDefinition> = emptyList()
     }
