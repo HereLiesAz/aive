@@ -14,7 +14,7 @@ data class PluginLook(val lines: List<String>, val choices: List<PluginChoice> =
 /**
  * Plugins from a vendor marketplace or a git repository, pinned to one commit (docs/Local-CLI-Agents.md, "Role kits"). Null where the host
  * cannot fetch one. Looking inside fetches the commit read-only and runs nothing; install writes the skills, agents and commands that carry
- * nothing that runs, and each hook and server the person approved, in files named `aive-plug-` or, where an agent keeps them in one settings file,
+ * nothing that runs by itself, and each hook and server the person approved, with the plugin's files each of them uses, in files named `aive-plug-` or, where an agent keeps them in one settings file,
  * in that file.
  */
 interface PluginSourceHost {

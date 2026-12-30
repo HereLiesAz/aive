@@ -11,8 +11,13 @@ import com.hereliesaz.geministrator.domain.RoleDefinition
  */
 enum class KitFileKind { Whole, Block, JsonPiece, TomlPiece }
 
-/** One text file of a role kit: [relativePath] is relative to the project (or, for a later global install, the vendor's own folder). */
-data class KitFile(val relativePath: String, val content: String, val kind: KitFileKind)
+/**
+ * One file of a role kit: [relativePath] is relative to the project (or, for a later global install, the vendor's own folder). [bundled] is a file a
+ * plugin brings as it is, and [content] is then empty.
+ */
+data class KitFile(val relativePath: String, val content: String, val kind: KitFileKind, val bundled: PluginFile? = null) {
+    fun bytes(): ByteArray = bundled?.bytes ?: content.encodeToByteArray()
+}
 
 /**
  * A role kit (docs/Local-CLI-Agents.md, "Role kits"): the skill, agent or instruction files that make one vendor CLI work as one of
