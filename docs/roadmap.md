@@ -14,9 +14,6 @@ The app is already in the Play Console and each release reaches the internal and
 2. **Owner.** Read the Pre-launch report. If the Play account is a personal one made after November 2023, keep the closed-test group opted in for the required period.
 3. **Owner.** Raise `versionMajor` to 1 in `version.properties`, then promote the release to production. No workflow does either.
 
-### Buildable
-- **Open.** Pass the live Android check (`android-live-acceptance` in `.github/workflows/android-ci.yml`, dispatched by hand). It has not passed yet.
-
 ## 2. Memory
 Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 
