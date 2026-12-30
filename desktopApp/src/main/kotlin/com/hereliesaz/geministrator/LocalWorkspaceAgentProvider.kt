@@ -133,6 +133,13 @@ internal class LocalWorkspaceAgentProvider(
         ),
     )
 
+    /**
+     * A step that can commit to the linked repository is held at the plan gate whatever the role asks for, as every other workspace agent
+     * holds it (THREAT_MODEL invariant 4). A specification step writes text only, so its own policy decides.
+     */
+    override suspend fun requiresApprovedPlanFor(request: AgentTaskRequest): Boolean =
+        request.repository != null && taskMode(request) == TaskMode.Mutate
+
     override suspend fun supportsRepository(repository: RepositoryRef?): Boolean =
         repository?.source == RepositorySource.Local && !repository.localPath.isNullOrBlank()
 
