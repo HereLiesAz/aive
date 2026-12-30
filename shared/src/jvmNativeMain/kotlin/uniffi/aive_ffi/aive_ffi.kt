@@ -1674,7 +1674,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_build_antagonist_mesh() and 0xFFFF) != 28) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_build_mycelium() and 0xFFFF) != 10674) {
+    if ((lib.uniffi_aive_ffi_checksum_func_build_mycelium() and 0xFFFF) != 29499) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_mycelium_between() and 0xFFFF) != 19139) {
@@ -1737,13 +1737,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_build_agent_mesh() and 0xFFFF) != 50363) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_build_marker_mesh() and 0xFFFF) != 33562) {
+    if ((lib.uniffi_aive_ffi_checksum_func_build_marker_mesh() and 0xFFFF) != 63897) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_build_queen_mesh() and 0xFFFF) != 47077) {
+    if ((lib.uniffi_aive_ffi_checksum_func_build_queen_mesh() and 0xFFFF) != 16952) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_build_spore_bead_mesh() and 0xFFFF) != 37095) {
+    if ((lib.uniffi_aive_ffi_checksum_func_build_spore_bead_mesh() and 0xFFFF) != 31348) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_substrate_bokeh() and 0xFFFF) != 47595) {
@@ -1755,10 +1755,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_aive_ffi_checksum_func_build_substrate_layout() and 0xFFFF) != 57317) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_build_tardigrade_mesh() and 0xFFFF) != 23562) {
+    if ((lib.uniffi_aive_ffi_checksum_func_build_tardigrade_mesh() and 0xFFFF) != 55977) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_aive_ffi_checksum_func_build_tissue_cords_mesh() and 0xFFFF) != 14794) {
+    if ((lib.uniffi_aive_ffi_checksum_func_build_tissue_cords_mesh() and 0xFFFF) != 10786) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_aive_ffi_checksum_func_build_render_frame() and 0xFFFF) != 727) {
@@ -27897,7 +27897,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * Builds the memory network's mycelium (`aive_core::mesh::mycelium`, Kotlin `SpatialMeshBuilder.mycelium`) for strands whose
+         * Builds the memory network's mycelium (`aive_core::mesh::mycelium`) for strands whose
          * points the caller already has, in one call: `points` is x, y, z for every point of every strand one after another,
          * `point_counts` how many points each strand has, `widths` one per strand. `keep_every` is the builder's detail (1, 2 or 3);
          * `cinematic` the quality's spacing.
@@ -28312,7 +28312,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * Builds the selection marker (`aive_core::mesh::beads::marker`, Kotlin `SpatialMeshBuilder.marker`): three crossed rings about the
+         * Builds the selection marker (`aive_core::mesh::beads::marker`): three crossed rings about the
          * origin, whose optical anchor is the given position. `keep_every` is the builder's detail (1, 2 or 3).
          */
     @Throws(FfiException::class) fun `buildMarkerMesh`(`x`: kotlin.Float, `y`: kotlin.Float, `z`: kotlin.Float, `radius`: kotlin.Float, `blurScale`: kotlin.Float, `keepEvery`: kotlin.UInt): MeshChunks {
@@ -28333,7 +28333,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * Builds the queen (`aive_core::mesh::queen`, Kotlin `SpatialMeshBuilder.queen`), the starburst where the links converge, in one
+         * Builds the queen (`aive_core::mesh::queen`), the starburst where the links converge, in one
          * call: its position, radius, seed and blur scale, and the builder's detail (`keep_every`, 1, 2 or 3). The opaque core, hairs and
          * beads and the translucent halo, petals and rays come back as two meshes in native memory.
          */
@@ -28356,7 +28356,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * Builds a spore bead (`aive_core::mesh::beads::spore_bead`, Kotlin `SpatialMeshBuilder.sporeBead`) of the given colour: the
+         * Builds a spore bead (`aive_core::mesh::beads::spore_bead`) of the given colour: the
          * opaque bead and its translucent halo.
          */ fun `buildSporeBeadMesh`(`x`: kotlin.Float, `y`: kotlin.Float, `z`: kotlin.Float, `radius`: kotlin.Float, `blurScale`: kotlin.Float, `red`: kotlin.Float, `green`: kotlin.Float, `blue`: kotlin.Float): LayeredMesh {
             return FfiConverterTypeLayeredMesh.lift(
@@ -28432,7 +28432,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * Builds a memory clerk (`aive_core::mesh::tardigrade`, Kotlin `SpatialMeshBuilder.tardigrade`) in one call: its position,
+         * Builds a memory clerk (`aive_core::mesh::tardigrade`) in one call: its position,
          * radius, seed and blur scale, whether it is collecting (it carries the spores it is fetching), and the builder's detail
          * (`keep_every`, 1, 2 or 3). The opaque vertices stay in native memory and are read a chunk at a time.
          */
@@ -28456,7 +28456,7 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
-         * Builds the tissue between the bodies (`aive_core::mesh::cords`, Kotlin `SpatialMeshBuilder.cord` for every kind but `Memory`) in one
+         * Builds the tissue between the bodies (`aive_core::mesh::cords`, every cord kind but `Memory`) in one
          * call, in the order given: every cord's points flat (x, y, z) and how many each has, its width, blur scale, kind (Kotlin's string) and
          * whether it starts at a tail, and the builder's detail (`keep_every`, 1, 2 or 3). All opaque; the vertices stay in native memory and are
          * read a chunk at a time. A `Memory` cord (the mycelium's) is refused.
