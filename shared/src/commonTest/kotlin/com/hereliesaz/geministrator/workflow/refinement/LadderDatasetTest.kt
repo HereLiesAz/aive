@@ -264,6 +264,21 @@ class LadderDatasetTest {
     }
 
     @Test
+    fun whatARunJudgedPoorLeftIsNeitherCountedNorExported(): Unit = runBlocking {
+        fun record(id: String, kind: String, ladder: String) =
+            LadderDatasetRecord(id = id, kind = kind, ladder = ladder, taskId = "t", gateVerdict = "approve", capturedAtEpochMillis = 1L)
+        val store = InMemoryLadderDatasetStore()
+        store.append(listOf(record("kept", "step", "run-1"), record("step", "step", "run-2"), record("level", "level", "run-2/base")))
+        val capture = LadderDatasetCapture(MapSettings(), store)
+        capture.poorRuns = { setOf("run-2") }
+        assertEquals(1, capture.summary().records)
+        assertTrue("run-2" !in capture.exportJsonl())
+        // The verdict changes back and they count again.
+        capture.poorRuns = { emptySet() }
+        assertEquals(3, capture.summary().records)
+    }
+
+    @Test
     fun aStepJudgedAgainTakesTheNewVerdictAndStepsDoNotCrowdOutLevels(): Unit = runBlocking {
         fun record(id: String, kind: String, verdict: String) =
             LadderDatasetRecord(id = id, kind = kind, ladder = "l", taskId = "t", gateVerdict = verdict, capturedAtEpochMillis = 1L)

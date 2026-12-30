@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
  * What each outcome is worth, and how the app tunes it (docs/architecture/REWARD_LEARNING.md, the owner's ruling of 2026-12-25).
  * The app alone sets values: nothing here takes a value from the queen, an agent or a model. A change of values is judged only
  * by what the runs came to (finished, retries, the keeper's verdict), never by score totals, which the values themselves move.
+ * A verdict can change later, so what was kept or dropped is judged again on what is known now.
  */
 
 /**
@@ -67,6 +68,8 @@ data class ScoreValueEpoch(
     val baseline: Int? = null,
     /** Which move of the fixed rotation is on trial, or comes next. */
     val cursor: Int = 0,
+    /** The swarms whose outcomes closed the epoch before this one and led to it; empty where a changed verdict did. */
+    val judged: List<String> = emptyList(),
 )
 
 /** How many finished runs each set of values is judged over. */
@@ -97,17 +100,34 @@ internal fun QueenScoreState.values(version: Int = valuesVersion): ScoreValues =
 internal fun QueenScoreState.versionFor(runId: String): Int =
     scores.firstOrNull { it.key == planKey(runId) }?.valuesVersion ?: valuesVersion
 
-/** The quality of each judged run planned under the values in force, in the order planned. A stopped run is not judged. */
-private fun QueenScoreState.judgedRuns(): List<Int> {
-    val byRun = scores.groupBy { it.runId }
-    return scores
-        .filter { it.area == ScoreArea.Plan && it.valuesVersion == valuesVersion }
-        .mapNotNull { plan ->
-            val lines = byRun[plan.runId].orEmpty().filter { it.area == ScoreArea.RunEnd }
+/** The quality of each ended swarm as it is known now, by swarm. A stopped one is not judged. */
+private fun QueenScoreState.qualities(): Map<String, Int> =
+    scores.filter { it.area == ScoreArea.RunEnd }.groupBy { it.runId }
+        .mapNotNull { (runId, lines) ->
             val end = lines.lastOrNull { it.signal != ScoreSignalSource.KeeperVerdict } ?: return@mapNotNull null
             val finished = end.finished ?: return@mapNotNull null
-            runQuality(finished, end.retries ?: 0, lines.lastOrNull { it.approved != null }?.approved)
-        }
+            runId to runQuality(finished, end.retries ?: 0, lines.lastOrNull { it.approved != null }?.approved)
+        }.toMap()
+
+/** The judged swarms planned under the values in force, in the order planned. */
+private fun QueenScoreState.judgedRuns(qualities: Map<String, Int>): List<String> =
+    scores.filter { it.area == ScoreArea.Plan && it.valuesVersion == valuesVersion && it.runId in qualities }.map { it.runId }
+
+/**
+ * The accepted sizes as the verdicts now stand: every move that was tried and judged is judged again on the swarms that judged
+ * it, and counts only if they still come out strictly better with it. A trial that a changed verdict cut short counts for
+ * nothing.
+ */
+private fun QueenScoreState.acceptedNow(qualities: Map<String, Int>): Map<ScoreValue, Int> {
+    fun total(runs: List<String>) = runs.sumOf { qualities[it] ?: 0 }
+    var accepted = emptyMap<ScoreValue, Int>()
+    for ((trial, after) in epochs.zipWithNext()) {
+        if (trial.baseline == null || after.judged.isEmpty() || total(after.judged) <= total(trial.judged)) continue
+        val (value, step) = MOVES[trial.cursor % MOVES.size]
+        val size = (ScoreValues(accepted).size(value) + step).coerceIn(ScoreValues.MIN_SIZE, ScoreValues.MAX_SIZE)
+        accepted = accepted + (value to size)
+    }
+    return accepted
 }
 
 /** The first move at or after [cursor] that stays within bounds, applied to [accepted], to be judged against [baseline]. */
@@ -129,16 +149,26 @@ private fun trial(accepted: Map<ScoreValue, Int>, cursor: Int, baseline: Int): S
  * values in force have ended. The accepted values are measured, then one value is moved by one and measured the same way. The
  * move is kept only if the runs came out strictly better, and then tried once more; otherwise the accepted values return, are
  * measured afresh (so each trial is compared with recent runs), and the next move follows.
+ *
+ * Where a changed verdict means a move was kept or dropped wrongly, the accepted sizes are put right first, at once, and are
+ * measured afresh. Lines already written keep their points.
  */
 internal fun nextEpoch(state: QueenScoreState): ScoreValueEpoch? {
-    val judged = state.judgedRuns()
-    if (judged.size < TUNING_WINDOW) return null
-    val quality = judged.take(TUNING_WINDOW).sum()
     val now = state.epochs.lastOrNull() ?: ScoreValueEpoch()
-    val baseline = now.baseline ?: return trial(now.accepted, now.cursor, quality)
+    val qualities = state.qualities()
+    val accepted = state.acceptedNow(qualities)
+    if (ScoreValue.entries.any { ScoreValues(accepted).size(it) != ScoreValues(now.accepted).size(it) }) {
+        return ScoreValueEpoch(accepted, accepted, null, now.cursor)
+    }
+    val window = state.judgedRuns(qualities).take(TUNING_WINDOW)
+    if (window.size < TUNING_WINDOW) return null
+    val quality = window.sumOf { qualities.getValue(it) }
+    if (now.baseline == null) return trial(now.accepted, now.cursor, quality).copy(judged = window)
+    // The bar is what its swarms are worth now, not what they were worth when the trial began.
+    val baseline = if (now.judged.isEmpty()) now.baseline else now.judged.sumOf { qualities[it] ?: 0 }
     return if (quality > baseline) {
-        trial(now.sizes, now.cursor, quality)
+        trial(now.sizes, now.cursor, quality).copy(judged = window)
     } else {
-        ScoreValueEpoch(now.accepted, now.accepted, null, (now.cursor + 1) % MOVES.size)
+        ScoreValueEpoch(now.accepted, now.accepted, null, (now.cursor + 1) % MOVES.size, window)
     }
 }

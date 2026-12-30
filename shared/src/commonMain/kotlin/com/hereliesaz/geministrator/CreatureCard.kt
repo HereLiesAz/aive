@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator
 
 import androidx.compose.ui.graphics.RectangleShape
+import com.hereliesaz.geministrator.resources.born_of_poor
 import com.hereliesaz.geministrator.resources.card_artifact_many
 import com.hereliesaz.geministrator.resources.card_artifact_one
 import com.hereliesaz.geministrator.resources.card_fact_attempt
@@ -139,6 +140,8 @@ internal data class CreatureCardFacts(
     val sourceFever: SourceFever? = null,
     /** What did not fit its request, by kind; empty when nothing was reported. */
     val leftOut: Map<LeftOutKind, Int> = emptyMap(),
+    /** It hatched from a swarm whose result is now judged poor. It works on as before. */
+    val bornOfPoor: Boolean = false,
 )
 
 internal fun LeftOutKind.label(): org.jetbrains.compose.resources.StringResource = when (this) {
@@ -172,6 +175,7 @@ internal fun creatureCardFacts(
     peerEvents: List<com.hereliesaz.geministrator.workflow.CognitiveEvent> = emptyList(),
     inDispute: Boolean = false,
     usualPace: Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long> = emptyMap(),
+    poorSwarms: Set<String> = emptySet(),
 ): CreatureCardFacts {
     val definition = run.definitionSnapshot ?: return CreatureCardFacts()
     val id = TaskDefinitionId(taskId)
@@ -206,6 +210,7 @@ internal fun creatureCardFacts(
     return CreatureCardFacts(
         measures, roleLines, stepLines, edit, collaboration, inDispute,
         sourceFever = readSourceFever(run, reports, usualPace)[taskId], leftOut = reportedLeftOut(run, reports)[taskId].orEmpty(),
+        bornOfPoor = role?.hatchedFromRunId?.let { it in poorSwarms } == true,
     )
 }
 
@@ -292,6 +297,7 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
                 }
                 if (c.calledIn > 0) CardLine(stringResource(Res.string.card_called_in)) { Text(c.calledIn.toString(), style = cardSerif) }
             }
+            if (card.facts.bornOfPoor) Text(stringResource(Res.string.born_of_poor), style = cardSerif, modifier = Modifier.padding(vertical = 6.dp))
             if (card.facts.inDispute) CardLine(stringResource(Res.string.card_dispute)) { Text(stringResource(Res.string.card_dispute_settling), style = cardSerif) }
             card.facts.sourceFever?.let { fever ->
                 CardLine(stringResource(Res.string.card_source_fever)) {

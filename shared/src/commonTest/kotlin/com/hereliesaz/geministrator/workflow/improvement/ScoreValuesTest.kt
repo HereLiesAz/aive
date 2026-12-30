@@ -72,6 +72,26 @@ class ScoreValuesTest {
     }
 
     @Test
+    fun aVerdictChangedLaterUndoesTheMoveItsRunsHadKept() = runTest {
+        val store = InMemoryQueenScoreStore()
+        store.runs(TUNING_WINDOW, finished = false)
+        store.runs(TUNING_WINDOW, finished = true, retries = 2)
+        val second = (TUNING_WINDOW + 1..TUNING_WINDOW * 2).map { "run-$it" }
+        store.planAgain()
+        assertEquals(mapOf(ScoreValue.PlanStartedAsWritten to 4), store.state().epochs.last().accepted)
+        // Those that made the move look good are judged poor after all: it no longer beats what came before.
+        for (runId in second) store.append { verdictScoreBatch(it, runId, approved = false, atEpochMillis = 100) }
+        store.planAgain()
+        val corrected = store.state().epochs.last()
+        assertEquals(emptyMap(), corrected.accepted)
+        assertEquals(emptyMap(), corrected.sizes)
+        assertNull(corrected.baseline)
+        // Once put right it stays put.
+        store.planAgain()
+        assertEquals(3, store.state().epochs.size)
+    }
+
+    @Test
     fun signsAndBoundsHoldWhateverIsStored() {
         val wild = ScoreValues(ScoreValue.entries.associateWith { -100 })
         val huge = ScoreValues(ScoreValue.entries.associateWith { 100 })

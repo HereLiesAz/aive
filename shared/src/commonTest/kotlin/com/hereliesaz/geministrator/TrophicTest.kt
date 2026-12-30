@@ -100,6 +100,13 @@ class TrophicTest {
     }
 
     @Test
+    fun aRunJudgedPoorFeedsNobody() {
+        val approved = run(reviewText = "VERDICT: approve")
+        val judged = TrophicHistory().advance(approved, reports(approved, fullDelivery), poor = true)
+        assertEquals(4_000, judged.balances[engineer.id])
+    }
+
+    @Test
     fun deliveryAloneIsNeitherCreditNorStarvation() {
         // The consumer failed after reading: delivered, never consumed.
         val failed = run(build = TaskRunStatus.Failed, review = TaskRunStatus.Running)

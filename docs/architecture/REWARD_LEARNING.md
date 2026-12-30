@@ -37,7 +37,7 @@ The owner: "even when a hive is scored well for the result it created, if that r
 
 - The end of a run gives its first score, not its last.
 - A correction has to reach what was built on the score, not only the total.
-- Partly built. A step you run again has its earlier pass taken back; you can judge any ended swarm and change your mind; and the app's choices follow both. The rest of the design, and what stands in the way, is in [`../Procedural-Ecosystem.md`](../Procedural-Ecosystem.md), "Retroactive scoring".
+- Partly built. A step you run again has its earlier pass taken back; you can judge any ended swarm and change your mind; and the app's choices follow both. A verdict also reaches the value tuning, creature reserves, hatchlings, the training export and what the queen is told. The rest of the design, and what stands in the way, is in [`../Procedural-Ecosystem.md`](../Procedural-Ecosystem.md), "Retroactive scoring".
 
 ## The values and how they are tuned (`ScoreValues.kt`)
 
@@ -58,6 +58,7 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 - A run's quality, from outcomes only: verdict (good 4, none 2, poor 0), plus 2 if it finished, plus 2 if it finished without retries (1 after one retry). A stopped run and a declined plan are not judged.
 - Over 8 ended runs planned under one set of values, the qualities are summed. First the accepted values are measured; then one value is moved by one (in a fixed rotation: each value up, then down) and the next 8 are measured.
 - Strictly better: the move is kept and tried once more. Otherwise the accepted values return, are measured again, and the next move follows.
+- A verdict changed later judges the moves again, on the same swarms. A move kept or dropped wrongly is put right at the next plan, and the sizes are measured afresh.
 - A change takes hold when a plan is recorded. Every change is appended to the score store (`ScoreValueEpoch`), and each line records its points and the version of values; a run is scored with one version throughout.
 - Limits: a window of 8 runs is noisy, and runs differ in difficulty, so a move can be kept or dropped by chance. Outcomes are what the swarm produces, so a Queen who planned only easy steps would raise them; the verdict is the one signal she cannot influence by shaping the work.
 
@@ -76,6 +77,7 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 
 - **The point values** are in `ScoreValues` and tuned by the app (above).
 - **The keeper's verdict:** once a swarm has finished or failed, the chat shows **Good result** / **Poor result** over the feed until one is tapped. Swarm › **Past hives** shows the verdict that stands on every ended swarm, stopped ones included, and changes it. The latest stands; each change is a further line naming the one before, and the same answer adds nothing. A verdict cannot be withdrawn. It is worth points to the Queen only on a swarm she planned (`ApplicationRuntime.giveRunVerdict`, reached only from those two controls; no tool or protocol calls it). It asks for nothing: no badge.
+- **A poor verdict reaches what was built on the swarm**, and is lifted if you change it back: each creature with evidence in it loses a barren run's reserve instead of being fed; its steps are neither counted nor exported as training examples; a creature hatched from it says so where you adopt it and on its card, and works on; the queen's breakdown says it was believed good. One thing is not lifted: with pruning on, a creature the lower reserve has already switched off stays off until you switch it on.
 - **The breakdown** goes into her planning packet (`scoreBreakdown`), one entry per run with its total and lines, the last 8 runs. The Evolve panel shows the overall total.
 - **The app's side:** each success and each failure is kept as a choice record (role, provider, model, retries, cost). A success a test or CI confirmed counts at once. One only the agent reports counts for nothing until you judge its swarm, and then as you judged it. A step the keeper left to the app goes mostly to the Source that has done best in that role, and about one time in seven to another, one not tried yet if there is one (`ChoiceOutcomeLedger.selectCandidate`, called by `AgentProviderRegistry.select`). A retry counts as a failed attempt. What a Source is expected to do is worked out from the whole record at every choice (`standingOutcomes`): a success taken back by a retry or by the keeper running the step again, stops counting at once. While the keeper's latest verdict calls a swarm poor, its successes count as failures. A pin and the keeper's own order of Sources come first. The command-line engine keeps no record, so it takes Sources by turn.
 - **The same record picks more than the Source.** One rule (`ChoiceOutcomeLedger.choose`) and one record, read by the part being chosen (`ChoicePart`); no model is called for it, and with nothing recorded the usual one stands:
@@ -97,7 +99,7 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 ## Gaps
 
 - No model has been trained on accepted and rejected work: that needs some hundreds of kept examples, at least 40 of them turned back.
-- A step you run again, and your verdict on a run, do not mark a kept training example as turned back; only tests and reviewers do.
+- A step you run again does not mark a kept training example as turned back; only tests and reviewers do. A poor verdict leaves a swarm's examples out, without turning them into rejected ones.
 - The role that reviews a plan is not picked by the record: a review comes before any step, so nothing recorded is about it. A role the Queen or you named for a step is never swapped.
 - A step the app restarts half way (the app was closed) goes on with the Source's usual model; the record names the model that finished it.
 - A verdict cannot be changed once it is given, and nothing that happens to a result after its run reaches its score except your running a step again.

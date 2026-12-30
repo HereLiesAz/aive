@@ -200,6 +200,18 @@ class QueenScoringTest {
     }
 
     @Test
+    fun theQueenIsToldThatAGoodResultWasReversed() = runBlocking<Unit> {
+        val ledger = planned()
+        ledger.score(WorkflowRunStatus.Completed, listOf(TaskCompleted(runId, test, 2)))
+        ledger.append { verdictScoreBatch(it, runId.value, approved = false, atEpochMillis = 200) }
+        assertEquals(setOf(runId.value), ledger.state().runsJudgedPoor())
+        assertTrue("since judged it poor" in planningBreakdown(ledger.state().scores).single())
+        ledger.append { verdictScoreBatch(it, runId.value, approved = true, atEpochMillis = 201) }
+        assertEquals(emptySet(), ledger.state().runsJudgedPoor())
+        assertTrue("since judged it poor" !in planningBreakdown(ledger.state().scores).single())
+    }
+
+    @Test
     fun aRunHerPlanDidNotMakeIsRecordedForTheAppOnly() = runBlocking<Unit> {
         val ledger = InMemoryQueenScoreStore()
         val added = ledger.score(WorkflowRunStatus.Completed, listOf(TaskCompleted(runId, test, 2)))

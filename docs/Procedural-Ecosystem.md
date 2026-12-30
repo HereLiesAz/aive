@@ -425,7 +425,7 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 
 | Today | Change |
 |---|---|
-| Built 2026-12-30: any ended swarm can be judged and judged again from Past hives, and a poor verdict turns its successes into failures for the app's choices (`verdictScoreBatch`, `standingOutcomes`) | Any run, any time, as often as your mind changes. The latest stands and the earlier ones are kept |
+| Built 2026-12-30: any ended swarm can be judged and judged again from Past hives, and a poor verdict turns its successes into failures for the app's choices (`verdictScoreBatch`, `standingOutcomes`). The value tuning, the queen's breakdown, creature reserves, hatchlings and the training export follow it | Any run, any time, as often as your mind changes. The latest stands and the earlier ones are kept |
 | The ledger is append-only and takes corrections (`QueenScoreEntry.correctsId`). They come from the run's own journal, or from you running a step again | Keep it. Let the later signals above write corrections too |
 | Values are tuned on 8 runs, and a move is kept or dropped for good. A corrected verdict on an earlier window changes nothing (`nextEpoch`, `ScoreValues.kt`) | Judge the windows again when a run in them is re-scored |
 | The queen is shown her 8 most recently scored runs (`planningBreakdown`), so a corrected old run would come back into view | Say plainly that it was believed good, and what it was found to lack |
