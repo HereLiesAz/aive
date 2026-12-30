@@ -4,19 +4,26 @@ import com.hereliesaz.geministrator.domain.BuiltInRoles
 import com.hereliesaz.geministrator.domain.HallMonitorRole
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.workflow.HourlySpend
+import kotlinx.serialization.Serializable
+
+@Serializable
+private data class RolePin(val id: String, val pin: String?)
+
+@Serializable
+private data class OrchestratorPinAsk(val orchestratorId: String, val roles: List<RolePin>)
 
 /** The Source the keeper pinned on the queen's role (the orchestrator), or null when none. A pinned Source never switches silently. */
-fun orchestratorPin(roles: Collection<RoleDefinition>): String? =
-    roles.firstOrNull { it.id == BuiltInRoles.Orchestrator.id }?.preferredProviderId?.value
+fun orchestratorPin(roles: Collection<RoleDefinition>): String? = askQueenRules(
+    "planning.orchestratorPin",
+    OrchestratorPinAsk(BuiltInRoles.Orchestrator.id.value, roles.map { RolePin(it.id.value, it.preferredProviderId?.value) }),
+)
 
-private const val VOICE_ROLE_TEXT_MAX = 600
+@Serializable
+private data class VoicePromptAsk(val roleName: String, val roleText: String, val prompt: String)
 
 /** The prompt a creature's voice sends: its own role text first, then the queen's question (data to judge). */
-fun voicePrompt(roleName: String, roleText: String, prompt: String): String = buildString {
-    append("You answer as the ").append(roleName).append(". Your role (stay within it): ")
-    append(roleText.replace('\n', ' ').trim().take(VOICE_ROLE_TEXT_MAX))
-    append("\n\n").append(prompt)
-}
+fun voicePrompt(roleName: String, roleText: String, prompt: String): String =
+    askQueenRules("planning.voicePrompt", VoicePromptAsk(roleName, roleText, prompt))
 
 /** [base] speaking as one creature: the same model, with that creature's role text in front. */
 fun voiceModel(base: QueenModel, roleName: String, roleText: String): QueenModel = object : QueenModel {
@@ -37,9 +44,12 @@ fun disputeVoices(base: QueenModel, roles: Collection<RoleDefinition>): Map<Stri
     return mapOf(voice(HallMonitorRole.definition), voice(BuiltInRoles.Antagonist))
 }
 
+@Serializable
+private data class HourlyCapAsk(val hourlyCapUsd: Double?, val knownUsd: Double, val unpricedUsage: Boolean)
+
 /** True when the keeper's hourly spend cap leaves room for one more call: no cap, or known spend under it with nothing unpriced. */
 fun hourlyCapAllows(hourlyCapUsd: Double?, spent: HourlySpend): Boolean =
-    hourlyCapUsd == null || (spent.knownUsd < hourlyCapUsd && !spent.unpricedUsage)
+    askQueenRules("planning.hourlyCapAllows", HourlyCapAsk(hourlyCapUsd, spent.knownUsd, spent.unpricedUsage))
 
 /** [base] that refuses (throws, so the dispute goes to the keeper) when [allows] says the keeper's caps do not. */
 fun cappedModel(base: QueenModel, allows: suspend () -> Boolean): QueenModel = object : QueenModel {
