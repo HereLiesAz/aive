@@ -205,23 +205,24 @@ class ProviderNeutralLiveRuntimeVerificationTest {
             firstScope.cancel()
         }
 
-        // Import the portable .ive project into a fresh durable store, then reconstruct the runtime.
-        // This proves both project portability and provider-session resume without relying on process memory.
-        val resumedSettings = MapSettings()
-        val resumedPersistence = SettingsWorkflowPersistence(
-            resumedSettings,
-            storageKey = "aive.live.runtime.verification",
-        )
-        val importedProject = resumedPersistence.importProjectFile(
+        // The project file opens on a fresh store, where its unfinished run arrives stopped: a file never resumes work.
+        val importedPersistence = SettingsWorkflowPersistence(MapSettings(), storageKey = "aive.live.runtime.imported")
+        val importedProject = importedPersistence.importProjectFile(
             com.hereliesaz.geministrator.workflow.ExportedBundleSignature
                 .open(exportedProject, com.hereliesaz.geministrator.workflow.BundleSigningKeyStore().keyBytes()).payload,
         )
         assertEquals(project.id, importedProject.id)
+        assertEquals(
+            WorkflowRunStatus.Cancelled,
+            importedPersistence.runs.get(WorkflowRunId("live-runtime-verification-run"))?.status,
+        )
+
+        // A restart: a new runtime over what the first one stored, without relying on process memory.
         val resumedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val resumedRuntime = ApplicationRuntime.create(
             providers = listOf(liveProvider(providerConfig)),
             scope = resumedScope,
-            persistence = resumedPersistence,
+            persistence = SettingsWorkflowPersistence(settings, storageKey = "aive.live.runtime.verification"),
             executorIntegrations = executorIntegrations,
         )
 
@@ -277,7 +278,7 @@ class ProviderNeutralLiveRuntimeVerificationTest {
         val terminalRuntime = ApplicationRuntime.create(
             providers = listOf(liveProvider(providerConfig)),
             scope = terminalScope,
-            persistence = SettingsWorkflowPersistence(resumedSettings, storageKey = "aive.live.runtime.verification"),
+            persistence = SettingsWorkflowPersistence(settings, storageKey = "aive.live.runtime.verification"),
             executorIntegrations = executorIntegrations,
         )
         try {
