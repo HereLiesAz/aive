@@ -1,11 +1,11 @@
 # Roadmap
 
-The one list of open work. What shipped is in [the changelog](../CHANGELOG.md).
+The one list of open work. What shipped is in [the changelog](../CHANGELOG.md). All of it comes before 1.0 (the owner, 2026-12-30).
 
 Each line starts with who can move it: **Open** (can be built now), **Partly** (some is built; the line says what is left), **Owner** (needs the owner's account, secret, device or decision), **Watch** (nothing to do yet). "Owner" and "keeper" are the same person.
 
-## 1. Needed for 1.0
-What 1.0 covers is under [Rulings kept here](#rulings-kept-here), "1.0 scope". Everything outside this section can ship after it.
+## 1. Releasing 1.0
+The last steps, once the rest of this page is done.
 
 ### The owner's steps, in order
 The app is already in the Play Console and each release reaches the internal and alpha tracks by itself. Details: [release checklist](RELEASE-CHECKLIST.md).
@@ -18,8 +18,8 @@ The app is already in the Play Console and each release reaches the internal and
 Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 
 - **Partly.** Bank size and recall time are measured at 1, 10 and 100 sessions of made-up chat (`cargo bench -p aive-memory --bench bank_size`; [numbers](architecture/GRAPH_OF_TAGS.md)). A bank holds about 10 bytes per byte of chat at 100 sessions and 29 at one, where about 135 KB is empty tables. The real 172 KB chat has not been measured again, nor recall over several banks.
-- **Later.** The memory plugin for command-line agents. Wanted, but not the current focus (the owner, 2026-12-30). Memory banks kept as git commits belong to this plugin and never to the app ([design](architecture/MEMORY_GIT_BANKS.md)). Built for Claude Code, Codex and Gemini CLI, and not yet used in a live session. Antigravity waits: its transcript's line format is documented nowhere and it has no session-end hook. The delay each prompt adds is not measured yet; `scripts/measure-prompt-hook.py` measures it and needs a built `aive`.
-- **Open, later.** Sync across devices through a private repository in the keeper's own GitHub, encrypted on the device. `MemoryBackupCrypto` and `MemoryBackupDestination` exist, with a local file as the only destination. The questions to settle first are in section 11.
+- **Partly.** The memory plugin for command-line agents. Wanted, but not the current focus (the owner, 2026-12-30). Memory banks kept as git commits belong to this plugin and never to the app ([design](architecture/MEMORY_GIT_BANKS.md)). Built for Claude Code, Codex and Gemini CLI, and not yet used in a live session. Antigravity waits: its transcript's line format is documented nowhere and it has no session-end hook. The delay each prompt adds is not measured yet; `scripts/measure-prompt-hook.py` measures it and needs a built `aive`.
+- **Open.** Sync across devices through a private repository in the keeper's own GitHub, encrypted on the device. `MemoryBackupCrypto` and `MemoryBackupDestination` exist, with a local file as the only destination. The questions to settle first are in section 11.
 
 ## 3. World and controls
 New controls need the keeper's agreement first.
@@ -53,8 +53,19 @@ The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). T
 - **Watch.** xAI's newer models stay out of paid peer advice until their reasoning can be capped or switched off. `grok-4.3` can be chosen.
 - **Owner.** Run `aive eval --go` on real Sources ([collective evaluation](Collective-Evaluation.md)); it costs money. World models and active inference wait for the result.
 
+### The procedural ecosystem
+The design, and what it would replace, is [Procedural-Ecosystem.md](Procedural-Ecosystem.md). None of it is built. The stages are its section 7, in order; its questions for the owner are in section 11 here.
+
+- **Open.** Stage 0, retroactive scoring: a verdict on any run, at any time, as often as your mind changes; corrections that reach whatever was built on the score; then the later signals, one at a time (design section B). Needs nothing below it.
+- **Open.** Stage 1, the experiment: two problem families and a runner on the existing harness and conversation, to show whether arrangement and conflict help at all. Running it on real Sources costs money (600 sessions at the smallest).
+- **Open.** Stage 2, positions: agents are given the situation and answer as themselves; roles keep names, limits and tools and lose their scripts (section A).
+- **Open.** Stage 3, places: several lines to one place, one arrival enough, and a lost line costs a line and not the run (section C).
+- **Open.** Stage 4, claims and feeding, in the dish only: a claim can fall while the rest goes on, and creatures are fed by being taken up (sections D and E).
+- **Open.** Stage 5, the generator: seeded cultures with terrain, climate and afterlife, held-back cultures, and their store (sections 3 and G).
+- **Open.** Stage 6, evolution: the generator sets the mutation amount and Echo adds to it; Echo lowers a confidence score and holds nothing back; parents' likeness is measured by shared genes; a quiet creature goes dormant and can come back (sections 4 and F). Today only the added Echo and mutation above a 60% match is built.
+- **Open.** Stage 7, the return: release into real work, and real failures coming back as fossils.
+
 ## 7. Models and training
-None of this blocks 1.0.
 
 - **Owner.** Publish the twelve language model packages in `docs/azphalt-packages` (for llama.cpp: Qwen3 0.6B, 1.7B, 4B and 8B, gpt-oss-20b and two of LFM3 1.7B; for LiteRT-LM: Qwen3 0.6B, 1.7B and 4B, LFM3 1.7B and LFM3-VL 2B). `npm install && npm run build` at the root makes unsigned `build/azp/<slug>-1.0.0.azp` files; `azp-sign-release` in the workflows repository signs them once they are in a release. Until then the Store's list is empty.
 - **Watch.** The memory the LiteRT-LM packages ask for (Qwen3 0.6B and 4B) is an estimate. The first run on a phone (section 10) gives the real number.
@@ -68,10 +79,10 @@ None of this blocks 1.0.
 - **Watch.** The speed of the Rust run loop on a phone is not measured. It needs a phone (section 10).
 
 ## 9. Platforms
-Desktop reaches 1.0 after Android.
+Desktop is part of 1.0.
 
 - **Owner.** An Apple Developer ID to sign and notarize the .dmg, and a certificate to sign the .msi. The signing steps in CI follow.
-- **Watch.** After 1.0, drop `includeAllModules = true` in `desktopApp/build.gradle.kts`; it makes the installers larger.
+- **Open.** Drop `includeAllModules = true` in `desktopApp/build.gradle.kts`; it makes the installers larger.
 
 ## 10. Built but never tried for real
 Each needs one real run. Write the result in the changelog and delete the line.
@@ -133,6 +144,14 @@ Each line gives the question, then what happens until it is answered.
 - Import a swarm from a card? Export only today ([A2A](A2A.md)).
 - What should the old graph icon open, and should the app draw its own window controls? The icon is gone and the system draws the controls.
 
+**The procedural ecosystem** ([its section 8](Procedural-Ecosystem.md)). Until answered, today's behaviour stands.
+- What becomes of the Antagonist, a written character that argues an agent is incompetent? *Proposed:* it keeps its place and loses the script.
+- What becomes of your own instructions to a creature? *Proposed:* keep them.
+- If what you needed changed and the result did not, is it recorded apart, with no blame? *Proposed:* yes.
+- Does a place open at the first line, or wait for every line still running? *Proposed:* wait.
+- When has a claim fallen? *Proposed:* when everyone relying on it says so.
+- May a clue change a score by itself, or only mark it doubted? *Proposed:* only mark it.
+
 **Built on a stated default; say so to change it**
 - A slotted habit takes one token or whole number per slot and at most one slot of each kind.
 - A repository is its host and `owner/name`, and a moved project belongs to both. Habits read the newest 12 banks of the repository besides the project's 12.
@@ -151,6 +170,7 @@ Each line gives the question, then what happens until it is answered.
 ## Rulings kept here
 These are recorded nowhere else in current documents. The wording is the roadmap's own record of each ruling.
 
+- **Everything before 1.0, 2026-12-30.** What this page had after 1.0, and the procedural ecosystem, come before it: "the \"after 1.0\" items are pre-1.0 items, as is the procedural ecosystem." This replaces what the next ruling put off.
 - **1.0 scope, 2026-10-12.** "**Platform:** Android first. Desktop keeps shipping preview builds and reach 1.0 in a later release." "**Local models:** 1.0 ships on the built-in rule-based orchestration and memory clerks." "**Distributed compute:** not in the Google Play 1.0 build".
 - **Memory, 2026-11-25, as the owner's correction:** "One collective memory, individual attention. Every retained bank participates in passive association regardless of role, workflow, project or conversation; physical storage records provenance and write ownership only." On 2026-12-25 the owner replaced this for recall before a prompt, which stops at heredity. Explicit searches still read every bank.
 - **The ladder, 2026-12-20.** "Deliberation → experience → procedure → habit → reflex: **retired by the owner (2026-12-20).** The ladder is gone as a gate and as a concept".

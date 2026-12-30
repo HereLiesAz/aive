@@ -128,3 +128,8 @@ Rules learned from corrections. Quoted words are the owner's.
 - A sync named by hand also starts missed push workflows, on purpose.
 - A central run that has not appeared may be held, not lost. Look at the controller's queued runs before calling it missing, and never sync or dispatch while one is held: it would start twice.
 - Catch-up looks only at the newest commit on main. A release pushes a version commit, so its own status is then on an older one and a sync starts that release again. Sync before a release or after it finishes, and check what started.
+
+## Scope and records
+
+- "the \"after 1.0\" items are pre-1.0 items, as is the procedural ecosystem." Never sort open work into after-1.0 on your own reading; only the owner puts something after a release.
+- "Delete discarded claims that have been around for a combined total of 24 hours of hive run time." Forgetting a claim between agents hides it and ages it out; this is the evidence ledger, not memory, which is never deleted.
