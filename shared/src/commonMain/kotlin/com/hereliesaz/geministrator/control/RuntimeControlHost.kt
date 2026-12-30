@@ -25,11 +25,13 @@ import com.hereliesaz.geministrator.workflow.isTerminal
 import com.hereliesaz.geministrator.domain.resolveRoleCollection
 import com.hereliesaz.geministrator.events.WorkflowEvent
 import com.hereliesaz.geministrator.launchSavedWorkflow
+import com.hereliesaz.geministrator.queen.AnswerTokenTally
 import com.hereliesaz.geministrator.hiveDeleteVerdict
 import com.hereliesaz.geministrator.workflow.WorkflowCompositionService
 import com.hereliesaz.geministrator.workflow.MUTATING_CAPABILITIES
 import com.hereliesaz.geministrator.workflow.WorkflowGraphValidator
 import com.hereliesaz.geministrator.workflow.humanReadable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -103,7 +105,7 @@ class RuntimeControlHost(
 
     private fun fail(code: ControlErrorCode, message: String): Nothing = controlError(code, message)
 
-    override suspend fun collectiveChat(conversationId: String?, question: String): CollectiveChatReply {
+    override suspend fun collectiveChat(conversationId: String?, question: String, onAnswerSoFar: (suspend (String) -> Unit)?): CollectiveChatReply {
         val r = rt()
         // A stored conversation id continues that conversation; any other label is this API client's own thread, kept as an alias so
         // the same label reaches the same conversation next time (and the app's own Ask The Aive can show it).
@@ -113,8 +115,9 @@ class RuntimeControlHost(
             conversationId.startsWith("collective:") -> fail(ControlErrorCode.NotFound, "No such conversation")
             else -> r.collectiveConversationFor("api", conversationId)
         }
-        val turn = r.collectiveAdvisory(question, id).turns.lastOrNull() ?: fail(ControlErrorCode.Unavailable, "The collective gave no turn")
-        return CollectiveChatReply(id, turn.result.answer, turn.result.unavailable)
+        val tally = AnswerTokenTally()
+        val turn = withContext(tally) { r.collectiveAdvisory(question, id, onAnswerSoFar = onAnswerSoFar) }.turns.lastOrNull() ?: fail(ControlErrorCode.Unavailable, "The collective gave no turn")
+        return CollectiveChatReply(id, turn.result.answer, turn.result.unavailable, tally.total())
     }
 
     // ---- Read ----------------------------------------------------------------------------

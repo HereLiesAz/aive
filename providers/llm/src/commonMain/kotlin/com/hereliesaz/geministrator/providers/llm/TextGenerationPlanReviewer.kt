@@ -10,7 +10,10 @@ import com.hereliesaz.geministrator.queen.ModelUse
 import com.hereliesaz.geministrator.queen.reviewerSourceOrder
 import com.hereliesaz.geministrator.orchestration.reportLaunchProgress
 import com.hereliesaz.geministrator.orchestration.reportModelReply
+import com.hereliesaz.geministrator.queen.AnswerTextSink
+import com.hereliesaz.geministrator.queen.AnswerTokenTally
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import com.hereliesaz.geministrator.providers.spentTokens
 
 /**
@@ -117,17 +120,24 @@ class TextGenerationQueenModel(
         if (order.isEmpty()) error("No linked LLM can answer for the queen")
         // Inside a dispute the call keeps each Source's request limit (waiting its turn, counted as her wait) and tells the Story of a move.
         val call = com.hereliesaz.geministrator.queen.currentQueenCallContext()
+        val tally = currentCoroutineContext()[AnswerTokenTally]
+        val sink = currentCoroutineContext()[AnswerTextSink]
         var last: Throwable? = null
         for ((index, candidate) in order.withIndex()) {
             try {
                 if (call != null && !call.awaitTurn(candidate.id)) error("${candidate.name} has no turn within the queen's wait")
-                return candidate.api.generate(prompt).text
+                val result = if (sink == null) candidate.api.generate(prompt)
+                else candidate.api.stream(prompt) { chunk -> if (chunk is TextGenerationChunk.Text) sink.text(chunk.text) }
+                tally?.report(result.inputTokens, result.outputTokens)
+                return result.text
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Throwable) {
                 last = failure
                 // Pinned: the keeper's choice, it never moves (it waits its turn, and fails when that is too far off). Automatic: the next Source in the routing order, said in the Story.
-                if (pinnedProviderId != null) throw failure
+                failure.spentTokens()?.let { tally?.report(it.spentInputTokens, it.spentOutputTokens) }
+                // Part of this Source's answer may already have been passed on; another's cannot follow it.
+                if (pinnedProviderId != null || sink?.spoke == true) throw failure
                 order.getOrNull(index + 1)?.let { next ->
                     reportLaunchProgress("${candidate.name} could not answer for the queen; asking ${next.name}…")
                     call?.moved(candidate.name, next.name, failure.message ?: failure::class.simpleName ?: "no answer")

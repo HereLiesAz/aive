@@ -869,6 +869,7 @@ class ApplicationRuntime private constructor(
     internal suspend fun collectiveAdvisory(
         question: String, conversationId: String,
         timeBudgetMillis: Long = com.hereliesaz.geministrator.queen.DEFAULT_DELIBERATION_MILLIS,
+        onAnswerSoFar: (suspend (String) -> Unit)? = null,
     ): com.hereliesaz.geministrator.queen.CollectiveConversation {
         collectiveBackgroundJob.value?.cancel()
         return collectiveChatMutex.withLock {
@@ -876,7 +877,7 @@ class ApplicationRuntime private constructor(
             val observations = runCatchingCancellable { collectiveEvidence.linkedObservations(conversationId, automatic = conversation.automaticEvidence) }
             .onFailure { com.hereliesaz.geministrator.log.AppLog.record("evidence", "Linked observations unavailable: ${it::class.simpleName}") }
                 .getOrDefault(com.hereliesaz.geministrator.queen.LinkedConversationObservations())
-            collectiveAdvisoryLocked(question, conversation, timeBudgetMillis, observations)
+            collectiveAdvisoryLocked(question, conversation, timeBudgetMillis, observations, onAnswerSoFar = onAnswerSoFar)
         }
     }
 
@@ -887,6 +888,7 @@ class ApplicationRuntime private constructor(
         timeBudgetMillis: Long,
         observations: com.hereliesaz.geministrator.queen.LinkedConversationObservations,
         automaticReconsideration: Boolean = false,
+        onAnswerSoFar: (suspend (String) -> Unit)? = null,
     ): com.hereliesaz.geministrator.queen.CollectiveConversation {
         require(question.isNotBlank() && question.length <= 1500)
         val conversationId = conversation.id
@@ -963,6 +965,7 @@ class ApplicationRuntime private constructor(
                 timeBudgetMillis = timeBudgetMillis,
                 observations = observations,
                 automaticReconsideration = automaticReconsideration,
+                onAnswerSoFar = onAnswerSoFar,
             ) { model, _ ->
                 val wakeAllowed = !automaticReconsideration || (model.uses.isNotEmpty() &&
                     model.uses.none { it.billsPerToken } &&

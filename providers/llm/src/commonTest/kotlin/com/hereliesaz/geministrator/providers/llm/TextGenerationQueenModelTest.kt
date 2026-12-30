@@ -1,7 +1,10 @@
 package com.hereliesaz.geministrator.providers.llm
 
 import com.hereliesaz.geministrator.ProviderCatalog
+import com.hereliesaz.geministrator.queen.AnswerTextSink
+import com.hereliesaz.geministrator.queen.AnswerTokenTally
 import com.hereliesaz.geministrator.queen.QueenCallContext
+import com.hereliesaz.geministrator.queen.ReportedTokens
 import com.hereliesaz.geministrator.workflow.KeylessPacer
 import com.hereliesaz.geministrator.workflow.KeylessPacing
 import kotlinx.coroutines.sync.Mutex
@@ -39,6 +42,37 @@ class TextGenerationQueenModelTest {
         val good = FakeApi { "ok" }
         assertEquals("ok", TextGenerationQueenModel(listOf(entry("kilo", down), entry("llm7", good))).answer("q"))
         assertEquals(1, down.prompts.size)
+    }
+
+    @Test
+    fun aStreamedAnswerDoesNotMoveToAnotherSourceOnceItHasSpoken() = runTest {
+        val cutOff = object : TextGenerationApi {
+            override suspend fun generate(prompt: String): TextGenerationResult = error("not asked")
+            override suspend fun stream(prompt: String, onChunk: suspend (TextGenerationChunk) -> Unit): TextGenerationResult {
+                onChunk(TextGenerationChunk.Thinking("hidden"))
+                onChunk(TextGenerationChunk.Text("Half"))
+                error("connection reset")
+            }
+        }
+        val next = FakeApi { "ok" }
+        val heard = StringBuilder()
+        assertFailsWith<IllegalStateException> {
+            withContext(AnswerTextSink { heard.append(it) }) {
+                TextGenerationQueenModel(listOf(entry("kilo", cutOff), entry("llm7", next))).answer("q")
+            }
+        }
+        assertEquals("Half", heard.toString())
+        assertTrue(next.prompts.isEmpty())
+    }
+
+    @Test
+    fun tokensAreReportedToTheTally() = runTest {
+        val api = object : TextGenerationApi {
+            override suspend fun generate(prompt: String) = TextGenerationResult("ok", inputTokens = 7, outputTokens = 2)
+        }
+        val tally = AnswerTokenTally()
+        withContext(tally) { TextGenerationQueenModel(listOf(entry("kilo", api))).answer("q") }
+        assertEquals(ReportedTokens(7, 2), tally.total())
     }
 
     @Test

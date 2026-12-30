@@ -151,7 +151,7 @@ class ControlApi(
                 if (call.stream) {
                     val id = "chatcmpl-$now"
                     return ControlHttpResponse(200, "", contentType = "text/event-stream",
-                        stream = { emit -> OpenAiCompat.streamChat(id, now, emit) { host.collectiveChat(call.conversationId, call.question) } })
+                        stream = { emit -> OpenAiCompat.streamChat(id, now, emit, call.includeUsage) { onText -> host.collectiveChat(call.conversationId, call.question, onText) } })
                 }
                 val reply = host.collectiveChat(call.conversationId, call.question)
                 if (reply.answer.isNullOrBlank()) {
