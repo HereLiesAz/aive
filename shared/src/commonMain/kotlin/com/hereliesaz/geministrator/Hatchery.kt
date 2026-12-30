@@ -1,18 +1,7 @@
 package com.hereliesaz.geministrator
 
 import com.hereliesaz.geministrator.domain.AgentProviderId
-import com.hereliesaz.geministrator.domain.ProviderConstraints
 import com.hereliesaz.geministrator.domain.effectiveTokenBudget
-import com.hereliesaz.geministrator.domain.requiresToolFilter
-import com.hereliesaz.geministrator.workflow.AgentProviderRegistry
-import com.hereliesaz.geministrator.workflow.ProviderSelectionRequest
-import com.hereliesaz.geministrator.workflow.providerCapabilitiesFor
-import com.hereliesaz.geministrator.workflow.providerRepositoryFor
-import com.hereliesaz.geministrator.workflow.usesHostFileContext
-import com.hereliesaz.geministrator.providers.HabitReplayAgentProvider
-import com.hereliesaz.geministrator.providers.OnDeviceTextAgentProvider
-import kotlinx.coroutines.CancellationException
-import com.hereliesaz.geministrator.domain.RoleExecutionSource
 import com.hereliesaz.geministrator.domain.effectiveExecutor
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.domain.RoleDefinition
@@ -26,15 +15,14 @@ import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 /**
  * Birth (docs/Node-Creature-Genome.md "Birth"): a run that clears
  * hatches one new config from the agents that did its work. With one contributor it is a clone;
- * with more, it takes the two that did the most work and can combine, however alike or unlike they
- * are. The child is born unadopted (disabled), with its parents and the run recorded; the person adopts it from the lineage. Nothing is invented: the
+ * with more, it takes the two that did the most work, however alike or unlike they
+ * are. Nothing refuses a birth: a child that cannot do its parents' work is born and fails at it. The child is born unadopted (disabled), with its parents and the run recorded; the person adopts it from the lineage. Nothing is invented: the
  * child is made from its parents' configs, with bounded instruction, tool and model-source mutation at birth.
  */
 internal fun hatchFromRun(
     run: WorkflowRun, roles: Collection<RoleDefinition>, echo: Map<RoleDefinitionId, Int> = emptyMap(),
     reports: List<ProviderUsageRecorded> = emptyList(),
     configuredModels: Map<AgentProviderId, String> = emptyMap(),
-    extraParents: Boolean = true,
 ): RoleDefinition? {
     if (run.status != WorkflowRunStatus.Completed) return null
     val contributors = hatchContributors(run, roles)
@@ -52,20 +40,14 @@ internal fun hatchFromRun(
         geneticTokenCap = first.effectiveTokenBudget(),
         hatchedFromRunId = run.id.value,
     ), EchoBirthSeed(run.id, ids, echo, emptyMap()), reports, configuredModels)
-    // Kinship is not inferred from the currently edited roster or provider names.
-    if (run.roleSnapshot.isEmpty()) return null
-    val kinships = hatchKinships(run, contributors, reports)
-    // In the order of work done: kinship neither qualifies a pair nor rules one out, but it has to be known.
-    val (a, b) = contributors.flatMapIndexed { i, a -> contributors.drop(i + 1).map { b -> a to b } }.firstOrNull { (a, b) ->
-        setOf(a.id, b.id) in kinships &&
-            // Empty means no ceiling; an empty intersection would widen two disjoint restrictions.
-            (a.toolCeiling.isEmpty() || b.toolCeiling.isEmpty() || a.toolCeiling.any { it in b.toolCeiling }) &&
-            (a.surfaces + b.surfaces).groupBy { it.alias }.values.none { it.distinct().size > 1 }
-    } ?: return null
+    // Kinship is not inferred from the currently edited roster or provider names: without the run's own it stays unknown.
+    val kinships = if (run.roleSnapshot.isEmpty()) emptyMap() else hatchKinships(run, contributors, reports)
+    val (a, b) = contributors
+    // Empty means no ceiling, so ceilings with nothing in common leave the first parent's: an empty one would widen it.
     val ceiling = when {
         a.toolCeiling.isEmpty() -> b.toolCeiling
         b.toolCeiling.isEmpty() -> a.toolCeiling
-        else -> a.toolCeiling.filter { it in b.toolCeiling }
+        else -> a.toolCeiling.filter { it in b.toolCeiling }.ifEmpty { a.toolCeiling }
     }
     val pairChild = a.copy(
         id = childId,
@@ -82,8 +64,7 @@ internal fun hatchFromRun(
         parents = listOf(a.id, b.id),
         hatchedFromRunId = run.id.value,
     )
-    val grown = if (extraParents) withExtraParents(run, pairChild, contributors.filter { it.id != a.id && it.id != b.id })
-    else pairChild
+    val grown = withExtraParents(run, pairChild, contributors.drop(2))
     return mutateHatchedGenome(run, grown, EchoBirthSeed(run.id, ids, echo, kinships), reports, configuredModels)
 }
 
@@ -286,64 +267,4 @@ private fun mutateHatchedGenome(
         variant = variant.copy(name = child.name.removeSuffix(" · clone") + " · variant")
     }
     return variant
-}
-
-/**
- * Birth-time compatibility preflight using the actual completed parent task contracts and the
- * existing provider registry's resolved-provider validation. This neither dispatches work nor
- * reserves a provider slot or keyless request. It cannot certify arbitrary future tasks.
- * Unknown snapshots, unavailable providers, ambiguous surface aliases or missing task authority
- * fail closed; a child never receives extra authority merely to make a contract fit.
- */
-internal suspend fun hatchCanExecute(
-    run: WorkflowRun, child: RoleDefinition, registry: AgentProviderRegistry,
-): Boolean {
-    if (child.enabled || child.executionSource != RoleExecutionSource.Agent ||
-        child.parents.isEmpty() || child.hatchedFromRunId != run.id.value ||
-        run.status != WorkflowRunStatus.Completed) return false
-    val definition = run.definitionSnapshot ?: return false
-    if (child.surfaces.groupBy { it.alias }.values.any { it.distinct().size > 1 }) return false
-    if (child.effectiveTokenBudget()?.let { it <= 0 } == true) return false
-    val completed = run.taskRuns.values.filter {
-        it.assignedRoleId in child.parents && it.status == TaskRunStatus.Completed && it.byAgent
-    }
-    if (completed.isEmpty() || completed.mapNotNull { it.assignedRoleId }.toSet() != child.parents.toSet()) return false
-    val tasks = definition.tasks.associateBy { it.id }
-    val checkedParents = mutableSetOf<RoleDefinitionId>()
-    for (entry in completed) {
-        val task = tasks[entry.taskDefinitionId] ?: return false
-        if (!(entry.executor ?: task.effectiveExecutor()).isAgent) continue
-        if (task.requiredRoleAuthority?.let { it !in child.authorities } == true) return false
-        val requiredSource = (task.providerConstraints as? ProviderConstraints.RequireProvider)?.providerId
-        val pinned = requiredSource ?: child.preferredProviderId
-        val ids = if (pinned != null) listOf(pinned) else registry.linkedSourceIds().map(::AgentProviderId)
-        var compatible = false
-        for (id in ids) {
-            val provider = registry.provider(id) ?: continue
-            // A role-level preflight cannot certify the size/availability of an unknown future local prompt.
-            if (provider is OnDeviceTextAgentProvider || id == HabitReplayAgentProvider.ID) continue
-            val request = ProviderSelectionRequest(
-                preferredProviderId = child.preferredProviderId,
-                requiredCapabilities = task.providerCapabilitiesFor(child),
-                constraints = task.providerConstraints,
-                repository = task.providerRepositoryFor(run.repositorySnapshot),
-                requiresToolFilter = task.usesHostFileContext || task.contract?.requiresToolFilter() == true ||
-                    child.toolCeiling.isNotEmpty(),
-                resolvedProviderId = id,
-            )
-            try {
-                if (registry.select(request).id == id) {
-                    compatible = true
-                    break
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // No compatible provider established by this probe.
-            }
-        }
-        if (!compatible) return false
-        entry.assignedRoleId?.let(checkedParents::add)
-    }
-    return checkedParents == child.parents.toSet()
 }

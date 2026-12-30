@@ -6,6 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Several swarms, learning and remote hosts (2026-12-30)
 
+- **Changed** no child is refused at birth. A swarm running only on on-device models now has children, and a child that cannot do its parents' work is born and fails at it. Parents whose tool limits share nothing give their child the first parent's limit.
 - **Changed** the Kotlin copies of rules that Rust had taken over are gone, with the tests that compared the two. The frozen Rust fixtures stay.
 - **Added** several swarms can run at the same time. Starting, forking, opening or stopping one no longer touches another, and after a restart every one that was live goes on. A swarm left behind now goes on spending; hourly caps are shared and per-swarm caps still hold.
 - **Added** a swarm in the background that waits for you is now in Messages and counts in the badge. An agent's question can be answered there; for anything else, "Show it" puts that swarm on show.

@@ -7,11 +7,6 @@ import com.hereliesaz.geministrator.domain.TaskDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.effectiveTokenBudget
 import com.hereliesaz.geministrator.domain.RoleSurface
-import com.hereliesaz.geministrator.workflow.AgentProviderRegistry
-import com.hereliesaz.geministrator.workflow.ScriptedProvider
-import com.hereliesaz.geministrator.persistence.InMemorySettings
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.runBlocking
 import com.hereliesaz.geministrator.domain.ProviderRunId
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 import com.hereliesaz.geministrator.domain.effectiveAllowedTools
@@ -181,19 +176,20 @@ class HatcheryTest {
     }
 
     @Test
-    fun aPairNeedsKnownEvidenceAndPartsThatCanCombine() {
+    fun aPairIsBornWithoutKnownKinshipAndWithCeilingsThatShareNothing() {
         val clone = engineer.copy(id = com.hereliesaz.geministrator.domain.RoleDefinitionId("clone"))
         val roster = listOf(engineer, clone)
         val source = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to clone), roster)
         val reports = evidence(source)
         val child = assertNotNull(hatchFromRun(source, roster, reports = reports))
         assertEquals(engineer.instructions, child.instructions) // identical inherited instructions are not doubled
-        assertNull(hatchFromRun(source, roster))
-        assertNull(hatchFromRun(source, roster, reports = reports.dropLast(1)))
+        assertEquals(child.parents, assertNotNull(hatchFromRun(source, roster)).parents)
+        assertEquals(child.parents, assertNotNull(hatchFromRun(source, roster, reports = reports.dropLast(1))).parents)
         val a = engineer.copy(toolCeiling = listOf("read"))
         val b = clone.copy(toolCeiling = listOf("search"))
         val disjoint = source.copy(roleSnapshot = listOf(a,b))
-        assertNull(hatchFromRun(disjoint, disjoint.roleSnapshot, reports = reports))
+        // Nothing in common leaves the first parent's ceiling ("clone" sorts first): never an empty one, which would mean no ceiling.
+        assertEquals(listOf("search"), assertNotNull(hatchFromRun(disjoint, disjoint.roleSnapshot, reports = reports)).toolCeiling)
     }
 
     @Test
@@ -212,12 +208,12 @@ class HatcheryTest {
         val three = listOf(engineer, unlike, clone)
         val busy = observed(run(WorkflowRunStatus.Completed, "a" to engineer, "b" to engineer, "c" to engineer,
             "d" to unlike, "e" to unlike, "f" to clone), three)
-        val pair = assertNotNull(hatchFromRun(busy, three, reports = evidence(busy), extraParents = false))
-        assertEquals(listOf(engineer.id, unlike.id), pair.parents)
+        val pair = assertNotNull(hatchFromRun(busy, three, reports = evidence(busy)))
+        assertEquals(listOf(engineer.id, unlike.id), pair.parents.take(2))
     }
 
     @Test
-    fun budgetsUseParentalMedianAndConflictingSurfacesCannotRecombine() {
+    fun budgetsUseParentalMedianAndTheFirstParentKeepsAContestedSurface() {
         val solo = assertNotNull(hatchFromRun(run(WorkflowRunStatus.Completed, "a" to engineer), listOf(engineer)))
         assertEquals(engineer.effectiveTokenBudget(), solo.geneticTokenCap)
         assertNull(solo.tokenBudget)
@@ -233,7 +229,7 @@ class HatcheryTest {
         val first = a.copy(surfaces = listOf(RoleSurface.Flowchart("diagram", source = "graph TD; A-->B")))
         val second = b.copy(surfaces = listOf(RoleSurface.Flowchart("diagram", source = "graph TD; C-->D")))
         val conflict = source.copy(roleSnapshot = listOf(first,second))
-        assertNull(hatchFromRun(conflict, conflict.roleSnapshot, reports = evidence(conflict)))
+        assertEquals(first.surfaces, assertNotNull(hatchFromRun(conflict, conflict.roleSnapshot, reports = evidence(conflict))).surfaces)
     }
 
     @Test
@@ -244,31 +240,6 @@ class HatcheryTest {
         assertEquals(400L, medianParentalCap(400L, null))
         assertNull(medianParentalCap(null, null))
         assertEquals(Long.MAX_VALUE - 1L, medianParentalCap(Long.MAX_VALUE, Long.MAX_VALUE - 2L))
-    }
-
-    @Test
-    fun birthPreflightUsesRealRegistryWithoutDispatchOrPermissionExpansion() = runBlocking<Unit> {
-        val provider = ScriptedProvider("read-only") { emptyFlow() }
-        val registry = AgentProviderRegistry(listOf(provider), inferenceSettings = InMemorySettings())
-        val parent = engineer.copy(capabilitiesRequired = setOf(AgentCapability.RepositoryRead),
-            preferredProviderId = provider.id)
-        val source = run(WorkflowRunStatus.Completed, "a" to parent).let { r ->
-            r.copy(roleSnapshot = listOf(parent), definitionSnapshot = WorkflowDefinition(r.workflowDefinitionId,
-                "parent workflow", tasks = listOf(TaskDefinition(TaskDefinitionId("a"), "read", "read", parent.id))))
-        }
-        val child = assertNotNull(hatchFromRun(source, listOf(parent)))
-        kotlin.test.assertTrue(hatchCanExecute(source, child, registry))
-        assertFalse(hatchCanExecute(source, child.copy(preferredProviderId = AgentProviderId("missing")), registry))
-        assertFalse(hatchCanExecute(source, child.copy(capabilitiesRequired = setOf(AgentCapability.ShellExecution)), registry))
-        assertFalse(hatchCanExecute(source, child.copy(toolCeiling = listOf("read")), registry))
-        assertFalse(hatchCanExecute(source, child.copy(enabled = true), registry))
-        val authority = RoleAuthority.ApproveRelease
-        val restricted = source.copy(definitionSnapshot = source.definitionSnapshot!!.let { d ->
-            d.copy(tasks = d.tasks.map { it.copy(requiredRoleAuthority = authority) })
-        })
-        assertFalse(hatchCanExecute(restricted, child.copy(authorities = emptySet()), registry))
-        assertFalse(hatchCanExecute(source.copy(definitionSnapshot = null), child, registry))
-        assertFalse(provider.observed.isCompleted)
     }
 
     @Test
@@ -339,7 +310,8 @@ class HatcheryTest {
             val (source, roster) = withThird(n, extra)
             val reports = evidence(source)
             val grown = assertNotNull(hatchFromRun(source, roster, reports = reports))
-            val pair = assertNotNull(hatchFromRun(source, roster, reports = reports, extraParents = false))
+            // The same run without the third contributor's work is the pair alone.
+            val pair = assertNotNull(hatchFromRun(source.copy(taskRuns = source.taskRuns - TaskDefinitionId("c")), roster, reports = reports))
             assertEquals(listOf(engineer.id, partner.id), pair.parents)
             // All four loci would add something here, so the contributor always becomes a parent.
             assertEquals(listOf(engineer.id, partner.id, extra.id), grown.parents)

@@ -130,12 +130,14 @@ class ReviewerPollenTest {
     }
 
     @Test
-    fun parentsThatCannotBeJoinedBearNoChild() {
+    fun onlyAMissingParentBearsNoChild() {
         val byId = roles.associateBy { it.id }
         val p = Pollination(workflow, qa.id, 1, listOf(qa.id, engineer.id), WorkflowRunId("r"))
         assertNull(pollinatedChild(p, byId - engineer.id))
         val narrow = byId + (qa.id to qa.copy(toolCeiling = listOf("read"))) + (engineer.id to engineer.copy(toolCeiling = listOf("write")))
-        assertNull(pollinatedChild(p, narrow))
+        // Ceilings with nothing in common leave the lead's, never an empty one, which would mean no ceiling.
+        val child = assertNotNull(pollinatedChild(p, narrow))
+        assertTrue(child.toolCeiling == listOf("read") || child.toolCeiling == listOf("write"))
     }
 
     @Test
