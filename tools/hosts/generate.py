@@ -9,6 +9,7 @@ rendered; "planned" ones are listed in the READMEs and nothing else.
 Writes (relative to DIR):
   .claude-plugin/marketplace.json
   plugins/**            (see plugins/README.md)
+The Claude Code plugin's hook script, command and workflow are copied from tools/hosts/claude/.
 """
 import argparse
 import json
@@ -103,6 +104,40 @@ BRIDGE = ("## The bridge\n\n"
           "Optional: `AIVE_CONTROL_URL` and `AIVE_CONTROL_TOKEN_FILE`. Never paste a token into any file here.\n\n")
 
 
+# What Claude Code runs, and when: (hook event, the word `aive memory hook claude` takes, seconds the session waits at most).
+CLAUDE_HOOKS = [
+    ("SessionStart", "start", 30), ("SessionStart", "sync", 10), ("UserPromptSubmit", "prompt", 60),
+    ("Stop", "stop", 10), ("SubagentStop", "agent", 10), ("SessionEnd", "end", 10),
+]
+
+
+def claude_hooks():
+    events = {}
+    for event, word, seconds in CLAUDE_HOOKS:
+        events.setdefault(event, [{"hooks": []}])[0]["hooks"].append(
+            {"type": "command", "command": "sh", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/banks.sh", word], "timeout": seconds})
+    return {"description": "Banks each session's chat when it ends and adds memory cues to prompts, through `aive memory hook`.", "hooks": events}
+
+
+CLAUDE_BANKS = (
+    "## Memory\n\nWith the `aive` command on your PATH (`./gradlew :cliApp:installDist`; it is at `cliApp/build/install/aive/bin/aive`) the plugin keeps each project's chats. Without it, the plugin says so when a session starts and does the rest.\n\n"
+    "- When a session ends, however it ends, its whole chat and its subagents' chats are banked and consolidated on this computer. A session that was killed is banked by a later one.\n"
+    "- What you write brings up cues from earlier sessions of the project. They arrive beside your prompt; nothing has to be asked for, and there are no memory tools.\n"
+    "- There is one command: `/aive:remindme`, or a line holding only `/remindme` from the agent. It sends the session so far to memory now.\n\n"
+    "Everything is encrypted before it is written to git, on a branch `aive-banks` that shares no history with your code and has its own worktree in `~/.aive/memory-git`. Your files, index and branches are not touched. **Nothing is pushed until you choose a remote.** "
+    "The seed is in your computer's credential store; without it nobody can read the banks, you included, so save it: `aive memory git key save --file <a new file outside any repository>`.\n\n"
+    "~~~bash\naive memory git status                    # where the memory is and whether it is pushed\naive memory git remote --use origin       # push from now on; says what is sent and where\naive memory git remote --off              # stop\n"
+    "aive memory git reach --back 3            # how many generations back recall reaches\naive memory git neighbour add ../other    # also search another repository's memory\naive memory git key import                # on a second device: read the seed from stdin\n~~~\n\n"
+    "To consolidate on GitHub instead of this computer: `aive memory git workflow --install plugins/claude/aive/workflow/aive-banks.yml`, then `aive memory git key secret`, set the repository variables `AIVE_CLI_URL` and `AIVE_CLI_SHA256` (the head of that file says what they are) and `aive memory git sync`. "
+    "Git asks for the `workflow` permission to push that file. The workflow lives on the memory branch only.\n\n"
+    "The hooks are a POSIX shell script; on Windows they need Git Bash's `sh` on the PATH. What goes wrong is in `~/.aive/memory-git/hooks.log`.\n\n")
+
+
+def source(name):
+    with open(os.path.join(HERE, "claude", name), encoding="utf8") as f:
+        return f.read()
+
+
 def host_claude(cat, out):
     p = cat["plugin"]
     mp = {"name": p["marketplace"], "description": "Plugins that connect coding agents to The Aive.", "owner": {"name": p["author"]},
@@ -114,9 +149,13 @@ def host_claude(cat, out):
     w(out, base + "/.claude-plugin/plugin.json", jdump(pj))
     w(out, base + "/.mcp.json", jdump({"mcpServers": mcp_servers(cat)}))
     skills_into(out, base + "/skills", cat)
-    w(out, base + "/README.md", "# The Aive for Claude Code\n\nA Claude Code plugin: an MCP server (`aive`, the local bridge) and %d skills. Generated; do not edit by hand.\n\n" % len(avail(cat)) + BRIDGE +
+    w(out, base + "/hooks/hooks.json", jdump(claude_hooks()))
+    w(out, base + "/hooks/banks.sh", source("banks.sh"))
+    w(out, base + "/commands/remindme.md", source("remindme.md"))
+    w(out, base + "/workflow/aive-banks.yml", source("aive-banks.yml"))
+    w(out, base + "/README.md", "# The Aive for Claude Code\n\nA Claude Code plugin: an MCP server (`aive`, the local bridge), %d skills, and memory that keeps itself. Generated; do not edit by hand.\n\n" % len(avail(cat)) + BRIDGE +
       "## Install\n\nFrom a clone of this repository:\n\n~~~bash\nclaude plugin marketplace add ./\nclaude plugin install aive@%s\n~~~\n\nOr try it without installing: `claude --plugin-dir plugins/claude/aive`. Check with `claude plugin validate plugins/claude/aive`.\n\n" % p["marketplace"] +
-      "## Skills\n\n" + "".join("- `%s`: %s\n" % (c["id"], c["title"]) for c in avail(cat)) + "\n" + planned_section(cat) +
+      CLAUDE_BANKS + "## Skills\n\n" + "".join("- `%s`: %s\n" % (c["id"], c["title"]) for c in avail(cat)) + "\n" + planned_section(cat) +
       "\nPublishing this to a marketplace is the owner's decision and has not been done. Not run: no Claude Code session loaded it.\n")
 
 
@@ -192,7 +231,7 @@ def host_openai(cat, out):
 def host_index(cat, out):
     w(out, "plugins/README.md", "# Host plugins for The Aive\n\nGenerated by `python3 -I tools/hosts/generate.py` from `tools/hosts/capabilities.json`; checked by `python3 -I tools/hosts/check.py`. Do not edit by hand. See `docs/Host-Plugins.md`.\n\n"
       "| Host | Folder | What it holds |\n|---|---|---|\n"
-      "| Claude Code | `plugins/claude/aive` (marketplace at `.claude-plugin/marketplace.json`) | plugin, MCP server, skills |\n"
+      "| Claude Code | `plugins/claude/aive` (marketplace at `.claude-plugin/marketplace.json`) | plugin, MCP server, skills, memory hooks, `/remindme`, a workflow to install |\n"
       "| Codex / OpenAI | `plugins/codex` | `config.toml` snippet, AGENTS.md, skills |\n"
       "| Antigravity | `plugins/antigravity` | `mcp_config.json`, skills |\n"
       "| Gemini CLI | `plugins/gemini/aive` | extension (manifest, GEMINI.md, MCP, skills) |\n"

@@ -1,0 +1,68 @@
+# Consolidates the sealed memory banks of this repository. An installation artifact of The Aive's Claude Code plugin:
+# `aive memory git workflow --install <this file>` puts it on the branch aive-banks, and nowhere else.
+#
+# It needs, in this repository's settings (Secrets and variables, Actions):
+#   secret   AIVE_BANK_SEED    the memory seed (`aive memory git key secret` saves it)
+#   variable AIVE_CLI_URL      an https address of the aive command line as a .tar (`./gradlew :cliApp:distTar` builds one)
+#   variable AIVE_CLI_SHA256   the SHA-256 of that file
+name: Memory banks
+
+on:
+  push:
+    branches:
+      - aive-banks
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aive-banks
+  cancel-in-progress: false
+
+jobs:
+  drain:
+    # Its own commits carry the mark, so it never answers itself.
+    if: ${{ !contains(github.event.head_commit.message, '[aive-banks drained]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: aive-banks
+          fetch-depth: 0
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Get the aive command line
+        env:
+          CLI_URL: ${{ vars.AIVE_CLI_URL }}
+          CLI_SHA256: ${{ vars.AIVE_CLI_SHA256 }}
+        run: |
+          case "$CLI_URL" in
+            https://*) ;;
+            *) echo "::error::Set the repository variables AIVE_CLI_URL and AIVE_CLI_SHA256."; exit 1 ;;
+          esac
+          curl --fail --silent --show-error --location --proto '=https' --output "$RUNNER_TEMP/aive.tar" -- "$CLI_URL"
+          echo "$CLI_SHA256  $RUNNER_TEMP/aive.tar" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/aive"
+          tar -xf "$RUNNER_TEMP/aive.tar" -C "$RUNNER_TEMP/aive" --strip-components=1
+          echo "$RUNNER_TEMP/aive/bin" >> "$GITHUB_PATH"
+
+      - name: Open, drain, seal
+        env:
+          AIVE_BANK_SEED: ${{ secrets.AIVE_BANK_SEED }}
+        run: |
+          state="$RUNNER_TEMP/aive-banks"
+          banks="$(aive memory git open --state-dir "$state")"
+          code=0
+          aive memory drain --bank-dir "$banks" >/dev/null || code=$?
+          # 6 says that some work is left, for the next push; what was done is kept.
+          if [ "$code" -ne 0 ] && [ "$code" -ne 6 ]; then exit "$code"; fi
+          aive memory git seal --state-dir "$state" --push origin --drained
+
+      - name: Remove the opened banks
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/aive-banks"

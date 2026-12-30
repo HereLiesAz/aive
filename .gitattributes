@@ -1,3 +1,7 @@
 # The package manifests hold SHA-256 digests of these files' bytes, so a checkout must not rewrite their line endings
 # (Git for Windows would turn LF into CRLF).
 docs/azphalt-packages/** -text
+
+# Run by sh as they are, also from a checkout made by Git for Windows.
+tools/hosts/claude/banks.sh text eol=lf
+plugins/claude/aive/hooks/banks.sh text eol=lf
