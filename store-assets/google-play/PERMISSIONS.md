@@ -13,6 +13,6 @@ Read from `androidApp/src/main/AndroidManifest.xml` (the Play flavor has no mani
 
 Nothing requests location, contacts, camera, microphone, storage, SMS, phone, accounts or exact alarms. Files are written through the system file picker.
 
-That bundle also held ONNX Runtime's `TelemetryInitializer` provider, which sets up reporting to Microsoft. The app's manifest removes it now; look for its absence in the next bundle.
+That bundle also held ONNX Runtime's `TelemetryInitializer` provider, which sets up reporting to Microsoft. The app's manifest removes it now, and `MergedManifestTest` checks the merged manifest for it and for the Billing permission.
 
 To confirm the merged list again: Play Console → App bundle explorer, or `base/manifest/AndroidManifest.xml` in the `aive-android-play-release` artifact of a Build and Deploy run.
