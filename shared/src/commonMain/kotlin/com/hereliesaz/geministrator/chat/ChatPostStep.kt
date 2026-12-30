@@ -140,7 +140,7 @@ class ChatPostExecutorIntegration(
         val text = ChatText.safe(ChatPostStep.textFor(context), ChatPostStep.MAX_CHARS)
         if (text.isEmpty()) return failed("Nothing to post: no step it waits for produced text.")
         val delivered = post(text)
-        if (delivered == 0) return failed("No paired chat took it. Switch a chat bot on and pair it in the Keeper's room.")
+        if (delivered == 0) return failed("No paired chat took it. Switch a chat bot on and pair it in Settings, Chat bots.")
         return TaskExecutorExecution(
             status = TaskRunStatus.Completed,
             artifacts = listOf(

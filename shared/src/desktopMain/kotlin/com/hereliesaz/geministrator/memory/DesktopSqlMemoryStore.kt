@@ -3,7 +3,7 @@ package com.hereliesaz.geministrator.memory
 import java.io.File
 
 /**
- * One workflow's memory bank on desktop, owned by Rust (docs/archive/RUST-MEMORY-SWITCHOVER.md, slice 4): Rust holds the one connection to [file] and
+ * One workflow's memory bank on desktop, owned by Rust (rust/crates/aive-memory/README.md): Rust holds the one connection to [file] and
  * Kotlin's driver for it is not opened. A
  * library that is missing or from another API version throws [com.hereliesaz.geministrator.NativeCoreUnavailable]; there is no fallback.
  */

@@ -1186,11 +1186,14 @@ impl RunMachine {
         if on(passes::SETTLE) {
             self.settle(&mut effects);
         }
-        if live && on(passes::AVAILABILITY) {
-            self.executor_availability(&mut effects);
-        }
-        if live && on(passes::SYSTEM) {
-            self.system_executors(&mut effects);
+        // One walk over the tasks, so what is asked comes in the run's own order whichever of the two asks it.
+        for at in 0..self.entries.len() {
+            if live && on(passes::AVAILABILITY) {
+                self.executor_availability(at, &mut effects);
+            }
+            if live && on(passes::SYSTEM) {
+                self.system_executor(at, &mut effects);
+            }
         }
         if live && on(passes::DISPATCH) && !self.config.paused && !self.config.spend_stopped {
             self.dispatch(&mut effects);
@@ -1428,76 +1431,72 @@ impl RunMachine {
     /// A system task parked because its integration was gone goes on once it is back; one whose integration is gone is
     /// parked, or goes to the keeper when its effect may already have happened: it declares one, or the record stops while it
     /// was being started.
-    fn executor_availability(&mut self, effects: &mut Vec<Effect>) {
-        for at in 0..self.entries.len() {
-            if self.entries[at].spec.executor != Executor::System {
-                continue;
+    fn executor_availability(&mut self, at: usize, effects: &mut Vec<Effect>) {
+        if self.entries[at].spec.executor != Executor::System {
+            return;
+        }
+        let t = &self.entries[at].task;
+        if t.status == RunStatus::Blocked && t.code == EXECUTOR_UNAVAILABLE && !t.unavailable {
+            let to = if t.external_run.is_empty() {
+                RunStatus::Ready
+            } else {
+                RunStatus::Running
+            };
+            if self.move_to(at, to).is_ok() {
+                let t = &mut self.entries[at].task;
+                t.code.clear();
+                t.message.clear();
             }
-            let t = &self.entries[at].task;
-            if t.status == RunStatus::Blocked && t.code == EXECUTOR_UNAVAILABLE && !t.unavailable {
-                let to = if t.external_run.is_empty() {
-                    RunStatus::Ready
-                } else {
-                    RunStatus::Running
-                };
-                if self.move_to(at, to).is_ok() {
+        }
+        let t = &self.entries[at].task;
+        let blockable = matches!(
+            t.status,
+            RunStatus::Ready | RunStatus::Retrying | RunStatus::Running | RunStatus::Verifying
+        );
+        if blockable && t.unavailable {
+            let dispatched = matches!(t.status, RunStatus::Running | RunStatus::Verifying);
+            let may_have_run = self.entries[at].spec.effectful || t.code == DISPATCH_IN_FLIGHT;
+            if dispatched && t.external_run.is_empty() && may_have_run {
+                if self.move_to(at, RunStatus::Escalated).is_ok() {
+                    self.escalated(at, &Escalation::OutcomeUncertain);
                     let t = &mut self.entries[at].task;
-                    t.code.clear();
-                    t.message.clear();
+                    set_reason(t, OUTCOME_UNCERTAIN, "");
+                    effects.push(Effect::EnsureGate {
+                        task: t.id.clone(),
+                        attempt: t.attempt,
+                    });
                 }
-            }
-            let t = &self.entries[at].task;
-            let blockable = matches!(
-                t.status,
-                RunStatus::Ready | RunStatus::Retrying | RunStatus::Running | RunStatus::Verifying
-            );
-            if blockable && t.unavailable {
-                let dispatched = matches!(t.status, RunStatus::Running | RunStatus::Verifying);
-                let may_have_run = self.entries[at].spec.effectful || t.code == DISPATCH_IN_FLIGHT;
-                if dispatched && t.external_run.is_empty() && may_have_run {
-                    if self.move_to(at, RunStatus::Escalated).is_ok() {
-                        self.escalated(at, &Escalation::OutcomeUncertain);
-                        let t = &mut self.entries[at].task;
-                        set_reason(t, OUTCOME_UNCERTAIN, "");
-                        effects.push(Effect::EnsureGate {
-                            task: t.id.clone(),
-                            attempt: t.attempt,
-                        });
-                    }
-                } else if self.move_to(at, RunStatus::Blocked).is_ok() {
-                    set_reason(&mut self.entries[at].task, EXECUTOR_UNAVAILABLE, "");
-                }
+            } else if self.move_to(at, RunStatus::Blocked).is_ok() {
+                set_reason(&mut self.entries[at].task, EXECUTOR_UNAVAILABLE, "");
             }
         }
     }
 
-    /// Asks for the dispatch or the poll each system task needs. A task whose status calls for the other question than the
+    /// Asks for the dispatch or the poll a system task needs. A task whose status calls for the other question than the
     /// one it waits on is asked that one instead.
-    fn system_executors(&mut self, effects: &mut Vec<Effect>) {
-        for at in 0..self.entries.len() {
-            let t = &self.entries[at].task;
-            if self.entries[at].spec.executor != Executor::System || t.unavailable {
-                continue;
-            }
-            let question = match t.status {
-                RunStatus::Ready | RunStatus::Retrying if t.external_run.is_empty() => {
-                    Waiting::Dispatch
-                }
-                RunStatus::Running | RunStatus::Verifying => Waiting::Poll,
-                _ => continue,
-            };
-            let waiting = &mut self.marks[at].waiting;
-            if waiting.as_ref() == Some(&question) {
-                continue;
-            }
-            let (task, attempt) = (t.id.clone(), t.attempt);
-            effects.push(if question == Waiting::Dispatch {
-                Effect::DispatchExecutor { task, attempt }
-            } else {
-                Effect::PollExecutor { task, attempt }
-            });
-            *waiting = Some(question);
+    fn system_executor(&mut self, at: usize, effects: &mut Vec<Effect>) {
+        let t = &self.entries[at].task;
+        if self.entries[at].spec.executor != Executor::System || t.unavailable {
+            return;
         }
+        let question = match t.status {
+            RunStatus::Ready | RunStatus::Retrying if t.external_run.is_empty() => {
+                Waiting::Dispatch
+            }
+            RunStatus::Running | RunStatus::Verifying => Waiting::Poll,
+            _ => return,
+        };
+        let waiting = &mut self.marks[at].waiting;
+        if waiting.as_ref() == Some(&question) {
+            return;
+        }
+        let (task, attempt) = (t.id.clone(), t.attempt);
+        effects.push(if question == Waiting::Dispatch {
+            Effect::DispatchExecutor { task, attempt }
+        } else {
+            Effect::PollExecutor { task, attempt }
+        });
+        *waiting = Some(question);
     }
 
     /// `SpendCircuitBreakers.runCostTrip` and the hourly cap: reported once, then Kotlin pauses the run and sends `Flags`.

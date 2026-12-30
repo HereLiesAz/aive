@@ -202,7 +202,7 @@ kotlin {
 sqldelight {
     databases {
         // Workflow state (projects, runs, events, artifacts, gates) on Android and desktop; see
-        // docs/architecture/STORAGE_SCALE.md. Its own source directory keeps the two schemas apart.
+        // docs/architecture/PERSISTENCE.md. Its own source directory keeps the two schemas apart.
         create("WorkflowDatabase") {
             packageName.set("com.hereliesaz.geministrator.persistence.db")
             srcDirs.setFrom("src/commonMain/sqldelight-workflow")

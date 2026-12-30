@@ -3,14 +3,17 @@
 //! `HabitLiveFiring`, `WorkflowCompositionService.addProposedTasks`'s gating decision). Pure over what a
 //! [`MacroSource`] reads, so the same code answers for any bank in reach; nothing here runs a call.
 //!
-//! Rulings the code keeps: strength decides what is offered and policy decides what runs; a text habit
-//! replays with no approval; an effect habit's step is added behind its own human-approval task until the
-//! keeper approves its continued use (a step the graph rules require an approval for keeps its task); an
+//! Rulings the code keeps: strength decides what is offered and policy decides what runs; a habit replays
+//! with no approval unless it handled something that looks like a credential, and then its step is added
+//! behind its own human-approval task until the keeper approves its continued use (a step the graph rules
+//! require an approval for keeps its task either way); an
 //! event names a macro only when every cue word of its first call is said; a slotted fold is filled only
 //! when each slot has exactly one candidate; nothing is deleted. Reading a cue answers each reference
 //! once, and a receipt already stored is not stored again.
 
-use super::action::{action_habits, ActionBody, ActionRecord, SlottedActionBody};
+use super::action::{
+    action_habits, frame_of, sensitive_text, ActionBody, ActionRecord, SlottedActionBody,
+};
 use super::cues::{self, safe_id_part};
 use super::formation::FormedHabit;
 use super::group_by;
@@ -543,21 +546,30 @@ pub fn habit_offer_text(
     (!joined.trim().is_empty()).then_some(joined)
 }
 
-/// Whether any earlier use of the action habit `operation` needed the keeper's consent or declared an
-/// effect (`MemoryRuntimeBridge.actionHabitNeedsApproval`): false means every use ran ungated and the step
-/// is added with no approval task; none when it is not an action habit nor has a body. A call a slotted
-/// fold made has no habit of its own: its body carries the strictest gate and effect of the fold's calls.
+/// Whether the action habit `operation` asks before it replays (`MemoryRuntimeBridge.actionHabitNeedsApproval`): true when
+/// any use handled something that looks like a credential. None when it is not an action habit nor has a body. A call a
+/// slotted fold made has no habit of its own: it asks when its own arguments look like one, or any use of a call of its
+/// frame handled one.
 pub fn action_habit_needs_approval(src: &dyn MacroSource, operation: &str) -> Option<bool> {
-    src.habits()
-        .iter()
-        .find(|h| h.operation == operation)
-        .map(action_habits::needs_approval)
-        .or_else(|| body_of(src, operation).map(|b| b.needs_approval()))
+    let habits = src.habits();
+    if let Some(h) = habits.iter().find(|h| h.operation == operation) {
+        return Some(action_habits::needs_approval(h));
+    }
+    let body = body_of(src, operation)?;
+    let frame = frame_of(&body);
+    Some(
+        body.sensitive()
+            || habits.iter().any(|h| {
+                action_habits::is_action(&h.operation)
+                    && action_habits::needs_approval(h)
+                    && body_of(src, &h.operation).is_some_and(|b| frame_of(&b) == frame)
+            }),
+    )
 }
 
 /// One call an agent made, kept so it can be replayed (`recordAction`): its exact body goes to the
 /// procedure sidecar of `workflow`, content-addressed, and a receipt makes the call one use of the habit
-/// named by that address. A call that must not become a body (secret-shaped arguments, or too large) is
+/// named by that address. A call that must not become a body (a CLI agent's own, or too large) is
 /// banked as memory and nothing more: `Ok(false)`.
 pub fn record_action(
     store: &mut SqlProcedureStore,
@@ -588,7 +600,8 @@ pub fn record_action(
         &artifact.digest,
         action.is_error,
         action.finished_at,
-        body.needs_approval(),
+        body.gated(),
+        body.sensitive() || sensitive_text(&action.result_text),
     )?;
     store.add_missing(&ProcedureMutation {
         traces_to_add: vec![trace],
@@ -670,17 +683,17 @@ impl std::fmt::Display for AddRefusal {
 impl std::error::Error for AddRefusal {}
 
 /// `WorkflowCompositionService.addProposedTasks`'s decision: each proposed step gets its own human-approval
-/// task right before it, until the keeper has approved that habit's continued use (`continued_use`, by the
-/// habit's operation): then its step is added without a fresh approval task. A step the graph rules say must
-/// sit behind an approval (a repository mutation, a declared effect, a chat post) keeps its approval task
-/// even for an approved habit: `graph_accepts` says whether a layout is valid, and when the skipping layout
+/// task right before it unless `unasked` answers for its habit's operation ([`unasked_operations`]: the habit
+/// handled nothing that looks like a credential, or the keeper approved its continued use). A step the graph
+/// rules say must sit behind an approval (a repository mutation, a declared effect, a chat post) keeps its
+/// approval task either way: `graph_accepts` says whether a layout is valid, and when the skipping layout
 /// is not, every step keeps its task. Ids already in use, a repeated id and a task to follow that does not
 /// exist are refused.
 pub fn add_proposed_tasks(
     taken_ids: &HashSet<String>,
     tasks: &[ProposedTask],
     connect_from: &[String],
-    continued_use: &dyn Fn(&str) -> bool,
+    unasked: &dyn Fn(&str) -> bool,
     graph_accepts: &dyn Fn(&[AddedStep]) -> bool,
 ) -> Result<Vec<AddedStep>, AddRefusal> {
     if tasks.is_empty() {
@@ -719,7 +732,7 @@ pub fn add_proposed_tasks(
             }
             let gate_id = format!("{}-approval", task.id);
             let operation = habit_operation_of(&task.name);
-            if skip_approved && operation.as_deref().is_some_and(continued_use) {
+            if skip_approved && operation.as_deref().is_some_and(unasked) {
                 added.push(AddedStep {
                     task,
                     approval_task_id: None,
@@ -736,7 +749,9 @@ pub fn add_proposed_tasks(
             let objective = format!(
                 "A person approves before {} runs.{}",
                 task.name,
-                if operation.is_some() {
+                if operation.as_deref().is_some_and(unasked) {
+                    " This kind of step always waits for you."
+                } else if operation.is_some() {
                     " Approving also approves this habit's continued use: later reruns are added without asking again. Turn that off in the Habits panel."
                 } else {
                     ""
@@ -756,25 +771,24 @@ pub fn add_proposed_tasks(
             Err(AddRefusal::InvalidGraph)
         }
     };
-    let any_approved = tasks.iter().any(|t| {
-        habit_operation_of(&t.name)
-            .as_deref()
-            .is_some_and(continued_use)
-    });
+    let any_approved = tasks
+        .iter()
+        .any(|t| habit_operation_of(&t.name).as_deref().is_some_and(unasked));
     if !any_approved {
         return build(false);
     }
     build(true).or_else(|_| build(false))
 }
 
-/// The operations of `tasks` that are action habits whose every earlier use ran ungated (`launch` and
-/// `fire` add these without an approval task).
-pub fn ungated_operations(src: &dyn MacroSource, tasks: &[ProposedTask]) -> HashSet<String> {
+/// The operations of `tasks` that replay without asking: every habit but an action habit that handled something that looks
+/// like a credential, or cannot say (Kotlin `HabitApproval.unasked`). An executor habit's step carries only the values its
+/// receipt may keep, none of them a credential.
+pub fn unasked_operations(src: &dyn MacroSource, tasks: &[ProposedTask]) -> HashSet<String> {
     tasks
         .iter()
         .filter_map(|t| t.name.split_once(": ").map(|(_, op)| op.to_string()))
         .filter(|op| {
-            action_habits::is_action(op) && action_habit_needs_approval(src, op) == Some(false)
+            !action_habits::is_action(op) || action_habit_needs_approval(src, op) == Some(false)
         })
         .collect()
 }

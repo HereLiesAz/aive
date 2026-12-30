@@ -130,8 +130,8 @@ internal class AndroidCliAgentProvider(
             if (session.lost) return@channelFlow fail("${spec.displayName} was interrupted when the app closed. It was not run again; retry the task to run it.")
             val plan = if (isScratch(request)) null else request.approvedEnginePlan()
                 ?: return@channelFlow fail("${spec.displayName} runs on your phone, so it runs only after a person approves its plan.")
-            if (!settings.enabled(spec.id)) return@channelFlow fail("${spec.displayName} is off. Turn it on in Settings › Local agents.")
-            if (host.locate(spec) == null) return@channelFlow fail("${spec.displayName} is not installed in the Linux runtime: open Settings › Local agents and press Install.")
+            if (!settings.enabled(spec.id)) return@channelFlow fail("${spec.displayName} is off. Turn it on in Evolve › Local agents.")
+            if (host.locate(spec) == null) return@channelFlow fail("${spec.displayName} is not installed in the Linux runtime: open Evolve › Local agents and press Install.")
 
             val repository = request.repository
             val url = repository?.let { cloneAddress(it) }

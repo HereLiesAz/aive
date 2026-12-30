@@ -18,9 +18,8 @@ class WorkflowLaunchService(
     private val roles: Collection<RoleDefinition>,
     private val rolesToPersist: Collection<RoleDefinition> = roles,
     /**
-     * The tasks the keeper's approved executor habits propose for an objective. They are added to the launched
-     * workflow the way the Habits panel adds them by hand, each behind its own human-approval task, so nothing
-     * a habit proposes runs until a person approves that step. Empty unless memory proposes some.
+     * The tasks executor habits propose for an objective, added to the launched workflow the way the Habits panel
+     * adds them by hand ([HabitApproval] says which wait for a person). Empty unless memory proposes some.
      */
     private val habitSteps: suspend (String) -> List<com.hereliesaz.geministrator.domain.TaskDefinition> =
         { objective -> com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.habitStepProposer?.invoke(objective).orEmpty() },
@@ -83,7 +82,7 @@ class WorkflowLaunchService(
             } else {
                 val fresh = composition.withFreshIds(definition, proposed)
                 val tails = definition.tasks.map { it.id }.toSet() - definition.tasks.flatMap { it.dependsOn }.toSet()
-                composition.addProposedTasks(definition, fresh, connectFrom = tails)
+                composition.addProposedTasks(definition, fresh, connectFrom = tails, unasked = HabitApproval().unasked(fresh))
             }
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
             throw cancelled

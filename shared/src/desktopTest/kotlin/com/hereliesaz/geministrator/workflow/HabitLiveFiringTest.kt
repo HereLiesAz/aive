@@ -27,6 +27,7 @@ import com.hereliesaz.geministrator.events.WorkflowEventSink
 import com.hereliesaz.geministrator.memory.procedural.FormedHabit
 import com.hereliesaz.geministrator.memory.procedural.HabitInvocation
 import com.hereliesaz.geministrator.memory.procedural.HabitReplayLedger
+import com.hereliesaz.geministrator.memory.procedural.ActionHabitUse
 import com.hereliesaz.geministrator.memory.procedural.HabitStepReplay
 import com.hereliesaz.geministrator.memory.procedural.HabitStrength
 import com.hereliesaz.geministrator.memory.procedural.ReplayInputs
@@ -37,11 +38,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * An agent's `/habit <ref>` line acts on the live run: an approved executor habit adds its step behind its own
- * human-approval task, after the task that chose it; anything else changes nothing and the story says why.
+ * An agent's `/habit <ref>` line acts on the live run: an executor habit adds its step (behind its own
+ * human-approval task only when the habit handled something sensitive), after the task that chose it; anything else changes nothing and the story says why.
  */
 class HabitLiveFiringTest {
     private val op = "github-action:ci.yml"
@@ -63,11 +65,7 @@ class HabitLiveFiringTest {
         lastUsedAtEpochMillis = 2L, strength = HabitStrength.Low,
     )
 
-    private fun ledger(approved: Boolean = false): HabitReplayLedger {
-        val ledger = HabitReplayLedger()
-        if (approved) ledger.approveContinuedUse(op)
-        return ledger
-    }
+    private fun ledger() = HabitReplayLedger()
 
     private fun definition() = WorkflowDefinition(
         id = WorkflowDefinitionId("w"), name = "w",
@@ -146,7 +144,7 @@ class HabitLiveFiringTest {
     }
 
     @Test
-    fun aChoiceBeforeContinuedUseIsApprovedAddsAnApprovalGatedStepAfterTheChoosingTaskAndChangesNothingElse(): Unit = runBlocking {
+    fun aChoiceAddsItsStepWithoutAskingAfterTheChoosingTaskAndChangesNothingElse(): Unit = runBlocking {
         val state = ledger()
         val events = Events()
         val choice = choices(state, "Hello.\n/habit $ref\n", events).single()
@@ -156,68 +154,17 @@ class HabitLiveFiringTest {
         assertTrue(fire(firing(events, state), choice, into))
 
         val step = into.definition.tasks.single { it.name == "Habit: $op" }
-        val gate = into.definition.tasks.single { it.id == step.dependsOn.single() }
-        assertIs<TaskExecutor.HumanApproval>(gate.executor)
-        assertEquals(setOf(choosing), gate.dependsOn, "it starts only once the choosing task is done")
+        assertEquals(setOf(choosing), step.dependsOn, "it starts only once the choosing task is done")
+        assertTrue(into.definition.tasks.none { it.executor is TaskExecutor.HumanApproval })
         assertIs<TaskExecutor.GitHubAction>(step.executor)
         // The task that chose it, and the rest of the run, are as they were.
         assertEquals(before, into.run.taskRuns.getValue(choosing))
         assertEquals(TaskRunStatus.Ready, into.run.taskRuns.getValue(later).status)
         assertEquals(definition().tasks, into.definition.tasks.take(2))
-        // The gate is released (its dependency is complete) and waits for a person; the step waits behind it.
-        assertTrue(into.run.taskRuns.getValue(gate.id).status in setOf(TaskRunStatus.Ready, TaskRunStatus.AwaitingApproval))
-        assertEquals(TaskRunStatus.Blocked, into.run.taskRuns.getValue(step.id).status)
+        // Its only dependency is complete, so it is released at once.
+        assertEquals(TaskRunStatus.Ready, into.run.taskRuns.getValue(step.id).status)
         assertEquals(into.definition, into.run.definitionSnapshot)
         assertEquals(listOf("habit-invoked", "habit-fired"), events.codes)
-    }
-
-    @Test
-    fun anEffectHabitAsksEveryTimeUntilApprovedThenStopsAndRevokingReturnsToAsking(): Unit = runBlocking {
-        val state = ledger()
-        // The composition service asks the app's replay ledger whether continued use is approved.
-        com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.replayLedger = state
-        try {
-            asksUntilApproved(state)
-        } finally {
-            com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.replayLedger = null
-        }
-    }
-
-    private suspend fun asksUntilApproved(state: HabitReplayLedger) {
-        val text = "x\n/habit $ref\n"
-        suspend fun fireOnce(): Result {
-            val events = Events()
-            val choice = choices(state, text, events).single()
-            val into = Result(definition(), run(text))
-            assertTrue(fire(firing(events, state), choice, into))
-            return into
-        }
-        fun gateOf(into: Result) = into.definition.tasks.singleOrNull { it.name == "Approve: Habit: $op" }
-
-        // Not yet approved: asked, and asked again the next time.
-        val first = fireOnce()
-        assertTrue(gateOf(first) != null)
-        assertTrue(gateOf(fireOnce()) != null)
-        assertFalse(state.isContinuedUseApproved(op))
-
-        // The keeper completes the approval task: that approves the habit's continued use.
-        val gate = gateOf(first)!!
-        val done = first.run.copy(
-            taskRuns = first.run.taskRuns + (gate.id to first.run.taskRuns.getValue(gate.id).copy(status = TaskRunStatus.Completed)),
-        )
-        observeNatively(NativeWorkflowHabitObservers({ state }, { true }, Events()), state, first.definition, done)
-        assertTrue(state.isContinuedUseApproved(op))
-
-        // Later reruns are added without a fresh approval task.
-        val later = fireOnce()
-        assertEquals(null, gateOf(later))
-        val step = later.definition.tasks.single { it.name == "Habit: $op" }
-        assertEquals(setOf(choosing), step.dependsOn)
-        assertIs<TaskExecutor.GitHubAction>(step.executor)
-
-        // Revoked: back to asking each time. Nothing is deleted.
-        state.revokeContinuedUse(op)
-        assertTrue(gateOf(fireOnce()) != null)
     }
 
     @Test
@@ -292,19 +239,22 @@ class HabitLiveFiringTest {
     private val actionOp = com.hereliesaz.geministrator.memory.procedural.ActionHabits.operationOf("sha256:" + "a".repeat(64))
     private val actionRef = "proc:$actionOp@1"
 
+    private val plain = ActionHabitUse(needsApproval = false, onlyReads = false)
+    private val sensitive = ActionHabitUse(needsApproval = true, onlyReads = false)
+
     private fun actionHabit(sinceDecline: Int = 3) = FormedHabit(
         executorKind = com.hereliesaz.geministrator.memory.procedural.ActionHabits.EXECUTOR_KIND, operation = actionOp,
         uses = sinceDecline, completedUses = sinceDecline, failedUses = 0, verifiedUses = 0, rejectedUses = 0, slots = emptyList(),
         firstUsedAtEpochMillis = 1L, lastUsedAtEpochMillis = 2L, strength = HabitStrength.Low, usesSinceDecline = sinceDecline,
     )
 
-    private suspend fun fireAction(state: HabitReplayLedger, needsApproval: Boolean?, habit: FormedHabit = actionHabit()): Result {
+    private suspend fun fireAction(state: HabitReplayLedger, use: ActionHabitUse?, habit: FormedHabit = actionHabit()): Result {
         val events = Events()
         val firing = HabitLiveFiring(
             events = events,
             composition = WorkflowCompositionService(InMemoryWorkflowPersistence()),
             propose = { r, prefix -> HabitStepReplay.planFor(listOf(habit), r, state.state.value, prefix) },
-            needsApproval = { needsApproval },
+            approval = HabitApproval { use },
         )
         val into = Result(definition(), run("done"))
         val choice = HabitChoice(WorkflowRunId("run"), choosing, "event:TaskCompleted", actionRef)
@@ -313,8 +263,8 @@ class HabitLiveFiringTest {
     }
 
     @Test
-    fun anActionHabitWhoseEveryUseRanUngatedIsAddedWithNoApprovalTask(): Unit = runBlocking {
-        val into = fireAction(ledger(), needsApproval = false)
+    fun anActionHabitThatHandledNothingSensitiveIsAddedWithNoApprovalTask(): Unit = runBlocking {
+        val into = fireAction(ledger(), use = plain)
         assertTrue(into.fired)
         val step = into.definition.tasks.single { it.name == "Habit: $actionOp" }
         assertEquals(setOf(choosing), step.dependsOn)
@@ -325,17 +275,35 @@ class HabitLiveFiringTest {
     }
 
     @Test
-    fun anActionHabitWhoseOriginalNeededApprovalAsksUntilTheKeeperApprovesItsContinuedUse(): Unit = runBlocking {
+    fun aSensitiveHabitAsksEveryTimeUntilApprovedThenStopsAndRevokingReturnsToAsking(): Unit = runBlocking {
+        NativeCore.require()
         val state = ledger()
         com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.replayLedger = state
         try {
-            val asked = fireAction(state, needsApproval = true)
-            assertTrue(asked.definition.tasks.any { it.name == "Approve: Habit: $actionOp" })
-            assertTrue(fireAction(state, needsApproval = true).definition.tasks.any { it.name == "Approve: Habit: $actionOp" })
-            state.approveContinuedUse(actionOp)
-            val after = fireAction(state, needsApproval = true)
-            assertTrue(after.definition.tasks.none { it.name.startsWith("Approve:") })
-            assertTrue(after.definition.tasks.any { it.name == "Habit: $actionOp" })
+            fun gateOf(into: Result) = into.definition.tasks.singleOrNull { it.name == "Approve: Habit: $actionOp" }
+
+            // Not yet approved: asked, and asked again the next time. An unknown use asks too.
+            val first = fireAction(state, use = sensitive)
+            val gate = assertNotNull(gateOf(first))
+            assertNotNull(gateOf(fireAction(state, use = sensitive)))
+            assertNotNull(gateOf(fireAction(state, use = null)))
+            assertFalse(state.isContinuedUseApproved(actionOp))
+
+            // The keeper completes the approval task: that approves the habit's continued use.
+            val done = first.run.copy(
+                taskRuns = first.run.taskRuns + (gate.id to first.run.taskRuns.getValue(gate.id).copy(status = TaskRunStatus.Completed)),
+            )
+            observeNatively(NativeWorkflowHabitObservers({ state }, { true }, Events()), state, first.definition, done)
+            assertTrue(state.isContinuedUseApproved(actionOp))
+
+            // Later reruns are added without a fresh approval task.
+            val later = fireAction(state, use = sensitive)
+            assertEquals(null, gateOf(later))
+            assertEquals(setOf(choosing), later.definition.tasks.single { it.name == "Habit: $actionOp" }.dependsOn)
+
+            // Revoked: back to asking each time. Nothing is deleted.
+            state.revokeContinuedUse(actionOp)
+            assertNotNull(gateOf(fireAction(state, use = sensitive)))
         } finally {
             com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.replayLedger = null
         }
@@ -343,7 +311,7 @@ class HabitLiveFiringTest {
 
     @Test
     fun anActionHabitDeclinedBackBelowThreeUsesIsNotAddedAtAll(): Unit = runBlocking {
-        val into = fireAction(ledger(), needsApproval = false, habit = actionHabit(sinceDecline = 2))
+        val into = fireAction(ledger(), use = plain, habit = actionHabit(sinceDecline = 2))
         assertFalse(into.fired)
         assertTrue(into.definition.tasks.none { it.name == "Habit: $actionOp" })
     }

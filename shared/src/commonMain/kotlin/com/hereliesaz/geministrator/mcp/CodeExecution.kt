@@ -137,6 +137,7 @@ class CodeExecutionToolSource(
         private val callable = tools.offers.filter { it.name != TOOL_NAME }
         override val offers: List<McpToolOffer> =
             listOf(sandboxOffer(callable)) + callable.take(McpHost.MAX_OFFERS - 1)
+        override val secretGuidance: String get() = tools.secretGuidance
 
         override suspend fun call(offerName: String, arguments: JsonObject): McpToolOutcome =
             if (offerName == TOOL_NAME) runScript(arguments) else tools.call(offerName, arguments)

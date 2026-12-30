@@ -2,7 +2,7 @@
 
 An agent can ask the keeper for more than text: a choice, a confirmation, a short value, with a table to decide from. It sends a declarative request shaped like [A2UI](https://a2ui.org) v0.8 (a flat list of components that refer to each other by id), and the host draws it only from its own fixed catalog of Azphalt controls. The request is data: nothing in it is executed, fetched, or rendered as HTML, a link or an image.
 
-Status: built. An agent's question is a card in the world's Asks stack (`AgentQuestionCards.kt`): its lead prose, then the form drawn from the host's own components, **Send** (the host's own, when it names no button) answering through `answerKeeperQuestion`; a question that is only words gets a line to answer in. The creature waits on the keeper meanwhile (the bell lists it), and the card goes when the answer is taken (a stale one is refused in words). `AgentQuestionPanel` is not back.
+An agent's question is a card in the world's Asks stack (`AgentQuestionCards.kt`): its lead prose, then the form drawn from the host's own components, **Send** (the host's own, when it names no button) answering through `answerKeeperQuestion`; a question that is only words gets a line to answer in. The creature waits on the keeper meanwhile (the mailbox counts it), and the card goes when the answer is taken (a stale one is refused in words).
 
 Source: `shared/.../agentui/AgentUi.kt` (parsing, validation, answers, the prompt), `ApplicationRuntimeMessaging.kt` (`answerKeeperQuestion`), `ProviderBackedManagedSessionGateway` and `WorkflowEngine.reconcile` (the wait).
 
@@ -49,9 +49,11 @@ Rejected, and then the message is shown as plain text with a plain answer field:
 - more than 16,000 characters in the message, more than 64 components, JSON nested deeper than 12, containers nested deeper than 4, strings over 2,000 characters, more than 24 options, 8 table columns or 50 rows;
 - a missing, repeated, unreachable or cyclic id reference, or a Button whose child is not a Text.
 
+Do not ask for a password, key or token this way: the answer reaches the agent as plain text, so there is no hidden field. An agent that uses The Aive's tools asks with `ask_for_secret` ([secrets](architecture/MCP_HOST.md#secrets)).
+
 ## The wait
 
-The gateway keeps an agent's latest question for its session; the engine copies it to the task (`TaskRun.keeperQuestion`). A running task with a question waits on you, under the same definition as a plan to approve, an escalation and a nested gate (`creatureNeedsYou`): the bell lists the creature, and the log carries the question's first line (`WorldLog.agentsSaid`). A task that completes, fails or is retried drops its question.
+The gateway keeps an agent's latest question for its session; the engine copies it to the task (`TaskRun.keeperQuestion`). A running task with a question waits on you, under the same definition as a plan to approve, an escalation and a nested gate (`creatureNeedsYou`): the mailbox counts the creature, and the chat carries the question's first line (`WorldLog.agentsSaid`). A task that completes, fails or is retried drops its question.
 
 ## The answer
 

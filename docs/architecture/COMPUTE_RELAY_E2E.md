@@ -1,6 +1,10 @@
 # computeRelay: end-to-end encrypted leases
 
-Status: **built, not yet run.** Compiled and tested only by CI; it still needs a two-device test. Owner's answers (2026-12-15): only chosen devices; Android 31 and up; progress shown in place. Owner's ruling (2026-12-25): the relay must not be able to read task contents; the unused compute mesh was removed once the relay pool could do what it did. The `relay/` Cloudflare Worker is the remote-access relay for IDEaz, a different thing, and is untouched.
+Every lease, progress report and result that [distributed compute](DISTRIBUTED_COMPUTE.md) sends through `computeRelay` is sealed end to end between devices the user paired. No run between two real devices is recorded yet.
+
+The owner's rulings: only chosen devices; Android 31 and up; progress shown in place (2026-12-15); the relay must not be able to read task contents (2026-12-25).
+
+The `relay/` Cloudflare Worker is the remote-access relay, a different thing.
 
 ## Keys
 

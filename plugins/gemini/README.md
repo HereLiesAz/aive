@@ -16,6 +16,3 @@ gemini extensions install ./plugins/gemini/aive   # a copy
 Restart the CLI session afterwards.
 
 Format verified against geminicli.com's extensions reference (`gemini-extension.json` with `name`, `version`, `mcpServers`, `contextFileName`; `skills/` folders). That page says Gemini CLI was replaced by Antigravity CLI on 2026-06-18, so prefer `plugins/antigravity` if you have moved. Qwen Code: no extension format was verified, so nothing is generated for it. Not run: no Gemini CLI session loaded this.
-
-## Not included (planned)
-

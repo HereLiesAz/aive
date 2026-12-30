@@ -1,14 +1,14 @@
 # The Aive architecture
 
-## Product definition
+## What it is
 
-The Aive is a persistent collective intelligence implemented in Compose Multiplatform, with a governed workflow runtime for intentional action.
+The Aive is one conversational hive mind: specialists that consult, argue and synthesize, with the Queen facilitating, over a governed workflow runtime that carries out intentional work.
 
 > The Aive is the intelligence. Its specialists are its cognitive organs.
 
-The architectural target is one conversational hive mind: specialists independently consult, deliberate, recruit and synthesize; the Queen facilitates. Workflows are downstream execution instruments, not the unit of cognition. The existing runtime turns an objective into explicit governed work, establishes dependency and verification structure, assigns executors, observes runs and surfaces human decisions. Retain those guarantees while migrating toward [Collective cognition](COLLECTIVE_COGNITION.md), which specifies the target, boundaries and acceptance criteria.
+A workflow is the instrument the hive acts with, not the unit of cognition. The runtime turns an objective into explicit work, sets dependencies and verification, assigns executors, watches the run and surfaces the decisions a person must make. [Collective cognition](COLLECTIVE_COGNITION.md) holds the target for the collective side, its boundaries and its acceptance criteria.
 
-The Aive is not an IDE. Source editing, terminals, and generic filesystem tooling are outside the product boundary.
+The Aive is not an IDE. Source editing, terminals and generic file tools are outside the product.
 
 ## First principles
 
@@ -18,308 +18,180 @@ The Aive is not an IDE. Source editing, terminals, and generic filesystem toolin
 4. A provider is one possible execution mechanism, not workflow semantics.
 5. Dependencies are explicit edges in a DAG.
 6. Parallelism is derived from the graph and policy.
-7. The same worker should not define, execute, and certify its own work when independent verification is available.
+7. The same worker should not define, execute and certify its own work when independent verification is available.
 8. Human intervention happens through explicit gates and decisions.
 9. Provider or executor failure must not corrupt durable workflow state.
 10. The UI projects runtime truth; it does not invent a second source of execution state.
 
 ## Targets
 
-- Android — namespace `com.hereliesaz.aive`; application ID `com.hereliesaz.aive` for both the `play` and `github` flavors (GitHub installs made under the earlier ID do not upgrade in place)
-- Desktop JVM
-- Independent headless JVM runtime (`cliApp/`), sharing the same engine and policy boundary
+- **Android**: application ID `com.hereliesaz.aive` for both flavors, `play` and `github`.
+- **Desktop**: Linux, Windows and macOS on the JVM.
+- **Headless**: `cliApp`, a JVM daemon and terminal launcher with the same engine and policy boundary and no desktop process ([CLI](../CLI.md)).
 
-Shared code must remain portable across all three targets.
+What each build can and cannot do is in [Platform parity](../Platform-Parity.md).
 
-## Active modules
+## Modules
 
-~~~text
-shared/       domain, workflow engine, policies, persistence, memory, the 3D world and its HUD (Compose)
-providers/    provider adapters: llm (native and OpenAI-compatible hosted adapters)
-computeRelay/ distributed compute relay server (JVM)
-mcpBridge/    stdio MCP server that talks to the running desktop app's control API (docs/MCP.md); shares no code with the app
-androidApp/   Android launcher
-desktopApp/   Desktop launcher
-cliApp/       Headless JVM runtime, terminal launcher and local control daemon
-~~~
+### Gradle (`settings.gradle.kts`)
 
-Outside the Gradle graph: `relay/` (the remote-access relay) and `connector/` (the Claude connector) are Cloudflare Workers tested with plain Node; `native/bitcos` and `native/djl-tokenizer` are Rust crates; `tools/` holds the standalone tooling (the training and benchmark scripts); `site/` is the Pages landing page.
+| Module | Holds |
+|---|---|
+| `:shared` | domain, workflow runtime, memory, policy, persistence, the 3D world and its HUD (Compose) |
+| `:providers:llm` | provider adapters: the native OpenAI, Anthropic, Gemini and xAI APIs, OpenAI-compatible hosts, Moyai, A2A agents, the GitLab workspace agent |
+| `:androidApp`, `:desktopApp` | the launchers and platform services |
+| `:cliApp` | the headless engine, its control daemon, `aive desk` |
+| `:computeRelay` | the relay server for [distributed compute](DISTRIBUTED_COMPUTE.md) |
+| `:mcpBridge` | a stdio MCP server that talks to a running app's control API ([MCP](../MCP.md)); it shares no code with the app |
 
-The root Gradle settings are the authoritative active build graph.
+### The Rust workspace (`rust/`)
 
-### Inside `shared/`
+| Crate | Holds |
+|---|---|
+| `aive-core` | pure, deterministic state: the workflow rules and the run machine, the event chain and replay, the world's per-frame state, light, signals and meshes. No clock, no I/O |
+| `aive-memory` | the memory layer: bank store, recall, consolidation, the graph of tags, habits and macros, the web |
+| `aive-rules` | failure classification, failover, cooldown, backoff, injection scan, generation and pacing rules |
+| `aive-runtime` | the async side: streaming clients for hosted models, the stdio MCP client, supervised subprocesses |
+| `aive-ascii`, `aive-cli` | the terminal renderer and the native command-line program |
+| `aive-ffi` | the only boundary to Kotlin (UniFFI). Gradle builds it with cargo and packages it in the apps |
 
-Source sets: `commonMain` (everything portable), `androidMain`, `desktopMain`, and code compiled into both JVM targets: `jvmArchiveMain` (archives), `jvmNativeMain` (the Rust bindings), `jvmOrtMain` (on-device ONNX models) and `jvmSandboxMain` (the MCP script sandbox).
+There is no Kotlin fallback for what Rust owns. A build made without the library runs until something calls it, and that call fails with "Aive native core". Building and packaging it is described in [Native libraries](../NATIVE-LIBRARIES.md), and the crates in [`rust/README.md`](../../rust/README.md).
 
-The packages under `commonMain/.../geministrator/` are:
+### Outside both
+
+`relay/` (the remote-access relay) and `connector/` (the Claude connector) are Cloudflare Workers. `native/bitcos` and `native/djl-tokenizer` are Rust crates of their own. `plugins/` and `browser-extension/` connect other programs. `tools/` holds the training, benchmark and checking scripts, and `site/` the Pages site.
+
+### What lives where
+
+| Rust | Kotlin |
+|---|---|
+| graph validation, readiness, run status, retries, cancellation, deadlines, spend and budget holds, the dispatch decision | the project, run and definition models; planning; policy; every effect: provider sessions, repositories, tools, storage |
+| memory banks, recall, consolidation, habits | when memory is read and written, the model calls it asks for, the memory panels |
+| the live world's state for each frame, its light and its geometry | the world's scene, GPU drawing, the HUD |
+| hosted-model streaming, failure rules, local MCP processes | request building, credentials, Source choice |
+
+### Inside `:shared`
+
+`commonMain` holds everything portable, with `androidMain` and `desktopMain` beside it. Four source sets compile into both JVM targets: `jvmNativeMain` (the Rust bindings), `jvmArchiveMain` (archives), `jvmOrtMain` (on-device ONNX models) and `jvmSandboxMain` (the script sandbox).
+
+The packages under `commonMain/.../geministrator/`:
 
 | Package | Holds |
 |---|---|
 | `domain` | workflow, task, run, role, artifact and project models |
-| `workflow` | the engine, the runtime coordinator, executor integrations, launch, rerun, approval, deadlines, spend breakers; `improvement`, `refinement`, `schedule` below it |
-| `events`, `log` | the executor-neutral event journal (hash-chained), the run log |
-| `persistence` | the workflow store (SQLite on Android and desktop), snapshots, `.ive` project files |
-| `orchestration` | the planner, plan review, local orchestration specialists and utilities |
-| `queen`, `research` | the Queen, the Nanny and the Antagonist (disputes, suggestions, takeover), collective answers, bounded research |
-| `memory`, `retrieval`, `vector` | the memory layer, context retrieval, vector indexes |
-| `providers`, `inference` | the provider contract, on-device text, local model catalog, BITCOS and compound-inference fabrics |
-| `mcp`, `duplex` | the MCP host, consent and elicitation gates, the script sandbox; the duplex agent bus |
-| `a2a`, `control`, `chat` | the A2A server and client, the local control API, chat-bot bridges |
-| `distributed` | the compute pool client and worker |
-| `azphalt`, `addons`, `template` | Azphalt packages and the design language, add-ons, step templates |
-| `tour`, `intro` | lesson creatures, check-ins and the tutorial machinery |
-| `policy`, `net`, `telemetry`, `prompts`, `puppet`, `agentui` | policy decisions, network safety helpers, OTLP trace export, prompt history, puppet rigs, declarative agent questions (the world does not draw the form yet; see [Agent-UI](../Agent-UI.md)) |
+| `workflow` | the engine, the runtime coordinator, the Kotlin side of the run machine, executor integrations, launch, rerun, fork, approval; `improvement`, `refinement`, `schedule` below it |
+| `events`, `log` | the executor-neutral, hash-chained event journal and the run log |
+| `persistence` | the workflow store, snapshots, `.ive` project files |
+| `orchestration` | the planner, plan review, the local orchestration clerks |
+| `queen`, `research` | the Queen, the Nanny and the Antagonist, collective answers, blockers, bounded research |
+| `memory`, `retrieval`, `vector` | the memory layer's Kotlin side, context retrieval, vector indexes |
+| `providers`, `inference` | the provider contract, command-line and on-device agents, the local model catalog, BITCOS and compound inference |
+| `mcp`, `duplex` | the MCP host, consent and elicitation gates; the duplex agent bus |
+| `a2a`, `control`, `chat`, `gateway`, `hostbridge` | the A2A server and client, the control API, chat bots and the envelope their messages arrive in, joins from other agent programs |
+| `distributed` | the compute pool's client and worker |
+| `azphalt`, `addons`, `template` | Azphalt packages, add-ons, step templates |
+| `tour`, `intro` | the tutorial and the check-ins |
+| `scheduling`, `share`, `update` | which on-device model work goes first, sharing with the maintainer, app updates |
+| `policy`, `net`, `telemetry`, `prompts`, `puppet`, `agentui` | policy decisions, network safety, trace export, prompt history, puppet rigs, agent questions |
 | (package root) | `App`, the world and its HUD (`Spatial*`, `World*`, `Creature*`), `ApplicationRuntime*`, settings sections, stores |
 
-## Work, roles, and executors
+## Work, roles and executors
 
-A workflow node is a unit of work, not a synonym for an agent.
+A workflow node is a unit of work, not another word for an agent. `TaskDefinition.roleId` is optional responsibility; `TaskDefinition.executor` says who or what does the work. A task with a role and no executor resolves through `effectiveExecutor()` to its role's [execution source](ROLE_EXECUTION_SOURCES.md), which is an agent unless the role says otherwise.
 
-`TaskDefinition.roleId` is optional responsibility/authority metadata. `TaskDefinition.executor` identifies who or what performs the task. Existing role-backed definitions without an explicit executor resolve through `effectiveExecutor()` to `TaskExecutor.RoleAgent`, preserving compatibility while keeping execution semantics separate from responsibility.
+The executors are: a role's agent, a GitHub Action, a script, a test runner, a deployment, a repository operation, a human approval, an external service, a nested workflow, and any of these placed on another device (`TaskExecutor.Distributed`). Work that is not an agent's needs no invented role.
 
-The current executor model represents:
+`TaskRun` keeps the resolved executor apart from `assignedRoleId`, `assignedProviderId`, `providerRunId` and `externalRunId`.
 
-- role-backed provider agents
-- GitHub Actions
-- scripts
-- test runners
-- deployments
-- repository operations
-- human approvals
-- external services
-- nested Aive workflows
-- distributed placement of another executor on a remote compute node (`TaskExecutor.Distributed`; see [Distributed compute](DISTRIBUTED_COMPUTE.md))
+Roles are data: identity, instructions, capabilities, authority and a budget class. The roster (`aiveBuiltInRoles`) is the built-in roles, the Hall Monitor and the [starting role templates](../Step-Templates.md#starting-roles-and-budget-classes). The Antagonist is always enabled, like the Queen. Different providers can staff a role without changing its meaning. In the world the keeper changes two things about a role, on the **Role** tab of the creature's card: the standing instructions and the preferred Source.
 
-Non-agent execution does not require a fabricated employee role. A GitHub Action, deployment, or repository operation may legitimately have no `roleId` at all. A human approval may still carry a responsibility role while remaining a human executor rather than an agent.
+The saved role collection is what new workflows are built from. Starter steps and the test and environment steps the app adds find their role by authority, not by a fixed role ID. A removed role is kept as a disabled definition, so an old or running workflow can still resolve it.
 
-`TaskRun` persists the resolved executor independently from `assignedRoleId`, `assignedProviderId`, `providerRunId`, and `externalRunId`. The workflow engine dispatches provider-backed work through the provider/session boundary, moves human executors into explicit approval state, and exposes `completeTask` for externally driven system executors to report artifacts, external run IDs, and completion without pretending to be agent sessions.
+## Definitions, runs and the run machine
 
-Cancelling a run (`WorkflowRuntimeCoordinator.cancel`) cascades. The run and its unfinished tasks are cancelled and persisted, and its provider sessions are stopped. Then, for every unfinished system-executor task that holds an `externalRunId`, the coordinator calls `TaskExecutorIntegration.cancel` (default: no-op). GitHub Actions cancels the workflow run (`POST /repos/{owner}/{repo}/actions/runs/{id}/cancel`; a `409` for a finished run counts as done). A nested workflow cancels its child run through the child's own coordinator, which repeats the cascade down the tree. A distributed task cancels its relay lease. An external service task calls `ExternalServiceClient.cancel`. Remote cancels are best effort and idempotent, and they run after the local cancellation, outside the cycle lock. One that throws is recorded as an `ExternalRunCancelFailed` event, and the rest still run.
+`WorkflowDefinition` is immutable structure: tasks, dependencies, acceptance requirements, policies, gates, responsibility and executors. `WorkflowRun` and `TaskRun` are durable state: status, attempts, resolved executor, provider and external run IDs, artifacts, blocking reasons and progress. A run may continue others (`parentWorkflowRunIds`: one parent for a continuation, several for a merge), and memory takes its lineage from that ([workflow banks and lineage](../Memory-layer.md#workflow-banks-and-lineage)).
 
-## Swarm model
+The rules that move a run are the Rust run machine (`aive_core::workflow::run::RunMachine`), one for each live run. The coordinator ticks once a second. On each pass Kotlin gathers facts (what a session reported, whether an integration is available, what was spent, the keeper's pause) and steps the machine with them. The machine answers with changes to the run, journal entries and effects. Kotlin performs the effects (start a session, poll it, cancel it, ask an executor), keeps the artifact bodies and stores the result. The machine reads no clock and does no I/O, so the same inputs give the same run. The design is in [the run loop](../RUST-ENGINE-RUNLOOP.md); the Kotlin side is `WorkflowRunMachine.kt`, `RunMachineDriver.kt`, `RunFacts.kt`, `WorkflowEngine.kt` and `WorkflowRuntimeCoordinator.kt`.
 
-Built-in responsibilities include:
+Between them they own DAG validation (every task must have an executable path), readiness and blocking, bounded parallel dispatch, approvals, deadlines, spend and budget holds, reconciliation, retries and escalation, and resuming after the process dies.
 
-- Orchestrator
-- Product Manager
-- Researcher
-- Architect
-- EPA Representative
-- UX Designer
-- Implementation Engineer
-- Crash Test Dummy
-- QA Engineer
-- Adversarial Reviewer
-- Code Reviewer
-- Recovery Engineer
-- Release Engineer
+**Cancelling** cascades. The run and its unfinished tasks are cancelled and stored, and their provider sessions stopped. Then each unfinished system task with an `externalRunId` is cancelled through its integration: a GitHub run is cancelled, a nested child cancels through its own coordinator, a distributed task cancels its lease. Those calls are best effort, can be repeated, and run after the local cancellation. One that fails is recorded as `ExternalRunCancelFailed` and does not stop the others.
 
-The roster also holds the Planner, Reviewer, Trainer and Worker, the Antagonist (always enabled, alongside the Queen), the Hall Monitor and a set of starting role templates (`aiveBuiltInRoles`).
+**Progress** belongs to the task run. An exact fraction from the executor is kept as it is; otherwise the app shows the executor's own status words and no percentage.
 
-Roles are data. They carry responsibility, instructions, capabilities, and authority. A role can be staffed by different providers without changing its meaning. The keeper edits a role's standing instructions and preferred Source in the **Role** tab of the creature's card; the role's id, authority and needs stay as they are.
-
-## Workflow definition and run state
-
-`WorkflowDefinition` is immutable execution structure: tasks, dependencies, acceptance requirements, policies, gates, responsibility, and executor declarations.
-
-`WorkflowRun` and `TaskRun` are durable state. A run may continue other runs (`WorkflowRun.parentWorkflowRunIds`: one parent for a continuation, several for a merge); memory derives its workflow lineage from these. Each run has its own memory bank and reads its ancestors' banks through, and the other runs of its project read-only ([`docs/Memory-layer.md`](../Memory-layer.md#workflow-banks-and-lineage)).
-
-`WorkflowRun` and `TaskRun` carry status, attempts, resolved executor, responsibility assignment, provider/external run identifiers, artifacts, blocking reasons, and progress.
+**Events** do not depend on the executor. `ExecutorAssigned` names the executor and the optional role for every task; agent work adds `AgentAssigned`. The journal is a hash chain.
 
 ### Running again from a task
 
-A finished run (completed, failed or cancelled) can be run again from one of its tasks (`ApplicationRuntime.rerunFromTask`, planned by `TaskRerunPlanner` in `shared/.../workflow/TaskRerunPlanner.kt`). In the world this is the **Run again from here** verb on the creature's card in a finished run; it sends the task unchanged. The edited-objective and replaced-output forms below are runtime API only: their panel (`RerunFromTaskPanel`, in `RunLineageLaunch.kt`) is not drawn in production. The finished run is never reopened: its tasks are terminal (`TaskRunTransitions`) and its journal says it ended. Instead a new run in the same project continues it (`parentWorkflowRunIds = [the finished run]`):
+A finished run can be run again from one of its tasks: **Run again from here** on the creature's card. The finished run is never reopened. A new run in the same project continues it (`ApplicationRuntime.rerunFromTask`, planned by `TaskRerunPlanner`):
 
-- The chosen task and everything downstream of it (through `dependsOn` and condition targets) start fresh: not started, attempt 1 in the new run, no artifacts. Earlier attempts and their artifacts stay in the finished run as history.
-- Every other task that completed (or was skipped as a branch not taken) and is fed only by such tasks keeps its result. Its task run and artifacts are copied under the new run's ids, each artifact marked `carriedFrom` with the original's id, so the two runs never share a stored artifact. Work that had not finished runs again.
-- An edited objective is written into a copy of the definition under a new id; the finished run keeps showing the definition it ran. An unchanged objective reuses the definition.
-- Instead of an objective, the keeper may replace a completed task's text output (`TaskRerunRequest.replacementOutput`). The task keeps its place, its text artifacts are replaced by one artifact marked `editedBy: keeper` and `replaces`, and only what follows it runs again.
-- A repository change that runs again always waits for a fresh approval: if no unconditional `HumanApproval` ancestor of it runs again, its approvals and what follows them run again too. Replacing an output that sits behind such an approval is refused.
-- The new run's journal starts with `WorkflowCreated` and `TaskRerunRequested` (the task, the run it came from, the tasks that run again, any edited objective, whether the output was replaced). The new run becomes the active run; a live run it replaces is cancelled, as on a launch.
+- The chosen task and everything after it start fresh at attempt 1. Earlier attempts stay in the finished run.
+- A task that completed, or was skipped, and depends only on such tasks keeps its result. Its artifacts are copied under the new run's IDs and marked `carriedFrom`. Unfinished work runs again.
+- A repository change that runs again always waits for a fresh approval. If no unconditional approval before it runs again, its approvals run again too.
+- The new journal opens with `WorkflowCreated` and `TaskRerunRequested`. The new run becomes the active one, and a live run it replaces is cancelled.
 
-The engine owns:
+The runtime also accepts an edited objective, written into a copy of the definition, or a replacement for a completed task's text (`TaskRerunRequest`). The world offers neither.
 
-- DAG validation, including the requirement that every task has an executable path
-- readiness and blocking
-- bounded parallel dispatch
-- executor/provider selection for role-backed work
-- explicit human approval transitions
-- externally reported system-executor completion
-- plan approval
-- progress reconciliation
-- artifact collection
-- independent verification
-- retries and escalation
-- durable state transitions
-- resume after process death or restart
+### Forking from a tick
 
-## Progress
-
-Progress belongs to `TaskRun`, not to agents.
-
-An executor may provide an exact fraction. When it does, the runtime preserves that value. Some executors provide only qualitative progress. In that case The Aive shows their status message (the card's Focus line and the log) and lifecycle state, and no percentage.
-
-This makes the same UI capable of representing both a provider activity like “Writing tests” and an automated executor that knows “7 of 11 steps complete.”
-
-## Events
-
-Workflow events are executor-neutral. `ExecutorAssigned` records the concrete executor plus optional responsibility role for every task. Role-backed agent work may additionally emit the legacy/specialized `AgentAssigned` event where provider-agent history is useful, but agent assignment is no longer the universal workflow concept.
-
-Task start, completion, failure, retry, escalation, approval, artifact, and workflow terminal events remain independent of executor type.
-
-`TaskRerunRequested` opens the journal of a run started by running a finished run again from a task (above).
+The timeline can branch a run from any point of its journal with changed limits (`ApplicationRuntime.forkFromTick`, `TimelineFork`). What had completed by that tick keeps its result; the rest starts fresh under the new role budgets, step allowance or objective. The parent run and its journal are not touched.
 
 ## Plan approval
 
-The plan gate belongs to the engine, not the provider. For a task that requires plan approval, the
-engine asks the selected provider to draft a plan (`AgentProvider.draftPlan`) before any run exists
-and holds the task at `AwaitingApproval` with that plan (`TaskRun.isHeldAtEnginePlanGate`). Nothing is
-started, so a restart only restores the persisted plan and a rejection has no session to cancel; the
-retry drafts again. Approval makes the task `Ready`, and dispatch starts the run with the plan in an
-`Approved plan` context block and no second gate. A provider refusal while drafting fails the task with
-the provider's reason through the task's retry policy.
+The plan gate belongs to the engine, not the provider. For a task that needs an approved plan, the engine asks the chosen provider to draft one (`AgentProvider.draftPlan`) before any run exists and holds the task at `AwaitingApproval` with it. Nothing has started, so a restart only restores the plan, and a rejection has no session to cancel; the retry drafts again. Approval makes the task `Ready`, and the run starts with the plan in an `Approved plan` context block and no second gate. If the provider refuses to draft, the task fails with its reason and follows its retry policy.
 
-Every bundled provider drafts this way: text LLMs draft a plan-only answer, the GitLab and Local
-workspace agents execute the approved plan text, and OpenCode's draft discloses a workflow
-install/update, so approving it is the consent that change needs. A provider whose `draftPlan` returns
-null still plans inside its run (`PlanGenerated` → `approvePlan`).
+A provider whose `draftPlan` returns null plans inside its own run instead (`PlanGenerated`, then `approvePlan`).
 
-## Provider boundary
+## Providers and Sources
 
-Provider adapters translate external APIs into neutral runtime contracts.
+A **Source** is a way into a model that the keeper has connected; a **provider** is the adapter behind it. Payloads, credentials and event formats stay inside the adapter. Sources (Evolve › Sources, Local agents and Remote agents) are:
 
-Registered agent providers are built from the configured credentials:
+- hosted model APIs, through the native adapters or the OpenAI-compatible one, a few of them without a key;
+- the keeper's own endpoints;
+- language models installed from the Store, on-device text models and installed local models;
+- command-line agents installed on the device ([Local CLI agents](../Local-CLI-Agents.md));
+- sites the keeper signed in to ([Web sessions](../Web-Sessions.md));
+- remote A2A agents ([Agent directory](AGENT_DIRECTORY.md)).
 
-- OpenCode on GitHub Actions (`OpenCodeActionsAgentProvider`) — the automatic coding agent for linked GitHub repositories; it needs only the linked GitHub token.
-- Text LLM providers from `providers/llm` — native OpenAI, Anthropic, Gemini, and xAI adapters plus OpenAI-compatible hosted providers.
-- GitLab workspace agent (`providers/llm`) for linked GitLab repositories, and the Desktop-only local workspace agent for linked Local Git projects. Both return validated file changes and commit them to a branch; neither executes repository code.
+Repository work has its own agents: OpenCode on GitHub Actions for a linked GitHub repository, the GitLab workspace agent, and the desktop's local workspace agent. The last two return validated file changes and commit them to a branch; neither runs repository code.
 
-A provider may declare itself explicit-only (`AgentProvider.explicitOnly`): the registry then never selects it automatically, and it runs only as a role's preferred provider or when a task requires it by ID. Every selection asks `supportsRepository(repository)`, also when the run has no repository, so an agent that works only inside one (OpenCode on GitHub Actions) never gets repository-less work. `canStaff(required, repository)` answers the same question for planning: the planner's role list holds only roles some agent can take for that repository (all of them when none can, so the failure names the gap), and `WorkflowDefinitionPreparer` adds test-design steps only when some test-authoring role can be staffed. Provider-specific identifiers, payloads, credentials, and event schemas stay inside each adapter.
+**The model and the thinking level are chosen per Source** (`ModelChoices.kt`). For each Source the keeper picks a model and an amount of thinking, from off to max; with nothing picked, both are "as it comes". An API is asked in the request, a command-line agent with its flag, and a chat site on its own page. A run keeps the choice it began with, and a change applies from the next run. If a model refuses the amount asked for, the request goes again without it and the Source says so.
 
-Jules was removed in 0.9.6.
+Selection applies only to agent work. The registry never picks an `explicitOnly` provider by itself: it runs only as a role's preferred provider or when a task names it. Every selection asks `supportsRepository`, also when there is none, so an agent that works only inside a repository never gets other work. `canStaff` answers the same question for planning: the planner is offered only roles some agent can take.
 
-Remote A2A providers are found through the read-only [Agent Directory](AGENT_DIRECTORY.md) engine, which has no surface in the world today (its screen was removed in 0.91). The public registry supplies *leads*, not authenticated identities or auto-routable providers; the keeper must separately connect and assign one. Agent Cards are re-read at invocation with same-origin restrictions and explicit-only provider routing. New providers implement the same neutral contracts without changing workflow semantics. Provider selection is only relevant to role-agent executors; system executors do not pass through the agent-provider registry.
+What a request may send, how prompts are reused and how spend is counted are in the [threat model](../THREAT_MODEL.md) and [Prompt caching](PROMPT_CACHING.md).
 
 ## Artifacts and evidence
 
-Workers and systems communicate through explicit artifacts and events rather than implicit shared transcript inheritance.
-
-Examples include requirements, research, architecture, plans, code changes, test results, reviews, verification evidence, failure analysis, pull requests, and release outputs.
-
-Verification and integration decisions should rely on concrete evidence rather than a worker merely claiming completion.
+Workers pass each other artifacts and events, not a shared transcript. An artifact is requirements, research, a plan, a code change, a test result, a review, a pull request and so on, labelled with where it came from. Verification rests on evidence, not on a worker saying it is done.
 
 ## The world
 
-The 3D world is the only UI. There are no screens, tabs, dialogs or pages: the world is drawn by `SpatialHiveScreen` / `SpatialHiveField` (`shared/.../Spatial*.kt`) from the live run, and the HUD (`WorldHud.kt`) floats over it. The Material shell, the Keeper's Room, the Swarm, Messages, Memory-web, launch, Azphalt store, role editor and Train screens, and the technical inspector were deleted (consolidation C1, 0.91; see [`tasks/consolidation-plan.md`](../archive/consolidation-plan.md)). The workflow mindmap went with them (`WorkflowMindMapProjection` remains, with tests only).
+The 3D world is the only UI. `SpatialHiveScreen` and `SpatialHiveField` draw it from the live run, and the HUD (`WorldHud.kt`) floats over it. A task is a creature, a dependency is tissue between two creatures, and a task not yet started is an egg. The projection invents nothing: a measure the run has not reported is left out, not drawn as zero. Where the device cannot draw the world, it says so in a plain message; there is no flat fallback.
 
-### What is drawn
+There are three ways to interact:
 
-Each creature is projected from real run state (`projectWorkflowTerrarium`, `projectTissue`, `projectBirths`): a task is a creature, a dependency is tissue between creatures, a task not yet started is an egg, and a strand carrying an artifact shows it. The projection invents nothing: a measure the run has not reported is left out, not shown as zero. Where the device cannot draw the world, `SpatialHiveScreen` says so in a plain message; there is no flat fallback.
+1. **The chat**: everything said, as a tree by creature. The mailbox counts what waits on an answer and opens the chat filtered to it.
+2. **Asks**: a card for each decision waiting on the keeper, such as a plan, a permission or an agent's question.
+3. **Places**, from the rail at the bottom: **Swarm**, **Train**, **Memory**, **Evolve** and **Settings**. One panel is open at a time, and a place is drawn only when there is something to do in it.
 
-### The HUD
+Selecting a creature opens its card (Overview, Steps, Role, Memory). A run has a timeline that can be scrubbed and forked.
 
-- **Header:** the wordmark, a view button (the camera's hand controls, shown only when asked for), and the mailbox (an envelope: its badge counts what waits on the keeper, and its dialog lists the creatures and asks waiting and every message said). Settings is not in the header.
-- **Rail of places** along the bottom edge on every layout: Swarm, Train, Memory, Evolve (`HudPlace { Swarm, Train, Memory, Evolve }`), then Settings as the last item. A place is drawn only when there is something to do in it. Swarm is always there; Memory appears with a run or where the platform has memory settings; Train with a selected creature whose role can be trained; Evolve wherever there is a place or settings to offer (it holds every way into a model, and Breed). There is no Work place: the kept runs live in the Swarm dialog.
-- **Panels** float over the world in frosted "HUD glass" (`HudCard`, `HudAction`, `HudField`, `HudSwitch`, `hudSerif`, `hudCaps`). One place panel is open at a time.
+[The keeper's decisions](../Keepers-Room.md) describes each part and the rulings behind it. [The navigation map](../Navigation-Map.md) lists everything that can be reached.
 
-### Three forms of interaction
+The app still contains the painted 2D creatures, breeds and a breed shop. They are an old design that is to be deleted.
 
-1. **The log** (`WorldLog`): what the hive says. Lines only.
-2. **Asks** (`WorldPrompts`, `WorldAsks`): a stack of cards at the bottom, one per decision waiting on the keeper: the plan decision, the Antagonist's takeover plea, the Queen's suggestions, MCP consent, MCP elicitation, the spend-stop lift, and the platform's Android update and crash notices. A gate holds its question, so a layout change loses nothing.
-3. **Place panels** (`WorldPlacePanel`), plus the Settings panel, the last item of the rail.
+## Storage
 
-### The creature card
-
-Selecting a creature opens its card: a header and the tabs **Overview**, **Steps**, **Role** and **Memory** (the notes the creature wrote or was given, `memoryNoteRefs`; only when there are some). Overview shows State, Focus, Collaboration and Capabilities. Capabilities are real measures only (Integrity, Echo, Reserve, Budget left, where the run reports them) plus the role's Authority, Needs, Tools and Prefers lines; there is no level and no invented score. Steps shows the attempt, tokens spent and artifacts made. Role holds the keeper's standing instructions and preferred Source. A creature that needs the keeper carries the verbs Approve, Reject plan, Retry and Stop, and, in a finished run, **Run again from here**. On a desktop window the card sits under the header at the right; on a phone, a tablet and the web it is a sheet above the rail.
-
-### Places
-
-- **Swarm:** the kept runs (open one), a search line once there are more than four, and **Merge** (pick two or more runs, say what the merged hive should do; the new run continues from all of them). A finished swarm's next feed continues it.
-- **Train:** a line naming what the selected creature's role should get good at; it starts a training swarm.
-- **Memory:** the note panel floats over the world, with a note's links and backlinks as rows.
-- **Evolve (Breed inside it):** the ways into a model (Sources, Local agents, Tools, Remote agents, Store), then the children a finished run hatched and the keeper has not adopted (`evolveChildrenOf`, `WorldPlaces.kt`), each with **Adopt**, which enables the role. It also lists the ledger's improvement proposals (not the queen's, which are Ask cards) with Adopt / Dismiss / Undo, through `ImprovementAdoption` and a `WorkflowLibraryHost` that `App.kt` builds. It opens with what the stable hatched until the keeper marks it Seen.
-
-### Settings
-
-Settings (the last item of the rail) holds **This device** (local planner, local orchestration specialists, on-device small tasks, the agent server / A2A with its token and LAN allowlist, remote access, crash reports, and a line for each platform limit) **Other devices** (the compute pool: relay, pool, device name, tokens, sharing, enrolled nodes, leave pool), **Chat bots**, **Traces**, **Entire** and **Setup file**. The other sections live in the dialog of the place they belong to, each present only where the platform offers it: **Evolve** holds **Sources** (providers, and the global spend caps per run and per hour), **Local agents**, **Tools** (MCP servers, the script sandbox, research switches), **Remote agents**, **Specialists** and **Store** (the Azphalt workflow, role and model packages: search, read who signed one and what it asks, install); **Swarm** holds **Repositories** (the token for repository services), **Schedules** and **Artifact folder**; **Memory** holds Memory. See [Keepers-Room.md](../Keepers-Room.md).
-
-### Camera
-
-Dragging orbits; right-drag, middle-drag or shift-drag pans; the wheel zooms (Mouse scheme). Under the Trackpad scheme, two-finger scroll orbits, shift pans, and ctrl or a pinch zooms. The scheme is the keeper's choice, kept on the device (`PointerScheme`). The camera bar opens on request.
-
-### Planned, not built
-
-The stable's starter picker and breed assignment, language-model packages that need a key in Evolve › Store.
-
-## Persistence compatibility
-
-The current persistence schema is `3`. Schema `2` introduced executor-neutral task definitions and task runs (schema `1` role-backed tasks/runs are mapped to `TaskExecutor.RoleAgent`); schema `3` rewrites legacy provider and GitHub artifact IDs to include the task attempt so retries cannot collide. Migrations preserve workflow IDs, task-run IDs, statuses, provider IDs, artifacts, and progress, and are written back immediately.
-
-`WorkflowPersistenceFactory.durable` is the one store per process. Android (`aive-workflows.db`) and desktop (`~/.aive/workflows.db`) use `SqlWorkflowPersistence`: one SQLite row per project, definition, run, event, role, artifact and approval gate. `SettingsWorkflowPersistence` (a snapshot under `geministrator.workflow.persistence.v2`) writes the same JSON, so whole-store export and import and `.ive` project files are identical across backends. See [Persistence](PERSISTENCE.md) for detail.
-
-The keeper's own non-secret choices (the camera scheme, layout positions, drafts) go through `DurableUiStateStore` and small per-device settings. Secrets stay in the platform's secure stores.
-
-## Human attention
-
-Asks are for unresolved decisions and gates, not general conversation: the world's Asks stack (see [The world](#the-world)) carries each decision as a card, and the mailbox lists the creatures that wait. Human attention is scarce and is requested only when policy or judgment actually requires it. `inboxEntries` still decides what waits on the keeper (plan approval, task approval, nested approval, escalation, a question, a spent budget); no Messages screen draws it.
-
-## Security boundary
-
-Workflow persistence must never contain provider credentials, OAuth tokens, private signing material, or secret values. The runtime may persist references to required secret names, but secret values belong in platform-secure credential handling or an external service boundary.
-
-See the [privacy policy](../PRIVACY.md) for user-facing data handling.
+Workflow state is in SQLite on Android and desktop, memory in one database per run, and the keeper's non-secret choices in small settings. Provider credentials, tokens, signing keys and secret values are never in workflow storage; a workflow may carry only the **name** of a secret. See [Persistence](PERSISTENCE.md) and the [privacy policy](../PRIVACY.md).
 
 ## Delivery
 
-`.github/workflows/multiplatform.yml` is the canonical CI/CD workflow.
+A pull request is checked by Android CI, Build and Deploy and, when Rust changes, the Rust workspace. A push to `main` also builds and publishes:
 
-Pushes to `main`:
+- `multiplatform.yml` (Build and Deploy) takes the four-part version from the central action, tests, builds the signed GitHub APK, the Play bundle and the Linux, Windows and macOS installers, and publishes the APK and installers as a release. Native libraries are checked for 16 KB alignment. It also deploys the Pages site, including the privacy and terms pages generated from `docs/`.
+- Google Play is published by the central `android-play-release.yml` run in `HereLiesAz/workflows`, not from this repository.
 
-- run shared workflow tests
-- test and compile provider targets
-- test the Claude connector Worker (Node)
-- build Android release artifacts
-- build a Desktop distribution
-- upload Android and Desktop artifacts
-- derive the four-part public build version through the centralized `HereLiesAz/workflows` version action
-- publish exact-build assets into the grouped GitHub Release through the centralized release action
-- deploy the Pages site: the intro page at the root, the apps page under `/apps/`, the privacy and terms pages (generated from `docs/PRIVACY.md` and `docs/TERMS_OF_SERVICE.md` by `site/legal_pages.py`). It is static, staged by `site/stage.sh`.
+The build runs on JDK 21 and every module targets JVM 21 bytecode. H2G2 and Conveyance come from public JitPack releases.
 
-The build runs on JDK 21, and every module (Android included) targets JVM 21 bytecode. H2G2 and its Conveyance dependencies resolve their published Kotlin Multiplatform metadata and platform variants from public JitPack. Android and desktop use the same release coordinates; no composite source checkouts or Maven Local substitutions are required.
-
-The sideloaded GitHub-flavor APK is built and signed by `multiplatform.yml` (the `android-keystore`
-action, then `assembleGithubRelease` and `bundlePlayRelease` with a timestamp-derived monotonic
-`versionCode`). It checks the native libraries' 16 KB alignment on every event and again on the signed
-Play bundle, uploads the signed APK, the R8 mapping and the Play bundle as workflow artifacts, and the
-`release` job attaches `TheAive-<version>-android.apk` to the grouped release alongside the desktop
-installers. Publishing to Google Play tracks is done by the central `HereLiesAz/workflows`
-`android-play-release.yml` run, not here.
-
-The checked-in release line remains four-part (`MAJOR.MINOR.PATCH.BUILD`; `versionName` in
-`version.properties`). Exact builds keep immutable four-part Git tags, while GitHub Release objects
-group many builds. Asset filenames retain the exact build number so multiple builds coexist safely.
-The version calculation, release grouping, legacy-release migration, and collision policy live in
-`HereLiesAz/workflows` (see [Versioning](../VERSIONING.md)); Aive's workflow only produces
-Aive-specific artifacts and delegates those semantics.
-
-### Workflow centralization
-
-Every workflow in `.github/workflows/` follows the `HereLiesAz/workflows` policy:
-
-- **Target-local CI** (`local`, `ci: true` in the central registry): `multiplatform.yml`
-  (Build and Deploy), `android-ci.yml`, `bitcos-engine.yml` and `dependency-submission.yml` run
-  in this repository and declare themselves with the central `ci-report` action. Release
-  semantics inside `multiplatform.yml` come only from the central `four-part-version` and
-  `minor-grouped-release` actions; the desktop installers take their version from the same
-  central action through the `version` job. The signed GitHub APK is built here, but Google Play track publication is not in this repository:
-  the central `android-play-release.yml` builds the `playRelease` bundle and publishes it to the
-  internal track.
-- **Centrally executed** (trackers carrying `# centralized-by: HereLiesAz/workflows`):
-  `live-runtime-verification.yml`, `security-review.yml`,
-  `orchestration-specialist-training.yml`, `android-play-release.yml`, `aive-opencode-agent.yml`,
-  and the Worker deploys `relay-deploy.yml` and `connector-deploy.yml`. Do not edit trackers; the sync rewrites them.
-  Orchestration training is fire-and-forget: the central run submits the Kaggle kernel and exits,
-  and Kaggle reports its result back through the central Worker.
-
-A new non-CI workflow must be submitted to `HereLiesAz/workflows` first; the sync rejects an
-unregistered one.
+Which workflows run here and which run centrally is in [CI](../CI.md), the version rules are in [Versioning](../VERSIONING.md), and the build commands are in [Building](../BUILDING.md). A workflow that is not CI must be submitted to `HereLiesAz/workflows` first; the sync rejects one it does not know.

@@ -1,4 +1,4 @@
-//! Replay across the boundary, slice 6 of `docs/archive/RUST-MEMORY-SWITCHOVER.md` (third step): the text habit's template, the replay
+//! Replay across the boundary: the text habit's template, the replay
 //! ledger's edits, the planner's decision, and which executor habits the ledger lets a task propose.
 //!
 //! **The ledger is [`NativeReplayLedger`]**: SQLite rows in the file Kotlin chose, one handle that the keeper's edits and the workflow

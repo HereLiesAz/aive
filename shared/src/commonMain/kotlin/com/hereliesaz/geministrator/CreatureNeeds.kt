@@ -21,7 +21,7 @@ import com.hereliesaz.geministrator.workflow.HALL_MONITOR_REVIEW_VERDICT_METADAT
 import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
- * Swarm OS step 2 (docs/Swarm-OS.md): a creature's four needs, read from the run and nothing else
+ * The swarm as an ecology (docs/Ecology-and-the-Swarm.md): a creature's four needs, read from the run and nothing else
  * (docs/Ecology-and-the-Swarm.md, the binding rule). A need with no data behind it is null and shown
  * as not reported, never estimated.
  *

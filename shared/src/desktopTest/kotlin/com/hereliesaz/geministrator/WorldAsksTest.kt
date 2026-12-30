@@ -86,6 +86,11 @@ class WorldAsksTest {
             ),
         )
         val answer = async(start = CoroutineStart.UNDISPATCHED) { gate.elicit(form) }
+        val typed = PromptingMcpElicitationGate()
+        val secret = async(start = CoroutineStart.UNDISPATCHED) { typed.elicit(McpElicitationRequest.Secret("DOCS_TOKEN", "To read the docs.", "run-1")) }
+        assertTrue(draw(WorldAsks(mcpElicitation = typed), "ask-secret").isNotEmpty())
+        typed.answer(com.hereliesaz.geministrator.mcp.McpElicitationResponse.Cancel)
+        secret.await()
         val update = PlatformAsk("update", "A newer version is out", "Version 0.92.52 fixes the free Sources.", listOf(PlatformAskAction("Open release") {}, PlatformAskAction("Later") {}))
         assertTrue(draw(WorldAsks(mcpElicitation = gate, platform = listOf(update)), "ask-mcp-form").isNotEmpty())
         gate.answer(com.hereliesaz.geministrator.mcp.McpElicitationResponse.Cancel)

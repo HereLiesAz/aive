@@ -1,10 +1,8 @@
 # BitNet b1.58 adoption benchmark
 
-> The Aive baseline compared here, the epoch-8 memory specialists, was removed from the app on 2026-12-29. The benchmark still runs against its published release files.
+**Not adopted.** The gate review below was done on 2026-09-19. The same-machine benchmark has not been run, because no task-equivalent BitNet specialist exists to measure.
 
-Date: 2026-09-19
-
-Status: **GATE REVIEW DONE — NOT ADOPTED; SAME-MACHINE BENCHMARK NOT RUN**
+The Aive baseline in it is the epoch-8 memory specialists. The app no longer uses them; their published release files remain the control for the benchmark.
 
 This is the pre-adoption comparison for native BitNet b1.58 specialists. It is gate-ordered: deployment/runtime correctness is evaluated before expensive quality or throughput testing. A candidate that cannot satisfy the product's supported local-runtime contract is not eligible to replace the existing family, regardless of a favorable synthetic tokens/second result.
 
@@ -14,11 +12,10 @@ This is the pre-adoption comparison for native BitNet b1.58 specialists. It is g
 
 - Foundation: `Qwen/Qwen2.5-0.5B-Instruct`.
 - Released Aive artifacts: FP16 shared base, LoRA adapters, merged FP16 specialists, and merged INT8 ONNX specialists under `memory-layer-epoch8`.
-- Runtime format: ONNX for production merged specialists.
-- Runtime contract: Aive's local-memory model specifications require local deployment support across Android, Windows, macOS, and Linux.
-- Existing production selection: runtimes without safe adapter switching fall back to cryptographically identified merged INT8 specialists.
+- Runtime format: ONNX.
+- Required platforms for any local model: Android, Windows, macOS and Linux.
 
-The baseline is the release `memory-layer-epoch8`; `tools/bitnet_benchmark` names the files it uses.
+`tools/bitnet_benchmark` names the files it uses.
 
 ### BitNet candidate
 
@@ -35,7 +32,7 @@ Sources:
 - https://huggingface.co/microsoft/bitnet-b1.58-2B-4T
 - https://huggingface.co/microsoft/bitnet-b1.58-2B-4T-gguf
 
-Microsoft reports substantial CPU speed/energy improvements against comparable full-precision models. Those published numbers are **not** treated as an Aive head-to-head result because the current Aive baseline is a much smaller 0.5B task-specialized INT8 ONNX family. Comparing those two figures directly would be misleading.
+Microsoft reports substantial CPU speed/energy improvements against comparable full-precision models. Those published numbers are **not** treated as an Aive head-to-head result because the Aive baseline is a much smaller 0.5B task-specialized INT8 ONNX family. Comparing those two figures directly would be misleading.
 
 ## Gate-ordered comparison
 
@@ -56,7 +53,7 @@ Do **not** adopt BitNet b1.58 as a production local specialist family yet.
 
 This is not a judgment that BitNet is slower or lower quality. The candidate fails earlier hard requirements: there is no Aive-trained BitNet specialist family, no production artifact catalog, and no verified Aive BitNet backend covering the current local deployment targets. A tokens/second shootout before those requirements are met would answer the wrong question.
 
-The existing Qwen/ONNX family remains authoritative. The runnable pre-adoption harness is `tools/bitnet_benchmark/` (its README says how it is run).
+The runnable pre-adoption harness is `tools/bitnet_benchmark/` (its README says how it is run).
 
 ## Re-entry criteria
 
@@ -66,11 +63,8 @@ A future BitNet candidate may be reconsidered only after all of the following ex
 2. immutable release artifacts with SHA-256 identity and a `LocalModelArtifactDescriptor`;
 3. a runtime advertising explicit BitNet weight-encoding support rather than relying on format-name inference (the planner side exists: `bitcos-v1` in `LocalModelLibrary`, see [BITCOS](BITCOS.md); the native runtime still provides only container and decode primitives, not the full transformer);
 4. Android and desktop execution verification;
-5. (The JS/Wasm execution item is moot: the web build was removed 2026-12-20.)
-6. same-machine measurements for task score, false-under-escalation/false-complete rate where applicable, first-token latency, generated-token throughput, peak RSS, artifact bytes, and energy when measurable.
+5. same-machine measurements for task score, false-under-escalation/false-complete rate where applicable, first-token latency, generated-token throughput, peak RSS, artifact bytes, and energy when measurable.
 
 Only after those gates pass should a same-hardware performance benchmark be used to choose a production family.
 
-## Roadmap status
-
-The gate review is done: the candidate was compared against the released Aive family on the product's hard runtime and release requirements, failed them, and was not adopted. The same-machine quality/performance benchmark the roadmap asks for has **not** been run, because no task-equivalent BitNet specialist exists to measure. The [roadmap](../roadmap.md) item stays open until the re-entry criteria above are met and that benchmark is recorded here; nothing here is a performance conclusion drawn from non-comparable upstream numbers.
+Nothing here is a performance conclusion drawn from non-comparable upstream numbers.

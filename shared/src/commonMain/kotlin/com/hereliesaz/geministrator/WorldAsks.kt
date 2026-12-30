@@ -75,6 +75,13 @@ import com.hereliesaz.geministrator.resources.mcp_field_too_few
 import com.hereliesaz.geministrator.resources.mcp_field_too_long
 import com.hereliesaz.geministrator.resources.mcp_field_too_many
 import com.hereliesaz.geministrator.resources.mcp_field_too_short
+import com.hereliesaz.geministrator.resources.secret_ask_note
+import com.hereliesaz.geministrator.resources.secret_ask_purpose
+import com.hereliesaz.geministrator.resources.secret_ask_title
+import com.hereliesaz.geministrator.resources.secret_consent_body
+import com.hereliesaz.geministrator.resources.secret_consent_title
+import com.hereliesaz.geministrator.resources.secrets_keep
+import com.hereliesaz.geministrator.resources.secrets_value
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -121,10 +128,12 @@ internal fun WorldAskCards(asks: WorldAsks?) {
     consent?.let { current ->
         val gate = asks?.mcpConsent ?: return@let
         HudCard {
-            HudCaption(stringResource(Res.string.mcp_consent_title, current.serverName))
+            val secret = current.secret
+            HudCaption(if (secret == null) stringResource(Res.string.mcp_consent_title, current.serverName) else stringResource(Res.string.secret_consent_title, secret, current.serverName))
             // A long argument scrolls inside the card, so the three answers always stay on screen.
             Text(
-                stringResource(Res.string.mcp_consent_body, current.toolName, current.serverName, current.serverLocation, current.argumentsPreview),
+                if (secret == null) stringResource(Res.string.mcp_consent_body, current.toolName, current.serverName, current.serverLocation, current.argumentsPreview)
+                else stringResource(Res.string.secret_consent_body, current.toolName, secret, current.serverName, current.serverLocation, current.argumentsPreview),
                 style = askText, modifier = Modifier.heightIn(max = 240.dp).scrollWithArrows(),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -139,6 +148,7 @@ internal fun WorldAskCards(asks: WorldAsks?) {
         when (current) {
             is McpElicitationRequest.Form -> FormAsk(current, gate::answer)
             is McpElicitationRequest.Link -> LinkAsk(current, gate::answer)
+            is McpElicitationRequest.Secret -> SecretAsk(current, gate::answer)
         }
     }
 }
@@ -248,6 +258,24 @@ private fun AskField(field: McpElicitationField, input: McpFieldInput?, problem:
         problem?.let { Text(it, style = askText) }
         field.description?.takeIf(String::isNotBlank)?.let { Text(it, style = askDim) }
         if (field.looksSecret) Text(stringResource(Res.string.mcp_elicit_field_secret), style = askText.copy(fontWeight = FontWeight.Bold))
+    }
+}
+
+/** An agent asks for a password or key: typed hidden, kept on the device, and only its name goes back. */
+@Composable
+private fun SecretAsk(request: McpElicitationRequest.Secret, answer: (McpElicitationResponse) -> Unit) {
+    var value by remember(request) { mutableStateOf("") }
+    AskFrame(
+        title = stringResource(Res.string.secret_ask_title, request.secret),
+        confirmLabel = stringResource(Res.string.secrets_keep),
+        onConfirm = { if (value.isNotBlank()) answer(McpElicitationRequest.Secret.answer(value)) },
+        onDecline = { answer(McpElicitationResponse.Decline) },
+        onCancel = { answer(McpElicitationResponse.Cancel) },
+    ) {
+        if (request.message.isNotBlank()) Text(stringResource(Res.string.secret_ask_purpose, request.message), style = askText)
+        Text(stringResource(Res.string.secret_ask_note), style = askDim)
+        val label = stringResource(Res.string.secrets_value)
+        HudField(value, { value = it.take(McpElicitationRequest.MAX_TEXT_CHARS) }, label, label, hidden = true)
     }
 }
 

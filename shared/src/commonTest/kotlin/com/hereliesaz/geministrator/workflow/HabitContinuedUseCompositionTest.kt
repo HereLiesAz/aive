@@ -35,7 +35,7 @@ class HabitContinuedUseCompositionTest {
 
     @Test
     fun beforeApprovalTheStepIsBehindAnApprovalTaskThatSaysItApprovesContinuedUse() {
-        val out = composition.addProposedTasks(base, listOf(ci), tails, continuedUse = { false })
+        val out = composition.addProposedTasks(base, listOf(ci), tails)
         val gate = out.tasks.single { it.name == "Approve: Habit: github-action:ci.yml" }
         assertIs<TaskExecutor.HumanApproval>(gate.executor)
         assertTrue(gate.objective.contains("continued use"))
@@ -43,8 +43,8 @@ class HabitContinuedUseCompositionTest {
     }
 
     @Test
-    fun afterApprovalTheStepIsAddedWithoutAFreshApprovalTask() {
-        val out = composition.addProposedTasks(base, listOf(ci), tails, continuedUse = { it == "github-action:ci.yml" })
+    fun aStepThatNeedNotAskIsAddedWithoutAnApprovalTask() {
+        val out = composition.addProposedTasks(base, listOf(ci), tails, unasked = setOf("github-action:ci.yml"))
         assertEquals(2, out.tasks.size)
         assertEquals(tails, out.tasks.single { it.id == ci.id }.dependsOn)
     }
@@ -52,7 +52,9 @@ class HabitContinuedUseCompositionTest {
     @Test
     fun aRepositoryMutationKeepsItsApprovalTaskBecauseTheGraphRulesRequireIt() {
         val merge = proposal("repository:merge", TaskExecutor.RepositoryOperation("merge"))
-        val out = composition.addProposedTasks(base, listOf(merge), tails, continuedUse = { true })
-        assertTrue(out.tasks.any { it.name == "Approve: Habit: repository:merge" })
+        val out = composition.addProposedTasks(base, listOf(merge), tails, unasked = setOf("repository:merge"))
+        val gate = out.tasks.single { it.name == "Approve: Habit: repository:merge" }
+        assertTrue(gate.objective.contains("always waits for you"))
+        assertTrue("continued use" !in gate.objective)
     }
 }

@@ -10,7 +10,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 import com.hereliesaz.geministrator.events.ProviderUsageRecorded
 
 /**
- * Swarm OS step 1 (docs/Swarm-OS.md): the workflow field drawn as neural tissue.
+ * The swarm as an ecology (docs/Ecology-and-the-Swarm.md): the workflow field drawn as neural tissue.
  *
  * Everything here is read from the run, never invented (docs/Ecology-and-the-Swarm.md, the binding
  * rule): each provider a task was assigned to is a capillary, the run itself is an egg that grows as
@@ -28,7 +28,7 @@ internal data class TissueScene(
     val knots: Map<Pair<String, String>, TerrariumKnot> = emptyMap(),
     /** Creatures waiting on a person (approval or escalation): they rise to the surface. */
     val atSurface: Set<String> = emptySet(),
-    /** Each creature's Echo state, from the needs (docs/Swarm-OS.md); grounded creatures are left out. */
+    /** Each creature's Echo state, from the needs (docs/Ecology-and-the-Swarm.md); grounded creatures are left out. */
     val echo: Map<String, EchoState> = emptyMap(),
     /** Creatures whose output is held from consumers: quarantined, ringed in white. */
     val held: Set<String> = emptySet(),

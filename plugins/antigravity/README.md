@@ -12,6 +12,3 @@ These files expect the `aive-mcp` launcher on your PATH. Build it with `./gradle
 2. Skills: copy the folders in `skills/` into `~/.gemini/config/skills/` (global) or `<workspace>/.agents/skills/`. Check with `/skills list`.
 
 Antigravity does not document variable substitution in `mcp_config.json`, so none is used; the file holds no token. Antigravity's plugin manifest format was not documented where it could be read, so **no plugin package is generated**; skills and MCP are. Workflows: format not found, nothing generated. Not run: no Antigravity session loaded these.
-
-## Not included (planned)
-

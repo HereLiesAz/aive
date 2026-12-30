@@ -1,6 +1,6 @@
 # Reward learning
 
-Design. Nothing here is built except where a section says so. Source: the owner's statements of 2026-12-21 and rulings of 2026-12-25; lines marked *proposed* are suggestions not yet ruled on.
+What is built is under "What exists"; the rest is design. Source: the owner's statements of 2026-12-21 and rulings of 2026-12-25; lines marked *proposed* are suggestions not yet ruled on.
 
 The aim: the app and the Queen correct and improve themselves from what happens. It does not add abilities the models lack.
 
@@ -75,7 +75,7 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 
 ## What exists
 
-- **The score ledger** (`workflow/improvement/`: `QueenScoreLedger.kt`, `SettingsQueenScoreStore.kt`, `QueenScoring.kt`). One append-only store on the device; a line has points, the version of values they were given under, time, the choice it came from and a key, so nothing is scored twice. A line later proved wrong gets a correction line naming it. Written, not compiled: the tests wait for CI.
+- **The score ledger** (`workflow/improvement/`: `QueenScoreLedger.kt`, `SettingsQueenScoreStore.kt`, `QueenScoring.kt`). One append-only store on the device; a line has points, the version of values they were given under, time, the choice it came from and a key, so nothing is scored twice. A line later proved wrong gets a correction line naming it.
 - **What is scored, from signals an agent cannot write itself:**
 
 | When | Signal |
@@ -91,7 +91,7 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 - **The breakdown** goes into her planning packet (`scoreBreakdown`), one entry per run with its total and lines, the last 8 runs. The Evolve panel shows the overall total.
 - **The app's side:** each success a test or CI confirmed, and each failure, is kept as a choice record (role, provider, model, retries, cost). Nothing picks by them yet.
 - The memory layer does not read the ledger.
-- Per-delivery memory records (origin, size, uptake, session outcome): `memory/MemoryDeliveryLedger.kt`, shown in Settings > Memory.
+- Per-delivery memory records (origin, size, uptake, session outcome): `memory/MemoryDeliveryLedger.kt`, shown in the Memory place.
 - Opt-in sharing of those counts, proposal counts and typed notes: Settings > This device, [`../PRIVACY.md`](../PRIVACY.md).
 - The router's cost-per-success ranking.
 
@@ -103,11 +103,9 @@ Only the size of a value moves, between 1 and 10. An unchecked finish, a provide
 - A refused plea, habit replays and revocations are not scored.
 - A step escalated to the keeper (not reassigned) and then retried on their say is not counted as a failed attempt.
 - A run replaced while not on screen gets its end scored when she next plans.
-- `SwarmEvidence.of` is wired into `launchSavedWorkflow` (`ApplicationRuntimeWorkflowLibrary.kt`, `LoopEvidenceLaunchTest.kt`).
-- The Queen's planning packet receives project and repository banks via `MemoryRuntimeBridge.heredityBanks` in `planAndDecide` (uncompiled until CI).
 
 ## Recall reach (decided, 2026-12-25)
 
-Recall before a prompt stops at heredity: the run's lineage, its project's banks and its repository's banks. It does not search the other retained banks; explicit searches still do ([`Memory-layer.md`](../Memory-layer.md), "Workflow banks and lineage"). There is no setting for it. Kotlin written, not compiled here (CI).
+Recall before a prompt stops at heredity: the run's lineage, its project's banks and its repository's banks. It does not search the other retained banks; explicit searches still do ([`Memory-layer.md`](../Memory-layer.md), "Workflow banks and lineage"). There is no setting for it.
 
 *Proposed, not built:* look across unrelated banks during sleep, making links only; follow such a link later only from a lineage memory.

@@ -17,7 +17,7 @@ import uniffi.aive_ffi.habitRefsRecall
 
 private val macroJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
-private fun ActionBodyRecord.native() = NativeActionBody(source, address, needsApproval, description)
+private fun ActionBodyRecord.native() = NativeActionBody(source, address, gated, sensitive, description)
 
 internal actual fun parseHabitDecisionsNatively(text: String): List<HabitDecisions.Decision> = native {
     habitDecisionsParse(text).map {
@@ -32,7 +32,9 @@ internal actual fun parseHabitDecisionsNatively(text: String): List<HabitDecisio
 }
 
 internal actual fun actionBodyOfNatively(action: ActionRecord): NativeActionBody? = native {
-    actionBodyOf(action.operation, macroJson.encodeToString(JsonObject.serializer(), action.args), action.gate.name, action.effectHint)?.native()
+    actionBodyOf(
+        action.operation, macroJson.encodeToString(JsonObject.serializer(), action.args), action.resultText, action.gate.name, action.effectHint,
+    )?.native()
 }
 
 internal actual fun actionBodyParseNatively(source: String): NativeActionBody? = native { actionBodyParse(source)?.native() }

@@ -36,18 +36,20 @@ class McpStdioTransport private constructor(private val server: NativeMcpServer)
             command: List<String>,
             workingDirectory: File = File(System.getProperty("user.home")),
             inheritedEnvironment: Map<String, String> = System.getenv(),
-        ): McpStdioTransport = start(NativeAsyncRuntime.get(), command, workingDirectory, inheritedEnvironment)
+            secrets: Map<String, String> = emptyMap(),
+        ): McpStdioTransport = start(NativeAsyncRuntime.get(), command, workingDirectory, inheritedEnvironment, secrets)
 
         internal fun start(
             runtime: NativeRuntime,
             command: List<String>,
             workingDirectory: File,
             inheritedEnvironment: Map<String, String>,
+            secrets: Map<String, String> = emptyMap(),
         ): McpStdioTransport {
             McpCommandLine.requireUsable(command)
             // The server gets the same allowlisted environment a CLI agent gets, not everything the app was started with
-            // (API keys, repository tokens); a server that needs a secret takes it on its own command line or in its own config.
-            val environment = ChildProcessEnvironment.allowed(inheritedEnvironment)
+            // (API keys, repository tokens), and the secrets the keeper gave this server. A secret never replaces an allowlisted variable (PATH).
+            val environment = secrets + ChildProcessEnvironment.allowed(inheritedEnvironment)
             val directory = workingDirectory.takeIf(File::isDirectory)?.path
             return McpStdioTransport(orProtocolFailure { runtime.startMcpServer(command, directory, environment) })
         }
@@ -67,5 +69,5 @@ class McpStdioTransport private constructor(private val server: NativeMcpServer)
 
 /** The desktop's [McpStdioLauncher]. */
 object DesktopMcpStdioLauncher : McpStdioLauncher {
-    override fun launch(command: List<String>): McpTransport = McpStdioTransport.start(command)
+    override fun launch(command: List<String>, secrets: Map<String, String>): McpTransport = McpStdioTransport.start(command, secrets = secrets)
 }

@@ -1,4 +1,4 @@
-//! The packed WordNet (`WordNetLexicon.kt`) against the real Kotlin jar driven from Java (`scripts/gen-jvm-memory-wordnet-fixture.java`), both reading
+//! The packed WordNet (`WordNetLexicon.kt`) against the real Kotlin jar driven from Java (the Kotlin and the generator are gone; the fixture is frozen), both reading
 //! the repository's own resource (`aive-wordnet-v1.txt.gz`): for 3,780 words (lemmas with every inflection suffix, mangled and capitalised ones, the
 //! irregular-form exceptions, adjectives and adverbs, non-ASCII) the base forms, membership and senses under each part of speech and `partsOfSpeech`; for
 //! 2,500 synsets (a quarter of them computing-domain ones) the part of speech, lemmas, hypernyms, derivations, lexicographer file and `isComputing`.

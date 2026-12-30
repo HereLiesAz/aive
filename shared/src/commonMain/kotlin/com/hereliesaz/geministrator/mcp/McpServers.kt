@@ -48,18 +48,19 @@ data class McpServerConfig(
     }
 }
 
-/** The configured servers, as JSON in the platform's general settings (no secrets). */
+/** The configured servers, and what is known of the keeper's secrets, as JSON in the platform's general settings (never a token or a value). */
 class McpServerStore(
     settings: Settings? = null,
     private val storageKey: String = DEFAULT_STORAGE_KEY,
 ) {
     /** Resolved at first use, not at construction, so the private file is chosen whatever order the platform starts in. */
-    private val backing: Settings by lazy { settings ?: com.hereliesaz.geministrator.persistence.PrivateSettings.forKeys(storageKey) }
+    private val backing: Settings by lazy { settings ?: com.hereliesaz.geministrator.persistence.PrivateSettings.forKeys(storageKey, SECRETS_KEY) }
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
     private val serializer = ListSerializer(McpServerConfig.serializer())
+    private val secretsSerializer = ListSerializer(KeptSecret.serializer())
 
     fun read(): List<McpServerConfig> {
         return (backing.readQuarantining(storageKey) { json.decodeFromString(serializer, it) } ?: emptyList())
@@ -71,15 +72,24 @@ class McpServerStore(
         backing.putString(storageKey, json.encodeToString(serializer, servers))
     }
 
+    fun readSecrets(): List<KeptSecret> =
+        (backing.readQuarantining(SECRETS_KEY) { json.decodeFromString(secretsSerializer, it) } ?: emptyList()).filter { KeptSecrets.validName(it.name) }
+
+    fun writeSecrets(secrets: List<KeptSecret>) {
+        backing.refuseIfUnreadable(SECRETS_KEY) { json.decodeFromString(secretsSerializer, it) }
+        backing.putString(SECRETS_KEY, json.encodeToString(secretsSerializer, secrets))
+    }
+
     companion object {
         const val DEFAULT_STORAGE_KEY = "aive.mcp.servers.v1"
+        private const val SECRETS_KEY = "aive.mcp.secrets.v1"
     }
 }
 
 /**
- * MCP bearer tokens, stored like the platform's other connection secrets: the Android Keystore,
+ * MCP bearer tokens and the keeper's secrets for the agents ([KeptSecrets]), stored like the platform's other connection secrets: the Android Keystore,
  * the desktop keychain (macOS Keychain, Secret Service, Windows DPAPI) or the web credential
- * vault. Keyed by [McpServerConfig.id].
+ * vault. Keyed by [McpServerConfig.id], or for a secret by its own account.
  */
 interface McpCredentialVault {
     suspend fun read(serverId: String): String?

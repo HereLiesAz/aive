@@ -1,5 +1,5 @@
 //! `WorkflowEngine.handleFailure` and `FailurePolicyEvaluator.decide` (`shared/.../workflow`): what one task's failure does to
-//! the run. Slice 1 of `docs/RUST-ENGINE-RUNLOOP.md`. Pure: the caller hands over the run's facts and gets back the decision,
+//! the run. See `docs/RUST-ENGINE-RUNLOOP.md`. Pure: the caller hands over the run's facts and gets back the decision,
 //! the journal entries in order (kind and task only; Kotlin builds the `WorkflowEvent`s and the wording) and what changed
 //! on the task, on the run, and on the tasks that waited on it. Kotlin applies the answer with `copy` and keeps every text.
 

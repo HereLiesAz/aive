@@ -9,7 +9,7 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-LINEAGE = os.path.join(ROOT, 'docs/swarm-terrarium/lineage.json')
+LINEAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lineage.json')
 RIGS = os.path.join(ROOT, 'shared/src/commonMain/composeResources/files/rigs')
 OUT = os.path.join(ROOT, 'shared/src/commonMain/composeResources/files/breeds.json')
 

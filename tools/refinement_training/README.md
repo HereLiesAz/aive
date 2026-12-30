@@ -1,8 +1,7 @@
 # Refinement-level training
 
-Status: **corpus builder and a per-level trainer exist; release does not.** The trainer was built without
-data and its torch path has not been run (no GPU or ML libraries in the place it was written); the readiness
-check, scoring, baselines and dry run are tested. The first real run is what finds out whether it works.
+**There is a corpus builder and a per-level trainer, and no trained or released model.** The trainer's torch
+path has never been run; its readiness check, scoring, baselines and dry run have tests.
 
 A refinement ladder ([COMPOUND_INFERENCE.md](../../docs/architecture/COMPOUND_INFERENCE.md#refinement-ladder))
 works a task coarse to fine, one gated level at a time. The idea here is one small specialist per level
@@ -18,7 +17,7 @@ trained to produce the structure of its level and to build on the structure the 
 
 ## 1. Where the data comes from
 
-Real ladder runs, not a generator. With capture switched on (the settings key `ladder.dataset.capture.enabled`; no control in the world sets it at present, and the Memory screen switch that did, and that showed what had been kept, is gone; see
+Real ladder runs, not a generator. With capture switched on (the settings key `ladder.dataset.capture.enabled`; no control in the app sets it today; see
 [privacy](../../docs/PRIVACY.md#refinement-ladder-training-data-off-by-default)), the app records each finished
 level (`LadderDatasetRecord`: the objective as the agent was given it, its answer, whether the answer
 fits `aive.ladder.level.v1` and refines the level above, and its gate's verdict) and how each ladder ended.

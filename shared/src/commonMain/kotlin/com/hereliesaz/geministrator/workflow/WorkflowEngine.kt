@@ -1222,7 +1222,7 @@ class WorkflowEngine(
             "Task run ${taskDefinitionId.value} is missing"
         }
         // What the failure decides (retry, escalate, reassign, fail the run, who waited on it, and the journal) is one call
-        // into Rust (docs/RUST-ENGINE-RUNLOOP.md, slice 1); what it changes is applied here, and every text stays Kotlin's.
+        // into Rust (docs/RUST-ENGINE-RUNLOOP.md); what it changes is applied here, and every text stays Kotlin's.
         val step = failureStep(definition, run, taskDefinitionId, retryReason, nowEpochMillis, allowRetry, allowReassign)
         for (entry in step.entries) {
             eventSink.append(

@@ -102,9 +102,9 @@ On x86-64 with BMI2, the decoder uses `PDEP` to scatter compact sign bits back i
 
 Runtime probing reports the available hardware tier. AVX2/AVX-512 availability is recorded alongside BMI2 so the next fused-kernel layer can dispatch without changing the container or planner contract.
 
-### Fused kernels still to implement
+### Not built
 
-The current code does **not** yet claim Intel-equivalent throughput. Remaining optimized execution work is:
+The engine validates, decodes and computes a dot product. It does not run a model, and it does not match the paper's throughput. Missing:
 
 - AVX-512 FP16 grouped-scale matvec using mask registers and `PDEP`;
 - AVX2 + VNNI INT8 contraction with grouped activation quantization;
@@ -129,7 +129,7 @@ A released Aive BITCOS artifact must include:
 - tokenizer/config compatibility;
 - group-size and scale semantics consistent with the source checkpoint.
 
-Until such artifacts are published and benchmarked, existing ONNX INT8 memory specialists remain the production default.
+No such artifact is published, so the app never selects BITCOS.
 
 ## Acceptance gates before preferred production use
 

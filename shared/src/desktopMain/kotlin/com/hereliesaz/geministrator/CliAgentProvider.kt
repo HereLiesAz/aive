@@ -73,7 +73,7 @@ internal class CliAgentProvider(
 
     /**
      * Mutating work on the keeper's computer is never routed here automatically, unless the keeper chose "use my subscriptions first"
-     * (Settings › Local agents): then it is a candidate for work the app places, ahead of any key that bills every call.
+     * (Evolve › Local agents): then it is a candidate for work the app places, ahead of any key that bills every call.
      */
     override val explicitOnly: Boolean get() = !SourcePreferenceStore.current.subscriptionFirst
 
@@ -158,7 +158,7 @@ internal class CliAgentProvider(
         val plan = request.approvedEnginePlan()
             ?: return@channelFlow fail("${spec.displayName} runs on your computer, so it runs only after a person approves its plan.")
         val program = locate() ?: return@channelFlow fail("${spec.displayName} is not installed on this computer (looked for ${spec.binaries.joinToString()}).")
-        if (!settings.enabled(spec.id)) return@channelFlow fail("${spec.displayName} is off. Turn it on in Settings › Local agents.")
+        if (!settings.enabled(spec.id)) return@channelFlow fail("${spec.displayName} is off. Turn it on in Evolve › Local agents.")
         val root = request.repository?.takeIf { it.source == RepositorySource.Local }?.localPath?.let(::File)
             ?.takeIf { it.isDirectory } ?: return@channelFlow fail("${spec.displayName} needs a linked Local Git repository.")
 
@@ -182,7 +182,7 @@ internal class CliAgentProvider(
                 entries.firstOrNull { spec.isProjectConfig(it.path) }?.let {
                     return@channelFlow fail(
                         "This repository tracks ${spec.displayName} project settings (${it.path}), which can make ${spec.displayName} run commands, " +
-                            "so it was not started. Remove them from the repository, or allow project settings for ${spec.displayName} in Settings › Local agents.",
+                            "so it was not started. Remove them from the repository, or allow project settings for ${spec.displayName} in Evolve › Local agents.",
                     )
                 }
             }
@@ -304,7 +304,7 @@ internal class CliAgentProvider(
         runId: ProviderRunId, request: AgentTaskRequest, fail: suspend (String) -> Unit,
     ) {
         val program = locate() ?: return fail("${spec.displayName} is not installed on this computer (looked for ${spec.binaries.joinToString()}).")
-        if (!settings.enabled(spec.id)) return fail("${spec.displayName} is off. Turn it on in Settings › Local agents.")
+        if (!settings.enabled(spec.id)) return fail("${spec.displayName} is off. Turn it on in Evolve › Local agents.")
         val folder = Files.createTempDirectory(tempRoot.toPath(), "aive-cli-scratch-").toFile()
         try {
             val prompt = buildCliPrompt(request, null).take(CliAgentSpec.MAX_STDIN_PROMPT_CHARS)

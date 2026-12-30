@@ -61,6 +61,7 @@ object AgentUi {
         - Column / Row: {"children": {"explicitList": ["id", ...]}}, nested at most $MAX_TREE_DEPTH deep.
         - MultipleChoice: {"selections": {"literalArray": []}, "options": [{"label": {"literalString": "..."}, "value": "..."}], "maxAllowedSelections": 1} (1 for a single choice).
         - TextField: {"label": {"literalString": "..."}, "text": {"literalString": ""}, "textFieldType": "shortText"|"number"}
+        - Never ask for a password, key or token: the answer reaches you as plain text.
         - Button (a confirm or other action): {"child": "<id of a Text>", "primary": true, "action": {"name": "..."}}. No action context.
         - Table (read-only): {"columns": {"literalArray": ["..."]}, "rows": [{"literalArray": ["..."]}]}, at most $MAX_TABLE_COLUMNS columns and $MAX_TABLE_ROWS rows.
         No images, links, HTML, data bindings or other components. At most $MAX_COMPONENTS components and $MAX_MESSAGE_CHARS characters. The answer comes back as a message starting "$ANSWER_HEADER" followed by {"userAction": {"name", "surfaceId", "sourceComponentId", "timestamp", "context": {"<input id>": value}}}.

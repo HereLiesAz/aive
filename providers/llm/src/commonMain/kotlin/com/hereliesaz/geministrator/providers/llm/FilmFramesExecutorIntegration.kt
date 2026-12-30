@@ -68,7 +68,7 @@ class OpenAiFilmImageApi(
     @OptIn(ExperimentalEncodingApi::class)
     override suspend fun generate(prompt: String): ByteArray {
         require(apiKeyProvider.getApiKey().isNotBlank()) {
-            "No OpenAI connection. Connect OpenAI in the Keeper's room, Connections, then run the frames step again."
+            "No OpenAI connection. Connect OpenAI in Evolve, Sources, then run the frames step again."
         }
         val image = api.generate(
             prompt = prompt,

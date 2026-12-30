@@ -22,7 +22,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.domain.WorkflowRunStatus
 
 /**
- * Swarm OS step 6 (docs/Swarm-OS.md, docs/Node-Creature-Genome.md "Birth"): a run that clears
+ * Birth (docs/Node-Creature-Genome.md "Birth"): a run that clears
  * hatches one new config from the agents that did its work. With one contributor it is a clone;
  * with more, it selects the most closely related viable pair of completed contributors. The child is born unadopted (disabled), with
  * its parents and the run recorded; the person adopts it from the lineage. Nothing is invented: the

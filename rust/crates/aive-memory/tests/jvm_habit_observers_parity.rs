@@ -1,13 +1,13 @@
 //! Parity of the workflow habit observers with the Kotlin code, on scenarios the JVM ran.
 //!
-//! `tests/data/jvm_habit_observers_fixture.txt` is made by `scripts/gen-jvm-habit-observers-fixture.java`: the
+//! `tests/data/jvm_habit_observers_fixture.txt` is frozen (its generator and the Kotlin are gone): the
 //! Kotlin `ProcedureVerifications`, `ProcedureVerificationObserver`, `HabitDecisionObserver` and `HabitReplayObserver` (with the dependency, taint and verdict rules they read)
-//! transcribed into Java and run over random runs. A case is the scenario (lines `P R D T U A L`) then the
+//! were transcribed into Java and run over random runs. A case is the scenario (lines `P R D T U A L`) then the
 //! effects the observers made (`X <observer> <round> <hex>`), each observer run twice over the unchanged run.
 //! The Rust observers must make the same effects in the same order.
 //!
 //! The Kotlin code cut what it read at 4,000 characters and three decisions, and had a decision that replaced a habit.
-//! The Rust code has none of these, and neither has the generator. The flag observer has its own tests in
+//! The Rust code has none of these, and neither had the generator. The flag observer has its own tests in
 //! `habits::observers`.
 
 use aive_core::workflow::readiness::RunStatus;

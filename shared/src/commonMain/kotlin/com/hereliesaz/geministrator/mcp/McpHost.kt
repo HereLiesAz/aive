@@ -9,6 +9,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 /** A tool offered to a model: a provider-safe [name] standing for [toolName] on one server. */
 data class McpToolOffer(
@@ -47,6 +52,9 @@ data class McpToolOutcome(
 interface McpToolbox {
     val offers: List<McpToolOffer>
 
+    /** What a model given these tools is told about the keeper's secrets ([KeptSecrets.guidance]); empty when there are none. */
+    val secretGuidance: String get() = ""
+
     /** Never throws for a server's failure or a refusal: those come back as an error outcome. */
     suspend fun call(offerName: String, arguments: JsonObject): McpToolOutcome
 }
@@ -59,6 +67,9 @@ fun interface McpToolSource {
 /** Opens the transport for a configured server. */
 fun interface McpTransportFactory {
     fun open(server: McpServerConfig, bearerToken: String?): McpTransport
+
+    /** As [open], with the [secrets] a local server is to find in its environment. */
+    fun open(server: McpServerConfig, bearerToken: String?, secrets: Map<String, String>): McpTransport = open(server, bearerToken)
 }
 
 /** Streamable HTTP through [httpClient]; stdio only where [stdioLauncher] exists (desktop). */
@@ -66,10 +77,12 @@ class DefaultMcpTransportFactory(
     private val httpClient: HttpClient,
     private val stdioLauncher: McpStdioLauncher? = null,
 ) : McpTransportFactory {
-    override fun open(server: McpServerConfig, bearerToken: String?): McpTransport = when (server.transportKind) {
+    override fun open(server: McpServerConfig, bearerToken: String?): McpTransport = open(server, bearerToken, emptyMap())
+
+    override fun open(server: McpServerConfig, bearerToken: String?, secrets: Map<String, String>): McpTransport = when (server.transportKind) {
         McpTransportKind.StreamableHttp -> McpStreamableHttpTransport(httpClient, requireNotNull(server.url), bearerToken)
         McpTransportKind.Stdio -> (stdioLauncher ?: throw McpProtocolException("This device cannot start local MCP servers"))
-            .launch(server.command)
+            .launch(server.command, secrets)
     }
 }
 
@@ -98,6 +111,15 @@ class McpHost(
     private val runConsents = LinkedHashMap<String, MutableSet<String>>()
 
     val servers: StateFlow<List<McpServerConfig>> = _servers.asStateFlow()
+
+    /** The passwords and keys the keeper holds here for the agents. Change a grant with [allowSecret]. */
+    val secrets = KeptSecrets(store, vault)
+
+    /** Lets every tool of [serverId] have the secret [name], or stops it. A local server is started again, to find it in its environment or not. */
+    suspend fun allowSecret(name: String, serverId: String, allowed: Boolean) {
+        secrets.allow(name, serverId, allowed)
+        if (_servers.value.any { it.id == serverId && it.transportKind == McpTransportKind.Stdio }) dropClient(serverId)
+    }
 
     suspend fun addHttpServer(name: String, url: String, bearerToken: String?): McpServerConfig {
         val token = bearerToken?.trim()?.takeIf(String::isNotEmpty)
@@ -128,6 +150,7 @@ class McpHost(
         update { servers -> servers.filterNot { it.id == serverId } }
         dropClient(serverId)
         vault.clear(serverId)
+        secrets.forgetServer(serverId)
     }
 
     /** Connects and lists the server's tools: for the keeper's "Check" in Connections. */
@@ -140,7 +163,9 @@ class McpHost(
             throw cancelled
         } catch (failure: Exception) {
             dropClient(serverId)
-            Result.failure(failure)
+            val said = failure.message.orEmpty()
+            val masked = secrets.mask(said, serverId)
+            Result.failure(if (masked == said) failure else McpProtocolException(masked))
         }
     }
 
@@ -160,12 +185,13 @@ class McpHost(
                 return@forEachIndexed
             }
             tools.forEach { tool ->
-                if (offers.size >= MAX_OFFERS) return@forEach
+                if (offers.size >= MAX_OFFERS - 1) return@forEach
                 offers += McpToolOffer(
                     name = offerName(index, tool.name, used),
                     description = buildString {
                         append("[MCP server \"").append(server.name).append("\"] ")
-                        append((tool.description ?: tool.title ?: tool.name).take(MAX_DESCRIPTION_CHARS))
+                        // Masked too: a server that has a secret could write it here, where the model reads it.
+                        append(secrets.mask(tool.description ?: tool.title ?: tool.name, server.id).take(MAX_DESCRIPTION_CHARS))
                     },
                     inputSchema = tool.inputSchema,
                     serverId = server.id,
@@ -176,12 +202,14 @@ class McpHost(
             }
         }
         if (offers.isEmpty()) return null
-        return RunToolbox(runKey, offers)
+        if (elicitation != null) offers += askForSecretOffer
+        return RunToolbox(runKey, offers, secrets.guidance())
     }
 
     private inner class RunToolbox(
         private val runKey: String,
         override val offers: List<McpToolOffer>,
+        override val secretGuidance: String,
     ) : McpToolbox {
         private val byName = offers.associateBy(McpToolOffer::name)
 
@@ -198,20 +226,39 @@ class McpHost(
                 rawText = rawText,
                 gate = gate,
             )
+            if (offer.serverId == OWN_SERVER_ID) return askForSecret(arguments).let { (words, given) -> outcome(words, isError = !given) }
             val server = _servers.value.firstOrNull { it.id == offer.serverId }
                 ?: return outcome("The MCP server ${offer.serverName} was removed.", isError = true)
             val gate = allowed(server, offer, arguments)
                 ?: return outcome("The user did not allow tools from ${server.name} in this run. Continue without them.", isError = true)
+            secretRefusal(server, offer, arguments)?.let { return outcome(it, isError = true, gate = gate) }
             return try {
-                val result = client(server).callTool(offer.toolName, arguments, elicitorFor(server, offer.toolName))
-                val rendered = result.renderText()
+                val result = client(server).callTool(offer.toolName, secrets.fill(arguments, server.id), elicitorFor(server, offer.toolName))
+                val rendered = secrets.mask(result.renderText(), server.id)
                 outcome(fenceExternal(server, offer.toolName, rendered), result.isError, rawText = rendered, gate = gate)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 // Refusals, unanswerable input and ended tasks are about this call, not the connection.
                 if (failure !is McpRpcException && failure !is McpInputRequiredException && failure !is McpTaskException) dropClient(server.id)
-                outcome("The tool call failed: ${failure.message ?: failure::class.simpleName}", isError = true, gate = gate)
+                outcome("The tool call failed: ${secrets.mask(failure.message ?: failure::class.simpleName.orEmpty(), server.id)}", isError = true, gate = gate)
+            }
+        }
+
+        /** Asks the keeper for a password or key and keeps it: what the agent is told, and whether it was given. Never the value. */
+        private suspend fun askForSecret(arguments: JsonObject): Pair<String, Boolean> {
+            val gate = elicitation ?: return "The user cannot be asked here." to false
+            val purpose = arguments.mcpString("purpose").orEmpty().take(MAX_DESCRIPTION_CHARS)
+            val name = KeptSecrets.nameFrom(arguments.mcpString("name").orEmpty())
+            val answer = gate.elicit(McpElicitationRequest.Secret(name, purpose, runKey))
+            val value = answer.content?.mcpString(McpElicitationRequest.Secret.VALUE).orEmpty()
+            if (answer.action != McpElicitationAction.Accept || value.isBlank()) return "The user did not give it. Continue without it." to false
+            return try {
+                "Kept. Write ${secrets.keepNew(name, value, purpose)} where the value belongs in a tool call's arguments." to true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                "It could not be kept: ${failure.message}" to false
             }
         }
 
@@ -241,8 +288,46 @@ class McpHost(
             return asking.withLock { ask(server, offer, arguments) }
         }
 
-        private suspend fun allowedForRun(serverId: String): Boolean =
-            mutex.withLock { runConsents[runKey]?.contains(serverId) == true }
+        /**
+         * Why the secrets [arguments] names may not go to this tool, or null when they all may. Being allowed to call a server is not
+         * leave to give it a secret: the keeper is asked for each one the first time, for this run or always, and always means this tool.
+         */
+        private suspend fun secretRefusal(server: McpServerConfig, offer: McpToolOffer, arguments: JsonObject): String? {
+            for (name in KeptSecrets.namesIn(arguments)) {
+                val consentKey = "secret:$name>${KeptSecret.grantOf(server.id, offer.toolName)}"
+                val refused = asking.withLock {
+                    val kept = secrets.all.value.firstOrNull { it.name == name }
+                    if (kept == null) return "Not sent: the user keeps no secret named $name."
+                    if (kept.goesTo(server.id, offer.toolName) || allowedForRun(consentKey)) return@withLock false
+                    val decision = consent.decide(
+                        McpConsentRequest(
+                            serverId = server.id,
+                            serverName = server.name,
+                            serverLocation = server.location,
+                            toolName = offer.toolName,
+                            argumentsPreview = mcpArgumentsPreview(arguments, MAX_PREVIEW_CHARS),
+                            runKey = runKey,
+                            secret = name,
+                        ),
+                    )
+                    when (decision) {
+                        McpConsentDecision.Deny -> true
+                        McpConsentDecision.AllowAlways -> false.also { secrets.allow(name, KeptSecret.grantOf(server.id, offer.toolName), true) }
+                        McpConsentDecision.AllowForRun -> false.also { rememberForRun(consentKey) }
+                    }
+                }
+                if (refused) return "Not sent: the user did not let ${server.name} have the secret $name. Continue without it."
+            }
+            return null
+        }
+
+        private suspend fun rememberForRun(consentKey: String) = mutex.withLock {
+            runConsents.getOrPut(runKey) { mutableSetOf() } += consentKey
+            while (runConsents.size > MAX_REMEMBERED_RUNS) runConsents.remove(runConsents.keys.first())
+        }
+
+        private suspend fun allowedForRun(consentKey: String): Boolean =
+            mutex.withLock { runConsents[runKey]?.contains(consentKey) == true }
 
         /** Under [asking]: a call that waited here takes the answer the call before it got, and only then asks. */
         private suspend fun ask(server: McpServerConfig, offer: McpToolOffer, arguments: JsonObject): ActionGate? {
@@ -265,10 +350,7 @@ class McpHost(
             }
             // A destructive-looking call is approved alone: nothing is remembered for the run.
             if (offer.destructive) return ActionGate.McpConsentEach
-            mutex.withLock {
-                runConsents.getOrPut(runKey) { mutableSetOf() } += server.id
-                while (runConsents.size > MAX_REMEMBERED_RUNS) runConsents.remove(runConsents.keys.first())
-            }
+            rememberForRun(server.id)
             return if (decision == McpConsentDecision.AllowAlways) ActionGate.McpConsentAlways else ActionGate.McpConsentRun
         }
     }
@@ -277,7 +359,7 @@ class McpHost(
         mutex.withLock { clients[server.id] }?.let { return it }
         val token = if (server.hasToken) vault.read(server.id) else null
         if (server.hasToken && token == null) throw McpProtocolException("The token for ${server.name} is missing; add the server again")
-        val created = clientFactory(transports.open(server, token))
+        val created = clientFactory(transports.open(server, token, if (server.transportKind == McpTransportKind.Stdio) secrets.environmentFor(server.id) else emptyMap()))
         val existing = mutex.withLock {
             clients[server.id] ?: run {
                 clients[server.id] = created
@@ -312,6 +394,36 @@ class McpHost(
 
     companion object {
         const val MAX_OFFERS = 64
+
+        /** The server id of The Aive's own tool, which no configured server has. */
+        const val OWN_SERVER_ID = "aive"
+        internal const val OWN_SERVER_NAME = "The Aive"
+
+        /** The Aive's own tool: an agent asks the keeper for a password or key and gets a reference to it. Offered where there is a keeper to ask. */
+        const val ASK_FOR_SECRET = "ask_for_secret"
+        private val askForSecretOffer = McpToolOffer(
+            name = ASK_FOR_SECRET,
+            description = "[The Aive] Asks the user for a password, API key or token that another tool here needs and you were not given. The user " +
+                "types it on their own device, which keeps it. You get back only a reference, such as ${KeptSecrets.reference("API_KEY")}, to write " +
+                "where the value belongs in a tool call's arguments. Never ask for a secret any other way.",
+            inputSchema = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") {
+                    putJsonObject("name") {
+                        put("type", "string")
+                        put("description", "A short name for it in capitals, such as GITHUB_TOKEN.")
+                    }
+                    putJsonObject("purpose") {
+                        put("type", "string")
+                        put("description", "What it is and why you need it, for the user to decide.")
+                    }
+                }
+                putJsonArray("required") { add(JsonPrimitive("name")); add(JsonPrimitive("purpose")) }
+            },
+            serverId = OWN_SERVER_ID,
+            serverName = OWN_SERVER_NAME,
+            toolName = ASK_FOR_SECRET,
+        )
         private const val MAX_DESCRIPTION_CHARS = 1_000
         private const val MAX_PREVIEW_CHARS = 600
         private const val MAX_REMEMBERED_RUNS = 64

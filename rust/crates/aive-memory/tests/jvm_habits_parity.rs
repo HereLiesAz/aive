@@ -1,13 +1,11 @@
 //! Parity of the habit and macro-maker logic with the Kotlin code, on inputs the JVM ran.
 //!
-//! `tests/data/jvm_habits_fixture.txt` is made by `scripts/gen-jvm-habits-fixture.java`: the Kotlin regex,
-//! hashing and JSON behaviour the habits depend on, run on the JVM (Kotlin/JVM's `Regex` is
-//! `java.util.regex`; the JSON parts use the real kotlinx.serialization). Every line is
+//! `tests/data/jvm_habits_fixture.txt` is frozen (its generator is gone): the Kotlin regex,
+//! hashing and JSON behaviour the habits depended on, run on the JVM (Kotlin/JVM's `Regex` is
+//! `java.util.regex`; the JSON parts used the real kotlinx.serialization). Every line is
 //! `<kind>\t<hex input>\t<hex output>`; the Rust port must reproduce every output exactly.
 
-use aive_memory::habits::action::{
-    frame_text, secret_shaped, ActionBody, ActionGate, ActionRecord,
-};
+use aive_memory::habits::action::{frame_text, ActionBody, ActionGate, ActionRecord};
 use aive_memory::habits::cues;
 use aive_memory::habits::decisions;
 use aive_memory::habits::json::Jv;
@@ -266,17 +264,4 @@ fn every_fixture_line_is_reproduced_exactly() {
             .collect::<Vec<_>>()
             .join("\n")
     );
-}
-
-#[test]
-fn secret_shaped_agrees_with_the_redactor_on_every_string() {
-    for (kind, input, _) in cases() {
-        if kind == "S" {
-            assert_eq!(
-                secret_shaped(&Jv::Str(input.clone())),
-                scrub(&input) != input,
-                "{input:?}"
-            );
-        }
-    }
 }

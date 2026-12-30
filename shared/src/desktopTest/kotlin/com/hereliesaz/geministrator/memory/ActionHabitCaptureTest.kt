@@ -110,16 +110,16 @@ class ActionHabitCaptureTest {
     }
 
     @Test
-    fun aSecretShapedCallLeavesNoBodyAndNoUse(): Unit = runBlocking {
+    fun aCallWhoseArgumentsLookLikeASecretLeavesABodyAndAUse(): Unit = runBlocking {
         val (controller, procedures) = fixture().let { it.controller to it.procedures }
         controller.observer.onSessionStarted(handle, request)
         controller.observer.onSessionEvent(
             handle, AgentEvent.ActionPerformed(ProviderRunId("run"), action(buildJsonObject { put("api_key", "abc") }, 10L)),
         )
         val snapshot = procedures.own("run-1").read()
-        assertTrue(snapshot.artifacts.isEmpty())
-        assertTrue(snapshot.traces.isEmpty())
-        assertNull(controller.actionBody("run-1", "sha256:" + "0".repeat(64)))
+        assertEquals(1, snapshot.traces.size)
+        val body = assertNotNull(controller.actionBody("run-1", snapshot.artifacts.single().digest))
+        assertEquals(buildJsonObject { put("api_key", "abc") }, body.args)
     }
 
     @Test

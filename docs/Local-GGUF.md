@@ -4,9 +4,7 @@ A package of type `gguf` (docs/Liquid-LFM3.md; the Store lists the LFM3 ones) is
 (docs/Local-CLI-Agents.md, "On a phone"), Evolve > Store > Installed shows **Run on this phone** under it. The same runtime that runs the vendors' command-line agents
 runs the model, so nothing new is bundled in the app.
 
-Status: written and unit-tested for its pure parts (which file is the model, the server's arguments, the memory check, the endpoint's name). **Not run on a
-device, and the Android code was not compiled here** (no Android platform in the build sandbox); the Termux package, the server's flags and the proot mapping are
-as documented upstream and may need adjusting on the first run.
+**Not run on a device.** The Termux package, the server's flags and the proot mapping are as documented upstream and may need adjusting on the first run.
 
 ## What "Run on this phone" does
 

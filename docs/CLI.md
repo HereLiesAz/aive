@@ -42,7 +42,7 @@ aive agents                           # read only: which vendor CLIs are install
 aive runs stop <run-id> --yes
 ~~~
 
-`serve` uses the same authenticated loopback `ControlApi` and `RuntimeControlHost` as The Aive's desktop JVM runtime, with 23 commands and the same validation and context-taint checks. Its default port is 41243. Set `AIVE_HEADLESS_PORT` to change it. `AIVE_HEADLESS_CONTROL_URL` and `AIVE_HEADLESS_TOKEN_FILE` override discovery when needed; they never direct commands to the desktop app automatically. `--json` produces machine-readable responses; `--file -` reads JSON input from stdin; destructive actions require `--yes`. `aive --help` lists all commands.
+`serve` uses the same authenticated loopback `ControlApi` and `RuntimeControlHost` as The Aive's desktop JVM runtime, with 23 commands and the same validation and context-taint checks. Its default port is 41243. Set `AIVE_HEADLESS_PORT` to change it, which you must when the desktop app's web-call listener runs on the same computer: its default is 41243 too. `AIVE_HEADLESS_CONTROL_URL` and `AIVE_HEADLESS_TOKEN_FILE` override discovery when needed; they never direct commands to the desktop app automatically. `--json` produces machine-readable responses; `--file -` reads JSON input from stdin; destructive actions require `--yes`. `aive --help` lists all commands.
 
 When the *daemon itself* has a real terminal, its in-process keeper console supports `status`, `approvals`, `approve <task-id>`, `quit`. Human approval requires an exact second confirmation after showing the task details. No approval decision can be sent via the HTTP control API, MCP, or remote commands, with one opt-in exception: where the daemon was started with `AIVE_ALLOW_REMOTE_APPROVAL=1`, the control API's `POST /approvals/{run}/{creature}/approve` approves a creature that waits for a person (it never rejects; [Remote API](Remote-API.md)). A service without a terminal leaves gates pending; stop it and use `aive resume` in a keeper terminal.
 
@@ -66,18 +66,18 @@ When the *daemon itself* has a real terminal, its in-process keeper console supp
 
 The engine is its own node: its node ID is kept in `compute.json` in the headless state directory and its signing key in the system store, apart from the desktop app's. With no system store (no `secret-tool`, for example) it refuses to join unless `AIVE_ALLOW_PLAINTEXT_SECRETS=1`, because a key lost at exit would have the relay refuse the next start.
 
-It takes only read-only repository operations (`status`, `fetch`), needs `GITHUB_TOKEN` or `GITLAB_TOKEN`, and runs them only for repositories linked to a project in the headless store. **No CLI command links a repository today**, so an engine whose store has none says so and takes no work.
+It takes only read-only repository operations (`status`, `fetch`), needs `GITHUB_TOKEN` or `GITLAB_TOKEN`, and runs them only for repositories linked to a project in the headless store. **No CLI command links a repository**, so an engine whose store has none says so and takes no work.
 
 ## Local-only management of Sources and CLI agents
 
 ~~~sh
-aive agents install cli-claude      # one `npm install -g <package>`, for a CLI that has one
+aive agents install cli-claude      # `npm install -g <package>`, or the vendor's own install script where there is no package
 aive agents enable|disable cli-claude
 aive agents test cli-claude         # runs the installed CLI read-only on a tiny prompt (uses your own quota)
 aive sources enable|disable openai
 ~~~
 
-These run **inside the CLI process** and are deliberately not control API commands: no HTTP route, MCP tool or token can install, switch on or run a vendor CLI. Each needs an attached interactive terminal (without one it exits `2` and changes nothing, even with `--yes`) and either `--yes` or the id typed back at the prompt. The only flags are `--yes` and `--json`; a key is never accepted as an argument. They edit the same durable stores as the desktop app (`CliAgentSettings` in the user's `java.util.prefs`, and `ProviderEnablement` in the durable UI state), so a Source switched here shows switched in the desktop app's Settings › Sources, and the other way round. The desktop app's world has no switch for a vendor CLI today (the old Local agents screen is gone), so on a computer `aive agents install|enable|disable|test` is the way to turn one on. `aive agents` and `aive sources` alone remain the read-only listings.
+These run **inside the CLI process** and are deliberately not control API commands: no HTTP route, MCP tool or token can install, switch on or run a vendor CLI. Each needs an attached interactive terminal (without one it exits `2` and changes nothing, even with `--yes`) and either `--yes` or the id typed back at the prompt. The only flags are `--yes` and `--json`; a key is never accepted as an argument. They edit the same durable stores as the desktop app (`CliAgentSettings` in the user's `java.util.prefs`, and `ProviderEnablement` in the durable UI state), so a Source switched here shows switched in the desktop app's Evolve › Sources and Evolve › Local agents, and the other way round. `aive agents` and `aive sources` alone remain the read-only listings.
 
 The headless engine uses the vendor CLIs you enabled as providers (`configuredCliProviders()`; they run only after a person-approved plan, [Local CLI agents](Local-CLI-Agents.md)). It honours the Source switches (`ProviderEnablement`) as the desktop app does: a Source switched off is left out of its providers, planner and queen. Providers are built when the engine starts, so switching one while `serve` is running applies at its next start. Its `aive agents` and `aive sources` listings are real: `aive serve` answers from the same views as the desktop app (`ControlViews`).
 
@@ -96,10 +96,3 @@ CLI results exit `0` on success, `1` on workflow failure/API refusal, `2` on inv
 ## Memory on a directory of bank files
 
 `aive memory bank | cues | drain` runs the app's own memory layer over a directory of bank files, in this process: no engine, no control API, no network. It banks a finished chat (JSON lines, in shards) as one episode of a run, prints the cue cloud the app would supply for some text, and consolidates what is queued. It has its own exit codes (0 to 6); see [Headless memory engine](architecture/HEADLESS_MEMORY_ENGINE.md).
-
-## Tests
-
-~~~sh
-./gradlew :cliApp:test
-./gradlew test
-~~~

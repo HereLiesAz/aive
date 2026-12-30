@@ -31,7 +31,5 @@ Or try it without installing: `claude --plugin-dir plugins/claude/aive`. Check w
 - `aive-repositories`: Look at linked repositories; propose a plan
 - `aive-work-from-another-computer`: Work as a role from another computer
 
-## Not included (planned)
-
 
 Publishing this to a marketplace is the owner's decision and has not been done. Not run: no Claude Code session loaded it.

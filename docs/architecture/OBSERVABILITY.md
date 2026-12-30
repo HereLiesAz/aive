@@ -1,6 +1,6 @@
 # Observability: OpenTelemetry GenAI traces
 
-The Aive can send a trace of each finished run to an OpenTelemetry collector the user names. It is **off by default**: nothing is collected or sent until it is turned on. The switches (collector address, headers, **Include prompts and outputs**) lived in the Keeper's room, which the world replaced (0.91); no panel offers them yet, so today the setting can only come from the stored settings. The store, the exporter and the run hook are wired in `App.kt` (`WorkflowTraceExport.durable`).
+The Aive can send a trace of each finished run to an OpenTelemetry collector the user names. It is **off by default**: nothing is collected or sent until it is turned on. The controls are in Settings › Traces: the collector address, the headers, the switch that sends, and **Include prompts and outputs**.
 
 Source: `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/telemetry/`.
 
@@ -37,13 +37,13 @@ From the [OpenTelemetry GenAI semantic conventions](https://github.com/open-tele
 | `gen_ai.conversation.id` (the run id) | all |
 | `error.type` | spans that ended in error |
 
-The Aive's own: `aive.usage.cost_usd` (no GenAI convention for cost exists yet), `aive.usage.cache_hit_fraction`, `aive.provider.id`, `aive.provider.run_id`, `aive.workflow.run_id`, `aive.project.id`, `aive.task.id`, `aive.task.attempt`, `aive.executor.kind` (the executor's kind only, never a script's source or an approval's label), `aive.artifact.kind`, `aive.approval.approved`.
+The Aive's own: `aive.usage.cost_usd` (the conventions have none for cost), `aive.usage.cache_hit_fraction`, `aive.provider.id`, `aive.provider.run_id`, `aive.workflow.run_id`, `aive.project.id`, `aive.task.id`, `aive.task.attempt`, `aive.executor.kind` (the executor's kind only, never a script's source or an approval's label), `aive.artifact.kind`, `aive.approval.approved`.
 
-`gen_ai.request.model` is set on a `chat` span when the journal records the model (`ProviderUsageRecorded.model`), and left out when it does not. The journal also keeps `requestSha256` and `requestChars`, the SHA-256 and length of the request text as sent; they are shown in the log's usage line (`Usage: <provider>, model …, request ab12cd34 (N chars), …`; `log/RunLog.kt`) and are **not** exported as span attributes. The prompt itself is never recorded. Only the hosted text providers (`TextLlmProvider`) fill them: the model is the one their API reports, and the fingerprint is of the prompt they render (with MCP tools, the first round's prompt; later rounds' tool results are not fingerprinted). CLI, A2A, on-device, GitLab, local-workspace and habit-replay providers, and plan drafts, leave all three null, as does any event written before they existed.
+`gen_ai.request.model` is set on a `chat` span when the journal records the model (`ProviderUsageRecorded.model`), and left out when it does not. The journal also keeps `requestSha256` and `requestChars`, the SHA-256 and length of the request text as sent; they are shown in the log's usage line (`Usage: <provider>, model …, request ab12cd34 (N chars), …`; `log/RunLog.kt`) and are **not** exported as span attributes. The prompt itself is never recorded. Only the hosted text providers (`TextLlmProvider`) fill them: the model is the one their API reports, and the fingerprint is of the prompt they render (with MCP tools, the first round's prompt; later rounds' tool results are not fingerprinted). CLI, A2A, on-device, GitLab, local-workspace and habit-replay providers, and plan drafts, leave all three null.
 
 ## Content
 
-Prompt and output content is **not exported** unless a second, separate toggle, **Include prompts and outputs**, is on (it is shown only while export is on). With it on, and only then, the trace also carries:
+Prompt and output content is **not exported** unless a second, separate switch, **Include prompts and outputs**, is on. With it on, and only then, the trace also carries:
 
 - `aive.workflow.objective` on the workflow span,
 - `aive.artifact.label` and `aive.artifact.text` on artifact events,

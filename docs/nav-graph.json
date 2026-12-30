@@ -57,17 +57,22 @@
     {
      "id": "world.marks",
      "symbol": "SpatialHiveScene",
-     "what": "marks, knots, attacked tissue and the Antagonist's form"
+     "what": "marks, attacked tissue and the Antagonist's form"
     },
     {
      "id": "world.mailbox",
      "symbol": "MailboxButton",
-     "what": "the mailbox: a badge of what waits on the keeper; the dialog lists it and every message said, and a name goes to that creature"
+     "what": "the mailbox: a badge of what waits on the keeper; a tap opens the chat filtered to it"
     },
     {
      "id": "world.view",
      "symbol": "PointerSchemes",
      "what": "the camera's controls on request, and the keeper's hand, Mouse or Trackpad"
+    },
+    {
+     "id": "world.timeline",
+     "symbol": "RunTimeline",
+     "what": "the run's timeline down the left edge: look at an earlier tick, open an event, fork from it"
     }
    ]
   },
@@ -124,7 +129,7 @@
     {
      "id": "creature.actions",
      "symbol": "creatureActionsFor",
-     "what": "approve, send the plan back, retry or stop, in the card's Needs you"
+     "what": "approve, send the plan back, retry or stop, under every tab of the card"
     },
     {
      "id": "creature.measures",
@@ -183,11 +188,15 @@
    "id": "world.swarm",
    "kind": "panel",
    "area": "World",
-   "label": "Swarm: the hives the keeper has run",
+   "label": "Swarm: start, merge and open hives, and what they made",
    "source": "WorldPlaces.kt",
    "reachable_via": "the Swarm place",
    "files": [
-    "WorldPlaces.kt"
+    "WorldPlaces.kt",
+    "RepositoriesSection.kt",
+    "SchedulesSection.kt",
+    "SettingsMore.kt",
+    "HiveDependencyEditor.kt"
    ],
    "symbols": [
     "WorkPanel",
@@ -198,6 +207,11 @@
    "inplace_editor": false,
    "back_to": "",
    "capabilities": [
+    {
+     "id": "work.orchestrate",
+     "symbol": "StartHive",
+     "what": "Orchestrate: pick a hive, say what it should do and start it, or open it in the hive editor"
+    },
     {
      "id": "work.open",
      "symbol": "WorkPanel",
@@ -212,6 +226,36 @@
      "id": "work.merge",
      "symbol": "WorldPlaceActions",
      "what": "pick two or more runs and continue from all of them"
+    },
+    {
+     "id": "work.edit",
+     "symbol": "HiveDependencyEditor",
+     "what": "the hive editor: a hive's steps and what each waits for"
+    },
+    {
+     "id": "work.files",
+     "symbol": "FilesScreen",
+     "what": "Files: what the keeper added and what the hives made"
+    },
+    {
+     "id": "work.missing",
+     "symbol": "StillMissing",
+     "what": "Still missing and re-plan: settle or add blockers, object to the plan, plan again"
+    },
+    {
+     "id": "work.repositories",
+     "symbol": "RepositoriesSection",
+     "what": "Repositories: the token for repository services"
+    },
+    {
+     "id": "work.schedules",
+     "symbol": "SchedulesSection",
+     "what": "Schedules: start a hive on a timetable"
+    },
+    {
+     "id": "work.artifacts",
+     "symbol": "ArtifactsSection",
+     "what": "Artifacts: a folder the open project's artifacts are written to"
     }
    ]
   },
@@ -245,20 +289,61 @@
    "id": "world.evolve",
    "kind": "panel",
    "area": "World",
-   "label": "Evolve (Breed inside it)",
-   "source": "WorldHud.kt",
+   "label": "Evolve: the ways into a model, and what waits to be adopted",
+   "source": "WorldPlaces.kt",
    "reachable_via": "the Evolve place, drawn wherever the platform has places or settings to offer",
    "files": [
-    "WorldHud.kt"
+    "WorldPlaces.kt",
+    "SourcesPanel.kt",
+    "ToolsSection.kt",
+    "SettingsMore.kt",
+    "SettingsAgentPanels.kt",
+    "StoreSection.kt"
    ],
    "symbols": [
-    "HudPlace"
+    "EvolvePanel"
    ],
    "edits": [],
    "canonical_for": [],
    "inplace_editor": false,
    "back_to": "",
-   "capabilities": []
+   "capabilities": [
+    {
+     "id": "evolve.decisions",
+     "symbol": "EvolvePanel",
+     "what": "Decisions: adopt, dismiss, use or revert a proposal, adopt a hatched child, choose the first creature, read the Queen's score"
+    },
+    {
+     "id": "evolve.sources",
+     "symbol": "SourcesList",
+     "what": "Sources: providers, and the spend caps per run and per hour"
+    },
+    {
+     "id": "evolve.local-agents",
+     "symbol": "LocalAgentsSection",
+     "what": "Local agents: the vendor command-line agents on this device"
+    },
+    {
+     "id": "evolve.tools",
+     "symbol": "ToolsSection",
+     "what": "Tools: MCP servers, the script sandbox, the research switches"
+    },
+    {
+     "id": "evolve.remote-agents",
+     "symbol": "AgentsSection",
+     "what": "Remote agents: connect an A2A agent by its card"
+    },
+    {
+     "id": "evolve.specialists",
+     "symbol": "SpecialistsPanel",
+     "what": "Specialists"
+    },
+    {
+     "id": "evolve.store",
+     "symbol": "StoreSection",
+     "what": "Store: search, install and remove packages"
+    }
+   ]
   },
   {
    "id": "world.settings",
@@ -269,11 +354,10 @@
    "reachable_via": "Settings, the last item on the bottom rail",
    "files": [
     "SettingsPanel.kt",
-    "SourcesPanel.kt",
-    "ToolsSection.kt",
-    "RepositoriesSection.kt",
     "DeviceSection.kt",
-    "ComputeSection.kt"
+    "ComputeSection.kt",
+    "SettingsMore.kt",
+    "WorldLog.kt"
    ],
    "symbols": [
     "SettingsPanel",
@@ -285,21 +369,6 @@
    "back_to": "",
    "capabilities": [
     {
-     "id": "settings.sources",
-     "symbol": "SourcesList",
-     "what": "Sources: providers, and the spend caps per run and per hour"
-    },
-    {
-     "id": "settings.tools",
-     "symbol": "ToolsSection",
-     "what": "Tools: MCP servers, the script sandbox, the research switches"
-    },
-    {
-     "id": "settings.repositories",
-     "symbol": "RepositoriesSection",
-     "what": "Repositories: the token for repository services"
-    },
-    {
      "id": "settings.device",
      "symbol": "DeviceSection",
      "what": "This device: local planner, agent server, remote access, crash reports, platform limits"
@@ -308,6 +377,31 @@
      "id": "settings.compute",
      "symbol": "ComputeSection",
      "what": "Other devices: the compute pool"
+    },
+    {
+     "id": "settings.chat",
+     "symbol": "ChatBotsSection",
+     "what": "Chat bots: Telegram and Discord"
+    },
+    {
+     "id": "settings.traces",
+     "symbol": "TelemetrySection",
+     "what": "Traces"
+    },
+    {
+     "id": "settings.entire",
+     "symbol": "EntireSection",
+     "what": "Entire"
+    },
+    {
+     "id": "settings.setup",
+     "symbol": "SetupSection",
+     "what": "Setup file: export and import this device's setup"
+    },
+    {
+     "id": "settings.log",
+     "symbol": "LogSection",
+     "what": "Log: keep the log between sessions, and clear it"
     }
    ]
   },
@@ -503,7 +597,7 @@
    "callback": "",
    "source": "",
    "kind": "user",
-   "status": "planned",
+   "status": "present",
    "auto": false
   },
   {
@@ -590,9 +684,11 @@
    "name": "Connect a Source",
    "steps": [
     "world.hive",
-    "world.settings"
+    "world.rail",
+    "world.evolve"
    ],
    "edge_status": [
+    "present",
     "present"
    ]
   }
@@ -600,8 +696,6 @@
  "meta": {
   "source": "Navigation-Map.md",
   "generated_by": "by hand: the world is the only screen",
-  "exempt": {
-   "world.evolve": "Evolve (Breed inside it): the ways into a model, then the children a finished run hatched, each with Adopt"
-  }
+  "exempt": {}
  }
 }

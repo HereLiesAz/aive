@@ -332,7 +332,7 @@ internal class LocalWorkspaceAgentProvider(
                     AgentEvent.Failed(
                         runId,
                         "$displayName workspace agent is read-only, so it made no change. " +
-                            "Turn read-only off under Local agents in the Keeper's room to let it write.",
+                            "Turn read-only off under Evolve › Local agents to let it write.",
                     ),
                 )
                 return@flow

@@ -4,7 +4,7 @@ A project's artifacts can be saved to a folder the keeper picks. Off until a fol
 
 ## Where
 
-Status: built, with a control. Swarm › **Artifact folder** (offered where the platform has a folder picker, for the project that is open) chooses, changes and stops the folder, and switches **Save as they are made** on and off. Choosing a folder switches it on. A folder already chosen on this device is honoured, and `ApplicationRuntime.saveArtifactsAsMade` saves as artifacts are made when that is on. The per-artifact **Save** and **Save all** on the hive's "What it made" went with the old shell and are not back.
+Swarm › **Artifact folder** (offered where the platform has a folder picker, for the project that is open) chooses, changes and stops the folder, and switches **Save as they are made** on and off. Choosing a folder switches it on. There is no button to save one artifact: Swarm › **Files** copies its text or opens its link.
 
 ## What is written
 

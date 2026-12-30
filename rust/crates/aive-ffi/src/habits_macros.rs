@@ -1,11 +1,11 @@
-//! Decisions and the macro maker's pure pieces across the boundary, slice 6 of `docs/archive/RUST-MEMORY-SWITCHOVER.md` (fourth step):
+//! Decisions and the macro maker's pure pieces across the boundary:
 //! the `HABIT-DECISION` lines a model writes, the replayable body of an action and its sidecar address, the fold of several
 //! calls into one slotted body an event can fill, and the cues that recall a body from an event.
 //!
 //! Every call is pure. **Executable bodies stay in the sidecar, and only the address is in memory**: this module never stores a body;
 //! it parses, canonicalizes and addresses one (`sha256:` of its one canonical text), and Kotlin writes the artifact. A body crosses as
 //! the JSON text of Kotlin's `ActionBody`. Text-only macros post to chat with no model call and need no approval, and an effect macro
-//! needs approval through the existing gates: `needs_approval` only reports what the original call needed. Nothing is deleted.
+//! is asked about through the existing gates: `gated` and `sensitive` only report what the original call was. Nothing is deleted.
 //!
 //! The macro planner's recall, `habit_refs_for` (`aive_memory::habits::macros`), is exported too: a [`MacroSource`] over the receipts,
 //! the sidecar bodies and the replay ledger Kotlin hands in, answering the references an event recalls (an exact call, a multi-step
@@ -21,7 +21,7 @@ use crate::habits_formation::settings_of;
 use crate::habits_values::ledger_state;
 use crate::FfiError;
 use aive_memory::habits::action::{
-    ActionBody, ActionGate, ActionRecord, SlotKind, SlottedActionBody,
+    sensitive_text, ActionBody, ActionGate, ActionRecord, SlotKind, SlottedActionBody,
 };
 use aive_memory::habits::codex;
 use aive_memory::habits::cues;
@@ -104,7 +104,10 @@ pub struct ActionBodyRecord {
     pub source: String,
     /// The sidecar address (`sha256:` of `source`); none when the text is over one artifact.
     pub address: Option<String>,
-    pub needs_approval: bool,
+    /// Whether the call was not free to run: a consent was asked, or the tool declares an effect.
+    pub gated: bool,
+    /// Whether the call handled something that looks like a credential: in its arguments, or in the result it was given with.
+    pub sensitive: bool,
     /// The words an approval shows: the tool and the exact arguments, bounded.
     pub description: String,
 }
@@ -113,7 +116,8 @@ fn body_record(body: &ActionBody) -> ActionBodyRecord {
     ActionBodyRecord {
         source: body.source(),
         address: body.address(),
-        needs_approval: body.needs_approval(),
+        gated: body.gated(),
+        sensitive: body.sensitive(),
         description: body.describe(),
     }
 }
@@ -123,11 +127,13 @@ fn gate_of(name: &str) -> Result<ActionGate, FfiError> {
 }
 
 /// The body of the action `operation` with `args` (a JSON object), or none when it must not become one (a CLI tool call, the script
-/// sandbox, secret-shaped arguments, or larger than one artifact): Kotlin `ActionBody.of`. `gate` is the `ActionGate` name.
+/// sandbox, or larger than one artifact): Kotlin `ActionBody.of`. `gate` is the `ActionGate` name. `result` is what the
+/// call returned: it only decides `sensitive` and is kept nowhere.
 #[uniffi::export]
 pub fn action_body_of(
     operation: String,
     args: String,
+    result: String,
     gate: String,
     effect_hint: bool,
 ) -> Result<Option<ActionBodyRecord>, FfiError> {
@@ -146,7 +152,11 @@ pub fn action_body_of(
         0,
     )
     .map_err(invalid)?;
-    Ok(ActionBody::of(&record).as_ref().map(body_record))
+    Ok(ActionBody::of(&record).as_ref().map(|body| {
+        let mut said = body_record(body);
+        said.sensitive |= sensitive_text(&result);
+        said
+    }))
 }
 
 /// The body stored as `source`, canonicalized, or none when it is not exactly one: Kotlin `ActionBody` read from the sidecar.
@@ -171,8 +181,8 @@ pub struct ActionFoldRecord {
     pub gate: String,
     pub effect_hint: bool,
     pub slots: Vec<FoldSlotRecord>,
-    /// The body `event_text` fills the fold into (its canonical source), or none when the event does not recall it, a slot has no single
-    /// candidate, or the filled call looks secret-bearing.
+    /// The body `event_text` fills the fold into (its canonical source), or none when the event does not recall it or a slot has no
+    /// single candidate.
     pub filled: Option<String>,
 }
 
@@ -266,8 +276,8 @@ impl MacroSource for SidecarSource {
 /// JSON bodies a procedure bank stores), the action bodies the sidecar holds (`bodies`, each body's JSON text; one whose text is not
 /// its canonical form is read at its canonical address, so it never answers for another), and the replay ledger's state (`None`: replay is
 /// off and nothing is answered; one that cannot be read is an error). Kotlin `MemoryLayerController.habitRefsFor` is the oracle for the single-step and exact-chain answers.
-/// Rulings: nothing here runs a call; a text habit replays with no approval, an effect habit is added behind its approval task until the
-/// keeper approves its continued use (the gate that adds it, not this answer), and a decline restarts the count the ledger reads.
+/// Rulings: nothing here runs a call; a habit replays with no approval unless it handled something that looks like a credential, and then
+/// until the keeper approves its continued use (the gate that adds it, not this answer), and a decline restarts the count the ledger reads.
 #[uniffi::export]
 #[allow(clippy::too_many_arguments)]
 pub fn habit_refs_recall(
@@ -352,6 +362,7 @@ mod tests {
         action_body_of(
             "mcp:github/create_issue".into(),
             args.into(),
+            "".into(),
             "None".into(),
             false,
         )
@@ -390,6 +401,7 @@ mod tests {
         let a = action_body_of(
             "mcp:github/create_issue".into(),
             r#"{"title":"Fix it","repo":"acme/app"}"#.into(),
+            "".into(),
             "None".into(),
             false,
         )
@@ -398,6 +410,7 @@ mod tests {
         let b = action_body_of(
             "mcp:github/create_issue".into(),
             r#"{"repo":"acme/app","title":"Fix it"}"#.into(),
+            "".into(),
             "None".into(),
             false,
         )
@@ -409,19 +422,17 @@ mod tests {
             "key order does not change the address"
         );
         assert!(a.address.as_deref().unwrap().starts_with("sha256:"));
-        assert!(!a.needs_approval);
+        assert!(!a.gated && !a.sensitive);
         let each = action_body_of(
             "mcp:github/create_issue".into(),
             "{}".into(),
+            "".into(),
             "McpConsentEach".into(),
             false,
         )
         .unwrap()
         .unwrap();
-        assert!(
-            each.needs_approval,
-            "an effect macro asks through the existing gates"
-        );
+        assert!(each.gated, "an effect macro says it is one");
         let parsed = action_body_parse(a.source.clone()).unwrap();
         assert_eq!(
             (parsed.source, parsed.address),
@@ -433,7 +444,7 @@ mod tests {
     #[test]
     fn a_call_that_must_not_become_a_body_makes_none() {
         let none = |op: &str, args: &str| {
-            action_body_of(op.into(), args.into(), "None".into(), false)
+            action_body_of(op.into(), args.into(), "".into(), "None".into(), false)
                 .unwrap()
                 .is_none()
         };
@@ -443,15 +454,27 @@ mod tests {
         );
         assert!(none("mcp:aive-script-sandbox/run_script", "{}"));
         assert!(
-            none("mcp:github/create_issue", r#"{"api_key":"abc"}"#),
-            "secret-shaped arguments"
+            !none("mcp:github/create_issue", r#"{"api_key":"abc"}"#),
+            "arguments that look like a secret are like any others"
         );
         assert!(matches!(
-            action_body_of("mcp:a/b".into(), "{}".into(), "Nope".into(), false),
+            action_body_of(
+                "mcp:a/b".into(),
+                "{}".into(),
+                "".into(),
+                "Nope".into(),
+                false
+            ),
             Err(FfiError::ProcedureInvalid { .. })
         ));
         assert!(matches!(
-            action_body_of("mcp:a/b".into(), "[]".into(), "None".into(), false),
+            action_body_of(
+                "mcp:a/b".into(),
+                "[]".into(),
+                "".into(),
+                "None".into(),
+                false
+            ),
             Err(FfiError::ProcedureInvalid { .. })
         ));
     }
@@ -559,7 +582,8 @@ mod tests {
                     &address,
                     false,
                     from + u,
-                    body.needs_approval(),
+                    body.gated(),
+                    body.sensitive(),
                 )
                 .unwrap();
                 serde_json::to_string(&r).unwrap()

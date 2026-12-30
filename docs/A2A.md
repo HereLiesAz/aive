@@ -11,24 +11,17 @@ The existing duplex MCP channel ([DUPLEX_MCP](architecture/DUPLEX_MCP.md)) is se
 
 ## Client: remote agents as sources
 
-**Status: connect from Evolve › Remote agents › Add an agent.** Give the agent's address (a bare address reads `/.well-known/agent-card.json`) and, if it asks for one, a token. The card is read first, with no token and no redirects (`A2aDrifters.read`); a card that cannot be spoken to is refused in words (no card, not reachable, not a card, no JSON-RPC) and nothing is kept. A good one is stored (`A2aAgentConnections.add`), linked as a Source (with the token, or with none) and appears under **Works with** on the role card's **Role** tab; **Remove** forgets it and its token. The public directory search, the suggested agents and the rows with their own rename and ANS claim went with the old screens (0.91) and are not back.
+Evolve › Remote agents › **Add an agent** takes the agent's address (a bare address reads `/.well-known/agent-card.json`) and, if it asks for one, a token. The card is read first, with no token and no redirects (`A2aDrifters.read`); a card that cannot be spoken to is refused in words (no card, not reachable, not a card, no JSON-RPC) and nothing is kept. A good one is stored (`A2aAgentConnections.add`), linked as a Source and appears under **Works with** on the role card's **Role** tab. **Remove** asks once, then forgets it and its token.
 
 **What the code does when a connection is made** (`A2aAgentConnections`, `A2aDrifters`):
 
-- A bare address (`https://agent.example`) means its `/.well-known/agent-card.json`. The card is read without credentials or redirects, and a usable JSON-RPC interface is required before the provider is added. A remote agent is never selected automatically: a role must prefer its provider.
+- A remote agent is never selected automatically: a role must prefer its provider.
 - The URL is kept in Settings (`A2aAgentConnections`). The token goes in the platform credential store under the provider id `a2a:<host>`. A publisher-defined versioned name picked from SearchA2A's ANS results is kept as an **unverified** label after the card validates; it never replaces the local provider ID or becomes authorization. Removing a connection forgets both.
 - A remote A2A agent is a service hosted by its operator, not an Azphalt package. The remote source cannot approve Aive's gates or gain repository authority. No role is created implicitly.
 
-**Agent directory and suggestions (code only).** `AgentDirectory` sends only the search phrase, on an explicit request, to [SearchA2A](https://searcha2a.azphalt.store/), which shares its public Agent Card inventory with Azphalt Store: embeddings when available, keyword matching (labelled as such) when not, and a keyword filter over SearchA2A's published read-only catalog on GitHub if its API is down. It does not call a2aregistry.org. A result never connects or auto-assigns an agent. `A2aDrifterSeeds.SEEDS` holds two independently hosted examples that need no key; nothing is fetched from a suggestion unless it is connected, and a suggestion can be dismissed (`aive.a2a.drifters.dismissed-seeds.v1`).
+**Agent directory and suggestions: no screen offers them.** `AgentDirectory` sends only the search phrase, on an explicit request, to [SearchA2A](https://searcha2a.azphalt.store/): embeddings when available, keyword matching (labelled as such) when not, and a keyword filter over SearchA2A's published read-only catalog on GitHub if its API is down. It does not call a2aregistry.org. A result never connects or assigns an agent. `A2aDrifterSeeds.SEEDS` holds two suggested agents; nothing is fetched from a suggestion unless it is connected, and a suggestion can be dismissed. See [Agent directory](architecture/AGENT_DIRECTORY.md).
 
-A seed must need no key, serve its JSON-RPC endpoint on its card's origin, and answer `SendMessage` with something useful for free. Each entry records when and how it was checked. Current seeds, checked 2026-11-02 by reading the card without a token (no security schemes) and sending one real `SendMessage`; both were listed as reachable and passing by [a2aregistry.org](https://a2aregistry.org/):
-
-| Seed | Card | Run by | Check |
-|---|---|---|---|
-| World Bank Indicators | `https://agentbazaar.tech/a2a/connectors/worldbank/.well-known/agent.json` | AgentBazaar (JNK Corp.), not affiliated with the World Bank | JSON-RPC 1.0 and 0.3; "GDP of France" completed with a World Bank API recipe |
-| The Moorish Times | `https://mcp.moorish.cloud/.well-known/agent-card.json` | The Moorish Times | JSON-RPC 1.0; "latest news" answered with linked news briefs |
-
-No official a2aproject agent is hosted publicly; its samples run locally. Public agents come and go: if a suggested agent stops answering, card validation reports a failure, and the entry should be taken out of `SEEDS`.
+A seed must need no key, serve its JSON-RPC endpoint on its card's origin, and answer `SendMessage` with something useful for free. Each entry records when and how it was checked. If a suggested agent stops answering, take it out of `SEEDS`.
 
 **When it runs.** `A2aAgentProvider` is `explicitOnly`. The router never picks it on its own; it runs only for roles that prefer it, or tasks that require it by id. Its role must prefer it (the card's **Role** tab, **Works with**). It offers `PlanGeneration`, `PlanApproval` (through the engine-owned plan gate), `Messaging` and `Research`, and no repository access.
 
@@ -65,7 +58,7 @@ If the agent answers `SendMessage` with a message instead of a task, that messag
 
 The keeper turns it on in **Settings › This device › Connections › Agent server**. That row shows the address it listens on, and has **Copy token** and **New token**.
 
-- **Off by default, and the choice is kept.** The switch is stored only when the keeper presses it (Java preferences node `com/hereliesaz/aive/a2a-server`, key `enabled`). A device that never pressed it gets the server off, because it opens a port (decisions page, N8); this includes a device that ran it on while the default was on. A keeper who turned it on keeps it on. The default lives in `a2aServerEnabled` (`A2aServerSetting.kt`).
+- **Off by default, and the choice is kept.** The switch is stored only when the keeper presses it (Java preferences node `com/hereliesaz/aive/a2a-server`, key `enabled`). A device that never pressed it gets the server off, because it opens a port. The default lives in `a2aServerEnabled` (`A2aServerSetting.kt`).
 - **Address.** It listens on loopback only, `http://127.0.0.1:41241`. Set `AIVE_A2A_PORT` to use a different port (1024 to 65535).
 - **Port in use.** If another program holds the port, the server stays off for this session and the row says so in plain words ("Port N is held by another program."). The rest of The Aive works as usual. It starts off the UI thread, so a slow keychain does not hold up the window.
 - **Requests from browsers.** Requests whose `Host` header is not `127.0.0.1`, `localhost` or `[::1]` are refused, against DNS rebinding. No CORS headers are sent.
@@ -80,7 +73,7 @@ The keeper turns it on in **Settings › This device › Connections › Agent s
 
 Under the Agent server row, **Open to this network** is off by default, separately from the server's own switch. The switch is kept once pressed (preferences key `lan`; `a2aServerOpenToNetwork`). Turning it on or off restarts the server on the other address; a launch still queued at that moment fails, as when the server is turned off.
 
-- **Binding.** While on, the server binds every IPv4 interface (`0.0.0.0`) on the same port. This computer still reaches it at `127.0.0.1`. The row lists the Agent Card URL on each of this computer's IPv4 addresses (up, not loopback, not link-local), re-read every 30 seconds. IPv6 is not served. A single chosen interface is not offered yet.
+- **Binding.** While on, the server binds every IPv4 interface (`0.0.0.0`) on the same port. This computer still reaches it at `127.0.0.1`. The row lists the Agent Card URL on each of this computer's IPv4 addresses (up, not loopback, not link-local), re-read every 30 seconds. IPv6 is not served. A single interface cannot be chosen.
 - **Host check.** A request's `Host` must still be a loopback name, or one of this computer's own addresses as an IP literal. Host names are refused, so DNS rebinding still fails.
 - **Who may call.** A caller from another computer needs the bearer token *and* its IP address on the keeper's allowlist (preferences key `lan-allowed`). A caller with the right token whose address is not listed gets `403` and appears on the row as "`<address>` is asking", with **Allow**. Allowed addresses are listed ("`<address>` allowed") with **Forget**. A caller without the token gets `401` and is never listed, so scanners cannot fill the list. At most 8 waiting addresses are shown, newest first. Callers on this computer need no entry. While the switch is off, every non-loopback caller is refused, card included.
 - **Why an allowlist and not an Ask card.** An approval card in the Asks stack would need a new kind of wait that belongs to no run, plus a pending-client queue across restarts. The allowlist is deny-by-default, needs one keeper action per computer, is decided where the switch lives, and the "is asking" line gives the same first-contact prompt without new plumbing. It is keyed by address, not identity: see the threat model's residual risks.
@@ -109,37 +102,29 @@ Under the Agent server row, **Open to this network** is off by default, separate
 
 ### Describing sources
 
-The card can also say which sources the swarm can use, so another agent can see what a multi-source swarm is made of. **Settings › This device › Connections › Agent server › Describe my providers in the card** controls it (desktop only; Android has no server). The switch is drawn while the server is on.
+The card can also say which sources the swarm can use, so another agent can see what a multi-source swarm is made of. **Settings › This device › Connections › Agent server › Describe my Sources in the card** controls it (desktop only; Android has no server). The switch is drawn while the server is on.
 
 - **What is added.** One skill `provider:<id>` per provider that is linked here (the live provider registry holds only those), up to 24, sorted by id. Each has the name the app shows, the description "Linked provider. Reports: plan generation, research." built from its capability names, and tags `provider` plus the capability names. Each `role:<id>` skill gains the tag `provider:<id>` of its preferred provider (while that provider is linked) or `provider:auto`, and a clause "Provider: ..." in its description. A remote A2A agent shows as `provider:a2a-<hash>` named "Remote A2A agent", never by host.
 - **What is never added.** Keys, tokens, base URLs, account names or emails, model names, balances, anything from the secret stores. Only id, shown name and capabilities are read.
 - **Default (the rule).** If the keeper never pressed the switch, sources are described while the server is on this computer only, and left out as soon as **Open to this network** is on, since the card is then readable by the whole network. Once pressed, the choice is kept as set, on or off, on any network (`a2aDescribeProviders`, key `describe-providers` in the server's preferences). Loopback only is already limited to this computer's processes; the network is a wider audience, so it needs a deliberate yes.
 
-## Swarm cards (code only, no surface)
+## Swarm cards
 
-A swarm card is a portable record of one swarm: which role each creature has and which source it runs on, plus its strands. It needs no server and works on every platform in code (`a2a/A2aHiveCard.kt`, tested), but **nothing in the world shares or imports one today** (it stays code): **Share swarm card** and **Import swarm card** lived on the deleted swarm screens (0.91). Where they return is not decided. The format is kept.
+A swarm card is a portable record of one swarm: which role each creature has and which source it runs on, plus its strands. It needs no server and works on every platform (`a2a/A2aHiveCard.kt`).
+
+**Sharing:** Swarm › Orchestrate › **Edit a copy** › **Copy as a card** puts it on the clipboard. **Importing has no screen**: `A2aHiveCard.import` is written and tested, and nothing calls it.
 
 It is an A2A 1.0 Agent Card (`A2aCodec.encodeCard`) whose skills are the creatures (`creature:<id>`, tagged `role:<id>` and `provider:<id>` or `provider:auto`), with the record itself in one `capabilities.extensions` entry, URI `urn:aive:a2a:ext:hive-card:v1`, `required: false`. It describes a swarm and serves nothing, so it lists no interface.
 
 The record (`params`): `format: "aive-hive-card"`, `version: 1`, `hive.name`, `includesObjectives`, and `creatures` (at most 12), each with `id`, `name`, `kind` (`role`, `approval` or `other`), `role` (role id), `assignment` (`pin` with `provider`, or `auto`), optional `cardUrl` (only for a pinned `a2a:` provider, and only an http(s) address without user info, query or fragment), `dependsOn` (strands) and, only if asked, a one-line `objective`.
 
-- **Sharing.** The objectives are left out unless asked (an objective can say what the work is about), so the default card carries names and roles only. A pin is a task's required provider, or a role's preferred provider. Conditions on strands are not recorded.
+- **What is in it.** The objectives are left out unless asked (an objective can say what the work is about; the button does not ask), so the card carries names and roles only. A pin is a task's required provider, or a role's preferred provider. Conditions on strands are not recorded.
 - **Never included.** Keys, tokens, repository paths or URLs, memory, prompts or role instructions, scripts, executors.
 - **Importing.** The importer reads pasted text, says what it will do in plain words, and makes a NEW swarm (a free `hive-N` id; nothing is overwritten). Creatures whose role is in this swarm keep that role, with the executor taken from this device's role. A pin to a provider that is linked here is kept; a pin to one that is not becomes auto and the summary says "Needs X". It connects nothing and fetches nothing. Creatures whose role is missing are left out with a note; steps of other kinds (scripts, actions, deployments, repository operations, nested workflows) are always left out and counted; human approval steps come back as plain human approvals. Strands to a left-out creature are dropped and counted.
 - **Validation.** At most 256 KB, nesting depth 16, 12 creatures; version must be 1; ids are 1 to 64 of `A-Za-z0-9._:-`; duplicate ids, unknown strands, bad kinds and assignments are refused; names and objectives are cut to one line. The result goes through `WorkflowGraphValidator` like an authored swarm (cycles refused). Errors are plain sentences; nothing throws.
-- **Tests.** `A2aHiveCardTest` (round trip, missing provider and role, hostile input, nothing private) and `A2aProviderCardsTest` (provider skills, the default and network rule, bounds, no secrets from a registry of fake providers).
 
 **Android.** There is no A2A server on Android. The client protocol works on every platform.
 
 ## Tests
 
-- `shared/src/commonTest/.../a2a/A2aProtocolTest.kt`: card JSON shape, both message/task shapes, state and method mapping.
-- `A2aServerTest.kt`: auth refusal, Host check, launch/get/cancel, legacy names, busy rejection, error codes.
-- `A2aServerSettingTest.kt`: off by default, an explicit choice kept.
-- `desktopApp/src/test/.../DesktopA2aServerTest.kt`: binds loopback on a free port, serves the card, refuses calls without the token, keeps the token across starts, reports a port in use; open to the network it binds every interface and advertises the network URL, closing it rebinds loopback, an older switch change cannot undo a newer one, and only addresses can be allowed.
-- `A2aServerLanTest.kt`: network callers refused while closed, the card's URL per caller, Host checks, the allowlist and waiting list, the per-client `SendMessage` limit, address normalization.
-- `A2aAgentConnectionsTest.kt`: URL rules and catalog entries.
-- `A2aDrifterSeedsTest.kt`: every seed is a normalized https card with its check written down, seeds wait unread, dismissal persists, a connected seed is not offered.
-- `A2aDriftersTest.kt`: reading a card and each failure, the stable creature, the waiting list, and the role an orphan takes (prefers its source, `Research` only, no authority).
-- `workflow/ContextTaintTest.kt`: an `a2a:` provider's output is external whatever its role.
-- `providers/llm/src/commonTest/.../A2aAgentProviderTest.kt`: the client against a mock agent, including the token-origin rule.
+`shared/src/commonTest/.../a2a/`, `workflow/ContextTaintTest.kt` (an `a2a:` provider's output is external whatever its role), `desktopApp/src/test/.../DesktopA2aServerTest.kt` and `providers/llm/src/commonTest/.../A2aAgentProviderTest.kt` (the client against a mock agent).

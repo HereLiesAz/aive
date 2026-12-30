@@ -2,22 +2,20 @@
 
 External agents can read and steer a running The Aive desktop app through the Model Context Protocol. It is two parts:
 
-- **The control API** (in the desktop app or a separate headless engine): a small JSON API on `127.0.0.1`, off by default, protected by a per-install bearer token. Code: `shared/.../control/` (`ControlApi`, `RuntimeControlHost`) and `desktopApp/.../DesktopControlApi.kt`.
+- **The control API** (in the desktop app or a separate headless engine): a small JSON API on `127.0.0.1`, off by default, protected by a per-install bearer token. Code: `shared/.../control/` (`ControlApi`, `RuntimeControlHost`) and `shared/src/desktopMain/.../DesktopControlApi.kt`.
 - **The bridge** (`mcpBridge`, a separate Gradle module and process): an MCP server over stdio that turns tool calls and resource reads into control API calls. It shares no code with the app and adds no dependency beyond kotlinx.serialization.
 
 This is separate from [A2A](A2A.md), which lets agents hand The Aive a workflow to run. MCP is for reading and authoring: it can look at everything, edit hives and start or stop a run, and the MCP side can never approve anything (the control API's one approve route is described under Approvals).
 
 ## Turn it on
 
-1. Start The Aive with the control API on. It is off unless asked:
+1. In the desktop app, switch on **Settings › This device › Connections › Control API**. It is off by default, starts and stops at once, and the choice is kept. The row shows the address and has **New token**, which replaces the token at once.
 
-~~~bash
-AIVE_CONTROL_API=on ./the-aive        # or set the preference com/hereliesaz/aive/control-api enabled=true
-~~~
+   `AIVE_CONTROL_API=on` (or `off`) in the app's environment overrides the saved choice at the next start.
 
    `AIVE_CONTROL_PORT` picks another port (1024 to 65535; default 41242). With the API on, the app writes two files in `~/.aive/control/` (folder mode 0700, files 0600):
 
-   - `control-token`: the bearer token, made once per install (32 random bytes, base64url). Delete it and restart the app to replace the token.
+   - `control-token`: the bearer token, made once per install (32 random bytes, base64url). **New token** replaces it.
    - `control.json`: the address and the path of the token file. It never holds the token.
 
 2. Build and run the bridge. It finds the app by itself from `control.json`:
@@ -64,11 +62,11 @@ AIVE_CONTROL_API=on ./the-aive        # or set the preference com/hereliesaz/aiv
 - **Loopback only**: it binds 127.0.0.1 and refuses a `Host` that is not this computer. A request with an `Origin` header is refused (a browser is never the client).
 - **Its own bearer token**, separate from the control API's: `AIVE_MCP_HTTP_TOKEN` (16 characters or more), else a token made once and kept in `AIVE_MCP_HTTP_TOKEN_FILE` (default `~/.aive/control/mcp-http-token`, mode 0600 where the platform allows). It is compared in constant time and never printed. Send `Authorization: Bearer <token>`.
 - **One JSON-RPC message per POST**, answered as `application/json` (a notification gets 202 and no body); batches are refused; body at most 1 MB; `MCP-Protocol-Version`, when sent, must be a revision this server speaks. `GET` and `DELETE` answer 405: no event stream, no session.
-- This is not a public host. ChatGPT and other remote-only clients still need a hosted, authenticated endpoint, which is the owner's decision (docs/Host-Plugins.md). Tested in `StreamableHttpServerTest`; not run against a real client.
+- This is not a public host. ChatGPT and other remote-only clients still need a hosted, authenticated endpoint, which is the owner's decision ([Host plugins](Host-Plugins.md)). None exists.
 
 ## The Aive CLI
 
-The companion `aive` executable now runs an independent headless orchestration engine. `aive serve` hosts the same control API on a distinct local port/database, and `aive run` and `aive resume` operate without an HTTP server or desktop app. CLI control commands now target the headless service. The MCP bridge may target headless using its explicit `AIVE_CONTROL_URL` and `AIVE_CONTROL_TOKEN_FILE` overrides. Owner approvals are confined to the headless process's local terminal, and to `aive desk` (a terminal on the same computer that holds a second credential; see "A desk for the headless engine"). See [CLI.md](CLI.md).
+`aive serve` hosts the same control API without the desktop app, on its own port (41243) and database. Point the bridge at it with `AIVE_CONTROL_URL` and `AIVE_CONTROL_TOKEN_FILE`. Approvals there are given in the headless process's own terminal or in `aive desk` (below). See [CLI.md](CLI.md).
 
 ## What is exposed
 
@@ -138,14 +136,14 @@ Code: `control/HostBridge.kt` (the host-facing interface behind `ControlHost.hos
 
 ### Memory is not a tool
 
-A host has no memory command of any kind: no search, no read, no proposing a note. The memory layer is a separate process from any agent or session; it supplies cues by itself, and a host plugin is only a conduit (docs/Memory-for-agents.md, docs/architecture/MEMORY_GIT_BANKS.md). The three tools that once did this (`aive_memory_search`, `aive_memory_read`, `aive_memory_propose`), their control routes (`/memory/...`), the host-bridge handlers, the Host desk's "a note for memory" request and the `aive-memory` skill were removed. The agent's one memory command stays the bare `/remindme` in its own message. `BridgeAgainstControlApiTest` and `HostBridgeRoutesTest` pin that no tool or route names memory, and `tools/hosts/check.py` fails if a generated plugin offers one.
+A host has no memory command of any kind: no search, no read, no proposing a note. The memory layer is a separate process from any agent or session; it supplies cues by itself, and a host plugin is only a conduit ([Memory for agents](Memory-for-agents.md), [Git banks](architecture/MEMORY_GIT_BANKS.md)). The agent's one memory command stays the bare `/remindme` in its own message. `BridgeAgainstControlApiTest` and `HostBridgeRoutesTest` pin that no tool or route names memory, and `tools/hosts/check.py` fails if a generated plugin offers one.
 
 ### From a host to The Aive
 
 | Tool | What it does | Grounded in | Gate |
 |---|---|---|---|
 | `aive_schedules_list`, `aive_schedule_propose` | list; propose a new schedule or a change (name, objective, cadence) | `WorkflowScheduleStore` (the Schedules screen's own store) | **a request**: a new schedule is made **switched off**; a change never switches one on; its objective is outside text (`withEvidence`), so a step that could change something still waits at a gate |
-| `aive_packages_list`, `aive_package_inspect`, `aive_package_request` | search the Store, read a listing, ask you to look | `AzphaltStoreService.search` (read-only, through `HostBridgeLinks`) | **a request that installs nothing**: if allowed, The Aive only says where to find it; you read the signature and permissions in Settings › Store and install it yourself, with the same pinned, verified path as always |
+| `aive_packages_list`, `aive_package_inspect`, `aive_package_request` | search the Store, read a listing, ask you to look | `AzphaltStoreService.search` (read-only, through `HostBridgeLinks`) | **a request that installs nothing**: if allowed, The Aive only says where to find it; you read the signature and permissions in Evolve › Store and install it yourself, with the same pinned, verified path as always |
 | `aive_repositories_list`, `aive_repository_status` | linked repositories; branch, changed-file count and branch names from read-only `git` on this computer | `Project.repository`, `DesktopHostServices.localRepositoryStatus` | none; no write of any kind |
 | `aive_repository_plan` | propose a plan for a repository | none to write | **a request**: approving a plan changes nothing; acting on it is starting a swarm in the app (`aive_start_run` still marks the objective as outside text), where every changing step asks you |
 | `aive_proposals_list`, `aive_proposal_get` | how each request stands (pending, approved, declined, expired, failed) and what happened | `HostRequestInbox` | read-only; an approved plan is read back here |
@@ -177,7 +175,7 @@ A joined session **never writes a repository and never runs a command for The Ai
 4. The app applies it in the step's worktree (`git apply` on a file written outside the tree, or the files written after every path is checked for a link), refuses it if it changed anything it did not name, touched Git's control files or made a link, rolls the worktree back to its last commit on any failure, and commits with `--no-verify` and the identity `Aive <aive@localhost>`. A later change builds on the earlier ones.
 5. When the session sends its result, the branch's whole diff comes back as a **`CodeChange` artifact** (branch, base and head commit in its metadata), labelled `ExternalContent`, and goes through the step's verification and review like any other change. If the step fails, is cancelled or times out, the worktree and branch are deleted; a branch with no commit is deleted too. Nothing is merged, pushed or released: that stays your decision behind the usual approval.
 
-A session with no working copy of its own reads the step's one with `aive_session_read_file` (`path`: a relative path; blank or a folder lists its names, a file returns its text, cut at 60,000 characters). It reads the step's worktree as it stands (the base commit plus every change already sent), never the person's own checkout, under the same plain-path rules as a change (nothing outside the copy, nothing in or under `.git`, `.gitattributes`, `.gitmodules`, no link on the way, no binary file). It needs a step the session holds that writes a repository, writes nothing, and the answer is marked untrusted (`ChangeValidator.checkReadPath`, `SessionWorkspaces.read`, `SessionRepoWorkspaces.read`; tested in `SessionChangesTest` and `SessionRepoWorkspacesTest`).
+A session with no working copy of its own reads the step's one with `aive_session_read_file` (`path`: a relative path; blank or a folder lists its names, a file returns its text, cut at 60,000 characters). It reads the step's worktree as it stands (the base commit plus every change already sent), never the person's own checkout, under the same plain-path rules as a change (nothing outside the copy, nothing in or under `.git`, `.gitattributes`, `.gitmodules`, no link on the way, no binary file). It needs a step the session holds that writes a repository, writes nothing, and the answer is marked untrusted (`ChangeValidator.checkReadPath`, `SessionWorkspaces.read`, `SessionRepoWorkspaces.read`).
 
 ### Role kit into your own checkout (opt-in, per use)
 
@@ -189,11 +187,11 @@ Hooks and MCP servers inside third-party plugins stay denied. There is no tool t
 
 ### A desk for the headless engine (`aive desk`)
 
-`aive serve` has no screen, so a host's request used to be answered `unavailable`. It now serves the whole tie-in, schedules included (`aive serve` ticks its own saved schedules, kept apart from the desktop app's: `HeadlessEngine.startSchedules`, a start is as drawn and every step that asks still waits), and **`aive desk`** is its screen: a plain terminal view of what waits for you, with a single key for each answer.
+`aive serve` has no screen. It serves the whole tie-in, schedules included (it ticks its own saved schedules, kept apart from the desktop app's: `HeadlessEngine.startSchedules`, a start is as drawn and every step that asks still waits), and **`aive desk`** is its screen: a plain terminal view of what waits for you, with a single key for each answer.
 
 - Run `aive desk` in a terminal on the computer that runs `aive serve`, as the same user. It lists, in plain words: what hosts asked for (a schedule, a Store package, a plan), sessions asking to join as a role, role kits to put in a checkout, creatures waiting for approval, and the sessions working with you. `j`/`k` move, `a` allow (or approve), `d` decline, `r` remove a session, `l` refresh, `q` quit. Allowing, approving and removing ask first (`y` confirms, any other key cancels); declining is one key because it only says no. `aive desk --once` prints the view and leaves; it does not count as a desk being there.
 - It uses the same authenticated loopback API as `aive status`, plus **a second credential**, `~/.aive/headless/control/desk-token` (mode 0600, made by `aive serve`). The routes are `GET /desk` and `POST /desk/attach`, `/desk/detach`, `/desk/requests/{id}/answer`, `/desk/sessions/{id}/remove`, `/desk/approvals/{run}/{creature}/approve` (`ControlApi.deskRoutes`). They are **not** in the route table the MCP bridge maps to tools (`BridgeAgainstControlApiTest` checks the two match), so a host holding only the bridge's token can read and file requests and can never answer one. A request, a token or a desk credential never appears in an answer (scrubbed).
-- An answer is accepted only from a desk that **said it is there** in the last 15 seconds (`attach`, which the screen repeats). Without one, `unavailable` is gone but the receipt a host gets says `deskAttached: false` and what to do. **Policy:** with no desk attached, a host request still unanswered after `AIVE_DESK_DECLINE_AFTER_SECONDS` (default 600; `0` or `off` lets it wait up to its 24-hour expiry) is **declined**, with the outcome "Declined automatically: no desk was attached". The policy only ever says no; it never allows anything. While a desk is open, requests wait for you.
+- An answer is accepted only from a desk that **said it is there** in the last 15 seconds (`attach`, which the screen repeats). Without one, the receipt a host gets says `deskAttached: false` and what to do. **Policy:** with no desk attached, a host request still unanswered after `AIVE_DESK_DECLINE_AFTER_SECONDS` (default 600; `0` or `off` lets it wait up to its 24-hour expiry) is **declined**, with the outcome "Declined automatically: no desk was attached". The policy only ever says no; it never allows anything. While a desk is open, requests wait for you.
 - A plan confirmation made while a swarm launches stays in the terminal that launched it (`aive run`); the desk answers approvals of creatures in the open swarm (`approveTask`, the same call the keeper console makes), nothing else about launching.
 - Honest limit: the desk credential is a file in your own profile folder. It keeps a program that only holds the bridge's token from answering, not a program that can read your files; a vendor CLI runs as you, and the [threat model](THREAT_MODEL.md) says what that means.
 
@@ -234,30 +232,16 @@ POST /v1/chat/completions    {"model":"aive-collective","messages":[...],"user":
 - A client that disconnects is noticed by the failed write or flush, which cancels the in-flight collective turn (what was already answered stays in the conversation).
 - Metering: every call inside the turn passes the app's existing spend and rate gates (the same ones as the app's own collective chat), so caps apply. The collective reports no token counts, so `usage` stays omitted; it is returned only if real counts ever exist.
 - Errors use OpenAI's `{"error":{"message","type","code"}}` shape.
-- Not done: incremental tokens (the collective produces whole answers) and per-request token usage.
 
-## Not done yet
+## Not built
 
-- A public, authenticated host for the Streamable HTTP transport (it serves this computer only).
-- A switch in Settings (the control API is turned on by environment variable or preference) and a **New token** action there. Settings › This device has none today.
-- Starting a run from a free-form objective with no saved hive (use A2A, or create a hive and start it).
+- A public, authenticated host for the Streamable HTTP transport: it serves this computer only.
+- Starting a run from a free-form objective with no saved hive. Use A2A, or create a hive and start it.
 - Creating or editing roles, scripts and repository operations; pause and resume.
-- Checking the two-way tie-in against real hosts: none of it has been run against a live Claude Code, Codex, Gemini or Antigravity session, nor `aive desk` in a real terminal, nor a join from a real second computer (only tests, which include a TLS round trip on this computer).
-- On `aive serve`: the Store listing is the desktop's read-only one only where the app made it.
-- A field in Settings for a certificate you supply, and a pre-made certificate where the JDK's `keytool` is missing from a packaged app.
+- A certificate for the remote listener where the running Java has no `keytool`. Supply your own PKCS #12 file there.
+
+The two-way tie-in, `aive desk` and joining from another computer have been checked by tests only, not against a live host session, a real terminal or a real second computer.
 
 ## Tests
 
-- `shared/src/commonTest/.../control/ControlApiTest.kt`: auth, loopback, Host, Origin, size, redaction, route table.
-- `shared/src/commonTest/.../control/OpenAiCompatTest.kt`: request parsing, tool refusal, completion and SSE rendering, auth on the `/v1` routes.
-- `shared/src/commonTest/.../control/RuntimeControlHostTest.kt`: authoring rules, invariant 4, live-run guards, approvals untouched.
-- `shared/src/desktopTest/.../ControlApprovalBoundaryTest.kt`: source tripwire.
-- `mcpBridge/src/test/.../BridgeAgainstControlApiTest.kt`: drives the bridge, over real loopback HTTP, against the control API with a fake app (the tie-in tools included).
-- `shared/src/commonTest/.../hostbridge/HostBridgeEngineTest.kt`: the tie-in's rules (a request stores nothing until answered, limits, expiry, scrubbing, join refusals, one join per id, removal, role scoping, bounded results, timeouts, the provider adapter, the kit request).
-- `shared/src/commonTest/.../control/HostBridgeRoutesTest.kt`: the door checks on every tie-in route, and that nothing answers a request over HTTP.
-- `shared/src/commonTest/.../hostbridge/ChangeSubmissionTest.kt`, `SessionChangesTest.kt`: the wrapper's whole refusal matrix (traversal, `.git`, Git control files, hook and pipeline files with and without the plan, links, submodules, modes, renames, binary, oversize, key shapes, malformed diffs), the engine path with a fake worktree, the provider adapter (CodeChange artifact from outside, discard on failure and cancel).
-- `shared/src/desktopTest/.../SessionRepoWorkspacesTest.kt`: the wrapper against a real temporary git repository: patch and files applied and committed on the app's own branch, hooks off, your checkout untouched, a patch that does not apply, a link, a change that names less than it writes, branch and worktree cleanup.
-- `shared/src/commonTest/.../control/DeskRoutesTest.kt`: the desk routes (second credential, door checks, attach before answer, the unattended policy that only declines, nothing for the bridge token alone).
-- `cliApp/src/test/.../KeeperDeskTest.kt`: the desk's view model, key handling (confirmation matrix), drawing and loop against a pretend engine.
-- `shared/src/desktopTest/.../remotejoin/`: address allowlist and public-address detection, pairing codes (single use, expiry, lockouts), the small HTTP reader's limits, the remote handler's route subset, and the listener over a plain socket and over TLS with a real certificate.
-- `mcpBridge/src/test/.../RemoteTransportTest.kt`: the remote bridge's route subset and pin validation.
+`shared/src/commonTest/.../control/` and `.../hostbridge/`, `shared/src/desktopTest/.../` (`ControlApprovalBoundaryTest`, `SessionRepoWorkspacesTest`, `remotejoin/`), `mcpBridge/src/test/` and `cliApp/src/test/.../KeeperDeskTest.kt`.
