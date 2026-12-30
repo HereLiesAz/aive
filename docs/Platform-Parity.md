@@ -63,7 +63,7 @@ Notes.
 | Remove the runtime | n/a | Evolve › Local agents | n/a | n/a |
 | Not offered on a phone | n/a | Grok Build, Cursor, OpenCode, Aider (no known Android route) | n/a | n/a |
 
-Notes. **Play has no Linux runtime** (a default the owner may overrule: set `CLI_RUNTIME_AVAILABLE = true` in `androidApp/src/play` and put the `github` source set's proot `jniLibs` back on `main`). Google Play's Device and Network Abuse policy forbids an app from downloading executable code from outside Play, and the runtime fetches a Termux bootstrap, packages and vendor CLIs after install. The Play build therefore packages no proot libraries, never constructs the runtime, offers no Local agents section and no "Run on this phone" for Store models, and says so in one line under This device. The GitHub build, the desktop and the CLI keep them.
+Notes. **Play has no Linux runtime** (a default the owner may overrule: set `CLI_RUNTIME_AVAILABLE = true` in `androidApp/src/play` and put the `github` source set's proot `jniLibs` back on `main`). Google Play's Device and Network Abuse policy forbids an app from downloading executable code from outside Play, and the runtime fetches a Termux bootstrap, packages and vendor CLIs after install. The Play build therefore packages no proot libraries, never constructs the runtime, offers no Local agents section and no "Run on this device" for GGUF models from the Store, and says so in one line under This device. The GitHub build, the desktop and the CLI keep them.
 
 ## Reporting offensive AI output
 
@@ -121,6 +121,8 @@ Android and Desktop run ONNX models through the native ONNX Runtime ([Memory lay
 | Feature | Android | Desktop |
 |---|---|---|
 | LiteRT-LM generative runtime (small tasks, Qwen2.5-0.5B) | Yes (arm64-v8a, x86_64; CPU) | Yes (Windows x64, macOS arm64, Linux x64/arm64; CPU) |
+| Store language models inside the app (LFM3, Qwen3; LiteRT-LM) | Yes, in both builds | Yes |
+| Store GGUF models with llama.cpp ([Local-GGUF.md](Local-GGUF.md)) | GitHub build (llama.cpp from the Linux runtime) | Yes, with the llama.cpp installed on the computer |
 | LiteRT-LM prompt-prefix reuse (cloned primed session per role) | Yes (same engine) | Yes (same engine) |
 | ONNX Runtime prompt-prefix reuse (held `present.*` of the role head, small tasks only; shared `OrtPrefixReuse`) | Yes (multi-token tail on the cache branch not yet run on a device) | Yes (same chunked cache-branch reads the plain path already does) |
 | Prompt-reuse status shown in Settings > This device | Not drawn (the figures are kept, `LocalPlannerSetting.promptReuse`) | Not drawn |

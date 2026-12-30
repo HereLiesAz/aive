@@ -51,7 +51,7 @@ def load_level(corpus: Path, level: int):
         raise NotReady(f"level {level} is not in the corpus manifest")
     slug = slug_of(level)
     config = json.loads((corpus / f"{slug}.config.json").read_text(encoding="utf-8"))
-    rows = [json.loads(line) for line in (corpus / f"{slug}.jsonl").read_text(encoding="utf-8").splitlines() if line]
+    rows = [json.loads(line) for line in (corpus / f"{slug}.jsonl").read_text(encoding="utf-8").split("\n") if line]
     splits = {name: [r for r in rows if r["split"] == name] for name in ("train", "validation", "test")}
     return manifest, entry, config, splits
 

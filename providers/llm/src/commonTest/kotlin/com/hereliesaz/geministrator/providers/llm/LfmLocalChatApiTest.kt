@@ -60,6 +60,19 @@ class LfmLocalChatApiTest {
     }
 
     @Test
+    fun aQwen3ModelIsAskedAndReadInItsOwnFormat() = runTest {
+        val script = Script("<tool_call>\n{\"name\": \"weather\", \"arguments\": {\"city\": \"Paris\", \"days\": 3}}\n</tool_call><|im_end|>")
+        val api = LfmLocalChatApi(LfmModelProfile(thinking = false, format = com.hereliesaz.geministrator.providers.lfm.LocalChatFormat.Qwen3), script::run)
+        assertEquals("qwen3", api.modelId)
+        val call = api.converse("Weather in Paris?", listOf(weather), emptyList(), allowTools = true).calls.single()
+        assertEquals(JsonPrimitive("Paris"), call.arguments!!["city"])
+        assertEquals(JsonPrimitive(3), call.arguments!!["days"])
+        val prompt = script.prompts.single()
+        assertTrue("\"type\": \"function\"" in prompt, prompt)
+        assertTrue(prompt.endsWith("<|im_start|>assistant\n<think>\n\n</think>\n\n"), prompt)
+    }
+
+    @Test
     fun theToolsResultGoesBackAsAToolResponse() = runTest {
         val script = Script("It is sunny.<|im_end|>")
         val api = LfmLocalChatApi(LfmModelProfile(thinking = false), script::run)

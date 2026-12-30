@@ -60,7 +60,7 @@ The one screen is a 3D world of living creatures, one per node, drawn from the r
 - [`architecture/SELF_IMPROVEMENT.md`](architecture/SELF_IMPROVEMENT.md) (**current**): improvement proposals, adopted from the Evolve dialog.
 - [`architecture/COLLECTIVE_COGNITION.md`](architecture/COLLECTIVE_COGNITION.md), [`architecture/COMPOUND_INFERENCE.md`](architecture/COMPOUND_INFERENCE.md), [`architecture/GENEALOGY_GOVERNANCE.md`](architecture/GENEALOGY_GOVERNANCE.md) (**design**, partly built; each says which parts run): collective cognition, compound inference, and the genealogy trust layer.
 - [`architecture/AGENT_DIRECTORY.md`](architecture/AGENT_DIRECTORY.md) (**current**): the agent directory (engine built, no surface in the world yet).
-- [`architecture/BITCOS.md`](architecture/BITCOS.md) (**current**, experimental): the ternary-weight runtime. [`architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md`](architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md) (**current**): why BitNet was not adopted. [`Liquid-LFM3.md`](Liquid-LFM3.md) (**current**): the on-device LiteRT-LM model. [`Local-GGUF.md`](Local-GGUF.md) (**current**): running a Store GGUF model on a phone through llama.cpp.
+- [`architecture/BITCOS.md`](architecture/BITCOS.md) (**current**, experimental): the ternary-weight runtime. [`architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md`](architecture/BITNET_B1_58_ADOPTION_BENCHMARK.md) (**current**): why BitNet was not adopted. [`Liquid-LFM3.md`](Liquid-LFM3.md) (**current**): the on-device LiteRT-LM models, LFM3 and Qwen3. [`Local-GGUF.md`](Local-GGUF.md) (**current**): running a Store GGUF model on a phone or a computer through llama.cpp.
 
 ## Memory
 

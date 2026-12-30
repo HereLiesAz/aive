@@ -26,6 +26,9 @@ class VocabularyInStringsTest {
         "queen_say_suggest_raise_allowance" to "names the Keeper's room, a place whose name the owner has not yet changed (docs/Keepers-Room.md, PlacePointersLinkedTest)",
         "repo_service_github_id_description" to "names GitHub's own token scope, `workflow`, which the person must tick when they make the token",
         "queen_say_suggest_nanny_template" to "names the Keeper's room, a place whose name the owner has not yet changed (docs/Keepers-Room.md, PlacePointersLinkedTest)",
+        "bench_workflow" to "names a GitHub Actions workflow file, GitHub's own term",
+        "entire_clone_hint" to "shows the shape of an Entire address, /et/project/repo, which is Entire's own",
+        "entire_clone_shape" to "shows the shape of an Entire address, /et/project/repo, which is Entire's own",
     )
 
     private val stringElement = Regex("""<string\s+name="([^"]+)"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
@@ -91,16 +94,24 @@ class VocabularyInStringsTest {
             "hive_edit_outcome_wait",
             "catalog_cloudflare_id_description",
             "platform_limit_local_agents_store",
+            "hive_edit_several_lead",
+            "hive_edit_runs_hive",
+            "agents_find_runs_at",
+            "agents_suggested_lead",
+            "agents_suggested_run_by",
+            "store_menu_device",
+            "store_device_none",
         )) put(key, "verb: something runs on a host or model, or a person runs it (execute, operate), not one execution")
         for (key in listOf(
             "lineage_rerun_from_here",
             "lineage_rerun_start",
             "lineage_rerun_start_following",
-            "settings_store_run_on_phone",
+            "settings_store_run_on_device",
             "settings_store_could_not_run",
             "card_rerun",
             "schedules_run_now",
-        )) put(key, "the verb on an action (Run it, Run a cycle now, Run again, Run tests, Run a review, Run on this phone)")
+            "hive_edit_ready_tests",
+        )) put(key, "the verb on an action (Run it, Run a cycle now, Run again, Run tests, Run a review, Run on this device)")
     }
 
     @Test

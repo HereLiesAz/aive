@@ -110,7 +110,7 @@ internal class AndroidMemoryLayerRuntime(
     )
 
     init {
-        // Store-installed LFM3 models run on the same native runtime, each through its own generator (providers/llm LocalLfmModels).
+        // Store-installed models run on the same native runtime, each through its own generator (providers/llm LocalLfmModels).
         if (liteRtLmAbiSupported()) {
             LocalLiteRtLmHost.runtime = LocalLiteRtLmRuntime(AndroidLiteRtLmEngineLoader(File(cacheDirectory, "litertlm")), resourceProbe, scope)
         }

@@ -1,23 +1,17 @@
-package com.hereliesaz.aive
+package com.hereliesaz.geministrator.azphalt
 
-import com.hereliesaz.geministrator.inference.LiteRtLmContainer
-import ai.onnxruntime.OrtEnvironment
-import android.content.Context
-import com.hereliesaz.geministrator.azphalt.AzphaltAssetEntry
-import com.hereliesaz.geministrator.azphalt.AzphaltModelPackageInstaller
-import com.hereliesaz.geministrator.azphalt.AzphaltPreparedModelInstall
-import com.hereliesaz.geministrator.azphalt.InstalledAzphaltModelFile
-import com.hereliesaz.geministrator.azphalt.InstalledAzphaltModelPackage
 import com.hereliesaz.geministrator.inference.InferenceModelDescriptor
+import com.hereliesaz.geministrator.inference.LiteRtLmContainer
 import com.hereliesaz.geministrator.inference.SettingsInferenceStateStore
 import com.hereliesaz.geministrator.providers.lfm.InstalledLocalLlm
 import com.hereliesaz.geministrator.providers.lfm.InstalledLocalLlms
 import com.hereliesaz.geministrator.providers.lfm.LfmModelProfile
-import io.ktor.client.HttpClient
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
@@ -29,21 +23,60 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-internal class AndroidAzphaltModelPackageInstaller(
-    context: Context,
-    httpClient: HttpClient,
-) : AzphaltModelPackageInstaller {
-    override val supportedAssetTypes: Set<String> = setOf(
-        "onnx", "tflite", "litert", "gguf", "sherpa-bundle", "model", "task", "vosk-bundle",
-    )
+/** Where the list of installed model packages is kept, as one text; the installer reads and writes it. */
+interface InstalledModelRecords {
+    fun read(): String?
 
+    /** False when it could not be saved. */
+    fun write(text: String): Boolean
+
+    /** Keeps [text], a list that could not be read, beside the list: overwriting it would orphan every installed model. */
+    fun setAside(text: String)
+}
+
+/** The list in a file of its own, replaced whole. */
+class FileInstalledModelRecords(private val file: File) : InstalledModelRecords {
+    override fun read(): String? = file.takeIf(File::isFile)?.readText()
+
+    override fun write(text: String): Boolean = runCatching {
+        file.absoluteFile.parentFile.mkdirs()
+        val next = File(file.path + ".new")
+        next.writeText(text)
+        Files.move(next.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    }.isSuccess
+
+    override fun setAside(text: String) {
+        runCatching { File(file.path + ".corrupt").writeText(text) }
+    }
+}
+
+/** Fetches a file whose SHA-256 (and, when the package says it, size) is known; the platform's resumable downloader. */
+fun interface VerifiedModelDownload {
+    suspend fun fetch(url: String, output: File, sha256: String, size: Long?): File
+}
+
+/**
+ * Installs the model packages of the Store on this device, the same way on a phone and on a computer: every file is downloaded and its digest
+ * checked, or taken from the package, in a folder of its own; each is checked to be what its type says; and only then does the folder take the
+ * place of the version before it, which comes back when anything after that fails.
+ */
+class LocalModelPackageInstaller(
+    /** Holds a folder for each package, and in it one for its version. */
+    private val root: File,
+    private val records: InstalledModelRecords,
+    private val download: VerifiedModelDownload,
+    /** Ends each runtime's name where the models are registered: `android`, `desktop`. */
+    private val platform: String,
+    override val supportedAssetTypes: Set<String>,
+    /** Opens an ONNX model to see that it loads; null where the app runs none from the Store. */
+    private val checkOnnx: ((File) -> Unit)? = null,
+    /** Whether a `model` asset that names this runtime (null when it names none) can be run here. */
+    private val hasRuntime: (String?) -> Boolean = { true },
+    /** Lets go of a package's model where it is loaded or running, before its files are replaced or removed (Windows deletes no file that is in use). */
+    private val release: suspend (packageId: String) -> Unit,
+    private val inferenceState: SettingsInferenceStateStore = SettingsInferenceStateStore.createDurable(),
+) : AzphaltModelPackageInstaller {
     private val installMutex = Mutex()
-    private val appContext = context.applicationContext
-    private val root = File(appContext.filesDir, "azphalt/models")
-    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val downloader = AndroidResumableFileDownloader(httpClient)
-    private val inferenceState = SettingsInferenceStateStore.createDurable()
-    private val environment by lazy { OrtEnvironment.getEnvironment() }
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     override suspend fun installed(): List<InstalledAzphaltModelPackage> = withContext(Dispatchers.IO) {
@@ -54,6 +87,8 @@ internal class AndroidAzphaltModelPackageInstaller(
         prepared: AzphaltPreparedModelInstall,
         nowEpochMillis: Long,
     ): InstalledAzphaltModelPackage = installMutex.withLock { withContext(Dispatchers.IO) {
+        // Said before anything is downloaded.
+        require(prepared.assets.none { it.type.equals("model", ignoreCase = true) && !hasRuntime(declaredRuntime(it)) }) { NO_RUNTIME }
         val packageId = prepared.detail.id
         val packageSegment = safeSegment(packageId)
         val versionSegment = safeSegment(prepared.version)
@@ -63,6 +98,10 @@ internal class AndroidAzphaltModelPackageInstaller(
         val staging = File(File(root, ".staging"), "$packageSegment-$versionSegment")
         staging.deleteRecursively()
         check(staging.mkdirs() || staging.isDirectory) { "Could not create model staging directory" }
+        roomProblem(downloadBytes(prepared.assets), staging.usableSpace)?.let { problem ->
+            staging.deleteRecursively()
+            throw IllegalStateException(problem)
+        }
 
         val previous = readInstalled().firstOrNull { it.packageId == packageId }
         val previousDescriptors = previous?.files.orEmpty().mapNotNull { inferenceState.model(it.logicalModelId) }
@@ -79,8 +118,8 @@ internal class AndroidAzphaltModelPackageInstaller(
                 val backend = validateAndResolveBackend(asset, files)
                 val logicalModelId = buildLogicalModelId(packageId, asset, index)
                 val artifactTarget = when {
-                    backend == BACKEND_SHERPA || backend == BACKEND_VOSK -> assetDir
-                    (backend == BACKEND_GENERIC || backend == BACKEND_GGUF) && files.size > 1 -> assetDir
+                    backend == backendId(SHERPA) || backend == backendId(VOSK) -> assetDir
+                    (backend == GENERIC || backend == GGUF) && files.size > 1 -> assetDir
                     else -> choosePrimaryFile(asset, files)
                 }
                 val releaseDigest = aggregateDigest(files)
@@ -123,6 +162,7 @@ internal class AndroidAzphaltModelPackageInstaller(
 
             packageRoot.mkdirs()
             backupDir.deleteRecursively()
+            release(packageId)
             if (finalDir.exists()) {
                 check(finalDir.renameTo(backupDir)) { "Could not stage previous installed model version for replacement" }
                 backedUp = true
@@ -143,11 +183,11 @@ internal class AndroidAzphaltModelPackageInstaller(
             )
             val next = readInstalled().filterNot { it.packageId == packageId } + installed
             check(writeInstalled(next)) { "Could not persist installed Azphalt model package" }
-            // An LFM3 model in the XML tool format can be a creature's mind (providers/lfm); list it where providers are chosen.
+            // A model in a chat format the app writes can be a creature's mind (providers/lfm); list it where providers are chosen.
             InstalledLocalLlms.remove(packageId)
             prepared.assets.forEachIndexed { index, asset ->
                 val profile = LfmModelProfile.fromAsset(asset) ?: return@forEachIndexed
-                val descriptor = descriptors.getOrNull(index)?.takeIf { it.backend == BACKEND_LITERTLM } ?: return@forEachIndexed
+                val descriptor = descriptors.getOrNull(index)?.takeIf { it.backend == backendId(LITERTLM) } ?: return@forEachIndexed
                 val path = descriptor.artifactPath ?: return@forEachIndexed
                 InstalledLocalLlms.put(InstalledLocalLlm(packageId, prepared.detail.name, path, profile))
             }
@@ -170,16 +210,17 @@ internal class AndroidAzphaltModelPackageInstaller(
         }
     } }
 
-    override suspend fun remove(packageId: String) = withContext(Dispatchers.IO) {
+    override suspend fun remove(packageId: String): Unit = installMutex.withLock { withContext(Dispatchers.IO) {
         val installed = readInstalled()
         val target = installed.firstOrNull { it.packageId == packageId } ?: return@withContext
         target.files.forEach { inferenceState.removeModel(it.logicalModelId) }
         InstalledLocalLlms.remove(packageId)
+        release(packageId)
         File(root, safeSegment(packageId)).deleteRecursively()
         check(writeInstalled(installed.filterNot { it.packageId == packageId })) {
             "Could not persist Azphalt model removal"
         }
-    }
+    } }
 
     private suspend fun materializeAsset(
         prepared: AzphaltPreparedModelInstall,
@@ -202,7 +243,7 @@ internal class AndroidAzphaltModelPackageInstaller(
                         "Remote model member ${member.name} has no checksum"
                     })
                     MaterializedModelFile(
-                        downloader.downloadVerified(url, output, digest, member.byteSize),
+                        download.fetch(url, output, digest, member.byteSize),
                         digest,
                     )
                 }
@@ -226,7 +267,7 @@ internal class AndroidAzphaltModelPackageInstaller(
         })
         return listOf(
             MaterializedModelFile(
-                downloader.downloadVerified(url, output, digest, asset.byteSize),
+                download.fetch(url, output, digest, asset.byteSize),
                 digest,
             ),
         )
@@ -236,13 +277,13 @@ internal class AndroidAzphaltModelPackageInstaller(
         asset: AzphaltAssetEntry,
         files: List<MaterializedModelFile>,
     ): String = when (asset.type.lowercase()) {
-        "onnx" -> validateOnnx(files).let { BACKEND_ONNX }
-        "tflite" -> validateTflite(choosePrimaryFile(asset, files)).let { BACKEND_TFLITE }
-        "litert" -> validateTflite(choosePrimaryFile(asset, files)).let { BACKEND_LITERT }
-        "task" -> validateTask(choosePrimaryFile(asset, files)).let { BACKEND_TASK }
-        "gguf" -> validateGguf(files).let { BACKEND_GGUF }
-        "sherpa-bundle" -> validateSherpa(files).let { BACKEND_SHERPA }
-        "vosk-bundle" -> validateVosk(files).let { BACKEND_VOSK }
+        "onnx" -> validateOnnx(files).let { backendId(ONNX) }
+        "tflite" -> validateTflite(choosePrimaryFile(asset, files)).let { backendId(TFLITE) }
+        "litert" -> validateTflite(choosePrimaryFile(asset, files)).let { backendId(LITERT) }
+        "task" -> validateTask(choosePrimaryFile(asset, files)).let { backendId(TASK) }
+        "gguf" -> validateGguf(files).let { GGUF }
+        "sherpa-bundle" -> validateSherpa(files).let { backendId(SHERPA) }
+        "vosk-bundle" -> validateVosk(files).let { backendId(VOSK) }
         "model" -> routeGenericModel(asset, files)
         else -> error("Unsupported Azphalt model type ${asset.type}")
     }
@@ -251,12 +292,8 @@ internal class AndroidAzphaltModelPackageInstaller(
         val models = files.filter { it.file.extension.equals("onnx", ignoreCase = true) }
             .ifEmpty { if (files.size == 1) files else emptyList() }
         require(models.isNotEmpty()) { "ONNX asset contains no identifiable ONNX model file" }
-        models.forEach { model ->
-            environment.createSession(model.file.absolutePath).use { session ->
-                require(session.inputNames.isNotEmpty()) { "${model.file.name} exposes no ONNX inputs" }
-                require(session.outputNames.isNotEmpty()) { "${model.file.name} exposes no ONNX outputs" }
-            }
-        }
+        val opens = checkNotNull(checkOnnx) { NO_RUNTIME }
+        models.forEach { opens(it.file) }
     }
 
     private fun validateTflite(file: File) {
@@ -281,7 +318,7 @@ internal class AndroidAzphaltModelPackageInstaller(
     /**
      * A GGUF package is one or more `.gguf` files (a model, and for a multimodal one its projector, tokenizer or vocoder). Each must start
      * with the format's magic bytes, so a page of HTML saved under a model's name is refused here, not when an engine tries to load it.
-     * The Linux runtime's llama.cpp runs it, from where it is kept ([AndroidLlamaRunner], docs/Local-GGUF.md).
+     * llama.cpp runs it, from where it is kept ([com.hereliesaz.geministrator.providers.gguf.LlamaServerRunner], docs/Local-GGUF.md).
      */
     private fun validateGguf(files: List<MaterializedModelFile>) {
         val ggufs = files.filter { it.file.extension.equals("gguf", ignoreCase = true) }
@@ -331,37 +368,39 @@ internal class AndroidAzphaltModelPackageInstaller(
         }) { "Vosk bundle contains no decoding graph" }
     }
 
+    private fun declaredRuntime(asset: AzphaltAssetEntry): String? = runCatching {
+        asset.requirements?.jsonObject?.get("runtime")?.jsonPrimitive?.content?.lowercase()
+    }.getOrNull()
+
     private fun routeGenericModel(
         asset: AzphaltAssetEntry,
         files: List<MaterializedModelFile>,
     ): String {
-        val declaredRuntime = runCatching {
-            asset.requirements?.jsonObject?.get("runtime")?.jsonPrimitive?.content?.lowercase()
-        }.getOrNull()
+        val declaredRuntime = declaredRuntime(asset)
         if (LiteRtLmContainer.isRuntime(declaredRuntime)) {
             validateLiteRtLm(choosePrimaryFile(asset, files))
-            return BACKEND_LITERTLM
+            return backendId(LITERTLM)
         }
         when (declaredRuntime) {
             "onnxruntime" -> {
                 validateOnnx(files)
-                return BACKEND_ONNX
+                return backendId(ONNX)
             }
             "tflite" -> {
                 validateTflite(choosePrimaryFile(asset, files))
-                return BACKEND_TFLITE
+                return backendId(TFLITE)
             }
             "litert" -> {
                 validateTflite(choosePrimaryFile(asset, files))
-                return BACKEND_LITERT
+                return backendId(LITERT)
             }
             "sherpa-onnx" -> {
                 validateSherpa(files)
-                return BACKEND_SHERPA
+                return backendId(SHERPA)
             }
             "vosk" -> {
                 validateVosk(files)
-                return BACKEND_VOSK
+                return backendId(VOSK)
             }
         }
 
@@ -369,31 +408,31 @@ internal class AndroidAzphaltModelPackageInstaller(
         return when {
             names.any { it.endsWith(".${LiteRtLmContainer.FILE_EXTENSION}") } -> {
                 validateLiteRtLm(files.first { it.file.extension.equals(LiteRtLmContainer.FILE_EXTENSION, true) }.file)
-                BACKEND_LITERTLM
+                backendId(LITERTLM)
             }
             names.count { it.endsWith(".onnx") } > 1 && names.any { it.contains("tokens") } -> {
                 validateSherpa(files)
-                BACKEND_SHERPA
+                backendId(SHERPA)
             }
             names.any { it.endsWith(".onnx") } -> {
                 validateOnnx(files)
-                BACKEND_ONNX
+                backendId(ONNX)
             }
             names.any { it.endsWith(".tflite") || it.endsWith(".lite") } -> {
                 validateTflite(files.first {
                     it.file.extension.equals("tflite", true) || it.file.extension.equals("lite", true)
                 }.file)
-                BACKEND_TFLITE
+                backendId(TFLITE)
             }
             names.any { it.endsWith(".task") } -> {
                 validateTask(files.first { it.file.extension.equals("task", true) }.file)
-                BACKEND_TASK
+                backendId(TASK)
             }
             names.any { it == "final.mdl" } -> {
                 validateVosk(files)
-                BACKEND_VOSK
+                backendId(VOSK)
             }
-            else -> BACKEND_GENERIC
+            else -> GENERIC
         }
     }
 
@@ -494,51 +533,56 @@ internal class AndroidAzphaltModelPackageInstaller(
     }
 
     private fun readInstalled(): List<InstalledAzphaltModelPackage> {
-        val encoded = prefs.getString(PREFS_KEY, null) ?: return emptyList()
-        return runCatching {
-            json.decodeFromString(ListSerializer(InstalledAzphaltModelPackage.serializer()), encoded)
-        }.getOrElse {
-            // Keep the unreadable record: treating it as empty and overwriting it would orphan every installed model.
-            prefs.edit().putString("$PREFS_KEY.corrupt", encoded).commit()
+        val encoded = records.read() ?: return emptyList()
+        return runCatching { json.decodeFromString(ListSerializer(InstalledAzphaltModelPackage.serializer()), encoded) }.getOrElse {
+            records.setAside(encoded)
             emptyList()
         }
     }
 
     private fun writeInstalled(value: List<InstalledAzphaltModelPackage>): Boolean {
-        val existing = prefs.getString(PREFS_KEY, null)
+        val existing = records.read()
         if (existing != null && runCatching {
                 json.decodeFromString(ListSerializer(InstalledAzphaltModelPackage.serializer()), existing)
             }.isFailure
         ) {
             return false
         }
-        return writeInstalledUnchecked(value)
+        return records.write(json.encodeToString(ListSerializer(InstalledAzphaltModelPackage.serializer()), value))
     }
-
-    private fun writeInstalledUnchecked(value: List<InstalledAzphaltModelPackage>): Boolean =
-        prefs.edit().putString(
-            PREFS_KEY,
-            json.encodeToString(ListSerializer(InstalledAzphaltModelPackage.serializer()), value),
-        ).commit()
 
     private data class MaterializedModelFile(
         val file: File,
         val sha256: String,
     )
 
-    private companion object {
-        const val PREFS_NAME = "aive_azphalt_models"
-        const val PREFS_KEY = "installed.v1"
+    /** The name a runtime is registered under on this platform. */
+    private fun backendId(runtime: String): String = "$runtime-$platform"
 
-        const val BACKEND_ONNX = "onnxruntime-android"
-        const val BACKEND_TFLITE = "tflite-android"
-        const val BACKEND_LITERT = "litert-android"
-        const val BACKEND_LITERTLM = "litertlm-android"
-        const val BACKEND_TASK = "mediapipe-task-android"
-        const val BACKEND_SHERPA = "sherpa-onnx-android"
-        const val BACKEND_VOSK = "vosk-android"
-        const val BACKEND_GGUF = "gguf-llama-cpp"
-        const val BACKEND_GENERIC = "generic-local-model"
+    companion object {
+        private const val ONNX = "onnxruntime"
+        private const val TFLITE = "tflite"
+        private const val LITERT = "litert"
+        private const val LITERTLM = "litertlm"
+        private const val TASK = "mediapipe-task"
+        private const val SHERPA = "sherpa-onnx"
+        private const val VOSK = "vosk"
+        private const val GGUF = "gguf-llama-cpp"
+        private const val GENERIC = "generic-local-model"
+        private const val NO_RUNTIME = "The app has no runtime for this kind of model on this device."
+        private const val SPARE_BYTES = 256L * 1024 * 1024
+
+        /** What [assets] will download. */
+        internal fun downloadBytes(assets: List<AzphaltAssetEntry>): Long = assets.sumOf { asset ->
+            if (asset.files.isEmpty()) asset.byteSize.takeIf { asset.path.isBlank() } ?: 0L
+            else asset.files.sumOf { member -> member.byteSize.takeIf { member.path.isNullOrBlank() } ?: 0L }
+        }
+
+        /** Said before a download of gigabytes starts that the disk cannot hold, or null. */
+        internal fun roomProblem(neededBytes: Long, freeBytes: Long): String? {
+            if (neededBytes <= 0L || freeBytes >= neededBytes + SPARE_BYTES) return null
+            return "This model needs ${gigabytes(neededBytes + SPARE_BYTES)} of free storage and this device has ${gigabytes(freeBytes)}. Make room and try again."
+        }
     }
 }
 

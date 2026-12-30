@@ -31,6 +31,11 @@ class LocalGgufTest {
     }
 
     @Test
+    fun `without a number of threads the server chooses`() {
+        assertFalse("-t" in LocalGguf.serverArguments("/m/model.gguf", null, 1, threads = null))
+    }
+
+    @Test
     fun `threads leave a core for the app and stop at six`() {
         assertEquals(1, LocalGguf.threadsFor(1))
         assertEquals(3, LocalGguf.threadsFor(4))
@@ -42,7 +47,7 @@ class LocalGgufTest {
         val gb = 1024L * 1024 * 1024
         assertNull(LocalGguf.memoryProblem(1 * gb, 4 * gb))
         val problem = assertNotNull(LocalGguf.memoryProblem(3 * gb, 2 * gb))
-        assertTrue("free memory" in problem)
+        assertTrue("free memory" in problem && "4.6 GB" in problem && "2.1 GB" in problem, problem)
     }
 
     @Test

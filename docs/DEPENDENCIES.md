@@ -24,6 +24,10 @@ Take the latest stable release that Android can run. Never take an alpha, beta, 
 - LiteRT-LM's Android library has only `arm64-v8a` and `x86_64`.
 - JGit and DJL bring in the JNA jar. On Android it is excluded, because the JNA AAR already holds the same classes.
 
+## Tests only
+
+- **Robolectric 4.18.1** runs the Android service tests in `androidApp`. It downloads Android's framework jar from Maven Central the first time a test needs it, so those tests need a network once.
+
 ## Our own libraries
 
 Conveyance, H2G2 (`conveyance-h2g2`) and Otherwise come from JitPack ([Updating H2G2](BUILDING.md#updating-h2g2)). The AzNavRail update libraries are pinned to a commit in `androidApp/build.gradle.kts`.

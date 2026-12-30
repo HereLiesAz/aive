@@ -203,7 +203,7 @@ What the server returns is treated as outside content, not instructions.</string
 
     <string name="platform_limit_compute_store">Compute pools: the Google Play version of The Aive does not include them. The GitHub version of the Android app and the desktop app do.</string>
     <string name="platform_limit_remote_store">Remote access: the Google Play version of The Aive does not include it, because it needs a background connection the Play listing does not declare. The GitHub version of the Android app has it.</string>
-    <string name="platform_limit_local_agents_store">Local agents: the Google Play version of The Aive does not run the vendors' command-line agents or Store models on this phone, because that needs a Linux runtime downloaded after install, which Google Play does not allow. The GitHub version of the Android app and the desktop app do.</string>
+    <string name="platform_limit_local_agents_store">Local agents: the Google Play version of The Aive does not run the vendors' command-line agents or the Store's GGUF models on this phone, because that needs a Linux runtime downloaded after install, which Google Play does not allow. The GitHub version of the Android app and the desktop app do.</string>
     <string name="log_report">Report</string>
     <string name="log_report_label">Report this output to the developer</string>
     <string name="compute_hold_sharing_off">Not taking work: sharing is off on that device.</string>
@@ -396,6 +396,13 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="queen_say_hive_failed_because">The swarm could not finish: step %1$s, %2$s, failed. Why: %3$s</string>
     <string name="queen_say_web_google_sign_in_blocked">Google does not allow sign-in inside an app, so Continue with Google cannot work for %1$s here. Go back and use Continue with email on the %1$s page instead.</string>
     <string name="queen_say_update_check_failed">The Aive could not check for updates. Try again later.</string>
+    <string name="queen_say_update_desktop">The Aive %1$s is available. I can download its installer from GitHub (%2$s) and check the file against the SHA-256 GitHub gives for it. Nothing is installed until you open it.</string>
+    <string name="queen_say_update_desktop_page">The Aive %1$s is available on GitHub. I cannot download an installer for this computer that I can check, so open the release page to get it.</string>
+    <string name="queen_say_update_desktop_downloading">Downloading The Aive %1$s: %2$s%.</string>
+    <string name="queen_say_update_desktop_ready">The Aive %1$s is downloaded and matches the SHA-256 on GitHub. Open the installer when it suits you, and close The Aive if the installer asks.</string>
+    <string name="queen_say_update_desktop_failed">The Aive %1$s was not installed: %2$s</string>
+    <string name="update_action_download">Download the update</string>
+    <string name="update_action_open_installer">Open the installer</string>
     <string name="update_action_open_github">Open GitHub release</string>
     <string name="update_action_open_play">Open Play Store</string>
     <string name="more_details_show">Show details</string>
@@ -500,7 +507,7 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="settings_store_not_installed">It was not installed: %1$s</string>
     <string name="settings_store_running">RUNNING</string>
     <string name="settings_store_answers_as">ANSWERS AS "%1$s"</string>
-    <string name="settings_store_run_on_phone">Run on this phone</string>
+    <string name="settings_store_run_on_device">Run on this device</string>
     <string name="settings_store_stopped">Stopped %1$s.</string>
     <string name="settings_store_running_now">%1$s is running. It is a Source under Evolve › Sources.</string>
     <string name="settings_store_could_not_run">%1$s could not be run: %2$s</string>
@@ -543,6 +550,9 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="settings_store_prompts_go_to">Your prompts go to %1$s.</string>
     <string name="settings_store_the_address_you_give">the address you give</string>
     <string name="settings_store_terms">Terms: %1$s</string>
+    <string name="settings_store_model_license">Licence: %1$s</string>
+    <string name="settings_store_model_license_accept">Installing this model accepts that licence.</string>
+    <string name="settings_store_model_license_none">The package names no licence for this model.</string>
     <string name="settings_store_address_https">Address (https)</string>
     <string name="settings_store_language_model_address">Language model address</string>
 

@@ -4,6 +4,14 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Models on your own device, and desktop updates (2026-12-30)
+
+- **Added** the Store lists language models that run on your own phone or computer and says which fit in memory. The desktop app can install and run them.
+- **Added** the desktop app can download an update, check it and open its installer when you ask.
+- **Added** on the desktop you can add the newest crash to the report you share with the maintainer.
+- **Added** you can keep training examples from refinement work, save them to a file and train with the new notebook. It is off unless you turn it on.
+- **Fixed** new screens that called a swarm a run, a step a job or a neighborhood a project.
+
 ## Smaller memory banks (2026-12-30)
 
 - **Changed** a memory bank takes about half the space at 100 sessions. Each vector is stored once and lists are packed.

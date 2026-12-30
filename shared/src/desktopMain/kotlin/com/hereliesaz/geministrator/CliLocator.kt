@@ -23,6 +23,8 @@ object CliLocator {
             "$home/.cargo/bin", "$home/go/bin", "$home/.grok/bin",
             environment["APPDATA"]?.let { "$it\\npm" },
             environment["LOCALAPPDATA"]?.let { "$it\\Programs" },
+            // Where winget links the programs it installs (llama.cpp).
+            environment["LOCALAPPDATA"]?.let { "$it\\Microsoft\\WinGet\\Links" },
             // Where the vendors' Windows scripts put Antigravity, Cursor and Muse.
             environment["LOCALAPPDATA"]?.let { "$it\\agy\\bin" },
             environment["LOCALAPPDATA"]?.let { "$it\\cursor-agent" },

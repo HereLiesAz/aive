@@ -46,7 +46,7 @@ internal class AndroidAzphaltHost(
     )
 
     val persistence = com.hereliesaz.geministrator.persistence.WorkflowPersistenceFactory.durable
-    private val modelInstaller = AndroidAzphaltModelPackageInstaller(appContext, httpClient)
+    private val modelInstaller = androidModelPackageInstaller(appContext, httpClient)
 
     val service = AzphaltStoreService(
         repository = repository,

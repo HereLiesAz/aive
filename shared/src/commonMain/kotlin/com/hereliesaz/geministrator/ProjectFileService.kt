@@ -3,6 +3,10 @@ package com.hereliesaz.geministrator
 const val IVE_FILE_EXTENSION: String = ".ive"
 const val IVE_MIME_TYPE: String = "application/vnd.theaive.project"
 
+/** The name offered for exported training examples, and its type. */
+const val TRAINING_EXAMPLES_FILE_NAME: String = "aive-training-examples.jsonl"
+const val TRAINING_EXAMPLES_MIME_TYPE: String = "application/x-ndjson"
+
 data class ProjectFileDescriptor(
     /** Stable location token understood by the platform service. */
     val id: String,
@@ -75,6 +79,12 @@ interface ProjectFileService {
 
     /** Save picker for a plain `.json` file. Null when the keeper cancelled or the platform has no save picker. Not remembered as a project file. */
     suspend fun saveJsonAs(fileName: String, content: String): ProjectFileDescriptor? = null
+
+    /**
+     * Save picker for training examples ([TRAINING_EXAMPLES_FILE_NAME], one JSON object per line). Null when the keeper cancelled or the platform
+     * has no save picker. Not remembered as a project file.
+     */
+    suspend fun saveTrainingExamplesAs(fileName: String, content: String): ProjectFileDescriptor? = null
 
     /** Open picker for a sealed memory backup; read once, not remembered. Null on cancellation or where the platform has no picker. */
     suspend fun chooseAndReadMemoryBackup(): ProjectFileReadResult? = null

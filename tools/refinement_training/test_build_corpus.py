@@ -155,6 +155,21 @@ class BuildCorpusTest(unittest.TestCase):
             self.assertEqual(config["specialist_id"], "refinement:level-2")
             self.assertTrue(all(not k.startswith("_") for k in json.loads(body.splitlines()[0])))
 
+    def test_several_saves_are_joined_and_an_overlap_counts_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            one, two = ladder_records("a", objective="A line\u2028break"), ladder_records("b", objective="B")
+            first, second = root / "first.jsonl", root / "second.jsonl"
+            # The level above is only in the first file, the level below it only in the second.
+            for path, records in ((first, one[:1] + two), (second, one[1:] + two)):
+                path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records), encoding="utf-8")
+            self.assertEqual(len(bc.merge_records([first, second])), 6)
+            out = root / "out"
+            self.assertEqual(bc.main(["--input", str(first), str(second), "--out", str(out)]), 0)
+            manifest = json.loads((out / "manifest.json").read_text())
+            self.assertEqual(manifest["levels"]["2"]["rows"], 2)
+            self.assertEqual(len(manifest["source_sha256"]), 2)
+
     def test_nothing_is_written_without_usable_rows_and_a_wrong_schema_is_refused(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -245,16 +245,16 @@ object HostedLlmProviders {
 
     const val A2A_PROTOCOL = "a2a"
 
-    /** An LFM3 model installed from the store and run on this device through LiteRT-LM; [HostedLlmProviderSpec.baseUrl] is its file. */
-    const val LOCAL_LFM3_PROTOCOL = "litertlm-lfm3"
+    /** A model installed from the store and run on this device through LiteRT-LM; [HostedLlmProviderSpec.baseUrl] is its file. */
+    const val LOCAL_MODEL_PROTOCOL = "litertlm"
 
     private fun localEntries(): List<HostedLlmProviderSpec> = InstalledLocalLlms.all().map { model ->
         HostedLlmProviderSpec(
             id = model.providerId,
             displayName = model.name,
             baseUrl = model.artifactPath,
-            defaultModel = "lfm3",
-            protocols = listOf(LOCAL_LFM3_PROTOCOL),
+            defaultModel = model.profile.format.chatFormat,
+            protocols = listOf(LOCAL_MODEL_PROTOCOL),
             keyOptional = true,
         )
     }
@@ -345,7 +345,7 @@ object HostedLlmProviders {
                 it.isEmpty() || it == ProviderCatalog.ANONYMOUS_CREDENTIAL
             },
         )
-        LOCAL_LFM3_PROTOCOL in spec.protocols -> TextLlmProvider(
+        LOCAL_MODEL_PROTOCOL in spec.protocols -> TextLlmProvider(
             id = AgentProviderId(spec.id),
             displayName = spec.displayName,
             api = LocalLfmModels.api(checkNotNull(InstalledLocalLlms.byProviderId(spec.id)) { "${spec.displayName} is no longer installed" }),

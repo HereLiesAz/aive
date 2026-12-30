@@ -74,6 +74,61 @@ class SettingsPanelTest {
     }
 
     @Test
+    fun theNewestCrashIsTheLastEntryWholeEvenWithBlankLinesInItsMessage() {
+        val log = "2026-12-29T10:00:00Z thread=main\nfirst\n\n2026-12-30T10:00:00.5Z thread=worker-1\nsecond\n\nstill second\n\tat A.kt\n\n"
+        assertEquals("2026-12-30T10:00:00.5Z thread=worker-1\nsecond\n\nstill second\n\tat A.kt", LocalCrashLogSetting.newestCrash(log))
+        assertEquals(null, LocalCrashLogSetting.newestCrash("\n"))
+        assertEquals(null, LocalCrashLogSetting(read = { null }, clear = {}).newest())
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun aCrashEntersTheReportOnlyWhileSharingIsOnAndIsNeverSentByThat() = runComposeUiTest {
+        var sent = 0
+        val share = com.hereliesaz.geministrator.share.MaintainerShare(
+            appVersion = "0.105.0.1", platform = "desktop", recall = { null }, settings = MapSettings(),
+            client = { sent++; error("nothing is sent by adding a note") },
+        )
+        val crash = "2026-12-30T10:00:00Z thread=main\njava.lang.IllegalStateException: the store broke"
+        val device = DeviceActions(localCrashLog = LocalCrashLogSetting(read = { crash }, clear = {}), share = share)
+        setContent { LoadAzphaltFonts(); HudCard { SectionMenu("Settings", SettingsActions(device = device), SettingsGroup.Settings, onClose = {}, startOn = SettingsSection.Device) } }
+        onNodeWithTag("device-diagnostics").performClick()
+        onNodeWithTag("device-crashlog-show").performClick()
+        onNodeWithTag("device-crashlog-report").performClick()
+        waitForIdle()
+        assertEquals(emptyList(), share.notes)
+        share.setEnabled(true)
+        onNodeWithTag("device-crashlog-report").performClick()
+        waitForIdle()
+        assertTrue("the store broke" in share.notes.single())
+        assertEquals(0, sent)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun trainingExamplesAreKeptOnlyOnceSwitchedOnAndLeaveOnlyInASavedFile() = runComposeUiTest {
+        val settings = MapSettings()
+        val store = com.hereliesaz.geministrator.workflow.refinement.SettingsLadderDatasetStore(settings)
+        val capture = com.hereliesaz.geministrator.workflow.refinement.LadderDatasetCapture(settings, store)
+        runBlocking {
+            store.append(listOf(com.hereliesaz.geministrator.workflow.refinement.LadderDatasetRecord(id = "r/a/level-1/a1", kind = "level", ladder = "r/a", taskId = "t", level = 1, total = 2, capturedAtEpochMillis = 1L)))
+        }
+        val saved = mutableListOf<Pair<String, String>>()
+        val device = DeviceActions(training = TrainingExamplesActions(capture) { name, content -> saved += name to content; ProjectFileDescriptor("x", name, "Documents") })
+        assertEquals(true, device.offered)
+        setContent { LoadAzphaltFonts(); HudCard { SectionMenu("Settings", SettingsActions(device = device), SettingsGroup.Settings, onClose = {}, startOn = SettingsSection.Device) } }
+        onNodeWithTag("device-diagnostics").performClick()
+        assertEquals(false, capture.enabled)
+        onNodeWithTag("device-training").performClick()
+        waitForIdle()
+        assertEquals(true, capture.enabled)
+        onNodeWithTag("device-training-save").performClick()
+        waitUntil { saved.isNotEmpty() }
+        assertEquals(TRAINING_EXAMPLES_FILE_NAME, saved.single().first)
+        assertTrue("r/a/level-1/a1" in saved.single().second)
+    }
+
+    @Test
     fun repositoryServicesAreListedOnlyWhereThePlatformOffersThem() {
         val none = RepositoryActions(emptySet(), emptySet(), { _, _ -> }, {})
         assertEquals(emptyList(), none.services)

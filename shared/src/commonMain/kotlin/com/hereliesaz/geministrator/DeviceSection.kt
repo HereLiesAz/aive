@@ -6,6 +6,10 @@ import com.hereliesaz.geministrator.resources.confirm_remove_model
 import com.hereliesaz.geministrator.resources.device_remote_relay_address
 import com.hereliesaz.geministrator.share.MaintainerShare
 import com.hereliesaz.geministrator.share.ShareRows
+import com.hereliesaz.geministrator.resources.device_crashlog_report
+import com.hereliesaz.geministrator.resources.device_crashlog_report_full
+import com.hereliesaz.geministrator.resources.device_crashlog_report_off
+import com.hereliesaz.geministrator.resources.device_crashlog_reported
 import com.hereliesaz.geministrator.resources.device_adapter_installed
 import com.hereliesaz.geministrator.resources.device_agent_server
 import com.hereliesaz.geministrator.resources.device_agent_server_detail
@@ -86,6 +90,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -125,13 +130,15 @@ internal class DeviceActions(
     val localCrashLog: LocalCrashLogSetting? = null,
     /** Opt-in sharing of delivery counts and typed notes with the maintainer (docs/PRIVACY.md). */
     val share: MaintainerShare? = null,
+    /** Training examples kept from work in refinement levels, off until turned on; null before the runtime has a capture. */
+    val training: TrainingExamplesActions? = null,
     /** Desktop loopback control API switch and token rotation (docs/MCP.md); null where unavailable. */
     val controlApi: ControlApiSetting? = null,
 ) {
     /** There is something here to show. */
     val offered: Boolean
         get() = planner != null || specialists != null || smallTasks?.modelInstalled == true || agentServer != null || remote != null ||
-            crash != null || limits.remote != null || limits.localAgents != null || motion || textSize || localCrashLog != null || share != null || controlApi != null
+            crash != null || limits.remote != null || limits.localAgents != null || motion || textSize || localCrashLog != null || share != null || controlApi != null || training != null
 }
 
 data class ControlApiSetting(
@@ -176,13 +183,15 @@ internal fun DeviceSection(device: DeviceActions) {
                     device.limits.remote?.let { Text(platformLimitText(it, remote = true), style = deviceDim) }
                     device.limits.localAgents?.let { Text(platformLimitLocalAgentsText(it), style = deviceDim) }
                 },
-                if (device.crash == null && device.localCrashLog == null && device.share == null) null
+                if (device.crash == null && device.localCrashLog == null && device.share == null && device.training == null) null
                 else MenuScreen(stringResource(Res.string.device_row_diagnostics), stringResource(Res.string.device_row_diagnostics_detail), "device-diagnostics") {
                     device.crash?.let { crash ->
                         DeviceSwitch(stringResource(Res.string.device_crash_send), crash.enabled, "device-crash", detail = crash.payloadPreview()?.let { stringResource(Res.string.device_crash_waiting, it) } ?: stringResource(Res.string.device_crash_detail), onChange = crash.onEnabledChange)
                     }
-                    device.localCrashLog?.let { LocalCrashLogRows(it) }
-                    device.share?.let { ShareRows(it) }
+                    var crashNotes by remember { mutableStateOf(0) }
+                    device.localCrashLog?.let { LocalCrashLogRows(it, device.share) { crashNotes++ } }
+                    device.share?.let { ShareRows(it, crashNotes) }
+                    device.training?.let { TrainingExamplesRows(it) }
                 },
             ),
         )
@@ -253,9 +262,13 @@ internal fun TextSizeRow() {
     }
 }
 
-/** The crash log on this computer: nothing is read until the keeper asks to see it, and nothing is ever sent. */
+/**
+ * The crash log on this computer: nothing is read until the keeper asks to see it. While they share with the maintainer ([share]), the newest
+ * crash can be put in that report as a note, where it is shown before it is sent and goes only by the report's own Send.
+ */
 @Composable
-private fun LocalCrashLogRows(log: LocalCrashLogSetting) {
+private fun LocalCrashLogRows(log: LocalCrashLogSetting, share: MaintainerShare?, onNoted: () -> Unit) {
+    var noted by remember { mutableStateOf<StringResource?>(null) }
     var shown by remember { mutableStateOf<String?>(null) }
     var looked by remember { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -264,12 +277,22 @@ private fun LocalCrashLogRows(log: LocalCrashLogSetting) {
         Text(stringResource(Res.string.device_crashlog_detail), style = deviceDim)
         Row {
             HudAction(stringResource(if (looked) Res.string.device_crashlog_hide else Res.string.device_crashlog_show), {
-                if (looked) { looked = false; shown = null } else { shown = log.read(); looked = true }
+                if (looked) { looked = false; shown = null; noted = null } else { shown = log.read(); looked = true }
             }, tag = "device-crashlog-show")
             if (looked && shown != null) {
                 HudAction(stringResource(Res.string.device_crashlog_copy), { clipboard.setText(androidx.compose.ui.text.AnnotatedString(shown.orEmpty())) }, tag = "device-crashlog-copy")
                 ConfirmAction(stringResource(Res.string.device_crashlog_clear), stringResource(Res.string.confirm_erase_crashlog), "device-crashlog-clear") { log.clear(); shown = null; looked = true }
             }
+        }
+        if (share != null && looked && shown != null) {
+            HudAction(stringResource(Res.string.device_crashlog_report), {
+                noted = when {
+                    !share.enabled -> Res.string.device_crashlog_report_off
+                    log.newest()?.let(share::addNote) == true -> { onNoted(); Res.string.device_crashlog_reported }
+                    else -> Res.string.device_crashlog_report_full
+                }
+            }, tag = "device-crashlog-report")
+            noted?.let { Text(stringResource(it), style = deviceDim, modifier = Modifier.testTag("device-crashlog-noted")) }
         }
         if (looked) Text(shown ?: stringResource(Res.string.device_crashlog_empty), style = deviceDim, modifier = Modifier.testTag("device-crashlog-text"))
     }

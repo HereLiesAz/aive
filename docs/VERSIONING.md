@@ -99,6 +99,9 @@ a version component). Because BUILD is
 `github.run_number`, desktop packaging will stop building once the run number exceeds 65535 unless the
 encoding is revised.
 
+The running app reads its own version back from the installer's (`DesktopUpdateOffer.LINE_FACTOR`) to tell whether a release is newer.
+`DesktopUpdateOfferEncodingTest` fails if the two factors ever differ.
+
 ## Saved runs and newer entries
 
 `VerificationPolicy.Deterministic` (a step's compiled output check) is an additive entry of a stored type. A build that does not know it cannot read a saved swarm or run that holds one, so after a swarm that uses it has been saved, going back to an older build means starting that swarm again. `TaskDefinition.optional` and `TaskRun.lastFailure` are new fields with defaults and read as before in older data.

@@ -333,6 +333,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+
+    // Robolectric reads the app's merged manifest, strings and drawables.
+    testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
 // BITCOS is the only Android native runtime.
@@ -376,6 +379,8 @@ dependencies {
     // The unit tests hand an in-memory Settings to what would otherwise open the device's store.
     testImplementation(libs.multiplatform.settings)
     testImplementation(libs.multiplatform.settings.test)
+    // The service tests run Android's own framework classes on the JVM.
+    testImplementation(libs.robolectric)
 }
 
 // The host JNA jar carries libjnidispatch for the JVM; the JNA AAR only has the Android ABIs and wins when both are declared, so the

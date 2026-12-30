@@ -622,7 +622,7 @@ object ProviderCatalog {
         displayName = model.name + " (on this device)",
         apiKeyUrl = "",
         credentialLabel = "",
-        description = "Runs on this device, installed from the Store: no key, no network, nothing leaves the phone. " +
+        description = "Runs on this device, installed from the Store: no key, no network, nothing leaves the device. " +
             "Small and slow next to a hosted model, and it needs about ${(model.profile.minRamMegabytes + 1023) / 1024} GB of free memory while it works. " +
             "Used only by roles that prefer it.",
         descriptionRes = Res.string.catalog_local_model_description,

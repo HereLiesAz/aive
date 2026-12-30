@@ -192,7 +192,7 @@ class OpenAiCompatibleChatApiTest {
             com.hereliesaz.geministrator.providers.lfm.InstalledLocalLlm("com.example.lfm", "LFM3 1.7B", "/m/lfm.litertlm"),
         )
         val spec = HostedLlmProviders.entry("local:com.example.lfm")!!
-        assertEquals(listOf(HostedLlmProviders.LOCAL_LFM3_PROTOCOL), spec.protocols)
+        assertEquals(listOf(HostedLlmProviders.LOCAL_MODEL_PROTOCOL), spec.protocols)
         assertEquals("/m/lfm.litertlm", spec.baseUrl)
         assertEquals(true, spec.keyOptional)
         com.hereliesaz.geministrator.providers.lfm.InstalledLocalLlms.remove("com.example.lfm")

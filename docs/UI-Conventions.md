@@ -41,7 +41,7 @@ Everything that acts on or for the Queen has one home (`QueenCard.kt`, `WorldPro
 | Let it take over / No | the takeover card |
 | Fix the Sources | the button above the chat while a Source has failed (the spend-stop line in the log keeps its own link: no button covers it) |
 | How much she says (Quiet, Helpful) | the Queen card's row of that name (its other row is About) |
-| An update's way in (open the release or the store) | its log line |
+| An update's way in (open the release or the store; on the desktop, download it, then open the installer) | its log line |
 
 ## One home for memory, and no 'now'
 

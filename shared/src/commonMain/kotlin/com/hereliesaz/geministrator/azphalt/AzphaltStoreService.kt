@@ -2,8 +2,15 @@ package com.hereliesaz.geministrator.azphalt
 
 import com.hereliesaz.geministrator.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+/** How many model packages' pages are read at once, and how many pages of listings at most. */
+private const val MODEL_READS_AT_ONCE = 6
+private const val MAX_MODEL_PAGES = 10
 
 data class AzphaltStoreSnapshot(
     val repository: AzphaltRepositoryIndex,
@@ -197,6 +204,25 @@ class AzphaltStoreService(
             page = page,
             pages = 1,
         )
+    }
+
+    /**
+     * The Store's language models that a device can run, each with what it takes. A listing does not say that, so each model package's own page
+     * is read; one that cannot be read is left out, and when none can the first failure is thrown.
+     */
+    suspend fun deviceModels(): List<DeviceModel> {
+        val listed = mutableListOf<AzphaltPackageSummary>()
+        var page = 1
+        do {
+            val found = repository.search(kinds = setOf("asset"), mediaDomains = setOf("model"), page = page)
+            listed += found.packages
+            page++
+        } while (page <= found.pages.coerceAtMost(MAX_MODEL_PAGES) && found.packages.isNotEmpty())
+        val read = listed.forShop().distinctBy(AzphaltPackageSummary::id).chunked(MODEL_READS_AT_ONCE).flatMap { some ->
+            coroutineScope { some.map { async { runCatchingCancellable { repository.detail(it.id) } } }.awaitAll() }
+        }
+        if (read.isNotEmpty() && read.all { it.isFailure }) read.first().getOrThrow()
+        return read.mapNotNull { it.getOrNull()?.let(::deviceModelOf) }
     }
 
     suspend fun installed(): List<InstalledAzphaltWorkflowPackage> = installStore.all()

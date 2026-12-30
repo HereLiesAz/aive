@@ -71,10 +71,11 @@ The target is in [collective cognition](architecture/COLLECTIVE_COGNITION.md). T
 ## 7. Models and training
 None of this blocks 1.0.
 
-- **Open, later.** A collection of models in the Azphalt Store that run on the keeper's own phone or laptop, and the app able to use them (asked for by the owner on 2026-12-30). Today a Store GGUF model runs only in the Android GitHub build ([local GGUF](Local-GGUF.md)); the desktop has no model installer, and the Google Play build does not have that runtime. To settle first: which models, and what the Play build may run.
-- **Open.** Capture for refinement training has no control and no notebook.
+- **Owner.** Publish the eight language model packages in `docs/azphalt-packages` (Qwen3 0.6B, 1.7B, 4B and 8B and gpt-oss-20b for llama.cpp; Qwen3 0.6B, 1.7B and 4B for LiteRT-LM). `npm install && npm run build` at the root makes unsigned `build/azp/<slug>-1.0.0.azp` files; `azp-sign-release` in the workflows repository signs them once they are in a release. Until then the Store's list is empty.
+- **Open.** The desktop app runs GGUF models with a `llama-server` the keeper has installed ([local GGUF](Local-GGUF.md)). It does not download one: a pinned build needs its checksum.
+- **Open.** The memory the LiteRT-LM packages ask for (Qwen3 0.6B and 4B) is an estimate, not a measurement.
 - **Open.** A release pipeline for small specialist models. No specialist is released: exact code does those jobs. Prompts 12 to 18 of [the orchestration layer](Orchestration_layer.md) were never run.
-- **Open.** BITCOS: the last push run of its workflow failed (2026-12-21, "Shared planner tests"). Fix it or retire `native/bitcos`. Its fused kernels and tokenizer are not built, and no model uses it ([BITCOS](architecture/BITCOS.md)).
+- **Open.** BITCOS: its fused kernels and tokenizer are not built, and no model uses it ([BITCOS](architecture/BITCOS.md)).
 - **Open.** The BitNet comparison needs BitNet models trained for the same tasks. None exist.
 
 ## 8. Rust
@@ -87,17 +88,14 @@ None of this blocks 1.0.
 Desktop reaches 1.0 after Android.
 
 - **Owner.** An Apple Developer ID to sign and notarize the .dmg, and a certificate to sign the .msi. The signing steps in CI follow.
-- **Open.** The desktop app says when a newer version exists (`DesktopUpdateCheck.kt`). It does not download or install it.
-- **Open.** The desktop crash log stays on the computer. Sending it needs an endpoint and a consent screen.
 - **Open.** Drop `includeAllModules = true` in `desktopApp/build.gradle.kts` after 1.0; it makes the installers larger.
-- **Open.** Android service classes have no tests. They need Robolectric or a device.
 
 ## 10. Built but never tried for real
 Each needs one real run. Write the result in the changelog and delete the line.
 
 **On a phone**
 - A hive of ten or more creatures: is the force-close gone, and do the lighter creatures and water look right?
-- "Run on this phone" for a Store model ([local GGUF](Local-GGUF.md)).
+- "Run on this device" for a Store model, on a phone and on a computer ([local GGUF](Local-GGUF.md)).
 - Deep sleep, the idle responsibilities and the mycelial layout, with the second embedder installed.
 - The script sandbox (Android 13 and later): turn it on, run an agent with a server connected, and read the `Script sandbox` lines in the Log tab. The timings decide whether it stays.
 - An MCP server that another app on the phone serves over HTTP; command-line agents; the switch that shares data with the maintainer.
