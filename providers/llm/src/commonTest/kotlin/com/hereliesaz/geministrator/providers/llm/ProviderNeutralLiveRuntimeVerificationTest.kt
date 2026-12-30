@@ -46,6 +46,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import com.hereliesaz.geministrator.workflow.isHeldAtContextTaintGate
 import com.hereliesaz.geministrator.workflow.isHeldAtEnginePlanGate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -251,7 +252,16 @@ class ProviderNeutralLiveRuntimeVerificationTest {
                 note = "Live runtime verification: retry the deterministic failure",
             )
 
-            val releaseGate = awaitLive(resumedRuntime, "verification/review/release gate") { live ->
+            // The verifier is an external service: what reads its output and can change something waits for a person
+            // to let that content in (docs/THREAT_MODEL.md, "Context provenance"). Both steps here do.
+            for ((taskId, label) in listOf(verificationTaskId to "verification", reviewTaskId to "review")) {
+                awaitLive(resumedRuntime, "$label's external-input gate") { live ->
+                    live.presentation.run.taskRuns.getValue(taskId).isHeldAtContextTaintGate()
+                }
+                resumedRuntime.approveTask(taskId)
+            }
+
+            val releaseGate = awaitLive(resumedRuntime, "release gate") { live ->
                 live.presentation.run.taskRuns.getValue(releaseTaskId).status == TaskRunStatus.AwaitingApproval
             }
             assertEquals(TaskRunStatus.Completed, releaseGate.presentation.run.taskRuns.getValue(failOnceTaskId).status)
