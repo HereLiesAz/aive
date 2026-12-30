@@ -104,7 +104,7 @@ class ImprovementAdoptionTest {
         val before = tasks()
         val step = com.hereliesaz.geministrator.domain.TaskDefinition(
             id = com.hereliesaz.geministrator.domain.TaskDefinitionId("habit-ci"), name = "Habit: github-action:ci.yml", objective = "Run it",
-            executor = com.hereliesaz.geministrator.domain.TaskExecutor.GitHubAction("ci.yml"),
+            roleId = null, executor = com.hereliesaz.geministrator.domain.TaskExecutor.GitHubAction("ci.yml"),
         )
 
         assertIs<AdoptionResult.Cannot>(adoption.adopt("h1"), "without a hive nothing is added, so nothing is adopted")
