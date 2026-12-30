@@ -65,6 +65,10 @@ aive eval --arrangements --go --claims --out arrangements.jsonl
 
 The tenth is `alone`: one agent with the same tokens.
 
+It also says what became of each opening claim (stage 4, claims and feeding, here only): how many claims someone quoted, which is what
+their authors are fed by, and what share of wrong and of right claims **fell**. A claim has fallen when nobody in its line who held its
+answer to begin with holds it at the end. A quotation shorter than 12 characters does not count. Built 2026-12-30, not compiled or run.
+
 Every agent gets the same kind of prompt: what is at issue, what has been said, and what it answers. None is told what it is, what to aim for or that it is tested.
 
 Choices the design did not fix, so say to change any:
