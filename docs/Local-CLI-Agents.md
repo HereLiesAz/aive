@@ -48,6 +48,33 @@ A missing CLI can be installed when asked (`aive agents install`): `npm install 
 
 A joined session of another program (docs/MCP.md, "A session that writes a repository") reuses steps 2, 7 and 8 above rather than a second copy: the same worktree on a new branch `aive/cli-session-<task>-<id>`, git with hooks off and the fixed identity, a change to `.git`, `.gitattributes` or `.gitmodules` refused, a symbolic link refused, the branch kept only when it holds a commit. The difference is who writes: the session sends a validated change and the app applies and commits it (`SessionRepoWorkspaces`); no program runs in the worktree.
 
+## Model and thinking
+
+An agent that is turned on has a **Model and thinking** row (Evolve › Sources › the vendor › the agent, and Evolve › Local agents). Nothing chosen adds
+nothing to its command line. A choice adds the program's own flags (`CliModelOptions` on each `CliAgentSpec`):
+
+| CLI | Model | Thinking | Lists its models with |
+| --- | --- | --- | --- |
+| Claude Code | `--model` | `--effort` | (typed) |
+| Codex | `--model` | `--effort` | `codex debug models` |
+| Gemini CLI | `--model` | none | `--list-models` |
+| Antigravity | `--model` | `--effort` | `models` |
+| Grok Build | `--model` | `--reasoning-effort` | `models` |
+| Copilot | `--model` | `--reasoning-effort` | (typed) |
+| Cursor | `--model` | in the name: `model[effort=high]` | `models` |
+| Amp | `--model` | `--effort`, only with a model | `models` |
+| Muse Code | `--model` | `--reasoning-effort` | (typed) |
+| Kilo Code, OpenCode | `--model` | `--variant` | `models` |
+| Aider | `--model` | `--reasoning-effort` | (typed) |
+| Crush | `--model` | `--reasoning-effort` | `models` |
+| Qwen Code, Goose | `--model` | none | (typed) |
+
+- The flags come from each program's `--help` (Antigravity's from its documentation), December 2026. No run was made with a signed-in account: press
+  **Test** after a change, and a flag your version does not take shows there.
+- The list is asked only of an agent that is on, and only on a computer. On a phone the model is typed.
+- Typed names hold letters, digits and `@ ~ . _ : / + -`, and never begin with a dash, so a name cannot become another option.
+- On Windows, a program that npm installed as a `.cmd` file refuses Cursor's `[effort=…]`: choose a model without an amount there.
+
 ## Role kits
 
 A CLI can work as one of The Aive's roles. For a task that names a role, the app writes that role's **kit** into the run's own worktree before the CLI starts: the skill, agent or instruction file in that vendor's own project-scoped format, built from the role itself (its name, description, instructions, and whether the work may write files; `RoleKit`). It is on by default and needs no setting; nothing touches your own CLI setup. The kit is taken out of the worktree again before anything is committed, so it is never on the task's branch, and the worktree goes with it. Nothing the app writes is ever an executable.

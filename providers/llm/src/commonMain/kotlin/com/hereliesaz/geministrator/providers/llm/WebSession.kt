@@ -2,6 +2,8 @@ package com.hereliesaz.geministrator.providers.llm
 
 import com.hereliesaz.geministrator.WebSessionAccounts
 import com.hereliesaz.geministrator.WebSessionAccountsHost
+import com.hereliesaz.geministrator.ModelChoice
+import com.hereliesaz.geministrator.ModelChoices
 import com.hereliesaz.geministrator.WebVendor
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.delay
@@ -61,6 +63,8 @@ class WebSessionApi internal constructor(
     private val now: () -> Long,
     private val pause: suspend (Long) -> Unit,
     private val retryPrivateAfterMillis: Long = 10 * 60_000L,
+    /** The model and thinking the keeper chose for this account, by the names its page shows. */
+    private val choice: () -> ModelChoice = { ModelChoices.of(vendor.providerId) },
 ) : TextGenerationApi {
     constructor(
         vendor: WebVendor,
@@ -88,11 +92,16 @@ class WebSessionApi internal constructor(
         require(question.isNotEmpty()) { "${vendor.displayName} needs a question" }
         val cookies = platform.cookieHeader(vendor)
             ?: throw WebSessionExpired(vendor)
+        val chosen = choice()
+        // The service takes a model by its id only, and an amount of thinking not at all; both can be picked on the page.
+        val modelId = chosen.model?.takeIf { privateRoute.takesModel && MODEL_ID.matches(it) }
+        val privateCan = chosen.thinking == null && modelId == chosen.model
         val refusedAt = privateRefusedAt
-        if (refusedAt == null || now() - refusedAt >= retryPrivateAfterMillis) {
+        if (privateCan && (refusedAt == null || now() - refusedAt >= retryPrivateAfterMillis)) {
             try {
-                val text = privateRoute.ask(question, cookies)
+                val text = privateRoute.ask(question, cookies, modelId)
                 privateRefusedAt = null
+                ModelChoices.note(vendor.providerId, null)
                 lastRoute = WebRoute.Private
                 return TextGenerationResult(text = text)
             } catch (refused: WebRouteRefused) {
@@ -100,9 +109,16 @@ class WebSessionApi internal constructor(
                 privateRefusedAt = now()
             }
         }
-        val text = platform.withChat(vendor) { page -> WebChatDriver.ask(vendor, page, question, timeoutMillis, now, pause) }
+        val text = platform.withChat(vendor) { page ->
+            WebChatDriver.ask(vendor, page, question, timeoutMillis, now, pause, choice = chosen) { ModelChoices.note(vendor.providerId, it) }
+        }
         lastRoute = WebRoute.Page
         return TextGenerationResult(text = text)
+    }
+
+    private companion object {
+        /** An id as a service writes it ("claude-opus-5-6"), and not a name as a page shows it ("Opus 5.6"). */
+        val MODEL_ID = Regex("[a-z0-9]+([.-][a-z0-9]+)+")
     }
 }
 

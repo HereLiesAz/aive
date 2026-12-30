@@ -561,18 +561,22 @@ private fun SourceDetail(entry: ProviderCatalogEntry, actions: SourcesActions, o
                             )
                             if (on && open) {
                                 MemberSwitch(member)
-                                ConfirmAction(stringResource(Res.string.settings_sources_remove_this), stringResource(Res.string.confirm_remove_source, member.displayName), "source-disconnect-$target", glyph = HudGlyph.Close) { ProviderEnablement.set(target, true); actions.disconnect(target) }
+                                ModelChoiceRows(target)
+                                ConfirmAction(stringResource(Res.string.settings_sources_remove_this), stringResource(Res.string.confirm_remove_source, member.displayName), "source-disconnect-$target", glyph = HudGlyph.Close) { ProviderEnablement.set(target, true); ModelChoices.clear(target); actions.disconnect(target) }
                             }
                         }
                     }
                 }
             }
         }
+        // Once for the Source, whichever way in answers through its API. An agent's and a web account's stand in their own rows.
+        if (linked && modelChoiceKind(entry.id) == ModelChoiceKind.Api) SectionItem { ModelChoiceRows(entry.id) }
         if (linked) ConfirmAction(
             stringResource(Res.string.settings_sources_remove_this), stringResource(Res.string.confirm_remove_source, entry.displayName),
             "source-disconnect-${entry.id}", glyph = HudGlyph.Close,
         ) {
             ProviderEnablement.set(entry.id, true)
+            ModelChoices.clear(entry.id)
             // A web account's kept session goes with it.
             WebVendor.byProviderId(entry.id)?.let { vendor -> webPlatform?.signOut(vendor) }
             actions.disconnect(entry.id)
@@ -645,8 +649,9 @@ private fun WebAccountRow(
         // An expired session's row signs in, so its switch and sign out are drawn without being asked for.
         if (linked && (open || expired)) {
             if (switch) MemberSwitch(entry)
+            ModelChoiceRows(entry.id)
             if (!expired) HudAction(stringResource(Res.string.settings_sources_sign_in_again), signIn, glyph = HudGlyph.Link, tag = "source-resignin-${entry.id}")
-            ConfirmAction(stringResource(Res.string.settings_sources_sign_out), stringResource(Res.string.confirm_sign_out_source, vendor.displayName), "source-signout-${entry.id}", glyph = HudGlyph.Close) { platform.signOut(vendor); actions.disconnect(entry.id) }
+            ConfirmAction(stringResource(Res.string.settings_sources_sign_out), stringResource(Res.string.confirm_sign_out_source, vendor.displayName), "source-signout-${entry.id}", glyph = HudGlyph.Close) { platform.signOut(vendor); ModelChoices.clear(entry.id); actions.disconnect(entry.id) }
         }
     }
 }

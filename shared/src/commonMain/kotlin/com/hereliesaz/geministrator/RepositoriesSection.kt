@@ -8,6 +8,8 @@ import com.hereliesaz.geministrator.resources.repo_make_token
 import com.hereliesaz.geministrator.resources.repo_disconnect
 import com.hereliesaz.geministrator.resources.repo_connected
 import com.hereliesaz.geministrator.resources.Res
+import com.hereliesaz.geministrator.resources.model_choice_opencode
+import com.hereliesaz.geministrator.resources.model_choice_opencode_note
 import com.hereliesaz.geministrator.resources.repo_github_failed
 import com.hereliesaz.geministrator.resources.repo_github_open
 import com.hereliesaz.geministrator.resources.repo_github_sign_in
@@ -100,6 +102,8 @@ private fun ServiceRow(service: RepositoryServiceCatalogEntry, connected: Boolea
         Text(service.descriptionText(), style = dim)
         if (connected) {
             GitHubIdentity.account?.takeIf { kept != null && it.credential == kept.hashCode() }?.let { SignedInAs(it) }
+            // The free agent that works through this connection has no page of its own, so its model is chosen where it is connected.
+            if (service.id == RepositoryServiceCatalog.GITHUB_ID) ModelChoiceRows(OPENCODE_ACTIONS_ID, title = stringResource(Res.string.model_choice_opencode), note = stringResource(Res.string.model_choice_opencode_note))
             ConfirmAction(stringResource(Res.string.repo_disconnect), stringResource(Res.string.confirm_disconnect_repo, service.displayName), "repo-disconnect-${service.id}") {
                 repositories.disconnect(service.id)
                 if (service.id == RepositoryServiceCatalog.GITHUB_ID) GitHubIdentity.account = null

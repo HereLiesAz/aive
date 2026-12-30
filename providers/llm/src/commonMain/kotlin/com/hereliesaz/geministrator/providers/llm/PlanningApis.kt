@@ -19,10 +19,10 @@ fun configuredPlanningApi(credentials: Map<String, String>): TextGenerationApi? 
     fun key(id: String): LlmApiKeyProvider? =
         usable[id]?.trim()?.takeIf(String::isNotEmpty)?.let { value -> LlmApiKeyProvider { value } }
 
-    key(ProviderCatalog.GEMINI_ID)?.let { return GeminiGenerateContentApi(it).metered(ProviderCatalog.GEMINI_ID) }
-    key(ProviderCatalog.OPENAI_ID)?.let { return OpenAiResponsesApi(it).metered(ProviderCatalog.OPENAI_ID) }
-    key(ProviderCatalog.ANTHROPIC_ID)?.let { return AnthropicMessagesApi(it).metered(ProviderCatalog.ANTHROPIC_ID) }
-    key(ProviderCatalog.XAI_ID)?.let { return XaiResponsesApi(it).metered(ProviderCatalog.XAI_ID) }
+    key(ProviderCatalog.GEMINI_ID)?.let { return NativeLlmApis.gemini(it).metered(ProviderCatalog.GEMINI_ID) }
+    key(ProviderCatalog.OPENAI_ID)?.let { return NativeLlmApis.openAi(it).metered(ProviderCatalog.OPENAI_ID) }
+    key(ProviderCatalog.ANTHROPIC_ID)?.let { return NativeLlmApis.anthropic(it).metered(ProviderCatalog.ANTHROPIC_ID) }
+    key(ProviderCatalog.XAI_ID)?.let { return NativeLlmApis.xai(it).metered(ProviderCatalog.XAI_ID) }
     return HostedLlmProviders.entries.firstNotNullOfOrNull { spec ->
         usable[spec.id]?.trim()?.takeIf(String::isNotEmpty)?.let { credential ->
             runCatching { HostedLlmProviders.textApi(spec, credential).metered(spec.id) }.getOrNull()
@@ -43,10 +43,10 @@ fun configuredPlanningApis(linked: Map<String, String>): List<PlanningApiEntry> 
         usable[id]?.trim()?.takeIf(String::isNotEmpty)?.let { value -> LlmApiKeyProvider { value } }
     fun name(id: String) = ProviderCatalog.entry(id)?.displayName ?: id
     val built = buildList {
-        key(ProviderCatalog.GEMINI_ID)?.let { add(PlanningApiEntry(ProviderCatalog.GEMINI_ID, name(ProviderCatalog.GEMINI_ID), GeminiGenerateContentApi(it).metered(ProviderCatalog.GEMINI_ID))) }
-        key(ProviderCatalog.OPENAI_ID)?.let { add(PlanningApiEntry(ProviderCatalog.OPENAI_ID, name(ProviderCatalog.OPENAI_ID), OpenAiResponsesApi(it).metered(ProviderCatalog.OPENAI_ID))) }
-        key(ProviderCatalog.ANTHROPIC_ID)?.let { add(PlanningApiEntry(ProviderCatalog.ANTHROPIC_ID, name(ProviderCatalog.ANTHROPIC_ID), AnthropicMessagesApi(it).metered(ProviderCatalog.ANTHROPIC_ID))) }
-        key(ProviderCatalog.XAI_ID)?.let { add(PlanningApiEntry(ProviderCatalog.XAI_ID, name(ProviderCatalog.XAI_ID), XaiResponsesApi(it).metered(ProviderCatalog.XAI_ID))) }
+        key(ProviderCatalog.GEMINI_ID)?.let { add(PlanningApiEntry(ProviderCatalog.GEMINI_ID, name(ProviderCatalog.GEMINI_ID), NativeLlmApis.gemini(it).metered(ProviderCatalog.GEMINI_ID))) }
+        key(ProviderCatalog.OPENAI_ID)?.let { add(PlanningApiEntry(ProviderCatalog.OPENAI_ID, name(ProviderCatalog.OPENAI_ID), NativeLlmApis.openAi(it).metered(ProviderCatalog.OPENAI_ID))) }
+        key(ProviderCatalog.ANTHROPIC_ID)?.let { add(PlanningApiEntry(ProviderCatalog.ANTHROPIC_ID, name(ProviderCatalog.ANTHROPIC_ID), NativeLlmApis.anthropic(it).metered(ProviderCatalog.ANTHROPIC_ID))) }
+        key(ProviderCatalog.XAI_ID)?.let { add(PlanningApiEntry(ProviderCatalog.XAI_ID, name(ProviderCatalog.XAI_ID), NativeLlmApis.xai(it).metered(ProviderCatalog.XAI_ID))) }
         HostedLlmProviders.entries.forEach { spec ->
             usable[spec.id]?.trim()?.takeIf(String::isNotEmpty)?.let { secret ->
                 runCatching { HostedLlmProviders.textApi(spec, secret) }.getOrNull()
@@ -67,7 +67,8 @@ fun configuredPlanningRuntime(linked: Map<String, String>): OrchestrationAgentRu
 
 /**
  * The text API a hosted memory stage should use: [providerId] (a ProviderCatalog id) with an optional
- * [model] override, or the planning default when [providerId] is null. Null when that provider is
+ * [model] override, or the planning default when [providerId] is null. Without a [model] it is the one
+ * the keeper chose on the Source's page, as for any other use of it. Null when that provider is
  * not configured (keyless hosted providers need no credential).
  */
 fun memoryTextApi(credentials: Map<String, String>, providerId: String?, model: String?): TextGenerationApi? {
@@ -76,13 +77,13 @@ fun memoryTextApi(credentials: Map<String, String>, providerId: String?, model: 
     val credential = credentials[providerId]?.trim()?.takeIf(String::isNotEmpty)
     fun key() = credential?.let { value -> LlmApiKeyProvider { value } }
     return when (providerId) {
-        ProviderCatalog.GEMINI_ID -> key()?.let { if (model != null) GeminiGenerateContentApi(it, model = model) else GeminiGenerateContentApi(it) }?.metered(providerId)
-        ProviderCatalog.OPENAI_ID -> key()?.let { if (model != null) OpenAiResponsesApi(it, model = model) else OpenAiResponsesApi(it) }?.metered(providerId)
-        ProviderCatalog.ANTHROPIC_ID -> key()?.let { if (model != null) AnthropicMessagesApi(it, model = model) else AnthropicMessagesApi(it) }?.metered(providerId)
-        ProviderCatalog.XAI_ID -> key()?.let { if (model != null) XaiResponsesApi(it, model = model) else XaiResponsesApi(it) }?.metered(providerId)
+        ProviderCatalog.GEMINI_ID -> key()?.let { NativeLlmApis.gemini(it, model) }?.metered(providerId)
+        ProviderCatalog.OPENAI_ID -> key()?.let { NativeLlmApis.openAi(it, model) }?.metered(providerId)
+        ProviderCatalog.ANTHROPIC_ID -> key()?.let { NativeLlmApis.anthropic(it, model) }?.metered(providerId)
+        ProviderCatalog.XAI_ID -> key()?.let { NativeLlmApis.xai(it, model) }?.metered(providerId)
         else -> HostedLlmProviders.entries.firstOrNull { it.id == providerId }?.let { spec ->
             val usable = credential ?: if (spec.keyOptional) ProviderCatalog.ANONYMOUS_CREDENTIAL else return null
-            runCatching { HostedLlmProviders.textApi(spec, usable, model ?: spec.defaultModel).metered(providerId) }.getOrNull()
+            runCatching { HostedLlmProviders.textApi(spec, usable, model).metered(providerId) }.getOrNull()
         }
     }
 }

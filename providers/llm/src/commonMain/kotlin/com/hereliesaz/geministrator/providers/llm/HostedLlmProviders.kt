@@ -1,5 +1,6 @@
 package com.hereliesaz.geministrator.providers.llm
 
+import com.hereliesaz.geministrator.ModelChoice
 import com.hereliesaz.geministrator.WebVendor
 import com.hereliesaz.geministrator.ProviderCatalog
 import com.hereliesaz.geministrator.a2a.A2aAgentConnections
@@ -331,7 +332,8 @@ object HostedLlmProviders {
     fun create(
         spec: HostedLlmProviderSpec,
         credential: String,
-        model: String = spec.defaultModel,
+        /** Null for the keeper's choice; see [textApi]. */
+        model: String? = null,
         /** MCP tools for runs on this provider (docs/architecture/MCP_HOST.md); null offers none. */
         tools: McpToolSource? = null,
     ): AgentProvider = when {
@@ -417,13 +419,35 @@ object HostedLlmProviders {
     /**
      * The raw chat API behind a hosted provider, for callers that need text generation only.
      * [credential] is the stored value: an API key, `ACCOUNT_ID:API_TOKEN` for account-scoped
-     * providers, or [ProviderCatalog.ANONYMOUS_CREDENTIAL] for keyless use.
+     * providers, or [ProviderCatalog.ANONYMOUS_CREDENTIAL] for keyless use. With no [model], the model and thinking are the
+     * ones the keeper chose for the Source; a named one is used as it is.
      */
     fun textApi(
         spec: HostedLlmProviderSpec,
         credential: String,
-        model: String = spec.defaultModel,
+        model: String? = null,
     ): TextGenerationApi {
+        val endpoint = endpoint(spec, credential)
+        fun api(choice: ModelChoice) = OpenAiCompatibleChatApi(
+            apiKeyProvider = LlmApiKeyProvider { endpoint.key },
+            model = choice.model ?: spec.defaultModel,
+            baseUrl = endpoint.baseUrl,
+            extraHeaders = spec.extraHeaders,
+            requireApiKey = !spec.keyOptional,
+            maxOutputTokenCap = spec.maxOutputTokens,
+            // Used without a key, a free tier cannot bill.
+            freeOfCharge = endpoint.anonymous && spec.keyOptional,
+            thinking = choice.amount,
+            thinkingWire = ThinkingWire.of(spec.id),
+            onThinkingRefused = thinkingRefused(spec.id),
+        )
+        return if (model != null) api(ModelChoice(model)) else ChosenModelApi(spec.id, build = ::api)
+    }
+
+    /** Where a hosted provider is reached with a stored credential, and with which key (blank when [anonymous]). */
+    internal class Endpoint(val baseUrl: String, val key: String, val anonymous: Boolean)
+
+    internal fun endpoint(spec: HostedLlmProviderSpec, credential: String): Endpoint {
         require("openai-chat" in spec.protocols) { "${spec.displayName} does not expose OpenAI chat" }
         val clean = credential.trim()
         val anonymous = clean.isEmpty() || clean == ProviderCatalog.ANONYMOUS_CREDENTIAL
@@ -443,16 +467,7 @@ object HostedLlmProviders {
         } else {
             spec.baseUrl to if (anonymous) "" else clean
         }
-        return OpenAiCompatibleChatApi(
-            apiKeyProvider = LlmApiKeyProvider { key },
-            model = model,
-            baseUrl = baseUrl,
-            extraHeaders = spec.extraHeaders,
-            requireApiKey = !spec.keyOptional,
-            maxOutputTokenCap = spec.maxOutputTokens,
-            // Used without a key, a free tier cannot bill.
-            freeOfCharge = anonymous && spec.keyOptional,
-        )
+        return Endpoint(baseUrl, key, anonymous)
     }
 
     /** Build every hosted provider whose credential is currently configured. */

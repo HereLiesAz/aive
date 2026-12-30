@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.providers.llm
 
+import com.hereliesaz.geministrator.ModelChoice
+import com.hereliesaz.geministrator.ModelChoiceProblem
 import com.hereliesaz.geministrator.WebVendor
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -41,6 +43,110 @@ internal object WebChatDriver {
 
     fun busySelector(vendor: WebVendor): String = vendor.busySelector
 
+    /** Shared by the scripts below: how a name is compared, what counts as seen, and a press the menus of these pages answer to. */
+    private const val MENU_HELPERS = """
+        function plain(t) { return (t || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); }
+        function seen(e) { return !!(e && e.getClientRects().length); }
+        function name(e) { return plain((e.innerText || e.getAttribute('aria-label') || '').trim().split('\n')[0]); }
+        function on(e) { return e.getAttribute('aria-checked') === 'true' || e.getAttribute('aria-pressed') === 'true' || /^(checked|on)$/.test(e.getAttribute('data-state') || ''); }
+        function press(e) {
+            ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(function(kind) {
+                var type = kind.indexOf('pointer') === 0 && window.PointerEvent ? PointerEvent : MouseEvent;
+                e.dispatchEvent(new type(kind, { bubbles: true, cancelable: true, button: 0, view: window }));
+            });
+            e.click();
+        }
+        function same(a, b) { return a === b || (a.length > 2 && b.length > 2 && (a.slice(-b.length) === b || b.slice(-a.length) === a)); }
+        function find(list, wanted) {
+            if (!wanted) return null;
+            var named = list.filter(function(e) { return name(e) === wanted; });
+            if (!named.length) named = list.filter(function(e) { return same(name(e), wanted); });
+            if (!named.length) {
+                named = list.filter(function(e) { return name(e).indexOf(wanted) === 0; });
+                if (named.length > 1) named = [];
+            }
+            return named[0] || null;
+        }
+        function all(selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)).filter(seen); }"""
+
+    /** What the entries of an open menu are, on any of these pages. */
+    private const val MENU_ITEMS =
+        "[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=option], [role=menu] button, [role=listbox] li, .mat-mdc-menu-item"
+
+    /** Where a page keeps the amount of thinking when that is not in its model menu. */
+    private const val THINKING_MENU =
+        "button[aria-label*='thinking' i], button[aria-label*='effort' i], button[aria-label*='reasoning' i], [data-testid*='thinking' i], [data-testid*='effort' i]"
+
+    /** Opens the menu [selector] finds: `set` when it already shows [wanted], `open` when it was pressed, `` when it is not there. */
+    fun openMenuScript(selector: String, wanted: String): String = """(function(){$MENU_HELPERS
+        var menu = all(${literal(selector)})[0];
+        if (!menu) return '';
+        var wanted = plain(${literal(wanted)});
+        if (wanted && name(menu) === wanted) return 'set';
+        press(menu);
+        return 'open';
+    })()"""
+
+    /** Picks [wanted] in the open menu: `picked`, `more` when it opened a further menu to look in, or `` when it is not (yet) there. */
+    fun pickScript(wanted: String): String = """(function(){$MENU_HELPERS
+        var items = all(${literal(MENU_ITEMS)});
+        var item = find(items, plain(${literal(wanted)}));
+        if (item) { if (!on(item)) press(item); return 'picked'; }
+        var more = items.filter(function(e) { return e.getAttribute('aria-haspopup') && !e.dataset.aiveOpened && /^(more|other|all)?(models|thinking|effort|reasoning)/.test(name(e)); })[0];
+        if (!more) return '';
+        more.dataset.aiveOpened = '1';
+        press(more);
+        return 'more';
+    })()"""
+
+    /** Turns on the button or switch that stands on the page under exactly the name [wanted]: `picked`, or `` when there is none. */
+    fun switchScript(wanted: String): String = """(function(){$MENU_HELPERS
+        var found = all('button, [role=switch], [role=radio], [role=checkbox]').filter(function(e) { return name(e) && name(e) === plain(${literal(wanted)}); })[0];
+        if (!found) return '';
+        if (!on(found)) press(found);
+        return 'picked';
+    })()"""
+
+    private const val CLOSE_MENU = """(function(){
+        (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+        return '';
+    })()"""
+
+    private suspend fun pickInMenu(page: AiModePage, selector: String, wanted: String, pause: suspend (Long) -> Unit): Boolean {
+        when (page.evaluate(openMenuScript(selector, wanted))) {
+            "set" -> return true
+            "open" -> Unit
+            else -> return false
+        }
+        var picked = false
+        for (look in 1..MENU_LOOKS) {
+            pause(MENU_PAUSE_MILLIS)
+            picked = page.evaluate(pickScript(wanted)) == "picked"
+            if (picked) break
+        }
+        pause(MENU_PAUSE_MILLIS)
+        page.evaluate(CLOSE_MENU)
+        return picked
+    }
+
+    /**
+     * Picks what the keeper chose, by the names the page shows, before the question is sent. A name that is not there is no reason to lose
+     * the answer: the site's own choice stands, and what was missing is returned so that it can be said.
+     */
+    internal suspend fun choose(vendor: WebVendor, page: AiModePage, choice: ModelChoice, pause: suspend (Long) -> Unit): ModelChoiceProblem? {
+        val model = choice.model
+        val modelSet = model == null || pickInMenu(page, vendor.modelSelector, model, pause)
+        val thinking = choice.thinking
+        val thinkingSet = thinking == null ||
+            pickInMenu(page, vendor.modelSelector, thinking, pause) ||
+            page.evaluate(switchScript(thinking)) == "picked" ||
+            pickInMenu(page, THINKING_MENU, thinking, pause)
+        return if (!modelSet) ModelChoiceProblem.ModelNotOnPage else if (!thinkingSet) ModelChoiceProblem.ThinkingNotOnPage else null
+    }
+
+    private const val MENU_LOOKS = 6
+    private const val MENU_PAUSE_MILLIS = 300L
+
     private fun literal(text: String): String = kotlinx.serialization.json.JsonPrimitive(text).toString()
 
     private class Seen(val text: String, val busy: Boolean)
@@ -64,6 +170,8 @@ internal object WebChatDriver {
         pollMillis: Long = 600L,
         settleMillis: Long = 1_500L,
         readyMillis: Long = 30_000L,
+        choice: ModelChoice = ModelChoice.AsItComes,
+        onChoice: (ModelChoiceProblem?) -> Unit = {},
     ): String {
         // 1. Wait for the page to be ready for a question.
         val opened = now()
@@ -80,7 +188,8 @@ internal object WebChatDriver {
             }
             pause(pollMillis)
         }
-        // 2. Send it.
+        // 2. Pick the model and the thinking, where they were chosen, and send it.
+        if (!choice.isDefault) onChoice(choose(vendor, page, choice, pause))
         if (!page.typeAndSend(question)) throw WebSessionUnavailable("${vendor.displayName}'s page took no question here (its box could not be filled or sent).")
         // 3. Read the answer until the site says it is done and it has stopped changing.
         val started = now()

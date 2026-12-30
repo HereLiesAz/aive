@@ -2,6 +2,15 @@
 
 All notable changes to **The Aive** are documented here from the current product line forward. Every merge to `main` ships a `MAJOR.MINOR.PATCH.BUILD` build (the line is `versionName` in `version.properties`; see docs/VERSIONING.md); every build of one minor line is grouped under one GitHub Release (`0.60`). The `0.9.6` heading below is where this log starts, not the current line.
 
+## Choose the model, and how much it thinks (2026-12-30)
+
+- **Added** a **Model and thinking** row wherever a Source is connected (Evolve › Sources): for each API key or free link, each command-line agent, and each signed-in web account. Nothing chosen leaves everything as it was.
+- An API Source lists the models its own service says it has. A command-line agent on a computer lists them where its program can. Any model can be typed.
+- The amount of thinking goes to each service the way it takes it. A model that refuses the amount is asked without it, and the row says so.
+- A web account's model and thinking are picked in the site's page by the names it shows. If a name is not there, the site's own choice answers and the row says so. The page selectors are not checked against the live sites.
+- OpenCode on GitHub Actions takes a model too, on the GitHub connection (Repositories): free OpenCode Zen models only.
+- A change is used from the next run. A model Aive has no price for stops a run under a dollar cap. (Kotlin not compiled, tests not run.)
+
 ## Specialists are credited only with what they spoke of (2026-12-30)
 
 - **Fixed** the specialist directory crediting an agent with any subject at all: since recall stopped leaving out weak matches, every question found some tag of theirs. It now counts only tags the question names by a word of theirs. A subject spoken of often and a two-letter name (CI, UI) count too. (Kotlin not compiled, tests not run.)

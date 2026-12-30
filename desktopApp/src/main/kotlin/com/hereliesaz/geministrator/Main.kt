@@ -21,11 +21,9 @@ import com.hereliesaz.geministrator.distributed.SettingsDistributedComputeConfig
 import com.hereliesaz.geministrator.memory.OrtLoraAdapter
 import com.hereliesaz.geministrator.providers.AgentProvider
 import com.hereliesaz.geministrator.providers.onDeviceTextProviderOrNull
-import com.hereliesaz.geministrator.providers.llm.AnthropicMessagesApi
 import com.hereliesaz.geministrator.providers.llm.AnthropicProvider
 import com.hereliesaz.geministrator.providers.llm.FilmFramesExecutorIntegration
 import com.hereliesaz.geministrator.providers.llm.OpenAiFilmImageApi
-import com.hereliesaz.geministrator.providers.llm.GeminiGenerateContentApi
 import com.hereliesaz.geministrator.providers.llm.GeminiProvider
 import com.hereliesaz.geministrator.providers.llm.GitLabWorkspaceAgentProvider
 import com.hereliesaz.geministrator.providers.llm.GitLabWorkspaceTokenProvider
@@ -33,11 +31,10 @@ import com.hereliesaz.geministrator.providers.llm.HostedLlmProviders
 import com.hereliesaz.geministrator.providers.llm.LlmApiKeyProvider
 import com.hereliesaz.geministrator.providers.llm.NodeCharacterImagePipelineExecutorIntegration
 import com.hereliesaz.geministrator.providers.llm.StoreNodeCharacterRigPipelineExecutorIntegration
+import com.hereliesaz.geministrator.providers.llm.NativeLlmApis
 import com.hereliesaz.geministrator.providers.llm.OpenAiProvider
-import com.hereliesaz.geministrator.providers.llm.OpenAiResponsesApi
 import com.hereliesaz.geministrator.providers.llm.TextGenerationApi
 import com.hereliesaz.geministrator.providers.llm.XaiProvider
-import com.hereliesaz.geministrator.providers.llm.XaiResponsesApi
 import com.hereliesaz.geministrator.workflow.GitHubActionsExecutorIntegration
 import com.hereliesaz.geministrator.workflow.GitHubRestActionsClient
 import com.hereliesaz.geministrator.workflow.GitHubRestOpenCodeRunnerClient
@@ -97,6 +94,8 @@ fun main() {
     // What the machine says about itself (battery, heat) steers the heavy options (docs/architecture/ADAPTIVE_RESOURCES.md).
     DesktopDeviceConditions().let { conditions -> DeviceResources.source = { conditions.read() } }
     val providerCredentialStore = DesktopProviderCredentialStore()
+    // Which models a Source has, asked of the Source itself when the keeper opens its Model row.
+    ModelListHost.lister = com.hereliesaz.geministrator.providers.llm.HostedModelLists { readDesktopProviderCredentials(providerCredentialStore) }
     // Gemini in Google Search needs a Chromium-based browser on this computer (a Source the keeper adds on purpose).
     ChromiumLocator.find()?.let { chromium ->
         com.hereliesaz.geministrator.providers.llm.GoogleAiModeHost.install(DesktopAiModeBrowser(chromium))
@@ -918,14 +917,14 @@ internal fun configuredDesktopProviders(
             LocalWorkspaceAgentProvider(
                 id = AgentProviderId("openai-local-workspace"),
                 displayName = "OpenAI / Local Workspace",
-                api = OpenAiResponsesApi(keyProvider),
+                api = NativeLlmApis.openAi(keyProvider),
                 entire = entireRecorder,
             ),
         )
         addGitLabWorkspaceProvider(
             providerId = "openai-gitlab-workspace",
             displayName = "OpenAI / GitLab Workspace",
-            api = OpenAiResponsesApi(keyProvider),
+            api = NativeLlmApis.openAi(keyProvider),
             gitlabToken = gitlabToken,
             httpClient = repositoryHttpClient,
         )
@@ -937,14 +936,14 @@ internal fun configuredDesktopProviders(
             LocalWorkspaceAgentProvider(
                 id = AgentProviderId("anthropic-local-workspace"),
                 displayName = "Claude / Local Workspace",
-                api = AnthropicMessagesApi(keyProvider),
+                api = NativeLlmApis.anthropic(keyProvider),
                 entire = entireRecorder,
             ),
         )
         addGitLabWorkspaceProvider(
             providerId = "anthropic-gitlab-workspace",
             displayName = "Claude / GitLab Workspace",
-            api = AnthropicMessagesApi(keyProvider),
+            api = NativeLlmApis.anthropic(keyProvider),
             gitlabToken = gitlabToken,
             httpClient = repositoryHttpClient,
         )
@@ -956,14 +955,14 @@ internal fun configuredDesktopProviders(
             LocalWorkspaceAgentProvider(
                 id = AgentProviderId("gemini-local-workspace"),
                 displayName = "Gemini / Local Workspace",
-                api = GeminiGenerateContentApi(keyProvider),
+                api = NativeLlmApis.gemini(keyProvider),
                 entire = entireRecorder,
             ),
         )
         addGitLabWorkspaceProvider(
             providerId = "gemini-gitlab-workspace",
             displayName = "Gemini / GitLab Workspace",
-            api = GeminiGenerateContentApi(keyProvider),
+            api = NativeLlmApis.gemini(keyProvider),
             gitlabToken = gitlabToken,
             httpClient = repositoryHttpClient,
         )
@@ -975,14 +974,14 @@ internal fun configuredDesktopProviders(
             LocalWorkspaceAgentProvider(
                 id = AgentProviderId("xai-local-workspace"),
                 displayName = "Grok / Local Workspace",
-                api = XaiResponsesApi(keyProvider),
+                api = NativeLlmApis.xai(keyProvider),
                 entire = entireRecorder,
             ),
         )
         addGitLabWorkspaceProvider(
             providerId = "xai-gitlab-workspace",
             displayName = "Grok / GitLab Workspace",
-            api = XaiResponsesApi(keyProvider),
+            api = NativeLlmApis.xai(keyProvider),
             gitlabToken = gitlabToken,
             httpClient = repositoryHttpClient,
         )

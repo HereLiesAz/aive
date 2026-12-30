@@ -1,3 +1,14 @@
+# Model and thinking for every Source (2026-12-30, PR 2021; not compiled, not tested)
+
+- [x] One stored choice per Source (`ModelChoices`), checked before it reaches an address or a command line
+- [x] API Sources: model and amount in every request, held for the length of a run; a refused amount is left out and said
+- [x] Command-line agents: each program's own flags; `models` lists on a computer (on a phone the model is typed)
+- [x] Web accounts: an id by the private route (Claude, ChatGPT), names picked in the page
+- [x] OpenCode on GitHub Actions: model on the GitHub connection
+- [x] Rows on the Source page, tests, docs
+- [ ] See it compile and the tests pass on main
+- [ ] Try each command-line agent's flags with a signed-in account, and the web pages' menus against the live sites
+
 # Memory layer: bounded size (2026-12-29, PR 2016; not tested)
 
 The owner's rules:

@@ -1,6 +1,8 @@
 package com.hereliesaz.geministrator.providers.llm
 
 import com.hereliesaz.geministrator.ErrorKind
+import com.hereliesaz.geministrator.ModelChoice
+import com.hereliesaz.geministrator.ModelChoiceProblem
 import com.hereliesaz.geministrator.WebSignInResult
 import com.hereliesaz.geministrator.WebVendor
 import com.hereliesaz.geministrator.classifyError
@@ -200,16 +202,53 @@ class WebSessionTest {
         }
     }
 
-    private class Route(private val answer: () -> String) : WebPrivateRoute {
+    private class Route(override val takesModel: Boolean = true, private val answer: () -> String) : WebPrivateRoute {
         var asked = 0
-        override suspend fun ask(prompt: String, cookies: String): String { asked++; return answer() }
+        var model: String? = null
+        override suspend fun ask(prompt: String, cookies: String, model: String?): String { asked++; this.model = model; return answer() }
     }
 
     /** Time that moves only when something waits, so a loop that waits for the clock cannot spin forever in a test. */
     private var clock = 0L
 
-    private fun api(platform: WebSessionPlatform, route: WebPrivateRoute) =
-        WebSessionApi(WebVendor.Claude, platform, route, timeoutMillis = 120_000L, now = { clock }, pause = { clock += it })
+    private fun api(platform: WebSessionPlatform, route: WebPrivateRoute, choice: ModelChoice = ModelChoice.AsItComes) =
+        WebSessionApi(WebVendor.Claude, platform, route, timeoutMillis = 120_000L, now = { clock }, pause = { clock += it }, choice = { choice })
+
+    @Test
+    fun `a chosen id goes with the question, and a name or an amount of thinking is picked on the page`() = runTest {
+        val route = Route { "from the service" }
+        assertEquals("from the service", api(FakePlatform(), route, ModelChoice("claude-opus-5-6")).generate("hi").text)
+        assertEquals("claude-opus-5-6", route.model)
+        for (choice in listOf(ModelChoice("Opus 5.6"), ModelChoice(thinking = "Extended"), ModelChoice("claude-opus-5-6", "Extended"))) {
+            assertEquals("page answer", api(FakePlatform(), route, choice).generate("hi").text, "$choice")
+        }
+        assertEquals(1, route.asked)
+        val noModel = Route(takesModel = false) { "from the service" }
+        assertEquals("page answer", api(FakePlatform(), noModel, ModelChoice("gemini-x-pro")).generate("hi").text)
+        assertEquals(0, noModel.asked)
+    }
+
+    @Test
+    fun `the page is asked for the chosen model before the question, and a missing one does not lose the answer`() = runTest {
+        clock = 0L
+        val shown = FakePage(menu = setOf("Opus 5.6", "Extended"))
+        val problems = mutableListOf<ModelChoiceProblem?>()
+        suspend fun ask(page: FakePage, choice: ModelChoice) =
+            WebChatDriver.ask(WebVendor.Claude, page, "q", 60_000L, { clock }, { clock += it }, choice = choice) { problems += it }
+        assertEquals("page answer", ask(shown, ModelChoice("Opus 5.6", "Extended")))
+        assertEquals(listOf("Opus 5.6", "Extended"), shown.picked)
+        assertEquals("page answer", ask(FakePage(menu = setOf("Extended")), ModelChoice("Opus 9", "Extended")))
+        assertEquals("page answer", ask(FakePage(menu = setOf("Opus 5.6")), ModelChoice("Opus 5.6", "Extended")))
+        assertEquals("page answer", ask(FakePage(), ModelChoice.AsItComes))
+        assertEquals(listOf(null, ModelChoiceProblem.ModelNotOnPage, ModelChoiceProblem.ThinkingNotOnPage), problems)
+    }
+
+    @Test
+    fun `a chosen name is carried into the page as text and cannot leave its quotes`() {
+        val name = "x\"); alert(1); (\""
+        assertTrue(JsonPrimitive(name).toString() in WebChatDriver.pickScript(name))
+        assertTrue(JsonPrimitive(name).toString() in WebChatDriver.openMenuScript("button", name))
+    }
 
     @Test
     fun `a guest is asked on the page with no session kept`() = runTest {
@@ -323,6 +362,7 @@ class WebSessionTest {
             assertTrue(WebChatDriver.boxSelector(vendor).isNotBlank())
             assertTrue(WebChatDriver.answerSelector(vendor).isNotBlank())
             assertTrue(WebChatDriver.busySelector(vendor).isNotBlank())
+            assertTrue(vendor.modelSelector.isNotBlank())
             // The scripts are valid JSON-quoted selectors inside an immediately-invoked function.
             assertTrue(WebChatDriver.answerScript(vendor).trim().endsWith("})()"))
         }
@@ -330,8 +370,14 @@ class WebSessionTest {
 }
 
 /** A chat page that shows [state], takes a question, then writes its answer and finishes (unless [neverDone]). */
-private class FakePage(private val state: String = "box", private val neverDone: Boolean = false) : AiModePage {
+private class FakePage(
+    private val state: String = "box",
+    private val neverDone: Boolean = false,
+    /** What its model menu holds. */
+    private val menu: Set<String> = emptySet(),
+) : AiModePage {
     val sent = mutableListOf<String>()
+    val picked = mutableListOf<String>()
     private var polls = 0
 
     override suspend fun text(): String = ""
@@ -347,6 +393,9 @@ private class FakePage(private val state: String = "box", private val neverDone:
                 else -> """{"text":"page answer","busy":false}"""
             }
         }
+        "var menu = " in script -> if (menu.isEmpty()) "" else "open"
+        "var items = " in script -> menu.firstOrNull { JsonPrimitive(it).toString() in script }?.also { picked += it }?.let { "picked" }.orEmpty()
+        "[role=switch]" in script || "'Escape'" in script -> ""
         else -> state
     }
 }

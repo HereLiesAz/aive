@@ -1,6 +1,7 @@
 package com.hereliesaz.geministrator.providers.cli
 
 import androidx.compose.runtime.compositionLocalOf
+import com.hereliesaz.geministrator.ListedModel
 
 /** What the keeper's computer has, and has been allowed, for one CLI. */
 data class CliAgentStatus(
@@ -53,6 +54,9 @@ interface CliAgentHost {
 
     /** Runs the installed CLI read-only on a tiny prompt in an empty folder; uses the keeper's own quota. */
     suspend fun test(id: String): CliTestResult
+
+    /** The models the CLI itself lists ([CliModelOptions.list]); no model is run. Empty where this host does not ask; throws when it could not. */
+    suspend fun models(id: String): List<ListedModel> = emptyList()
 
     /**
      * The label of a button that deletes the hidden Linux runtime this host keeps (the phone), or null where there is none
