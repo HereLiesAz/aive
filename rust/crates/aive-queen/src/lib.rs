@@ -24,6 +24,7 @@ mod scoring;
 mod signals;
 mod text;
 mod training;
+mod training_loop;
 
 /// Runs `op` on `json`. The error says what was wrong with the call; nothing is kept between calls.
 pub fn call(op: &str, json: &str) -> Result<String, String> {
@@ -40,6 +41,7 @@ pub fn call(op: &str, json: &str) -> Result<String, String> {
         Some(("nanny", name)) => nanny::call(name, json),
         Some(("review", name)) => review::call(name, json),
         Some(("training", name)) => training::call(name, json),
+        Some(("training_loop", name)) => training_loop::call(name, json),
         Some(("plan", name)) => plan::call(name, json),
         Some(("eval", name)) => eval::call(name, json),
         Some(("plan_loop", name)) => plan_loop::call(name, json),

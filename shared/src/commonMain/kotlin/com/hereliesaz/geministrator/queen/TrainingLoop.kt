@@ -21,11 +21,11 @@ data class TrainerLimit(val rounds: Int? = null, val tasks: Int? = null, val spe
 
 /** [TrainingLimits] as her rules read it: a sum crosses as the app writes it, so it is printed the same and any value arrives. */
 @Serializable
-private data class TrainingLimitsWire(val rounds: Int, val tasks: Int, val spendUsd: String?) {
+internal data class TrainingLimitsWire(val rounds: Int, val tasks: Int, val spendUsd: String?) {
     fun limits() = TrainingLimits(rounds, tasks, spendUsd?.toDouble())
 }
 
-private fun TrainingLimits.wire() = TrainingLimitsWire(rounds, tasks, spendUsd?.toString())
+internal fun TrainingLimits.wire() = TrainingLimitsWire(rounds, tasks, spendUsd?.toString())
 
 @Serializable
 private data class TrainingTrainerWire(val rounds: Int?, val tasks: Int?, val spendUsd: String?)
@@ -76,9 +76,9 @@ data class PracticeResults(
 )
 
 @Serializable
-private data class TrainingResultsWire(val generic: PracticeScore, val specialist: PracticeScore, val spentUsd: String?, val unpriced: Boolean)
+internal data class TrainingResultsWire(val generic: PracticeScore, val specialist: PracticeScore, val spentUsd: String?, val unpriced: Boolean)
 
-private fun PracticeResults.wire() = TrainingResultsWire(generic, specialist, spentUsd?.toString(), unpriced)
+internal fun PracticeResults.wire() = TrainingResultsWire(generic, specialist, spentUsd?.toString(), unpriced)
 
 @Serializable
 private data class TrainingScoresWire(val generic: PracticeScore, val specialist: PracticeScore)
@@ -128,7 +128,7 @@ sealed interface TrainingRuling {
 }
 
 @Serializable
-private data class TrainingSettledWire(val ruled: NannyRuling?, val why: String?) {
+internal data class TrainingSettledWire(val ruled: NannyRuling?, val why: String?) {
     fun ruling(): TrainingRuling =
         ruled?.let { TrainingRuling.Ruled(it) } ?: TrainingRuling.NeedsKeeper(TrainingKeeperWhy.valueOf(checkNotNull(why)))
 }
@@ -203,7 +203,7 @@ sealed interface ChallengeAnswer {
 }
 
 @Serializable
-private data class TrainingAnswerWire(val upheld: String?, val revised: NannyRuling?)
+internal data class TrainingAnswerWire(val upheld: String?, val revised: NannyRuling?)
 
 /**
  * The Nanny's answer in [reply]: `ANSWER: UPHOLD` with a `REASON:`, or `ANSWER: REVISE` with a `RULING:` and `REASON:` that pass
@@ -370,11 +370,20 @@ fun trainingAdoption(parentRoleId: String, domain: String, lessons: List<Trainin
 // What the queen says in Messages (existing note pattern; words are string resources).
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** One of her notes about a training, as her rules give it; it links to the run it is about. */
 @Serializable
-private data class TrainingNotesAsk(val runId: String, val domain: String, val kind: String, val reason: String?, val scores: List<PracticeScore>?)
+internal data class TrainingSaidWire(val id: String, val voice: String, val args: List<String>, val quote: String?) {
+    fun note(runId: String) = QueenNote(
+        id,
+        QueenVoice.valueOf(voice),
+        args,
+        link = QueenLink.Run(runId),
+        quotes = listOfNotNull(quote?.let { QueenQuote(QueenQuoteLabel.QueenReason, it) }),
+    )
+}
 
 @Serializable
-private data class TrainingSaidWire(val id: String, val voice: String, val args: List<String>, val quote: String?)
+private data class TrainingNotesAsk(val runId: String, val domain: String, val kind: String, val reason: String?, val scores: List<PracticeScore>?)
 
 /**
  * Her notes for [next], for the swarm [runId] about [domain]. Only an offer, a stop and a hand-off to the keeper are said:
@@ -389,13 +398,6 @@ internal fun trainingNotes(runId: String, domain: String, next: TrainingNext, re
         is TrainingNext.SettleDispute -> "SettleDispute" to null
     }
     val scores = results?.let { listOf(it.generic, it.specialist) }
-    return askQueenRules<TrainingNotesAsk, List<TrainingSaidWire>>("training.notes", TrainingNotesAsk(runId, domain, kind, reason, scores)).map { said ->
-        QueenNote(
-            said.id,
-            QueenVoice.valueOf(said.voice),
-            said.args,
-            link = QueenLink.Run(runId),
-            quotes = listOfNotNull(said.quote?.let { QueenQuote(QueenQuoteLabel.QueenReason, it) }),
-        )
-    }
+    return askQueenRules<TrainingNotesAsk, List<TrainingSaidWire>>("training.notes", TrainingNotesAsk(runId, domain, kind, reason, scores))
+        .map { it.note(runId) }
 }

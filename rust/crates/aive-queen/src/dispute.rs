@@ -153,6 +153,17 @@ pub(crate) enum Resolution {
 }
 
 impl Resolution {
+    /// The option she ruled for, when both agreed to a ruling: the only resolution that names one.
+    pub(crate) fn ruled_option(&self) -> Option<&str> {
+        match self {
+            Resolution::Agreed {
+                outcome: Outcome::Ruled(ruled),
+                ..
+            } => Some(&ruled.option_id),
+            _ => None,
+        }
+    }
+
     /// The keeper has it, with no approach and nothing objected.
     fn keeper(reason: Reason) -> Self {
         Self::stated(reason, None, Vec::new())

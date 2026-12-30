@@ -11,7 +11,7 @@ use crate::{read, unknown, write};
 
 mod lessons;
 mod limits;
-mod ruling;
+pub(crate) mod ruling;
 mod suggest;
 mod swarm;
 
@@ -68,7 +68,7 @@ pub(crate) struct Score {
 }
 
 /// The baseline (the generic role) and the draft specialist, on the same tasks, and what the round cost.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Results {
     generic: Score,
