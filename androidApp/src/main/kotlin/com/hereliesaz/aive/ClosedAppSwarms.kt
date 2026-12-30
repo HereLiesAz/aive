@@ -267,7 +267,8 @@ internal object ClosedAppSwarms {
             val unfinished = runtime.unfinishedRuns()
             tellWaiting(context, unfinished)
             val stalled = stall.stalled(unfinished, SystemClock.elapsedRealtime())
-            if (!queued && (stalled || unfinished.none { it.goesOnUnattended() })) break
+            // The queen's review of an ended swarm is waited for; its call has its own time limit.
+            if (!queued && !runtime.reviewsPending() && (stalled || unfinished.none { it.goesOnUnattended() })) break
             delay(LOOK_MILLIS)
         }
         coroutineContext.cancelChildren()

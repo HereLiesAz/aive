@@ -168,11 +168,12 @@ internal class HeadlessForeground(
                 continue
             }
             val unfinished = swarms.map { it.run }.filterNot { it.status.ended() }
-            if (unfinished.isEmpty() && statuses.values.all { it.ended() }) {
+            // The queen's review of an ended swarm is waited for; its call has its own time limit.
+            if (unfinished.isEmpty() && statuses.values.all { it.ended() } && !engine.runtime.reviewsPending()) {
                 return if (statuses.values.all { it == WorkflowRunStatus.Completed }) 0 else 1
             }
             // Looked at more than once: a decision just made takes a pass to show.
-            stuckLooks = if (unfinished.none { it.goesOnUnattended() }) stuckLooks + 1 else 0
+            stuckLooks = if (unfinished.none { it.goesOnUnattended() } && !engine.runtime.reviewsPending()) stuckLooks + 1 else 0
             if (stuckLooks >= STUCK_LOOKS) {
                 unfinished.forEach { output.append("${it.id.value}: ${it.status}, waits for a person.\n") }
                 return 4

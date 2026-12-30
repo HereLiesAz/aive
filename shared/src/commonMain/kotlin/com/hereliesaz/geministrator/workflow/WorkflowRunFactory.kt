@@ -95,6 +95,7 @@ object WorkflowRunFactory {
         }
 
         return WorkflowRun(
+            reviewOwed = true,
             id = workflowRunId,
             projectId = projectId,
             workflowDefinitionId = definition.id,

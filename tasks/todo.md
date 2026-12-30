@@ -52,3 +52,17 @@ A line is a chain of steps (launch adds environment and test steps), so a step g
 
 Left to stage 4: producers still split a meal (`Trophic.kt`), so spares starve.
 
+## The queen's review of every swarm (built 2026-12-30, not compiled or run)
+
+Az: "Score the swarm harshly, smaller penalties for well performing creatures. For both poorly and well performed swarms, no creature may have the same score as any other. And a hive cannot be finished without the queen completing the review … without ALL creatures receiving a -10 penalty. The queen must review her reviews as part of her hive setup and planning stage."
+
+- [x] Review at the end of every swarm (completed, failed, stopped, nested), after the Antagonist.
+- [x] An order, not numbers: marks cannot tie. Good +1 upward; poor -5, -10, -15 …
+- [x] No complete review: -10 each, derived from the ended swarm (`WorkflowRun.reviewOwed`).
+- [x] Marks move reserve (100 a point); card shows them; planning packet carries her last 8 reviews.
+- [x] Tests (`SwarmReviewTest`, `TrophicTest`), docs.
+
+Defaults Az can change: the point scale; 100 reserve a point; her own good/poor stands where Az gave no verdict; "hive finished" read as a swarm ending.
+
+Review: not compiled or run here; main's CI is the first compile.
+

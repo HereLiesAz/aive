@@ -8,6 +8,9 @@ import com.hereliesaz.geministrator.resources.card_fact_attempt
 import com.hereliesaz.geministrator.resources.card_hold_output
 import com.hereliesaz.geministrator.resources.card_output_held
 import com.hereliesaz.geministrator.resources.card_output_hold_note
+import com.hereliesaz.geministrator.resources.card_queen_last
+import com.hereliesaz.geministrator.resources.card_queen_marks
+import com.hereliesaz.geministrator.resources.card_queen_unreviewed
 import com.hereliesaz.geministrator.resources.card_release_output
 import com.hereliesaz.geministrator.resources.card_fact_made
 import com.hereliesaz.geministrator.resources.card_fact_needs
@@ -169,13 +172,15 @@ internal class RoleEditActions(
 
 internal val LocalRoleEditor = androidx.compose.runtime.staticCompositionLocalOf<RoleEditActions?> { null }
 
+private fun signedMark(points: Int): String = if (points > 0) "+$points" else points.toString()
+
 internal fun creatureCardFacts(
     run: WorkflowRun, taskId: String, roles: Collection<RoleDefinition>, reports: List<ProviderUsageRecorded>,
     echo: Map<RoleDefinitionId, Int>, trophic: Map<RoleDefinitionId, Int>, traits: Map<RoleDefinitionId, OperationalTraits>,
     peerEvents: List<com.hereliesaz.geministrator.workflow.CognitiveEvent> = emptyList(),
     inDispute: Boolean = false,
     usualPace: Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long> = emptyMap(),
-    poorSwarms: Set<String> = emptySet(),
+    swarmMarks: com.hereliesaz.geministrator.workflow.improvement.SwarmMarks = com.hereliesaz.geministrator.workflow.improvement.SwarmMarks(),
 ): CreatureCardFacts {
     val definition = run.definitionSnapshot ?: return CreatureCardFacts()
     val id = TaskDefinitionId(taskId)
@@ -189,7 +194,13 @@ internal fun creatureCardFacts(
         needs?.trophicHundredths?.let { CardMeasure(Res.string.card_measure_reserve, (it / 100).coerceIn(0, 100), trophicStateOf(it).name) },
         needs?.budget?.let { CardMeasure(Res.string.card_measure_budget, it.coerceIn(0, 100), "") },
     )
+    val marks = roleId?.let { r -> swarmMarks.marks.values.mapNotNull { it[r] } }.orEmpty()
     val roleLines = listOfNotNull(
+        marks.takeIf { it.isNotEmpty() }?.let { all -> CardFact(Res.string.card_queen_marks, signedMark(all.sumOf { it.points })) },
+        marks.lastOrNull()?.let { last ->
+            last.why?.let { CardFact(Res.string.card_queen_last, signedMark(last.points) + " · " + it) }
+                ?: CardFact(Res.string.card_queen_unreviewed, signedMark(last.points))
+        },
         role?.authorities?.takeIf { it.isNotEmpty() }?.let { CardFact(Res.string.places_child_authority, it.map { a -> a.name }.sorted().joinToString(", ")) },
         role?.capabilitiesRequired?.takeIf { it.isNotEmpty() }?.let { CardFact(Res.string.card_fact_needs, it.map { c -> c.name }.sorted().joinToString(", ")) },
         role?.toolCeiling?.takeIf { it.isNotEmpty() }?.let { CardFact(Res.string.places_child_tools, it.sorted().joinToString(", ")) },
@@ -210,7 +221,7 @@ internal fun creatureCardFacts(
     return CreatureCardFacts(
         measures, roleLines, stepLines, edit, collaboration, inDispute,
         sourceFever = readSourceFever(run, reports, usualPace)[taskId], leftOut = reportedLeftOut(run, reports)[taskId].orEmpty(),
-        bornOfPoor = role?.hatchedFromRunId?.let { it in poorSwarms } == true,
+        bornOfPoor = role?.hatchedFromRunId?.let { it in swarmMarks.poor } == true,
     )
 }
 

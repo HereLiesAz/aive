@@ -420,7 +420,10 @@ fun App(
     // (disabled, never deleted) once a run settles. Off until the keeper turns it on under Evolve, Decisions.
     val pruneSetting = rememberDurableBooleanState("trophic.prune")
     val pruneStarved = pruneSetting.value
-    LaunchedEffect(liveRun?.run?.id, liveRun?.run?.status, pruneStarved) {
+    // A review lifts the unreviewed penalty, so retirement is looked at again after each.
+    val swarmRevision = remember(runtime) { runtime?.swarmRevisions() ?: kotlinx.coroutines.flow.MutableStateFlow(0) }
+        .collectAsState().value
+    LaunchedEffect(liveRun?.run?.id, liveRun?.run?.status, pruneStarved, swarmRevision) {
         val presentation = liveRun ?: return@LaunchedEffect
         if (!pruneStarved || presentation.run.status !in setOf(
                 com.hereliesaz.geministrator.domain.WorkflowRunStatus.Completed,
@@ -1530,8 +1533,9 @@ fun App(
                 onLoadSynapseUse = { run -> runtime?.loadSynapseUse(run) ?: emptyMap() },
                 onLoadUsualPace = { run -> runtime?.loadUsualPace(run) ?: emptyMap() },
                 onLoadOperationalProfiles = { run -> runtime?.loadOperationalProfiles(run) ?: emptyMap() },
-                poorSwarms = remember(runtime) { runtime?.poorSwarmChanges() ?: kotlinx.coroutines.flow.flowOf(emptySet()) }
-                    .collectAsState(emptySet()).value,
+                swarmMarks = remember(runtime) {
+                    runtime?.swarmMarkChanges() ?: kotlinx.coroutines.flow.flowOf(com.hereliesaz.geministrator.workflow.improvement.SwarmMarks())
+                }.collectAsState(com.hereliesaz.geministrator.workflow.improvement.SwarmMarks()).value,
                     plan = planDecision?.let { pending -> WorldPlanPrompt(pending.decision) { yes -> pending.answer.complete(yes) } },
                     notice = actionFailure?.notice ?: actionDone ?: launchError,
                     onDismissNotice = { actionFailure = null; actionDone = null; launchError = null },

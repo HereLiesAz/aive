@@ -367,7 +367,7 @@ class WorkflowRunNestedWorkflowClient(
         const val NESTED_PLAN_APPROVAL_PREFIX: String = "Awaiting plan approval in nested workflow run"
         const val NESTED_ESCALATION_PREFIX: String = "Awaiting a failure-escalation decision in nested workflow run"
         private const val NESTED_DECISION_PREFIX: String = "Awaiting "
-        private const val CHILD_RUN_PREFIX: String = "nested-d"
+        internal const val CHILD_RUN_PREFIX: String = "nested-d"
         private val CHILD_RUN_ID = Regex("^nested-d(\\d+)-.*")
 
         /** 0 for a top-level run; otherwise how many nested-workflow boundaries sit above [runId]. */

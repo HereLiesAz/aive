@@ -145,7 +145,7 @@ internal fun SpatialWorld(
     onLoadSynapseUse: suspend (WorkflowRun) -> Map<Pair<String, String>, SynapseUse>,
     onLoadUsualPace: suspend (WorkflowRun) -> Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long>,
     onLoadOperationalProfiles: suspend (WorkflowRun) -> Map<RoleDefinitionId, RoleProfile>,
-    poorSwarms: Set<String> = emptySet(),
+    swarmMarks: com.hereliesaz.geministrator.workflow.improvement.SwarmMarks = com.hereliesaz.geministrator.workflow.improvement.SwarmMarks(),
     plan: WorldPlanPrompt?,
     notice: String?,
     onDismissNotice: () -> Unit,
@@ -213,7 +213,7 @@ internal fun SpatialWorld(
         }
     }
     val loadTrophic by rememberUpdatedState(onLoadTrophicHistory)
-    val trophicBaseline by produceState<Pair<WorkflowRunId, Map<RoleDefinitionId, Int>>?>(null, journalRun?.id, poorSwarms) {
+    val trophicBaseline by produceState<Pair<WorkflowRunId, Map<RoleDefinitionId, Int>>?>(null, journalRun?.id, swarmMarks) {
         value = null
         val observed = journalRun ?: return@produceState
         try {
@@ -274,11 +274,13 @@ internal fun SpatialWorld(
             operationalTraits((if (settled) history.advance(observed, modelReports) else history).profiles)
         } else emptyMap()
     }
-    val cumulativeTrophic = remember(journalRun, modelReports, trophicBaseline, poorSwarms) {
+    val cumulativeTrophic = remember(journalRun, modelReports, trophicBaseline, swarmMarks) {
         val observed = journalRun
         val baseline = trophicBaseline
         if (observed != null && baseline?.first == observed.id) {
-            TrophicHistory(balances = baseline.second).advance(observed, modelReports, observed.id.value in poorSwarms).balances
+            TrophicHistory(balances = baseline.second).advance(
+                observed, modelReports, observed.id.value in swarmMarks.poor, swarmMarks.pointsOf(observed.id.value),
+            ).balances
         } else emptyMap()
     }
     val loadAuthors by rememberUpdatedState(onLoadMemoryAuthors)
@@ -513,7 +515,7 @@ internal fun SpatialWorld(
         LocalCumulativeTrophic provides cumulativeTrophic,
         LocalSynapseUse provides synapseUse,
         LocalUsualPace provides usualPace,
-        LocalPoorSwarms provides poorSwarms,
+        LocalSwarmMarks provides swarmMarks,
         LocalOperationalTraits provides traitsByRole,
         // The HUD's gear opens Settings, where the platform gives anything to set.
         LocalSourcesOpener provides (if (settings != null) ({ settingsOpen = !settingsOpen; if (settingsOpen) placeState.open = null }) else null),

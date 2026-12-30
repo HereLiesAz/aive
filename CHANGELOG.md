@@ -6,6 +6,7 @@ This is a condensed log. The full earlier one, with every internal step, is in g
 
 ## Several swarms, learning and remote hosts (2026-12-30)
 
+- **Added** the queen reviews every swarm that completes, fails or is stopped: she judges it and ranks its creatures, and no two get the same mark. A poor swarm is scored harshly, less so for those who did well. Without her review every creature takes -10. Marks show on the creature card, move its reserve, and she reads her reviews when she plans the next swarm. A review is one more model call per swarm.
 - **Changed** the built-in roles no longer play parts: each is told what is put to it, what it may not do and the form to answer in. Your own instructions and the Antagonist are unchanged. A creature's shape is drawn partly from its text, so built-in ones look a little different.
 - **Added** `aive eval --arrangements`: the same generated problems argued in ten arrangements on the same tokens (ecosystem stage 1). Not yet run on live models.
 - **Changed** a poor verdict now reaches what was built on that swarm: creatures are not fed by it, its steps are left out of the training export, the queen is told it had been believed good, a creature hatched from it says so, and a change to the point values that rested on it is undone. Changing the verdict back restores it, except that a creature already switched off for an empty reserve stays off.

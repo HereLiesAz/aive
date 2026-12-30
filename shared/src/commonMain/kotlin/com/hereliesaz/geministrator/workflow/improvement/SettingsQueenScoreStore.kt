@@ -19,6 +19,8 @@ data class QueenScoreState(
     val choices: List<ChoiceOutcomeRecord> = emptyList(),
     /** Every change the app made to the point values, oldest first; none yet means the initial values. */
     val epochs: List<ScoreValueEpoch> = emptyList(),
+    /** The queen's reviews of ended swarms, owed and completed, oldest first (SwarmReview.kt). */
+    val reviews: List<SwarmReview> = emptyList(),
 )
 
 /** What one look at a run adds: the queen's lines (their ids are given by the store) and the app's choice records. */
@@ -27,6 +29,8 @@ data class QueenScoreBatch(
     val choices: List<ChoiceOutcomeRecord> = emptyList(),
     /** New point values, from the tuning rule. */
     val epoch: ScoreValueEpoch? = null,
+    /** A swarm's review, owed or completed. */
+    val review: SwarmReview? = null,
 )
 
 /**
@@ -58,6 +62,7 @@ private fun QueenScoreState.plus(batch: QueenScoreBatch): QueenScoreState {
             }
         },
         epochs = epochs + listOfNotNull(batch.epoch),
+        reviews = reviews + listOfNotNull(batch.review),
     )
 }
 
