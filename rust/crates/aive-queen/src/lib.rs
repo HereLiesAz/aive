@@ -12,6 +12,7 @@ mod evidence;
 mod lifecycle;
 mod nanny;
 mod planning;
+mod revision;
 mod scoring;
 mod text;
 
@@ -19,6 +20,7 @@ mod text;
 pub fn call(op: &str, json: &str) -> Result<String, String> {
     match op.split_once('.') {
         Some(("planning", name)) => planning::call(name, json),
+        Some(("revision", name)) => revision::call(name, json),
         Some(("lifecycle", name)) => lifecycle::call(name, json),
         Some(("scoring", name)) => scoring::call(name, json),
         Some(("evidence", name)) => evidence::call(name, json),
