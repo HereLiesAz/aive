@@ -9,6 +9,8 @@ repository.workspace = true
 
 [dependencies]
 indexmap = { version = "2", features = ["serde"] }
+# The built-in hashing embedder that topic matching and role ranking use.
+aive-memory = { path = "../aive-memory" }
 regex = "1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }

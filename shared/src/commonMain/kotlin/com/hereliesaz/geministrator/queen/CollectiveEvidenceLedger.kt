@@ -2,9 +2,6 @@ package com.hereliesaz.geministrator.queen
 
 import com.hereliesaz.geministrator.Sha256
 import com.hereliesaz.geministrator.control.ControlRedaction
-import com.hereliesaz.geministrator.orchestration.bySimilarityTo
-import com.hereliesaz.geministrator.vector.BuiltInTextEmbedder
-import com.hereliesaz.geministrator.vector.dot
 import com.hereliesaz.geministrator.domain.ArtifactId
 import com.hereliesaz.geministrator.persistence.ArtifactRepository
 import com.hereliesaz.geministrator.domain.ArtifactRef
@@ -123,9 +120,10 @@ internal data class EvidenceBook(
 ) {
     /** The book every reader sees: without the forgotten entries and the assessments that touch them. */
     fun kept(): EvidenceBook {
-        val gone = entries.filter { it.forgotten }.map { it.id }.toSet()
-        return if (gone.isEmpty()) this else copy(entries = entries.filterNot { it.id in gone },
-            reviews = reviews.filterNot { it.targetId in gone || it.relatedId in gone })
+        val seen = askQueenRules<LedgerBookFacts, LedgerSeenPositions>("evidence.kept",
+            LedgerBookFacts(entries.map { LedgerKeptFacts(it.id, it.forgotten) }, reviews))
+        return if (seen.entries.size == entries.size && seen.reviews.size == reviews.size) this
+        else copy(entries = seen.entries.map(entries::get), reviews = seen.reviews.map(reviews::get))
     }
 
     /** Make [ids] inert; writers keep the whole book. */
@@ -138,33 +136,97 @@ internal data class EvidenceBook(
      * transmission, link, verification or judgment is performed; only the Keeper may link.
      * Exact question matches come first, then topic similarity; no relevance is asserted.
      */
-    fun reconsiderationCandidates(opinionId: String): List<EvidenceEntry> {
-        val opinion = entries.singleOrNull { it.id == opinionId && it.conversationId != null &&
-            it.kind == EvidenceKind.Opinion } ?: return emptyList()
-        val issueOpinions = entries.filter { it.issueId == opinion.issueId &&
-            it.conversationId == opinion.conversationId && it.kind == EvidenceKind.Opinion }.map { it.id }.toSet()
-        val alreadyLinked = reviews.mapNotNull { review ->
-            when {
-                review.targetId in issueOpinions -> review.relatedId
-                review.relatedId in issueOpinions -> review.targetId
-                else -> null
-            }
-        }.toSet()
-        return entries.asSequence().filter { it.id !in alreadyLinked && it.canReconsider() &&
-            !(it.recordedByKeeper && it.issueId == opinion.issueId) }
-            .sortedWith(compareByDescending<EvidenceEntry> { it.question == opinion.question }
-                .then(bySimilarityTo<EvidenceEntry>(opinion.question) { it.question })
-                .thenByDescending { it.recordedAt }.thenBy { it.id })
-            .take(6).toList()
-    }
+    fun reconsiderationCandidates(opinionId: String): List<EvidenceEntry> =
+        askQueenRules<LedgerReconsiderRequest, List<Int>>("evidence.reconsider",
+            LedgerReconsiderRequest(entries.map { it.facts() }, reviews, opinionId)).map(entries::get)
 }
 
-/** Whether an entry has a bounded corrective projection, not whether it is true. */
-private fun EvidenceEntry.canReconsider(): Boolean = when {
-    localTest != null -> kind == EvidenceKind.Observation && !recordedByKeeper
-    researchCitation != null -> !recordedByKeeper && kind in setOf(EvidenceKind.CitedClaim, EvidenceKind.Hypothesis)
-    else -> recordedByKeeper && kind in setOf(EvidenceKind.Observation, EvidenceKind.CitedClaim)
-}
+/** An entry as the queen's rules read it: everything but its text. */
+@Serializable
+private data class LedgerEntryFacts(
+    val id: String, val issueId: String, val question: String, val kind: EvidenceKind,
+    val conversationId: String?, val specialistId: String?, val recordedByKeeper: Boolean,
+    val localTest: Boolean, val researchCitation: Boolean, val recordedAt: Long,
+    val promptEvidenceIds: List<String>, val promptEvidenceRetractions: Map<String, String>,
+    val forgotten: Boolean,
+)
+
+private fun EvidenceEntry.facts(): LedgerEntryFacts = LedgerEntryFacts(id, issueId, question, kind, conversationId, specialistId,
+    recordedByKeeper, localTest != null, researchCitation != null, recordedAt, promptEvidenceIds, promptEvidenceRetractions,
+    forgotten)
+
+@Serializable
+private data class LedgerKeptFacts(val id: String, val forgotten: Boolean)
+
+@Serializable
+private data class LedgerBookFacts(val entries: List<LedgerKeptFacts>, val reviews: List<EvidenceReview>)
+
+@Serializable
+private data class LedgerSeenPositions(val entries: List<Int>, val reviews: List<Int>)
+
+@Serializable
+private data class LedgerReconsiderRequest(val entries: List<LedgerEntryFacts>, val reviews: List<EvidenceReview>, val opinionId: String)
+
+@Serializable
+private data class LedgerLinkRequest(val entries: List<LedgerEntryFacts>, val reviews: List<EvidenceReview>, val conversation: String,
+    val automatic: Boolean, val automaticOnly: Boolean)
+
+@Serializable
+private data class LedgerSelectedEvidence(val id: String, val question: String, val automatic: Boolean, val retraction: String?)
+
+@Serializable
+private data class LedgerLinkedReply(val selected: List<LedgerSelectedEvidence>, val participantIds: List<String>,
+    val reconsiderationQuestion: String?)
+
+/** A selected entry as a prompt may show it: every text already redacted. */
+@Serializable
+private data class LedgerShownEvidence(val id: String, val question: String, val automatic: Boolean, val retracted: Boolean,
+    val kind: EvidenceKind, val text: String, val source: String, val localTest: EvidenceLocalTest?,
+    val researchCitation: EvidenceResearchCitation?)
+
+@Serializable
+private data class LedgerDeliveredRequest(val promptEvidenceIds: List<String>, val promptEvidenceRetractions: Map<String, String>)
+
+@Serializable
+private data class LedgerDeliveredReply(val ids: List<String>, val retractedIds: List<String>)
+
+@Serializable
+private data class LedgerHeldEntry(val id: String, val kind: EvidenceKind)
+
+@Serializable
+private data class LedgerAssessmentRequest(val target: String, val related: String?, val relation: EvidenceRelation,
+    val entries: List<LedgerHeldEntry>)
+
+@Serializable
+private enum class LedgerAssessmentVerdict { Ok, Invalid, NotFound }
+
+@Serializable
+private data class LedgerPeerFacts(val id: String, val peer: Boolean, val forgotten: Boolean)
+
+@Serializable
+private data class LedgerLinksRequest(val entries: List<LedgerKeptFacts>, val reviews: List<EvidenceReview>, val id: String)
+
+@Serializable
+private data class LedgerStageRequest(val fingerprint: String, val priorFingerprint: String?, val priorObserved: Boolean,
+    val hasReceipt: Boolean, val pending: Int, val checkoutCommit: String?)
+
+@Serializable
+private enum class LedgerStageAction { Skip, Full, Write }
+
+@Serializable
+private data class LedgerStageReply(val action: LedgerStageAction, val checkoutCommit: String?)
+
+@Serializable
+private data class LedgerReceiptFacts(val id: String, val kind: EvidenceKind, val recordedByKeeper: Boolean,
+    val runScopeDigest: String?, val reportId: String?, val shownReportId: String, val reportFingerprint: String?,
+    val test: EvidenceLocalTest, val changed: Boolean)
+
+@Serializable
+private data class LedgerReleaseRequest(val receipts: List<LedgerReceiptFacts>, val reviews: List<EvidenceReview>, val scope: String,
+    val exact: Map<String, String>)
+
+@Serializable
+private data class LedgerReceiptBlock(val title: String, val text: String)
 
 /**
  * Durable deliberation record, not an associative memory store. Records actual contributions
@@ -178,7 +240,8 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
         Json.decodeFromString(EvidenceBook.serializer(), it)
     } ?: EvidenceBook()
     private fun write(book: EvidenceBook) = storage.putString(KEY, Json.encodeToString(EvidenceBook.serializer(), book))
-    private fun clean(text: String, max: Int): String = ControlRedaction.scrub(text).trim().take(max)
+    private fun redacted(text: String): String = ControlRedaction.scrub(text).trim()
+    private fun clean(text: String, max: Int): String = redacted(text).take(max)
     private fun identity(): String = "evidence:" + (1..2).joinToString("") {
         Random.nextLong().toULong().toString(16).padStart(16, '0')
     }
@@ -202,121 +265,26 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
         conversation: String, automatic: Boolean = false, automaticOnly: Boolean = false,
     ): LinkedConversationObservations = mutex.withLock {
         require(!automaticOnly || automatic)
-        val book = read().kept()
-        val opinions = book.entries.filter { it.conversationId == conversation && it.kind == EvidenceKind.Opinion }
-        val opinionById = opinions.associateBy { it.id }
-        val byId = book.entries.associateBy { it.id }
-        val linked = linkedMapOf<String, MutableSet<String>>()
-        val linkedQuestions = linkedMapOf<String, String>()
-        val byIssue = opinions.groupBy { it.issueId }
-        fun associate(entry: EvidenceEntry, issue: String) {
-            val contributors = byIssue[issue].orEmpty()
-            if (contributors.isEmpty()) return
-            if (!entry.canReconsider()) return
-            val participants = linked.getOrPut(entry.id) { linkedSetOf() }
-            if (entry.id !in linkedQuestions) linkedQuestions[entry.id] = contributors.first().question
-            contributors.mapNotNullTo(participants) { it.specialistId }
-        }
-        // Recording a report against an existing issue is an explicit local Keeper association.
-        for (entry in book.entries) {
-            if (entry.recordedByKeeper && entry.issueId in byIssue) associate(entry, entry.issueId)
-        }
-        for (review in book.reviews) {
-            val related = review.relatedId ?: continue
-            val opinion = opinionById[review.targetId] ?: opinionById[related] ?: continue
-            val evidence = byId[if (opinion.id == review.targetId) related else review.targetId] ?: continue
-            associate(evidence, opinion.issueId)
-        }
-        val retractions = book.reviews.filter { it.relation == EvidenceRelation.RetractedByKeeper }
-            .associateBy { it.targetId }
-        val explicitIds = linked.keys.toSet()
-        val autoIds = linkedSetOf<String>()
-        val autoIssueIds = mutableMapOf<String, String>()
-        if (automatic && opinions.isNotEmpty()) {
-            // Topic matching is a local routing hint. Ignore empty/redacted objectives and
-            // avoid matching common single words. No model call and no automatic association.
-            val embedder = BuiltInTextEmbedder()
-            val vectors = mutableMapOf<String, FloatArray>()
-            val tokenSets = mutableMapOf<String, Set<String>>()
-            fun words(question: String) = tokenSets.getOrPut(question) { BuiltInTextEmbedder.tokens(question).toSet() }
-            fun matches(a: String, b: String): Boolean {
-                if ("redacted" in a.lowercase() || "redacted" in b.lowercase()) return false
-                val common = words(a) intersect words(b)
-                if (common.size < 2) return false
-                if (a.trim().equals(b.trim(), ignoreCase = true)) return true
-                return dot(vectors.getOrPut(a) { embedder.embedOne(a) },
-                    vectors.getOrPut(b) { embedder.embedOne(b) }) >= AUTO_TOPIC_SIMILARITY
-            }
-            val received = opinions.filter { it.specialistId != null }.groupBy { it.specialistId }
-            val entryOrder = book.entries.mapIndexed { index, entry -> entry.id to index }.toMap()
-            val issues = byIssue.values.sortedByDescending { contributors ->
-                contributors.maxOf { entryOrder.getValue(it.id) }
-            }
-            for (entry in book.entries.asReversed()) {
-                if (entry.id in explicitIds || !entry.canReconsider()) continue
-                val retraction = retractions[entry.id]
-                // Preserve the original affected issue on retries and retractions, even if a
-                // partial reconsideration just created a newer issue with the same question.
-                // Ledger order, not a potentially identical or rolled-back clock, establishes
-                // which issue existed before the original evidence.
-                val issue = issues.firstOrNull { contributors ->
-                    contributors.minOf { entryOrder.getValue(it.id) } < entryOrder.getValue(entry.id) &&
-                        matches(contributors.first().question, entry.question)
-                } ?: if (retraction != null) issues.firstOrNull { contributors ->
-                    contributors.minOf { it.recordedAt } <= retraction.recordedAt &&
-                        matches(contributors.first().question, entry.question)
-                } else null
-                if (issue == null) continue
-                val priorRecipients = if (retraction == null) emptySet() else received.filterValues { replies ->
-                    replies.any { entry.id in it.promptEvidenceIds }
-                }.keys.filterNotNull().toSet()
-                val pending = (issue.mapNotNull { it.specialistId }.toSet() + priorRecipients).filter { id ->
-                    received[id].orEmpty().none { reply ->
-                        entry.id in reply.promptEvidenceIds &&
-                            reply.promptEvidenceRetractions[entry.id] == retraction?.id
-                    }
-                }
-                if (pending.isEmpty()) continue
-                linked[entry.id] = pending.toMutableSet()
-                linkedQuestions[entry.id] = issue.first().question
-                autoIds += entry.id
-                autoIssueIds[entry.id] = issue.first().issueId
-            }
-        }
-        val explicit = book.entries.asReversed().filter { it.id in explicitIds }
-        val discovered = book.entries.asReversed().filter { it.id in autoIds }
-        // Reserve space for new discoveries when manual links fill the bounded prompt.
-        val selected = if (automaticOnly) {
-            val issue = discovered.firstOrNull()?.let { autoIssueIds.getValue(it.id) }
-            discovered.filter { autoIssueIds[it.id] == issue }.take(4)
-        } else if (discovered.isEmpty()) explicit.take(4) else
-            (explicit.take(if (discovered.size >= 2) 2 else 3) + discovered).take(4)
+        val book = read()
+        val linked = askQueenRules<LedgerLinkRequest, LedgerLinkedReply>("evidence.linked",
+            LedgerLinkRequest(book.entries.map { it.facts() }, book.reviews, conversation, automatic, automaticOnly))
+        val selected = linked.selected
         if (selected.isEmpty()) return@withLock LinkedConversationObservations()
-        val context = selected.joinToString("\n") { entry ->
-            val receipt = entry.localTest
-            val citation = entry.researchCitation
-            val header = "Evidence ${entry.id}, " +
-                (if (entry.id in autoIds) "automatically matched by topic (possible relevance only)" else "associated by the user") +
-                " with earlier question: ${clean(linkedQuestions.getValue(entry.id), 200)}. "
-            val detail = when {
-                receipt != null -> "Host-observed local test process started=${receipt.started}; " +
-                    "timedOut=${receipt.timedOut}; exitCode=${receipt.exitCode}; " +
-                    "initial checkout=${receipt.checkoutCommit ?: "unknown"}."
-                citation != null -> "Research excerpt (source claim, not independently verified): " +
-                    "${clean(citation.sourceType, 60)} / ${clean(citation.sourceName, 60)}: " +
-                    "${clean(citation.sourceExcerpt, 160)}. " +
-                    "Model statement: ${clean(entry.text, 200)}. " +
-                    "Statement exactly matches bounded source excerpt=${citation.matchesSourceText}."
-                else -> "User-reported ${entry.kind.name} (not a host observation): " +
-                    "${clean(entry.text, 400)}. Stated source: ${clean(entry.source, 160)}."
-            }
-            header + detail + if (entry.id in retractions) " The user recorded a retraction." else ""
-        }
+        val byId = book.entries.associateBy { it.id }
+        val context = askQueenRules<List<LedgerShownEvidence>, String>("evidence.linkedText", selected.map { chosen ->
+            val entry = byId.getValue(chosen.id)
+            LedgerShownEvidence(entry.id, redacted(chosen.question), chosen.automatic, chosen.retraction != null, entry.kind,
+                redacted(entry.text), redacted(entry.source), entry.localTest,
+                entry.researchCitation?.let {
+                    it.copy(sourceType = redacted(it.sourceType), sourceName = redacted(it.sourceName),
+                        sourceExcerpt = redacted(it.sourceExcerpt))
+                })
+        })
         LinkedConversationObservations(context,
-            selected.flatMap { linked.getValue(it.id) }.toSet(), selected.map { it.id },
-            selected.filter { it.id in autoIds }.map { it.id },
-            selected.mapNotNull { entry -> retractions[entry.id]?.let { entry.id to it.id } }.toMap(),
-            selected.firstOrNull { it.id in autoIds }?.let { linkedQuestions.getValue(it.id) })
+            linked.participantIds.toSet(), selected.map { it.id },
+            selected.filter { it.automatic }.map { it.id },
+            selected.mapNotNull { chosen -> chosen.retraction?.let { chosen.id to it } }.toMap(),
+            linked.reconsiderationQuestion)
     }
 
     /** Actual advisory text stays an opinion regardless of its author or the number agreeing. */
@@ -367,10 +335,13 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
         val issue = issueId()
         mutex.withLock {
             val book = read()
-            val entries = claims.take(MAX_RESEARCH_FACTS).map { claim ->
+            val taken = claims.take(MAX_RESEARCH_FACTS)
+            val kinds = askQueenRules<List<Boolean>, List<EvidenceKind>>("evidence.researchKinds",
+                taken.map { it.matchesSourceText })
+            val entries = taken.zip(kinds) { claim, kind ->
                 EvidenceEntry(
                     identity(), issue, clean(question, 1500).ifBlank { "Research" },
-                    if (claim.matchesSourceText) EvidenceKind.CitedClaim else EvidenceKind.Hypothesis,
+                    kind,
                     clean(claim.statement, 12_000), clean("Research operation: $runKey", 512), now(),
                     researchCitation = EvidenceResearchCitation(
                         claim.sourceNumber, claim.source.label, clean(claim.sourceName, 60),
@@ -411,10 +382,11 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
         mutex.withLock {
             val book = read()
             val prior = book.pendingArtifacts.singleOrNull { it.artifactId == artifact.id }
-            if (prior?.fingerprint == fingerprint && (receipt == null || prior.observation != null)) return@withLock
-            require(prior != null || book.pendingArtifacts.size < MAX_PENDING_ARTIFACTS) {
-                "Evidence recovery journal is full"
-            }
+            val staged = askQueenRules<LedgerStageRequest, LedgerStageReply>("evidence.stage",
+                LedgerStageRequest(fingerprint, prior?.fingerprint, prior?.observation != null, receipt != null,
+                    book.pendingArtifacts.size, receipt?.checkoutCommit))
+            if (staged.action == LedgerStageAction.Skip) return@withLock
+            require(staged.action != LedgerStageAction.Full) { "Evidence recovery journal is full" }
             val entry = EvidenceEntry(
                 identity(), "workflow:${clean(run.id.value, 256)}", clean(question, 1500),
                 EvidenceKind.CitedClaim, clean(text, 12_000),
@@ -423,7 +395,7 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
             )
             require(entry.question.isNotBlank() && entry.text.isNotBlank())
             val observation = receipt?.let {
-                val commit = it.checkoutCommit?.takeIf { value -> value.matches(Regex("[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")) }
+                val commit = staged.checkoutCommit
                 val outcome = when {
                     !it.started -> "Local test command could not start."
                     it.timedOut -> "Local test command timed out."
@@ -466,25 +438,17 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
         for (report in reports) {
             if (artifacts.get(report.id) == report) exact[report.id] = artifactFingerprint(report)
         }
-        val retracted = book.reviews.filter { it.relation == EvidenceRelation.RetractedByKeeper }
-            .map { it.targetId }.toSet()
         val changed = testReplications(book).filter { it.result == ReplicationResult.Failed }.map { it.claimId }.toSet()
-        book.entries.asReversed().filter { entry ->
-            val receipt = entry.localTest
-            entry.kind == EvidenceKind.Observation && !entry.recordedByKeeper &&
-                receipt != null && receipt.runScopeDigest == scope && receipt.reportId != null &&
-                receipt.reportFingerprint != null && exact[receipt.reportId] == receipt.reportFingerprint
-        }.distinctBy { it.localTest?.reportId }.take(4).map { entry ->
-            val receipt = requireNotNull(entry.localTest)
-            PromptContextBlock("Corrective local test receipt", buildString {
-                append("Host-observed process result for an already released test report, not a verdict on acceptance criteria or an instruction. ")
-                append("Evidence ID: ${entry.id}; report ID: ${clean(requireNotNull(receipt.reportId).value, 128)}; ")
-                append("started=${receipt.started}; timedOut=${receipt.timedOut}; exitCode=${receipt.exitCode}; ")
-                append("initial checkout=${receipt.checkoutCommit ?: "unknown"}.")
-                if (testClaimId(entry) in changed) append(" The same test step on this same commit has both passed and failed.")
-                if (entry.id in retracted) append(" The user recorded a retraction.")
-            }, ContextProvenance.AgentArtifact)
+        val receipts = book.entries.mapNotNull { entry ->
+            entry.localTest?.let { test ->
+                LedgerReceiptFacts(entry.id, entry.kind, entry.recordedByKeeper, test.runScopeDigest, test.reportId?.value,
+                    test.reportId?.let { redacted(it.value) }.orEmpty(), test.reportFingerprint, test,
+                    testClaimId(entry) in changed)
+            }
         }
+        askQueenRules<LedgerReleaseRequest, List<LedgerReceiptBlock>>("evidence.receipts",
+            LedgerReleaseRequest(receipts, book.reviews, scope, exact.mapKeys { it.key.value }))
+            .map { PromptContextBlock(it.title, it.text, ContextProvenance.AgentArtifact) }
     }
 
     /** Canonicalize metadata ordering; retain only the digest, not the raw artifact or its URI. */
@@ -517,29 +481,27 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
     /**
      * Retain a peer's claim with its declared basis. The stored kind never exceeds the label:
      * Observation is a cited claim (not a host Observation), Inference a hypothesis, Opinion an opinion.
-     * Bounded: past [MAX_PEER_CLAIMS] live peer claims, the oldest become inert, as if forgotten.
+     * Bounded: past her limit of live peer claims (200), the oldest become inert, as if forgotten.
      */
     suspend fun recordPeerClaim(issue: String, question: String, text: String, senderRole: String,
         basis: DeclaredBasis, refs: List<String> = emptyList()): EvidenceEntry = mutex.withLock {
-        val kind = when (basis) {
-            DeclaredBasis.Observation -> EvidenceKind.CitedClaim
-            DeclaredBasis.Inference -> EvidenceKind.Hypothesis
-            DeclaredBasis.Opinion -> EvidenceKind.Opinion
-        }
+        val kind = askQueenRules<DeclaredBasis, EvidenceKind>("evidence.peerKind", basis)
         val entry = EvidenceEntry(identity(), issue, clean(question, 1500), kind, clean(text, 12_000),
             clean("Peer claim from $senderRole", 512), now(), declaredBasis = basis,
             citedRefs = refs.map { clean(it, 64) }.filter { it.isNotBlank() }.distinct().take(4))
         require(entry.question.isNotBlank() && entry.text.isNotBlank())
         val book = read().let { it.copy(entries = it.entries + entry) }
-        val overflow = book.kept().entries.filter { it.declaredBasis != null }.dropLast(MAX_PEER_CLAIMS).map { it.id }.toSet()
+        val overflow = askQueenRules<List<LedgerPeerFacts>, List<String>>("evidence.peerOverflow",
+            book.entries.map { LedgerPeerFacts(it.id, it.declaredBasis != null, it.forgotten) }).toSet()
         write(book.setAside(overflow))
         entry
     }
 
     /** Support and contradiction links touching a claim, both directions, none overwritten. */
     suspend fun links(id: String): List<EvidenceReview> = mutex.withLock {
-        read().kept().reviews.filter { (it.targetId == id || it.relatedId == id) &&
-            it.relation in setOf(EvidenceRelation.Supports, EvidenceRelation.Contradicts) }
+        val book = read()
+        askQueenRules<LedgerLinksRequest, List<Int>>("evidence.links",
+            LedgerLinksRequest(book.entries.map { LedgerKeptFacts(it.id, it.forgotten) }, book.reviews, id)).map(book.reviews::get)
     }
 
     /** Explicit local Keeper contribution with a stated source. */
@@ -551,13 +513,12 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
         keeper: Boolean = false, promptEvidenceIds: List<String> = emptyList(),
         promptEvidenceRetractions: Map<String, String> = emptyMap()): EvidenceEntry =
         mutex.withLock {
-            val delivered = promptEvidenceIds.distinct().filter { it.matches(Regex("evidence:[a-f0-9]{32}")) }.take(4)
+            val delivered = askQueenRules<LedgerDeliveredRequest, LedgerDeliveredReply>("evidence.delivered",
+                LedgerDeliveredRequest(promptEvidenceIds, promptEvidenceRetractions))
             val entry = EvidenceEntry(identity(), issue, clean(question, 1500), kind, clean(text, 12_000),
                 clean(source, 512), now(), conversation, role, specialist, model?.let { clean(it, 128) }, keeper,
-                promptEvidenceIds = delivered,
-                promptEvidenceRetractions = promptEvidenceRetractions.filter { (id, revision) ->
-                    id in delivered && revision.matches(Regex("evidence:[a-f0-9]{32}"))
-                })
+                promptEvidenceIds = delivered.ids,
+                promptEvidenceRetractions = promptEvidenceRetractions.filterKeys { it in delivered.retractedIds })
             require(entry.question.isNotBlank() && entry.text.isNotBlank() && entry.source.isNotBlank())
             val book = read()
             write(book.copy(entries = book.entries + entry))
@@ -572,15 +533,10 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
     suspend fun review(target: String, related: String?, relation: EvidenceRelation, reason: String): EvidenceReview =
         mutex.withLock {
             val book = read()
-            val kept = book.kept()
-            require(kept.entries.any { it.id == target })
-            val evidence = related?.let { id -> kept.entries.singleOrNull { it.id == id } ?: error("Evidence not found") }
-            require(related != target)
-            when (relation) {
-                EvidenceRelation.Supports, EvidenceRelation.Contradicts, EvidenceRelation.Relevant -> require(evidence != null)
-                EvidenceRelation.VerifiedByKeeper -> require(evidence?.kind in setOf(EvidenceKind.Observation, EvidenceKind.CitedClaim))
-                EvidenceRelation.RetractedByKeeper -> require(related == null)
-            }
+            val verdict = askQueenRules<LedgerAssessmentRequest, LedgerAssessmentVerdict>("evidence.review",
+                LedgerAssessmentRequest(target, related, relation, book.kept().entries.map { LedgerHeldEntry(it.id, it.kind) }))
+            check(verdict != LedgerAssessmentVerdict.NotFound) { "Evidence not found" }
+            require(verdict != LedgerAssessmentVerdict.Invalid)
             val note = clean(reason, 2000)
             require(note.isNotBlank())
             val review = EvidenceReview(identity(), target, related, relation, note, now())
@@ -595,9 +551,5 @@ internal class CollectiveEvidenceLedger(settings: Settings, private val now: () 
 
     private companion object {
         const val KEY = "aive.collective.evidence.v1"
-        const val MAX_PENDING_ARTIFACTS = 256
-        const val MAX_PEER_CLAIMS = 200
-        /** Conservative local topic-routing threshold, not a credibility or argument score. */
-        const val AUTO_TOPIC_SIMILARITY = 0.65f
     }
 }

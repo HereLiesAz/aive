@@ -8,6 +8,7 @@
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
+mod evidence;
 mod lifecycle;
 mod nanny;
 mod planning;
@@ -20,6 +21,7 @@ pub fn call(op: &str, json: &str) -> Result<String, String> {
         Some(("planning", name)) => planning::call(name, json),
         Some(("lifecycle", name)) => lifecycle::call(name, json),
         Some(("scoring", name)) => scoring::call(name, json),
+        Some(("evidence", name)) => evidence::call(name, json),
         Some(("text", name)) => text::call(name, json),
         Some(("nanny", name)) => nanny::call(name, json),
         _ => Err(unknown(op)),

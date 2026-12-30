@@ -71,47 +71,51 @@ internal class DecisionRuleStore(settings: Settings) {
     }
 }
 
+@Serializable
+private data class DecisionSettlement(val agreed: Boolean, val reason: String?, val objections: Int, val approach: Boolean)
+
 /**
  * How a settlement counts as an ending: agreed, or not agreed after the two answered a stated approach. Null when it ended for
  * another reason (no model, no approach, an objection already open), which says nothing about the number of rounds.
  */
-internal fun disputeEnding(caseKey: String, rounds: Int, resolution: DisputeResolution): DisputeEnding? = when (resolution) {
-    is DisputeResolution.Agreed -> DisputeEnding(caseKey, rounds, agreed = true)
-    is DisputeResolution.Escalated ->
-        if (
-            resolution.escalation.reason == EscalationReason.NotAgreed && resolution.escalation.objections.isNotEmpty() && resolution.escalation.approach != null
-        ) DisputeEnding(caseKey, rounds, agreed = false) else null
+internal fun disputeEnding(caseKey: String, rounds: Int, resolution: DisputeResolution): DisputeEnding? {
+    val settlement = when (resolution) {
+        is DisputeResolution.Agreed -> DecisionSettlement(agreed = true, reason = null, objections = 0, approach = true)
+        is DisputeResolution.Escalated -> DecisionSettlement(agreed = false, resolution.escalation.reason.name,
+            resolution.escalation.objections.size, resolution.escalation.approach != null)
+    }
+    return askQueenRules<DecisionSettlement, Boolean?>("evidence.ending", settlement)?.let { DisputeEnding(caseKey, rounds, it) }
 }
 
-/** Disputes that must have ended without agreement, under one value of the rule, before the record suggests anything. */
-private const val MIN_NOT_AGREED = 3
+@Serializable
+private data class DecisionRecord(val rounds: Int, val minRounds: Int, val maxRounds: Int, val target: String,
+    val endings: List<DisputeEnding>, val existing: List<String>)
+
+@Serializable
+private data class DecisionChange(val id: String, val next: Int, val notAgreed: Int, val of: Int)
 
 /**
- * What the endings suggest about how disputes are decided: one more round, when at least [MIN_NOT_AGREED] disputes under the
- * rounds in force went to the keeper without agreement and they are at least half of the endings. Null otherwise, at the top of
- * the range, or when that value was proposed before. It changes nothing: the keeper adopts it and can put the old value back. Pure.
+ * What the endings suggest about how disputes are decided: one more round, when at least three disputes under the rounds in
+ * force went to the keeper without agreement and they are at least half of the endings. Null otherwise, at the top of the
+ * range, or when that value was proposed before. It changes nothing: the keeper adopts it and can put the old value back. Pure.
  */
 fun decisionRuleProposal(rules: DecisionRules, existing: List<ImprovementProposal>, runId: String, now: Long): ImprovementProposal? {
     val rounds = rules.disputeRounds
-    val next = rounds + 1
-    if (next !in DecisionRules.DISPUTE_ROUNDS_RANGE) return null
-    val mine = rules.endings.filter { it.rounds == rounds }
-    val notAgreed = mine.count { !it.agreed }
-    if (notAgreed < MIN_NOT_AGREED || notAgreed * 2 < mine.size) return null
-    val id = "decision:${DecisionRules.DISPUTE_ROUNDS}:$next"
-    if (existing.any { it.id == id }) return null
+    val change = askQueenRules<DecisionRecord, DecisionChange?>("evidence.proposal", DecisionRecord(rounds,
+        DecisionRules.DISPUTE_ROUNDS_RANGE.first, DecisionRules.DISPUTE_ROUNDS_RANGE.last, DecisionRules.DISPUTE_ROUNDS,
+        rules.endings, existing.map { it.id })) ?: return null
     return ImprovementProposal(
-        id = id,
+        id = change.id,
         cycleRunId = runId,
         kind = ImprovementKind.DecisionRule,
         target = DecisionRules.DISPUTE_ROUNDS,
-        summary = "Let a dispute run $next rounds before it comes to you, not $rounds.",
-        newText = "$next",
+        summary = "Let a dispute run ${change.next} rounds before it comes to you, not $rounds.",
+        newText = "${change.next}",
         expectedEffect = "Fewer disputes come to you unsettled. A dispute that needs the extra round costs up to three more model calls.",
         undo = "Put it back to $rounds rounds.",
         meta = false,
         createdAtEpochMillis = now,
         source = ImprovementSource.Disputes,
-        evidence = "$notAgreed of ${mine.size} disputes ended without agreement after $rounds rounds.",
+        evidence = "${change.notAgreed} of ${change.of} disputes ended without agreement after $rounds rounds.",
     )
 }
