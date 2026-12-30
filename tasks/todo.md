@@ -6,8 +6,8 @@ The plan of the work in hand. Everything else that is open is in [the roadmap](.
 
 On `main`:
 
-- [ ] See #2032 compile and pass, the Rust check included
-- [ ] Pass the live Android check (dispatch it when the Kotlin compiles)
+- [ ] See #2033 pass, the Rust check included (#2032 compiled; its stale tests are fixed there)
+- [ ] Pass the live Android check (dispatched 2026-12-30, run 52738157452)
 
 One branch each, reviewed and merged to `main` as it finishes; the tests run there:
 
@@ -30,4 +30,7 @@ One branch each, reviewed and merged to `main` as it finishes; the tests run the
 - [x] Role kits for the rest: plugins on a phone, commands, hooks and servers
 - [x] The ecology ledger: fever and crowded prompts
 - [x] Rust tests that have not run on `main` since the memory rebuild, read against the code
+- [ ] Every live swarm on the phone's surfaces, in Messages and in `follow`; swarms that go on when Android closes the screen
+- [ ] Desktop swarms with the window closed
+- [ ] The files a plugin bundles
 - [ ] Roadmap, changelog and to-do page brought up to date
