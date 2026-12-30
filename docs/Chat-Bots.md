@@ -63,9 +63,9 @@ Parsed strictly: an exact command word, no extra arguments, at most 2,000 charac
 | `/status` | Version, number of hives and runs, live runs, how many things wait on you. |
 | `/hives` | The hives with their ids. |
 | `/runs` | The six latest runs. |
-| `/run <hive> <objective>` | Starts a run of a saved hive (the id, or its exact name if unique), through the same `startRun` the control API uses: same validation, same refusals ("a run is already unfinished"), same context-taint marking. The objective is marked as external content, as for any run started from outside the app, so a step that can change something waits at a context-taint gate. The run stops at its plan approval, in the app. |
-| `/stop` | Names the live run and asks for `/stop confirm` within 60 seconds. Nothing stops yet. |
-| `/stop confirm` | Stops the run it named, once, if it is still the live one and the 60 seconds have not passed. |
+| `/run <hive> <objective>` | Starts a run of a saved hive (the id, or its exact name if unique), through the same `startRun` the control API uses: same validation, same refusals, same context-taint marking. It goes on beside the runs that are already live. The objective is marked as external content, as for any run started from outside the app, so a step that can change something waits at a context-taint gate. The run stops at its plan approval, in the app. |
+| `/stop` or `/stop <run id>` | Names the newest live run, or the one you give (ids are in `/runs`), and asks for `/stop confirm` within 60 seconds. Nothing stops yet. |
+| `/stop confirm` | Stops the run it named, once, if it is still live and the 60 seconds have not passed. |
 | `/help` | The list. |
 
 The handler holds only the control host. It has no member that approves, rejects or releases anything, so no command can reach one; tests send approval-shaped messages and record every call the host receives.

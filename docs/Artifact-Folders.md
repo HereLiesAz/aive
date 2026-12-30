@@ -14,7 +14,7 @@ One subfolder per run, `run-<n> <hive name>` (`run-<last 8 of the id>` if the ru
 
 - The folder is per project and per device, kept in this device's settings, never in the project, an export or a `.ive` bundle.
 - A repository is not needed.
-- Saving as they are made covers the active run only; an artifact already written is not written twice.
+- Saving as they are made covers the live runs only; an artifact already written is not written twice.
 - Desktop: a folder chooser; paths are checked to stay inside the chosen folder. Android: the system folder picker (persistent permission).
 
 ## Code

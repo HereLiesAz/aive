@@ -128,7 +128,7 @@ A finished run can be run again from one of its tasks: **Run again from here** o
 - The chosen task and everything after it start fresh at attempt 1. Earlier attempts stay in the finished run.
 - A task that completed, or was skipped, and depends only on such tasks keeps its result. Its artifacts are copied under the new run's IDs and marked `carriedFrom`. Unfinished work runs again.
 - A repository change that runs again always waits for a fresh approval. If no unconditional approval before it runs again, its approvals run again too.
-- The new journal opens with `WorkflowCreated` and `TaskRerunRequested`. The new run becomes the active one, and a live run it replaces is cancelled.
+- The new journal opens with `WorkflowCreated` and `TaskRerunRequested`. The new run is put on show. If the run it continues was still live, that run is cancelled first; other live runs go on.
 
 The runtime also accepts an edited objective, written into a copy of the definition, or a replacement for a completed task's text (`TaskRerunRequest`). The world offers neither.
 

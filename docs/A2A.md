@@ -87,10 +87,10 @@ Under the Agent server row, **Open to this network** is off by default, separate
 **Methods.** 1.0 names are answered in 1.0 shapes and 0.3 names in 0.3 shapes. A request with an `A2A-Version` header other than `0.3` or `1.0` gets `-32009`.
 
 - **`SendMessage` / `message/send`.** The text parts become the objective (at most 20,000 characters). The request is queued as an `ExternalWorkflowLaunchRequest`, and the world's runtime launches it as a new run in a new project named `A2A: <first words>`. The run's objective is marked as external content (it came from another agent, not the keeper), so a step that can change something waits at a context-taint gate. The result is the task, `submitted`. When the launch finishes it becomes `working` (bound to the new run) or `failed`, with the reason.
-  - The task is `rejected` when a run is unfinished or another launch is queued. A launch would replace that run.
+  - The task is `rejected` while another launch is queued. A run that is unfinished does not matter: the new one goes on beside it and is put on show.
   - A message carrying a `taskId` gets `-32004`. A text-less message gets `-32005`.
 - **`GetTask` / `tasks/get`.** Reads the run from the workflow store. `Created` maps to `submitted`. `Running` and `AwaitingHuman` map to `working`: the remote client cannot answer The Aive's gates, so they are not `input-required`. `Completed`, `Failed` and `Cancelled` map to `completed`, `failed` and `canceled`. The status message says "N/M tasks done" and the latest progress line. A completed task's artifacts are the text and `https` link artifacts of the run's final tasks, as the finished run lists what it made. `history` holds the original message.
-- **`CancelTask` / `tasks/cancel`.** A queued launch is dropped. The active run is cancelled through `ApplicationRuntime.cancelActiveRun`, like a replaced run. A finished task, or a run that is no longer the active one, gets `-32002`.
+- **`CancelTask` / `tasks/cancel`.** A queued launch is dropped. The task's run, if it is live, is cancelled through `ApplicationRuntime.cancelActiveRun`; the other runs go on. A finished task, or a run that is not live, gets `-32002`.
 - **Everything else.** `SendStreamingMessage`, `SubscribeToTask`, `ListTasks` and `GetExtendedAgentCard` get `-32004`. Push-notification methods get `-32003`. Unknown methods get `-32601`.
 
 **Other behavior:**

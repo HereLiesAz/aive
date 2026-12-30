@@ -145,8 +145,8 @@ Rules, each answered with a typed error:
 
 | Tool | |
 |---|---|
-| `aive_start_run` | Starts a run of a saved hive with an objective, by the same launch path as the app. Refused while another run is unfinished. The run waits at every gate for the person at the app. |
-| `aive_stop_run` | **Destructive.** Stops the active run, cancelling every unfinished creature and provider session. |
+| `aive_start_run` | Starts a run of a saved hive with an objective, by the same launch path as the app. It goes on beside any other unfinished run and does not change which run the app shows. The run waits at every gate for the person at the app. |
+| `aive_stop_run` | **Destructive.** Stops one live run by its id, cancelling every unfinished creature and provider session. |
 | `aive_get_run`, `aive_list_providers` | Status and failover: each step names its provider and the providers it moved on from; the provider list carries the app's failover notes. |
 
 Pause and resume are not offered: the app has no pause for a run other than the Hall Monitor's and the spend stop, which are decisions for the keeper.

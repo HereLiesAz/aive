@@ -26,6 +26,8 @@ Supported operation strings:
 
 Desktop command operations are parsed into fixed `ProcessBuilder` argument lists (the Entire operations run the `entire` command in the repository). The snapshot uses the platform reader (Git CLI or JGit) and produces a bounded JSON artifact; it never reads uncommitted contents, follows symlinks, or invokes a checkout. Repository operations are not arbitrary shell commands.
 
+**Two runs never work in the linked folder at once.** `pull`, `add-all`, `push`, `checkout`, `create-branch`, `commit`, `entire-trail` and an `export` of the current branch use the folder's own checkout, and each goes on from what the last one left. So the first live run to reach one of them keeps the folder until that run ends (`LinkedFolderTurns`; kept across a restart), and such steps of any other run on the same folder wait, saying so. The other operations, and agents, which work in worktrees of their own, do not wait. A nested run works in its parent's turn. Test steps that run in the linked folder itself run one after another.
+
 Each operation emits a `CommandOutput` artifact carrying repository metadata used by the orchestration UI:
 
 - repository source
