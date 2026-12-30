@@ -163,6 +163,8 @@ class ProviderBackedManagedSessionGateway(
     private val observedEventKeys = mutableMapOf<ManagedSessionHandle, MutableSet<String>>()
     private val progressCounts = mutableMapOf<ManagedSessionHandle, Long>()
     private val consultationContexts = mutableMapOf<ManagedSessionHandle, PeerConsultationContext>()
+    /** What each advisory session's step was given, by which a step it proposes is found to need its work or not. */
+    private val proposalGrounds = mutableMapOf<ManagedSessionHandle, ProposalGround>()
     private val consultationCounts = mutableMapOf<ManagedSessionHandle, Int>()
     private val peerDeliveryJobs = mutableMapOf<ManagedSessionHandle, Job>()
     private val peerDeliverySignals = mutableSetOf<ManagedSessionHandle>()
@@ -769,6 +771,7 @@ class ProviderBackedManagedSessionGateway(
             observedEventKeys.remove(handle)
             progressCounts.remove(handle)
             consultationContexts.remove(handle)
+            proposalGrounds.remove(handle)
             consultationCounts.remove(handle)
             peerDeliverySignals.remove(handle)
             peerDeliveryJobs.remove(handle)?.cancel()
@@ -1183,20 +1186,25 @@ class ProviderBackedManagedSessionGateway(
         val provider = providerFor(handle)
         if (!provider.enforcesToolFilter || !peerMessagingSupported(provider) ||
             !peerRoleAllowed(context.roleId, handle.providerId)) return
-        mutex.withLock { consultationContexts[handle] = context }
+        val ground = ProposalGround.from(request)
+        mutex.withLock {
+            consultationContexts[handle] = context
+            if (ground != null) proposalGrounds[handle] = ground
+        }
     }
 
     /** Queue advisory notes even when a recipient is temporarily absent. */
     private suspend fun routePeerConsultation(sender: ManagedSessionHandle, content: String) {
         ParsedDelegation.parse(content)?.let { parsed ->
             // A proposal is for the keeper, not a peer: it is held as text, never queued or sent, and counts against the same per-session limit.
-            val origin = mutex.withLock {
+            val proposer = mutex.withLock {
                 val context = consultationContexts[sender] ?: return@withLock null
                 if (snapshots[sender]?.status != ManagedSessionStatus.Running || (consultationCounts[sender] ?: 0) >= 4) return@withLock null
                 consultationCounts[sender] = (consultationCounts[sender] ?: 0) + 1
-                context
+                context to proposalGrounds[sender]
             } ?: return
-            if (providerRegistry.delegationProposals.submit(origin.projectId, origin.runId, origin.roleId, parsed)) {
+            val (origin, ground) = proposer
+            if (providerRegistry.delegationProposals.submit(origin.projectId, origin.runId, origin.roleId, parsed, ground?.dependencyOf(parsed))) {
                 activity.record(sender.activityKey(), SessionActivityKind.Consultation,
                     "Proposed a step for ${com.hereliesaz.geministrator.control.ControlRedaction.scrub(parsed.roleId)} to the keeper; nothing runs unless the keeper approves")
             }

@@ -2205,6 +2205,8 @@ class ApplicationRuntime private constructor(
         val stepId = generateSequence(1) { it + 1 }.map { if (it == 1) stem else "$stem-$it" }.first { it !in taken }
         val plan = com.hereliesaz.geministrator.orchestration.OrchestrationPlan(steps + com.hereliesaz.geministrator.orchestration.OrchestrationPlanStep(
             id = stepId, name = proposal.title, objective = proposal.objective, roleId = proposal.recipientRole, requiresHumanApproval = true,
+            // Found by exact code when it was proposed; the step then gets what its proposer's step makes.
+            dependsOn = listOfNotNull(proposal.dependsOnStep?.takeIf { it in taken }),
         ))
         val approved = com.hereliesaz.geministrator.orchestration.PlanReviewOutcome(
             plan, listOf(com.hereliesaz.geministrator.orchestration.PlanReviewRound(plan,

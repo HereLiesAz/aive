@@ -44,4 +44,19 @@ class DelegationProposalTest {
         box.clear()
         assertTrue(box.pending.value.isEmpty())
     }
+
+    @Test
+    fun aProposedStepWaitsForItsProposerOnlyWhenItUsesWhatTheProposerMade() {
+        val ground = ProposalGround("draft-schema", "Draft the schema", listOf("Design the tables in db/schema.sql for 40 users.", "Use UserStore."))
+        fun waits(objective: String) = ground.dependencyOf(ParsedDelegation("reviewer", "Check it", objective))
+        // Only ordinary words, or things the proposer was itself told of: nothing of the proposer's own work is needed.
+        assertNull(waits("Read the tables and list what could lose data."))
+        assertNull(waits("Check that schema.sql holds 40 users, e.g. through UserStore."))
+        // A name that was nowhere in what the proposer was given can only come from its own work.
+        assertEquals("draft-schema", waits("Check the foreign keys of account_links."))
+        assertEquals("draft-schema", waits("Check db/migrations/002_links.sql."))
+        // Naming the step itself is asking for its work.
+        assertEquals("draft-schema", waits("Compare the result of Draft the schema with the plan."))
+        assertEquals("draft-schema", waits("Review draft-schema."))
+    }
 }

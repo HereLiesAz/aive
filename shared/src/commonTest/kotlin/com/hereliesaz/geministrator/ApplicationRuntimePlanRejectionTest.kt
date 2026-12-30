@@ -215,6 +215,12 @@ class ApplicationRuntimePlanRejectionTest {
             val after = (runtime.state.value as ApplicationRuntimeState.Live).presentation.run.taskRuns.keys
             assertEquals(1, (after - before).size)
             assertTrue(box.pending.value.isEmpty())
+            // One found to use its proposer's work waits for that step without the keeper adding the link.
+            val proposer = before.first()
+            assertTrue(box.submit("project", live.presentation.run.id.value, "someone-else", parsed.copy(title = "Second check"), proposer.value))
+            assertEquals(null, runtime.approveDelegation(box.pending.value.single().id))
+            val definition = (runtime.state.value as ApplicationRuntimeState.Live).presentation.definition
+            assertEquals(setOf(proposer), definition.tasks.last().dependsOn)
         } finally {
             scope.cancel()
         }

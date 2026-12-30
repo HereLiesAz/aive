@@ -94,6 +94,7 @@ import com.hereliesaz.geministrator.resources.delegation_approve
 import com.hereliesaz.geministrator.resources.delegation_ask_problem
 import com.hereliesaz.geministrator.resources.delegation_ask_text
 import com.hereliesaz.geministrator.resources.delegation_ask_title
+import com.hereliesaz.geministrator.resources.delegation_ask_waits
 import com.hereliesaz.geministrator.resources.delegation_decline
 import com.hereliesaz.geministrator.resources.tutorial_offer_no
 import com.hereliesaz.geministrator.resources.tutorial_offer_text
@@ -1117,6 +1118,7 @@ fun App(
         PlatformAsk(
             id = "delegation-${proposal.id.take(16)}", title = stringResource(Res.string.delegation_ask_title),
             text = stringResource(Res.string.delegation_ask_text, proposal.senderRole, proposal.recipientRole, proposal.title, proposal.objective) +
+                (proposal.dependsOnStep?.let { "\n" + stringResource(Res.string.delegation_ask_waits, it) } ?: "") +
                 (proposal.problem?.let { "\n" + stringResource(Res.string.delegation_ask_problem, it) } ?: ""),
             actions = listOf(
                 PlatformAskAction(stringResource(Res.string.delegation_approve)) {

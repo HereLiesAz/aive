@@ -792,6 +792,7 @@
     <string name="agentclaims_forget">Forget this claim</string>
     <string name="delegation_ask_title">A creature asks you to add a step</string>
     <string name="delegation_ask_text">%1$s proposes a step for %2$s: %3$s. %4$s Nothing runs unless you approve. If you do, the step is added and still waits for your go-ahead before it starts.</string>
+    <string name="delegation_ask_waits">It uses the work of the step %1$s, so it waits for that step.</string>
     <string name="delegation_ask_problem">It could not be added: %1$s</string>
     <string name="delegation_approve">Add the step</string>
     <string name="delegation_decline">No</string>
