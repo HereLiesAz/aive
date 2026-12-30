@@ -103,13 +103,17 @@ internal class LazyHyphaPoints(val id: String, val from: SpatialPoint, val to: S
 internal fun lazyHyphaPoints(id: String, from: SpatialPoint, to: SpatialPoint): List<SpatialPoint> = LazyHyphaPoints(id, from, to)
 
 /** Transverse deviations vanish at both ends; the cord remains physically attached to its spores. */
-internal fun spatialHyphaPoints(id: String, from: SpatialPoint, to: SpatialPoint): List<SpatialPoint> {
+internal fun spatialHyphaPoints(id: String, from: SpatialPoint, to: SpatialPoint): List<SpatialPoint> =
+    spatialHyphaPoints(spatialHyphaSeed(id), from, to)
+
+/** The strand whose wave is made from [seed] ([spatialHyphaSeed]). */
+internal fun spatialHyphaPoints(seed: Int, from: SpatialPoint, to: SpatialPoint): List<SpatialPoint> {
     val direction = (to - from).unit()
     if (direction == SpatialPoint.Origin) return listOf(from, to)
     val reference = if (abs(direction.y) < .8f) SpatialPoint(0f, 1f, 0f) else SpatialPoint(1f, 0f, 0f)
     val a = direction.cross(reference).unit()
     val b = direction.cross(a).unit()
-    val phase = Random(spatialHyphaSeed(id)).nextFloat() * 2f * PI.toFloat()
+    val phase = Random(seed).nextFloat() * 2f * PI.toFloat()
     val amplitude = minOf(.55f, (to - from).length() * .17f)
     return (0..12).map { i ->
         if (i == 0) from else if (i == 12) to else {

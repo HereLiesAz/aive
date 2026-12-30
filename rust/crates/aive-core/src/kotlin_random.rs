@@ -3,7 +3,7 @@
 //! `next_float` (`Random.nextFloat`, 24 bits).
 //!
 //! Checked against the Kotlin standard library itself: `tests/kotlin_random.rs` holds the first floats of five seeds,
-//! printed by `kotlin-stdlib` (`scripts/gen-jvm-trig-fixture.java` documents how the JVM numbers are made).
+//! printed by `kotlin-stdlib`.
 
 /// `XorWowRandom`'s state.
 #[derive(Clone, Debug)]

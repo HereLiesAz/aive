@@ -1,5 +1,6 @@
-//! `aive_core::mesh::queen` against Kotlin's `SpatialMeshBuilder.queen`, transcribed into Java
-//! (`scripts/gen-jvm-creature-fixtures.java queen`). The opaque and the translucent vertex counts must each be equal, and every
+//! `aive_core::mesh::queen` against Kotlin's `SpatialMeshBuilder.queen`
+//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it).
+//! The opaque and the translucent vertex counts must each be equal, and every
 //! sampled vertex within the tolerance of `docs/RUST-FLOAT-PARITY.md` (relative `2e-5`, floor 1).
 
 mod common;

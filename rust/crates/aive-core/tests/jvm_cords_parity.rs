@@ -1,5 +1,6 @@
-//! `aive_core::mesh::cords` (every cord kind but `Memory`) against Kotlin's `SpatialMeshBuilder.cord`, transcribed into Java
-//! (`scripts/gen-jvm-cord-fixture.java`). Vertex counts must be equal, and every sampled vertex within the tolerance of
+//! `aive_core::mesh::cords` (every cord kind but `Memory`) against Kotlin's `SpatialMeshBuilder.cord`
+//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it).
+//! Vertex counts must be equal, and every sampled vertex within the tolerance of
 //! `docs/RUST-FLOAT-PARITY.md` (relative `2e-5`, floor 1).
 
 mod common;

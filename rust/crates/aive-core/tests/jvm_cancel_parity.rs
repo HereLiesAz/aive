@@ -1,4 +1,5 @@
-//! `cancelledRunView` against Kotlin's, transcribed into Java (`scripts/gen-jvm-cancel-fixture.java`): 1,200 random runs
+//! `cancelledRunView` against Kotlin's `cancelledRunViewInKotlin`
+//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it): 1,200 random runs
 //! (every run and task status, empty runs). Every case must cancel exactly the tasks Kotlin cancels, or leave an ended run alone.
 
 use aive_core::workflow::cancel::cancelled_flags;

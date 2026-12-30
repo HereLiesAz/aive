@@ -1333,6 +1333,21 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
         if (!buildSporeBeadNative(b, color, chunks, glassChunks)) sporeBead(b, color)
     }
 
+    private fun sporeBeadTint(form: String): SpatialPoint = if (form == RELEASED_SPORE_FORM) rgb(1.1f,.8f,.3f) else rgb(.3f,.55f,1.3f)
+
+    /** A queen, a clerk, the selection marker or a spore bead by the Kotlin builder: the oracle the native ones are held to (`RustFixtureTest`). */
+    internal fun organismInKotlin(b: SpatialRenderBody) {
+        opticalAnchor = b.position
+        opticalMultiplier = spatialBlurScale(b.blurScale)
+        when (b.form) {
+            SpatialForm.Nucleus.name -> queen(b)
+            TARDIGRADE_FORM -> { surfaceMaterial = SpatialMaterials.Membrane; tardigrade(b) }
+            SELECTION_MARKER_FORM -> marker(b)
+            RELEASED_SPORE_FORM, BLUE_BEAD_FORM -> sporeBead(b, sporeBeadTint(b.form))
+            else -> error("no Kotlin builder of ${b.form}")
+        }
+    }
+
     fun organism(b: SpatialRenderBody) {
         opticalAnchor = b.position
         opticalMultiplier = spatialBlurScale(b.blurScale)
@@ -1350,8 +1365,7 @@ internal class SpatialMeshBuilder(private val quality: SpatialQuality = SpatialQ
             if (!buildMarkerNative(b, keepEvery, chunks)) marker(b)
             return
         }
-        if (b.form == RELEASED_SPORE_FORM) { sporeBeadOf(b, rgb(1.1f,.8f,.3f)); return }
-        if (b.form == BLUE_BEAD_FORM) { sporeBeadOf(b, rgb(.3f,.55f,1.3f)); return }
+        if (b.form == RELEASED_SPORE_FORM || b.form == BLUE_BEAD_FORM) { sporeBeadOf(b, sporeBeadTint(b.form)); return }
         if (b.marks.isNotEmpty()) marks(b)
         if (b.form == "Nucleus") {
             if (!buildQueenNative(b, keepEvery, chunks, glassChunks)) queen(b)

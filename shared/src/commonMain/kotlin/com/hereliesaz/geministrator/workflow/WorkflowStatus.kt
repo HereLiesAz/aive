@@ -11,7 +11,7 @@ import com.hereliesaz.geministrator.domain.WorkflowRunStatus
  *
  * On Android and the desktop this is one call into Rust (`aive_core::workflow::status` through `rust/crates/aive-ffi`); if the
  * native library cannot be loaded it throws `NativeCoreUnavailable` and does not fall back. `NativeCoreParityTest` pins the two together, and
- * `jvm_status_parity.rs` pins Rust to a Java transcription of the Kotlin rule.
+ * `jvm_status_parity.rs` pins Rust to the Kotlin rule through its fixture (`RustFixtureTest`).
  */
 internal expect fun deriveWorkflowStatus(run: WorkflowRun): WorkflowRunStatus
 

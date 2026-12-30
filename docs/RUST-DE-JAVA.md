@@ -8,6 +8,7 @@ The `jvm_*_parity` tests hold what the JVM answered, frozen. Never regenerate th
 
 - Where Rust's output is equivalent, the golden line is untouched.
 - Where it differs on purpose, the expected line changes and carries a comment with the old value: `# de-Java'd: was <old>` (or `# de-Java'd (UTF-8): was ...`, `# de-Java'd (first-seen order): was ...`).
+- Where the Kotlin rule still lives in the app, `RustFixtureTest` (desktop tests) reads the inputs in the fixture, asks that Kotlin, and fails when the file says something else. Run it with `AIVE_WRITE_RUST_FIXTURES=1` to write Kotlin's answers, for a new case or a changed rule. It covers backoff, cancel, chain, cords, downstream, failure, frame, graph, hypha, marker, queen, readiness, spore, status, substrate, substrate_deep, tardigrade and trig in `aive-core`. Every other fixture is frozen.
 - The readers skip `#` lines. The habits cases are overridden from a second file, `tests/data/jvm_habits_dejava.txt`, and its test fails when an override is stale.
 
 ## Hash-map order

@@ -1,5 +1,6 @@
-//! `aive_core::mesh::beads` (the selection marker and the spore bead) against Kotlin's `marker` and `sporeBead`, transcribed into Java
-//! (`scripts/gen-jvm-creature-fixtures.java marker|spore`). Vertex counts must be equal, and every sampled vertex within the tolerance of
+//! `aive_core::mesh::beads` (the selection marker and the spore bead) against Kotlin's `marker` and `sporeBead`
+//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it).
+//! Vertex counts must be equal, and every sampled vertex within the tolerance of
 //! `docs/RUST-FLOAT-PARITY.md` (relative `2e-5`, floor 1).
 
 mod common;

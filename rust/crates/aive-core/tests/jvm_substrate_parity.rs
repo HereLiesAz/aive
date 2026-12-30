@@ -1,4 +1,5 @@
-//! `aive_core::mesh::substrate::layout` against Kotlin's `substrateLayout`, transcribed into Java (`scripts/gen-jvm-substrate-fixture.java`).
+//! `aive_core::mesh::substrate::layout` against Kotlin's `substrateLayoutInKotlin`
+//! (`RustFixtureTest` in `shared/src/desktopTest` checks the fixture against that Kotlin and writes it).
 //! The number of cells and their ids must be equal, and every position and size within the tolerance of `docs/RUST-FLOAT-PARITY.md`
 //! (relative `2e-5`, floor 1).
 
