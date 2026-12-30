@@ -4,6 +4,20 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## More of the world within reach (2026-12-30)
+
+- **Added** Schedules: change what starts a schedule, and set a trigger's smallest gap and its daily cap.
+- **Added** on a creature's card in a live swarm: hold its output from the steps after it, and release it.
+- **Added** Evolve, Decisions, Starved roles: turns the switching off of unused hatched roles on or off. It is off until you turn it on.
+- **Added** a finished swarm can be judged later, from Past hives. One verdict for each swarm.
+- **Added** in a copied hive, a step's role, objective and acceptance criteria can be changed.
+- **Added** on Android, a hive's card can go through the share sheet.
+- **Added** when the saved data is damaged, a copy of it can be saved before starting fresh.
+- **Added** the world shows a creature cut off from its provider, one that keeps failing, one with too many unreviewed producers, one with no place to run, a failure since dealt with, a budget running out, the hive's sleep, who consulted whom, and how much each strand has been used.
+- **Added** when a remote agent stops for input, its question is among the Asks, with a line to answer in.
+- **Added** Setup file, Import a neighborhood: lists what an `.ive` file holds and brings in only what you choose.
+- **Changed** labels and click labels of controls are checked for translation, and the ones that were fixed English are now resources.
+
 ## No library reports on you (2026-12-30)
 
 - **Fixed** ONNX Runtime, the library that runs the on-device models, sends usage events to Microsoft unless it is told not to, and nothing told it. It is now switched off before it starts, on Android, the desktop and the command line. DJL's own report is switched off too. Earlier builds could send those events; the [privacy policy](docs/PRIVACY.md#analytics-advertising-and-tracking) says so.
