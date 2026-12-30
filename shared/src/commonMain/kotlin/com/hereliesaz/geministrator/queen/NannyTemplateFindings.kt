@@ -1,36 +1,30 @@
 package com.hereliesaz.geministrator.queen
 
-import com.hereliesaz.geministrator.decodeHallMonitorReportPayload
-import com.hereliesaz.geministrator.domain.HallMonitorAction
 import com.hereliesaz.geministrator.domain.HallMonitorReport
-import com.hereliesaz.geministrator.domain.TaskRunStatus
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.RoleDefinition
 import com.hereliesaz.geministrator.domain.WorkflowRun
 import com.hereliesaz.geministrator.template.BuiltInTemplates
 import com.hereliesaz.geministrator.template.RevisionAim
-import com.hereliesaz.geministrator.template.RevisionDirector
-import com.hereliesaz.geministrator.template.RevisionIntent
-import com.hereliesaz.geministrator.template.RevisionMode
 import com.hereliesaz.geministrator.template.TemplateCatalog
-import com.hereliesaz.geministrator.template.TemplateKind
 import com.hereliesaz.geministrator.template.TemplateRevisionRules
 import com.hereliesaz.geministrator.template.TemplateRevisionDraft
 import com.hereliesaz.geministrator.template.TemplateTarget
-import com.hereliesaz.geministrator.workflow.OUTPUT_CONTRACT_VIOLATION
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementKind
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementProposal
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementSource
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /*
  * Template findings (docs/Step-Templates.md). The Nanny names a template as a finding's subject, `template:<kind>:<id>@<version>`
  * (kind is step or role), and offers a Rewrite solution (a quick change) or a Restructure solution (a new generation)
  * whose target is the proposed wording. Her words are model text and untrusted; the numbers, the aim and the
- * thresholds below come from the run's own record, counted here, never read from her text.
+ * thresholds come from the run's own record, counted by the queen's rules, never read from her text.
  */
 
 /** Plain counts of one template's steps (or one role's) in one run. */
+@Serializable
 data class TemplateTally(
     val steps: Int,
     val completed: Int,
@@ -40,56 +34,109 @@ data class TemplateTally(
     val tokens: Long,
 )
 
+@Serializable
+private data class NannyCount(val kind: String, val id: String, val steps: List<NannyStep>, val run: NannyRun)
+
 /** The tally for [target] in [run]: steps made from that template (any version), or steps a role was assigned. */
-fun tallyFor(target: TemplateTarget, definition: WorkflowDefinition, run: WorkflowRun): TemplateTally {
-    var steps = 0; var completed = 0; var failed = 0; var rejected = 0; var retried = 0; var tokens = 0L
-    for (task in definition.tasks) {
-        val taskRun = run.taskRuns[task.id] ?: continue
-        val matches = when (target.kind) {
-            TemplateKind.Step -> task.contract?.template?.id == target.id
-            TemplateKind.Role -> (taskRun.assignedRoleId ?: task.roleId)?.value == target.id
-        }
-        if (!matches) continue
-        steps++
-        if (taskRun.status == TaskRunStatus.Completed) completed++
-        if (taskRun.status == TaskRunStatus.Failed || taskRun.status == TaskRunStatus.Escalated) failed++
-        if (taskRun.blockingReason?.code == OUTPUT_CONTRACT_VIOLATION) rejected++
-        if (taskRun.attempt > 1) retried++
-        tokens += taskRun.usage?.totalTokens ?: 0L
-    }
-    return TemplateTally(steps, completed, failed, rejected, retried, tokens)
-}
+fun tallyFor(target: TemplateTarget, definition: WorkflowDefinition, run: WorkflowRun): TemplateTally =
+    askQueenRules("nanny.tally", NannyCount(target.kind.name, target.id, definition.nannySteps(), run.nannyRun()))
 
 /** The aim the evidence points at, decided by the counts: rejected outputs first, then retries, then cost. */
-fun aimFor(tally: TemplateTally): RevisionAim = when {
-    tally.rejectedOutputs > 0 -> RevisionAim.FewerRejectedOutputs
-    tally.retried > 0 -> RevisionAim.FewerRetries
-    else -> RevisionAim.LowerCost
-}
+fun aimFor(tally: TemplateTally): RevisionAim = RevisionAim.valueOf(askQueenRules<TemplateTally, String>("nanny.aim", tally))
+
+/** For each subject, the template it names, or null. */
+internal fun templateTargets(subjects: List<String>): List<TemplateTarget?> =
+    askQueenRules<List<String>, List<String?>>("nanny.templateSubjects", subjects).map { text -> text?.let { TemplateTarget.parse(it) } }
 
 /** The template a finding is about, or null when its subject names none. */
-fun templateTargetOf(finding: NannyFinding): TemplateTarget? =
-    if (finding.subject.startsWith("template:")) TemplateTarget.parse(finding.subject.removePrefix("template:").trim()) else null
+fun templateTargetOf(finding: NannyFinding): TemplateTarget? = templateTargets(listOf(finding.subject)).single()
 
-private const val WORDING_CHARS = 4_000
+@Serializable
+private data class NannySplit(val target: String, val maxTools: Int)
 
-/** The line a solution's target may start with to propose a tool ceiling for a role: `TOOLS: read_file, search`. */
-internal const val TOOLS_MARK = "TOOLS:"
+@Serializable
+private data class NannyCeiling(val tools: List<String>, val wording: String?)
 
 /**
- * A role solution's target split into a proposed tool ceiling (the names after [TOOLS_MARK], at most
+ * A role solution's target split into a proposed tool ceiling (the names after `TOOLS:`, at most
  * [TemplateRevisionRules.MAX_CEILING_TOOLS]) and the wording that remains (null when only a ceiling was proposed). A target without
  * the line is all wording. Text only: the rules check the names, and only a keeper's selection applies them.
  */
 internal fun splitToolCeiling(target: String): Pair<List<String>, String?> {
-    val lines = target.lines()
-    val at = lines.indexOfFirst { it.trimStart().startsWith(TOOLS_MARK) }
-    if (at < 0) return emptyList<String>() to target.takeIf { it.isNotBlank() }
-    val tools = lines[at].trimStart().removePrefix(TOOLS_MARK).split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        .take(TemplateRevisionRules.MAX_CEILING_TOOLS)
-    val rest = lines.filterIndexed { i, _ -> i != at }.joinToString("\n").trim()
-    return tools to rest.takeIf { it.isNotEmpty() }
+    val split = askQueenRules<NannySplit, NannyCeiling>(
+        "nanny.splitToolCeiling",
+        NannySplit(target, TemplateRevisionRules.MAX_CEILING_TOOLS),
+    )
+    return split.tools to split.wording
 }
+
+@Serializable
+internal data class NannyTarget(val kind: String, val id: String, val key: String)
+
+internal fun nannyTarget(target: TemplateTarget): NannyTarget = NannyTarget(target.kind.name, target.id, target.key)
+
+/** The words of each aim, by name. */
+internal fun nannyAimLabels(): Map<String, String> = RevisionAim.entries.associate { it.name to it.label }
+
+@Serializable
+private data class NannyDrafting(
+    val target: NannyTarget,
+    val findingId: String,
+    val observation: String,
+    val report: HallMonitorReport,
+    val steps: List<NannyStep>,
+    val run: NannyRun,
+    val aimLabels: Map<String, String>,
+    val maxTools: Int,
+)
+
+@Serializable
+private data class NannyDraft(val draft: TemplateRevisionDraft, val summary: String, val evidence: String)
+
+private fun nannyDraft(
+    target: TemplateTarget,
+    finding: NannyFinding,
+    report: HallMonitorReport,
+    definition: WorkflowDefinition,
+    run: WorkflowRun,
+): NannyDraft? = askQueenRules<NannyDrafting, NannyDraft?>(
+    "nanny.templateDraft",
+    NannyDrafting(
+        target = nannyTarget(target),
+        findingId = finding.id,
+        observation = finding.observation,
+        report = report,
+        steps = definition.nannySteps(),
+        run = run.nannyRun(),
+        aimLabels = nannyAimLabels(),
+        maxTools = TemplateRevisionRules.MAX_CEILING_TOOLS,
+    ),
+)
+
+/** The ledger row (source Nanny, kind task-template) that carries [draft]. */
+internal fun nannyTemplateRow(
+    id: String,
+    draft: TemplateRevisionDraft,
+    summary: String,
+    evidence: String,
+    definition: WorkflowDefinition,
+    run: WorkflowRun,
+    now: Long,
+): ImprovementProposal = ImprovementProposal(
+    id = id,
+    cycleRunId = run.id.value,
+    kind = ImprovementKind.TaskTemplate,
+    target = draft.target,
+    summary = summary,
+    newText = Json.encodeToString(TemplateRevisionDraft.serializer(), draft),
+    expectedEffect = draft.intent?.aim?.label.orEmpty(),
+    undo = "Revert puts back the version it came from.",
+    meta = false,
+    createdAtEpochMillis = now,
+    source = ImprovementSource.Nanny,
+    sourceRef = definition.id.value,
+    evidence = evidence,
+)
 
 /**
  * The ledger row (source Nanny, kind task-template) for a template finding of a finished run, or null when the finding
@@ -104,55 +151,23 @@ fun templateProposalFor(
     now: Long,
 ): ImprovementProposal? {
     val target = templateTargetOf(finding) ?: return null
-    val reportFinding = report.findings.firstOrNull { it.id == finding.id } ?: return null
-    val solution = reportFinding.solutions.firstOrNull { it.action == HallMonitorAction.Rewrite || it.action == HallMonitorAction.Restructure }
-        ?: return null
-    // A role may be given a tool ceiling by a new generation only: it stays a candidate until the keeper selects it.
-    val (ceiling, wording) = if (target.kind == TemplateKind.Role) splitToolCeiling(solution.target) else emptyList<String>() to solution.target
-    val genetic = solution.action == HallMonitorAction.Restructure || ceiling.isNotEmpty()
-    val tally = tallyFor(target, definition, run)
-    val aim = aimFor(tally)
-    val intent = RevisionIntent(
-        aim = aim,
-        sentence = queenText(finding.observation, 200),
-        hypothesis = "Over ${tally.steps} steps: ${tally.rejectedOutputs} rejected outputs, ${tally.retried} retried, ${tally.failed} failed.",
-        measure = "${aim.label}, judged over the next ${if (genetic) 10 else 3} steps of this template.",
-        directedBy = RevisionDirector.Nanny,
-    )
-    val draft = TemplateRevisionDraft(
-        target = target.key,
-        wording = wording?.take(WORDING_CHARS),
-        allowedTools = ceiling.takeIf { it.isNotEmpty() },
-        mode = if (genetic) RevisionMode.Genetic else RevisionMode.Memetic,
-        intent = intent,
-        evidenceSteps = tally.steps,
-    )
-    return ImprovementProposal(
-        id = nannyCarriedId(finding),
-        cycleRunId = run.id.value,
-        kind = ImprovementKind.TaskTemplate,
-        target = target.key,
-        summary = queenText("Nanny: " + finding.observation, 200),
-        newText = Json.encodeToString(TemplateRevisionDraft.serializer(), draft),
-        expectedEffect = aim.label,
-        undo = "Revert puts back the version it came from.",
-        meta = false,
-        createdAtEpochMillis = now,
-        source = ImprovementSource.Nanny,
-        sourceRef = definition.id.value,
-        evidence = queenText(
-            "${tally.steps} steps, ${tally.completed} completed, ${tally.failed} failed, ${tally.rejectedOutputs} rejected outputs, " +
-                "${tally.retried} retried, ${tally.tokens} tokens.",
-            600,
-        ),
-    )
+    val made = nannyDraft(target, finding, report, definition, run) ?: return null
+    return nannyTemplateRow(nannyCarriedId(finding), made.draft, made.summary, made.evidence, definition, run, now)
 }
 
-/** What a template suggestion is about: the finding within its own report, since two reports may both number a finding "f1". */
-internal fun nannyTemplateSubject(finding: NannyFinding): String = "${finding.reportId}:${finding.id}"
+@Serializable
+private data class NannyChecked(
+    val finding: NannyNumbered,
+    val targetId: String,
+    val targetVersion: Int,
+    val baseVersion: Int?,
+    val accepted: Boolean,
+    val loosens: List<String>,
+    val evidenceSteps: Int,
+)
 
-private fun newestReport(run: WorkflowRun): HallMonitorReport? =
-    latestReport(run)?.textContent?.let { runCatching { decodeHallMonitorReportPayload(it) }.getOrNull() }
+@Serializable
+private data class NannyOffer(val subject: String, val action: String, val voice: String, val args: List<String>)
 
 /**
  * The Nanny's mid-run finding about a template, as the queen decides it. She puts it before the keeper only when the
@@ -168,25 +183,33 @@ internal fun nannyTemplateCandidates(
 ): List<QueenCandidate> {
     val report = newestReport(run) ?: return emptyList()
     val catalog = TemplateCatalog(if (roles.isEmpty()) BuiltInTemplates.bases() else BuiltInTemplates.bases(roles))
-    return nannyFindings(definition, run).mapNotNull { finding ->
-        val target = templateTargetOf(finding) ?: return@mapNotNull null
-        val proposal = templateProposalFor(finding, report, definition, run, 0L) ?: return@mapNotNull null
-        val draft = try {
-            Json { ignoreUnknownKeys = true }.decodeFromString(TemplateRevisionDraft.serializer(), proposal.newText)
-        } catch (_: Exception) {
-            return@mapNotNull null
-        }
-        val base = catalog.at(target.kind, target.id, target.version) ?: return@mapNotNull null
-        if (base.version != target.version) return@mapNotNull null
-        val check = TemplateRevisionRules.check(base, draft) as? TemplateRevisionRules.Check.Accepted ?: return@mapNotNull null
-        if (check.loosens.isNotEmpty()) return@mapNotNull null
+    val findings = nannyFindings(definition, run)
+    return findings.zip(templateTargets(findings.map { it.subject })).mapNotNull { (finding, target) ->
+        if (target == null) return@mapNotNull null
+        val draft = nannyDraft(target, finding, report, definition, run)?.draft ?: return@mapNotNull null
+        val base = catalog.at(target.kind, target.id, target.version)
+        val check = base?.let { TemplateRevisionRules.check(it, draft) } as? TemplateRevisionRules.Check.Accepted
+        val offer = askQueenRules<NannyChecked, NannyOffer?>(
+            "nanny.templateOffer",
+            NannyChecked(
+                finding = NannyNumbered(finding.reportId, finding.id),
+                targetId = target.id,
+                targetVersion = target.version,
+                baseVersion = base?.version,
+                accepted = check != null,
+                loosens = check?.loosens.orEmpty(),
+                evidenceSteps = draft.evidenceSteps,
+            ),
+        ) ?: return@mapNotNull null
         QueenCandidate(
-            QueenAction.TemplateChange, nannyTemplateSubject(finding), QueenVoice.SuggestNannyTemplate,
-            listOf(queenSlot(target.id), draft.evidenceSteps.toString()),
+            QueenAction.valueOf(offer.action), offer.subject, QueenVoice.valueOf(offer.voice), offer.args,
             outside = false,
         )
     }
 }
+
+@Serializable
+private data class NannyWanted(val key: String, val findings: List<NannyNumbered>)
 
 /**
  * The ledger row (source Nanny) for the template finding [findingId] of the newest report, made now instead of at the end
@@ -194,6 +217,8 @@ internal fun nannyTemplateCandidates(
  */
 internal fun nannyTemplateProposal(definition: WorkflowDefinition, run: WorkflowRun, findingId: String, now: Long): ImprovementProposal? {
     val report = newestReport(run) ?: return null
-    val finding = nannyFindings(definition, run).firstOrNull { it.id == findingId || nannyTemplateSubject(it) == findingId } ?: return null
-    return templateProposalFor(finding, report, definition, run, now)
+    val findings = nannyFindings(definition, run)
+    val wanted = NannyWanted(findingId, findings.map { NannyNumbered(it.reportId, it.id) })
+    val at = askQueenRules<NannyWanted, Int?>("nanny.findingFor", wanted) ?: return null
+    return templateProposalFor(findings[at], report, definition, run, now)
 }
