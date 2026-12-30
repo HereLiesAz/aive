@@ -5,6 +5,7 @@
 mod app;
 mod args;
 mod input;
+mod mcp;
 mod profile;
 mod render;
 mod runner;
@@ -35,6 +36,15 @@ fn real_main(argv: &[String]) -> i32 {
         Ok(Command::Version) => {
             println!("aive-cli {}", env!("CARGO_PKG_VERSION"));
             return exit::OK;
+        }
+        Ok(Command::Mcp) => {
+            return match mcp::serve(std::io::stdin().lock(), std::io::stdout().lock()) {
+                Ok(()) => exit::OK,
+                Err(m) => {
+                    eprintln!("aive-cli: {m}");
+                    exit::FAILURE
+                }
+            };
         }
         Ok(Command::Run(o)) => o,
         Err(m) => {

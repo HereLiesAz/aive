@@ -517,7 +517,7 @@ The Aive delegates a role's task to a remote A2A agent, and on desktop can accep
 
 ### Control API and MCP bridge (desktop, opt-in)
 
-External agents (Claude Desktop, Claude Code, any MCP client) can read and steer a running desktop app through a standalone bridge process, `mcpBridge`, which speaks MCP over stdio and calls the app's control API. Behavior and tool list: `docs/MCP.md`.
+External agents (Claude Desktop, Claude Code, any MCP client) can read and steer a running desktop app through a standalone bridge process, `mcpBridge` or `aive-cli mcp`, which speaks MCP over stdio and calls the app's control API. Behavior and tool list: `docs/MCP.md`.
 
 **Assets**
 - The control token (a file in `~/.aive/control`, readable only by the user). Whoever holds it can read hives, runs and logs, edit authored hives and start or stop runs on the user's linked providers.

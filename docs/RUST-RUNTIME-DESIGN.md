@@ -13,7 +13,7 @@
 | MCP over HTTP | `mcp/McpTransport.kt` (`McpStreamableHttpTransport`) | Streamable HTTP; a reply may arrive as an SSE stream read line by line. |
 | Duplex peer | `duplex/DuplexMcpPeer.kt` | Server-sent events as a low-latency hint, not the acknowledged inbox; SSE line capped at 1 MiB. |
 | Bounded network bodies | `net/BoundedBody.kt` | Byte cap enforced while reading, so a server that never stops costs at most the cap. |
-| The app as an MCP server | `mcpBridge/.../McpServer.kt` | Newline-delimited JSON-RPC (revision 2025-06-18, tools and resources); every tool is one control API route sent through a `ControlTransport`; unreachable app is an error, not a hang. |
+| The app as an MCP server | `mcpBridge/.../McpServer.kt`; also Rust (section 3.4) | Newline-delimited JSON-RPC (revision 2025-06-18, tools and resources); every tool is one control API route sent through a `ControlTransport`; unreachable app is an error, not a hang. |
 | App control API | `control/ControlApi.kt` | OpenAI-compatible chat, with `text/event-stream` when the call asks to stream. |
 | Remote relay (edge) | `relay/src/worker.js` | Cloudflare Durable Object rooms; forwards frames unread; stores only token hashes; frame size and client count limits. Stays JavaScript; it is not a Rust target. |
 | Compute relay | `computeRelay/.../ComputeRelayServer.kt`, `RelayPool.kt` | Ktor server with bounded request bodies, node enrolment and signatures, a pool that places work on nodes. |
@@ -109,7 +109,7 @@ How it runs a server:
 
 ### 3.4 MCP server for the app
 
-Not built in Rust. `mcpBridge` (Kotlin) serves it through the loopback control API.
+`aive-runtime::mcp::McpServer`, run by `aive-cli mcp` over stdio. It serves the tools and resources of `mcpBridge` (Kotlin) through the loopback control API: `ControlClient` finds the app and sends the requests, and `tools.json` is the table, kept equal to the Kotlin one by `RustToolTableTest`. Still Kotlin only: joining from another computer (TLS to a pinned certificate) and serving over HTTP. So `mcpBridge` stays, and the host plugins start it. See [MCP](MCP.md).
 
 ### 3.5 LLM streaming
 

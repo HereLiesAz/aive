@@ -1,6 +1,6 @@
 [package]
 name = "aive-cli"
-description = "The Aive Rust workspace: native CLI binary (skeleton)"
+description = "The Aive Rust workspace: native CLI binary"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,7 +14,9 @@ path = "src/main.rs"
 [dependencies]
 aive-core = { workspace = true }
 aive-ascii = { workspace = true, features = ["parallel"] }
+aive-runtime = { workspace = true }
 crossterm = "0.29.0"
+tokio = { version = "1.54.2", default-features = false, features = ["rt", "net", "time"] }
 
 [lints]
 workspace = true
