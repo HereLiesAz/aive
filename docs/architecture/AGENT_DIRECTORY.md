@@ -2,7 +2,7 @@
 
 An A2A agent is a service somebody else operates. The Aive can call one as a Source, and it has an engine for finding them.
 
-**What the world offers.** Evolve › Remote agents adds an agent by its address, with a token where it asks for one, and lists and removes the connected ones. The directory search (`AgentDirectory`) is built and tested but has no surface: no control in the world calls it.
+**What the world offers.** Evolve › Remote agents adds an agent by its address, with a token where it asks for one, lists and removes the connected ones, searches the directory (**Find an agent**) and offers the suggested ones (**Suggested agents**), in `AgentDirectoryPages.kt`. Letting one in from either reads its card first, as for a typed address.
 
 | Layer | Code | Does |
 |---|---|---|

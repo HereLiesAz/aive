@@ -12,7 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
@@ -108,6 +109,74 @@ class SettingsMoreTest {
             assertEquals(1, com.hereliesaz.geministrator.a2a.A2aAgentConnections.all().size)
             onNodeWithTag("agent-remove-confirm-${added.slug}").performClick()
             assertEquals(0, com.hereliesaz.geministrator.a2a.A2aAgentConnections.all().size)
+        }
+    }
+
+    /** The directory's answer is drawn with what the publisher says of it, and nothing is connected by finding it. */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun aDirectorySearchListsAgentsWithoutLettingAnyIn() {
+        com.hereliesaz.geministrator.a2a.A2aAgentConnections.useSettings(MapSettings())
+        val source = object : com.hereliesaz.geministrator.a2a.AgentDirectorySource {
+            override val name = "Test directory"
+            override suspend fun search(query: String) = listOf(
+                com.hereliesaz.geministrator.a2a.AgentDirectoryEntry("https://rates.example/.well-known/agent-card.json", "Rates", "Converts money", listOf("convert"), "Test directory"),
+            )
+        }
+        androidx.compose.ui.test.runComposeUiTest {
+            setContent { LoadAzphaltFonts(); Column { FindAgent(agents, com.hereliesaz.geministrator.a2a.AgentDirectory(listOf(source))) } }
+            onNodeWithTag("agent-find-go").assertDoesNotExist()
+            onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("money")
+            onNodeWithTag("agent-find-go").performClick()
+            waitForIdle()
+            onNodeWithTag("agent-let-in-rates.example").assertExists()
+            assertEquals(0, com.hereliesaz.geministrator.a2a.A2aAgentConnections.all().size)
+        }
+    }
+
+    /** A suggestion the keeper hides leaves the list. */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun aSuggestedAgentCanBeHidden() {
+        com.hereliesaz.geministrator.a2a.A2aAgentConnections.useSettings(MapSettings())
+        com.hereliesaz.geministrator.a2a.A2aDrifterSeeds.useSettings(MapSettings())
+        val host = com.hereliesaz.geministrator.a2a.A2aDrifters.hostOf(com.hereliesaz.geministrator.a2a.A2aDrifterSeeds.SEEDS.first().cardUrl)
+        androidx.compose.ui.test.runComposeUiTest {
+            setContent { LoadAzphaltFonts(); Column { SuggestedAgents(agents) } }
+            onNodeWithTag("agent-let-in-$host").assertExists()
+            onNodeWithTag("agent-hide-$host").performClick()
+            onNodeWithTag("agent-let-in-$host").assertDoesNotExist()
+        }
+    }
+
+    private class FakeEntire(private val target: String?) : EntireIntegration {
+        val cloned = mutableListOf<String>()
+        override suspend fun status() = EntireStatus(version = "entire 1.0", account = "keeper")
+        override suspend fun logIn(): String? = null
+        override fun setRecordRuns(record: Boolean) = Unit
+        override suspend fun clone(reference: String): String? { cloned += reference; return target }
+    }
+
+    @Test
+    fun aCloneFromEntireSaysWhereItWentAndACancelledPickerSaysNothing() = runBlocking {
+        assertEquals(true, cloneFromEntire(FakeEntire("/work/bees"), " /gh/ada/bees ")?.contains("/work/bees"))
+        assertEquals(null, cloneFromEntire(FakeEntire(null), "/gh/ada/bees"))
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun entireClonesOnlyWhatIsARepositoryReference() {
+        val entire = FakeEntire("/work/bees")
+        androidx.compose.ui.test.runComposeUiTest {
+            setContent { LoadAzphaltFonts(); Column { EntireSection(EntireActions(entire)) } }
+            waitForIdle()
+            onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("bees")
+            onNodeWithTag("entire-clone").performClick()
+            assertEquals(emptyList<String>(), entire.cloned)
+            onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("/gh/ada/bees")
+            onNodeWithTag("entire-clone").performClick()
+            waitForIdle()
+            assertEquals(listOf("/gh/ada/bees"), entire.cloned)
         }
     }
 

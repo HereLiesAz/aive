@@ -639,6 +639,8 @@ What the server returns is treated as outside content, not instructions.</string
     <string name="hive_attach_files">Files</string>
     <string name="hive_attach_photos">Photos</string>
     <string name="hive_attach_folder">Folder</string>
+    <string name="hive_require_review">Review all of the work</string>
+    <string name="hive_require_review_detail">Every step that makes something is followed by a check of it.</string>
     <string name="hive_attach_clear">Remove attached files</string>
     <string name="files_title">Files</string>
     <string name="files_lead">What you added and what the hives made</string>

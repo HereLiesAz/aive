@@ -167,6 +167,8 @@ fun App(
     linkedProviderIds: Set<String> = emptySet(),
     /** Stores a key the keeper typed for a Source; false when it could not be kept. Null where the platform cannot take one. */
     onSaveProviderKey: ((String, String) -> Boolean)? = null,
+    /** Signing in to a Source's own account in a browser; null where the platform offers none. */
+    sourceAccountSignIn: SourceAccountSignIn? = null,
     distributedComputeState: DistributedComputeUiState = DistributedComputeUiState(),
     onSaveDistributedCompute: (DistributedComputeConfiguration, String?) -> Unit = { _, _ -> },
     onDisconnectDistributedCompute: () -> Unit = {},
@@ -228,7 +230,7 @@ fun App(
     // The keeper's spend caps (Keeper's room, This device), read by the runtime every cycle.
     val spendCapStore = remember { SpendCapStore(com.russhwolf.settings.Settings()) }
     // Publishes the keeper's budget-class numbers for the roles that name a class (BudgetClassStore.kt).
-    remember { BudgetClassStore(com.russhwolf.settings.Settings()) }
+    val budgetClasses = remember { BudgetClassStore(com.russhwolf.settings.Settings()) }
     val queenLevelStore = remember { QueenLevelStore(com.russhwolf.settings.Settings()) }
     // The one improvement ledger: the queen's suggestions are rows of it, decided in Messages.
     val improvementStore = remember { SettingsImprovementStore() }
@@ -1133,6 +1135,12 @@ fun App(
             ),
         )
     }
+    val standingState by delegations.state.collectAsState()
+    val standingAsk = standingApprovalAsk(
+        standingState, { sourceNameOf(it) },
+        accept = { standingState.pendingOffer?.let { delegations.accept(it, currentEpochMillis()) } },
+        decline = { standingState.pendingOffer?.let { delegations.decline(it) } },
+    )
     // A swarm the Nanny froze goes on only once the keeper has answered her report. The report just answered is not asked about again while the answer is recorded.
     val live = (runtimeState as? ApplicationRuntimeState.Live)?.presentation
     val frozenOver = live?.run?.globalPause?.reportArtifactId?.value
@@ -1175,12 +1183,15 @@ fun App(
             LocalRoleEditor provides runtime?.let { active ->
                 RoleEditActions(
                     providers = active.providerRegistry.providerIds.map { it.value to (ProviderCatalog.entry(it.value)?.displayName ?: it.value) },
+                    bench = RoleWorkbench(
+                        load = { roleId -> active.keptRole(roleId) },
+                        change = { roleId, edit -> active.changeRole(roleId, edit) },
+                        budgets = budgetClasses,
+                        files = projectFileService as? RoleSurfaceFilePicker,
+                    ),
                     save = { roleId, instructions, providerId ->
-                        val role = active.persistence.roles.all().firstOrNull { it.id.value == roleId }
-                            ?: BuiltInRoles.all.firstOrNull { it.id.value == roleId }
-                        if (role == null) false else {
-                            active.saveRole(role.copy(keeperInstructions = instructions, preferredProviderId = providerId?.let { com.hereliesaz.geministrator.domain.AgentProviderId(it) }))
-                            true
+                        active.changeRole(roleId) { role ->
+                            role.copy(keeperInstructions = instructions, preferredProviderId = providerId?.let { com.hereliesaz.geministrator.domain.AgentProviderId(it) })
                         }
                     },
                 )
@@ -1189,7 +1200,7 @@ fun App(
             Box(modifier = Modifier.fillMaxSize()) {
                 SpatialWorld(
                     asks = WorldAsks(
-                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(nannyAsk, tutorialOffer) + delegationAsks,
+                        mcpConsent, mcpElicitation, platformAsks + listOfNotNull(nannyAsk, tutorialOffer, standingAsk) + delegationAsks,
                         platformNotes = platformNotes,
                         updateSettled = updateSettled,
                         answerQuestion = { taskId, questionKey, answer ->
@@ -1260,6 +1271,7 @@ fun App(
                         runtime?.let { active ->
                             WorldPlaceActions(
                                 runs = { active.loadRunHistory() },
+                                standing = delegations,
                                 queenScoreSummary = { queenScoreStore.overallBreakdown().takeIf { it.entries.isNotEmpty() }?.formatSummary() },
                                 pruneStarved = pruneSetting,
                                 verdict = runVerdict,
@@ -1275,6 +1287,12 @@ fun App(
                                         }
                                     },
                                     save = { definition, name -> libraryHost.forkAuthored(definition, name) },
+                                    library = HiveLibrary(
+                                        components = { libraryHost.components(startableHives(active)) },
+                                        find = { id -> active.persistence.definitions.get(id) ?: startableHives(active).firstOrNull { it.id == id } },
+                                        save = { definition, name, inside -> libraryHost.forkAuthored(definition, name, inside) },
+                                    ),
+                                    roles = { resolveRoleCollection(active.persistence.roles.all()).toList() },
                                 ),
                                 orchestrate = { hiveId, objective ->
                                     scope.launch {
@@ -1513,7 +1531,7 @@ fun App(
                         sources = SourcesActions(
                             linked = linkedProviderIds, failed = failedSources, failedDetail = failedSourceDetail, failedWait = failedSourceWait, problem = sourcesProblem,
                             saveKey = onSaveProviderKey, connectFree = onConnectFreeProvider, disconnect = onDisconnectProvider,
-                            spend = spendCapStore,
+                            spend = spendCapStore, accountSignIn = sourceAccountSignIn,
                         ),
                         tools = mcpHost?.let { ToolsActions(it, codeExecution, researchSettings) },
                         queen = QueenActions({ queenLevelStore.level }, { queenLevelStore.set(it) }),
@@ -1638,7 +1656,9 @@ fun App(
                                 is ApplicationRuntimeState.Live -> state.presentation.project
                                 else -> null
                             }
-                            open?.let { ArtifactsActions(folders, it.id.value, it.name) }
+                            runtime?.let { active ->
+                                open?.let { project -> ArtifactsActions(folders, project.id.value, project.name) { ArtifactSaver.saveAll(project.id, active.persistence) } }
+                            }
                         },
                         schedules = runtime?.let { activeRuntime ->
                             SchedulesActions(
@@ -1650,7 +1670,19 @@ fun App(
                                 mailAvailable = mcpHost != null,
                             )
                         },
-                        store = azphaltStoreService?.let { StoreActions(it, pendingImport = azphaltPackageImportRequest, importHandled = onAzphaltPackageImportHandled) },
+                        store = azphaltStoreService?.let {
+                            StoreActions(
+                                it, pendingImport = azphaltPackageImportRequest, importHandled = onAzphaltPackageImportHandled,
+                                startHive = { hiveId, filledIn ->
+                                    val hive = workflowPersistence.definitions.get(com.hereliesaz.geministrator.domain.WorkflowDefinitionId(hiveId))
+                                    // One start at a time: a second would be dropped without a word (runLaunch).
+                                    if (hive == null || launching) false else {
+                                        libraryHost.run(hive, filledIn?.let { "${hive.name}\n\n$it" })
+                                        true
+                                    }
+                                },
+                            )
+                        },
                         device = DeviceActions(
                             localPlannerSetting, localOrchestrationSpecialistSetting, onDeviceSmallTaskSetting,
                             a2aServerSetting, remoteAccessSetting, crashReportingSetting, platformLimits,

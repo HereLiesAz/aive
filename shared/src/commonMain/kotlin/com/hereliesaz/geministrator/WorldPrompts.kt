@@ -3,6 +3,8 @@ package com.hereliesaz.geministrator
 import com.hereliesaz.geministrator.resources.hive_attach_photos
 import androidx.compose.ui.text.style.TextOverflow
 import com.hereliesaz.geministrator.resources.hive_attach_clear
+import com.hereliesaz.geministrator.resources.hive_require_review
+import com.hereliesaz.geministrator.resources.hive_require_review_detail
 import com.hereliesaz.geministrator.resources.hive_attach_folder
 import com.hereliesaz.geministrator.resources.hive_attach_files
 import com.hereliesaz.geministrator.resources.hive_attach
@@ -388,9 +390,7 @@ internal fun WorldPrompts(
                     modifier = Modifier.tourTarget(TourTargetId.GOAL_FIELD),
                     // The plus that opens what can be put on the goal, at the start of the input.
                     leading = {
-                        if (attach != null || (run == null && repositories != null)) {
-                            HudIconButton(HudGlyph.Plus, stringResource(Res.string.hive_attach), { draft.attachOpen = !draft.attachOpen }, tag = "world-attach")
-                        }
+                        HudIconButton(HudGlyph.Plus, stringResource(Res.string.hive_attach), { draft.attachOpen = !draft.attachOpen }, tag = "world-attach")
                     },
                     // Always there, so the field does not shift: it sends what was typed, or the suggestion while nothing is.
                     trailing = {
@@ -414,6 +414,8 @@ internal class FeedDraft {
     var repository by mutableStateOf<com.hereliesaz.geministrator.domain.RepositoryRef?>(null)
     var attachments by mutableStateOf(emptyList<PromptAttachment>())
     var attachOpen by mutableStateOf(false)
+    /** Every step that makes something is to be followed by a check of it, as if the goal had said so. */
+    var requireReview by mutableStateOf(false)
     private var spentBy: WorkflowRunId? = null
 
     /** A launch that went through shows a new run: the draft it came from is spent. */
@@ -423,6 +425,7 @@ internal class FeedDraft {
         objective = ""
         repository = null
         attachments = emptyList()
+        requireReview = false
     }
 }
 
@@ -435,7 +438,6 @@ private fun AttachBar(
     repository: com.hereliesaz.geministrator.domain.RepositoryRef?,
     onRepository: (com.hereliesaz.geministrator.domain.RepositoryRef?) -> Unit,
 ) {
-    if (attach == null && repositories == null) return
     val open = draft.attachOpen
     val scope = rememberLoggedScope()
     val pick = { kind: AttachmentKind ->
@@ -454,6 +456,10 @@ private fun AttachBar(
         }
     }
     if (repositories != null && (open || repository != null)) RepositoryChooser(repositories, repository, onRepository)
+    // Once on it stays in sight, so a goal is never sent with it forgotten.
+    if (open || draft.requireReview) DeviceSwitch(
+        stringResource(Res.string.hive_require_review), draft.requireReview, "world-require-review", stringResource(Res.string.hive_require_review_detail),
+    ) { draft.requireReview = it }
     val files = draft.attachments
     if (files.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
         val names = files.take(3).joinToString { it.name } + if (files.size > 3) " +${files.size - 3}" else ""

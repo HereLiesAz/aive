@@ -32,6 +32,17 @@ class SourceRoutesTest {
     }
 
     @Test
+    fun anAccountSignInStandsBeforeTheKeyAndOnlyWhereTheDeviceHasOne() {
+        val openRouter = entry(ProviderCatalog.OPENROUTER_ID)
+        fun kinds(signIn: Boolean, keep: Boolean = true) =
+            sourceRoutes(openRouter, canSaveKey = keep, canConnectFree = true, localAgents = emptyMap(), canAccountSignIn = signIn).map { it.kind }
+        assertEquals(listOf(SourceRouteKind.AccountSignIn, SourceRouteKind.ApiKey), kinds(signIn = true).takeLast(2))
+        assertTrue(SourceRouteKind.AccountSignIn !in kinds(signIn = false))
+        // Nowhere to keep the credential: nothing to sign in for.
+        assertTrue(SourceRouteKind.AccountSignIn !in kinds(signIn = true, keep = false))
+    }
+
+    @Test
     fun theAgentsAreTheSameVendorsOwn() {
         assertEquals(listOf("cli-claude"), cliAgentsFor(ProviderCatalog.ANTHROPIC_ID))
         assertEquals(listOf("cli-codex"), cliAgentsFor(ProviderCatalog.OPENAI_ID))

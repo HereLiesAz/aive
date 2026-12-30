@@ -441,12 +441,14 @@ internal fun SpatialWorld(
     val feedDraft = remember { FeedDraft() }
     LaunchedEffect(liveWorkflow?.run?.id) { feedDraft.forRun(liveWorkflow?.run?.id) }
 
+    val reshapeScope = rememberLoggedScope()
     val copy = editorSeed
     val editor = places?.editor
     if (copy != null && editor != null) {
         CompositionLocalProvider(LocalWorldBackdrop provides backdrop) {
             HiveDependencyEditor(copy, editor,
-                onCancel = { returnToOrchestrate = true; placeState.open = HudPlace.Swarm; editorSeed = null },
+                // A copy opened from a creature's card goes back to that creature, not to the list of hives.
+                onCancel = { if (copy.start == null) { returnToOrchestrate = true; placeState.open = HudPlace.Swarm }; editorSeed = null },
                 onSaved = { returnToOrchestrate = true; placeState.open = HudPlace.Swarm; editorSeed = null },
                 modifier = modifier.worldGround(),
             )
@@ -462,12 +464,35 @@ internal fun SpatialWorld(
         LocalModelUsageReports provides modelReports,
         LocalSpatialRunEvents provides journalEvents,
         LocalUiEventRecorder provides onRecordUiEvent,
-        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation, onRerunFromTask, onMessageTask, onHoldOutput, liveWorkflow?.run?.id) {
+        LocalSpatialCreatureActions provides remember(onApproveTask, onRejectPlan, onResolveEscalation, onRerunFromTask, onMessageTask, onHoldOutput, onForkFromTick, editor, liveWorkflow, runEvents) {
             val liveRunId = liveWorkflow?.run?.id
             SpatialCreatureActions(
                 approve = onApproveTask, rejectPlan = onRejectPlan, resolveEscalation = onResolveEscalation,
                 rerunFrom = if (onRerunFromTask != null && liveRunId != null) { taskId -> onRerunFromTask(liveRunId, taskId) } else null,
                 message = onMessageTask, hold = onHoldOutput,
+                fork = if (onForkFromTick == null) null else { taskId ->
+                    com.hereliesaz.geministrator.workflow.tickBeforeStart(runEvents, TaskDefinitionId(taskId))?.let { tick ->
+                        scrub.scrubTo(tick, com.hereliesaz.geministrator.workflow.lastTick(runEvents))
+                        scrub.forking = scrub.tick != null
+                    }
+                },
+                canFork = { taskId -> com.hereliesaz.geministrator.workflow.tickBeforeStart(runEvents, TaskDefinitionId(taskId)) != null },
+                reshape = if (editor == null || liveWorkflow == null) null else { taskId, verb ->
+                    reshapeScope.launch {
+                        val every = try {
+                            editor.roles()
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (failure: Exception) {
+                            appLog("SpatialWorld", "Reading the roles for a copy failed: ${failure.message}")
+                            emptyList()
+                        }
+                        editorSeed = HiveEditorSeed(
+                            liveWorkflow.run.definitionSnapshot ?: liveWorkflow.definition,
+                            (every + liveWorkflow.roles).distinctBy { it.id }, HiveEditorStart(TaskDefinitionId(taskId), verb),
+                        )
+                    }
+                },
             )
         },
         LocalCumulativeEcho provides cumulativeEcho,
@@ -485,7 +510,7 @@ internal fun SpatialWorld(
                 onLaunch = { objective, continues, repository ->
                     // A first feeding has no project yet: the hive is named after what it was asked to do.
                     val project = liveWorkflow?.project.takeIf { continues.isNotEmpty() }
-                    onLaunchWorkflow(project?.name ?: worldProjectName(objective), objective, repository, continues, false)
+                    onLaunchWorkflow(project?.name ?: worldProjectName(objective), objective, repository, continues, feedDraft.requireReview)
                 },
                 onQueenSuggestion = onQueenSuggestion, onQueenTakeover = onQueenTakeover, onLiftSpendStop = onLiftSpendStop,
                 verdict = verdict,

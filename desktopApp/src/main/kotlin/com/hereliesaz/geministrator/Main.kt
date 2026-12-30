@@ -1190,9 +1190,11 @@ private fun pickLocalGitFolder(): String? {
     }.getOrNull()
 }
 
-private fun desktopDistributedExecutorKinds(
+/** The kinds of step this computer takes from paired devices: each has an integration in the registry above. */
+internal fun desktopDistributedExecutorKinds(
     repositoryCredentials: Map<String, String>,
 ): Set<String> = buildSet {
+    add("script")
     add("repository-operation")
     if (repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID) != null) {
         add("github-action")

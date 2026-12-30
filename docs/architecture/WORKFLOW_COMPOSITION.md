@@ -2,7 +2,7 @@
 
 A role is the smallest valid workflow: one role, one task, one output contract. A workflow is a directed graph of tasks. Any role's task or workflow node can be replaced by another workflow, recursively. Installed, built-in and user-made roles and workflows all use the same machinery (`WorkflowComposer`, `WorkflowCompositionService`).
 
-**What the world offers.** A nested node runs wherever a definition holds one. Swarm › Orchestrate starts any workflow in the library, and **Edit a copy** changes a copy's creatures and strands ([the keeper's decisions](../Keepers-Room.md)). Nesting, inlining and expanding a role are engine functions; no control in the world calls them.
+**What the world offers.** A nested node runs wherever a definition holds one. Swarm › Orchestrate starts any workflow in the library, and **Edit a copy** changes a copy's creatures and strands ([the keeper's decisions](../Keepers-Room.md)). The same editor nests, inlines, folds and opens hives ([The composition surface](#the-composition-surface)).
 
 ## Libraries
 
@@ -82,12 +82,15 @@ without changing the surrounding workflow's contract.
 
 Parallel agent sessions are created as one batch. The engine writes no session handle into the run until the whole batch succeeds. If one fails or the batch is cancelled, every session that already returned a handle is cancelled before the failure escapes. The gateway also cancels a provider run that started but failed before its handle came back.
 
-## What a composition surface must do
+## The composition surface
 
-There is none in the world. `AzphaltCompositionLibrary` already lists installed workflows, exported fragments and every role as a one-node workflow, and has no caller outside its tests. A surface built on it must:
+It is the hive editor (`HiveDependencyEditor.kt`, `HiveCompositionPages.kt`; the edits are `HiveCompositions.kt`), on a copy of a hive. `AzphaltCompositionLibrary` lists what can be brought in: installed workflows, exported fragments and the keeper's own hives. It works on definitions, so run history never appears in it.
 
-- keep installed workflows apart from run history;
-- add a workflow nested or inline, and let any role be replaced or expanded;
-- namespace inline additions and show collisions before they are saved;
-- validate the graph before it is saved or started;
-- keep showing which package each part came from.
+- **Add a hive** adds one to wait for the chosen step: **As one step** nests it, **As its own steps** inlines it.
+- **Give this step to a hive**, on a role step, puts a hive in its place. The steps before and after stay wired.
+- **Open the hive inside** shows a nested step's hive; **Put its steps here** inlines it.
+- **Choose several steps** folds the marked creatures into a hive that runs as one step, or takes them out.
+
+Inlined steps are named under the step they came from (`step.inner`), so two hives cannot collide. A queen that would be a second one, wired to nothing, is left out. Every edit goes through the graph check, and one that breaks it is refused with the reason. A hive folded inside a copy is saved with it, under an ID of its own. Each row names the package a hive came from.
+
+Two limits: a hive whose steps bind contract inputs to one another cannot be inlined, only nested, and an edited hive holds at most 24 steps.

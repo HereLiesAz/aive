@@ -30,6 +30,13 @@ import androidx.compose.ui.semantics.semantics
 import com.hereliesaz.geministrator.resources.card_focus
 import com.hereliesaz.geministrator.resources.card_capabilities
 import com.hereliesaz.geministrator.resources.card_rerun
+import com.hereliesaz.geministrator.resources.card_fork
+import com.hereliesaz.geministrator.resources.card_reshape
+import com.hereliesaz.geministrator.resources.card_reshape_lead
+import com.hereliesaz.geministrator.resources.card_connect
+import com.hereliesaz.geministrator.resources.card_bud
+import com.hereliesaz.geministrator.resources.card_release
+import com.hereliesaz.geministrator.resources.hive_edit_open
 import com.hereliesaz.geministrator.resources.card_needs_you
 import com.hereliesaz.geministrator.resources.card_assign
 import com.hereliesaz.geministrator.resources.card_send
@@ -70,7 +77,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.height
@@ -121,11 +127,17 @@ internal data class CreatureCardFacts(
 )
 
 /** The role's fields the keeper may set: its standing instructions and the Source it prefers (null: any). */
-internal data class RoleEditFacts(val roleId: String, val keeperInstructions: String, val preferredProviderId: String?)
+internal data class RoleEditFacts(
+    val roleId: String, val keeperInstructions: String, val preferredProviderId: String?,
+    /** A Source does this role's work, so it can prefer one; a script or an action does not. */
+    val agent: Boolean = true,
+)
 
 /** What editing a role needs from the app: the Sources there are to choose from, and the save (false when it could not be kept). */
 internal class RoleEditActions(
     val providers: List<Pair<String, String>>,
+    /** How the role's work is done, what it reads and its budget; null where the role is not kept by the app. */
+    val bench: RoleWorkbench? = null,
     val save: suspend (roleId: String, keeperInstructions: String, preferredProviderId: String?) -> Boolean,
 )
 
@@ -160,8 +172,12 @@ internal fun creatureCardFacts(
         needs?.tokensSpent?.let { CardFact(Res.string.card_fact_tokens, it.toString()) },
         taskRun?.artifacts?.size?.takeIf { it > 0 }?.let { CardFact(Res.string.card_fact_made, it.toString(), if (it == 1) Res.string.card_artifact_one else Res.string.card_artifact_many) },
     )
-    val edit = role?.takeIf { it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent }
-        ?.let { RoleEditFacts(it.id.value, it.keeperInstructions, it.preferredProviderId?.value) }
+    val edit = role?.let {
+        RoleEditFacts(
+            it.id.value, it.keeperInstructions, it.preferredProviderId?.value,
+            agent = it.executionSource == com.hereliesaz.geministrator.domain.RoleExecutionSource.Agent,
+        )
+    }
     val collaboration = com.hereliesaz.geministrator.workflow.creatureCollaboration(roleId?.value, peerEvents).takeUnless { it.isEmpty }
     return CreatureCardFacts(measures, roleLines, stepLines, edit, collaboration, inDispute)
 }
@@ -270,6 +286,11 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
                 HudAction(stringResource(if (card.held) Res.string.card_release_output else Res.string.card_hold_output), { c.hold.invoke(!card.held) }, tag = "card-hold")
                 Text(stringResource(if (card.held) Res.string.card_output_held else Res.string.card_output_hold_note), style = deviceDim)
             }
+            if (card.canFork && c.fork != null) {
+                Spacer(Modifier.height(12.dp))
+                HudAction(stringResource(Res.string.card_fork), { c.fork.invoke() }, glyph = HudGlyph.Tree, tag = "card-fork")
+            }
+            if (card.verbs.isNotEmpty() && c.reshape != null) PlaceInHive(card.verbs, c.reshape)
             if (card.canMessage && c.message != null) AssignWork(assign, c.message)
         }
         CardTab.Steps -> card.facts.stepLines.forEach { fact -> CardLine(stringResource(fact.label)) { Text(fact.valueRes?.let { stringResource(it, fact.value) } ?: fact.value, style = cardSerif) } }
@@ -292,6 +313,26 @@ internal fun CreatureCardBody(card: HudCard, c: HudCommands, startOn: CardTab = 
         Spacer(Modifier.height(8.dp))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { card.actions.forEach { ActionButton(it, c) } }
     }
+}
+
+/** The verbs of a creature's place in its hive. A hive that runs is not reshaped, so each works on a copy, and the words say so. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun PlaceInHive(verbs: List<HiveVerb>, reshape: (HiveVerb) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        Text(stringResource(Res.string.card_reshape), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
+        Text(stringResource(Res.string.card_reshape_lead), style = deviceDim, modifier = Modifier.padding(bottom = 6.dp))
+        androidx.compose.foundation.layout.FlowRow {
+            for (verb in verbs) HudAction(stringResource(verb.label()), { reshape(verb) }, tag = "card-hive-${verb.name.lowercase()}")
+        }
+    }
+}
+
+private fun HiveVerb.label(): org.jetbrains.compose.resources.StringResource = when (this) {
+    HiveVerb.Connect -> Res.string.card_connect
+    HiveVerb.Bud -> Res.string.card_bud
+    HiveVerb.Release -> Res.string.card_release
+    HiveVerb.Open -> Res.string.hive_edit_open
 }
 
 /** What is being typed for one creature, and whether it was sent. */
@@ -347,7 +388,7 @@ private fun Measure(m: CardMeasure) {
     if (m.word.isNotBlank()) Text(m.word.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ").uppercase(), style = hudCaps(9), modifier = Modifier.padding(bottom = 2.dp))
 }
 
-/** The role's two settings: the keeper's standing instructions and the Source it prefers. Keep is drawn once something differs. */
+/** The keeper's standing instructions for the role and the Source it prefers (Keep is drawn once something differs), then the pages of [RoleWorkbenchPages]. */
 @Composable
 private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
     var text by remember(edit) { mutableStateOf(edit.keeperInstructions) }
@@ -355,11 +396,13 @@ private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
     var outcome by remember(edit) { mutableStateOf<Boolean?>(null) }
     val scope = rememberLoggedScope()
     val changed = text.trim() != edit.keeperInstructions || provider != edit.preferredProviderId
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+    // While one of the pages below is open it has the tab to itself; what was typed here waits.
+    val page = remember(edit.roleId) { mutableStateOf<String?>(null) }
+    if (page.value == null) Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         Text(stringResource(Res.string.card_instructions), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk))
         HudField(text, { text = it.take(com.hereliesaz.geministrator.domain.KeeperInstructions.MAX_CHARS); outcome = null }, stringResource(Res.string.card_role_hint), stringResource(Res.string.card_role_field))
-        Text(stringResource(Res.string.card_works_with), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
-        (listOf<Pair<String?, String>>(null to stringResource(Res.string.card_any_source)) + editor.providers.map { it.first to it.second }).forEach { (id, name) ->
+        if (edit.agent) Text(stringResource(Res.string.card_works_with), style = TextStyle(fontFamily = hudSerif(), fontSize = 20.sp, color = HudInk), modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+        if (edit.agent) (listOf<Pair<String?, String>>(null to stringResource(Res.string.card_any_source)) + editor.providers.map { it.first to it.second }).forEach { (id, name) ->
             ChoiceItem(provider == id, { provider = id; outcome = null }, name, tag = "role-source-${id ?: "any"}") {
                 Text(name, style = TextStyle(fontFamily = hudSerif(if (provider == id) FontWeight.Bold else FontWeight.Medium), fontSize = 17.sp, color = HudInk))
             }
@@ -374,4 +417,5 @@ private fun RoleEditor(edit: RoleEditFacts, editor: RoleEditActions) {
             null -> Unit
         }
     }
+    editor.bench?.let { RoleWorkbenchPages(edit.roleId, it, page) }
 }

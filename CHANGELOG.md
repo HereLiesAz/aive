@@ -4,6 +4,18 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## What the world was missing (2026-12-30)
+
+- **Added** Sources offers account sign-in for OpenRouter, and for Hugging Face and Pollinations where the build has their client IDs.
+- **Added** remote agents can be searched for in a public directory, and the app suggests some.
+- **Added** a repository hosted by Entire can be cloned from the Entire section.
+- **Added** everything a project's swarms made can be saved at once.
+- **Added** memory notes can be read as a list or on a flat map.
+- **Added** hives can be composed, folded, opened, split across devices and rehearsed in the hive editor. A creature's card can fork a run or open a copy to edit. Desktop workers take script steps.
+- **Added** the app offers to stop asking about a role's plans after enough approvals in a row, and each agreement can be taken back. A goal can require review of all its work.
+- **Added** a creature's Role tab sets how its work is done, what it can read and write, and its budget.
+- **Added** screens that come with an installed package are shown, and can start that package's own hives.
+
 ## More of the app runs on Rust (2026-12-30)
 
 - **Changed** command-line agents run on Rust. Programs they leave behind are ended with them, also when the app closes.

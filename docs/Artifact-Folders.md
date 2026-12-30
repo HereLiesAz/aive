@@ -4,7 +4,7 @@ A project's artifacts can be saved to a folder the keeper picks. Off until a fol
 
 ## Where
 
-Swarm › **Artifact folder** (offered where the platform has a folder picker, for the project that is open) chooses, changes and stops the folder, and switches **Save as they are made** on and off. Choosing a folder switches it on. There is no button to save one artifact: Swarm › **Files** copies its text or opens its link.
+Swarm › **Artifact folder** (offered where the platform has a folder picker, for the project that is open) chooses, changes and stops the folder, and switches **Save as they are made** on and off. Choosing a folder switches it on. **Save everything made** writes every artifact of every swarm in the project at once, whatever was written before, and says how many files were saved. There is no button to save one artifact: Swarm › **Files** copies its text or opens its link.
 
 ## What is written
 

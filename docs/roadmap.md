@@ -44,11 +44,8 @@ Rules for all of it are in [the owner's design](Memory-Layer-Owner-Design.md).
 ## 3. World and controls
 New controls need the keeper's agreement first.
 
-- **Open.** OpenRouter and device-code sign-in are built for Android (`MainActivity.kt`) and no screen offers them.
-- **Open.** The engine has these and the world has no screen for them: workflow composition, add-on screens (`AddonScreen`), the Agent Directory, and a role's execution source and surfaces.
-- **Open.** Not back since the old interface: the Entire clone and its card, saving all artifacts at once, suggested agents, the 2D memory map and the notes list. No gesture or button for these creature verbs: message, connect, bud, fork, release.
+- **Owner.** Account sign-in for Hugging Face and Pollinations needs each site's public client ID, given to the build as `aive.huggingfaceOAuthClientId` and `aive.pollinationsOAuthClientId`. Until then only OpenRouter offers it. The desktop has no account sign-in.
 - **Open.** One run is active at a time: forking a live run cancels it (`ApplicationRuntime.forkFromTick`). Parallel live runs are not built.
-- **Open.** No control: opening, folding and inlining a nested hive; a budget class; requiring review; a scheduled swarm's delegation offers; `rehearsalFrames`, `addTerrariumCreature` and `removeTerrariumCreatures`.
 - **Owner.** Two of the queen's suggestions still say "Keeper's room" (`strings.xml`). That place is now Settings and Evolve; choose the words.
 - **Partly.** Three events in the ecology ledger are not drawn ([ecology](Ecology-and-the-Swarm.md), "The ledger"): capillaries need a design from the owner, and nothing records a provider's delay (fever) or how crowded a prompt was.
 
@@ -62,7 +59,6 @@ New controls need the keeper's agreement first.
 - **Open.** ChatGPT cannot use the plugin without a public, authenticated MCP host. `aive-mcp --http` is loopback only.
 - **Open.** An MCP server installed from an Azphalt package does not record which package it came from (`packageId`, `mcp/McpServers.kt`).
 - **Open.** Remote access in the Play build needs a foreground service declaration. A desktop or CLI relay host, an A2A server on Android and the CLI, and starting workflows over the relay while the app is closed are not built ([platform parity](Platform-Parity.md)).
-- **Open.** Splitting a task across devices works in the engine; no screen sets `slices`, and desktop workers do not offer `script`.
 - **Open.** Secrets reach only the tools The Aive calls ([secrets](architecture/MCP_HOST.md#secrets)). A vendor's command-line agent, a remote agent and the headless command line cannot use one.
 - **Open.** The CLI cannot link a repository, and builds its prompts with its own copy of the prompt code.
 - **Open.** Training and dispute swarms ignore a role's generation.

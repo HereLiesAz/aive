@@ -142,9 +142,24 @@
      "what": "Role: the keeper's standing instructions and preferred Source"
     },
     {
+     "id": "creature.role-work",
+     "symbol": "RoleWorkbenchPages",
+     "what": "Role: how the role's work is done, what it can read and write, its budget class, and what the classes come to"
+    },
+    {
      "id": "creature.rerun",
      "symbol": "rerunFromTask",
      "what": "Run again from here, in a finished run"
+    },
+    {
+     "id": "creature.fork",
+     "symbol": "tickBeforeStart",
+     "what": "Fork from here: the fork form, at the moment before the step began"
+    },
+    {
+     "id": "creature.reshape",
+     "symbol": "hiveVerbs",
+     "what": "Connect, Bud, Release and Open the hive inside: a copy of the hive in the hive editor, with that done to this creature"
     }
    ]
   },
@@ -176,6 +191,16 @@
      "id": "memory.pages",
      "symbol": "MemoryPage",
      "what": "every memory control, setting and status lives on one of the Memory place's pages; a link from elsewhere (Ref.MemorySection, WorldPlaceState.openMemory) opens that page"
+    },
+    {
+     "id": "memory.notes-list",
+     "symbol": "MemoryNotesList",
+     "what": "every note of the shown swarm, the heaviest first; one opens its note"
+    },
+    {
+     "id": "memory.notes-map",
+     "symbol": "MemoryNotesMap",
+     "what": "the notes laid flat with their links: drag, pinch, and tap one to read it"
     },
     {
      "id": "memory.habit-offers",
@@ -231,6 +256,16 @@
      "id": "work.edit",
      "symbol": "HiveDependencyEditor",
      "what": "the hive editor: a hive's steps and what each waits for"
+    },
+    {
+     "id": "work.compose",
+     "symbol": "HiveCompositions",
+     "what": "in the hive editor: bring in another hive, fold several steps into one, give a step to a hive, open and unfold a nested one, split a script step across devices"
+    },
+    {
+     "id": "work.rehearse",
+     "symbol": "rehearsalFrames",
+     "what": "in the hive editor: play a hive's order through without calling anyone"
     },
     {
      "id": "work.files",
@@ -311,7 +346,7 @@
     {
      "id": "evolve.decisions",
      "symbol": "EvolvePanel",
-     "what": "Decisions: adopt, dismiss, use or revert a proposal, adopt a hatched child, choose the first creature, read the Queen's score"
+     "what": "Decisions: adopt, dismiss, use or revert a proposal, adopt a hatched child, choose the first creature, take back a standing approval of a creature's plans, read the Queen's score"
     },
     {
      "id": "evolve.sources",
@@ -331,7 +366,7 @@
     {
      "id": "evolve.remote-agents",
      "symbol": "AgentsSection",
-     "what": "Remote agents: connect an A2A agent by its card"
+     "what": "Remote agents: connect an A2A agent by its card, find one in the directory, or take a suggested one"
     },
     {
      "id": "evolve.specialists",
@@ -341,7 +376,7 @@
     {
      "id": "evolve.store",
      "symbol": "StoreSection",
-     "what": "Store: search, install and remove packages"
+     "what": "Store: search, install and remove packages, and open the screens a package brings"
     }
    ]
   },
@@ -426,7 +461,7 @@
     {
      "id": "prompts.feed",
      "symbol": "WorldPrompts",
-     "what": "feed the hive: start or continue a swarm"
+     "what": "feed the hive: start or continue a swarm, with files, a repository, or a review of all of the work"
     },
     {
      "id": "prompts.plan",

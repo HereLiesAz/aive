@@ -97,7 +97,7 @@ internal fun webGroupColor(group: WebGroup): Color = when (group) {
 }
 
 @Composable
-private fun webGroupLabel(group: WebGroup): String = stringResource(
+internal fun webGroupLabel(group: WebGroup): String = stringResource(
     when (group) {
         WebGroup.Source -> Res.string.memory_web_group_source
         WebGroup.Context -> Res.string.memory_web_group_context
@@ -129,11 +129,18 @@ internal fun NotePanel(note: WebNote, onSelect: (String) -> Unit, onClose: () ->
             HudIconButton(HudGlyph.Close, stringResource(Res.string.memory_web_close), onClose, tag = "web-note-close")
         }
         Text(node.title, style = TextStyle(fontFamily = hudSerif(androidx.compose.ui.text.font.FontWeight.Medium), fontSize = 22.sp, color = HudInk), maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        SelectionContainer { Text(node.text, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, lineHeight = 22.sp, color = HudInk.copy(alpha = .9f))) }
-        node.sources.forEach { Text(it, style = hudCaps(9), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-        LinkSection(stringResource(Res.string.memory_web_links), note.outgoing, "web-note-links-more", onSelect)
-        LinkSection(stringResource(Res.string.memory_web_backlinks), note.backlinks, "web-note-backlinks-more", onSelect)
+        NoteWords(note, onSelect)
     }
+}
+
+/** What a note says: its words, where it came from, what it links to and what links to it; [onSelect] opens one of those. */
+@Composable
+internal fun NoteWords(note: WebNote, onSelect: (String) -> Unit) {
+    val node = note.node
+    SelectionContainer { Text(node.text, style = TextStyle(fontFamily = hudSerif(), fontSize = 16.sp, lineHeight = 22.sp, color = HudInk.copy(alpha = .9f))) }
+    node.sources.forEach { Text(it, style = hudCaps(9), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+    LinkSection(stringResource(Res.string.memory_web_links), note.outgoing, "web-note-links-more", onSelect)
+    LinkSection(stringResource(Res.string.memory_web_backlinks), note.backlinks, "web-note-backlinks-more", onSelect)
 }
 
 @Composable

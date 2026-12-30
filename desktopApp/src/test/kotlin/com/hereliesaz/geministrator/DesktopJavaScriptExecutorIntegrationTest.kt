@@ -15,6 +15,7 @@ import com.hereliesaz.geministrator.domain.TaskExecutor
 import com.hereliesaz.geministrator.domain.TaskRun
 import com.hereliesaz.geministrator.domain.TaskRunId
 import com.hereliesaz.geministrator.domain.TaskRunStatus
+import com.hereliesaz.geministrator.domain.WorkSlice
 import com.hereliesaz.geministrator.domain.WorkflowDefinition
 import com.hereliesaz.geministrator.domain.WorkflowDefinitionId
 import com.hereliesaz.geministrator.domain.WorkflowRun
@@ -103,6 +104,15 @@ class DesktopJavaScriptExecutorIntegrationTest {
         assertFalse(integration.supports(script("return 1;", runner = ScriptRunner.GitHubActions("w.yml"))))
         assertFalse(integration.supports(TaskExecutor.TestRunner("./gradlew test")))
         assertEquals("local-javascript", integration.orchestrationToolId)
+    }
+
+    @Test
+    fun aPairedDeviceIsOfferedScriptsAndASliceReadsItsPart() = runBlocking<Unit> {
+        assertTrue("script" in desktopDistributedExecutorKinds(emptyMap()))
+        val whole = context(script("return aive.slice === null ? 'whole' : aive.slice.index + ' of ' + aive.slice.count;"))
+        val part = integration().dispatch(whole.copy(slice = WorkSlice(1, 3)))
+        assertEquals("1 of 3", part.artifacts.single().textContent)
+        assertEquals("whole", integration().dispatch(whole).artifacts.single().textContent)
     }
 
     @Test

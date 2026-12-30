@@ -125,5 +125,32 @@ repositories. The add-on does not receive direct access to those repositories.
 
 ## Native Declarative Screens
 
-Add-ons can provide declarative UI structures such as `AddonScreen` (`addons/AddonScreen.kt`), which The Aive is meant to render
-natively. Nothing draws an `AddonScreen` yet. Add-ons never load arbitrary HTML/JS or custom bytecode into the host.
+Add-ons can provide declarative UI structures such as `AddonScreen` (`addons/AddonScreen.kt`), which The Aive draws
+natively (`AddonScreens.kt`). Each screen a workflow package brings is a button under the package in Evolve › Store › Installed. Add-ons never load arbitrary HTML/JS or custom bytecode into the host.
+
+A screen is a JSON file listed in the manifest's `workflow.screens`. The manifest may also list YAML, which the app does not read; it says so in
+place of the screen.
+
+~~~json
+{
+  "title": "Weekly report",
+  "sections": [
+    { "type": "group", "title": "What to cover", "items": [
+      { "type": "text", "content": "Fill this in, then start." },
+      { "type": "text-input", "label": "Topic", "bindingId": "topic" },
+      { "type": "select", "label": "Length", "options": ["Short", "Long"], "bindingId": "length" },
+      { "type": "toggle", "label": "Include charts", "bindingId": "charts" },
+      { "type": "action", "label": "Write the report", "actionId": "weekly-report" }
+    ] }
+  ]
+}
+~~~
+
+`record` (`key`, `value`) and `status` (`label`, `status`) show a line each. The parts need these host permissions, which the keeper
+approves by installing:
+
+- `UiScreen`: without it, none of the package's screens are offered.
+- `ScopedSettings`: what is filled in is kept on the device under the package's ID and is deleted with the package. Without it, it lasts while
+  the screen is open. It is ordinary app data, not the credential store, so a screen must not ask for a key.
+- `WorkflowLaunch`: an `action` whose `actionId` is the ID of one of the package's own hives starts that hive, with what was filled in as
+  its objective. Any other `actionId` is shown as something the app cannot do.
