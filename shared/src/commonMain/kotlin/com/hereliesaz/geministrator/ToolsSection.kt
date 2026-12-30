@@ -37,6 +37,7 @@ import com.hereliesaz.geministrator.resources.mcp_ask_each_run
 import com.hereliesaz.geministrator.resources.mcp_by_address
 import com.hereliesaz.geministrator.resources.mcp_by_command
 import com.hereliesaz.geministrator.resources.mcp_check
+import com.hereliesaz.geministrator.resources.mcp_from_package
 import com.hereliesaz.geministrator.resources.mcp_check_failed
 import com.hereliesaz.geministrator.resources.mcp_checking
 import com.hereliesaz.geministrator.resources.mcp_registry_no_results
@@ -96,6 +97,7 @@ internal fun ToolsSection(tools: ToolsActions) {
         val status = stringResource(if (server.alwaysAllowed) Res.string.mcp_status_allowed else Res.string.mcp_status_asks)
         MenuScreen(server.name, listOfNotNull(status, server.location, checks[server.id]).joinToString("  ·  "), "mcp-server-${server.id}") {
             Text(server.location, style = toolsDim)
+            server.packageId?.let { Text(stringResource(Res.string.mcp_from_package, it, server.packageVersion.orEmpty()), style = toolsDim) }
             HudCaption(status)
             checks[server.id]?.let { Text(it, style = toolsDim) }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

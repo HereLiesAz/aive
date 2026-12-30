@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 internal class AndroidAzphaltHost(
     context: Context,
     httpClient: HttpClient,
+    mcpHost: com.hereliesaz.geministrator.mcp.McpHost,
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -57,6 +58,7 @@ internal class AndroidAzphaltHost(
         ),
         installStore = installStore,
         modelInstaller = modelInstaller,
+        mcpHost = mcpHost,
     )
 
     var importRequest by mutableStateOf<AzphaltPackageImportRequest?>(null)

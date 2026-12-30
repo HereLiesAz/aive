@@ -82,6 +82,15 @@ Evolve › Tools › **Add an MCP server** has **Search catalog**. The query is 
 
 **Other registries and gateways.** The Azphalt storefront's `MCP_REGISTRY_BASE_URL` can point at any public HTTPS registry with the v0.1 read API, for example [agentregistry](https://github.com/agentregistry-dev/agentregistry) with `AGENT_REGISTRY_MCP_REGISTRY_COMPAT_ENABLED=true` (off by default there). Its `/v0/agents`, `/v0/skills` and `/v0/prompts` are not MCP servers, and the localhost endpoints it may list are discarded. A server behind [agentgateway](https://github.com/agentgateway/agentgateway) is connected by its HTTPS address like any other; the gateway's own policy decisions grant nothing in The Aive. Neither is required, and neither is a control plane for The Aive.
 
+## Servers from the Store
+
+On Android the Store installs an Azphalt `kind:"mcp"` package (`azphalt/AzphaltMcp.kt`; the format is Azphalt's own `spec/mcp-server.md`). The package goes through the same checks as any other: digests, signature, trust, revocation and no downgrade. The screen then shows who signed it and every address it would connect to, and asks for the tokens it declares. Only then are its servers added, through `McpHost.addPackageServers`.
+
+- Each server records the package it came from (`packageId`, `packageVersion`), which Evolve › Tools shows. Removing the package removes its servers, tokens and grants.
+- A new version replaces the servers of the old one and asks again: "always allow" does not carry over.
+- Only `remote` servers of type `http`, over HTTPS, are added, with no header but `Authorization: Bearer ${input:…}`. Anything else is refused with the reason.
+- The Store lists an MCP package only when it belongs to a pack, as for every tool.
+
 ## The loop
 
 `TextLlmProvider` takes an optional `McpToolSource`. A run's toolbox is offered when three things hold: the API implements `ToolCallingTextGenerationApi`, the run has no provider-side plan gate, and a server lists at least one tool. Today that means Anthropic Messages (`tool_use`), OpenAI-compatible chat (`tools`, so every hosted provider and store `llm` package), Gemini (`functionDeclarations` with `parametersJsonSchema`; thought signatures are replayed) and OpenAI and xAI Responses (`function_call` / `function_call_output`; see below). The workspace agents get no tools.
@@ -127,7 +136,7 @@ Instead of calling tools turn by turn, a model can write one short script that c
 
 - Sampling and roots. They need their own consent design first.
 - Task ids that survive a restart, and `notifications/tasks` over `subscriptions/listen`.
-- Azphalt `kind:"mcp"` packages. The manifest's `mcp` block is untyped and the Store refuses it in `llm` packages; transport, address or command, install inputs and the signing of a command must be specified before `McpHost` can take servers from a package.
+- Programs from a package. A `kind:"mcp"` package's `local` servers (a WASI module, a desktop command, an Android component) are refused in words; only its `remote` Streamable HTTP servers are added (see "Servers from the Store").
 - Choosing servers per role.
 
 ## Verification

@@ -22,8 +22,10 @@ data class McpServerConfig(
     val hasToken: Boolean = false,
     /** The keeper allowed every tool call to this server without asking each run. */
     val alwaysAllowed: Boolean = false,
-    /** The Azphalt package that registered it, when one did (not yet: see MCP_HOST.md). */
+    /** The Azphalt package it came from, when the Store added it; null for one the keeper typed in. */
     val packageId: String? = null,
+    /** That package's version. */
+    val packageVersion: String? = null,
 ) {
     val transportKind: McpTransportKind
         get() = if (url != null) McpTransportKind.StreamableHttp else McpTransportKind.Stdio

@@ -1,5 +1,7 @@
 package com.hereliesaz.geministrator.azphalt
 
+import com.hereliesaz.geministrator.mcp.McpHost
+import com.hereliesaz.geministrator.mcp.McpPackageServer
 import com.hereliesaz.geministrator.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -14,6 +16,17 @@ data class AzphaltStoreSnapshot(
     val revocations: List<AzphaltRevocation>,
     val installedLlms: List<InstalledStoreLlm> = emptyList(),
 )
+
+/** A `kind: "mcp"` package whose servers The Aive can connect to, ready to show what it would connect. */
+data class AzphaltPreparedMcpInstall(
+    val detail: AzphaltPackageDetail,
+    val version: String,
+    val verification: AzphaltPackageVerification,
+    val connections: List<AzphaltMcpConnection>,
+) {
+    /** What the keeper is asked to type, each once. */
+    val tokenInputs: List<AzphaltLlmInput> get() = connections.mapNotNull(AzphaltMcpConnection::tokenInput).distinctBy(AzphaltLlmInput::id)
+}
 
 enum class AzphaltDependencyStatus {
     Satisfied,
@@ -90,6 +103,8 @@ class AzphaltStoreService(
     private val llmRegistry: StoreLlmProviders = StoreLlmProviders,
     /** Where installed text data packages (the Bisociation seed pack, lexicon) are kept; the device settings when none is given. */
     textAssetStoreOverride: AzphaltTextAssetStore? = null,
+    /** Where the servers of an installed `mcp` package are added; null where this host has none, and such packages are then not offered. */
+    private val mcpHost: McpHost? = null,
 ) {
     val textAssetStore: AzphaltTextAssetStore by lazy {
         textAssetStoreOverride ?: SettingsAzphaltTextAssetStore(runCatching { com.russhwolf.settings.Settings() }.getOrElse { com.hereliesaz.geministrator.persistence.InMemorySettings() })
@@ -124,7 +139,9 @@ class AzphaltStoreService(
         // Only language models Aive can call directly (§ Direct use); sandbox-only ones are left out.
         val llms = runCatchingCancellable { repository.search(query = query, kinds = setOf("llm"), page = page) }
             .getOrNull()?.packages.orEmpty()
-        val packages = (orchestration.packages + models.packages + llms)
+        val servers = if (mcpHost == null) emptyList() else runCatchingCancellable { repository.search(query = query, kinds = setOf("mcp"), page = page) }
+            .getOrNull()?.packages.orEmpty()
+        val packages = (orchestration.packages + models.packages + llms + servers)
             .forShop()
             .distinctBy(AzphaltPackageSummary::id)
         // total and pages are derived from the deduplicated merged list.
@@ -162,6 +179,7 @@ class AzphaltStoreService(
                     .filter { it.repositoryUrl == repository.repositoryUrl }
                     .map { AzphaltInstalledPackageRef(it.packageId, it.version) },
             )
+            addAll(installedMcp().map { (id, version) -> AzphaltInstalledPackageRef(id, version) })
         }.distinctBy(AzphaltInstalledPackageRef::id)
         return repository.updates(local)
     }
@@ -445,6 +463,62 @@ class AzphaltStoreService(
     }
 
     fun removeLlm(packageId: String) = llmRegistry.remove(packageId)
+
+    /** The installed `mcp` packages, id and version, read from the servers they brought. */
+    fun installedMcp(): List<Pair<String, String>> =
+        mcpHost?.servers?.value.orEmpty().mapNotNull { server -> server.packageId?.let { id -> server.packageVersion?.let { id to it } } }.distinctBy { it.first }
+
+    /** Downloads and verifies a `kind: "mcp"` package and reads what it would connect. Nothing is contacted or added until [installMcp]. */
+    suspend fun prepareMcpInstall(packageId: String, requestedVersion: String? = null): AzphaltPreparedMcpInstall {
+        requireNotNull(mcpHost) { "MCP servers are unavailable on this host" }
+        val detail = repository.detail(packageId)
+        require(detail.kind == "mcp") { "Azphalt package ${detail.id} must be kind mcp" }
+        requireTargetsAive(detail.id, detail.targetApps)
+        val version = requestedVersion?.let(AzphaltRepositoryClient::requireVersion) ?: detail.latest ?: detail.version
+        requireNotRevoked(detail.id, version)
+        val verification = verifier.verify(repository.download(detail.id, version, null), repositoryIndex().signingKeys)
+        val manifest = verification.packageContents.manifest
+        require(manifest.id == detail.id) { "Downloaded package id ${manifest.id} does not match repository package ${detail.id}" }
+        require(manifest.version == version) { "Downloaded package version ${manifest.version} does not match requested version $version" }
+        requireNotDowngrade(manifest.id, installedMcp().firstOrNull { it.first == manifest.id }?.second, manifest.version)
+        requireTargetsAive(manifest.id, manifest.targetApps)
+        require(azphaltCompatSatisfies(manifest.compat) == true) {
+            "Package ${manifest.id} requires Azphalt host ${manifest.compat}; Aive implements $AIVE_AZPHALT_API_VERSION"
+        }
+        return AzphaltPreparedMcpInstall(detail, version, verification, AzphaltMcpPackages.connections(manifest))
+    }
+
+    /** Adds the prepared package's servers, with the tokens typed for its inputs. Each still asks before its tools run. */
+    suspend fun installMcp(
+        prepared: AzphaltPreparedMcpInstall,
+        inputValues: Map<String, String> = emptyMap(),
+        allowUntrustedSigner: Boolean = false,
+        allowPublisherChange: Boolean = false,
+    ) {
+        val host = requireNotNull(mcpHost) { "MCP servers are unavailable on this host" }
+        requireNotRevoked(prepared.detail.id, prepared.version)
+        val verification = prepared.verification
+        require(!verification.publisherChanged || allowPublisherChange) {
+            "Publisher key changed for ${prepared.detail.id}; explicit publisher-change approval is required"
+        }
+        requireTrustApproved(prepared.detail.id, verification, allowUntrustedSigner)
+        val manifest = verification.packageContents.manifest
+        val servers = prepared.connections.map { connection ->
+            val token = connection.tokenInput?.let { input ->
+                inputValues[input.id]?.trim().orEmpty().also { require(it.isNotEmpty() || input.optional) { "${input.description ?: input.id} is required" } }
+            }
+            val name = if (prepared.connections.size == 1) manifest.name else "${manifest.name} (${connection.id})"
+            McpPackageServer(name.take(80), connection.url, token)
+        }
+        host.addPackageServers(manifest.id, manifest.version, servers)
+        if (verification.packageContents.signerPublicKey != null && (verification.pinnedPublisherKey == null || allowPublisherChange)) {
+            verifier.approvePublisher(verification)
+        }
+    }
+
+    suspend fun removeMcp(packageId: String) {
+        requireNotNull(mcpHost) { "MCP servers are unavailable on this host" }.removePackageServers(packageId)
+    }
 
     private fun requireTrustApproved(
         packageId: String,

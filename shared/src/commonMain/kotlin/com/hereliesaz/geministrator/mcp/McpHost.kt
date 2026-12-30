@@ -59,6 +59,9 @@ interface McpToolbox {
     suspend fun call(offerName: String, arguments: JsonObject): McpToolOutcome
 }
 
+/** One server an Azphalt package brings: its name, its address and the token typed for it, if any. */
+data class McpPackageServer(val name: String, val url: String, val bearerToken: String?)
+
 /** Where providers get a run's tools. Null, or no offers, means the run has none. */
 fun interface McpToolSource {
     suspend fun toolbox(runKey: String): McpToolbox?
@@ -123,16 +126,39 @@ class McpHost(
 
     suspend fun addHttpServer(name: String, url: String, bearerToken: String?): McpServerConfig {
         val token = bearerToken?.trim()?.takeIf(String::isNotEmpty)
-        val server = McpServerConfig(
-            id = McpServerConfig.newId(),
-            name = name.trim(),
-            url = url.trim(),
-            hasToken = token != null,
-        ).also(McpServerConfig::validate)
+        val server = httpServer(name, url, token)
         if (token != null) vault.write(server.id, token)
         update { it + server }
         return server
     }
+
+    private fun httpServer(name: String, url: String, token: String?, packageId: String? = null, packageVersion: String? = null) = McpServerConfig(
+        id = McpServerConfig.newId(),
+        name = name.trim(),
+        url = url.trim(),
+        hasToken = token != null,
+        packageId = packageId,
+        packageVersion = packageVersion,
+    ).also(McpServerConfig::validate)
+
+    /**
+     * Adds the [servers] of the Azphalt package [packageId], each recording where it came from, in place of any the package brought before.
+     * What the keeper allowed an earlier version does not carry over: a new version may point somewhere else.
+     */
+    suspend fun addPackageServers(packageId: String, packageVersion: String, servers: List<McpPackageServer>): List<McpServerConfig> {
+        val added = servers.map { server ->
+            val token = server.bearerToken?.trim()?.takeIf(String::isNotEmpty)
+            httpServer(server.name, server.url, token, packageId, packageVersion) to token
+        }
+        added.forEach { (server, token) -> if (token != null) vault.write(server.id, token) }
+        val before = _servers.value.filter { it.packageId == packageId }
+        update { it + added.map { (server, _) -> server } }
+        before.forEach { remove(it.id) }
+        return added.map { (server, _) -> server }
+    }
+
+    /** Removes every server the Azphalt package [packageId] brought, with its token and grants. */
+    suspend fun removePackageServers(packageId: String) = _servers.value.filter { it.packageId == packageId }.forEach { remove(it.id) }
 
     suspend fun addStdioServer(name: String, command: List<String>): McpServerConfig {
         if (!stdioSupported) throw McpProtocolException("This device cannot start local MCP servers")

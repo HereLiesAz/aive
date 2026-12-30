@@ -86,6 +86,7 @@
     <string name="store_group_roles">Roles</string>
     <string name="store_group_models">Models</string>
     <string name="store_group_llms">LLMs</string>
+    <string name="store_group_servers">MCP servers</string>
     <string name="store_group_data">Data</string>
     <string name="repo_make_token">Make a token</string>
     <string name="repo_connect">Connect</string>

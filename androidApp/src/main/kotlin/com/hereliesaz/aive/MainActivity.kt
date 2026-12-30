@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
     }
     /** Local Git folders, imported into app storage and worked on through JGit. */
     private val localRepositories by lazy { AndroidLocalRepositoryStore(applicationContext) }
-    private val azphaltHost by lazy { AndroidAzphaltHost(this, repositoryHttpClient) }
+    private val azphaltHost by lazy { AndroidAzphaltHost(this, repositoryHttpClient, mcpHost) }
     private val orchestrationSpecialistInstaller by lazy {
         AndroidOrchestrationSpecialistInstaller(this, repositoryHttpClient)
     }
