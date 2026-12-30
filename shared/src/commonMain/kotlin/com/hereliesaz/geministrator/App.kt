@@ -1306,7 +1306,7 @@ fun App(
                                         launchHive(definition, objective, existing)
                                     }
                                 },
-                                children = { evolveChildrenOf(active.persistence.roles.all()) },
+                                children = { evolveChildrenOf(active.persistence.roles.all(), active.poorSwarms()) },
                                 proposalChanges = improvementStore.changes,
                                 loopStanding = {
                                     com.hereliesaz.geministrator.workflow.improvement.LoopObligation.standing(improvementStore.state(), kotlin.time.Clock.System.now().toEpochMilliseconds())
@@ -1530,6 +1530,8 @@ fun App(
                 onLoadSynapseUse = { run -> runtime?.loadSynapseUse(run) ?: emptyMap() },
                 onLoadUsualPace = { run -> runtime?.loadUsualPace(run) ?: emptyMap() },
                 onLoadOperationalProfiles = { run -> runtime?.loadOperationalProfiles(run) ?: emptyMap() },
+                poorSwarms = remember(runtime) { runtime?.poorSwarmChanges() ?: kotlinx.coroutines.flow.flowOf(emptySet()) }
+                    .collectAsState(emptySet()).value,
                     plan = planDecision?.let { pending -> WorldPlanPrompt(pending.decision) { yes -> pending.answer.complete(yes) } },
                     notice = actionFailure?.notice ?: actionDone ?: launchError,
                     onDismissNotice = { actionFailure = null; actionDone = null; launchError = null },

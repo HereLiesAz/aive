@@ -184,18 +184,19 @@ internal const val TROPHIC_HUNGRY = 2_000
 
 /**
  * Cumulative reserve per role, rebuilt from retained runs and their journals. Replaying a run is a
- * no-op. A role with no downstream evidence has no entry: unreported, not zero and not the start.
+ * no-op. A role with no downstream evidence has no entry: unreported, not zero and not the start. A run whose result was
+ * judged poor fed nobody, whatever passed between its steps: it counts as a barren run for every role with evidence.
  */
 internal data class TrophicHistory(
     val balances: Map<RoleDefinitionId, Int> = emptyMap(),
     private val seen: Set<WorkflowRunId> = emptySet(),
 ) {
-    fun advance(run: WorkflowRun, reports: List<ProviderUsageRecorded>): TrophicHistory {
+    fun advance(run: WorkflowRun, reports: List<ProviderUsageRecorded>, poor: Boolean = false): TrophicHistory {
         if (run.id in seen) return this
         val next = balances.toMutableMap()
         for ((role, evidence) in trophicEvidence(run, reports)) {
             val before = next[role] ?: TROPHIC_START
-            val after = if (evidence.barren) before - TROPHIC_BARREN_RUN
+            val after = if (evidence.barren || poor) before - TROPHIC_BARREN_RUN
             else before + evidence.credit
             next[role] = after.coerceIn(0, TROPHIC_MAX)
         }

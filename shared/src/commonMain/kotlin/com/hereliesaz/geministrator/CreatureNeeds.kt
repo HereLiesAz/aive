@@ -199,6 +199,9 @@ internal val LocalCumulativeTrophic = staticCompositionLocalOf<Map<RoleDefinitio
 /** What crossed each of the shown hive's dependencies over its settled runs (TissueLife.kt), by (upstream, downstream) task ids. */
 internal val LocalSynapseUse = staticCompositionLocalOf<Map<Pair<String, String>, SynapseUse>> { emptyMap() }
 
+/** The swarms judged poor: their reserves count as barren, and a creature born of one says so. */
+internal val LocalPoorSwarms = staticCompositionLocalOf<Set<String>> { emptySet() }
+
 /** What each provider's requests usually took over the settled runs before the shown one (TissueLife.kt); a provider with too little record is absent. */
 internal val LocalUsualPace = staticCompositionLocalOf<Map<com.hereliesaz.geministrator.domain.AgentProviderId, Long>> { emptyMap() }
 

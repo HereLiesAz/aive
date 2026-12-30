@@ -381,15 +381,24 @@ class LadderDatasetCapture(
         get() = settings.getBoolean(ENABLED_KEY, false)
         set(value) = settings.putBoolean(ENABLED_KEY, value)
 
+    /** The runs whose result was judged poor: what they left is kept, and neither counted nor exported while they are. */
+    var poorRuns: suspend () -> Set<String> = { emptySet() }
+
+    private suspend fun standing(): List<LadderDatasetRecord> {
+        val poor = poorRuns()
+        // A step's ladder is its run's id; a ladder's is the run's id and the task.
+        return store.all().filter { it.ladder.substringBefore('/') !in poor }
+    }
+
     override suspend fun observe(definition: WorkflowDefinition, run: WorkflowRun) {
         if (!enabled) return
         val records = LadderDatasetExtractor.extract(definition, run)
         if (records.isNotEmpty()) store.append(records)
     }
 
-    suspend fun exportJsonl(): String = LadderDatasetExporter.toJsonl(store.all())
+    suspend fun exportJsonl(): String = LadderDatasetExporter.toJsonl(standing())
 
-    suspend fun summary(): LadderDatasetSummary = LadderDatasetSummary.of(store.all())
+    suspend fun summary(): LadderDatasetSummary = LadderDatasetSummary.of(standing())
 
     /** The newest [limit] records, newest first. */
     suspend fun recent(limit: Int = 30): List<LadderDatasetRecord> =

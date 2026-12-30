@@ -4,6 +4,7 @@ import com.hereliesaz.geministrator.workflow.improvement.ProposalStatus
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementSource
 import com.hereliesaz.geministrator.workflow.improvement.ImprovementProposal
 import com.hereliesaz.geministrator.workflow.improvement.LoopObligation
+import com.hereliesaz.geministrator.resources.born_of_poor
 import com.hereliesaz.geministrator.resources.adopt_already_decided
 import com.hereliesaz.geministrator.resources.adopt_breaks_loop
 import com.hereliesaz.geministrator.resources.adopt_cannot
@@ -259,7 +260,7 @@ internal suspend fun AdoptionResult.keeperWords(): String? = when (this) {
 internal data class HiveChoice(val id: String, val name: String, val description: String)
 
 /** A child role a finished run hatched: the name the keeper would know it by, who it came of, and what it is made of (only what it has). */
-internal data class EvolveChild(val roleId: String, val name: String, val parents: List<String>, val description: String, val lines: List<Pair<org.jetbrains.compose.resources.StringResource, String>>)
+internal data class EvolveChild(val roleId: String, val name: String, val parents: List<String>, val description: String, val lines: List<Pair<org.jetbrains.compose.resources.StringResource, String>>, val ofPoor: Boolean = false)
 
 /** The creature the Train place would train: its role's id and the name the keeper knows it by. */
 internal data class TrainTarget(val roleId: String, val name: String)
@@ -759,7 +760,7 @@ private fun TrainPanel(actions: WorldPlaceActions, target: TrainTarget, onClose:
 }
 
 /** The roles that are children no one has adopted: born of one or more roles, and disabled. A disabled founder (no parents) is not one. */
-internal fun evolveChildrenOf(roles: List<RoleDefinition>): List<EvolveChild> {
+internal fun evolveChildrenOf(roles: List<RoleDefinition>, poorSwarms: Set<String> = emptySet()): List<EvolveChild> {
     val byId = roles.associateBy { it.id }
     return roles.filter { !it.enabled && it.parents.isNotEmpty() }.map { child ->
         EvolveChild(
@@ -771,6 +772,7 @@ internal fun evolveChildrenOf(roles: List<RoleDefinition>): List<EvolveChild> {
                 child.authorities.takeIf { it.isNotEmpty() }?.let { Res.string.places_child_authority to it.map { a -> a.name.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ") }.sorted().joinToString(", ") },
                 child.toolCeiling.takeIf { it.isNotEmpty() }?.let { Res.string.places_child_tools to it.sorted().joinToString(", ") },
             ),
+            ofPoor = child.hatchedFromRunId in poorSwarms,
         )
     }
 }
@@ -877,6 +879,7 @@ private fun EvolvePanel(
                             if (child.parents.isNotEmpty()) Text(stringResource(Res.string.world_evolve_of, child.parents.joinToString(" · ")).uppercase(), style = hudCaps(9), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (child.description.isNotBlank()) Text(child.description, style = TextStyle(fontFamily = AzphaltFonts.text, fontSize = 14.sp, lineHeight = 20.sp, color = HudDim), maxLines = 3, overflow = TextOverflow.Ellipsis)
                             for ((label, text) in child.lines) Text("${stringResource(label)}: $text", style = hudCaps(9), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (child.ofPoor) Text(stringResource(Res.string.born_of_poor), style = hudCaps(9))
                             HudAction(stringResource(Res.string.world_evolve_adopt), {
                                 said = null
                                 scope.launch {

@@ -44,6 +44,12 @@ class EvolvePanelTest {
     }
 
     @Test
+    fun aChildOfASwarmJudgedPoorSaysSoAndIsStillOffered() {
+        assertEquals(listOf(true), evolveChildrenOf(listOf(parentA, parentB, child), setOf("run-7")).map { it.ofPoor })
+        assertEquals(listOf(false), evolveChildrenOf(listOf(parentA, parentB, child), setOf("run-8")).map { it.ofPoor })
+    }
+
+    @Test
     fun theEvolvePanelIsDrawnInTheHudLanguage() {
         val actions = WorldPlaceActions(runs = { emptyList() }, openRun = {}, train = { _, _ -> false }, children = { evolveChildrenOf(listOf(parentA, parentB, child)) })
         val bytes = ImageComposeScene(width = 460, height = 360, density = Density(1f)) {

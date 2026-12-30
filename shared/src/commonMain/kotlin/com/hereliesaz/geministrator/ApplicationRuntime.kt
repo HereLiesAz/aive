@@ -9,6 +9,7 @@ import com.hereliesaz.geministrator.queen.quarantineReviewPrompt
 import com.hereliesaz.geministrator.queen.parseQuarantineRuling
 import com.hereliesaz.geministrator.workflow.ruleQuarantine
 import com.hereliesaz.geministrator.workflow.improvement.standingOutcomes
+import com.hereliesaz.geministrator.workflow.improvement.runsJudgedPoor
 import com.hereliesaz.geministrator.workflow.improvement.verdictOn
 import com.hereliesaz.geministrator.resources.Res
 import com.hereliesaz.geministrator.resources.hive_deleted_description
@@ -278,6 +279,21 @@ class ApplicationRuntime private constructor(
         }
     }
 
+    /** Counts verdicts given or changed, so what shows them reads again. */
+    private val verdictRevision = MutableStateFlow(0)
+
+    /** The swarms the keeper's latest verdict calls poor; empty with no record or one that cannot be read. */
+    internal suspend fun poorSwarms(): Set<String> = try {
+        queenScoreStore?.state()?.runsJudgedPoor().orEmpty()
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        emptySet()
+    }
+
+    /** [poorSwarms], again after each verdict. */
+    internal fun poorSwarmChanges(): kotlinx.coroutines.flow.Flow<Set<String>> = verdictRevision.map { poorSwarms() }
+
     /**
      * The keeper's verdict on an ended run, given or changed; true when it was written. Call it from the keeper's own control
      * only: the queen and the agents she directs are the scored party, so no tool or protocol of theirs may reach this.
@@ -288,9 +304,11 @@ class ApplicationRuntime private constructor(
             val run = persistence.runs.get(runId)?.takeIf { it.status.isTerminal() } ?: return false
             // Read first, so what its steps came to is on record for the verdict to reach.
             persistence.definitionFor(run)?.let { scoreRun(it, run) }
-            store.append {
+            val written = store.append {
                 com.hereliesaz.geministrator.workflow.improvement.verdictScoreBatch(it, runId.value, approved, nowEpochMillis())
             }.isNotEmpty()
+            if (written) verdictRevision.value += 1
+            written
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
@@ -3617,10 +3635,11 @@ class ApplicationRuntime private constructor(
         var echo = EchoHistory()
         var trophic = TrophicHistory()
         var operational = OperationalHistory()
+        val poor = poorSwarms()
         for (run in settledRunsBefore(null)) {
             val reports = usageReports(run)
             echo = echo.advance(run, reports, memoryAuthorsOfRun(run))
-            trophic = trophic.advance(run, reports)
+            trophic = trophic.advance(run, reports, run.id.value in poor)
             operational = operational.advance(run, reports)
         }
         return roleReports(roles, echo.withBirths(roles.toList()).balances, trophic.balances, operationalTraits(operational.profiles))
@@ -3637,8 +3656,14 @@ class ApplicationRuntime private constructor(
         .filterIsInstance<com.hereliesaz.geministrator.events.ProviderUsageRecorded>()
 
     /** The trophic reserve each role held when [before] began, from settled earlier runs only (see Trophic.kt). */
-    internal suspend fun loadTrophicHistory(before: WorkflowRun): Map<RoleDefinitionId, Int> =
-        settledRunsBefore(before).fold(TrophicHistory()) { history, run -> history.advance(run, usageReports(run)) }.balances
+    internal suspend fun loadTrophicHistory(before: WorkflowRun): Map<RoleDefinitionId, Int> = trophicBalances(before)
+
+    /** The reserves the runs settled by [before] leave, each as its verdict now stands. */
+    private suspend fun trophicBalances(before: WorkflowRun?): Map<RoleDefinitionId, Int> {
+        val poor = poorSwarms()
+        return settledRunsBefore(before)
+            .fold(TrophicHistory()) { history, run -> history.advance(run, usageReports(run), run.id.value in poor) }.balances
+    }
 
     /** What crossed each dependency of [before]'s hive over its settled earlier runs (TissueLife.kt), by (producer, consumer) task ids. */
     internal suspend fun loadSynapseUse(before: WorkflowRun): Map<Pair<String, String>, SynapseUse> =
@@ -3677,8 +3702,7 @@ class ApplicationRuntime private constructor(
      */
     internal suspend fun pruneStarvedRoles(): List<RoleDefinitionId> {
         if (liveRuns.value.any { it.unfinished }) return emptyList()
-        val balances = settledRunsBefore(null)
-            .fold(TrophicHistory()) { history, run -> history.advance(run, usageReports(run)) }.balances
+        val balances = trophicBalances(null)
         val named = persistence.definitions.all().flatMap { it.tasks }.mapNotNull { it.roleId }.toSet()
         val retired = starvedRoles(persistence.roles.all(), balances).filter { it.id !in named }
         retired.forEach { persistence.roles.put(it.copy(enabled = false)) }
@@ -3965,7 +3989,9 @@ class ApplicationRuntime private constructor(
             val runtimeJob = SupervisorJob(scope.coroutineContext[Job])
             val runtimeScope = runtimeScopeOf(scope, runtimeJob, runtimeDispatcher)
             // Refinement-ladder training data: attached here, recording only once capture is switched on.
-            com.hereliesaz.geministrator.workflow.refinement.LadderDatasetBridge.attach(persistence.inferenceSettings)
+            val training = com.hereliesaz.geministrator.workflow.refinement.LadderDatasetBridge.attach(persistence.inferenceSettings)
+            // Nothing from a swarm judged poor is counted or exported; a record that cannot be read leaves everything in.
+            training.poorRuns = { runCatchingCancellable { queenScoreStore?.state()?.runsJudgedPoor() }.getOrNull().orEmpty() }
             // What the app picks by where it chooses for itself: a Source, a role, a model, a procedure, a habit. Read at every choice, so a
             // result taken back stops counting; a record that cannot be read leaves each choice to its usual order.
             val choiceRecord: suspend (com.hereliesaz.geministrator.workflow.improvement.ChoicePart) ->

@@ -2,7 +2,7 @@
 
 The plan of the work in hand. Everything else that is open is in [the roadmap](../docs/roadmap.md), the one list. When a plan is done, its open lines go there and it is deleted from here; the changelog keeps what shipped.
 
-## Stage 0: retroactive scoring (first release approved by the owner 2026-12-30 and built, not yet run)
+## Stage 0: retroactive scoring (built; the first later signal waits on a ruling)
 
 Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. Ruled by the owner: scoring is retroactive. The steps below are proposed. `Q` is `shared/src/commonMain/kotlin/com/hereliesaz/geministrator/workflow/improvement`.
 
@@ -12,16 +12,16 @@ Design: [Procedural-Ecosystem.md](../docs/Procedural-Ecosystem.md), section B. R
 - [x] A poor verdict turns that swarm's successes into failures when the app chooses, unchecked steps included. `Q/QueenScoreLedger.kt`. Test: counts after good, fails after poor, flips back.
 
 ### Then
-- [ ] The queen is told what was reversed.
-- [ ] Re-judge value tuning when a verdict flips. `Q/ScoreValues.kt`.
-- [ ] Creature reserves follow the verdict. `Trophic.kt`.
-- [ ] Say when a hatchling came from a swarm now judged poor; disable nothing. `WorldPlaces.kt`, `CreatureCard.kt`.
-- [ ] Leave poor swarms out of the training export. `workflow/refinement/LadderDataset.kt`.
+- [x] The queen is told what was reversed.
+- [x] Re-judge value tuning when a verdict flips. `Q/ScoreValues.kt`.
+- [x] Creature reserves follow the verdict. `Trophic.kt`.
+- [x] Say when a hatchling came from a swarm now judged poor; disable nothing. `WorldPlaces.kt`, `CreatureCard.kt`. A poor swarm's steps count as a barren run for reserves.
+- [x] Leave poor swarms out of the training export. `workflow/refinement/LadderDataset.kt`.
 - [ ] First later signal: a continuing swarm fails a test, so its parent is marked doubted, with no points.
 
 ### Decisions (the first three ruled; the rest proposed)
 - [x] Which swarms can be judged: all ended, stopped and unplanned included.
 - [x] Poor counts as failure, unchecked steps included: yes.
 - [x] A verdict can be withdrawn to none: no.
-- [ ] Verdicts change creature reserves: yes.
+- [x] Verdicts change creature reserves: yes (built on the recommendation; say so to change it).
 - [ ] A later signal changes points: no, it only marks.

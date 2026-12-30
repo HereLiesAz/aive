@@ -83,6 +83,10 @@ internal fun planScoreBatch(
     )
 }
 
+/** The swarms whose latest verdict calls the result poor. */
+internal fun QueenScoreState.runsJudgedPoor(): Set<String> =
+    scores.filter { it.approved != null }.associate { it.runId to it.approved }.filterValues { it == false }.keys
+
 /** The keeper's verdict that stands on [runId]: the latest one given, null when there is none. */
 internal fun QueenScoreState.verdictOn(runId: String): Boolean? = scores.lastOrNull { it.runId == runId && it.approved != null }?.approved
 
@@ -520,7 +524,11 @@ internal fun planningBreakdown(scores: List<QueenScoreEntry>): List<String> =
             val name = if (runId.startsWith(DECLINED)) "a plan that never ran" else "run $runId"
             val shown = group.takeLast(BREAKDOWN_LINES_PER_RUN)
             val left = group.size - shown.size
-            "$name, total ${signed(total)}: " + (if (left > 0) "($left earlier lines) " else "") + shown.joinToString("; ") {
+            // What was believed of it is said, so an old good opinion is not carried on.
+            val reversed = group.lastOrNull { it.approved != null }?.approved == false &&
+                group.any { it.area == ScoreArea.RunEnd && it.finished == true }
+            val standing = if (reversed) " (it finished and was believed good; the keeper has since judged it poor)" else ""
+            "$name, total ${signed(total)}$standing: " + (if (left > 0) "($left earlier lines) " else "") + shown.joinToString("; ") {
                 "${signed(it.points)} ${if (it.correctsId != null) "correction, " else ""}${it.reason}"
             }
         }
