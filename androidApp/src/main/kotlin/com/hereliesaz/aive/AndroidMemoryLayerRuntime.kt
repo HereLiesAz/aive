@@ -193,10 +193,12 @@ internal class AndroidMemoryLayerRuntime(
 
     /** When the app is left: if processing is left, schedule deep REM's background process (docs/architecture/SLEEP.md); otherwise cancel any. */
     fun scheduleDeepRemIfNeeded() {
-        scope.launch {
-            val schedule = runCatching { controller.pendingSleepWork().schedule() }.getOrNull()
-            if (schedule == null) DeepRemScheduler.cancel(context) else DeepRemScheduler.schedule(context, schedule)
-        }
+        scope.launch { scheduleDeepRem() }
+    }
+
+    suspend fun scheduleDeepRem() {
+        val schedule = runCatching { controller.pendingSleepWork().schedule() }.getOrNull()
+        if (schedule == null) DeepRemScheduler.cancel(context) else DeepRemScheduler.schedule(context, schedule)
     }
 
     fun detach() = controller.detach()

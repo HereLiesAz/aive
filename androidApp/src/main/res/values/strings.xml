@@ -14,6 +14,16 @@
     <string name="remote_access_notification_title">Remote access is on</string>
     <string name="remote_access_notification_connecting">Connecting to the relay</string>
     <string name="remote_access_notification_stop">Turn off</string>
+    <string name="agent_server_notification_title">Agent server is on</string>
+    <string name="agent_server_notification_text">Other agents on this device can call The Aive</string>
+    <string name="remote_access_and_agents_notification_title">Remote access and the agent server are on</string>
+    <string name="agent_server_token_copied">Token copied</string>
+    <!-- A swarm started while the app is closed (ClosedAppSwarms) -->
+    <string name="closed_app_channel_name">Waiting for you</string>
+    <string name="closed_app_plan_title">A plan is ready</string>
+    <string name="closed_app_plan_text">Asked for while The Aive was closed: %1$s. Open The Aive to start it or turn it down.</string>
+    <string name="closed_app_run_title">A swarm is waiting for you</string>
+    <string name="closed_app_run_text">%1$s. Open The Aive to answer.</string>
     <string name="remote_access_copied">Pairing code copied</string>
     <string name="share_text_title">Share</string>
     <string name="remote_access_share_title">Share pairing code</string>

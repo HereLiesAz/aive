@@ -2,6 +2,7 @@ package com.hereliesaz.aive
 
 import com.hereliesaz.aive.remote.AiveRelayHostState
 import com.hereliesaz.aive.remote.AiveRemoteBridge
+import com.hereliesaz.aive.remote.AndroidA2aServer
 import com.hereliesaz.aive.remote.RemoteAccessController
 import android.Manifest
 import android.content.pm.PackageManager
@@ -27,11 +28,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
+import com.hereliesaz.geministrator.A2aServerSetting
+import com.hereliesaz.geministrator.A2aServerStatus
 import com.hereliesaz.geministrator.App
+import com.hereliesaz.geministrator.ApplicationRuntimeState
 import com.hereliesaz.geministrator.PlatformAsk
 import com.hereliesaz.geministrator.PlatformAskAction
 import com.hereliesaz.geministrator.AzphaltMotion
 import com.hereliesaz.geministrator.remote.RelayProtocol
+import com.hereliesaz.geministrator.remote.handJoinedLaunch
+import com.hereliesaz.geministrator.remote.joinLaunchQueues
 import com.hereliesaz.geministrator.shouldReduceMotion
 import com.hereliesaz.geministrator.CrashReportingSetting
 import com.hereliesaz.geministrator.KeylessDefaults
@@ -41,7 +47,6 @@ import com.hereliesaz.geministrator.LocalOrchestrationSpecialistStatus
 import com.hereliesaz.geministrator.OnDeviceSmallTaskPreference
 import com.hereliesaz.geministrator.OnDeviceSmallTaskSetting
 import com.hereliesaz.geministrator.ProviderCatalog
-import com.hereliesaz.geministrator.ProviderEnablement
 import com.hereliesaz.geministrator.SetupSecretStore
 import com.hereliesaz.geministrator.SetupSecrets
 import com.hereliesaz.geministrator.RemoteAccessSetting
@@ -60,9 +65,6 @@ import com.hereliesaz.geministrator.providers.llm.GitLabWorkspaceAgentProvider
 import com.hereliesaz.geministrator.providers.llm.GitLabWorkspaceTokenProvider
 import com.hereliesaz.geministrator.providers.llm.HostedLlmProviders
 import com.hereliesaz.geministrator.providers.llm.LlmApiKeyProvider
-import com.hereliesaz.geministrator.providers.llm.HostedImageGenerationExecutorIntegration
-import com.hereliesaz.geministrator.providers.llm.NodeCharacterImagePipelineExecutorIntegration
-import com.hereliesaz.geministrator.providers.llm.StoreNodeCharacterRigPipelineExecutorIntegration
 import com.hereliesaz.geministrator.providers.llm.NativeLlmApis
 import com.hereliesaz.geministrator.providers.llm.OpenAiProvider
 import com.hereliesaz.geministrator.providers.llm.TextGenerationApi
@@ -86,8 +88,6 @@ import com.hereliesaz.geministrator.workflow.RepositoryServiceTokenProvider
 import com.hereliesaz.geministrator.workflow.RoutingRepositoryOperationClient
 import com.hereliesaz.geministrator.workflow.TaskExecutorIntegrationRegistry
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -97,19 +97,7 @@ import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     private lateinit var updateCoordinator: AndroidUpdateCoordinator
-    // OkHttp, not CIO: the Azphalt Store (https://azphalt.store) and model downloads should use the
-    // platform TLS stack and system trust, which CIO's own TLS implementation does not.
-    private val repositoryHttpClient by lazy {
-        HttpClient(OkHttp) {
-            install(HttpTimeout) {
-                // Model archives can be hundreds of megabytes on mobile networks. Individual
-                // socket stalls still fail quickly enough to resume from the retained partial.
-                requestTimeoutMillis = 30L * 60L * 1000L
-                connectTimeoutMillis = 30_000L
-                socketTimeoutMillis = 120_000L
-            }
-        }
-    }
+    private val repositoryHttpClient by lazy { androidHttpClient() }
     // MCP servers the keeper connects (docs/architecture/MCP_HOST.md): Streamable HTTP only here.
     private val mcpConsent = com.hereliesaz.geministrator.mcp.PromptingMcpConsentGate()
     private val mcpElicitation = com.hereliesaz.geministrator.mcp.PromptingMcpElicitationGate()
@@ -197,14 +185,8 @@ class MainActivity : ComponentActivity() {
             window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         }
         hideSystemBars()
-        // Before anything opens the workflow store (WorkflowPersistenceFactory.durable).
-        com.hereliesaz.geministrator.persistence.AndroidWorkflowPersistence.install(this)
+        installAndroidHosts(this)
         StartupTrace.mark("workflow persistence installed")
-        // Gemini in Google Search needs a browser view; this device has one (a Source the keeper adds on purpose).
-        com.hereliesaz.geministrator.providers.llm.GoogleAiModeHost.install(AndroidAiModeBrowser(applicationContext))
-        // Claude, ChatGPT and Gemini through the keeper's own signed-in account (docs/Web-Sessions.md): sign-in window, Keystore-sealed session, unseen WebView.
-        com.hereliesaz.geministrator.providers.llm.WebSessionHost.install(AndroidWebSessions(applicationContext, AndroidProviderCredentialStore(applicationContext)))
-        com.hereliesaz.geministrator.telemetry.TraceHeaderVaults.installed = AndroidTraceHeaderVault(AndroidProviderCredentialStore(applicationContext))
         CrashReporting.install(this) { crashReportNoticeVisible = true }
         // Before the queue reaches App: a request that waited too long is reported, not launched.
         AiveRemoteBridge.pruneExpired()
@@ -268,6 +250,9 @@ class MainActivity : ComponentActivity() {
             var startupReady by remember { mutableStateOf(false) }
 
             LaunchedEffect(Unit) {
+                // A swarm that was started with the app closed is taken over where it stands, once its runtime has let go of the databases.
+                ClosedAppSwarms.awaitEnd()
+                ClosedAppSwarms.opened(this@MainActivity)
                 val initialized = withContext(Dispatchers.IO) {
                     StartupTrace.mark("memory runtime: building")
                     memoryRuntime.also { StartupTrace.mark("memory runtime: built") }
@@ -278,6 +263,8 @@ class MainActivity : ComponentActivity() {
             }
             DisposableEffect(Unit) {
                 onDispose {
+                    // App closes its runtime with the composition, so the A2A server lets go of it too.
+                    if (RemoteAccessController.AVAILABLE) AndroidA2aServer.of(this@MainActivity).attachRuntime(null)
                     if (memoryRuntimeDelegate.isInitialized()) {
                         memoryRuntime.close()
                     }
@@ -306,6 +293,33 @@ class MainActivity : ComponentActivity() {
                     AiveRelayHostState.revision.collect { remoteAccess = remoteAccessController.store.snapshot() }
                 }
                 val uiScope = rememberCoroutineScope()
+                // The A2A server (docs/A2A.md) lives in the same service, so only the build that has the service has it.
+                val agentServer = remember { if (RemoteAccessController.AVAILABLE) AndroidA2aServer.of(this@MainActivity) else null }
+                var agentServerOn by remember { mutableStateOf(AndroidA2aServer.isOn(this@MainActivity)) }
+                LaunchedEffect(Unit) {
+                    AiveRelayHostState.revision.collect { agentServerOn = AndroidA2aServer.isOn(this@MainActivity) }
+                }
+                val agentServerSetting = agentServer?.let { server ->
+                    val status by server.status.collectAsState()
+                    val temporaryToken by server.tokenIsTemporary.collectAsState()
+                    A2aServerSetting(
+                        enabled = agentServerOn,
+                        agentCardUrl = server.agentCardUrl.takeIf { status is A2aServerStatus.Listening },
+                        status = status,
+                        tokenIsTemporary = temporaryToken,
+                        onEnabledChange = { enabled ->
+                            remoteAccessController.setAgentServer(enabled)
+                            agentServerOn = enabled
+                            if (enabled) requestNotificationPermission()
+                        },
+                        onCopyToken = { server.currentToken()?.let(remoteAccessController::copyAgentToken) },
+                        onResetToken = server::resetToken,
+                    )
+                }
+                // The paired app's launches and other agents' go to the one runtime through one queue.
+                val outsideLaunches = remember {
+                    agentServer?.let { joinLaunchQueues(uiScope, AiveRemoteBridge.pendingLaunches, it.core.pendingLaunches) } ?: AiveRemoteBridge.pendingLaunches
+                }
                 var localOrchestrationStatus by remember {
                     mutableStateOf<LocalOrchestrationSpecialistStatus>(
                         if (orchestrationSpecialistInstaller.allReleasedInstalled()) {
@@ -388,8 +402,6 @@ class MainActivity : ComponentActivity() {
                 // They live as long as the process, not this activity ([AndroidProcessLinux]).
                 val linux = remember { AndroidProcessLinux.of(this@MainActivity) }
                 val cliAgentsGeneration by linux.changes.collectAsState()
-                val cliAgentSettings = linux.settings
-                val cliRuntime = linux.runtime
                 val cliAgents = linux.agents
                 val providers = remember(
                     credentials,
@@ -408,14 +420,7 @@ class MainActivity : ComponentActivity() {
                     ) + listOfNotNull(
                         // Small text tasks on the memory clerks' installed model, when the keeper turns it on.
                         onDeviceTextProviderOrNull(onDeviceSmallTasksEnabled, memoryRuntime.onDeviceTextGenerator),
-                    ) + if (cliRuntime == null || cliAgents == null) emptyList() else configuredAndroidCliProviders(cliAgentSettings, cliRuntime, cliAgents, agentSecrets, linux.oneRunKits) { source ->
-                        // The repository token reaches a clone only when the keeper turned on Passing keys for that CLI.
-                        when (source) {
-                            com.hereliesaz.geministrator.domain.RepositorySource.GitHub -> repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID)
-                            com.hereliesaz.geministrator.domain.RepositorySource.GitLab -> repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITLAB_ID)
-                            com.hereliesaz.geministrator.domain.RepositorySource.Local -> null
-                        }
-                    }
+                    ) + androidCliProviders(linux, repositoryCredentials, agentSecrets)
                 }
                 // Hosted memory stages use whichever provider each stage names, with current credentials.
                 LaunchedEffect(credentials) {
@@ -439,41 +444,14 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 val baseExecutorIntegrations = remember(repositoryCredentials, roleSurfaceRuntime, credentials) {
-                    val configured = configuredAndroidExecutorIntegrations(
+                    androidRunIntegrations(
                         context = this,
+                        credentials = credentials,
                         repositoryCredentials = repositoryCredentials,
                         httpClient = repositoryHttpClient,
                         roleSurfaceRuntime = roleSurfaceRuntime,
                         localRepositories = localRepositories,
-                    )
-                    val imageIntegrations = configured.withPriorityIntegration(
-                        HostedImageGenerationExecutorIntegration(
-                            falKey = { credentials.cleanKey(ProviderCatalog.FAL_ID) },
-                            hordeKey = { credentials.cleanKey(ProviderCatalog.AI_HORDE_ID)?.takeUnless { it == ProviderCatalog.ANONYMOUS_CREDENTIAL } },
-                            // Sources and tools' In use switch: a Source switched off runs no image task.
-                            enabled = { ProviderEnablement.isEnabled(it) },
-                        ),
-                    )
-                    val keyed = credentials.cleanKey(ProviderCatalog.OPENAI_ID)?.let { key ->
-                        imageIntegrations
-                            .withPriorityIntegration(
-                                NodeCharacterImagePipelineExecutorIntegration(
-                                    apiKeyProvider = LlmApiKeyProvider { key },
-                                ),
-                            )
-                            .withPriorityIntegration(
-                                StoreNodeCharacterRigPipelineExecutorIntegration(
-                                    apiKeyProvider = LlmApiKeyProvider { key },
-                                ),
-                            )
-                    } ?: imageIntegrations
-                    // Replays a habit made of an agent's own MCP call, with no model call, through the MCP host's own consent.
-                    keyed.withIntegration(
-                        com.hereliesaz.geministrator.workflow.McpActionExecutorIntegration(
-                            source = { mcpHost },
-                            body = { workflowId, address -> com.hereliesaz.geministrator.memory.MemoryRuntimeBridge.actionBodyReader?.invoke(workflowId, address) },
-                                attempts = com.hereliesaz.geministrator.workflow.McpActionAttemptJournal.durable(),
-                        ),
+                        mcpTools = mcpHost,
                     )
                 }
                 val computeSession = remember(computeConfiguration, computeToken, relayOwnerToken, baseExecutorIntegrations) {
@@ -561,28 +539,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val executorIntegrations = computeSession?.executorIntegrations ?: baseExecutorIntegrations
                 // A linked GitHub or GitLab account lets agents retrieve relevant files from the project's repository.
-                val contextChunkSources = remember(repositoryCredentials) {
-                    // Imported local folders always; GitHub and GitLab repositories once an account is linked.
-                    listOf(
-                        com.hereliesaz.geministrator.retrieval.LocalRepositoryChunkSource(
-                            com.hereliesaz.geministrator.retrieval.JGitRepositoryReader,
-                        ),
-                    ) + repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITHUB_ID)?.let { token ->
-                        listOf(
-                            com.hereliesaz.geministrator.retrieval.GitHubRepositoryChunkSource(
-                                GitHubTokenProvider { token },
-                                repositoryHttpClient,
-                            ),
-                        )
-                    }.orEmpty() + repositoryCredentials.cleanKey(RepositoryServiceCatalog.GITLAB_ID)?.let { token ->
-                        listOf(
-                            com.hereliesaz.geministrator.retrieval.GitLabRepositoryChunkSource(
-                                com.hereliesaz.geministrator.workflow.RepositoryServiceTokenProvider { token },
-                                repositoryHttpClient,
-                            ),
-                        )
-                    }.orEmpty()
-                }
+                val contextChunkSources = remember(repositoryCredentials) { androidChunkSources(repositoryCredentials, repositoryHttpClient) }
                 val repositoryDiscovery = remember(repositoryCredentials) {
                     configuredAndroidRepositoryDiscovery(repositoryCredentials, repositoryHttpClient)
                 }
@@ -651,9 +608,29 @@ class MainActivity : ComponentActivity() {
                         azphaltStoreService = azphaltHost.service,
                         azphaltPackageImportRequest = azphaltHost.importRequest,
                         onAzphaltPackageImportHandled = azphaltHost::consumeImport,
-                        externalWorkflowLaunchRequests = AiveRemoteBridge.pendingLaunches,
-                        onExternalWorkflowLaunchHandled = AiveRemoteBridge::complete,
-                        onRuntimeStateChanged = AiveRemoteBridge::publish,
+                        externalWorkflowLaunchRequests = outsideLaunches,
+                        onExternalWorkflowLaunchHandled = { requestId, failure ->
+                            handJoinedLaunch(
+                                requestId,
+                                remote = { id -> AiveRemoteBridge.complete(id, failure) },
+                                agents = { id ->
+                                    agentServer?.let { server ->
+                                        // Read now: right after a launch the runtime shows its new run.
+                                        val runIdAfter = server.shownRunId()
+                                        uiScope.launch { server.core.launchHandled(id, failure, runIdAfter) }
+                                    }
+                                },
+                            )
+                        },
+                        onRuntimeStateChanged = { state ->
+                            AiveRemoteBridge.publish(state)
+                            agentServer?.let { server ->
+                                val shown = (state as? ApplicationRuntimeState.Live)?.presentation?.run?.id?.value
+                                uiScope.launch { server.core.runtimeShowsRun(shown) }
+                            }
+                        },
+                        onRuntimeAvailable = { active -> agentServer?.attachRuntime(active) },
+                        a2aServerSetting = agentServerSetting,
                         onRunTimelineChanged = if (remoteEventWatchers > 0) AiveRemoteBridge::publishTimeline else null,
                         setupSecretStore = object : SetupSecretStore {
                             override fun read(): SetupSecrets = SetupSecrets(
@@ -1131,5 +1108,5 @@ private fun androidDistributedExecutorKinds(
     }
 }
 
-private fun Map<String, String>.cleanKey(id: String): String? =
+internal fun Map<String, String>.cleanKey(id: String): String? =
     this[id]?.trim()?.takeIf(String::isNotEmpty)

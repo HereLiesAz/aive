@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
 import android.widget.Toast
+import androidx.annotation.StringRes
 import com.hereliesaz.aive.R
 import com.hereliesaz.aive.REMOTE_ACCESS_AVAILABLE
 import com.hereliesaz.aive.shareText
@@ -16,7 +17,8 @@ import com.hereliesaz.aive.shareText
 /**
  * What the Remote access settings do. Turning it on creates a pairing and starts
  * [AiveRelayHostService]; turning it off, or resetting the pairing, deletes the old room on the
- * relay so the old code stops working at once. Each returns a user-facing problem, or null.
+ * relay so the old code stops working at once. Each returns a user-facing problem, or null. The A2A
+ * server's switch is here too: it runs in the same service.
  *
  * Stubbed out while [AVAILABLE] is false (the Play build): the setting is replaced by a platform-limit
  * note, nothing starts the service, and that manifest declares neither the service nor its
@@ -32,31 +34,49 @@ internal class RemoteAccessController(context: Context) {
     }
 
     fun turnOff() {
-        AiveRelayHostService.stop(context)
-        RemoteRelayAdmin.deleteRoom(store.disable())
+        val old = store.disable()
+        refreshService()
+        RemoteRelayAdmin.deleteRoom(old)
     }
 
     fun resetPairing(): String? = if (!AVAILABLE) "Remote access is not part of this version of The Aive" else attempt("Could not reset the pairing") {
-        AiveRelayHostService.stop(context)
         val (old, _) = store.reset()
-        RemoteRelayAdmin.deleteRoom(old)
+        // The service drops the link that holds the old pairing and opens one with the new.
         AiveRelayHostService.start(context)
+        RemoteRelayAdmin.deleteRoom(old)
     }
 
-    /** Resumes the link after the app process was recreated while Remote access is on. */
+    /** Turns the A2A server on or off; it lives in the same service as the link. */
+    fun setAgentServer(on: Boolean) {
+        AndroidA2aServer.setOn(context, on)
+        refreshService()
+    }
+
+    /** Resumes what the user left on after the app process was recreated. */
     fun resumeIfEnabled() {
-        if (AVAILABLE && store.enabled) AiveRelayHostService.start(context)
+        if (AVAILABLE && serviceWanted()) AiveRelayHostService.start(context)
     }
 
-    fun copy(code: String) {
-        val clip = ClipData.newPlainText("The Aive pairing code", code)
+    private fun serviceWanted(): Boolean = store.enabled || AndroidA2aServer.isOn(context)
+
+    /** A start while it runs makes the service open and close what the switches now say. */
+    private fun refreshService() {
+        if (serviceWanted()) AiveRelayHostService.start(context) else AiveRelayHostService.stop(context)
+    }
+
+    fun copy(code: String) = copySecret(code, "The Aive pairing code", R.string.remote_access_copied)
+
+    fun copyAgentToken(token: String) = copySecret(token, "The Aive agent server token", R.string.agent_server_token_copied)
+
+    private fun copySecret(code: String, label: String, @StringRes done: Int) {
+        val clip = ClipData.newPlainText(label, code)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Keeps the code out of the clipboard preview.
             clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
         }
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         clipboard.setPrimaryClip(clip)
-        Toast.makeText(context, R.string.remote_access_copied, Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, done, Toast.LENGTH_SHORT).show()
         // The code is a bearer secret, so it does not stay on the clipboard: it is cleared after a
         // minute unless something else has been copied since.
         Handler(Looper.getMainLooper()).postDelayed({

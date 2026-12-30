@@ -42,7 +42,7 @@ class AiveRelayHostServiceTest {
     }
 
     @Test
-    fun theNoticeOpensTheAppAndItsButtonTurnsRemoteAccessOff() {
+    fun theNoticeOpensTheAppAndItsButtonTurnsOffAllTheServiceHolds() {
         val service = Robolectric.buildService(AiveRelayHostService::class.java).create().get()
         service.onStartCommand(Intent(), 0, 1)
         val notice = assertNotNull(shadowOf(service).lastForegroundNotification)
@@ -52,12 +52,16 @@ class AiveRelayHostServiceTest {
 
         val settings = context.getSharedPreferences("aive.remote-relay.settings", Context.MODE_PRIVATE)
         settings.edit().putBoolean("enabled", true).commit()
+        assertFalse(AndroidA2aServer.isOn(context))
+        AndroidA2aServer.setOn(context, true)
+        assertTrue(AndroidA2aServer.isOn(context))
         val revision = AiveRelayHostState.revision.value
         val asked = shadowOf(stop.actionIntent).savedIntent
         assertEquals(AiveRelayHostService::class.java.name, asked.component?.className)
 
         assertEquals(Service.START_NOT_STICKY, service.onStartCommand(asked, 0, 2))
         assertFalse(settings.getBoolean("enabled", true))
+        assertFalse(AndroidA2aServer.isOn(context))
         assertEquals(revision + 1, AiveRelayHostState.revision.value)
         assertTrue(shadowOf(service).isForegroundStopped)
         assertTrue(shadowOf(service).isStoppedBySelf)

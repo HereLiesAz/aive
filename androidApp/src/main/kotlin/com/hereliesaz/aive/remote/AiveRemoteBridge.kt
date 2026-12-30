@@ -5,9 +5,10 @@ import com.hereliesaz.geministrator.providers.llm.memoryTextApi
 import com.hereliesaz.geministrator.remote.RemoteBridge
 
 /**
- * Process-wide hand-off between [AiveRemoteService], [AiveRelayHostService] and the UI. Workflows run on the runtime the
- * UI owns, so the services only queue launch requests here; MainActivity feeds them to App, which
- * hands each back once its launch started or failed, and publishes the runtime state back.
+ * Process-wide hand-off between [AiveRemoteService], [AiveRelayHostService] and the UI. The services only queue
+ * launch requests here. With the app open MainActivity feeds them to App, whose runtime runs them; with it closed
+ * [com.hereliesaz.aive.ClosedAppSwarms] takes them. Either hands each back once its launch started or failed, and publishes
+ * the runtime state back.
  */
 internal object AiveRemoteBridge : RemoteBridge()
 
