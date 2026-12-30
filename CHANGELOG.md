@@ -4,6 +4,10 @@ What changed in **The Aive**, for people who use it or build on it. Every merge 
 
 This is a condensed log. The full earlier one, with every internal step, is in git history: `git show 161a7a3:CHANGELOG.md`.
 
+## Every word of a long text is searched (2026-12-30)
+
+- **Fixed** the memory cues of a long text came from its first 12 uncommon words; a later one counted only if it named a tag. All of them are now searched, in the same 12 searches or fewer.
+
 ## Six faults (2026-12-30)
 
 - **Fixed** a swarm the Hall Monitor froze stayed frozen. The Nanny now brings its review to you as a card, and your answer moves it on.
