@@ -53,7 +53,7 @@ A failure that is prevented leaves no record. The hive cannot learn from it, and
 - **Watch everything; warn of nothing.** That two agents are clones, or that a line has failed before, is written down where the generator can read it. It does not change what they are allowed to do.
 - **A habit points both ways** (the owner): to its failures, what went wrong, and to its successes, what went well. *Proposed:* each pointer leads to the environment it happened in, so a habit with both also shows *where* it works and where it does not. One that can point to neither is a superstition, and goes.
 - **What has been avoided comes back, and often. This is mutation** (the owner). Without it, the hive could never find out that a reason has gone.
-- **Focused redundancy quells it** (the owner). *Proposed:* every mutated step has one spare, the old way (see "Mutation belongs to the generator"). Where a mutation touches something that has fallen before, that place is given more, and the habit's own pointers say which places those are. The mutation runs in full; it is the damage that is contained, not the event.
+- **Focused redundancy can quell it** (the owner). It is something the generator may try, not something every mutation gets. A habit's own pointers say where it might be worth trying.
 - **A quelled failure is still a failure.** *Proposed:* when a line falls and a spare carries the place, the ledger keeps both facts. If it kept only "the place held", redundancy would hide what the mutation was there to show.
 - **Mutation happens in your real work too,** since every hive's environment is generated from the ledger. It changes the arrangement: who is asked, who hears whom, how many lines. It never fakes an event. Made-up weather, such as a Source withheld on purpose, stays in the dish.
 
@@ -67,7 +67,7 @@ The owner, 2026-12-30: "Mutation is necessary for both advancement and detriment
 - **The generator does it, to every hive** (the owner): "We're keeping it in the generator because stagnation, for this app, looks like a bunch of agents doing as well as they normally do." Every hive inherits mutation because every hive comes from the generator. No line can lose it or breed it away.
 - **Stagnation raises no alarm.** Nothing fails and no score falls, so nothing in the ledger would ever ask for a change. That is why mutation cannot wait for a failure. *Proposed:* repairing what went wrong and mutating are two separate jobs of the generator, and the second goes on when there is nothing to repair.
 - **It is constant.** Nothing tries to detect stagnation: results that have stopped moving can also mean the work is easy and well done, and the two look the same.
-- **The spare is the old way** (approved by the owner). When the generator mutates a step, a spare line does that step as it was done before. The work is protected, and both ways meet the same real task on the same day, so every mutation brings its own comparison. One mutation to a step at a time, or the comparison says nothing. It costs about double on that step.
+- **One spare worth trying is the old way** (approved by the owner). A second line does the mutated step as it was done before, so both ways meet the same real task on the same day and the mutation brings its own comparison. It costs about double on that step, and reads clearly only with one mutation to the step. The generator tries it where it may raise the score; it is not automatic.
 - **It is judged over generations, not by one child.** *Proposed:* most mutations will do worse than usual. What matters is whether the line is ever better than it used to be.
 - **The cost is paid in lives, and here they can be remembered.** Nature keeps no account of why the dead died, so it pays for the same lesson over and over. *Proposed:* the ledger keeps every line that failed, with its genes and its environment. The deaths are still necessary. Fewer of them need to be repeats.
 
@@ -117,12 +117,21 @@ So nothing in the hive rules on truth. A false claim that nobody asked for has t
 
 ## Safety and longevity in numbers
 
+**Redundancy is a method, not a law.** The owner, 2026-12-30: it is "a method to ensure success. It's something that we need the app to be able to try in an attempt to succeed with a higher score." The generator can use it, vary it or leave it out, like anything else it arranges, and it is kept where it has scored better. What follows is why it might.
+
 If something necessary loses before the work is finished, everything that rested on it has to be argued again. The way not to pay for that is to have **reached the same place by more than one argument**.
 
 - **Safety.** One line of argument can fall and the place still stands.
 - **Longevity.** A place that can be reached many ways outlives any one way. Models are retired and Sources go dark; the place is still reached.
 
 Conflict is not there to improve the claims. It is there so that a place can outlive any one of them. The hive is not forbidden to rest something important on a single line. When it does and the line falls, the loss is how it learns which places need more.
+
+### Who chooses between them
+
+When more than one line arrives, **whoever requested the work judges, as they compile it into its final form** (the owner). That is the step waiting on it, or the queen, or you. They may use one, or parts of several.
+
+- *Proposed:* they are shown the answers, and not which one is a mutation or a spare. That is the ecology's business.
+- *Proposed:* what they used is recorded, and so is what they left out. Their choice is not the score. The world still gives that, and it may later show that they left out the better one.
 
 ### How many lines
 
@@ -304,7 +313,7 @@ One generation:
 8. **Thicken.** The connections that carried a result that is holding become easier to use again. The rest thin.
 9. **Live with it.** The result is put to use. What comes to light changes its score, and everything step 8 did on the strength of it.
 10. **Repeat** on the same seeds, because models vary and one win may be luck.
-11. **Breed** from what is holding, and **mutate, often**: bring back what has been avoided, one change to a step, with the old way running beside it as the spare.
+11. **Breed** from what is holding, and **mutate, often**: bring back what has been avoided, one change to a step, with the old way beside it where the generator chooses to try that.
 12. **Test** on the held-back cultures.
 13. **Release.** You decide what enters the wild. Outcomes and fossils come back, for as long as the work is in use.
 
@@ -386,10 +395,10 @@ Culling is dormancy. A quiet creature leaves the active web as a spore and can b
 
 | Today | Change |
 |---|---|
-| A task runs when **all** its `dependsOn` are complete (`K/domain/Models.kt`; settled in `R/workflow/readiness.rs`) | Add **Place**: a named group of lines. What waits on it may go on when any line has reached it |
+| A task runs when **all** its `dependsOn` are complete (`K/domain/Models.kt`; settled in `R/workflow/readiness.rs`) | Add **Place**: a named group of lines. One line reaching it is enough; the rest may fall. When several reach it, whoever waits on it judges them as it compiles |
 | An ordinary planned step has 2 attempts, then fails the run (`RetryPolicy`, `EscalationPolicy.FailWorkflow`) | A lost line costs the place one line. The run fails only when a place cannot be reached at all |
 | A retry repeats the step | A regrown line may be the same or different, and the ledger keeps which. If repeating fails where changing something works, the record will say so |
-| `OrchestrationPlanStep` describes one way to do one thing | The planner names places, what hurts to lose, and how many lines each gets |
+| `OrchestrationPlanStep` describes one way to do one thing | The planner names places and what hurts to lose. How many lines each gets is the generator's to try, and one is allowed |
 | `R/workflow/graph.rs`, `failure.rs`, `downstream.rs` assume single steps | Teach validation, failure and skipping about places |
 
 ### D. Claims
@@ -504,7 +513,7 @@ Then take the winners, remove each false claim, and run the rest again. If the a
 1. **What becomes of the Antagonist?** It is a written character with a temperament, and it argues that an agent is *incompetent*: both things this design removes. *Proposed:* it keeps its place in the web (it may answer anyone, unasked) and loses the script.
 2. **What becomes of your own instructions to a creature?** The form's "Your instructions" lets you write what this design would not. *Proposed:* keep it. It is you speaking, not the hive casting.
 3. **What if the need changed, and the result did not?** If what you wanted from it is different now, it did not fall short when it was made. *Proposed:* record that apart, with no blame.
-4. **Does a place open at the first line, or wait for more?** *Proposed:* the first opens it and the others keep going.
+4. **Does a place open at the first line, or wait for more?** Whoever requested the work judges the lines as they compile it, so they need them together. *Proposed:* it waits for every line still running, and a line that falls does not hold it up.
 5. **When has a claim fallen?** *Proposed:* when everyone relying on it says so. If some still hold it, it stays with them.
 6. **May a clue change a score by itself,** or only mark it doubted until you or a check says so? *Proposed:* only mark it.
 7. **Does the quarantine go?** Today a creature whose Echo reaches 85 has its output held until the queen checks it, so what that output would have done is never seen. *Proposed:* it goes, and Echo is only recorded.
