@@ -36,6 +36,9 @@ class MemoryUsageError(message: String) : Exception(message)
 /** A problem with the chat lines supplied (exit 3). */
 class MemoryInputError(message: String) : Exception(message)
 
+/** Something this command will not do, said in words for the user (exit 1). */
+class MemoryRefused(message: String) : Exception(message)
+
 /**
  * `aive memory bank | cues | drain`: the app's memory layer run headless over a directory of bank files. Handled in this process; no
  * control API, no engine lock, no network. See docs/architecture/HEADLESS_MEMORY_ENGINE.md for the contract.
@@ -49,6 +52,7 @@ aive memory cues  --bank-dir <dir> --run <id> [--parent <id> ...] [--project <id
     Read text on stdin and print the cue cloud the app would supply for it, read-only.
 aive memory drain --bank-dir <dir> [--json]
     Consolidate any queued work in every bank of the directory.
+aive memory git   ...  The same banks as encrypted git commits, for a project (aive memory git --help)
 Exit: 0 ok, 2 usage, 3 bad input line, 4 directory busy, 5 run already banked, 6 work left in the queue, 1 other failure."""
 
     private val json = Json { ignoreUnknownKeys = false }
@@ -62,6 +66,10 @@ Exit: 0 ok, 2 usage, 3 bad input line, 4 directory busy, 5 run already banked, 6
         val savedOut = System.out
         System.setOut(err)
         return try {
+            when (args.first()) {
+                "git" -> return runBlocking { GitBankCommand(nowMillis = nowMillis).run(args.drop(1), stdin, out, err) }
+                "hook" -> return runBlocking { ClaudeCodeHooks(nowMillis = nowMillis).run(args.drop(1), stdin, out, err) }
+            }
             val options = Options.parse(args.drop(1))
             when (args.first()) {
                 "bank" -> runBlocking { bank(options, stdin, out, nowMillis) }
@@ -75,6 +83,9 @@ Exit: 0 ok, 2 usage, 3 bad input line, 4 directory busy, 5 run already banked, 6
         } catch (failure: MemoryInputError) {
             err.println("aive memory: ${failure.message}")
             MemoryExit.BAD_INPUT
+        } catch (failure: MemoryRefused) {
+            err.println("aive memory: ${failure.message}")
+            MemoryExit.FAILED
         } catch (failure: BankDirBusy) {
             err.println("aive memory: ${failure.message}")
             MemoryExit.BUSY
@@ -286,6 +297,14 @@ internal class ParsedChat(val prompt: String?, val allParts: List<MemorySessionP
  */
 internal object ChatLines {
     private val allowed = setOf("kind", "label", "text", "recalled")
+
+    /** [part] as one line [parse] reads back. */
+    fun encode(part: MemorySessionPart): String = Json.encodeToString(JsonObject.serializer(), buildJsonObject {
+        put("kind", part.kind.name)
+        put("label", part.label)
+        put("text", part.text)
+        if (part.recalled.isNotEmpty()) put("recalled", JsonArray(part.recalled.map(::JsonPrimitive)))
+    })
 
     fun parse(text: String, shard: Int): ParsedChat {
         val parts = ArrayList<MemorySessionPart>()

@@ -52,6 +52,7 @@ fun main(args: Array<String>) {
                         "  aive run --hive <id>      Run a saved hive in this terminal\n" +
                         "  aive resume              Resume an interrupted run in this terminal\n" +
                         "  aive memory bank|cues|drain  The memory layer on a bank directory (aive memory --help)\n" +
+                        "  aive memory git ...  The same banks as encrypted commits of a project (aive memory git --help)\n" +
                         "Control commands follow; this is one help listing, printed once.\n")
                 }
                 val transport = if (help) {
