@@ -133,3 +133,12 @@ types carry `"type"` with the full class name; clock and random ids are inputs; 
 
 Open: whether the local orchestration specialists (`orchestration/Local*`, `ModelBacked*`, about 2,400 lines of context and
 memory planning the engine also uses) are the queen.
+
+### Found while porting (carried over unchanged; fix after the port, each as its own change)
+
+- [ ] Default hive signs drop "nothing failed" when the plan has six or more final steps.
+- [ ] The eight-blocker limit counts Done and Dropped blockers, so a hive that has settled eight never gains another.
+- [ ] The Nanny gate accepts `VERDICT:` anywhere on the first line ("I cannot say VERDICT: APPROVE" approves).
+- [ ] The gate matches `VERDICT:` case-sensitively and the relay does not: `verdict: approve` is refused, then reported unreadable.
+- [ ] An Antagonist `pass` naming no report counts for the relay but not for the pause: she says nothing and no pause opens.
+- [ ] Two Nanny findings with one id carry two rows with that id; a template draft uses the first one's solutions for both.
