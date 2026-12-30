@@ -9,7 +9,8 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use super::{blank, same_ignoring_case, template, trim, Run, Step};
-use crate::text::{line, note_id};
+use crate::signals::suggestion_id;
+use crate::text::line;
 
 const SUMMARY_CHARS: i64 = 200;
 const EVIDENCE_CHARS: i64 = 600;
@@ -215,7 +216,7 @@ pub(crate) fn carry_forward(carry: &Carry) -> Vec<Carried> {
             .task_id
             .as_deref()
             .zip(placed.action)
-            .map(|(task, action)| note_id(&["suggest", &carry.run.id, action, task]));
+            .map(|(task, action)| suggestion_id(&carry.run.id, action, task));
         if used.is_some_and(|used| carry.existing.iter().any(|r| r.id == used && r.adopted)) {
             continue;
         }
@@ -342,7 +343,7 @@ pub(super) mod tests {
     #[test]
     fn a_finding_the_keeper_adopted_through_the_queen_is_not_carried() {
         let adopted = vec![Existing {
-            id: note_id(&["suggest", "r1", "SwapSource", "work"]),
+            id: suggestion_id("r1", "SwapSource", "work"),
             adopted: true,
         }];
         let carried = carry_forward(&carry("Completed", adopted));

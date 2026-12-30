@@ -13,6 +13,8 @@ mod relay;
 mod review;
 mod template;
 
+pub(crate) use relay::{has_nanny, phase, Phase};
+
 pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
     match op {
         "hasNanny" => write(&relay::has_nanny(&read(json)?)),
@@ -40,7 +42,7 @@ pub(crate) fn call(op: &str, json: &str) -> Result<String, String> {
 }
 
 /// The Nanny's role id.
-const NANNY_ROLE: &str = "hall-monitor";
+pub(crate) const NANNY_ROLE: &str = "hall-monitor";
 
 /// The Antagonist's role id.
 pub(crate) const ANTAGONIST_ROLE: &str = "antagonist";

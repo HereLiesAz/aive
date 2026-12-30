@@ -111,8 +111,8 @@ import com.hereliesaz.geministrator.workflow.improvement.ProposalStatus
 import com.hereliesaz.geministrator.queen.QueenAction
 import com.hereliesaz.geministrator.queen.queenAcceptRefused
 import com.hereliesaz.geministrator.queen.queenCandidates
-import com.hereliesaz.geministrator.queen.queenIsMoot
 import com.hereliesaz.geministrator.queen.queenNewProposals
+import com.hereliesaz.geministrator.queen.queenSettledRows
 import com.hereliesaz.geministrator.queen.queenSignals
 import com.hereliesaz.geministrator.queen.queenSuggestionNotes
 import com.hereliesaz.geministrator.workflow.liftSpendPause
@@ -2828,10 +2828,8 @@ class ApplicationRuntime private constructor(
             val rows = ledger.state().proposals.filter { it.source == ImprovementSource.Queen }
             // Rows left over from a run that is no longer live are settled; a row for this run is settled once it no longer stands.
             val going = liveRunIds()
-            for (row in rows.filter { it.status == ProposalStatus.Proposed }) {
-                if (WorkflowRunId(row.cycleRunId) !in going || row.cycleRunId == run.id.value && queenIsMoot(row, definition, run, candidates)) {
-                    ledger.decide(row.id) { it.copy(status = ProposalStatus.Superseded, decidedAtEpochMillis = now) }
-                }
+            for (row in queenSettledRows(rows, going.map { it.value }, definition, run, candidates)) {
+                ledger.decide(row.id) { it.copy(status = ProposalStatus.Superseded, decidedAtEpochMillis = now) }
             }
             val fresh = ledger.state().proposals.filter { it.source == ImprovementSource.Queen }
             val made = queenNewProposals(definition, run, candidates, fresh, queenLevel(), now)
